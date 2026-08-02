@@ -1,5 +1,30 @@
 # Progress
 
+## 2026-08-02 Task74 r10 Refreeze / Independent Global-M0 Review Pending
+
+- checkout repair `21cd8aa874f60c2baeca1e68597cb400ed78c4d7` 后，使用
+  fresh current-commit-bound runtime bundle 运行 r10 zero-model Phase1A 与独立
+  Verifier-B rebuild：167 slots、63 mutation rows/95 vectors、0 model calls、
+  0 unmapped；三份 report bytes digest 均为
+  `sha256:b98dca921f916ce46539a6b9a618bca5a51c8cf53e95830ae8fa0a58bcb5f0b5`。
+- source bundle 只含 `refs/heads/main -> 21cd8aa…`，source manifest 绑定 848
+  个 tracked path/mode/blob。fresh r10 archive digest 为
+  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`，
+  manifest digest 为
+  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`。
+- Producer/Verifier-B 在 fresh process、caller `umask 077` 下独立 reopen/repack；
+  checkout HEAD 与 `0644/0755` modes 精确，原 archive 与两份 repack 三方
+  `cmp` RC=0。final current-generation focused matrix 79/79 PASS；g9 baseline
+  RC=0、targets=8、digest 保持 `sha256:03745212…16cbf`。
+- handoff packet：
+  `docs/evidence/20260802-ghb-g10-global-m0-refreeze-handoff.md`。旧 r8 handoff 与
+  Task73 bounded record stale/unusable；本轮没有创建/升级 review record，没有
+  运行模型、Task70、Attestation 或 Phase 1B。
+- Next Action：独立 global-M0 reviewer 只读消费 exact r10 archive，验证全八任务、
+  十七组件与八项 review bindings。在新 global review record 通过前，继续保持
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`。
+
 ## 2026-08-02 Task73 Handoff Rebuilt / Independent Rereview Pending
 
 - 在不运行模型、Phase 1B、Task70 或 Attestation publisher 的前提下，基于

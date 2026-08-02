@@ -2,20 +2,24 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task73`
-- Lifecycle state: `task73-handoff-ready / independent-rereview-pending`；Task70 继续
-  blocked。
-- Task73 已基于修正后的完整源码 commit `a7be33010e6177063d0a442d2454d2b25195081d`
-  创建只含 `refs/heads/main` 的新 source bundle，并从 fresh r6
-  state/report/runtime/evidence roots 构建 r8 handoff。Verifier B 两次 fresh
-  reopen/repack 与原 archive 字节一致：archive
-  `sha256:9754e968100b571383ff0b8eaf4d33af410fe33abfe77fd1784d89f5ed3e9db0`，
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-refreeze`
+- Lifecycle state: `r10-handoff-ready / independent-global-m0-review-pending`；Task70
+  继续 blocked。
+- checkout repair commit `21cd8aa874f60c2baeca1e68597cb400ed78c4d7`
+  已通过 task review。fresh r10 Phase1A 与 Verifier-B rebuild 均 RC=0：167 slots、
+  63 mutation rows/95 vectors、0 model calls、0 unmapped；三份 report bytes digest
+  为 `sha256:b98dca921f916ce46539a6b9a618bca5a51c8cf53e95830ae8fa0a58bcb5f0b5`。
+- source bundle 只含 `refs/heads/main -> 21cd8aa…` 并绑定 848 个 tracked
+  path/mode/blob；r10 archive
+  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`、
   manifest
-  `sha256:9d4edefd606f283ab72007039045fd973ee1e69e212986cf5fe0d010e1debd5e`。
-- 当前停在独立 rereview 边界：没有创建 rereview record，没有执行 Task70、
-  `verify-global-m0-v2` 或 Attestation publisher；I2 仍 pending，M0/Attestation/
-  Phase1B 仍 false/blocked。独立 reviewer 必须复核新 source binding、重跑
-  Verifier B、校验 g10 Schema/Verifier pair 并拒绝旧 Task68 handoff。
+  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`。
+  Producer/Verifier-B 在 caller `umask 077` 下独立 reopen/repack，三份 archive
+  逐字节一致，checkout tracked modes 精确为 `0644/0755`。
+- 当前停在独立 global-M0 review 边界：没有创建或升级 review record，没有执行
+  Task70、Attestation publisher、Phase 1B 或模型。旧 r8 handoff 与 Task73
+  bounded record stale/unusable；当前保持 `global_m0_independent_established=false`、
+  `attestation_allowed=false`、`phase1b_ready=false`。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
@@ -186,7 +190,7 @@
 | 59. Task66 prefreeze / Task67 migration | complete / implementation-frozen | g10 migration `dbedf8e` 后，Authority、schema、broker/raw-case、capacity、revocation、Verifier B 绑定按真实路径收敛；后续只允许修复已发现的本地 Gate/绑定错误，不能把本地结果升级为外部 I2。 |
 | 60. Task68 fresh g10 zero-model evidence | complete / local-verifier-pass | r53 fresh campaign：167 slots、40+32+32 business/adversarial、63 mutation/95 vectors、0 model calls；Producer 与独立 `verify-phase1a-v2` 均 RC=0，`local_required_gates_passed=true`。handoff archive `sha256:3c031329...af37`、manifest `sha256:b086e9cc...38f2` 经 Verifier B 重开/重打包字节一致；报告仍保持 I2 pending/M0 false/Attestation false/Phase1B blocked。 |
 | 61. Task69 all-eight-task I2 handoff review | formal-record-created / local-unsigned | 隔离上下文 reviewer 独立校验 archive `sha256:3c031329...af37`、source commit `22b5d516…`、Verifier B RC=0（76.603s）、8 tasks/167 slots/95 vectors、79 raw facts、1407-file closure 与缺失/篡改 evidence 拒绝；用户授权后生成 `docs/evidence/20260802-ghb-g10-i2-review-record.json`，digest `sha256:34ccd2a8…a9fc`。该记录不等同外部认证。 |
-| 62. Task70 Attestation / second rebuild | blocked / authority-binding-drift | 第一次 global-M0 gate 已通过，但 g10 Schema 的 Generation Index const 仍指向 g9，Verifier B 的唯一 Attestation validator 仍拒绝 g10；未写入 Attestation，第二次重建无法合法闭合。需先修复并重新冻结受影响的 g10 Authority/source handoff，不能在旧 handoff 内回填。 |
+| 62. Task70 Attestation / second rebuild | blocked / independent-global-review-pending | g10 generation binding 与 checkout mode 已修复；fresh r10 handoff 绑定 current source/runtime/Phase1A 并通过 restrictive-umask A/B byte-identical repack。但尚无独立 global-M0 review record，故 M0/Attestation/Phase1B 仍 false/blocked；旧 r8/bounded record 不可复用。 |
 
 ## Reviewer Assessment
 

@@ -2,21 +2,25 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task73`
-- Task73 r8 handoff 已准备给独立 reviewer：source bundle 精确只含
-  `refs/heads/main -> a7be33010e6177063d0a442d2454d2b25195081d`，847 个 tracked
-  path/mode/blob（含修正后的 Attestation Schema 与 Verifier B）均经离线重建
-  对齐。A build 与 B 两次 fresh reopen/repack 产生同一 archive
-  `sha256:9754e968100b571383ff0b8eaf4d33af410fe33abfe77fd1784d89f5ed3e9db0`
-  和 manifest
-  `sha256:9d4edefd606f283ab72007039045fd973ee1e69e212986cf5fe0d010e1debd5e`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-refreeze`
+- checkout repair commit `21cd8aa874f60c2baeca1e68597cb400ed78c4d7`
+  已通过 task review；fresh r10 source bundle 只含
+  `refs/heads/main -> 21cd8aa…`，848 个 tracked path/mode/blob 均绑定 current
+  source。new runtime binding digest 为
+  `sha256:d4c05cb2fa6cf19c11a7d815ce896851ae2e8731cc13aea4baef1f248ae014ef`。
+- fresh r10 Producer/Verifier-B/正式 report 三方 bytes 一致，167 slots、63
+  mutation rows/95 vectors、0 model calls、0 unmapped；archive
+  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`
+  与 manifest
+  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`
+  经 restrictive `umask 077` Producer/B fresh reopen/repack 后逐字节不变。
 - r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
   `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` 后重新验证 ancestry 与完整 tree。
-- 新 handoff 尚未获得独立 rereview，不存在新的 local-unsigned Review Record；
-  Task70、M0、Attestation 与 Phase1B 均保持 blocked。旧 Task68/69 handoff 和
-  Review Record 只能作为历史输入，必须被新的 review/Task70 路径拒绝。
+- r10 handoff 尚未获得独立 global-M0 review，不存在新的 global review record；
+  Task70、M0、Attestation 与 Phase1B 均保持 blocked。旧 r8 handoff 与 Task73
+  bounded record 已因 source commit 改变而 stale/unusable。
 - Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
   r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
   32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和
@@ -95,6 +99,8 @@
 | SC-F68-1 | fresh g10 r53 Producer 与独立 Verifier B 均 RC=0；167/63/95、0 model calls、0 unmapped，local required gates pass；I2 pending。 | `.agent-state/experiments/ghb-calibration-v2-g10-task68-reports-r53/phase1a-hardening-report.json`; Verifier B canonical output | closed / local-only |
 | SC-F68-2 | g10 handoff 已由 A 侧生成并由 Verifier B 独立重开、离线 source checkout 和 deterministic repack；archive/manifest digest 与 source head 均稳定。 | archive `sha256:3c031329...af37`；manifest `sha256:b086e9cc...38f2`；source head `22b5d516...` | closed / handoff-ready, external I2 pending |
 | SC-F69-1 | 隔离上下文 reviewer 独立校验 g10 handoff：archive/source/Manifest closure、Verifier B RC=0、8 tasks/167 slots/95 vectors、79 raw facts、1407-file closure、A/B digest 独立及跨任务/Claim/Gate/evidence 篡改拒绝均通过；首次临时目录 0755 被安全门拒绝后以 0700 重跑通过。 | reviewer command record；Verifier B 76.603s；repack 13.333s；属性对抗约 8.7s；正式记录 digest `sha256:34ccd2a8…a9fc` | bounded PASS / local-unsigned record created; Task70 pending |
+| SC-F74-1 | Stage-C Producer/B source checkout 不再继承 caller umask 的不确定 mode；两边按 Git tree-bound mode 归一后仍重验普通文件、exact `0644/0755` 与 blob bytes。 | `21cd8aa…`；restrictive-umask regression；r10 A/B reopen | closed / task-review-pass |
+| SC-F74-2 | current-commit runtime binding、fresh zero-model Phase1A、single-ref source freeze 与 r10 handoff 已闭合；原 archive 与 A/B repack 字节一致。 | `docs/evidence/20260802-ghb-g10-global-m0-refreeze-handoff.md`；archive `sha256:260971c8…f0d7a` | handoff-ready / independent global-M0 review pending |
 
 ## Active I2 Review Findings
 
