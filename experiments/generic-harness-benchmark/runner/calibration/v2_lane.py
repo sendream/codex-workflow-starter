@@ -1630,6 +1630,7 @@ def _freeze_phase1a_authorities(
         g6 = revoked.get("ghb-calibration-v2-g6")
         g7 = revoked.get("ghb-calibration-v2-g7")
         g8 = revoked.get("ghb-calibration-v2-g8")
+        g9 = revoked.get("ghb-calibration-v2-g9")
         if (
             v1 is None
             or v1.status != "revoked"
@@ -1657,7 +1658,10 @@ def _freeze_phase1a_authorities(
             or g7.replacement_generation != "ghb-calibration-v2-g8"
             or g8 is None
             or g8.status != "stale"
-            or g8.replacement_generation != profile.generation
+            or g8.replacement_generation != "ghb-calibration-v2-g9"
+            or g9 is None
+            or g9.status != "stale"
+            or g9.replacement_generation != profile.generation
         ):
             raise _fail("Generation revocation transition is not frozen")
         revocations = revocation.project_revocation_authority(
