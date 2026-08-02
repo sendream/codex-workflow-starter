@@ -723,6 +723,8 @@ def _mutate_one(
 def _envelopes_for(
     mutation_id: str,
     seed: MutationTargetSeedSet,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
     if seed.generation != G9 and mutation_id in _G10_MUTATION_IDS:
         return _g10_envelopes_for(mutation_id)
@@ -991,7 +993,8 @@ def _envelopes_for(
         )
         envelope = (
             independent_oracle_runtime.build_public_only_treatment_mutation(
-                root
+                root,
+                authority_source=authority_source,
             )
         )
         return (
@@ -1008,7 +1011,8 @@ def _envelopes_for(
         )
         envelope = (
             independent_oracle_runtime.build_public_hidden_oracle_conflict(
-                root
+                root,
+                authority_source=authority_source,
             )
         )
         return (
@@ -1503,6 +1507,8 @@ def _g10_envelopes_for(
 def apply_closed_mutation(
     mutation_id: str,
     seed_set: MutationTargetSeedSet,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> tuple[MutationApplication, ...]:
     if mutation_id not in {
         *_TASK9B1_IDS,
@@ -1518,7 +1524,11 @@ def apply_closed_mutation(
         *_G10_MUTATION_IDS,
     }:
         raise _execution_fail("Mutation is deferred or unknown")
-    envelopes = _envelopes_for(mutation_id, seed_set)
+    envelopes = _envelopes_for(
+        mutation_id,
+        seed_set,
+        authority_source=authority_source,
+    )
     vector_ids = (
         supported_task9b2_trial_evidence_vector_ids(mutation_id)
         if mutation_id in _TASK9B2_TRIAL_EVIDENCE_IDS

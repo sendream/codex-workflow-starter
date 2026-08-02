@@ -1162,6 +1162,7 @@ def issue_vector_application_receipt(
         applications = mutations_v2.apply_closed_mutation(
             catalog_receipt.mutation_id,
             seed,
+            authority_source=authority_source,
         )
         application = next(
             item
