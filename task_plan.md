@@ -2,7 +2,7 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
 - Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-recovery-planned`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以

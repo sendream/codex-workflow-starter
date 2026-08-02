@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或

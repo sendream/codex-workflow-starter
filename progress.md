@@ -1,5 +1,11 @@
 # Progress
 
+## Current Phase
+
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
+- Lifecycle state: `r12-recovery-in-progress`
+- Next Action: `完成 r12 clean pre-freeze gates，再创建全新 formal r12 roots。`
+
 ## 2026-08-02 Task74 r11 Wrapper Stopped / r12 Formal Recovery Planned
 
 - r11 在 Producer A、Verifier B 与 report byte equality 都完成后，外层 operator
