@@ -1154,7 +1154,7 @@ def _held_payload_role_b(value: object) -> str | None:
     elif kind == "host_captured_bytes":
         if role == "materialized-episode-input":
             observed.add("materialized_input_fact")
-        elif role == "broker-transport-fact":
+        elif role in {"broker-transport-fact", "bounded-broker-sequence-fact"}:
             observed.add("broker_transport_fact")
         elif isinstance(role, str) and (
             role.startswith("broker-event-")
@@ -1357,7 +1357,7 @@ def _contract_fact_role_b(
     if leaf_kind == "host_captured_bytes":
         if fact_role == "materialized-episode-input":
             return "materialized_input_fact"
-        if fact_role == "broker-transport-fact":
+        if fact_role in {"broker-transport-fact", "bounded-broker-sequence-fact"}:
             return "broker_transport_fact"
         if isinstance(fact_role, str) and (
             fact_role.startswith("broker-event-")
