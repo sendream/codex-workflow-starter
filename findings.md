@@ -2,7 +2,16 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r11-source-binding-remediation`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`。
+- r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
+  错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
+  runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
+  复用。r12 必须使用八个全新根重新执行。
+- r12 的 wrapper 只读取 formal report 的 `benchmark_head_commit` 与
+  `source_binding_digest`，从 clean checkout 使用 Producer A 和 Verifier B 重建详细
+  binding，并校验空 `unrelated_untracked_paths`、canonical digest 与 raw Suite digest。
+  该修复解决 report-summary/object 混淆，不修改 benchmark、Authority、测试或任何
+  downstream authorization。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
@@ -14,13 +23,11 @@
 - 已将 stale r8 review record 逐字节存入 ignored historical archive（SHA-256
   `f7322266f1b70c88f1c16f334218eb90249738cbc46bff6af9b2bd0e082a8e7e`）并从 visible
   root 移除。real-root Producer A/Verifier B 现均得到空
-  `unrelated_untracked_paths` 和相同 source identity；r11 为 clean-root ready /
-  prefreeze pending，尚未进行 formal freeze。
-- 当前唯一允许的顺序是：r11 fresh formal source freeze → fresh Phase1A、fresh
+  `unrelated_untracked_paths` 和相同 source identity；r11 已 stopped/non-formal。
+- 当前唯一允许的顺序是：r12 fresh formal source freeze → fresh Phase1A、fresh
   Verifier B、fresh source bundle/handoff → 新的独立 global-M0 review。在这条序列
-  完成前，r11 仅为 clean-root ready / prefreeze pending；任何 r10 local result、
-  repack、report 或 handoff digest 都只属于历史失败记录，不能支持 M0、Attestation
-  或 Task70。
+  完成前，任何 r10/r11 local result、repack、report 或 handoff digest 都只属于历史
+  失败记录，不能支持 M0、Attestation 或 Task70。
 - Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
@@ -35,7 +42,7 @@
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。当前 blocker 是先按上述顺序完成 r11 fresh formal freeze
+  `phase1b_ready=false`。当前 blocker 是先按上述顺序完成 r12 fresh formal freeze
   与完整 fresh rebuild/handoff；只有随后才能进行新的独立 global-M0 review。
   不存在可承接到 r10 的下游 gate 或 Attestation 权限。
 - Historical / Superseded Task69：隔离上下文 reviewer 曾完成 bounded handoff-integrity PASS：独立重建 8 tasks、
