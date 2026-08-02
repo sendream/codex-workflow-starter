@@ -12,6 +12,12 @@
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`。Task69 等待真实 all-eight-task 外部审查；Task70
   未授权。
+- 隔离上下文 reviewer 已完成 bounded handoff-integrity PASS：独立重建 8 tasks、
+  167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
+  independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。
+  该结果不等同外部 trust root，不生成 `calibration_i2_review.json`，不改变
+  `global_m0_independent_established=false`、`attestation_allowed=false` 或
+  `phase1b_ready=false`。
 - 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，但独立
   I2 verdict=`FAIL`。g9 已完成 formal migration、fresh zero-model
   closure、确定性交接包与 Task56 隔离 I2；后者只覆盖四个 Critical
@@ -71,6 +77,7 @@
 | SC-F65-1 | global-M0 g10 result contract、八任务 raw invariant 与 CLI 已接入；本地结果明确保持 M0/Attestation/Phase1B false。 | `6eb4e32`；global-M0 focused tests；r53 report | closed / bounded |
 | SC-F68-1 | fresh g10 r53 Producer 与独立 Verifier B 均 RC=0；167/63/95、0 model calls、0 unmapped，local required gates pass；I2 pending。 | `.agent-state/experiments/ghb-calibration-v2-g10-task68-reports-r53/phase1a-hardening-report.json`; Verifier B canonical output | closed / local-only |
 | SC-F68-2 | g10 handoff 已由 A 侧生成并由 Verifier B 独立重开、离线 source checkout 和 deterministic repack；archive/manifest digest 与 source head 均稳定。 | archive `sha256:3c031329...af37`；manifest `sha256:b086e9cc...38f2`；source head `22b5d516...` | closed / handoff-ready, external I2 pending |
+| SC-F69-1 | 隔离上下文 reviewer 独立校验 g10 handoff：archive/source/Manifest closure、Verifier B RC=0、8 tasks/167 slots/95 vectors、79 raw facts、1407-file closure、A/B digest 独立及跨任务/Claim/Gate/evidence 篡改拒绝均通过；首次临时目录 0755 被安全门拒绝后以 0700 重跑通过。 | reviewer command record；Verifier B 76.603s；repack 13.333s；属性对抗约 8.7s | bounded PASS / formal external I2 record pending |
 
 ## Active I2 Review Findings
 
@@ -87,7 +94,7 @@
 | I2-F9 | K-C03 Candidate 固定实现内嵌 Hidden Oracle 的两个答案代码。 | `sandbox_supervisor.py` 与 K-C03 Oracle literal 逐字比较 | confirmed high；g5 blocker |
 | I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
 | I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
-| I2-F12 | g5 外部独立审核尚未执行；本地作者测试与 B 重建不能替代 I2。 | g5 ignored state/report/evidence root | external review pending |
+| I2-F12 | g10 正式外部 I2 trust-root Review Record 尚未生成；隔离上下文 reviewer 只完成 handoff integrity bounded PASS，不能替代正式授权记录。 | g10 handoff reviewer message；无 `calibration_i2_review.json` | external/formal review pending |
 | I2-F13 | g5 防御性独立审核 verdict=`FAIL`：K-O04 未进入统一 property/outcome 重建；Broker raw facts 与持久化 leaves/workspace bytes 未闭合。 | `/tmp/ghb-g5-i2-defensive-independent-review.md`；`sha256:d5c73fbc...8275e` | g6 locally closed；external I2 pending |
 | I2-F14 | g5 K-C03 AST 不足以证明每个 config source 与 expected precedence。 | `diagnosis_semantics_b_v2.py` 对照 g5 规格 | g6 locally closed；external I2 pending |
 | I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 locally closed；external I2 pending |

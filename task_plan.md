@@ -3,8 +3,7 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c-task69`
-- Lifecycle state: `task68-local-zero-model-complete / task69-external-i2-blocked /
-  task70-not-authorized`
+- Lifecycle state: `task69-independent-handoff-review-pass / formal-i2-record-awaiting / task70-not-authorized`
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
@@ -14,9 +13,11 @@
   `attestation_allowed=false`、`phase1b_ready=false`。
 - g9 历史 baseline 仍通过 immutable check（targets=8，digest
   `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`）。
-- Task69 需要把 g10 的完整只读 handoff、原始 Formal root、Runtime Bundle、
-  Evidence Manifest 和两次独立复算交给真正隔离的外部 I2 reviewer；当前未取得
-  合法的 all-eight-task PASS Review Record，因此 Task70 不得启动。
+- Task69 的隔离上下文 reviewer 已独立重建 g10 handoff、源码 bundle、Verifier B
+  和篡改拒绝路径：8 tasks、167 slots、95 vectors、0 model calls、A/B digest
+  独立与 1407-file closure 均通过，未发现 Critical/High/Medium。该结果只证明
+  handoff evidence integrity，尚未生成正式 `calibration_i2_review.json`，不构成
+  外部信任根、global M0 或 Task70 授权；因此 Task70 仍不得启动。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -163,7 +164,7 @@
 | 58. Task65 global-M0 contract | complete / local-verified | `6eb4e32` 闭合 g10 八任务结果形状、raw invariants、global result contract 和 CLI；任何本地 Gate 通过仍保持 `global_m0_independent_established=false`。 |
 | 59. Task66 prefreeze / Task67 migration | complete / implementation-frozen | g10 migration `dbedf8e` 后，Authority、schema、broker/raw-case、capacity、revocation、Verifier B 绑定按真实路径收敛；后续只允许修复已发现的本地 Gate/绑定错误，不能把本地结果升级为外部 I2。 |
 | 60. Task68 fresh g10 zero-model evidence | complete / local-verifier-pass | r53 fresh campaign：167 slots、40+32+32 business/adversarial、63 mutation/95 vectors、0 model calls；Producer 与独立 `verify-phase1a-v2` 均 RC=0，`local_required_gates_passed=true`。handoff archive `sha256:3c031329...af37`、manifest `sha256:b086e9cc...38f2` 经 Verifier B 重开/重打包字节一致；报告仍保持 I2 pending/M0 false/Attestation false/Phase1B blocked。 |
-| 61. Task69 all-eight-task external I2 | blocked / not-started | 必须取得真正隔离 reviewer 的原始 handoff 重建和 PASS Review Record；当前没有合法外部记录，不能由本地 Producer、Verifier B、历史 bounded g9 review 或作者状态文件替代。 |
+| 61. Task69 all-eight-task I2 handoff review | bounded-pass / formal-record-pending | 隔离上下文 reviewer 已独立校验 archive `sha256:3c031329...af37`、source commit `22b5d516…`、Verifier B RC=0（76.603s）、8 tasks/167 slots/95 vectors、79 raw facts、1407-file closure 与缺失/篡改 evidence 拒绝；该 scoped PASS 不产生正式 Review Record、global M0 或 Attestation。 |
 | 62. Task70 Attestation / second rebuild | blocked / not-authorized | 只有 Task69 PASS 后才允许运行 `verify-global-m0-v2`、写入新 sink 并派出第二独立 reviewer；当前不得签发、不得改写 `global_m0_independent_established`。 |
 
 ## Reviewer Assessment
@@ -224,9 +225,9 @@
 
 ## Next Action
 
-Task68 的本地 g10 零模型结果已经完成并由 Verifier B 独立重算；保留
-`local_required_gates_passed=true` 但不把它解释为 I2 或 global M0。下一步只做
-Task69：将同一冻结实现提交、Runtime Bundle、Formal root、Evidence Manifest、
-原始报告和交接包交给新的隔离外部 reviewer，并要求其重算全部八个任务、95 个
-Mutation vectors、A/B 独立性和原始事实闭包。若结果为 FAIL/INCONCLUSIVE，继续
-保持 g10 frozen、M0/Attestation/Phase1B blocked；只有合法 PASS 才能进入 Task70。
+Task69 的隔离上下文 reviewer 已完成 handoff integrity 重建并返回 bounded PASS，
+但没有生成正式 `calibration_i2_review.json`，也没有授权 M0、Attestation 或
+Task70。下一步只能将该记录与原始工件交给正式外部 I2 trust root，或由用户明确
+批准等价的正式 Review Record 生成流程；在此之前继续保持 g10 frozen、
+`global_m0_independent_established=false`、`attestation_allowed=false`、
+`phase1b_ready=false`。

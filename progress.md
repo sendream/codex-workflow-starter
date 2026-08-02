@@ -1,5 +1,22 @@
 # Progress
 
+## 2026-08-02 Task69 Isolated Handoff Review / Task70 Still Blocked
+
+- 隔离上下文 reviewer 已独立校验 g10 handoff archive digest
+  `sha256:3c031329ca28e5e2988abe135ec6ce6ec2196e8a56c03ca2afe7173ba3fbaf37`，
+  解包得到 2619 logical rows / 2615 objects、7 root digests，source bundle
+  重建到 `22b5d516…`，843 条源码树与 source manifest 对齐。
+- 独立 Verifier B RC=0，wall 76.603s；独立 repack RC=0，13.333s；8 tasks、167
+  slots、63 mutation slots/95 vectors、104 candidate/63 infra、0 model calls、
+  79 raw-case facts 与 1407-file closure 均通过。跨任务 Run/Mutation 绑定、
+  Claim/Gate 自证、缺失/篡改 evidence 和 Candidate/Infra 重标测试均被拒绝。
+- reviewer 正式摘要为 `PASS`（Critical=0 / High=0 / Medium=0），但明确限定为
+  handoff evidence integrity review；没有生成 `calibration_i2_review.json`，不构成
+  外部信任根、global M0、Attestation 或 Task70 授权。Task70 继续 blocked。
+- 首次临时 Verifier B 运行因临时 logical root 默认 0755 被 0700 安全合同拒绝，
+  修正临时装配权限后 RC=0；该过程装配事实已记录，不修改正式 handoff。
+- Next Action: 将原始 handoff 与该 scoped review 交给正式外部 I2 trust root，或由用户明确批准等价的正式 Review Record 生成流程；在此之前继续保持 Task70 blocked。
+
 ## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Task69 Blocked
 
 - Task63–65 的 g10 typed Mutation、atomic publisher/Phase1B preflight 和
@@ -587,9 +604,7 @@
 ## Current Status
 
 - Active task id: `20260731-harness-global-m0-stage-c-task69`
-- Lifecycle state:
-  `task68-local-zero-model-complete / task69-external-i2-blocked /
-  task70-not-authorized`
+- Lifecycle state: `task69-independent-handoff-review-pass / formal-i2-record-awaiting / task70-not-authorized`
 - g8=stale/I2-fail；g9 保持 immutable baseline，g10 是当前 successor
   zero-model generation。Task57–68 已完成本地实施与收口。
 - g10 r53 本地证据：167 logical slots、40 generated、32 legacy Critical
@@ -597,10 +612,9 @@
   model calls；Producer 与 Verifier B 均已在同一 sealed root 上重算通过。
 - 当前仍严格保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。Task69 只等待真实 all-eight-task 外部 I2；Task70
-  未授权。
-- 下一步：将 g10 handoff 交给隔离外部 reviewer，要求从 source bundle、Formal
-  root 和原始 Artifact 独立重算；若非合法 PASS，继续保持上述阻塞边界。
+  `phase1b_ready=false`。隔离上下文 reviewer 只完成 handoff integrity bounded
+  PASS，未生成正式 Review Record；Task70 仍未授权。
+- Next Action: 将原始 handoff 与该 scoped review 交给正式外部 I2 trust root，或由用户明确批准等价的正式 Review Record 生成流程；在此之前继续保持上述阻塞边界。
 
 ## Workflow Trace
 
