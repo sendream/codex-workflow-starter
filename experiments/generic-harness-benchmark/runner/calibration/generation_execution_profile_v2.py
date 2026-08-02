@@ -357,24 +357,21 @@ def _broker_event_count(
     cohort: str,
     case_kind: str,
 ) -> int:
+    # g10 K-O03 uses the bounded broker sequence as one transport fact.  Its
+    # embedded sequence events are already covered by that fact and must not
+    # be declared a second, separate broker-event artifact.
+    if generation == G10 and task_id == "K-O03":
+        return 0
     if task_id == "K-O04" and case_kind in {"positive", "isomorphic"}:
         return 3
     if cohort == "generated_episode":
         required = (
             task_id in {"K-C01", "K-C02", "K-C04"}
             and arm != "known_good"
-        ) or (
-            generation == G10
-            and task_id == "K-O03"
-            and arm == "known_bad"
         )
     else:
         required = (
             task_id in {"K-C02", "K-C04"}
-            and arm == "known_bad"
-        ) or (
-            generation == G10
-            and task_id == "K-O03"
             and arm == "known_bad"
         )
     return int(required)
