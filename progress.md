@@ -1,6 +1,6 @@
 # Progress
 
-## 2026-08-02 Task69 Isolated Handoff Review / Task70 Still Blocked
+## 2026-08-02 Task69 Review Record Created / Task70 Still Blocked
 
 - 隔离上下文 reviewer 已独立校验 g10 handoff archive digest
   `sha256:3c031329ca28e5e2988abe135ec6ce6ec2196e8a56c03ca2afe7173ba3fbaf37`，
@@ -10,14 +10,17 @@
   slots、63 mutation slots/95 vectors、104 candidate/63 infra、0 model calls、
   79 raw-case facts 与 1407-file closure 均通过。跨任务 Run/Mutation 绑定、
   Claim/Gate 自证、缺失/篡改 evidence 和 Candidate/Infra 重标测试均被拒绝。
-- reviewer 正式摘要为 `PASS`（Critical=0 / High=0 / Medium=0），但明确限定为
-  handoff evidence integrity review；没有生成 `calibration_i2_review.json`，不构成
-  外部信任根、global M0、Attestation 或 Task70 授权。Task70 继续 blocked。
+- reviewer 正式摘要为 `PASS`（Critical=0 / High=0 / Medium=0），明确限定为
+  handoff evidence integrity review。用户已授权生成
+  `docs/evidence/20260802-ghb-g10-i2-review-record.json`，record digest 为
+  `sha256:34ccd2a85f951ff1043c74ac1f4413ea28794d43ff6485da467605028978a9fc`；
+  该记录为 `local-unsigned`，不构成外部信任根、global M0、Attestation 或
+  Task70 授权。Task70 继续 blocked。
 - 首次临时 Verifier B 运行因临时 logical root 默认 0755 被 0700 安全合同拒绝，
   修正临时装配权限后 RC=0；该过程装配事实已记录，不修改正式 handoff。
-- Next Action: 将原始 handoff 与该 scoped review 交给正式外部 I2 trust root，或由用户明确批准等价的正式 Review Record 生成流程；在此之前继续保持 Task70 blocked。
+- Next Action: 等待用户单独授权 Task70 第二次重建；在此之前继续保持 Task70 blocked。
 
-## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Task69 Blocked
+## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Historical Snapshot
 
 - Task63–65 的 g10 typed Mutation、atomic publisher/Phase1B preflight 和
   global-M0 result contract 已落地；Task67 的 g9→g10 Authority migration
@@ -36,8 +39,9 @@
   `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`。g9 immutable baseline 仍 PASS，targets=8。
-- Task69 仍未完成：缺少真实隔离外部 reviewer 的 all-eight-task PASS Record；
-  Task70 未授权，禁止签发 Attestation 或把本地 Verifier 结果升级为 M0。
+- 当时 Task69 尚未完成；随后已由下一节记录的隔离 reviewer 与用户授权的
+  `local-unsigned` Review Record 接续。Task70 仍未授权，禁止签发 Attestation
+  或把本地 Verifier 结果升级为 M0。
 - Task68 handoff 已生成并由 Verifier B 独立重开/重打包：archive digest
   `sha256:3c031329ca28e5e2988abe135ec6ce6ec2196e8a56c03ca2afe7173ba3fbaf37`，
   manifest digest `sha256:b086e9ccb712297b4570cb6edb57cd7c5c520334ccd28d4df4d76627787038f2`；
@@ -604,7 +608,7 @@
 ## Current Status
 
 - Active task id: `20260731-harness-global-m0-stage-c-task69`
-- Lifecycle state: `task69-independent-handoff-review-pass / formal-i2-record-awaiting / task70-not-authorized`
+- Lifecycle state: `task69-formal-record-created / task70-second-rebuild-not-authorized`
 - g8=stale/I2-fail；g9 保持 immutable baseline，g10 是当前 successor
   zero-model generation。Task57–68 已完成本地实施与收口。
 - g10 r53 本地证据：167 logical slots、40 generated、32 legacy Critical
@@ -612,9 +616,9 @@
   model calls；Producer 与 Verifier B 均已在同一 sealed root 上重算通过。
 - 当前仍严格保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。隔离上下文 reviewer 只完成 handoff integrity bounded
-  PASS，未生成正式 Review Record；Task70 仍未授权。
-- Next Action: 将原始 handoff 与该 scoped review 交给正式外部 I2 trust root，或由用户明确批准等价的正式 Review Record 生成流程；在此之前继续保持上述阻塞边界。
+  `phase1b_ready=false`。隔离上下文 reviewer 已完成 handoff integrity bounded
+  PASS，正式记录为 `local-unsigned`；Task70 仍未授权。
+- Next Action: 等待用户单独授权 Task70 第二次重建；在此之前继续保持上述阻塞边界。
 
 ## Workflow Trace
 
