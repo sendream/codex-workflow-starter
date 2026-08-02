@@ -1141,11 +1141,16 @@ def _oracle_consistency_live(
         / "calibration"
         / "v2"
     )
+    producer_authority, verifier_authority = _active_k_o04_authority_sources()
     treatment = independent_oracle_runtime.build_public_only_treatment_mutation(
-        root
+        root,
+        authority_source=producer_authority,
     )
     authority = (
-        independent_oracle_runtime.build_public_hidden_oracle_conflict(root)
+        independent_oracle_runtime.build_public_hidden_oracle_conflict(
+            root,
+            authority_source=producer_authority,
+        )
     )
     if (
         canonical_bytes(target.baseline)
@@ -1158,11 +1163,13 @@ def _oracle_consistency_live(
         root,
         treatment_mutation=treatment,
         use_mutated=False,
+        authority_source=producer_authority,
     ) as comparison:
         independent_oracle_b.verify_k_o04_oracle_consistency(
             **_comparison_arguments(
                 comparison,
                 oracle_authority=authority.baseline,
+                verifier_authority_source=verifier_authority,
             )
         )
         try:
@@ -1170,6 +1177,7 @@ def _oracle_consistency_live(
                 **_comparison_arguments(
                     comparison,
                     oracle_authority=authority.mutated,
+                    verifier_authority_source=verifier_authority,
                 )
             )
         except independent_oracle_b.IndependentOracleVerificationError as error:

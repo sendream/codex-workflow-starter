@@ -1324,4 +1324,5 @@ def verify_k_o04_oracle_consistency(
         oracle_authority=authority,
         public_host_execution_facts=public_host_execution_facts,
         hidden_host_execution_facts=hidden_host_execution_facts,
+        authority_source=authority_source,
     )
