@@ -87,6 +87,17 @@ class SourceBindingBV2Tests(unittest.TestCase):
                 forged,
             )
 
+    def test_visible_untracked_repository_state_is_rejected(self) -> None:
+        (self.root / "notes.txt").write_text("review note\n")
+
+        with self.assertRaisesRegex(
+            source_binding_b.SourceBindingVerificationError,
+            "untracked repository state",
+        ):
+            source_binding_b.recompute_benchmark_source_binding(
+                self.root, self.root / "bench"
+            )
+
     def test_document_commit_preserves_benchmark_implementation_identity(
         self,
     ) -> None:

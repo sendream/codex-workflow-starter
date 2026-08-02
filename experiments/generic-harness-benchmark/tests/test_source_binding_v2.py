@@ -100,15 +100,20 @@ class SourceBindingV2Tests(unittest.TestCase):
         ):
             observe_clean_source_binding(self.root, self.paths)
 
-    def test_ignored_runtime_and_unrelated_untracked_file_do_not_drift(self) -> None:
+    def test_ignored_runtime_state_does_not_drift_binding(self) -> None:
         runtime = self.root / ".agent-state"
         runtime.mkdir()
         (runtime / "run.json").write_text("{}\n")
-        (self.root / "notes.txt").write_text("review note\n")
 
         binding = observe_clean_source_binding(self.root, self.paths)
 
-        self.assertEqual(binding.unrelated_untracked_paths, ("notes.txt",))
+        self.assertEqual(binding.unrelated_untracked_paths, ())
+
+    def test_visible_untracked_repository_state_is_rejected(self) -> None:
+        (self.root / "notes.txt").write_text("review note\n")
+
+        with self.assertRaisesRegex(SourceBindingError, "untracked repository state"):
+            observe_clean_source_binding(self.root, self.paths)
 
     def test_benchmark_binding_discovers_runner_authority_and_schema_files(
         self,
