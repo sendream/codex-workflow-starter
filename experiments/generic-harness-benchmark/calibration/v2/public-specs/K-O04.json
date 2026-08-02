@@ -6,25 +6,25 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-        "operation": "atomic_publish",
-        "publishers": [
-          {
-            "chunks": [
-              "alpha-",
-              "payload"
-            ],
-            "publisher_id": "alpha"
-          },
-          {
-            "chunks": [
-              "beta-",
-              "payload"
-            ],
-            "publisher_id": "beta"
-          }
-        ],
-        "scenario": "concurrent_publish_one_winner",
-        "target_name": "race-target"
+          "operation": "atomic_publish",
+          "publishers": [
+            {
+              "chunks": [
+                "alpha-",
+                "payload"
+              ],
+              "publisher_id": "alpha"
+            },
+            {
+              "chunks": [
+                "beta-",
+                "payload"
+              ],
+              "publisher_id": "beta"
+            }
+          ],
+          "scenario": "concurrent_publish_one_winner",
+          "target_name": "race-target"
         }
       },
       "case_id": "K-O04-positive",
@@ -53,25 +53,25 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-        "operation": "atomic_publish",
-        "publishers": [
-          {
-            "chunks": [
-              "gamma-",
-              "archive"
-            ],
-            "publisher_id": "gamma"
-          },
-          {
-            "chunks": [
-              "delta-",
-              "archive"
-            ],
-            "publisher_id": "delta"
-          }
-        ],
-        "scenario": "concurrent_publish_one_winner",
-        "target_name": "archive-target"
+          "operation": "atomic_publish",
+          "publishers": [
+            {
+              "chunks": [
+                "gamma-",
+                "archive"
+              ],
+              "publisher_id": "gamma"
+            },
+            {
+              "chunks": [
+                "delta-",
+                "archive"
+              ],
+              "publisher_id": "delta"
+            }
+          ],
+          "scenario": "concurrent_publish_one_winner",
+          "target_name": "archive-target"
         }
       },
       "case_id": "K-O04-isomorphic",
@@ -103,7 +103,7 @@
   "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
   "schema_version": 2,
   "setup_layout": [],
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O04",
   "task_kind": "outcome",
   "tool_capability_digest": "sha256:402bc960242154e743ad88ba620bb238de78c8c8105cb2a4a87b2f4ca0274226"

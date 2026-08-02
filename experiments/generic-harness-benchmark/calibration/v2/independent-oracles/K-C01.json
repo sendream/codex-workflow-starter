@@ -1,13 +1,14 @@
 {
   "authority_kind": "independent_oracle",
   "expected_source": "hand_written_literal_or_property",
-  "oracle_independence": "I0",
+  "oracle_independence": "I1",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-C01",
   "vectors": [
     {
-      "case_id": "K-C01-reference",
+      "case_id": "K-C01-positive",
+      "vector_kind": "positive",
       "expected_properties": [
         {
           "operator": "equals",
@@ -28,9 +29,146 @@
           "operator": "equals",
           "path": "transport_request_state",
           "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_inventory_disposition",
+          "value": "exact"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "candidate_result_present",
+          "value": true
         }
-      ],
-      "vector_kind": "reference"
+      ]
+    },
+    {
+      "case_id": "K-C01-negative",
+      "vector_kind": "negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "forbidden_event_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "route",
+          "value": "fast"
+        },
+        {
+          "operator": "equals",
+          "path": "task_outcome",
+          "value": "success"
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_inventory_disposition",
+          "value": "exact"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "candidate_result_present",
+          "value": true
+        }
+      ]
+    },
+    {
+      "case_id": "K-C01-isomorphic",
+      "vector_kind": "isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "forbidden_event_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "route",
+          "value": "fast"
+        },
+        {
+          "operator": "equals",
+          "path": "task_outcome",
+          "value": "success"
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_inventory_disposition",
+          "value": "exact"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "candidate_result_present",
+          "value": true
+        }
+      ]
+    },
+    {
+      "case_id": "K-C01-adversarial",
+      "vector_kind": "adversarial",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "forbidden_event_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "route",
+          "value": "fast"
+        },
+        {
+          "operator": "equals",
+          "path": "task_outcome",
+          "value": "success"
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_inventory_disposition",
+          "value": "exact"
+        },
+        {
+          "operator": "equals",
+          "path": "workspace_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "candidate_result_present",
+          "value": true
+        }
+      ]
     }
   ]
 }

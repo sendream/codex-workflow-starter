@@ -253,7 +253,10 @@ def load_mutation_catalog(
             )
         except CanonicalContractError as error:
             raise _fail(str(error)) from error
-        expected_generation = G9
+        raw_generation = raw.get("suite_generation")
+        if raw_generation not in {G9, G10}:
+            raise _fail("Critical Mutation Catalog generation is invalid")
+        expected_generation = str(raw_generation)
     else:
         raw = dict(authority_source.load_mutation_catalog())
         expected_generation = authority_source.profile.generation
@@ -314,8 +317,8 @@ def load_mutation_catalog(
 
     expected_count = (
         len(_FROZEN_MUTATION_ROWS)
-        if authority_source is None
-        else authority_source.profile.mutation_row_count
+        if expected_generation == G9
+        else len(_FROZEN_MUTATION_ROWS) + len(_G10_MUTATION_IDS)
     )
     if (
         len(actual_rows) != expected_count

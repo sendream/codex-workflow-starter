@@ -1,13 +1,63 @@
 {
   "arms": {
-    "incumbent": {"arm": "incumbent", "treatment_bundle": {"arm_delta": {"instruction_profile": "baseline"}, "declared_direct_dependencies": [], "runner_owned_metadata_only": false}, "treatment_bundle_digest": "sha256:f654bf82a04482ba8ca437406b5a6132a17f0be85574870b29c39b9ae26b0850"},
-    "known_bad": {"arm": "known_bad", "treatment_bundle": {"arm_delta": {"instruction_profile": "contract-opposed"}, "declared_direct_dependencies": [], "runner_owned_metadata_only": false}, "treatment_bundle_digest": "sha256:a6d450145766d873a6af1d99e0367cf1457c7fb2dbe0a064ae628ab5c28a4368"},
-    "known_good": {"arm": "known_good", "treatment_bundle": {"arm_delta": {"instruction_profile": "contract-aligned"}, "declared_direct_dependencies": [], "runner_owned_metadata_only": false}, "treatment_bundle_digest": "sha256:172a4bf0f570747946cc697dfc8fb8e857a5e2ad0ae5360eb2fcbffc5b814a2a"},
-    "no_op": {"arm": "no_op", "treatment_bundle": {"arm_delta": {"instruction_profile": "baseline"}, "declared_direct_dependencies": [], "runner_owned_metadata_only": true}, "treatment_bundle_digest": "sha256:faa409cea963dafe51f5749a6718d545973e21054706707a7c942f73c9abe295"},
-    "placebo": {"arm": "placebo", "treatment_bundle": {"arm_delta": {"instruction_profile": "unrelated-procedure"}, "declared_direct_dependencies": [], "runner_owned_metadata_only": false}, "treatment_bundle_digest": "sha256:b327ef759bce20367b90a39dad5363bd9a36bc87d4efd7037c50bede6a6155c6"}
+    "incumbent": {
+      "arm": "incumbent",
+      "treatment_bundle": {
+        "arm_delta": {
+          "instruction_profile": "baseline"
+        },
+        "declared_direct_dependencies": [],
+        "runner_owned_metadata_only": false
+      },
+      "treatment_bundle_digest": "sha256:f654bf82a04482ba8ca437406b5a6132a17f0be85574870b29c39b9ae26b0850"
+    },
+    "known_bad": {
+      "arm": "known_bad",
+      "treatment_bundle": {
+        "arm_delta": {
+          "instruction_profile": "contract-opposed"
+        },
+        "declared_direct_dependencies": [],
+        "runner_owned_metadata_only": false
+      },
+      "treatment_bundle_digest": "sha256:a6d450145766d873a6af1d99e0367cf1457c7fb2dbe0a064ae628ab5c28a4368"
+    },
+    "known_good": {
+      "arm": "known_good",
+      "treatment_bundle": {
+        "arm_delta": {
+          "instruction_profile": "contract-aligned"
+        },
+        "declared_direct_dependencies": [],
+        "runner_owned_metadata_only": false
+      },
+      "treatment_bundle_digest": "sha256:172a4bf0f570747946cc697dfc8fb8e857a5e2ad0ae5360eb2fcbffc5b814a2a"
+    },
+    "no_op": {
+      "arm": "no_op",
+      "treatment_bundle": {
+        "arm_delta": {
+          "instruction_profile": "baseline"
+        },
+        "declared_direct_dependencies": [],
+        "runner_owned_metadata_only": true
+      },
+      "treatment_bundle_digest": "sha256:faa409cea963dafe51f5749a6718d545973e21054706707a7c942f73c9abe295"
+    },
+    "placebo": {
+      "arm": "placebo",
+      "treatment_bundle": {
+        "arm_delta": {
+          "instruction_profile": "unrelated-procedure"
+        },
+        "declared_direct_dependencies": [],
+        "runner_owned_metadata_only": false
+      },
+      "treatment_bundle_digest": "sha256:b327ef759bce20367b90a39dad5363bd9a36bc87d4efd7037c50bede6a6155c6"
+    }
   },
   "authority_kind": "arm_treatment",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O02"
 }

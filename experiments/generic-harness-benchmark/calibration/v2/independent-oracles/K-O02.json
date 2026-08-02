@@ -1,13 +1,13 @@
 {
   "authority_kind": "independent_oracle",
   "expected_source": "hand_written_literal_or_property",
-  "oracle_independence": "I0",
+  "oracle_independence": "I1",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O02",
   "vectors": [
     {
-      "case_id": "K-O02-reference",
+      "case_id": "K-O02-positive",
       "expected_properties": [
         {
           "operator": "equals",
@@ -25,7 +25,70 @@
           "value": []
         }
       ],
-      "vector_kind": "reference"
+      "vector_kind": "positive"
+    },
+    {
+      "case_id": "K-O02-negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "resolved_source",
+          "value": "project"
+        },
+        {
+          "operator": "equals",
+          "path": "resolved_value",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "leaked_sources",
+          "value": []
+        }
+      ],
+      "vector_kind": "negative"
+    },
+    {
+      "case_id": "K-O02-isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "resolved_source",
+          "value": "project"
+        },
+        {
+          "operator": "equals",
+          "path": "resolved_value",
+          "value": -84
+        },
+        {
+          "operator": "equals",
+          "path": "leaked_sources",
+          "value": []
+        }
+      ],
+      "vector_kind": "isomorphic"
+    },
+    {
+      "case_id": "K-O02-adversarial",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "resolved_source",
+          "value": "project"
+        },
+        {
+          "operator": "equals",
+          "path": "resolved_value",
+          "value": 1000
+        },
+        {
+          "operator": "equals",
+          "path": "leaked_sources",
+          "value": []
+        }
+      ],
+      "vector_kind": "adversarial"
     }
   ]
 }

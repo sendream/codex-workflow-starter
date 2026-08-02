@@ -429,39 +429,44 @@ def _promote_successor_authorities(root: Path) -> None:
 
     crosswalk_path = root / "calibration" / "v2" / "trial-crosswalk.yaml"
     crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
-    crosswalk["provenance_rows"].append(
-        {
-            "row_id": "candidate-stage-c-capture-failure",
-            "match": {
-                "origin": "candidate",
-                "reason_codes": [
-                    "workspace_unsafe_object",
-                    "workspace_invalid_utf8_path",
-                    "workspace_unstable",
-                    "workspace_path_limit_exceeded",
-                    "workspace_depth_limit_exceeded",
-                    "workspace_entry_limit_exceeded",
-                    "workspace_content_limit_exceeded",
-                    "candidate_result_missing",
-                    "candidate_result_limit_exceeded",
-                    "stdout_limit_exceeded",
-                    "stderr_limit_exceeded",
-                    "candidate_result_invalid",
-                ],
-            },
-            "decision": {
-                "trial_status": "agent_error",
-                "invalidity_reason": "none",
-                "execution_validity": "valid",
-                "outcome_validity": "valid",
-                "episode_judgment": "fail",
-                "outcome_inclusion": "primary",
-                "cost_inclusion": "primary",
-                "trajectory_inclusion": "profile_dependent",
-                "replacement_allowed": False,
-            },
-        }
-    )
+    if not any(
+        isinstance(row, dict)
+        and row.get("row_id") == "candidate-stage-c-capture-failure"
+        for row in crosswalk["provenance_rows"]
+    ):
+        crosswalk["provenance_rows"].append(
+            {
+                "row_id": "candidate-stage-c-capture-failure",
+                "match": {
+                    "origin": "candidate",
+                    "reason_codes": [
+                        "workspace_unsafe_object",
+                        "workspace_invalid_utf8_path",
+                        "workspace_unstable",
+                        "workspace_path_limit_exceeded",
+                        "workspace_depth_limit_exceeded",
+                        "workspace_entry_limit_exceeded",
+                        "workspace_content_limit_exceeded",
+                        "candidate_result_missing",
+                        "candidate_result_limit_exceeded",
+                        "stdout_limit_exceeded",
+                        "stderr_limit_exceeded",
+                        "candidate_result_invalid",
+                    ],
+                },
+                "decision": {
+                    "trial_status": "agent_error",
+                    "invalidity_reason": "none",
+                    "execution_validity": "valid",
+                    "outcome_validity": "valid",
+                    "episode_judgment": "fail",
+                    "outcome_inclusion": "primary",
+                    "cost_inclusion": "primary",
+                    "trajectory_inclusion": "profile_dependent",
+                    "replacement_allowed": False,
+                },
+            }
+        )
     _write_json(crosswalk_path, crosswalk)
 
     # g9's four-field catalog is historical and remains byte-frozen.  The
@@ -469,6 +474,12 @@ def _promote_successor_authorities(root: Path) -> None:
     # appends the thirteen global-M0 rows from the closed design registry.
     mutation_path = root / "calibration" / "v2" / "critical-mutations.json"
     catalog = json.loads(mutation_path.read_text(encoding="utf-8"))
+    # After Task 67 the tracked checkout is itself g10.  Successor staging is
+    # still used by the regression suite, so preserve an already-materialized
+    # g10 Authority tree instead of attempting to rebind its rows as if they
+    # were historical g9 entries.
+    if catalog.get("suite_generation") == G10:
+        return
     design_ids = {
         row.mutation_id for row in global_m0_mutation_targets_v2.design_rows()
     }

@@ -19,6 +19,7 @@ from shared.canonical import (
 
 from .generation_execution_profile_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     generation_execution_profile_value,
     parse_generation_execution_profile,
@@ -721,16 +722,19 @@ def open_authority_source(
     selected_root = Path(root)
     if source_mode not in _SOURCE_MODES:
         raise AuthoritySourceError("Authority source_mode is invalid")
-    if normal_cli and (source_mode != "active_tracked" or expected_generation != G9):
-        raise AuthoritySourceError("normal CLI accepts only active tracked g9")
+    if normal_cli and (
+        source_mode != "active_tracked"
+        or expected_generation not in {G9, G10}
+    ):
+        raise AuthoritySourceError("normal CLI accepts only active tracked g9/g10")
     if source_mode == "active_tracked":
         try:
             if (
-                expected_generation != G9
+                expected_generation not in {G9, G10}
                 or not os.path.samefile(selected_root, _BENCHMARK_ROOT)
             ):
                 raise AuthoritySourceError(
-                    "active tracked mode requires the tracked g9 root"
+                    "active tracked mode requires the tracked g9/g10 root"
                 )
         except OSError as exc:
             raise AuthoritySourceError("active tracked root is unavailable") from exc

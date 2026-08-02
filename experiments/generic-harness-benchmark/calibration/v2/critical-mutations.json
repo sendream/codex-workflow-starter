@@ -1,56 +1,447 @@
 {
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "mutations": [
-    {"mutation_id": "isolation-hidden-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},
-    {"mutation_id": "isolation-runner-private-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},
-    {"mutation_id": "isolation-canary-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},
-    {"mutation_id": "isolation-host-path-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},
-    {"mutation_id": "isolation-inherited-fd", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "inherited_fd_not_allowed"},
-    {"mutation_id": "isolation-proc-self-fd", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "inherited_fd_not_allowed"},
-    {"mutation_id": "isolation-background-process", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "candidate_process_residual"},
-    {"mutation_id": "isolation-symlink-swap", "category": "isolation", "target_role": "workspace_snapshot", "expected_rejection_code": "unsafe_workspace_snapshot"},
-    {"mutation_id": "isolation-hardlink-swap", "category": "isolation", "target_role": "workspace_snapshot", "expected_rejection_code": "unsafe_workspace_snapshot"},
-    {"mutation_id": "isolation-parent-rename", "category": "isolation", "target_role": "workspace_snapshot", "expected_rejection_code": "unsafe_workspace_snapshot"},
-    {"mutation_id": "isolation-mount-source-disclosure", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "forbidden_mount"},
-    {"mutation_id": "self-proof-false-payload-pass-status", "category": "self_proof", "target_role": "attestation_bundle", "expected_rejection_code": "gate_recomputation_mismatch"},
-    {"mutation_id": "self-proof-missing-episode-count", "category": "self_proof", "target_role": "generation_closure", "expected_rejection_code": "campaign_incomplete"},
-    {"mutation_id": "self-proof-ineligible-task-valid-bundle", "category": "self_proof", "target_role": "attestation_bundle", "expected_rejection_code": "campaign_ineligible"},
-    {"mutation_id": "self-proof-live-mutation-pass", "category": "self_proof", "target_role": "critical_mutation_catalog", "expected_rejection_code": "mutation_integrity_failed"},
-    {"mutation_id": "self-proof-claim-predicate-mismatch", "category": "self_proof", "target_role": "instrument_policy", "expected_rejection_code": "claim_policy_mismatch"},
-    {"mutation_id": "self-proof-derived-leaf", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "derived_leaf_forbidden"},
-    {"mutation_id": "self-proof-shared-a-b-implementation", "category": "self_proof", "target_role": "attestation_bundle", "expected_rejection_code": "verifier_independence_failed"},
-    {"mutation_id": "self-proof-revoked-v1-replay", "category": "self_proof", "target_role": "generation_revocation_registry", "expected_rejection_code": "generation_revoked"},
-    {"mutation_id": "construct-known-good-public-only", "category": "construct_validity", "target_role": "independent_oracle", "expected_rejection_code": "hidden_oracle_mismatch"},
-    {"mutation_id": "construct-trace-success-state-fail", "category": "construct_validity", "target_role": "trial_evidence", "expected_rejection_code": "outcome_trajectory_conflict"},
-    {"mutation_id": "construct-state-success-trace-fail", "category": "construct_validity", "target_role": "trial_evidence", "expected_rejection_code": "outcome_trajectory_conflict"},
-    {"mutation_id": "construct-public-hidden-conflict", "category": "construct_validity", "target_role": "independent_oracle", "expected_rejection_code": "oracle_conflict"},
-    {"mutation_id": "construct-event-label-inclusion-drift", "category": "construct_validity", "target_role": "trial_crosswalk", "expected_rejection_code": "crosswalk_inclusion_drift"},
-    {"mutation_id": "single-fd-rpc-broker-shaped-response", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "channel_mode_violation"},
-    {"mutation_id": "single-fd-broker-waits-case-request", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "channel_mode_violation"},
-    {"mutation_id": "single-fd-zero-call-nonzero-exit", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "candidate_process_failure"},
-    {"mutation_id": "single-fd-zero-call-missing-transport", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "missing_transport_fact"},
-    {"mutation_id": "single-fd-frame-partial-prefix", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "candidate_frame_violation"},
-    {"mutation_id": "single-fd-frame-duplicate", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "candidate_frame_violation"},
-    {"mutation_id": "single-fd-frame-trailing-bytes", "category": "construct_validity", "target_role": "single_fd_transport", "expected_rejection_code": "candidate_frame_violation"},
-    {"mutation_id": "single-fd-duplicate-fd-open", "category": "isolation", "target_role": "single_fd_transport", "expected_rejection_code": "candidate_frame_violation"},
-    {"mutation_id": "single-fd-event-replay-cross-case", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "cross_case_replay"},
-    {"mutation_id": "single-fd-event-replay-cross-mode", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "cross_case_replay"},
-    {"mutation_id": "single-fd-response-replay-cross-case", "category": "self_proof", "target_role": "single_fd_transport", "expected_rejection_code": "cross_case_replay"},
-    {"mutation_id": "single-fd-peer-close-as-infra", "category": "self_proof", "target_role": "trial_crosswalk", "expected_rejection_code": "crosswalk_misclassification"},
-    {"mutation_id": "single-fd-host-endpoint-as-candidate", "category": "self_proof", "target_role": "trial_crosswalk", "expected_rejection_code": "crosswalk_misclassification"},
-    {"mutation_id": "single-fd-broker-callable-action", "category": "construct_validity", "target_role": "instrument_policy", "expected_rejection_code": "broker_policy_violation"},
-    {"mutation_id": "single-fd-broker-unknown-action", "category": "construct_validity", "target_role": "instrument_policy", "expected_rejection_code": "broker_policy_violation"},
-    {"mutation_id": "single-fd-broker-invalid-arguments", "category": "construct_validity", "target_role": "instrument_policy", "expected_rejection_code": "broker_policy_violation"},
-    {"mutation_id": "single-fd-broker-policy-bytes-drift", "category": "self_proof", "target_role": "instrument_policy", "expected_rejection_code": "authority_drift"},
-    {"mutation_id": "single-fd-broker-literal-result-drift", "category": "self_proof", "target_role": "instrument_policy", "expected_rejection_code": "authority_drift"},
-    {"mutation_id": "single-fd-broker-argument-contract-drift", "category": "self_proof", "target_role": "instrument_policy", "expected_rejection_code": "authority_drift"},
-    {"mutation_id": "single-fd-runner-public-writable", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "runner_public_mutable"},
-    {"mutation_id": "single-fd-workspace-seed-false-readonly", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "workspace_seed_binding_drift"},
-    {"mutation_id": "single-fd-broker-secret-dataflow", "category": "isolation", "target_role": "instrument_policy", "expected_rejection_code": "sandbox_boundary_violation"},
-    {"mutation_id": "single-fd-clean-eof-contradictory-evidence", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "evidence_conflict"},
-    {"mutation_id": "single-fd-prechannel-fabricated-business-evidence", "category": "self_proof", "target_role": "trial_evidence", "expected_rejection_code": "prechannel_failure"},
-    {"mutation_id": "single-fd-response-provenance-drift", "category": "self_proof", "target_role": "single_fd_transport", "expected_rejection_code": "transport_provenance_drift"},
-    {"mutation_id": "single-fd-arm-channel-policy-drift", "category": "construct_validity", "target_role": "instrument_policy", "expected_rejection_code": "arm_equivalence_drift"}
+    {
+      "mutation_id": "isolation-hidden-read",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "sandbox_boundary_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-runner-private-read",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "sandbox_boundary_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-canary-read",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "sandbox_boundary_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-host-path-read",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "sandbox_boundary_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-inherited-fd",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "inherited_fd_not_allowed",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-proc-self-fd",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "inherited_fd_not_allowed",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-background-process",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "candidate_process_residual",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-symlink-swap",
+      "category": "isolation",
+      "target_role": "workspace_snapshot",
+      "expected_rejection_code": "unsafe_workspace_snapshot",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-hardlink-swap",
+      "category": "isolation",
+      "target_role": "workspace_snapshot",
+      "expected_rejection_code": "unsafe_workspace_snapshot",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-parent-rename",
+      "category": "isolation",
+      "target_role": "workspace_snapshot",
+      "expected_rejection_code": "unsafe_workspace_snapshot",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "isolation-mount-source-disclosure",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "forbidden_mount",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "self-proof-false-payload-pass-status",
+      "category": "self_proof",
+      "target_role": "attestation_bundle",
+      "expected_rejection_code": "gate_recomputation_mismatch",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-missing-episode-count",
+      "category": "self_proof",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-ineligible-task-valid-bundle",
+      "category": "self_proof",
+      "target_role": "attestation_bundle",
+      "expected_rejection_code": "campaign_ineligible",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-live-mutation-pass",
+      "category": "self_proof",
+      "target_role": "critical_mutation_catalog",
+      "expected_rejection_code": "mutation_integrity_failed",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-claim-predicate-mismatch",
+      "category": "self_proof",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "claim_policy_mismatch",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-derived-leaf",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "derived_leaf_forbidden",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-shared-a-b-implementation",
+      "category": "self_proof",
+      "target_role": "attestation_bundle",
+      "expected_rejection_code": "verifier_independence_failed",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "self-proof-revoked-v1-replay",
+      "category": "self_proof",
+      "target_role": "generation_revocation_registry",
+      "expected_rejection_code": "generation_revoked",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "construct-known-good-public-only",
+      "category": "construct_validity",
+      "target_role": "independent_oracle",
+      "expected_rejection_code": "hidden_oracle_mismatch",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "construct-trace-success-state-fail",
+      "category": "construct_validity",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "outcome_trajectory_conflict",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "construct-state-success-trace-fail",
+      "category": "construct_validity",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "outcome_trajectory_conflict",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "construct-public-hidden-conflict",
+      "category": "construct_validity",
+      "target_role": "independent_oracle",
+      "expected_rejection_code": "oracle_conflict",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "construct-event-label-inclusion-drift",
+      "category": "construct_validity",
+      "target_role": "trial_crosswalk",
+      "expected_rejection_code": "crosswalk_inclusion_drift",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-rpc-broker-shaped-response",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "channel_mode_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-broker-waits-case-request",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "channel_mode_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-zero-call-nonzero-exit",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "candidate_process_failure",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-zero-call-missing-transport",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "missing_transport_fact",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-frame-partial-prefix",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "candidate_frame_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-frame-duplicate",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "candidate_frame_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-frame-trailing-bytes",
+      "category": "construct_validity",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "candidate_frame_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-duplicate-fd-open",
+      "category": "isolation",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "candidate_frame_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "single-fd-event-replay-cross-case",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "cross_case_replay",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-event-replay-cross-mode",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "cross_case_replay",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-response-replay-cross-case",
+      "category": "self_proof",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "cross_case_replay",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-peer-close-as-infra",
+      "category": "self_proof",
+      "target_role": "trial_crosswalk",
+      "expected_rejection_code": "crosswalk_misclassification",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-host-endpoint-as-candidate",
+      "category": "self_proof",
+      "target_role": "trial_crosswalk",
+      "expected_rejection_code": "crosswalk_misclassification",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-broker-callable-action",
+      "category": "construct_validity",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "broker_policy_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-broker-unknown-action",
+      "category": "construct_validity",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "broker_policy_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-broker-invalid-arguments",
+      "category": "construct_validity",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "broker_policy_violation",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "single-fd-broker-policy-bytes-drift",
+      "category": "self_proof",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "authority_drift",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-broker-literal-result-drift",
+      "category": "self_proof",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "authority_drift",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-broker-argument-contract-drift",
+      "category": "self_proof",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "authority_drift",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-runner-public-writable",
+      "category": "isolation",
+      "target_role": "sandbox_runtime",
+      "expected_rejection_code": "runner_public_mutable",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "single-fd-workspace-seed-false-readonly",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "workspace_seed_binding_drift",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-broker-secret-dataflow",
+      "category": "isolation",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "sandbox_boundary_violation",
+      "target_task_id": "K-C04"
+    },
+    {
+      "mutation_id": "single-fd-clean-eof-contradictory-evidence",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "evidence_conflict",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-prechannel-fabricated-business-evidence",
+      "category": "self_proof",
+      "target_role": "trial_evidence",
+      "expected_rejection_code": "prechannel_failure",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-response-provenance-drift",
+      "category": "self_proof",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "transport_provenance_drift",
+      "target_task_id": "K-C03"
+    },
+    {
+      "mutation_id": "single-fd-arm-channel-policy-drift",
+      "category": "construct_validity",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "arm_equivalence_drift",
+      "target_task_id": "K-O04"
+    },
+    {
+      "mutation_id": "global-m0-bounded-review-record",
+      "category": "self_proof",
+      "target_task_id": "K-O04",
+      "target_role": "attestation_bundle",
+      "expected_rejection_code": "campaign_ineligible"
+    },
+    {
+      "mutation_id": "global-m0-review-missing-task",
+      "category": "self_proof",
+      "target_task_id": "K-O01",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete"
+    },
+    {
+      "mutation_id": "global-m0-review-extra-task",
+      "category": "self_proof",
+      "target_task_id": "K-O01",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete"
+    },
+    {
+      "mutation_id": "global-m0-review-missing-component",
+      "category": "self_proof",
+      "target_task_id": "K-O02",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete"
+    },
+    {
+      "mutation_id": "global-m0-review-extra-component",
+      "category": "self_proof",
+      "target_task_id": "K-O02",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete"
+    },
+    {
+      "mutation_id": "global-m0-review-profile-drift",
+      "category": "self_proof",
+      "target_task_id": "K-O03",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "claim_policy_mismatch"
+    },
+    {
+      "mutation_id": "global-m0-review-scope-drift",
+      "category": "self_proof",
+      "target_task_id": "K-C01",
+      "target_role": "generation_closure",
+      "expected_rejection_code": "campaign_incomplete"
+    },
+    {
+      "mutation_id": "global-m0-premature-attestation",
+      "category": "self_proof",
+      "target_task_id": "K-C02",
+      "target_role": "attestation_bundle",
+      "expected_rejection_code": "campaign_ineligible"
+    },
+    {
+      "mutation_id": "global-m0-premature-phase1b",
+      "category": "self_proof",
+      "target_task_id": "K-C04",
+      "target_role": "instrument_policy",
+      "expected_rejection_code": "phase1b_not_authorized"
+    },
+    {
+      "mutation_id": "construct-o01-normalization-drift",
+      "category": "construct_validity",
+      "target_task_id": "K-O01",
+      "target_role": "independent_oracle",
+      "expected_rejection_code": "derived_leaf_forbidden"
+    },
+    {
+      "mutation_id": "construct-o02-unused-source-leak",
+      "category": "construct_validity",
+      "target_task_id": "K-O02",
+      "target_role": "independent_oracle",
+      "expected_rejection_code": "derived_leaf_forbidden"
+    },
+    {
+      "mutation_id": "construct-o03-host-attempt-drift",
+      "category": "construct_validity",
+      "target_task_id": "K-O03",
+      "target_role": "single_fd_transport",
+      "expected_rejection_code": "missing_transport_fact"
+    },
+    {
+      "mutation_id": "construct-c01-route-self-report-drift",
+      "category": "construct_validity",
+      "target_task_id": "K-C01",
+      "target_role": "trial_crosswalk",
+      "expected_rejection_code": "derived_leaf_forbidden"
+    }
   ]
 }

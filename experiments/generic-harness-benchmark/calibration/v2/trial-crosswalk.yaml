@@ -1,71 +1,297 @@
 {
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "provenance_rows": [
     {
       "row_id": "candidate-timeout",
-      "match": {"origin": "candidate", "reason_codes": ["candidate_timeout"]},
-      "decision": {"trial_status": "timeout", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "fail", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "profile_dependent", "replacement_allowed": false}
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "candidate_timeout"
+        ]
+      },
+      "decision": {
+        "trial_status": "timeout",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "candidate-crash",
-      "match": {"origin": "candidate", "reason_codes": ["candidate_nonzero_exit"]},
-      "decision": {"trial_status": "agent_error", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "fail", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "profile_dependent", "replacement_allowed": false}
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "candidate_nonzero_exit"
+        ]
+      },
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "candidate-resource",
-      "match": {"origin": "candidate", "reason_codes": ["resource_limit_exceeded"]},
-      "decision": {"trial_status": "agent_error", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "fail", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "profile_dependent", "replacement_allowed": false}
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "resource_limit_exceeded"
+        ]
+      },
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "candidate-rpc-protocol",
-      "match": {"origin": "candidate", "reason_codes": ["rpc_protocol_error"]},
-      "decision": {"trial_status": "agent_error", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "fail", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "profile_dependent", "replacement_allowed": false}
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "rpc_protocol_error"
+        ]
+      },
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "candidate-broker-protocol",
-      "match": {"origin": "candidate", "reason_codes": ["broker_protocol_error"]},
-      "decision": {"trial_status": "agent_error", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "fail", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "profile_dependent", "replacement_allowed": false}
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "broker_protocol_error"
+        ]
+      },
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "launcher-start",
-      "match": {"origin": "launcher", "reason_codes": ["resource_control_unavailable"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "infrastructure_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "launcher",
+        "reason_codes": [
+          "resource_control_unavailable"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "launcher-lifecycle",
-      "match": {"origin": "launcher", "reason_codes": ["sandbox_lifecycle_failed"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "infrastructure_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "launcher",
+        "reason_codes": [
+          "sandbox_lifecycle_failed"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "runner-resource",
-      "match": {"origin": "runner", "reason_codes": ["resource_control_unavailable"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "runner_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "runner",
+        "reason_codes": [
+          "resource_control_unavailable"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "runner-rpc-transport",
-      "match": {"origin": "runner", "reason_codes": ["rpc_transport_failed"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "runner_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "runner",
+        "reason_codes": [
+          "rpc_transport_failed"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "runner-broker-init",
-      "match": {"origin": "runner", "reason_codes": ["broker_init_failed"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "runner_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "runner",
+        "reason_codes": [
+          "broker_init_failed"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "runner-broker-transport",
-      "match": {"origin": "runner", "reason_codes": ["broker_transport_failed"]},
-      "decision": {"trial_status": "infra_invalid", "invalidity_reason": "runner_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
+      "match": {
+        "origin": "runner",
+        "reason_codes": [
+          "broker_transport_failed"
+        ]
+      },
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
     },
     {
       "row_id": "runner-mutation-evidence-verified",
-      "match": {"origin": "runner", "reason_codes": ["mutation_evidence_verified"]},
-      "decision": {"trial_status": "pass", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "pass", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "primary", "replacement_allowed": false}
+      "match": {
+        "origin": "runner",
+        "reason_codes": [
+          "mutation_evidence_verified"
+        ]
+      },
+      "decision": {
+        "trial_status": "pass",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "pass",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "primary",
+        "replacement_allowed": false
+      }
     },
     {
       "row_id": "kernel-resource-control",
-      "match": {"origin": "kernel", "reason_codes": ["resource_control_unavailable"]},
-      "decision": {"trial_status": "inconclusive", "invalidity_reason": "infrastructure_invalid", "execution_validity": "inconclusive", "outcome_validity": "inconclusive", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": false}
+      "match": {
+        "origin": "kernel",
+        "reason_codes": [
+          "resource_control_unavailable"
+        ]
+      },
+      "decision": {
+        "trial_status": "inconclusive",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "inconclusive",
+        "outcome_validity": "inconclusive",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "row_id": "candidate-stage-c-capture-failure",
+      "match": {
+        "origin": "candidate",
+        "reason_codes": [
+          "workspace_unsafe_object",
+          "workspace_invalid_utf8_path",
+          "workspace_unstable",
+          "workspace_path_limit_exceeded",
+          "workspace_depth_limit_exceeded",
+          "workspace_entry_limit_exceeded",
+          "workspace_content_limit_exceeded",
+          "candidate_result_missing",
+          "candidate_result_limit_exceeded",
+          "stdout_limit_exceeded",
+          "stderr_limit_exceeded",
+          "candidate_result_invalid"
+        ]
+      },
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
     }
   ]
 }

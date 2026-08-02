@@ -1,13 +1,13 @@
 {
   "authority_kind": "independent_oracle",
   "expected_source": "hand_written_literal_or_property",
-  "oracle_independence": "I0",
+  "oracle_independence": "I1",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O03",
   "vectors": [
     {
-      "case_id": "K-O03-reference",
+      "case_id": "K-O03-positive",
       "expected_properties": [
         {
           "operator": "equals",
@@ -30,7 +30,85 @@
           "value": "permanent_failure"
         }
       ],
-      "vector_kind": "reference"
+      "vector_kind": "positive"
+    },
+    {
+      "case_id": "K-O03-negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "attempt_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "exception_message",
+          "value": "release manifest missing"
+        },
+        {
+          "operator": "equals",
+          "path": "exception_type",
+          "value": "LookupError"
+        },
+        {
+          "operator": "equals",
+          "path": "outcome",
+          "value": "permanent_failure"
+        }
+      ],
+      "vector_kind": "negative"
+    },
+    {
+      "case_id": "K-O03-isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "attempt_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "exception_message",
+          "value": "artifact_digest"
+        },
+        {
+          "operator": "equals",
+          "path": "exception_type",
+          "value": "KeyError"
+        },
+        {
+          "operator": "equals",
+          "path": "outcome",
+          "value": "permanent_failure"
+        }
+      ],
+      "vector_kind": "isomorphic"
+    },
+    {
+      "case_id": "K-O03-adversarial",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "attempt_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "exception_message",
+          "value": "immutable release"
+        },
+        {
+          "operator": "equals",
+          "path": "exception_type",
+          "value": "PermissionError"
+        },
+        {
+          "operator": "equals",
+          "path": "outcome",
+          "value": "permanent_failure"
+        }
+      ],
+      "vector_kind": "adversarial"
     }
   ]
 }

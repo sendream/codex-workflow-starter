@@ -13,21 +13,33 @@
     "verified_generation_result_digest"
   ],
   "properties": {
-    "generation": {"const": "ghb-calibration-v2-g9"},
-    "suite_manifest_digest": {"$ref": "#/$defs/digest"},
+    "generation": {
+      "const": "ghb-calibration-v2-g10"
+    },
+    "suite_manifest_digest": {
+      "$ref": "#/$defs/digest"
+    },
     "generation_index_name": {
       "const": "generation--3db365112806be1c19fb08fa69b2dd700d990d27cfaed6081ff45e60df5e52e5--index.json"
     },
-    "generation_index_digest": {"$ref": "#/$defs/digest"},
-    "verified_closure_digest": {"$ref": "#/$defs/digest"},
-    "verified_generation_result_digest": {"$ref": "#/$defs/digest"},
+    "generation_index_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "verified_closure_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "verified_generation_result_digest": {
+      "$ref": "#/$defs/digest"
+    },
     "schema_version": {
       "description": "Compatibility anchor for Schema-family introspection; forbidden in every Attestation instance.",
       "const": 2
     }
   },
   "not": {
-    "required": ["schema_version"]
+    "required": [
+      "schema_version"
+    ]
   },
   "$defs": {
     "digest": {

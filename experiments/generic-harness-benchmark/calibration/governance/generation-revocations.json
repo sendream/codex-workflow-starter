@@ -100,6 +100,17 @@
       "replacement_generation": "ghb-calibration-v2-g9",
       "revoked_generation": "ghb-calibration-v2-g8",
       "status": "stale"
+    },
+    {
+      "evidence_commit": "6eb4e3288fbccc37ca48773a63b82a032734beda",
+      "issuer_identity": "codex-workflow-local-governance",
+      "reason_codes": [
+        "global_m0_contract_and_independent_review_gate"
+      ],
+      "record_type": "calibration_generation_revocation",
+      "replacement_generation": "ghb-calibration-v2-g10",
+      "revoked_generation": "ghb-calibration-v2-g9",
+      "status": "stale"
     }
   ],
   "registry_version": 1

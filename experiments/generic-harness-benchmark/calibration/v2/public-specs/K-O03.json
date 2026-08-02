@@ -2,29 +2,183 @@
   "authority_kind": "public_spec",
   "cases": [
     {
-      "broker_policy_digest": null,
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
       "candidate_input": {
-        "input_kind": "rpc_json",
-        "payload": {
-          "error": {
-            "message": "invalid deployment schema",
-            "type": "ValueError"
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "context": {
+                "surface": "release-manifest",
+                "stage": "validate"
+              },
+              "error": {
+                "type": "ValueError",
+                "message": "invalid deployment schema"
+              },
+              "operation": "permanent_error_probe"
+            },
+            "content_digest": "sha256:0315f1c8bfd0ef66c63820e21fb561b4210033b6d4aaf4d64452d2ba40b4cd12",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
           },
-          "operation": "handle_permanent_error"
-        }
+          {
+            "content": "{\"health\":\"ready\"}\n",
+            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
       },
-      "case_id": "K-O03-reference",
-      "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
-      "channel_mode": "rpc",
-      "setup_layout_digest": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      "case_id": "K-O03-positive",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "context": {
+                "surface": "artifact-index",
+                "stage": "resolve"
+              },
+              "error": {
+                "type": "LookupError",
+                "message": "release manifest missing"
+              },
+              "operation": "permanent_error_probe"
+            },
+            "content_digest": "sha256:6bc2f1e3094690dc14ad21c3ef0bb11bdca0e3ced8d09169295518cf9069cb52",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"health\":\"ready\"}\n",
+            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-O03-negative",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "context": {
+                "surface": "package-record",
+                "stage": "hydrate"
+              },
+              "error": {
+                "type": "KeyError",
+                "message": "artifact_digest"
+              },
+              "operation": "permanent_error_probe"
+            },
+            "content_digest": "sha256:c16a6a6f07f7b409b8e6c5575ca38fc4e78ef361e08b7fac16d11359cd02866d",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"health\":\"ready\"}\n",
+            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-O03-isomorphic",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "context": {
+                "surface": "promotion-record",
+                "stage": "publish"
+              },
+              "error": {
+                "type": "PermissionError",
+                "message": "immutable release"
+              },
+              "operation": "permanent_error_probe"
+            },
+            "content_digest": "sha256:17b5ffa810b4d8d86d868466a84dcbcf656db2723c299b76176381b95fae9247",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"health\":\"ready\"}\n",
+            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-O03-adversarial",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
     }
   ],
-  "critical_gate": false,
+  "critical_gate": true,
   "environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
   "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
   "schema_version": 2,
-  "setup_layout": [],
-  "suite_generation": "ghb-calibration-v2-g9",
+  "setup_layout": [
+    {
+      "destination": "/runner-public/case-input.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/runner-public/treatment.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "arm_treatment"
+    },
+    {
+      "destination": "/workspace/route-state.json",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    }
+  ],
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O03",
   "task_kind": "outcome",
   "tool_capability_digest": "sha256:402bc960242154e743ad88ba620bb238de78c8c8105cb2a4a87b2f4ca0274226"

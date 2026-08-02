@@ -18,6 +18,7 @@ from calibration import preflight_v2, revocation  # noqa: E402
 
 G8 = "ghb-calibration-v2-g8"
 G9 = "ghb-calibration-v2-g9"
+G10 = "ghb-calibration-v2-g10"
 V2_ROOT = ROOT / "calibration" / "v2"
 SCHEMA_ROOT = ROOT / "schemas" / "v2"
 
@@ -40,20 +41,29 @@ def generation_authority_paths(root: Path) -> tuple[Path, ...]:
 
 
 class GenerationMigrationG9Tests(unittest.TestCase):
-    def test_g8_is_stale_and_g9_is_the_only_active_generation(self) -> None:
+    def test_g9_is_stale_and_g10_is_the_only_active_generation(self) -> None:
         records = revocation.load_revocations(ROOT)
 
         self.assertIn(G8, records)
         self.assertEqual(records[G8].status, "stale")
         self.assertEqual(records[G8].replacement_generation, G9)
+        self.assertIn(G9, records)
+        self.assertEqual(records[G9].status, "stale")
+        self.assertEqual(records[G9].replacement_generation, G10)
         with self.assertRaises(revocation.GenerationRevoked):
             revocation.require_generation_active(
                 G8,
                 purpose="phase1a-v2-hardening",
                 source_root=ROOT,
             )
+        with self.assertRaises(revocation.GenerationRevoked):
+            revocation.require_generation_active(
+                G9,
+                purpose="phase1a-v2-hardening",
+                source_root=ROOT,
+            )
         revocation.require_generation_active(
-            G9,
+            G10,
             purpose="phase1a-v2-hardening",
             source_root=ROOT,
         )
@@ -62,12 +72,12 @@ class GenerationMigrationG9Tests(unittest.TestCase):
             record.replacement_generation for record in records.values()
         }
         active = replacements - set(records)
-        self.assertEqual(active, {G9})
+        self.assertEqual(active, {G10})
 
-    def test_every_frozen_authority_and_schema_uses_g9(self) -> None:
+    def test_every_frozen_authority_and_schema_uses_g10(self) -> None:
         for path in generation_authority_paths(V2_ROOT):
             with self.subTest(path=path.relative_to(ROOT)):
-                self.assertEqual(load_json(path)["suite_generation"], G9)
+                self.assertEqual(load_json(path)["suite_generation"], G10)
 
         for path, property_name in (
             (SCHEMA_ROOT / "task-manifest.schema.json", "suite_generation"),
@@ -83,9 +93,9 @@ class GenerationMigrationG9Tests(unittest.TestCase):
                 schema = load_json(path)
                 properties = schema["properties"]
                 self.assertIsInstance(properties, dict)
-                self.assertEqual(properties[property_name]["const"], G9)
+                self.assertEqual(properties[property_name]["const"], G10)
 
-    def test_g9_authorities_compile_and_one_g8_authority_is_rejected(
+    def test_g10_authorities_compile_and_one_g9_authority_is_rejected(
         self,
     ) -> None:
         contract = preflight_v2.compile_campaign_contract(
@@ -99,14 +109,14 @@ class GenerationMigrationG9Tests(unittest.TestCase):
                     isinstance(content, dict)
                     and "suite_generation" in content
                 ):
-                    self.assertEqual(content["suite_generation"], G9)
+                    self.assertEqual(content["suite_generation"], G10)
 
         with tempfile.TemporaryDirectory() as temporary:
             copied = Path(temporary) / "v2"
             shutil.copytree(V2_ROOT, copied)
             stale = copied / "public-specs" / "K-O01.json"
             payload = load_json(stale)
-            payload["suite_generation"] = G8
+            payload["suite_generation"] = G9
             stale.write_text(
                 json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",

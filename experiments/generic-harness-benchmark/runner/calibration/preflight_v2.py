@@ -650,18 +650,25 @@ def _aggregate(
 
 def _load_sources(
     authority_root: Path,
+    *,
+    profile: GenerationExecutionProfile | None = None,
 ) -> tuple[
     dict[str, object],
     dict[str, str],
     dict[str, dict[str, Mapping[str, object]]],
 ]:
     root = Path(authority_root)
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     if not root.is_dir():
         raise _fail("Authority root is unavailable")
     sources: dict[str, object] = {}
     digests: dict[str, str] = {}
     parsed: dict[str, dict[str, Mapping[str, object]]] = {}
-    expected_task_names = {f"{task_id}.json" for task_id in _TASK_IDS}
+    expected_task_names = {
+        f"{task_id}.json" for task_id in selected_profile.ordered_task_ids
+    }
     for kind, (relative, suffix) in _SOURCE_LAYOUT.items():
         selected = root / relative
         entries: list[tuple[str, Mapping[str, object]]] = []
@@ -675,13 +682,34 @@ def _load_sources(
             actual_names = {path.name for path in selected.iterdir()}
             if actual_names != expected_task_names:
                 raise _fail(f"{kind} file set is not exact")
-            for task_id in _TASK_IDS:
+            for task_id in selected_profile.ordered_task_ids:
                 content = _safe_load(
                     selected / f"{task_id}{suffix}",
                     f"{kind}.{task_id}",
                 )
                 entries.append((f"{task_id}{suffix}", content))
                 by_task[task_id] = content
+                try:
+                    if kind == "task_public_spec":
+                        v2_authorities._validate_public_spec(
+                            dict(content),
+                            task_id=task_id,
+                            profile=selected_profile,
+                        )
+                    elif kind == "arm_treatment":
+                        v2_authorities._validate_treatment(
+                            dict(content),
+                            task_id=task_id,
+                            profile=selected_profile,
+                        )
+                    elif kind == "independent_oracle":
+                        v2_authorities._validate_independent_oracle(
+                            dict(content),
+                            task_id=task_id,
+                            profile=selected_profile,
+                        )
+                except v2_authorities.AuthorityContractError as error:
+                    raise _fail(str(error)) from error
         aggregate, aggregate_digest = _aggregate(entries)
         sources[kind] = aggregate
         digests[kind] = aggregate_digest
@@ -2452,22 +2480,60 @@ def compile_campaign_contract(
 
     if authority_source is None:
         if authority_root is None or mutation_catalog_path is None:
-            raise _fail("tracked g9 preflight requires both Authority paths")
-        profile = profile_for_generation(G9)
-        sources, source_digests, parsed = _load_sources(Path(authority_root))
-        equivalence = _arm_equivalence(parsed, sources)
-        slots = _compile_slots(
-            sources,
-            parsed,
-            Path(mutation_catalog_path),
+            raise _fail("tracked generation preflight requires both Authority paths")
+        root = Path(authority_root)
+        probe = _safe_load(
+            root / "public-specs" / "K-O01.json",
+            "generation probe",
         )
-        artifact_plan = _build_artifact_plan(slots)
-        capacity = evaluate_capacity(
-            logical_slots=slots,
-            source_authorities=sources,
-            formal_limits=FROZEN_FORMAL_LIMITS,
-            artifact_value_limits=ARTIFACT_VALUE_LIMITS,
+        generation = probe.get("suite_generation")
+        if not isinstance(generation, str):
+            raise _fail("Authority generation probe is invalid")
+        try:
+            profile = profile_for_generation(generation)
+        except ValueError as error:
+            raise _fail("Authority generation is unsupported") from error
+        sources, source_digests, parsed = _load_sources(
+            root,
+            profile=profile,
         )
+        if profile.generation == G9:
+            equivalence = _arm_equivalence(parsed, sources)
+            slots = _compile_slots(
+                sources,
+                parsed,
+                Path(mutation_catalog_path),
+            )
+            artifact_plan = _build_artifact_plan(slots)
+            capacity = evaluate_capacity(
+                logical_slots=slots,
+                source_authorities=sources,
+                formal_limits=FROZEN_FORMAL_LIMITS,
+                artifact_value_limits=ARTIFACT_VALUE_LIMITS,
+            )
+        else:
+            equivalence = _profile_arm_equivalence(
+                profile=profile,
+                parsed=parsed,
+            )
+            # Validate the path-bound catalog with the same generation-aware
+            # loader used by the held Authority source.  The profile carries
+            # the exact mutation rows and slots used below.
+            load_mutation_catalog(Path(mutation_catalog_path))
+            slots = _compile_profile_slots(
+                profile=profile,
+                sources=sources,
+                parsed=parsed,
+            )
+            artifact_plan = _profile_artifact_plan(
+                profile=profile,
+                slots=slots,
+            )
+            capacity = _profile_capacity(
+                profile=profile,
+                slots=slots,
+                source_authorities=sources,
+            )
     else:
         if authority_root is not None or mutation_catalog_path is not None:
             raise _fail(

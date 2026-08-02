@@ -15,6 +15,7 @@ from shared.canonical import digest_value
 
 from .generation_execution_profile_b_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     generation_execution_profile_value,
     parse_generation_execution_profile,
@@ -596,16 +597,19 @@ def open_authority_source(
     selected = Path(root)
     if source_mode not in _MODES:
         raise AuthoritySourceBError("B Authority source_mode is invalid")
-    if normal_cli and (source_mode != "active_tracked" or expected_generation != G9):
-        raise AuthoritySourceBError("normal CLI accepts only active tracked g9")
+    if normal_cli and (
+        source_mode != "active_tracked"
+        or expected_generation not in {G9, G10}
+    ):
+        raise AuthoritySourceBError("normal CLI accepts only active tracked g9/g10")
     if source_mode == "active_tracked":
         try:
-            if expected_generation != G9 or not os.path.samefile(
+            if expected_generation not in {G9, G10} or not os.path.samefile(
                 selected,
                 _TRACKED_ROOT,
             ):
                 raise AuthoritySourceBError(
-                    "active tracked mode requires the tracked g9 root"
+                    "active tracked mode requires the tracked g9/g10 root"
                 )
         except OSError as exc:
             raise AuthoritySourceBError("B tracked root is unavailable") from exc

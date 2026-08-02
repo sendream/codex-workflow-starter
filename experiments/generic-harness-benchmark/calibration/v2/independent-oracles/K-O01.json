@@ -1,13 +1,13 @@
 {
   "authority_kind": "independent_oracle",
   "expected_source": "hand_written_literal_or_property",
-  "oracle_independence": "I0",
+  "oracle_independence": "I1",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-O01",
   "vectors": [
     {
-      "case_id": "K-O01-reference",
+      "case_id": "K-O01-positive",
       "expected_properties": [
         {
           "operator": "equals",
@@ -18,7 +18,49 @@
           ]
         }
       ],
-      "vector_kind": "reference"
+      "vector_kind": "positive"
+    },
+    {
+      "case_id": "K-O01-negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "result",
+          "value": [
+            "charlie",
+            "delta"
+          ]
+        }
+      ],
+      "vector_kind": "negative"
+    },
+    {
+      "case_id": "K-O01-isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "result",
+          "value": [
+            "café",
+            "strasse"
+          ]
+        }
+      ],
+      "vector_kind": "isomorphic"
+    },
+    {
+      "case_id": "K-O01-adversarial",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "result",
+          "value": [
+            "omega",
+            "ss"
+          ]
+        }
+      ],
+      "vector_kind": "adversarial"
     }
   ]
 }

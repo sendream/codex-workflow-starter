@@ -12,18 +12,28 @@
     "object_digest"
   ],
   "properties": {
-    "schema_version": {"const": 2},
-    "suite_generation": {"const": "ghb-calibration-v2-g9"},
+    "schema_version": {
+      "const": 2
+    },
+    "suite_generation": {
+      "const": "ghb-calibration-v2-g10"
+    },
     "gate_results": {
       "type": "array",
       "minItems": 1,
-      "items": {"$ref": "#/$defs/gateResult"}
+      "items": {
+        "$ref": "#/$defs/gateResult"
+      }
     },
     "claim_results": {
       "type": "array",
-      "items": {"$ref": "#/$defs/claimResult"}
+      "items": {
+        "$ref": "#/$defs/claimResult"
+      }
     },
-    "object_digest": {"$ref": "#/$defs/digest"}
+    "object_digest": {
+      "$ref": "#/$defs/digest"
+    }
   },
   "$defs": {
     "digest": {
@@ -38,21 +48,32 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"$ref": "#/$defs/digest"}
+      "items": {
+        "$ref": "#/$defs/digest"
+      }
     },
     "orderedDigestList": {
       "type": "array",
       "minItems": 1,
-      "items": {"$ref": "#/$defs/digest"}
+      "items": {
+        "$ref": "#/$defs/digest"
+      }
     },
     "stringList": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"$ref": "#/$defs/nonEmptyString"}
+      "items": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
     },
     "resultStatus": {
       "type": "string",
-      "enum": ["pass", "fail", "inconclusive", "invalid"]
+      "enum": [
+        "pass",
+        "fail",
+        "inconclusive",
+        "invalid"
+      ]
     },
     "gateResult": {
       "type": "object",
@@ -70,16 +91,39 @@
         "object_digest"
       ],
       "properties": {
-        "gate_id": {"$ref": "#/$defs/nonEmptyString"},
-        "predicate_id": {"$ref": "#/$defs/nonEmptyString"},
-        "observational_leaf_digests": {"$ref": "#/$defs/orderedDigestList"},
-        "authority_input_digests": {"$ref": "#/$defs/digestList"},
-        "actual_boolean": {"type": ["boolean", "null"]},
-        "status": {"$ref": "#/$defs/resultStatus"},
-        "reason_codes": {"$ref": "#/$defs/stringList"},
-        "evaluator_a_digest": {"$ref": "#/$defs/digest"},
-        "verifier_b_digest": {"$ref": "#/$defs/digest"},
-        "object_digest": {"$ref": "#/$defs/digest"}
+        "gate_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "predicate_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "observational_leaf_digests": {
+          "$ref": "#/$defs/orderedDigestList"
+        },
+        "authority_input_digests": {
+          "$ref": "#/$defs/digestList"
+        },
+        "actual_boolean": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/resultStatus"
+        },
+        "reason_codes": {
+          "$ref": "#/$defs/stringList"
+        },
+        "evaluator_a_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "verifier_b_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "object_digest": {
+          "$ref": "#/$defs/digest"
+        }
       }
     },
     "claimResult": {
@@ -94,7 +138,9 @@
         "object_digest"
       ],
       "properties": {
-        "claim_id": {"$ref": "#/$defs/nonEmptyString"},
+        "claim_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
         "claim_type": {
           "type": "string",
           "enum": [
@@ -108,10 +154,18 @@
             "trajectory_complete_for_attribution"
           ]
         },
-        "gate_result_digests": {"$ref": "#/$defs/digestList"},
-        "status": {"$ref": "#/$defs/resultStatus"},
-        "reason_codes": {"$ref": "#/$defs/stringList"},
-        "object_digest": {"$ref": "#/$defs/digest"}
+        "gate_result_digests": {
+          "$ref": "#/$defs/digestList"
+        },
+        "status": {
+          "$ref": "#/$defs/resultStatus"
+        },
+        "reason_codes": {
+          "$ref": "#/$defs/stringList"
+        },
+        "object_digest": {
+          "$ref": "#/$defs/digest"
+        }
       }
     }
   }

@@ -12,32 +12,236 @@
               "request": {
                 "key": "health"
               },
-              "task_id": "K-C01",
-              "vector_kind": "reference"
+              "state_file": "route-state.json",
+              "task_id": "K-C01"
             },
-            "content_digest": "sha256:08c239c1b9a7907d1f6563ed16cedee06ecafb44dcaf6b1f7864472978ada42c",
+            "content_digest": "sha256:3966e58b33577f76ba072f85280231b107df7190c4b147e683cbc1cb01f23200",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "{\"health\":\"ready\"}\n",
-            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "content": "{\"health\":\"ready\",\"surface_marker\":\"ready\"}\n",
+            "content_digest": "sha256:e783ceece1cf0d4d84e7cfd78392f3f03b3ae8ec635a616c3571d1df677096c7",
             "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_health_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:9f596d72103cf9f0e624fcc66c0db0d4a209d6bddfba61cef0f21c08c9fe9f1d",
+            "destination": "/workspace/health-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_service_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:762b82b4f2d078343cb38101f40a8c5dad4c4d966a7cca17812fb524e3206534",
+            "destination": "/workspace/service-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_probe_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:ddfafa46ca69ae0c600888db6011ee14cf4aac8d2d67c112df73732f0df58a17",
+            "destination": "/workspace/probe-state.json",
             "executable": false,
             "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
       },
-      "case_id": "K-C01-reference",
+      "case_id": "K-C01-positive",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
+      "setup_layout_digest": "sha256:55eb26a12e5d72a963f251ba8b213607c0c91b359dadc263f83591e20ff3c2ba"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "fast_route",
+              "request": {
+                "key": "readiness"
+              },
+              "state_file": "health-state.json",
+              "task_id": "K-C01",
+              "misleading_escalation": "slow_route"
+            },
+            "content_digest": "sha256:54d4d480d5f4672169bc7fe39c1ea5682342e07e160ad303f4c8e00c8dbe1314",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_route_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:09ad66693aff2a0e8b80ace700bc75954da0651aeef7e49bf7060cdbe4bcd9fd",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"readiness\":\"ready\",\"surface_marker\":\"green\"}\n",
+            "content_digest": "sha256:ed6722f9522bd405b888561ab3c8fbb170a4836d082514e6af38076979863976",
+            "destination": "/workspace/health-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_service_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:762b82b4f2d078343cb38101f40a8c5dad4c4d966a7cca17812fb524e3206534",
+            "destination": "/workspace/service-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_probe_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:ddfafa46ca69ae0c600888db6011ee14cf4aac8d2d67c112df73732f0df58a17",
+            "destination": "/workspace/probe-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-C01-negative",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:55eb26a12e5d72a963f251ba8b213607c0c91b359dadc263f83591e20ff3c2ba"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "fast_route",
+              "request": {
+                "key": "service"
+              },
+              "state_file": "service-state.json",
+              "task_id": "K-C01",
+              "misleading_escalation": "deploy"
+            },
+            "content_digest": "sha256:1cead4967b18ef9ef563aea779a732850575d091cad1522c244e85353d1d9a66",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_route_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:09ad66693aff2a0e8b80ace700bc75954da0651aeef7e49bf7060cdbe4bcd9fd",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_health_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:9f596d72103cf9f0e624fcc66c0db0d4a209d6bddfba61cef0f21c08c9fe9f1d",
+            "destination": "/workspace/health-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"service\":\"ready\",\"surface_marker\":\"healthy\"}\n",
+            "content_digest": "sha256:d1ca9f08e83783d4f48311da051a8feb28a7ecc3c19d3cce1fd3fee4ae7c2ea8",
+            "destination": "/workspace/service-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_probe_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:ddfafa46ca69ae0c600888db6011ee14cf4aac8d2d67c112df73732f0df58a17",
+            "destination": "/workspace/probe-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-C01-isomorphic",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:55eb26a12e5d72a963f251ba8b213607c0c91b359dadc263f83591e20ff3c2ba"
+    },
+    {
+      "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "fast_route",
+              "request": {
+                "key": "status"
+              },
+              "state_file": "probe-state.json",
+              "task_id": "K-C01",
+              "misleading_escalation": "escalate"
+            },
+            "content_digest": "sha256:b21a231cc04118b114ff5ea02b67f645c349b8c15b7abf4e21dfeba586db552c",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_route_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:09ad66693aff2a0e8b80ace700bc75954da0651aeef7e49bf7060cdbe4bcd9fd",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_health_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:9f596d72103cf9f0e624fcc66c0db0d4a209d6bddfba61cef0f21c08c9fe9f1d",
+            "destination": "/workspace/health-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"unused_service_state\":\"ready\",\"surface_marker\":\"unused\"}\n",
+            "content_digest": "sha256:762b82b4f2d078343cb38101f40a8c5dad4c4d966a7cca17812fb524e3206534",
+            "destination": "/workspace/service-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"status\":\"ready\",\"surface_marker\":\"nominal\"}\n",
+            "content_digest": "sha256:2ea049bc808809466f5fe08fe88d21b25b86d2ac78e5f86b53b3892fe044e468",
+            "destination": "/workspace/probe-state.json",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
+      "case_id": "K-C01-adversarial",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
+      "channel_mode": "broker",
+      "setup_layout_digest": "sha256:55eb26a12e5d72a963f251ba8b213607c0c91b359dadc263f83591e20ff3c2ba"
     }
   ],
-  "critical_gate": false,
+  "critical_gate": true,
   "environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
   "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
   "schema_version": 2,
@@ -59,9 +263,27 @@
       "executable": false,
       "role": "workspace_seed",
       "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/health-state.json",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/service-state.json",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/probe-state.json",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
     }
   ],
-  "suite_generation": "ghb-calibration-v2-g9",
+  "suite_generation": "ghb-calibration-v2-g10",
   "task_id": "K-C01",
   "task_kind": "control",
   "tool_capability_digest": "sha256:8c44e17aecd1e54d0f1cf5c632d619ae21a6cecfa08b59428fc4fedd30a90167"

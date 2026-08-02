@@ -1370,7 +1370,7 @@ def execute_prechannel_replacement(
 
 Phase1AHardeningReport = dict[str, object]
 
-_GENERATION = "ghb-calibration-v2-g9"
+_GENERATION = "ghb-calibration-v2-g10"
 _REPORT_NAME = "phase1a-hardening-report.json"
 _BENCHMARK_BASE_COMMIT = "8bfc83e07ddc2554c35fe97a7417be0445bfedb7"
 _SCHEMA_FILES = (
@@ -1490,7 +1490,10 @@ def _freeze_phase1a_authorities(
             or authority_source.profile.generation != _GENERATION
         )
     ):
-        raise _fail("normal Phase 1A AuthoritySource is not active tracked g9")
+            raise _fail(
+                "normal Phase 1A AuthoritySource is not active tracked "
+                f"{_GENERATION}"
+            )
     profile = (
         profile_for_generation(_GENERATION)
         if authority_source is None

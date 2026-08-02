@@ -27,6 +27,7 @@ from calibration import (
 )
 from calibration.generation_execution_profile_v2 import (
     generation_slot_descriptors,
+    profile_for_generation,
 )
 from verifier import (
     authority_source_b_v2,
@@ -118,30 +119,30 @@ class AuthoritySourceV2Tests(unittest.TestCase):
             authority_tree_digest=digest,
         )
 
-    def test_active_tracked_g9_loads_through_both_public_interfaces(self) -> None:
-        producer = self._open_a(BENCHMARK_ROOT, G9, "active_tracked")
-        verifier = self._open_b(BENCHMARK_ROOT, G9, "active_tracked")
+    def test_active_tracked_g10_loads_through_both_public_interfaces(self) -> None:
+        producer = self._open_a(BENCHMARK_ROOT, G10, "active_tracked")
+        verifier = self._open_b(BENCHMARK_ROOT, G10, "active_tracked")
 
         self.assertEqual(producer.root_identity, verifier.root_identity)
         self.assertEqual(
             producer.authority_tree_digest,
             verifier.authority_tree_digest,
         )
-        self.assertEqual(producer.profile.generation, G9)
-        self.assertEqual(verifier.profile.generation, G9)
+        self.assertEqual(producer.profile.generation, G10)
+        self.assertEqual(verifier.profile.generation, G10)
         self.assertEqual(
             producer.load_public_spec("K-O04")["suite_generation"],
-            G9,
+            G10,
         )
         self.assertEqual(
             verifier.load_public_spec("K-O04")["suite_generation"],
-            G9,
+            G10,
         )
         self.assertEqual(
             preflight_v2.compile_campaign_contract(
                 authority_source=producer,
             ).capacity.root_entries,
-            985,
+            1418,
         )
         cli_producer, cli_verifier = (
             v2_lane._open_normal_cli_authority_sources(
@@ -156,8 +157,8 @@ class AuthoritySourceV2Tests(unittest.TestCase):
     def test_authority_sources_are_factory_issued_with_derived_profiles(
         self,
     ) -> None:
-        producer = self._open_a(BENCHMARK_ROOT, G9, "active_tracked")
-        verifier = self._open_b(BENCHMARK_ROOT, G9, "active_tracked")
+        producer = self._open_a(BENCHMARK_ROOT, G10, "active_tracked")
+        verifier = self._open_b(BENCHMARK_ROOT, G10, "active_tracked")
         cases = (
             (
                 "producer",
@@ -314,10 +315,10 @@ class AuthoritySourceV2Tests(unittest.TestCase):
                 ),
                 producer.profile,
             )
-            with self.assertRaises(mutations_v2.MutationCatalogError):
-                mutations_v2.load_mutation_catalog(
-                    authority_source=producer,
-                )
+            catalog = mutations_v2.load_mutation_catalog(
+                authority_source=producer,
+            )
+            self.assertEqual(len(catalog), producer.profile.mutation_row_count)
             seed = mutations_v2.build_task9b1_seed_set(
                 authority_source=producer,
             )
@@ -429,7 +430,7 @@ class AuthoritySourceV2Tests(unittest.TestCase):
     def test_semantic_cap_consumers_select_only_the_requested_generation(
         self,
     ) -> None:
-        g9 = self._open_a(BENCHMARK_ROOT, G9, "active_tracked").profile
+        g9 = profile_for_generation(G9)
         with tempfile.TemporaryDirectory() as temporary:
             root = materialize_successor_tree(Path(temporary) / "benchmark")
             g10 = self._open_a(root, G10, "successor_staging").profile
@@ -644,10 +645,16 @@ class AuthoritySourceV2Tests(unittest.TestCase):
             self.assertEqual(canonical_bytes(selected), selected_bytes)
 
     def test_generation_swap_and_mixed_roots_fail_independently(self) -> None:
-        with self.assertRaises(AuthoritySourceError):
-            self._open_a(BENCHMARK_ROOT, G10, "successor_staging")
-        with self.assertRaises(AuthoritySourceBError):
-            self._open_b(BENCHMARK_ROOT, G10, "successor_staging")
+        # The active tree is g10. Non-CLI successor loading may inspect those
+        # exact bytes; the normal CLI path remains fail-closed below.
+        self.assertEqual(
+            self._open_a(BENCHMARK_ROOT, G10, "successor_staging").profile.generation,
+            G10,
+        )
+        self.assertEqual(
+            self._open_b(BENCHMARK_ROOT, G10, "successor_staging").profile.generation,
+            G10,
+        )
 
         with tempfile.TemporaryDirectory() as temporary:
             root = materialize_successor_tree(Path(temporary) / "benchmark")
