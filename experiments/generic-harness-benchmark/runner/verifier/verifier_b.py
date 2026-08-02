@@ -611,7 +611,7 @@ _SCHEMA_DIGESTS = {
         "sha256:5bc47f9fbb0fae41173ae4d0cc8ed9bf4a0d82a42cfd8bdcc40c849907483140"
     ),
     "instrument-calibration-attestation": (
-        "sha256:6cb83ca5e2d26a394b6c85f386018599d6d3a49f67227be9d537fb39856a6e05"
+        "sha256:9775cd7b339c5a49adc274b3dbe94051018bac7d4bb58798ed73c842e42d7be7"
     ),
 }
 _REVOCATION_FIELDS = frozenset(
@@ -1089,6 +1089,9 @@ _ATTESTATION_FIELDS = frozenset(
     }
 )
 _ATTESTATION_NAME = "instrument-calibration-attestation.json"
+_ATTESTATION_GENERATIONS = frozenset(
+    {"ghb-calibration-v2-g9", "ghb-calibration-v2-g10"}
+)
 
 
 def _fail(message: str, *, code: str = "verifier_invalid") -> None:
@@ -7159,11 +7162,11 @@ def validate_attestation(
     ):
         _require_digest(selected[field], f"Attestation.{field}")
     generation = selected["generation"]
-    if generation != "ghb-calibration-v2-g9":
-        _fail("Attestation literal binding is invalid")
+    if generation not in _ATTESTATION_GENERATIONS:
+        _fail("Attestation generation is not registered")
     expected_index_name = (
         "generation--"
-        + hashlib.sha256(str(generation).encode("utf-8")).hexdigest()
+        + hashlib.sha256(generation.encode("utf-8")).hexdigest()
         + "--index.json"
     )
     if selected["generation_index_name"] != expected_index_name:
