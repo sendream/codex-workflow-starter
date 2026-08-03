@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `e937e8f0acae305c7d44ed8800e223fc9e521a67`（`feat(ghb): bind stage-d live authorization inputs`），审查对象从实现提交
+Head 为 `410a4525f7a85081459e613d1f031f31bdd881bc`（`fix(ghb): close stage-d prelive authorization gaps`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -62,12 +62,18 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
 9. `tools/ghb_phase1b/live_boundary.py`
-   - live authorization packet、Stage-D manifest 与实际 adapter argv 是否严格绑定；
+   - live authorization packet、Stage-D manifest、冻结 source closure 与实际 adapter argv 是否严格绑定；
    - 缺失或漂移是否在任何 live process 启动前 fail-closed；
+   - `LiveRunPermit` 是否只能由显式 authorization、source check 和 read-only preflight 共同产生；
    - 该检查是否保持无副作用，不把 fake coordinator 结果提升为 M1。
 10. 根状态和 SAP
    - 是否仍明确 `Phase1B=blocked`、`M1=unsupported`、没有真实模型调用；
    - 是否没有把 local-unsigned M0/Attestation 外推为生产资格。
+11. Stage-D remediation
+   - 缺失 Projection/Evaluation 或未获 permit 时，output/channel/trial 目录是否保持不存在；
+   - Screen report 是否绑定 manifest、schedule、ledger、source 和 authorization digest，Formal 是否拒绝旧/篡改 Screen；
+   - adapter 输出上限是否在读取过程中生效并终止进程组，而不是先完整缓存后截断；
+   - workspace materialization 是否拒绝绝对路径、双斜线路径和 `.`/`..` 逃逸。
 
 ## Required adversarial checks
 
@@ -83,13 +89,15 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
   拒绝或不进入 Candidate bytes；
 * Screen 通过后 Formal 仍不得超过预注册 120 次；
 * 运行 Stage D fake tests 不触发网络、模型或旧 Attestation sink 写入。
+* 直接把真实 `CommandAdapter` 传给 `run_screen`/`run_formal` 必须 fail-closed；只有授权包装器可执行。
+* Screen ledger 缺失、记录数漂移、manifest/source/authorization digest 漂移时 Formal 必须零调用退出。
 
 ## Evidence boundary
 
 当前本地验证：
 
 ```text
-Stage D tests: 80/80
+Stage D tests: 87/87
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass

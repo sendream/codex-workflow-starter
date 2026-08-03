@@ -40,15 +40,15 @@
   生成不含 Case/Arm/vector 标签的 canonical Candidate payload。
 - K-O04 的 target-specific Treatment 投影已覆盖；未知 Case/Arm fail-closed；该层只生成
   Host metadata 和 Candidate bytes，不启动模型、不创建 trial state、不判断 Outcome。
-- 当前 Stage D 测试为 `40/40`；已冻结“每个 40/120 Trial 一次 model call + 四 Case
+- 当前 Stage D 测试为 `87/87`；已冻结“每个 40/120 Trial 一次 model call + 四 Case
   bundle，模型退出后每个 Case 独立执行”的承载方式。Projection 尚未接入 coordinator，
   因为 RPC/Broker 下游交互合同仍需分别冻结；coordinator 已禁止缺省占位输入。Phase 1B/M1
   继续 blocked；Trial ledger 已增加实际 Candidate bundle digest，并要求独立
   Host/Oracle evaluation 才能形成 Trial judgment。
 
 - 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
-  Stage-D-only Head `e937e8f0acae305c7d44ed8800e223fc9e521a67`，覆盖 Projection、coordinator fail-closed、Trial digest、
-  80/80 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、live boundary 绑定和明确的未支持主张；该 handoff
+  Stage-D-only Head `410a4525f7a85081459e613d1f031f31bdd881bc`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  87/87 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、live permit、Screen/Formal binding、streaming output limit、path escape 和明确的未支持主张；该 handoff
   不授权模型调用。
 
 ## Stage D Task 4A — RPC/Broker boundary contract frozen (zero-model)
@@ -66,7 +66,7 @@
   捕获 stdout/stderr 后由 Host 检查泄漏。新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的
   有限属性做确定性比较，不读取 Candidate 自报状态；`g10_wiring.py` 已将 projection、四 Case
   fresh executor 和 I1 evaluator 组成可注入 coordinator 的零模型 factory。Stage D 全套测试为
-  `80/80`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  `87/87`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 - coordinator wiring 目前只通过 fake `AgentRun` 回归验证；尚未获得真实 live authorization，不能
   将 Host facts、fake wiring 或本次测试通过误报为 M1。
 

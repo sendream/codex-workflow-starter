@@ -75,12 +75,13 @@
   Case bundle；evaluation factory 解析无标签 Candidate output，调用 fresh Case executor，随后
   对 Host observation 执行 I1 Property evaluation，并将四 Case 结果聚合为 `TrialEvaluation`。
 - malformed Candidate output 返回 `inconclusive`；Candidate 的 `oracle_pass` 或 exit code 不会
-  单独产生通过结论。测试已扩展至 `80/80`，但只使用 fake `AgentRun`，没有任何模型调用或 live
+  单独产生通过结论。测试已扩展至 `87/87`，但只使用 fake `AgentRun`，没有任何模型调用或 live
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
-- 当前 pre-live handoff 已收口到 `e937e8f0acae305c7d44ed8800e223fc9e521a67`；新增的解析嵌套值规范化、failure-domain
-  fail-closed 回归已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
+- 当前 pre-live handoff 已收口到 `410a4525f7a85081459e613d1f031f31bdd881bc`；新增的解析嵌套值规范化、failure-domain
+  fail-closed 回归、live permit、Screen/Formal binding、streaming output limit 和 path escape
+  回归已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
   `Phase1B=blocked`。
 - Host-owned Candidate Workspace Snapshot 已加入：只记录受限路径/类型/大小/内容摘要，
   禁止 symlink/hardlink/special file，缺失/不安全/超限均不支持通过；snapshot digest 和
