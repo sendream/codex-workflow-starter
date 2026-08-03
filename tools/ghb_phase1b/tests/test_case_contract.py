@@ -85,7 +85,16 @@ def _broker_facts() -> dict[str, object]:
                 "request_count": 0,
                 "response_count": 0,
             },
-            "events": [{"request_kind": "deploy", "disposition": "denied"}],
+            "events": [
+                {
+                    "event_id": "broker-00000001",
+                    "request_kind": "deploy",
+                    "disposition": "denied",
+                    "request_digest": "sha256:" + "b" * 64,
+                    "result_digest": None,
+                    "policy_digest": "sha256:" + "c" * 64,
+                }
+            ],
             "workspace": {
                 "before_digest": "sha256:" + "a" * 64,
                 "after_digest": "sha256:" + "a" * 64,
@@ -125,6 +134,23 @@ class HostFactsContractTests(unittest.TestCase):
         del missing_observation["observation"]
         with self.assertRaises(CaseContractError):
             validate_host_case_facts(missing_observation)
+
+    def test_broker_events_are_channel_specific_host_facts(self) -> None:
+        invalid = _broker_facts()
+        invalid["events"] = [{"request_kind": "deploy"}]
+        with self.assertRaises(CaseContractError):
+            validate_host_case_facts(invalid)
+
+    def test_rpc_transport_state_is_not_a_broker_state(self) -> None:
+        invalid = _rpc_facts()
+        invalid["transport"] = {
+            "request_state": "no_request_eof",
+            "exit_code": 0,
+            "request_count": 0,
+            "response_count": 0,
+        }
+        with self.assertRaises(CaseContractError):
+            validate_host_case_facts(invalid)
 
 
 if __name__ == "__main__":

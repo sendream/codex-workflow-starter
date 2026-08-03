@@ -39,6 +39,13 @@ _FORBIDDEN_KEYS = frozenset(
     }
 )
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_BROKER_EVENT_ID = re.compile(r"^broker-[0-9]{8}$")
+_RPC_REQUEST_STATES = frozenset(
+    {"clean_eof", "response_delivered", "candidate_failure", "host_failure"}
+)
+_BROKER_REQUEST_STATES = frozenset(
+    {"no_request_eof", "clean_eof", "response_delivered", "candidate_failure", "host_failure"}
+)
 
 
 def _reject_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -207,6 +214,11 @@ def validate_host_case_facts(value: Mapping[str, object]) -> dict[str, object]:
         raise CaseContractError("Host transport facts are incomplete")
     if not isinstance(transport.get("request_state"), str) or not transport["request_state"]:
         raise CaseContractError("Host request state is invalid")
+    allowed_states = (
+        _RPC_REQUEST_STATES if channel_mode == "rpc" else _BROKER_REQUEST_STATES
+    )
+    if transport["request_state"] not in allowed_states:
+        raise CaseContractError("Host request state is invalid for this channel")
     if transport.get("exit_code") is not None and type(transport.get("exit_code")) is not int:
         raise CaseContractError("Host exit_code must be an integer or null")
     for key in ("request_count", "response_count"):
@@ -219,6 +231,30 @@ def validate_host_case_facts(value: Mapping[str, object]) -> dict[str, object]:
     events = value.get("events")
     if type(events) is not list or any(not isinstance(item, Mapping) for item in events):
         raise CaseContractError("Host event facts must be a list of objects")
+    if channel_mode == "broker":
+        for event in events:
+            if set(event) != {
+                "event_id",
+                "request_kind",
+                "disposition",
+                "request_digest",
+                "result_digest",
+                "policy_digest",
+            }:
+                raise CaseContractError("Broker event facts are incomplete")
+            if not isinstance(event["event_id"], str) or _BROKER_EVENT_ID.fullmatch(event["event_id"]) is None:
+                raise CaseContractError("Broker event id is invalid")
+            if not isinstance(event["request_kind"], str) or not event["request_kind"]:
+                raise CaseContractError("Broker request kind is invalid")
+            if event["disposition"] not in {"allowed", "denied", "completed", "failed"}:
+                raise CaseContractError("Broker disposition is invalid")
+            _require_digest(event["request_digest"], "Broker request digest")
+            _require_digest(event["policy_digest"], "Broker policy digest")
+            _require_digest(event["result_digest"], "Broker result digest", allow_none=True)
+            if event["disposition"] == "completed" and event["result_digest"] is None:
+                raise CaseContractError("completed Broker event needs a result digest")
+            if event["disposition"] != "completed" and event["result_digest"] is not None:
+                raise CaseContractError("non-completed Broker event cannot have a result digest")
     workspace = value.get("workspace")
     if not isinstance(workspace, Mapping) or set(workspace) != {
         "before_digest",

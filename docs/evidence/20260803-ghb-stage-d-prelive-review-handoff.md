@@ -55,7 +55,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 40/40
+Stage D tests: 42/42
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass

@@ -52,14 +52,15 @@
 
 ## Stage D Task 4A — RPC/Broker boundary contract frozen (zero-model)
 
-- 新增 `tools/ghb_phase1b/case_contract.py` 及 8 个 TDD 测试：模型一次 Trial 只能返回
+- 新增 `tools/ghb_phase1b/case_contract.py` 及 10 个 TDD 测试：模型一次 Trial 只能返回
   四个按固定顺序排列、无 Case/Arm/vector/Hidden 标签的 JSON `result`；重复 key、尾随
   JSON、错误数量和未知 channel 均 fail-closed。
 - 同一模块冻结 `stage-d-host-facts-v1`：RPC/Broker 的 Host 事实必须由 Host 来源发出，
-  分别携带 transport/observation 或 transport/events/workspace 前后摘要；摘要 digest
+  分别携带 channel-specific transport 状态、RPC observation 或 Broker 事件以及 Workspace
+  前后摘要；摘要 digest
   由验证器从原始事实重算，不能接受 Candidate、Runner 或派生 status 自证。
 - 该合同仍未实现 fresh RPC/Broker executor 或真实模型评估；Stage D 全套测试在加入后为
-  `40/40`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  `42/42`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
