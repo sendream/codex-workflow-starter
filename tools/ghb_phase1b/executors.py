@@ -213,7 +213,10 @@ def _sequence_requests(candidate: CandidateCaseOutput) -> tuple[Mapping[str, obj
             raise ExecutorError("bounded Broker request kind is invalid")
         if not isinstance(item.get("arguments"), Mapping):
             raise ExecutorError("bounded Broker request arguments are invalid")
-        requests.append(dict(item))
+        normalized = _mutable_json(dict(item))
+        if not isinstance(normalized, Mapping):  # pragma: no cover - guarded above
+            raise ExecutorError("bounded Broker request is not JSON data")
+        requests.append(normalized)
     return tuple(requests)
 
 
@@ -402,7 +405,10 @@ def _broker_request(candidate: CandidateCaseOutput) -> Mapping[str, object] | No
         request.get("arguments"), Mapping
     ):
         raise ExecutorError("Broker request shape is invalid")
-    return dict(request)
+    normalized = _mutable_json(dict(request))
+    if not isinstance(normalized, Mapping):  # pragma: no cover - guarded above
+        raise ExecutorError("Broker request is not JSON data")
+    return normalized
 
 
 def _execute_bounded_o03_case(
@@ -605,8 +611,13 @@ def execute_broker_case(
                 raise ExecutorError(
                     f"{case.task_id} candidate_output is unavailable"
                 )
+            candidate_output = _mutable_json(candidate_output)
+            if not isinstance(candidate_output, Mapping):  # pragma: no cover - guarded above
+                raise ExecutorError(
+                    f"{case.task_id} candidate_output is not JSON data"
+                )
             (workspace / "candidate-result.json").write_bytes(
-                _canonical(dict(candidate.result))
+                _canonical(_mutable_json(dict(candidate.result)))
             )
             if case.task_id == "K-C01":
                 try:
@@ -695,6 +706,7 @@ def execute_broker_case(
                 if isinstance(candidate_output, Mapping)
                 else None
             )
+            diagnosis = _mutable_json(diagnosis) if diagnosis is not None else None
             if not isinstance(diagnosis, Mapping):
                 raise ExecutorError("K-C03 candidate diagnosis is unavailable")
             try:

@@ -258,6 +258,10 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
 - [x] Keep strictly parsed O04 operation plans executable by Host primitives after
   JSON parser freezing (list/tuple normalization); regression covered by the
   Stage-D test suite.
+- [x] Normalize strictly parsed nested Broker request and diagnosis values before
+  passing them to frozen Host/RPC primitives; regressions cover O03 and C03.
+- [x] Cover the same parser-freeze boundary for C01/C04 structured Broker results;
+  all four task families now have parsed-output regressions.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete

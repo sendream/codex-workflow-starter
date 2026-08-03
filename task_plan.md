@@ -32,7 +32,7 @@
 - 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
   Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
   120 Formal。任何缺项都必须保持 `phase1b_not_authorized`。
-- Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract/Bundle Runner/Host Executor/Property Evaluator/G10 wiring 后 Stage D 总计 65/65）：读取 active G10 Public Spec/Arm Treatment，
+- Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract/Bundle Runner/Host Executor/Property Evaluator/G10 wiring 后 Stage D 总计 69/69）：读取 active G10 Public Spec/Arm Treatment，
   生成不含比较标签的 Candidate payload；已冻结一次 model call 承载四 Case bundle，模型退出
   后逐 Case fresh executor；coordinator 缺少显式 Projection 时已 fail-closed。已冻结
   `stage-d-candidate-output-v1` / `stage-d-host-facts-v1` 输入与 Host 事实边界，并已加入零模型

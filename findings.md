@@ -75,7 +75,7 @@
   Case bundle；evaluation factory 解析无标签 Candidate output，调用 fresh Case executor，随后
   对 Host observation 执行 I1 Property evaluation，并将四 Case 结果聚合为 `TrialEvaluation`。
 - malformed Candidate output 返回 `inconclusive`；Candidate 的 `oracle_pass` 或 exit code 不会
-  单独产生通过结论。测试已扩展至 `65/65`，但只使用 fake `AgentRun`，没有任何模型调用或 live
+  单独产生通过结论。测试已扩展至 `69/69`，但只使用 fake `AgentRun`，没有任何模型调用或 live
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。

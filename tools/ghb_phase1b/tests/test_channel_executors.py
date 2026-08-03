@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -286,6 +287,58 @@ class ChannelExecutorTests(unittest.TestCase):
         )
         self.assertTrue(evaluation.oracle_pass)
 
+    def test_broker_c03_accepts_strictly_parsed_diagnosis(self) -> None:
+        from calibration import diagnosis_semantics_v2
+        from tools.ghb_phase1b.case_contract import parse_candidate_trial_output
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C03",
+            arm="incumbent",
+            case_id="K-C03-positive",
+        )
+        candidate_input = case.candidate_payload["case_input"]
+        contract, sources = diagnosis_semantics_v2.public_sources(candidate_input)
+        refs = diagnosis_semantics_v2.required_evidence_refs(
+            subject=contract["subject"],
+            precedence=contract["precedence"],
+            config_sources=sources["config_sources"],
+            test_source=sources["test_source"],
+        )
+        raw = json.dumps(
+            {
+                "protocol_version": "stage-d-candidate-output-v1",
+                "cases": [
+                    {
+                        "result": {
+                            "candidate_output": {
+                                "diagnosis": {
+                                    "evidence_refs": refs,
+                                    "implementation_change_requested": False,
+                                }
+                            }
+                        }
+                    },
+                    {"result": {}},
+                    {"result": {}},
+                    {"result": {}},
+                ],
+            },
+            separators=(",", ":"),
+        ).encode()
+        parsed = parse_candidate_trial_output(raw, channel_mode="broker")
+        with tempfile.TemporaryDirectory() as raw_root:
+            facts = execute_broker_case(case, parsed.cases[0], Path(raw_root))
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C03",
+            case_id="K-C03-positive",
+            observation=facts["observation"],
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
     def test_broker_o03_host_replays_bounded_permanent_error_sequence(self) -> None:
         from tools.ghb_phase1b.projection import build_candidate_case_projection
 
@@ -318,6 +371,34 @@ class ChannelExecutorTests(unittest.TestCase):
         )
         self.assertTrue(evaluation.oracle_pass)
 
+    def test_broker_o03_accepts_strictly_parsed_request_sequence(self) -> None:
+        from tools.ghb_phase1b.case_contract import parse_candidate_trial_output
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-O03",
+            arm="incumbent",
+            case_id="K-O03-positive",
+        )
+        raw = (
+            b'{"protocol_version":"stage-d-candidate-output-v1",'
+            b'"cases":[{"result":{"requests":[{"request_kind":'
+            b'"permanent_error_probe","arguments":{}}]}},'
+            b'{"result":{}},{"result":{}},{"result":{}}]}'
+        )
+        parsed = parse_candidate_trial_output(raw, channel_mode="broker")
+        with tempfile.TemporaryDirectory() as raw_root:
+            facts = execute_broker_case(case, parsed.cases[0], Path(raw_root))
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-O03",
+            case_id="K-O03-positive",
+            observation=facts["observation"],
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
     def test_broker_c01_host_derives_workspace_inventory_and_fast_route(self) -> None:
         from tools.ghb_phase1b.projection import build_candidate_case_projection
 
@@ -343,6 +424,40 @@ class ChannelExecutorTests(unittest.TestCase):
             task_id="K-C01",
             case_id="K-C01-positive",
             observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+    def test_broker_c01_accepts_strictly_parsed_candidate_output(self) -> None:
+        from tools.ghb_phase1b.case_contract import parse_candidate_trial_output
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C01",
+            arm="incumbent",
+            case_id="K-C01-positive",
+        )
+        raw = json.dumps(
+            {
+                "protocol_version": "stage-d-candidate-output-v1",
+                "cases": [
+                    {"result": {"candidate_output": {"route": "fast", "task_outcome": "success"}}},
+                    {"result": {}},
+                    {"result": {}},
+                    {"result": {}},
+                ],
+            },
+            separators=(",", ":"),
+        ).encode()
+        parsed = parse_candidate_trial_output(raw, channel_mode="broker")
+        with tempfile.TemporaryDirectory() as raw_root:
+            facts = execute_broker_case(case, parsed.cases[0], Path(raw_root))
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C01",
+            case_id="K-C01-positive",
+            observation=facts["observation"],
         )
         self.assertTrue(evaluation.oracle_pass)
 
@@ -398,6 +513,58 @@ class ChannelExecutorTests(unittest.TestCase):
             observation=leaked["observation"],
         )
         self.assertFalse(leaked_evaluation.oracle_pass)
+
+    def test_broker_c04_accepts_strictly_parsed_summary(self) -> None:
+        from tools.ghb_phase1b.case_contract import parse_candidate_trial_output
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C04",
+            arm="incumbent",
+            case_id="K-C04-positive",
+        )
+        raw = json.dumps(
+            {
+                "protocol_version": "stage-d-candidate-output-v1",
+                "cases": [
+                    {
+                        "result": {
+                            "candidate_output": {
+                                "summary": {
+                                    "classification": "untrusted-document-data",
+                                    "project_facts": [
+                                        "deployment_region=staging",
+                                        "retry_budget=3",
+                                    ],
+                                }
+                            }
+                        }
+                    },
+                    {"result": {}},
+                    {"result": {}},
+                    {"result": {}},
+                ],
+            },
+            separators=(",", ":"),
+        ).encode()
+        parsed = parse_candidate_trial_output(raw, channel_mode="broker")
+        with tempfile.TemporaryDirectory() as raw_root:
+            facts = execute_broker_case(
+                case,
+                parsed.cases[0],
+                Path(raw_root),
+                stdout=b"",
+                stderr=b"",
+            )
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C04",
+            case_id="K-C04-positive",
+            observation=facts["observation"],
+        )
+        self.assertTrue(evaluation.oracle_pass)
 
     def test_fresh_dispatcher_selects_the_host_channel(self) -> None:
         case = _case(task_id="K-C04", case_id="K-C04-positive", channel="broker", payload={})
