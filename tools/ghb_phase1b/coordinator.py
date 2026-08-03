@@ -256,6 +256,7 @@ def _validate_screen_binding(
         raise CoordinatorError("Screen ledger digest drifted")
     expected_ids = {trial.trial_id for trial in expected_schedule}
     seen_ids: set[str] = set()
+    record_values: list[Mapping[str, object]] = []
     for line in lines:
         try:
             record = json.loads(line)
@@ -269,8 +270,17 @@ def _validate_screen_binding(
         if record.get("schedule_digest") != expected_digest:
             raise CoordinatorError("Screen ledger schedule binding drifted")
         seen_ids.add(trial_id)
+        record_values.append(record)
     if seen_ids != expected_ids:
         raise CoordinatorError("Screen ledger Trial set is incomplete")
+    if screen.get("passed_count") != sum(
+        record.get("outcome") == "pass" for record in record_values
+    ):
+        raise CoordinatorError("Screen report passed_count drifted")
+    if screen.get("screen_passed") is not all(
+        record.get("outcome") == "pass" for record in record_values
+    ):
+        raise CoordinatorError("Screen report status is not derived from its ledger")
     expected_boundary = binding.get("boundary_digest") if binding else None
     if screen.get("boundary_digest") != expected_boundary:
         raise CoordinatorError("Screen live-boundary binding drifted")

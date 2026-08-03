@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -178,6 +179,40 @@ class CoordinatorTests(unittest.TestCase):
             ledger = root / "screen" / "ledger.jsonl"
             lines = ledger.read_text(encoding="utf-8").splitlines()
             ledger.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+            with self.assertRaises(CoordinatorError):
+                run_formal(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertEqual(len(adapter.calls), 40)
+
+    def test_formal_recomputes_screen_pass_from_ledger_records(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+                evaluation_factory=evaluate,
+            )
+            ledger = root / "screen" / "ledger.jsonl"
+            records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+            records[0]["outcome"] = "fail"
+            ledger.write_text(
+                "".join(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            report = json.loads((root / "screen" / "report.json").read_text(encoding="utf-8"))
+            report["records_digest"] = "sha256:" + hashlib.sha256(ledger.read_bytes()).hexdigest()
+            (root / "screen" / "report.json").write_text(
+                json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
             with self.assertRaises(CoordinatorError):
                 run_formal(
                     manifest=manifest(),
