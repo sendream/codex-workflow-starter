@@ -46,6 +46,13 @@ Canonical JSON bytes，不负责启动模型或判断 Outcome。
 
 RPC 与 Broker 的 channel interaction 仍需分别冻结实现合同；stdin-only adapter 只能
 承载 Task Model 的 bundle 输入，不能替代下游 Case 的单 FD/RPC/Broker 执行器。
+在 live wiring 前，模型输出必须满足 `stage-d-candidate-output-v1`：严格 JSON、四个按
+Public Spec 顺序排列且不带 Case/Arm 标签的 `result` 对象。Host 执行器必须为每个 Case
+生成 `stage-d-host-facts-v1`，其 `fact_source` 固定为 `host`，并分别记录 RPC 的传输和
+Host observation、或 Broker 的传输、事件以及前后 Workspace digest；`facts_digest` 由
+验证器从原始字段重算，不能由 Candidate、Runner 或派生 `status` 提供。缺字段、重复
+JSON key、额外 JSON、Candidate/Runner 派生来源和 Broker 缺少 Workspace 前后摘要均
+fail-closed。该合同只冻结输入/事实边界，不声称执行器或模型已经实现。
 Stage D coordinator 没有显式 Projection factory 时必须 fail-closed，禁止回退到历史的
 `{"task_id": ..., "contract": "stage-d-public-input"}` 占位 payload。
 同样，没有独立 Host/Oracle `evaluation_factory` 时必须 fail-closed；进程退出码只能

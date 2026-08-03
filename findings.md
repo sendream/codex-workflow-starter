@@ -40,6 +40,14 @@
 - 独立审核交接已写入 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`；
   它只审查 pre-live 边界，不将 fake adapter 或 32/32 测试升级为 M1。
 
+## Stage D Finding — Candidate/Host case contract frozen
+
+- `tools/ghb_phase1b/case_contract.py` 现在冻结 `stage-d-candidate-output-v1` 和
+  `stage-d-host-facts-v1`：模型返回四个有序、无标签结果；Host 事实必须带来源、传输、
+  observation/event 和 Workspace 合同，digest 由验证器重算。
+- 这一步只关闭“RPC/Broker 输入/事实边界未定义”，不等同于已实现 fresh Case executor、
+  Host Oracle evaluator 或 M1；后续实现必须分别完成 RPC/Broker 执行器并通过独立测试。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。

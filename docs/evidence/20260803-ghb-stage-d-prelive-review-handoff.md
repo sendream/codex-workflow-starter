@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。审查对象
-从实现提交 `b98e75b` 开始，包含其后仅有的根状态/文档变更；冻结的 G10/r21
+从实现提交 `b98e75b` 开始，包含其后 Stage-D-only 的 projection、case-contract 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
 作为本次 Stage D 代码的替代证据。
 
@@ -23,7 +23,12 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - 缺失独立 Host/Oracle `evaluation_factory` 是否同样 fail-closed；
    - Trial judgment 是否来自 `TrialEvaluation`，而不是由 `return_code` 推断；
    - ledger 是否记录实际 Candidate input digest、执行事实和评估字段。
-3. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
+3. `tools/ghb_phase1b/case_contract.py`
+   - `stage-d-candidate-output-v1` 是否强制四个有序、无标签结果；重复 key、尾随 JSON、
+     Hidden/Arm/Case 标签是否 fail-closed；
+   - `stage-d-host-facts-v1` 是否强制 Host 来源、RPC/Broker 分别所需事实以及由原始字段
+     重算 digest，是否拒绝 Candidate/Runner/派生 status 自证。
+4. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
 4. 根状态和 SAP
@@ -50,7 +55,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 32/32
+Stage D tests: 40/40
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
@@ -77,4 +82,3 @@ M1: unsupported
 
 无论结果如何，除非用户另行提供完整 live authorization（executable/argv、model、endpoint、
 Provider Epoch、configuration/resource/token 合同），都不得运行真实模型。
-

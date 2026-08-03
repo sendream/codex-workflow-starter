@@ -27,17 +27,17 @@
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
 - Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
 - Stage D fixed-model SAP 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`，
-  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `26/26` 测试通过，
+  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `40/40` 测试通过，
   但尚未运行模型，因此不构成 M1。
 - 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
   Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
   120 Formal。任何缺项都必须保持 `phase1b_not_authorized`。
-- Stage D pre-live Projection 已完成 TDD（32/32）：读取 active G10 Public Spec/Arm Treatment，
+- Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract 后 Stage D 总计 40/40）：读取 active G10 Public Spec/Arm Treatment，
   生成不含比较标签的 Candidate payload；已冻结一次 model call 承载四 Case bundle，模型退出
-  后逐 Case fresh executor；coordinator 缺少显式 Projection 时已 fail-closed。尚未接入真实
-  coordinator；Trial ledger 已记录 Projection digest，仍需冻结 RPC/Broker 交互协议，之后才能
-  进入 live adapter wiring；coordinator 同时要求独立 Host/Oracle evaluation，禁止 exit-code
-  直接生成通过结论。
+  后逐 Case fresh executor；coordinator 缺少显式 Projection 时已 fail-closed。已冻结
+  `stage-d-candidate-output-v1` / `stage-d-host-facts-v1` 输入与 Host 事实边界；尚未实现真实
+  RPC/Broker fresh executor 或独立 Host/Oracle evaluator，之后才能进入 live adapter wiring；
+  coordinator 同时要求独立 Host/Oracle evaluation，禁止 exit-code 直接生成通过结论。
 - Stage D pre-live 独立审核交接已记录在 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，
   等待 reviewer 反馈后再冻结 RPC/Broker executor 实现计划。
 - r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。

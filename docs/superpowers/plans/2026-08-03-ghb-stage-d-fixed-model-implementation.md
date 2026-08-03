@@ -232,7 +232,12 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   K-O04 target-specific treatment projection.
 - [x] Freeze one model call per Trial with an ordered four-Case bundle; keep Case
   IDs Host-only and require fresh Case executors after the model exits.
-- [ ] Define separate RPC/Broker Case execution contracts before live wiring.
+- [x] Define a closed candidate-output and Host-fact contract for both RPC and
+  Broker channels. Candidate responses are four ordered, unlabeled results;
+  Host facts carry the channel-specific transport, observation, event and
+  workspace envelope and derive their digest from source bytes.
+- [ ] Implement the RPC/Broker fresh Case executors and independent evaluator
+  that consume this contract before live wiring.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete
