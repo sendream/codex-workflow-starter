@@ -2,8 +2,8 @@
 
 ## Current phase
 
-- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-task2-reviewed-preflight-pending`。
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-planned`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -21,7 +21,7 @@
   `MappingProxyType` 非可序列化而非零停止；Producer B 从未运行。r14 八根及 capture
   均为 immutable failed/non-reusable evidence，禁止续跑、补建、删除、复制或作为 formal
   输入。
-- r15 是唯一允许的 fresh retry：parser-owned manifest 保持 opaque；operator 只消费
+- r15 曾是 fresh retry：parser-owned manifest 保持 opaque；operator 只消费
   archive/manifest digest、source-head scalar 与经过 `require_logical_root_mapping()`
   验证的 sorted logical-root names。它不得 `dict(held.manifest)`、深转换、读取
   `_manifest_raw` 或发布 manifest/raw root values。规格与计划为
@@ -36,6 +36,26 @@
   时输出 expected/actual digest scalars，readable drift 或缺失 helper 都非零 fail-closed；
   它不接收 expected-digest override，也不读取 parser-owned payload。该结果只允许进入
   Task 3 preflight，不能授权 formal evidence、M0、Attestation 或 Phase1B。
+- r15 的唯一 formal wrapper 已执行一次并在 runtime bundle、Producer A、Verifier B 与
+  report-binding 之前 nonzero 停止：Bash 拒绝将 top-level `readonly RUNTIME` 再作为
+  `RUNTIME="$RUNTIME" python3 ...` 的 command-prefix assignment。八个 r15 formal root
+  均未创建；唯一保留物是 mode-0700、空的 CLI capture 目录。r15 及其 capture 是 immutable
+  failed evidence，禁止修补、重跑、删除、补写或作为 successor input。
+- r16 是唯一允许的 fresh successor。它保留 r15 的 parser-opaque scalar-only boundary，
+  但在所有 Python heredoc 前用 `env R16_*=` 参数桥接 readonly shell value，并要求 TDD
+  同时证明 direct-prefix readonly assignment 被拒绝、`env` bridge 成功传入全部值。r16 使用
+  八个全新 root，不能消费 r10–r15 的 formal/capture artifact。规格与计划为
+  `docs/superpowers/specs/2026-08-03-ghb-r16-readonly-env-bridge-recovery-design.md` 与
+  `docs/superpowers/plans/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation.md`。
+- r16 同样不得消费 r15 scalar helper/verifier。它必须在 Task 1 建立 r16-only helper 和
+  non-importing verifier，在 Task 2 固定 exact digests，并将 descriptor-bound copies 与
+  `r16-stagec-helper-authority.json` 写入 fresh r16 runtime bundle。Task 4 只可在 archive open
+  前验证该 r16 authority 后使用 bundle copies；任何 drift 一律冻结 r16，不得回退历史 helper。
+- r16 freshness 只认可其规格逐一列出的八个 formal roots 与唯一 CLI-capture path；SDD
+  implementation directory 不是 output。唯一历史 source 例外为 fixed-digest、descriptor-bound
+  r12 report-binding adapter bytes，绝不允许由此扩展到 r12 或 r10–r15 的 runtime、report、capture、
+  helper、verifier、digest 或 handoff。r16 helper authority 的七个键及 Task-0 committed literal
+  authority SHA 均须在 formal execution 前冻结，禁止 live Git lookup。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
@@ -48,14 +68,14 @@
   `docs/superpowers/specs/2026-08-02-ghb-r11-reproducible-source-binding-design.md` 与
   `docs/superpowers/plans/2026-08-02-ghb-r11-reproducible-source-binding-implementation.md`。
 - Historical / Superseded：r11 原定的 fresh rebuild、r12 的 repackage recovery、r13
-  fresh-root full run 与 r14 handoff recovery 均已被各自 wrapper 的 fail-closed stop
-  取代；它们不是当前步骤，不得续跑、补建或作为任何 formal 输入。r10–r14 的 retained
+  fresh-root full run、r14 handoff recovery 与 r15 formal wrapper 均已被各自 wrapper 的
+  fail-closed stop 取代；它们不是当前步骤，不得续跑、补建或作为任何 formal input。r10–r15 的 retained
   facts 只可作为历史失败证据，不能支持 source freeze、Task70、Attestation、Phase 1B
   或模型。
-- 当前唯一允许的操作序列是以八个全新 r15 roots，按 r15 TDD 计划依次完成 preflight、
+- 当前唯一允许的操作序列是以八个全新 r16 roots，按 r16 TDD 计划依次完成 readonly-env bridge、preflight、
   zero-model formal freeze、A/B、source/evidence/handoff、scalar-only A/B repackage
-  与 bounded isolated review；禁止复用或继续任何 r10–r14 root。
-- 在 r15 的任何结果之前，保持
+  与 bounded isolated review；禁止复用或继续任何 r10–r15 root。
+- 在 r16 的任何结果之前，保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`、`phase1b_readiness=blocked`；禁止 Task70、Attestation publisher、
   Phase 1B 或模型。
@@ -293,7 +313,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前下一步只能先完成 r15 Task 3 的 preflight TDD、独立 scoped review 和 freeze-ready
-检查；仅在这些门禁通过后，才可在八个 fresh r15 roots 运行一次 zero-model formal freeze。r10–r14
+当前下一步只能先完成 r16 readonly-env bridge 的 TDD、独立 scoped review 和 fresh preflight；
+仅在这些门禁通过后，才可在八个 fresh r16 roots 运行一次 zero-model formal freeze。r10–r15
 不得被消费或承接。始终保持 `global_m0_independent_established=false`、
 `attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。

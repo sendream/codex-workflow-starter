@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
@@ -17,7 +17,7 @@
 - r14 formal A/B、evidence/source/handoff 与 Producer-A repack 都是历史失败证据：
   Task 4 在 `dict(held.manifest)` 传入 canonical JSON writer 时遇到 nested
   `MappingProxyType`，Producer B 未执行。不得修补或复用 r14 任一根。
-- r15 只修复 operator boundary：Stage-C parser-owned manifest 保持 opaque，operator
+- r15 原本只修复 operator boundary：Stage-C parser-owned manifest 保持 opaque，operator
   只记录 parser-issued archive/manifest digest、source head 和 validated Mapping 的
   sorted logical-root names。r15 禁止 manifest serialization、deep conversion、private
   raw access 与 root-value publication；不改 benchmark、Authority、测试或任何
@@ -30,6 +30,25 @@
   的 `--helper` CLI 对可读 drift、缺失文件和 expected-digest override 都 fail-closed，且只
   发出 expected/actual scalar digest。该 gate 只允许 r15 进入 Task 3 preflight，不支持
   formal success、M0、Attestation 或 Phase1B。
+- r15 在唯一 formal wrapper 执行中 fail-closed：`readonly RUNTIME` 后以
+  `RUNTIME="$RUNTIME" python3 -` 进行 command-prefix assignment，Bash 在启动 Python 前
+  返回 `readonly variable`。因此 r15 runtime/state/report/evidence/source/handoff/repack 八根
+  全部不存在；mode-0700 capture 目录为空。该失败不是 Python、路径或 benchmark defect，r15
+  不得修补或重跑。
+- r16 只修复这一 shell environment bridge：保留 readonly shell constants，改由 `env`
+  command 的不同名 `R16_*` 参数传递给 formal wrapper 的三个 Python heredoc，并由 runtime
+  TDD 证明 direct readonly prefix 必然失败、proposed bridge 能传递所有 required values。r16
+  不改变 benchmark、g10 Authority、r12 adapter、M0、Attestation 或 Phase1B 语义，并必须使用八个
+  全新 r16 roots。
+- r15 scalar helper/verifier 是 immutable historical operator evidence，不能成为 r16 input。
+  r16 必须在 Task 1 创建其自身的 helper 与 non-importing verifier，在 Task 2 固定两者 exact
+  digest，并由 fresh runtime bundle 的 `r16-stagec-helper-authority.json` 绑定；Task 4 只允许在
+  archive open 前验证并使用该 bundle copy。任何 r16 helper/verifier/root/authority drift 都冻结
+  r16，绝不回退到 r15。
+- r16 的 freshness 是九个逐一路径的机械门：八个 `-r16` formal roots 与唯一 r16 CLI capture；
+  SDD implementation directory 不属于 output。唯一历史 source 例外是固定 digest 的 r12
+  `r12_report_binding_check.py` descriptor-bound bytes；它不是 r12 runtime/report/capture/handoff
+  input，r10–r15 的其他 output、capture、helper、verifier、digest 与 handoff 一律禁止复用。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
@@ -44,11 +63,11 @@
   `unrelated_untracked_paths` 和相同 source identity；r11 已 stopped/non-formal。
 - Historical / Superseded：此前指向 r13 fresh formal source freeze、fresh Phase1A、
   Verifier B、source bundle/handoff/repack 与 r14 handoff recovery 的执行序列均已失效；
-  r10–r14 roots 一律不得续跑、补建、复用或作为 formal 输入。
-- 当前唯一允许的顺序是：在八个全新 r15 roots 上，按 r15 TDD 计划完成 Task 3 preflight →
+  r10–r15 roots 一律不得续跑、补建、复用或作为 formal input。
+- 当前唯一允许的顺序是：在八个全新 r16 roots 上，按 r16 TDD 计划完成 readonly-env bridge → preflight →
   fresh zero-model formal freeze、fresh A/B、fresh
   source/evidence/handoff、scalar-only A/B repackage → bounded isolated review。任何
-  历史 r10–r14 local result、repack、report 或 handoff digest 均不能支持 M0、Attestation
+  历史 r10–r15 local result、repack、report 或 handoff digest 均不能支持 M0、Attestation
   或 Task70。
 - Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
@@ -64,9 +83,9 @@
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`、`phase1b_readiness=blocked`。当前 blocker 是先按上述唯一 r15
+  `phase1b_ready=false`、`phase1b_readiness=blocked`。当前 blocker 是先按上述唯一 r16
   序列完成 fresh preflight、formal freeze 与完整 fresh scalar-only rebuild/handoff；只有随后才能进行
-  bounded isolated review。不存在可从 r10–r14 承接的下游 gate 或 Attestation 权限。
+  bounded isolated review。不存在可从 r10–r15 承接的下游 gate 或 Attestation 权限。
 - Historical / Superseded Task69：隔离上下文 reviewer 曾完成 bounded handoff-integrity PASS：独立重建 8 tasks、
   167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
   independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。

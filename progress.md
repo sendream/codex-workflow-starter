@@ -2,9 +2,33 @@
 
 ## Current Phase
 
-- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-task2-reviewed-preflight-pending`
-- Next Action: `完成 r15 Task 3 preflight 的 TDD、scoped review 与 freeze-ready 检查；仅通过后才在全新 r15 roots 运行一次零模型 formal freeze。`
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-planned`
+- Next Action: `完成 r16 readonly-env bridge 的 TDD、scoped review 与 fresh preflight；仅通过后才在全新 r16 roots 运行一次零模型 formal freeze。`
+
+## 2026-08-03 Task74 r15 Formal Wrapper Stop / r16 Readonly-Environment Recovery Planned
+
+- r15 Task 3 的 one-shot wrapper 在一次已授权 execution 中，完整 preflight 通过后在
+  `build_runtime_bundle()` 入口 nonzero 停止：shell top-level 的 `readonly RUNTIME` 又被
+  command-prefix `RUNTIME="$RUNTIME" python3 -` 赋值。Bash 在 Python 启动前报
+  `readonly variable`，所以 runtime bundle、Producer A、Verifier B、report 与
+  report-binding 均未创建或运行。
+- 八个 exact r15 formal root 全部仍不存在；唯一 r15 新路径是 empty、mode-0700 的
+  `task-3-r15-cli-captures`。它属于 immutable failure evidence，不得补写、清理、删除、
+  续跑或作为 r16 input。
+- 两个隔离审查均复现相同 Bash 语义，并识别同类后续变量：`GENERATION`、
+  `IMPLEMENTATION_COMMIT`、`REPORT`、`STATE` 与 `R12_ADAPTER`。r16 不能只改第一处；
+  必须用 `env R16_*=` command arguments 覆盖三个 Python heredoc 的完整 bridge。
+- r16 不改 benchmark、Authority/Schema 或 r12 adapter；r15 scalar helper/verifier 保持
+  historical-only，不能作为 r16 input。r16 Task 1 会创建自己的 helper/non-importing verifier，
+  Task 2 将其 fixed digest 写入 fresh runtime-bundle authority，再以 TDD 验证 readonly
+  direct-prefix RED、`env` bridge GREEN、exact key sets、root freshness、r16-only helper sealing 与
+  no-formal-call boundary。独立 scoped review 后才允许一次新的 formal execution。M0、Attestation、
+  Task70 和 Phase1B 一直 false/blocked。
+- r16 Task 0 还冻结了八个 exact formal root 加唯一 CLI capture 的 freshness list（SDD
+  implementation directory 不在其中），以及唯一 r12 adapter descriptor-bound source exception；
+  除该固定 bytes/digest 外，r10–r15 的任何 output、capture、helper、verifier、digest、handoff
+  都不得成为 r16 input。
 
 ## 2026-08-03 Task74 r14 Opaque-Manifest Stop / r15 Recovery Planned
 
