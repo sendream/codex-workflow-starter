@@ -59,6 +59,37 @@ AND Producer-A scalar capture bytes == Verifier-B scalar capture bytes
 Every archive already contains the canonical internal manifest. r15 therefore
 does not need, and must not publish, raw manifest bytes outside that archive.
 
+## Helper source sealing
+
+The scalar helper is a deliberately tiny operator artifact, but a test in the
+same ignored directory cannot by itself establish a non-circular trust root
+for arbitrary future Python edits. r15 therefore uses a separate,
+non-importing source verifier:
+
+```text
+r15_handoff_capture.py bytes
+  -> SHA-256 compared to a fixed verifier-owned literal
+  -> fail closed before any Stage-C A/B repackage
+```
+
+The verifier must not import the helper, accept an externally supplied
+expected digest, or serialize any parser-owned value. It only reads the helper
+as bytes, computes `sha256:<64 lower-hex>`, and rejects a mismatch. The
+expected helper digest is frozen as:
+
+```text
+sha256:09654369896012e1b808d5ff692dcbf9cfc1792d0ff471e7f5cdb2c1f8391a4a
+```
+
+Task 4 invokes the verifier before it opens the Stage-C archive, writes its
+scalar verification result outside formal roots, and records the verifier and
+helper digests in the bounded handoff metadata. Any future helper byte change
+requires a new reviewed successor; it cannot be silently admitted by r15.
+
+This is a local operator-integrity control, not a signed trust root, M0
+evidence, Attestation, or Phase 1B authorization. The bounded isolated review
+must still inspect the verifier, the helper, and the Task 4 invocation.
+
 ## Revision boundary
 
 All r10 through r14 output roots are immutable historical or failed evidence.
@@ -89,10 +120,11 @@ only r15 scalar captures, test records, and review reports.
    is r15's only candidate source root; it must descend from implementation
    commit `021ed4e0196d7149084f905453fae443510cf14e` and have no benchmark
    implementation diff.
-2. In ignored r15 space, write a RED test for a scalar-only capture helper.
-   It must accept a nested immutable root Mapping but publish only archive
-   digest, manifest digest, source head, and sorted root names. It must reject
-   malformed scalar values and any static use of manifest serialization.
+2. In ignored r15 space, write RED tests for a scalar-only capture helper and
+   its independent source verifier. The helper must accept a nested immutable
+   root Mapping but publish only archive digest, manifest digest, source head,
+   and sorted root names. The verifier must accept only the frozen helper
+   bytes and reject a one-byte helper mutation without importing it.
 3. From a clean visible Git root, run the fixed preflight and exactly one
    fresh zero-model Producer-A / Verifier-B formal freeze in the r15 runtime,
    state, and report roots. The report bytes must agree and every downstream

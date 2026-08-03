@@ -11,7 +11,8 @@ binding adapter. A new ignored r15 helper owns only canonical scalar capture:
 archive digest, manifest digest, source head, and sorted logical-root names.
 The Stage-C parser keeps its immutable manifest private. Archive and manifest
 equality are proven by A/B repack bytes and parser-issued scalar digests, not
-by copying manifest data through an operator.
+by copying manifest data through an operator. A separate non-importing verifier
+fail-closes Task 4 if the frozen helper source bytes drift.
 
 **Tech Stack:** Bash, Python standard library, existing GHB CLI, canonical
 JSON/digest helpers, Git, `unittest`.
@@ -32,6 +33,11 @@ JSON/digest helpers, Git, `unittest`.
 - Operator code may never serialize or deep-convert `held.manifest`, access
   `_manifest_raw`, or publish `logical_root_digests` values. It may consume
   only parser-issued archive/manifest digest scalars and sorted root names.
+- The r15 helper source digest is frozen as
+  `sha256:09654369896012e1b808d5ff692dcbf9cfc1792d0ff471e7f5cdb2c1f8391a4a`.
+  Its independent verifier must read helper bytes only, must not import the
+  helper or accept an external expected digest, and Task 4 must invoke it
+  before opening a Stage-C archive.
 - No model, Task70, Attestation publisher, Phase 1B, M1/M2, Qualification,
   Promotion, or production action. All M0/Attestation/Phase1B flags stay
   false/blocked even after a bounded review PASS.
@@ -75,6 +81,8 @@ JSON/digest helpers, Git, `unittest`.
 **Files:**
 - Create (ignored): `.superpowers/sdd/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation/test_r15_handoff_capture_contract.py`
 - Create (ignored): `.superpowers/sdd/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation/r15_handoff_capture.py`
+- Create (ignored): `.superpowers/sdd/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation/test_r15_handoff_capture_verifier.py`
+- Create (ignored): `.superpowers/sdd/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation/r15_handoff_capture_verifier.py`
 
 **Interfaces:**
 
@@ -87,6 +95,17 @@ def write_repack_capture(
 
 It imports `require_logical_root_mapping()` from the r13 ignored helper, uses
 only root keys, and delegates bytes to `shared.canonical.write_once_json()`.
+
+The independent verifier exposes:
+
+```python
+EXPECTED_HELPER_SOURCE_DIGEST = "sha256:09654369896012e1b808d5ff692dcbf9cfc1792d0ff471e7f5cdb2c1f8391a4a"
+
+def verify_helper_source(*, helper_path: Path) -> dict[str, str]: ...
+```
+
+It must not import `r15_handoff_capture`, accept an expected-digest argument,
+or inspect parser-owned structures.
 
 - [ ] **Step 1: Write the failing contract test.** Build a nested
   `MappingProxyType` root map. The test must assert that the helper accepts it,
@@ -108,6 +127,12 @@ only root keys, and delegates bytes to `shared.canonical.write_once_json()`.
   call `write_once_json(output_path, capture)`.
 - [ ] **Step 4: Run GREEN.** Re-run the contract test with explicit r13/r15
   `PYTHONPATH`. Add no generic serializer or parser change.
+- [ ] **Step 5: Add the independent source-verifier RED/GREEN cycle.** First
+  write a missing-module test that expects the exact frozen digest, an
+  unmodified helper pass, a one-byte copied-helper mismatch rejection, and no
+  helper import/expected-digest override. Then implement only byte hashing and
+  fixed-literal comparison; run both helper and verifier tests green. Do not
+  turn the verifier into a generic AST evaluator.
 
 ### Task 3: Preflight and fresh r15 zero-model formal freeze
 
@@ -116,7 +141,7 @@ only root keys, and delegates bytes to `shared.canonical.write_once_json()`.
 - Create (ignored): `.superpowers/sdd/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation/task-3-r15-formal-run.sh`
 - Create (ignored): `.agent-state/experiments/ghb-calibration-v2-g10-task74-{runtime-bundle,state,reports}-r15/`
 
-**Consumes:** the committed r15 root, g10 Authority, the r12 thin
+**Consumes:** the committed, current r15 authority root, g10 Authority, the r12 thin
 report-binding adapter, and current-generation checks.
 
 **Produces:** fresh r15 runtime/state/report roots and an r15 report-binding
@@ -155,9 +180,14 @@ byte-identical scalar captures without manifest serialization.
   `require_logical_root_mapping()` and `write_repack_capture()`; reject
   `dict(held.manifest)`, raw manifest access, and non-r15 input/output roots.
 - [ ] **Step 2: Implement the thin handoff script.** Build exactly five
-  evidence files, a single-ref r15 source bundle rooted at the Task 1 commit,
+  evidence files, a single-ref r15 source bundle rooted at the frozen current
+  r15 authority commit used by Task 3,
   an offline checked inventory, and a Stage-C archive. Producer A/B may read
   only the parser-issued digest scalars and root-name Mapping keys.
+- [ ] **Step 2a: Fail-close the helper before any archive open.** Invoke
+  `r15_handoff_capture_verifier.py --helper <r15 helper path>` before Producer
+  A opens the archive. Persist only its expected/actual helper digest result
+  outside formal roots; do not add a manifest or root value to that result.
 - [ ] **Step 3: Execute once.** In distinct mode-0700 r15 A/B roots, reopen
   and repack. Require archive bytes and manifest digest equality; write
   scalar captures; require their canonical JSON bytes equal. Do not write raw

@@ -4,7 +4,7 @@
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
 - Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-recovery-planned`
-- Next Action: `完成 r15 Task 1 authority/state 复审与 Task 2 scalar-capture TDD；仅通过后才在全新 r15 roots 运行零模型 formal freeze。`
+- Next Action: `完成 r15 Task 2 的独立 helper source-verifier TDD 与 scoped review；仅通过后才在全新 r15 roots 运行零模型 formal freeze。`
 
 ## 2026-08-03 Task74 r14 Opaque-Manifest Stop / r15 Recovery Planned
 
@@ -18,6 +18,10 @@
   manifest digest、source head 与 sorted logical-root names；A/B archive bytes、parser
   digest 与 scalar-capture bytes 同时一致才构成 bounded handoff proof。不会递归 thaw、
   序列化 manifest 或读取 `_manifest_raw`。
+- Task 2 的两个 scoped review 证明，函数体 AST 黑名单/allowlist 都无法完整约束 Python
+  模块加载期 rebinding。用户已确认采用独立 source verifier：它不 import helper，只把
+  helper bytes 与 frozen SHA-256 literal 比较；Task 4 在 archive open 前调用，任何 drift
+  fail-closed。该调整仅收敛 operator integrity，不授予 M0、Attestation 或 Phase1B。
 - r15 规格和 TDD 计划为
   `docs/superpowers/specs/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-design.md`
   与

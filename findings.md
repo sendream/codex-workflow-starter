@@ -22,6 +22,10 @@
   sorted logical-root names。r15 禁止 manifest serialization、deep conversion、private
   raw access 与 root-value publication；不改 benchmark、Authority、测试或任何
   downstream authorization。
+- r15 Task 2 的测试连续发现 Python 模块级 rebinding 可绕过同文件局部 AST 检查；用户
+  已授权收敛为独立 source verifier。verifier 只对 helper bytes 比对固定 digest、不导入
+  helper，Task 4 将在任何 archive open 前调用它。该防漂移控制不形成 Attestation 或
+  global-M0 证据。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
