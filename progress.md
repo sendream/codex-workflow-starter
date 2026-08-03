@@ -3,8 +3,16 @@
 ## Current Phase
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-failed-before-formal / r17-failed-dynamic-loader / r18-stage-c-handoff-complete / global-m0-review-inconclusive`
-- Next Action: `完成 r19 raw state/report snapshot 的一次 fresh zero-model Stage-C handoff；在独立 global-M0 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-failed-before-formal / r17-failed-dynamic-loader / r18-stage-c-handoff-complete / global-m0-review-inconclusive / r19-failed-before-formal / r20-stage-c-handoff-complete / global-m0-review-pending`
+- Next Action: `将 r20 handoff 交给隔离 global-M0 reviewer；在独立 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+
+## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
+
+- r19 在 reservation 创建后因授权权限与旧 helper-authority 绑定差异 fail-closed；该 reservation 仅含 validated-inputs，保留为 immutable failed attempt。
+- r20 使用 fresh roots 和 reservation-local runtime authority overlay；隔离 scoped reviewer 报告 `task-4a-r20-authority-overlay-review.md`，SHA-256 `sha256:db14005b6ada4a6697698444cae5fae55776bfcd7034ab28dd3d8d4d8b0c5d9a`，结论为 PASS（仅 implementation/path scope）。
+- r20 7/7 raw snapshot/hostile-input 测试、py_compile、bash -n、benchmark diff 均通过；正式 Stage-C exit 0，0 model calls。
+- handoff archive：`sha256:cf0881ef3c1f80c129b9883b95b2e4f8f1e2c06ebc3dc49f6a3da419775fcfc7`；source bundle：`sha256:eae1d3ee69c99313c12c409f5ab11ad3aeb291a209dcf415d0393bfa89a6f10c`；evidence manifest：`sha256:afd458e013b96c4283c47a74e3c3e6e59a3e5deb8288578ae8dfcc30e75ae3db`；run report：`sha256:001191b71d01b8d90141eb36933377fc33b977bfd29e49e5365105697aafc28c`。
+- archive manifest 显示 `formal/state` 1409 个 regular leaves（含完整 raw Run/Run Manifest）和 `formal/report` 4 个权威报告；repack-a/repack-b 与 handoff archive 字节一致。该结果仍不是 M0 或 Attestation。
 
 ## 2026-08-03 r19 Raw-Run Handoff Closure — TDD Green, Formal Pending
 
