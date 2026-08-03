@@ -60,9 +60,14 @@ review package
 
 ## Fresh-root 与 one-shot 合同
 
-r21 必须使用独立的 `-r21` reservation、runtime、state、report、evidence、source、
-handoff、repack 和 capture roots。入口在创建 reservation 前检查所有目标不存在；任一
+r21 必须使用独立的 `task75/*-r21` reservation、runtime、state、report、evidence、source、
+handoff、repack 和 capture roots。已有 task68 的 `*-r21` 历史目录不是本 successor 的输入，
+不能因名称相同而复用。入口在创建 reservation 前检查所有目标不存在；任一
 中途失败均写入 immutable failure record，不得 retry、补写或复用。
+
+授权消费是原子状态机：`authorized → claimed → running → finalized|failed`。授权文件和
+reservation lock 使用 `O_EXCL`/原子 mkdir；同一 authorization、reservation 或 output root
+只允许一次 claim。glob、目录名相似或历史状态摘要不能代替 exact allowlist。
 
 正式执行顺序固定为：
 
@@ -89,7 +94,13 @@ phase1b_readiness = blocked
 
 * runtime binding、source manifest、formal report 的 implementation commit 完全一致；
 * runtime closure 的 launcher、Python、依赖、环境和可见文件 inventory 可重建；
+* Stage-C 实际从该 runtime closure 执行，执行前后 closure digest、argv/cwd/clearenv/FD
+  和依赖 inventory 均一致；禁止 live-worktree/host Python/PYTHONPATH 绕过；
+* source bundle 在 task75/source root 从精确 `021ed4…` fresh 创建并通过 bundle verify、HEAD/ref/base
+  检查；不默认复用 r20/task74 source bytes；
 * formal state 包含全部 167 个 raw Run/Run Manifest，且由本次 r21 reservation 生成；
+* 每个 Run/Manifest 可追溯到 reservation、source bundle、implementation、runtime closure 和
+  generator/launcher digest；
 * report、evidence、handoff、repack A/B 的 canonical bytes 和 source digest 一致；
 * handoff archive 不含 r20/task68 raw path；
 * local verifier 不接受任何 stale/mixed-generation 输入；
