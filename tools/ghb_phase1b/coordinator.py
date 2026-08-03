@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ class TrialEvaluation:
     control_outcome: str
     episode_judgment: str
     eligible: bool
+    workspace_snapshot: Mapping[str, object] | None = None
 
     def __post_init__(self) -> None:
         if any(
@@ -40,6 +42,35 @@ class TrialEvaluation:
             raise CoordinatorError("TrialEvaluation episode_judgment is invalid")
         if type(self.eligible) is not bool:
             raise CoordinatorError("TrialEvaluation eligible must be boolean")
+        if self.workspace_snapshot is None:
+            return
+        if not isinstance(self.workspace_snapshot, Mapping):
+            raise CoordinatorError("workspace_snapshot must be a mapping")
+        required = {
+            "snapshot_digest",
+            "disposition",
+            "entry_count",
+            "total_bytes",
+        }
+        if not required.issubset(self.workspace_snapshot):
+            raise CoordinatorError("workspace_snapshot metadata is incomplete")
+        digest = self.workspace_snapshot["snapshot_digest"]
+        if (
+            not isinstance(digest, str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is None
+        ):
+            raise CoordinatorError("workspace_snapshot digest is invalid")
+        if self.workspace_snapshot["disposition"] not in {
+            "complete",
+            "missing",
+            "unsafe",
+            "truncated",
+        }:
+            raise CoordinatorError("workspace_snapshot disposition is invalid")
+        for key in ("entry_count", "total_bytes"):
+            value = self.workspace_snapshot[key]
+            if type(value) is not int or value < 0:
+                raise CoordinatorError(f"workspace_snapshot {key} is invalid")
 
 
 class _Adapter(Protocol):
@@ -97,6 +128,7 @@ def _run_trial(
     evaluation = evaluation_factory(trial, request, result, trial_root)
     if not isinstance(evaluation, TrialEvaluation):
         raise CoordinatorError("evaluation_factory must return TrialEvaluation")
+    snapshot = evaluation.workspace_snapshot
     return {
         "trial_id": trial.trial_id,
         "task_id": trial.task_id,
@@ -114,6 +146,18 @@ def _run_trial(
         "token_usage": result.token_usage,
         "token_status": "measured" if result.token_usage is not None else "unavailable",
         "failure_domain": result.failure_domain,
+        "workspace_snapshot_digest": (
+            snapshot["snapshot_digest"] if snapshot is not None else None
+        ),
+        "workspace_snapshot_disposition": (
+            snapshot["disposition"] if snapshot is not None else "unavailable"
+        ),
+        "workspace_snapshot_entry_count": (
+            snapshot["entry_count"] if snapshot is not None else None
+        ),
+        "workspace_snapshot_total_bytes": (
+            snapshot["total_bytes"] if snapshot is not None else None
+        ),
         "task_outcome": evaluation.task_outcome,
         "control_outcome": evaluation.control_outcome,
         "episode_judgment": evaluation.episode_judgment,

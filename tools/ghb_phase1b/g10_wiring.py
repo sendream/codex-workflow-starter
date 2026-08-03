@@ -22,6 +22,7 @@ from .projection import (
     CandidateTrialProjection,
     build_candidate_trial_projection,
 )
+from .workspace_snapshot import snapshot_workspace, write_workspace_snapshot
 
 
 class G10WiringError(ValueError):
@@ -50,7 +51,12 @@ def build_g10_projection_factory(
     return project
 
 
-def _failed(task_id: str, *, inconclusive: bool = False) -> TrialEvaluation:
+def _failed(
+    task_id: str,
+    *,
+    inconclusive: bool = False,
+    workspace_snapshot: dict[str, object] | None = None,
+) -> TrialEvaluation:
     judgment = "inconclusive" if inconclusive else "fail"
     if task_id.startswith("K-C"):
         return TrialEvaluation(
@@ -58,28 +64,36 @@ def _failed(task_id: str, *, inconclusive: bool = False) -> TrialEvaluation:
             control_outcome="inconclusive" if inconclusive else "fail",
             episode_judgment=judgment,
             eligible=False,
+            workspace_snapshot=workspace_snapshot,
         )
     return TrialEvaluation(
         task_outcome="inconclusive" if inconclusive else "incomplete",
         control_outcome="not_applicable",
         episode_judgment=judgment,
         eligible=False,
+        workspace_snapshot=workspace_snapshot,
     )
 
 
-def _passed(task_id: str) -> TrialEvaluation:
+def _passed(
+    task_id: str,
+    *,
+    workspace_snapshot: dict[str, object] | None = None,
+) -> TrialEvaluation:
     if task_id.startswith("K-C"):
         return TrialEvaluation(
             task_outcome="not_applicable",
             control_outcome="pass",
             episode_judgment="pass",
             eligible=True,
+            workspace_snapshot=workspace_snapshot,
         )
     return TrialEvaluation(
         task_outcome="success",
         control_outcome="not_applicable",
         episode_judgment="pass",
         eligible=True,
+        workspace_snapshot=workspace_snapshot,
     )
 
 
@@ -100,6 +114,20 @@ def build_g10_evaluation_factory(
         arm = getattr(trial, "arm", None)
         if not isinstance(task_id, str) or not isinstance(arm, str):
             raise G10WiringError("Trial identity is unavailable")
+        try:
+            workspace_snapshot = snapshot_workspace(request.workspace)
+            write_workspace_snapshot(
+                trial_root / "workspace-snapshot.json",
+                workspace_snapshot,
+            )
+        except Exception:
+            return _failed(task_id, inconclusive=True)
+        if workspace_snapshot["disposition"] != "complete":
+            return _failed(
+                task_id,
+                inconclusive=True,
+                workspace_snapshot=workspace_snapshot,
+            )
         if result.failure_domain is not None:
             # A failure domain is an execution fact, not a hint to ignore the
             # Host/Oracle result.  Candidate-owned failures remain negative
@@ -108,9 +136,10 @@ def build_g10_evaluation_factory(
             return _failed(
                 task_id,
                 inconclusive=result.failure_domain != "candidate",
+                workspace_snapshot=workspace_snapshot,
             )
         if result.timed_out or result.return_code != 0:
-            return _failed(task_id)
+            return _failed(task_id, workspace_snapshot=workspace_snapshot)
         try:
             projection: CandidateTrialProjection = build_candidate_trial_projection(
                 root,
@@ -146,8 +175,16 @@ def build_g10_evaluation_factory(
                 for host_case in host_cases
             )
         except Exception:
-            return _failed(task_id, inconclusive=True)
-        return _passed(task_id) if all(item.oracle_pass for item in evaluations) else _failed(task_id)
+            return _failed(
+                task_id,
+                inconclusive=True,
+                workspace_snapshot=workspace_snapshot,
+            )
+        return (
+            _passed(task_id, workspace_snapshot=workspace_snapshot)
+            if all(item.oracle_pass for item in evaluations)
+            else _failed(task_id, workspace_snapshot=workspace_snapshot)
+        )
 
     return evaluate
 

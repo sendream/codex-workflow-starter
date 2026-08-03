@@ -149,6 +149,41 @@ class CoordinatorTests(unittest.TestCase):
                 )
             self.assertEqual(len(adapter.calls), 40)
 
+    def test_trial_ledger_retains_host_workspace_snapshot_metadata(self) -> None:
+        def evaluate_with_snapshot(
+            _trial: object,
+            _request: object,
+            _result: FakeRun,
+            _root: Path,
+        ) -> TrialEvaluation:
+            return TrialEvaluation(
+                task_outcome="pass",
+                control_outcome="not_applicable",
+                episode_judgment="pass",
+                eligible=True,
+                workspace_snapshot={
+                    "snapshot_digest": "sha256:" + "d" * 64,
+                    "disposition": "complete",
+                    "entry_count": 0,
+                    "total_bytes": 0,
+                },
+            )
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            run_screen(
+                manifest=manifest(),
+                adapter=FakeAdapter(),
+                output_root=root,
+                projection_factory=projection,
+                evaluation_factory=evaluate_with_snapshot,
+            )
+            record = json.loads(
+                (root / "screen" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[0]
+            )
+        self.assertEqual(record["workspace_snapshot_digest"], "sha256:" + "d" * 64)
+        self.assertEqual(record["workspace_snapshot_disposition"], "complete")
+
 
 if __name__ == "__main__":
     unittest.main()

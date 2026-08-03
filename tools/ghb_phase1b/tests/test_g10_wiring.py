@@ -74,29 +74,30 @@ class G10WiringTests(unittest.TestCase):
             task_id="K-O01",
             arm="incumbent",
         )
-        request = AgentRequest(
-            trial_id=trial.trial_id,
-            workspace=Path("/tmp/ghb-stage-d-test"),
-            prompt=projection.candidate_payload_bytes,
-            timeout_seconds=1,
-            environment={},
-        )
-        result = AgentRun(
-            return_code=0,
-            timed_out=False,
-            stdout=_o01_response(),
-            stderr=b"",
-            wall_ms=1,
-            token_usage=None,
-            failure_domain=None,
-        )
-        with tempfile.TemporaryDirectory() as raw:
-            evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
-                trial,
-                request,
-                result,
-                Path(raw),
+        with tempfile.TemporaryDirectory() as workspace_raw:
+            request = AgentRequest(
+                trial_id=trial.trial_id,
+                workspace=Path(workspace_raw),
+                prompt=projection.candidate_payload_bytes,
+                timeout_seconds=1,
+                environment={},
             )
+            result = AgentRun(
+                return_code=0,
+                timed_out=False,
+                stdout=_o01_response(),
+                stderr=b"",
+                wall_ms=1,
+                token_usage=None,
+                failure_domain=None,
+            )
+            with tempfile.TemporaryDirectory() as raw:
+                evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
+                    trial,
+                    request,
+                    result,
+                    Path(raw),
+                )
         self.assertEqual(evaluation.episode_judgment, "pass")
         self.assertTrue(evaluation.eligible)
 
@@ -157,6 +158,43 @@ class G10WiringTests(unittest.TestCase):
             )
         self.assertEqual(evaluation.episode_judgment, "inconclusive")
         self.assertFalse(evaluation.eligible)
+
+    def test_evaluation_factory_captures_host_workspace_snapshot(self) -> None:
+        trial = _o01_trial()
+        projection = build_candidate_trial_projection(
+            BENCHMARK_ROOT,
+            task_id="K-O01",
+            arm="incumbent",
+        )
+        with tempfile.TemporaryDirectory() as workspace_raw:
+            workspace = Path(workspace_raw)
+            (workspace / "agent-output.tmp").write_bytes(b"bounded")
+            request = AgentRequest(
+                trial_id=trial.trial_id,
+                workspace=workspace,
+                prompt=projection.candidate_payload_bytes,
+                timeout_seconds=1,
+                environment={},
+            )
+            result = AgentRun(
+                return_code=0,
+                timed_out=False,
+                stdout=_o01_response(),
+                stderr=b"",
+                wall_ms=1,
+                token_usage=None,
+                failure_domain=None,
+            )
+            with tempfile.TemporaryDirectory() as raw:
+                evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
+                    trial,
+                    request,
+                    result,
+                    Path(raw),
+                )
+                self.assertEqual(evaluation.workspace_snapshot["disposition"], "complete")
+                self.assertEqual(evaluation.workspace_snapshot["entry_count"], 1)
+                self.assertTrue((Path(raw) / "workspace-snapshot.json").is_file())
 
 
 if __name__ == "__main__":
