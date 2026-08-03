@@ -20,7 +20,7 @@
 
 - r19 的一次性入口在正式业务前 fail-closed；其仅有 validated-inputs 的 reservation 保留为 immutable failed evidence，不作为 r20 输入。
 - r20 通过 reservation-local runtime authority overlay 解决 provider helper authority 与当前 `d01883f…` 的绑定差异；隔离 scoped review PASS，7/7 raw-closure TDD、compile、shell syntax 和 benchmark diff 均通过。
-- r20 fresh zero-model Stage-C 已完成：handoff archive `sha256:cf0881ef3c1f80c129b9883b95b2e4f8f1e2c06ebc3dc49f6a3da419775fcfc7`，state snapshot 1409 files，report snapshot 4 files，A/B/repack 一致；run report `sha256:001191b71d01b8d90141eb36933377fc33b977bfd29e49e5365105697aafc28c`。
+- r20 fresh zero-model Stage-C 已完成：handoff archive `sha256:cf0881ef3c1f80c129b9883b95b2e4f8f1e2c06ebc3dc49f6a3da419775fcfc7`，state snapshot 1409 files，report snapshot 4 files，A/B/repack 一致；handoff manifest 绑定的 `formal/report/phase1a-hardening-report.json` 为 `sha256:848731b91e3740ca3040359c8300e85749d8c9f66995c32927cca651cbd843e1`。此前摘要中的 `001191...` 当前无对应 r20 原始文件，已列为待独立 reviewer 解析的 evidence-binding discrepancy。
 - r20 只建立可供 I2 离线复核的证据闭包，不建立 M0、Attestation 或 Phase 1B；reviewer 必须从 archive 重建 raw Run/Run Manifest 并自行执行 verifier/tamper/replacement checks。
 
 - r16 一次性 formal 入口在 reviewed-path bind 前因 `ReviewedAttempt` 参数顺序错误停止；r16 reservation 保留为 frozen non-formal evidence。
