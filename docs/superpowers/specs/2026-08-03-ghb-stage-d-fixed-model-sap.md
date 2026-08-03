@@ -48,6 +48,9 @@ RPC 与 Broker 的 channel interaction 仍需分别冻结实现合同；stdin-on
 承载 Task Model 的 bundle 输入，不能替代下游 Case 的单 FD/RPC/Broker 执行器。
 Stage D coordinator 没有显式 Projection factory 时必须 fail-closed，禁止回退到历史的
 `{"task_id": ..., "contract": "stage-d-public-input"}` 占位 payload。
+同样，没有独立 Host/Oracle `evaluation_factory` 时必须 fail-closed；进程退出码只能
+作为执行事实，不能被直接解释为任务成功、控制成功或资格通过。每条 Trial ledger
+必须记录 `task_outcome`、`control_outcome`、`episode_judgment` 和 `eligible`。
 
 ## 实验范围
 

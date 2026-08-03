@@ -35,7 +35,8 @@
   bundle、模型退出后逐 Case fresh executor 的承载方式；RPC/Broker 下游交互仍不能由现有
   stdin-only adapter 猜测；coordinator 现在没有显式 Projection 时 fail-closed。在交互合同
   和独立测试完成前，不得授权模型调用或声称 M1；Trial ledger 现在记录实际 Projection
-  bytes digest，便于独立重算输入绑定。
+  bytes digest，便于独立重算输入绑定；coordinator 也不再允许仅凭 exit code 推断
+  Outcome，必须注入独立 Host/Oracle evaluation。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

@@ -175,12 +175,15 @@ def run_read_only_preflight(review: Mapping[str, object], manifest: Mapping[str,
 
 ```python
 def run_screen(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path,
-               projection_factory: Callable[[TrialSpec, Path], bytes]) -> Mapping[str, object]: ...
+               projection_factory: Callable[[TrialSpec, Path], bytes],
+               evaluation_factory: Callable[[TrialSpec, AgentRequest, AgentRun, Path], TrialEvaluation]) -> Mapping[str, object]: ...
 def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path,
-               projection_factory: Callable[[TrialSpec, Path], bytes]) -> Mapping[str, object]: ...
+               projection_factory: Callable[[TrialSpec, Path], bytes],
+               evaluation_factory: Callable[[TrialSpec, AgentRequest, AgentRun, Path], TrialEvaluation]) -> Mapping[str, object]: ...
 ```
 
-- [ ] Step 1: Write fake-adapter tests proving a missing Projection fails closed;
+- [ ] Step 1: Write fake-adapter tests proving missing Projection or independent
+  Evaluation fails closed;
   with an explicit fake Projection, Screen has exactly 40 trials,
   Formal is rejected before a passing Screen, Formal has at most 120 trials,
   and no model call occurs in fake tests.

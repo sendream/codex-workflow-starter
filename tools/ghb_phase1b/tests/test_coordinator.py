@@ -5,7 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.ghb_phase1b.coordinator import CoordinatorError, run_formal, run_screen
+from tools.ghb_phase1b.coordinator import (
+    CoordinatorError,
+    TrialEvaluation,
+    run_formal,
+    run_screen,
+)
 
 
 class FakeRun:
@@ -35,6 +40,16 @@ def projection(_trial: object, _workspace: Path) -> bytes:
     return b'{"protocol_version":"test"}'
 
 
+def evaluate(_trial: object, _request: object, result: FakeRun, _root: Path) -> TrialEvaluation:
+    passed = result.failure_domain is None and result.return_code == 0
+    return TrialEvaluation(
+        task_outcome="pass" if passed else "fail",
+        control_outcome="not_applicable",
+        episode_judgment="pass" if passed else "fail",
+        eligible=passed,
+    )
+
+
 class CoordinatorTests(unittest.TestCase):
     def test_placeholder_projection_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -42,6 +57,19 @@ class CoordinatorTests(unittest.TestCase):
             adapter = FakeAdapter()
             with self.assertRaises(CoordinatorError):
                 run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(adapter.calls, [])
+
+    def test_missing_evaluator_is_rejected_before_any_call(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            with self.assertRaises(CoordinatorError):
+                run_screen(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                )
             self.assertEqual(adapter.calls, [])
 
     def test_formal_is_blocked_until_screen_passes(self) -> None:
@@ -54,6 +82,7 @@ class CoordinatorTests(unittest.TestCase):
                     adapter=adapter,
                     output_root=root,
                     projection_factory=projection,
+                    evaluation_factory=evaluate,
                 )
             self.assertEqual(adapter.calls, [])
 
@@ -66,6 +95,7 @@ class CoordinatorTests(unittest.TestCase):
                 adapter=adapter,
                 output_root=root,
                 projection_factory=projection,
+                evaluation_factory=evaluate,
             )
             self.assertTrue(screen["screen_passed"])
             self.assertEqual(screen["trial_count"], 40)
@@ -75,6 +105,7 @@ class CoordinatorTests(unittest.TestCase):
                 adapter=adapter,
                 output_root=root,
                 projection_factory=projection,
+                evaluation_factory=evaluate,
             )
             self.assertEqual(formal["trial_count"], 120)
             self.assertEqual(len(adapter.calls), 160)
@@ -104,6 +135,7 @@ class CoordinatorTests(unittest.TestCase):
                 adapter=adapter,
                 output_root=root,
                 projection_factory=projection,
+                evaluation_factory=evaluate,
             )
             self.assertFalse(screen["screen_passed"])
             self.assertTrue((root / "screen" / "report.json").is_file())
@@ -113,6 +145,7 @@ class CoordinatorTests(unittest.TestCase):
                     adapter=adapter,
                     output_root=root,
                     projection_factory=projection,
+                    evaluation_factory=evaluate,
                 )
             self.assertEqual(len(adapter.calls), 40)
 

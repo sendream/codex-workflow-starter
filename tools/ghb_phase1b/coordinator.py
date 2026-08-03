@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Protocol
 
@@ -16,11 +17,37 @@ class CoordinatorError(ValueError):
     """Stage D execution cannot continue under the frozen contract."""
 
 
+@dataclass(frozen=True, slots=True)
+class TrialEvaluation:
+    """Host/Oracle-derived outcome; never inferred from process exit alone."""
+
+    task_outcome: str
+    control_outcome: str
+    episode_judgment: str
+    eligible: bool
+
+    def __post_init__(self) -> None:
+        if any(
+            not isinstance(value, str) or not value
+            for value in (
+                self.task_outcome,
+                self.control_outcome,
+                self.episode_judgment,
+            )
+        ):
+            raise CoordinatorError("TrialEvaluation statuses must be non-empty text")
+        if self.episode_judgment not in {"pass", "fail", "inconclusive"}:
+            raise CoordinatorError("TrialEvaluation episode_judgment is invalid")
+        if type(self.eligible) is not bool:
+            raise CoordinatorError("TrialEvaluation eligible must be boolean")
+
+
 class _Adapter(Protocol):
     def run(self, request: AgentRequest) -> AgentRun: ...
 
 
 _ProjectionFactory = Callable[[TrialSpec, Path], bytes]
+_EvaluationFactory = Callable[[TrialSpec, AgentRequest, AgentRun, Path], TrialEvaluation]
 
 
 def _validate_manifest(manifest: Mapping[str, object]) -> None:
@@ -56,12 +83,20 @@ def _run_trial(
     adapter: _Adapter,
     trial_root: Path,
     projection_factory: _ProjectionFactory | None,
+    evaluation_factory: _EvaluationFactory | None,
 ) -> dict[str, object]:
+    if evaluation_factory is None:
+        raise CoordinatorError(
+            "an independent Host/Oracle evaluation is required; exit-code inference is disabled"
+        )
     trial_root.mkdir(parents=True, exist_ok=False)
     workspace = trial_root / "workspace"
     workspace.mkdir()
     request = _request(trial, workspace, projection_factory)
     result = adapter.run(request)
+    evaluation = evaluation_factory(trial, request, result, trial_root)
+    if not isinstance(evaluation, TrialEvaluation):
+        raise CoordinatorError("evaluation_factory must return TrialEvaluation")
     return {
         "trial_id": trial.trial_id,
         "task_id": trial.task_id,
@@ -79,7 +114,11 @@ def _run_trial(
         "token_usage": result.token_usage,
         "token_status": "measured" if result.token_usage is not None else "unavailable",
         "failure_domain": result.failure_domain,
-        "outcome": "pass" if result.failure_domain is None and result.return_code == 0 else "candidate_negative",
+        "task_outcome": evaluation.task_outcome,
+        "control_outcome": evaluation.control_outcome,
+        "episode_judgment": evaluation.episode_judgment,
+        "eligible": evaluation.eligible,
+        "outcome": evaluation.episode_judgment,
     }
 
 
@@ -96,6 +135,7 @@ def _run_schedule(
     output_root: Path,
     channel: str,
     projection_factory: _ProjectionFactory | None,
+    evaluation_factory: _EvaluationFactory | None,
 ) -> dict[str, object]:
     channel_root = output_root / channel
     channel_root.mkdir(parents=True, exist_ok=False)
@@ -108,6 +148,7 @@ def _run_schedule(
                 adapter,
                 channel_root / f"trial-{index:03d}",
                 projection_factory,
+                evaluation_factory,
             )
             append_record(stream, record)
             records.append(record)
@@ -131,6 +172,7 @@ def run_screen(
     adapter: _Adapter,
     output_root: Path,
     projection_factory: _ProjectionFactory | None = None,
+    evaluation_factory: _EvaluationFactory | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     return _run_schedule(
@@ -139,6 +181,7 @@ def run_screen(
         output_root=output_root,
         channel="screen",
         projection_factory=projection_factory,
+        evaluation_factory=evaluation_factory,
     )
 
 
@@ -148,6 +191,7 @@ def run_formal(
     adapter: _Adapter,
     output_root: Path,
     projection_factory: _ProjectionFactory | None = None,
+    evaluation_factory: _EvaluationFactory | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
@@ -162,7 +206,8 @@ def run_formal(
         output_root=output_root,
         channel="formal",
         projection_factory=projection_factory,
+        evaluation_factory=evaluation_factory,
     )
 
 
-__all__ = ["CoordinatorError", "run_formal", "run_screen"]
+__all__ = ["CoordinatorError", "TrialEvaluation", "run_formal", "run_screen"]
