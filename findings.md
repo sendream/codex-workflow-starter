@@ -79,7 +79,7 @@
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
-- 当前 pre-live handoff 已收口到 `0c9328c79567fd116e13a5edd0ffeae3c8806083`；新增的解析嵌套值规范化、failure-domain
+- 当前 pre-live handoff 已收口到 `2912deea4b6a9b584ce7f0e84b826bc357ac8892`；新增的解析嵌套值规范化、failure-domain
   fail-closed 回归、live permit、Screen/Formal binding、streaming output limit 和 path escape
   回归以及从 ledger outcome 重算 Screen gate 已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
   `Phase1B=blocked`。
@@ -111,6 +111,7 @@
 - `CommandAdapter` 的 stdin 写入改为 selectors 非阻塞写入，和 stdout/stderr 共用 deadline；新增 supervisor 使用 child-subreaper 在目标退出和 timeout 后回收 fork/setsid 脱离后代，不能建立可靠回收能力时失败关闭。
 - Stage-D runtime digest 对 symlink/hardlink 失败关闭；live 环境白名单固定为空；新增 100 项 zero-model 回归覆盖 wrapper bypass、delegate replacement、source drift、stdin backpressure、正常/超时 detached descendant 和 source closure link attack。
 - 本节只提高 pre-live 边界的实现可信度，不产生新的 model run、M1、Attestation 或 Phase 1B 授权；独立 reviewer 仍需按新提交重新复核。
+- 隔离 reviewer 已使用 `git archive` 对 `2912deea4b6a9b584ce7f0e84b826bc357ac8892` 独立复核并返回 `PASS (pre-live boundary only)`；真实 live authorization、Screen/Formal、模型效果和生产安全仍不可外推。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `0c9328c79567fd116e13a5edd0ffeae3c8806083`（`fix(ghb): revalidate sealed permit integrity`），审查对象从实现提交
+Head 为 `2912deea4b6a9b584ce7f0e84b826bc357ac8892`（`docs(ghb): refresh prelive review for permit integrity`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -128,6 +128,15 @@ M1: unsupported
 * Screen/Formal 的真实 Trial 已完成并形成 M1；
 * Screen/Formal 已运行；
 * M1、M2、Probation 或生产安全成立。
+
+## Latest independent pre-live review
+
+隔离 reviewer 已对精确 Head `2912deea4b6a9b584ce7f0e84b826bc357ac8892` 使用独立
+`git archive` 临时树复核，结论为 `PASS`，范围仅限 pre-live boundary。复核通过
+100/100 tests、compile、frozen G10 closure、`/proc` 缺失时启动前 fail-closed、Linux
+child-subreaper 的正常/timeout fork+setsid 后代回收、20 MiB stdin deadline、严格 fake/live
+adapter、permit/argv/空环境白名单/Stage-D source digest 绑定。该复核未运行模型，未签发
+M1、Attestation 或 Phase 1B，也未证明真实 Screen/Formal、模型效果或生产安全。
 
 ## Reviewer output
 

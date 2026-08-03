@@ -47,7 +47,7 @@
   Host/Oracle evaluation 才能形成 Trial judgment。
 
 - 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
-  Stage-D-only Head `0c9328c79567fd116e13a5edd0ffeae3c8806083`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  Stage-D-only Head `2912deea4b6a9b584ce7f0e84b826bc357ac8892`，覆盖 Projection、coordinator fail-closed、Trial digest、
   100/100 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、sealed/deeply-immutable live permit、Stage-D source digest、Screen/Formal binding、非阻塞 stdin、supervisor 后代回收、streaming output limit、path escape、固定空环境白名单、ledger-derived Screen gate 和明确的未支持主张；该 handoff
   不授权模型调用。
 
@@ -80,7 +80,8 @@
   symlink/hardlink 也 fail-closed。
 - Stage-D tests 当前 `100/100`、compile、git diff-check 和冻结 G10/r21 runtime closure 均通过；
   仍为 zero-model pre-live evidence，未执行真实 Screen/Formal，不产生 M1、Attestation 或
-  Phase 1B 授权。该提交已交给隔离 reviewer 重新复核。
+  Phase 1B 授权。隔离 reviewer 已对精确 `2912deea4b6a9b584ce7f0e84b826bc357ac8892`
+  返回 `PASS (pre-live boundary only)`；下一步只接受完整 live authorization 后的 Screen。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
