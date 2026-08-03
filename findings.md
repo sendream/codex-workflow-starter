@@ -12,6 +12,9 @@
 - 处理原则：r20 roots immutable、不可原地修补；新 successor 必须以正式 source commit 为唯一
   implementation authority，重新生成全部 roots，并在独立 reviewer PASS 前禁止 Attestation、
   Phase 1B 和模型。
+- r21 已冻结为唯一 successor 计划：继续使用 G10/`021ed4…`，但所有 runtime/state/report/
+  evidence/source/handoff 采用全新 `-r21` roots，并在入口做 byte-level source/runtime/report
+  closure check；不升级到未经实现的 g11，也不引入新的 benchmark 语义。
 - 当前状态不支持任何“Global M0 已建立”“Attestation 可签发”或“Phase 1B 可进入”的表述。
 
 ## Active Task Update — G10 Semantic Fixture Compatibility Complete

@@ -2,8 +2,8 @@
 
 ## Current phase
 
-- Active task id: `20260803-ghb-g10-global-m0-review-r20`
-- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-complete / successor-refreeze-required / m0-blocked`。
+- Active task id: `20260803-ghb-g10-source-bound-refreeze-r21`
+- Lifecycle state: `r20-global-m0-review-complete / r21-refreeze-planned / m0-blocked`。
 - 独立 reviewer 已完成当前 r20 复核，报告为
   `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，SHA-256
   `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
@@ -23,8 +23,8 @@
 - Active fixture boundary checks are green (7/7): G10 profile/catalog counts,
   Verifier-B policy acceptance, factory-bound AuthoritySource, and closed
   global-M0/Phase-1B flags. This is test-fixture compatibility evidence only; it does
-  not alter r20 handoff, M0, Attestation, or Phase 1B authorization. An isolated
-  Global-M0 reviewer is currently consuming the r20 archive/source/raw state/report.
+  not alter r20 handoff, M0, Attestation, or Phase 1B authorization. The isolated
+  r20 Global-M0 review is complete; r21 refreeze is now the only active successor.
 - r16 的旧一次性尝试因 reviewed-path 参数顺序缺陷在 worker release 前停止；r17 修正该顺序后，动态 held-byte worker 又暴露 `inspect.getsource()` 对 synthetic `__file__` 抛出 `OSError`，两次 reservation 均已冻结、不可重试。
 - r18 仅修复动态 held-byte source-locator fallback，经过独立 scoped implementation review 后完成一次 fresh zero-model Stage-C formal：A/B scalar capture、原始/A/B archive bytes、source/evidence/handoff 与 report 均闭合；`model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`。
 - r18 formal handoff、source、evidence、repack roots 和 reservation 是当前唯一可供独立 global-M0 reviewer 消费的 successor 输入。隔离 reviewer 已完成 handoff-integrity bounded review，但未执行全局 8-task/95-vector 独立重算，结论为 `INCONCLUSIVE`；因此不得运行 Task70、签发 Attestation 或进入 Phase 1B。
@@ -34,6 +34,9 @@
 - r20 是新的 successor：加入 reservation-local runtime authority overlay，完成 7/7 raw snapshot/hostile-input TDD、独立 scoped implementation review、compile、shell syntax 和 benchmark-scope diff；正式零模型 Stage-C 已成功完成。
 - r20 handoff archive 为 `sha256:cf0881ef3c1f80c129b9883b95b2e4f8f1e2c06ebc3dc49f6a3da419775fcfc7`，source bundle 为 `sha256:eae1d3ee69c99313c12c409f5ab11ad3aeb291a209dcf415d0393bfa89a6f10c`，state snapshot 为 1409 files、report snapshot 为 4 files，A/B/repack archive 字节一致；handoff manifest 绑定的 formal report 为 `sha256:848731b91e3740ca3040359c8300e85749d8c9f66995c32927cca651cbd843e1`。旧摘要中的 `001191...` 无对应 r20 原始文件，需由独立 reviewer 判定是否为过期摘要或 binding drift。
 - r20 仍明确 `model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。当前下一步不是重跑旧 roots，而是按新 successor 规格建立 source-bound runtime closure、fresh state/report/handoff，并让同一隔离 reviewer 重新执行全量复核；在 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。
+- r21 规格与 TDD 计划已冻结：`docs/superpowers/specs/2026-08-03-ghb-r21-source-bound-refreeze-design.md`、
+  `docs/superpowers/plans/2026-08-03-ghb-r21-source-bound-refreeze-implementation.md`。它继续使用
+  G10 和 `021ed4…`，只重新生成 source-bound runtime/state/report/handoff；不改变 benchmark。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -349,7 +352,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 ## Next Action
 
 当前 reviewer 已完成 r20 重建；handoff integrity 通过，但 raw runtime/source binding drift
-导致 Global M0 被阻断。下一步是建立 source-bound successor generation，不修补 r20 原根；
+导致 Global M0 被阻断。下一步是按 r21 计划建立 source-bound successor，不修补 r20 原根；
 旧 G9 characterization、本地 G10 夹具通过和任何摘要都不能替代新审核。在明确 PASS 前不得
 建立 global M0、签发 Attestation 或进入 Phase 1B；始终保持
 `global_m0_independent_established=false`、`attestation_allowed=false`、

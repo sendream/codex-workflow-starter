@@ -20,7 +20,7 @@
 
 ## 2026-08-03 G10 Semantic Fixture Compatibility — Local Boundary Complete
 
-- Active task: `20260803-ghb-g10-global-m0-review-r20`；G10 fixture compatibility was
+- Active task: `20260803-ghb-g10-source-bound-refreeze-r21`；G10 fixture compatibility was
   committed as `309d1b8`, and report-digest status correction as `ff2d71a`。
 - G10 compatibility spec/plan created; active profile is 40 generated slots, 64
   adversarial slots, 63 mutation rows, 95 vectors and 167 total slots.
@@ -37,9 +37,9 @@
 
 ## Current Phase
 
-- Active task id: `20260803-ghb-g10-global-m0-review-r20`
-- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-complete / successor-refreeze-required / m0-blocked`。
-- Next Action: `按新的 source-bound generation 重新生成全套 formal roots 并送独立 reviewer；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Active task id: `20260803-ghb-g10-source-bound-refreeze-r21`
+- Lifecycle state: `r20-global-m0-review-complete / r21-refreeze-planned / m0-blocked`。
+- Next Action: `按 r21 source-bound refreeze 计划重新生成全套 formal roots 并送独立 reviewer；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 
