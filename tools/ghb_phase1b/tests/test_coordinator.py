@@ -31,24 +31,51 @@ def manifest() -> dict[str, object]:
     return {"suite_generation": "ghb-calibration-v2-g10", "trial_cap": 120}
 
 
+def projection(_trial: object, _workspace: Path) -> bytes:
+    return b'{"protocol_version":"test"}'
+
+
 class CoordinatorTests(unittest.TestCase):
+    def test_placeholder_projection_is_rejected_before_any_call(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            with self.assertRaises(CoordinatorError):
+                run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(adapter.calls, [])
+
     def test_formal_is_blocked_until_screen_passes(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter = FakeAdapter()
             with self.assertRaises(CoordinatorError):
-                run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+                run_formal(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                )
             self.assertEqual(adapter.calls, [])
 
     def test_screen_writes_40_records_and_formal_120_records(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter = FakeAdapter()
-            screen = run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            screen = run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+            )
             self.assertTrue(screen["screen_passed"])
             self.assertEqual(screen["trial_count"], 40)
             self.assertEqual(len(adapter.calls), 40)
-            formal = run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+            formal = run_formal(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+            )
             self.assertEqual(formal["trial_count"], 120)
             self.assertEqual(len(adapter.calls), 160)
             self.assertTrue((root / "screen" / "ledger.jsonl").is_file())
@@ -65,14 +92,23 @@ class CoordinatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter = FailingAdapter()
-            screen = run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            screen = run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+            )
             self.assertFalse(screen["screen_passed"])
             self.assertTrue((root / "screen" / "report.json").is_file())
             with self.assertRaises(CoordinatorError):
-                run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+                run_formal(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                )
             self.assertEqual(len(adapter.calls), 40)
 
 
 if __name__ == "__main__":
     unittest.main()
-

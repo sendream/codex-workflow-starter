@@ -37,10 +37,16 @@ Candidate payload 不得包含 `case_id`、`arm`、`known_good/known_bad`、`vec
 `variant`、Hidden Oracle、`.agent-state` 或其他比较标签。投影模块只负责生成并绑定
 Canonical JSON bytes，不负责启动模型或判断 Outcome。
 
-Stage D 当前的 40/120 调度尚未规定一个 Trial 如何承载 Public Spec 的四个 Case；
-因此 Projection 已先独立实现和测试，但在明确“每 Trial 四 Case 顺序执行”或“每
-Case 一个受控子调用”之前，不得把它接入 live coordinator。RPC 与 Broker 也必须
-分别冻结交互协议，不能由 stdin-only adapter 猜测。
+一个 Stage D Trial 固定对应一次 Task Model 调用，并接收按 Public Spec 原始顺序排列的
+四 Case bundle；因此 Screen/Formal 仍分别是 40/120 次 model call。模型退出后，Host
+为 bundle 中的每个 Case 启动独立 fresh executor、namespace 和 writable overlay，分别
+运行 RPC 或 Broker 合同并重建 Outcome/Control/Cost 证据。Case 级执行不增加 model-call
+计数，但必须在 Trial ledger 中逐 Case 记录。
+
+RPC 与 Broker 的 channel interaction 仍需分别冻结实现合同；stdin-only adapter 只能
+承载 Task Model 的 bundle 输入，不能替代下游 Case 的单 FD/RPC/Broker 执行器。
+Stage D coordinator 没有显式 Projection factory 时必须 fail-closed，禁止回退到历史的
+`{"task_id": ..., "contract": "stage-d-public-input"}` 占位 payload。
 
 ## 实验范围
 

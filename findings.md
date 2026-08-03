@@ -31,9 +31,10 @@
 - 已新增只读 Candidate Case Projection，严格使用 G10 Authority 的既有 projection helper，
   将 Host-only Case/Arm 身份与 Candidate-visible payload 分开；不把 `case_id`、Arm 标签、
   vector label、Hidden Oracle 或 `.agent-state` 传给 Candidate。
-- 该实现只完成“输入边界”而非 live runner。当前 40/120 schedule 尚未定义每个 Trial 是
-  四 Case 顺序执行还是单 Case 子调用；RPC/Broker 也不能由现有 stdin-only adapter 猜测。
-  在这两个合同冻结、并由独立测试覆盖前，不得授权模型调用或声称 M1。
+- 该实现只完成“输入边界”而非 live runner。现已冻结一个 Trial 一次 model call、四 Case
+  bundle、模型退出后逐 Case fresh executor 的承载方式；RPC/Broker 下游交互仍不能由现有
+  stdin-only adapter 猜测；coordinator 现在没有显式 Projection 时 fail-closed。在交互合同
+  和独立测试完成前，不得授权模型调用或声称 M1。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

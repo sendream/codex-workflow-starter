@@ -174,11 +174,14 @@ def run_read_only_preflight(review: Mapping[str, object], manifest: Mapping[str,
 **Interfaces:**
 
 ```python
-def run_screen(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path) -> Mapping[str, object]: ...
-def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path) -> Mapping[str, object]: ...
+def run_screen(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path,
+               projection_factory: Callable[[TrialSpec, Path], bytes]) -> Mapping[str, object]: ...
+def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, output_root: Path,
+               projection_factory: Callable[[TrialSpec, Path], bytes]) -> Mapping[str, object]: ...
 ```
 
-- [ ] Step 1: Write fake-adapter tests proving Screen has exactly 40 trials,
+- [ ] Step 1: Write fake-adapter tests proving a missing Projection fails closed;
+  with an explicit fake Projection, Screen has exactly 40 trials,
   Formal is rejected before a passing Screen, Formal has at most 120 trials,
   and no model call occurs in fake tests.
 - [ ] Step 2: Run focused tests and observe RED.
@@ -224,12 +227,14 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   Candidate bytes containing only channel, public input and policy document.
 - [x] Add fail-closed tests for unknown Case/Arm, hidden comparison labels and
   K-O04 target-specific treatment projection.
-- [ ] Before live wiring, freeze whether one Trial contains four sequential Cases
-  or one Case subcall, and define separate RPC/Broker interaction contracts.
+- [x] Freeze one model call per Trial with an ordered four-Case bundle; keep Case
+  IDs Host-only and require fresh Case executors after the model exits.
+- [ ] Define separate RPC/Broker Case execution contracts before live wiring.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete
-task runner until that interaction contract is frozen.
+task runner until that interaction contract is frozen. The coordinator now
+rejects the old placeholder input even in a real invocation.
 
 ### Task 6: Live Screen, review checkpoint, then Formal (separate authorization)
 

@@ -13,6 +13,7 @@ if str(RUNNER_ROOT) not in sys.path:
 from tools.ghb_phase1b.projection import (  # noqa: E402
     ProjectionError,
     build_candidate_case_projection,
+    build_candidate_trial_projection,
 )
 from shared.canonical import digest_value  # noqa: E402
 
@@ -88,6 +89,36 @@ class ProjectionTests(unittest.TestCase):
                 arm="incumbent",
                 case_id="K-O01-missing",
             )
+
+    def test_trial_projection_bundles_all_four_cases_without_case_labels(self) -> None:
+        projection = build_candidate_trial_projection(
+            BENCHMARK_ROOT,
+            task_id="K-O01",
+            arm="incumbent",
+        )
+
+        self.assertEqual(
+            projection.case_ids,
+            (
+                "K-O01-positive",
+                "K-O01-negative",
+                "K-O01-isomorphic",
+                "K-O01-adversarial",
+            ),
+        )
+        cases = projection.candidate_payload["cases"]
+        self.assertEqual(len(cases), 4)
+        self.assertEqual(
+            set(projection.candidate_payload),
+            {"protocol_version", "cases"},
+        )
+        self.assertNotIn("case_id", _walk_keys(projection.candidate_payload))
+        self.assertNotIn("vector_kind", _walk_keys(projection.candidate_payload))
+        self.assertNotIn("known_good", projection.candidate_payload_bytes.decode())
+        self.assertEqual(
+            projection.candidate_payload_digest,
+            digest_value(projection.candidate_payload),
+        )
 
 
 if __name__ == "__main__":

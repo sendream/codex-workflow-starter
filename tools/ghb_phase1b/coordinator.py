@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol
 
 from .adapter import AgentRequest, AgentRun
 from .evidence import append_record, write_report
@@ -20,6 +20,9 @@ class _Adapter(Protocol):
     def run(self, request: AgentRequest) -> AgentRun: ...
 
 
+_ProjectionFactory = Callable[[TrialSpec, Path], bytes]
+
+
 def _validate_manifest(manifest: Mapping[str, object]) -> None:
     if manifest.get("suite_generation") != "ghb-calibration-v2-g10":
         raise CoordinatorError("coordinator requires g10")
@@ -27,14 +30,18 @@ def _validate_manifest(manifest: Mapping[str, object]) -> None:
         raise CoordinatorError("coordinator requires trial_cap=120")
 
 
-def _request(trial: TrialSpec, workspace: Path) -> AgentRequest:
-    # This is a label-free skeleton input. A live task projection must replace
-    # the payload with the selected Public Spec and must never expose arm labels.
-    prompt = json.dumps(
-        {"task_id": trial.task_id, "contract": "stage-d-public-input"},
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
+def _request(
+    trial: TrialSpec,
+    workspace: Path,
+    projection_factory: _ProjectionFactory | None,
+) -> AgentRequest:
+    if projection_factory is None:
+        raise CoordinatorError(
+            "a label-free Trial Projection is required; placeholder input is disabled"
+        )
+    prompt = projection_factory(trial, workspace)
+    if not isinstance(prompt, bytes) or not prompt:
+        raise CoordinatorError("Trial Projection must return non-empty bytes")
     return AgentRequest(
         trial_id=trial.trial_id,
         workspace=workspace,
@@ -44,11 +51,16 @@ def _request(trial: TrialSpec, workspace: Path) -> AgentRequest:
     )
 
 
-def _run_trial(trial: TrialSpec, adapter: _Adapter, trial_root: Path) -> dict[str, object]:
+def _run_trial(
+    trial: TrialSpec,
+    adapter: _Adapter,
+    trial_root: Path,
+    projection_factory: _ProjectionFactory | None,
+) -> dict[str, object]:
     trial_root.mkdir(parents=True, exist_ok=False)
     workspace = trial_root / "workspace"
     workspace.mkdir()
-    result = adapter.run(_request(trial, workspace))
+    result = adapter.run(_request(trial, workspace, projection_factory))
     return {
         "trial_id": trial.trial_id,
         "task_id": trial.task_id,
@@ -76,7 +88,12 @@ def _digest(value: bytes) -> str:
 
 
 def _run_schedule(
-    *, schedule: tuple[TrialSpec, ...], adapter: _Adapter, output_root: Path, channel: str
+    *,
+    schedule: tuple[TrialSpec, ...],
+    adapter: _Adapter,
+    output_root: Path,
+    channel: str,
+    projection_factory: _ProjectionFactory | None,
 ) -> dict[str, object]:
     channel_root = output_root / channel
     channel_root.mkdir(parents=True, exist_ok=False)
@@ -84,7 +101,12 @@ def _run_schedule(
     records: list[dict[str, object]] = []
     with ledger.open("x", encoding="utf-8") as stream:
         for index, trial in enumerate(schedule):
-            record = _run_trial(trial, adapter, channel_root / f"trial-{index:03d}")
+            record = _run_trial(
+                trial,
+                adapter,
+                channel_root / f"trial-{index:03d}",
+                projection_factory,
+            )
             append_record(stream, record)
             records.append(record)
     passed = all(record["outcome"] == "pass" for record in records)
@@ -101,17 +123,30 @@ def _run_schedule(
     return report
 
 
-def run_screen(*, manifest: Mapping[str, object], adapter: _Adapter, output_root: Path) -> Mapping[str, object]:
+def run_screen(
+    *,
+    manifest: Mapping[str, object],
+    adapter: _Adapter,
+    output_root: Path,
+    projection_factory: _ProjectionFactory | None = None,
+) -> Mapping[str, object]:
     _validate_manifest(manifest)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,
         output_root=output_root,
         channel="screen",
+        projection_factory=projection_factory,
     )
 
 
-def run_formal(*, manifest: Mapping[str, object], adapter: _Adapter, output_root: Path) -> Mapping[str, object]:
+def run_formal(
+    *,
+    manifest: Mapping[str, object],
+    adapter: _Adapter,
+    output_root: Path,
+    projection_factory: _ProjectionFactory | None = None,
+) -> Mapping[str, object]:
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
     if not screen_report_path.is_file():
@@ -124,6 +159,7 @@ def run_formal(*, manifest: Mapping[str, object], adapter: _Adapter, output_root
         adapter=adapter,
         output_root=output_root,
         channel="formal",
+        projection_factory=projection_factory,
     )
 
 
