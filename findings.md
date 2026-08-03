@@ -19,7 +19,7 @@
 - SAP 与实施计划已冻结在 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md` 和
   `docs/superpowers/plans/2026-08-03-ghb-stage-d-fixed-model-implementation.md`；实现位于
   `tools/ghb_phase1b/`，不触碰冻结 g10/r21 benchmark source、handoff 或 Attestation。
-- 零模型骨架验证已通过 `23/23` 单元测试、Python compile、只读 preflight fail-closed 和仓库
+- 零模型骨架验证已通过 `24/24` 单元测试、Python compile、只读 preflight fail-closed 和仓库
   self-check；源码漂移检查按 runtime source closure 执行，而不是把允许的测试适配变化误判为
   g10 运行时漂移。
 - 这是实施准备证据，不是 Phase 1B 或 M1 结果。当前主要剩余风险：真实任务 Public Spec/Arm

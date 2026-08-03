@@ -24,7 +24,7 @@
 - 新增 `tools/ghb_phase1b/` 的冻结输入、确定性 40/120 调度、无 shell Command Adapter、
   manifest/preflight、fake coordinator、Evidence Ledger 和授权包校验；当前仅是零模型执行骨架，
   尚不产生 M1 sensitivity evidence。
-- Stage D 单元测试 `23/23` 通过；Python compile、只读 `phase1b-preflight-v2` 负例和仓库
+- Stage D 单元测试 `24/24` 通过；Python compile、只读 `phase1b-preflight-v2` 负例和仓库
   `verify-workflow-self-check.sh` 通过。冻结 g10 runtime source closure 校验使用
   governance/calibration-v2/runner/schemas-v2 四个声明路径，已通过；后续测试适配文件不改变
   冻结运行时闭包。
