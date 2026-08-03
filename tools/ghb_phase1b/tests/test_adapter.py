@@ -121,6 +121,17 @@ class AdapterTests(unittest.TestCase):
             class EvilAuthorizedAdapter(AuthorizedCommandAdapter):
                 pass
 
+    def test_authorized_adapter_rejects_unbound_environment_allowlist(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(
+            argv,
+            allowed_environment=frozenset({"SECRET"}),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+        )
+        with self.assertRaises(AdapterError):
+            AuthorizedCommandAdapter(delegate, self._permit(argv))
+
     def test_timeout_is_candidate_failure_and_cleans_process_group(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

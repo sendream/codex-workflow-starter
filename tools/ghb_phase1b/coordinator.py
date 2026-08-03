@@ -460,6 +460,10 @@ def run_authorized_screen(
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
 ) -> Mapping[str, object]:
+    if allowed_environment:
+        raise CoordinatorError(
+            "live Stage-D environment allowlist is fixed empty and cannot be expanded"
+        )
     permit = authorize_live_run(
         manifest=manifest,
         authorization_packet=authorization_packet,
@@ -503,6 +507,10 @@ def run_authorized_formal(
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
 ) -> Mapping[str, object]:
+    if allowed_environment:
+        raise CoordinatorError(
+            "live Stage-D environment allowlist is fixed empty and cannot be expanded"
+        )
     permit = authorize_live_run(
         manifest=manifest,
         authorization_packet=authorization_packet,

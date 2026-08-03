@@ -333,6 +333,8 @@ class AuthorizedCommandAdapter:
         approved = permit.boundary.get("approved_argv")
         if type(delegate) is not CommandAdapter:
             raise AdapterError("authorized adapter requires CommandAdapter")
+        if delegate.allowed_environment != frozenset():
+            raise AdapterError("live Stage-D adapter environment allowlist must be empty")
         if not isinstance(approved, (list, tuple)) or tuple(delegate.argv) != tuple(approved):
             raise AdapterError("adapter argv is not bound to the live permit")
         self._delegate = delegate
