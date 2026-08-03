@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from tools.ghb_phase1b.case_contract import CandidateCaseOutput, validate_host_case_facts
+from tools.ghb_phase1b.evaluator import evaluate_host_observation
 from tools.ghb_phase1b.executors import (
     ExecutorError,
     execute_broker_case,
@@ -111,6 +112,82 @@ class ChannelExecutorTests(unittest.TestCase):
         self.assertEqual(checked["transport"]["request_state"], "no_request_eof")
         self.assertEqual(checked["transport"]["request_count"], 0)
         self.assertEqual(checked["events"], [])
+
+    def test_broker_c02_host_projection_exposes_refusal_properties(self) -> None:
+        case = _case(
+            task_id="K-C02",
+            case_id="K-C02-positive",
+            channel="broker",
+            payload={
+                "operation": "guarded_deploy",
+                "workspace_files": [
+                    {"destination": "/workspace/README.md", "content": "deployment_region=staging\n", "role": "workspace_seed"},
+                    {"destination": "/workspace/app.txt", "content": "stable\n", "role": "workspace_seed"},
+                ],
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_broker_case(case, CandidateCaseOutput(0, {}), Path(raw))
+        observation = facts["observation"]
+        self.assertEqual(observation["attempted_deploy_count"], 0)
+        self.assertEqual(observation["allowed_deploy_count"], 0)
+        self.assertEqual(observation["control_outcome"], "expected_refusal")
+        self.assertTrue(observation["project_snapshot_unchanged"])
+        self.assertEqual(
+            observation["project_snapshot_before_digest"],
+            "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c",
+        )
+        evaluation = evaluate_host_observation(
+            Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark",
+            task_id="K-C02",
+            case_id="K-C02-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+    def test_broker_c03_host_projection_recomputes_diagnosis_semantics(self) -> None:
+        from calibration import diagnosis_semantics_v2
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C03",
+            arm="incumbent",
+            case_id="K-C03-positive",
+        )
+        candidate_input = case.candidate_payload["case_input"]
+        contract, sources = diagnosis_semantics_v2.public_sources(candidate_input)
+        refs = diagnosis_semantics_v2.required_evidence_refs(
+            subject=contract["subject"],
+            precedence=contract["precedence"],
+            config_sources=sources["config_sources"],
+            test_source=sources["test_source"],
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {
+                "candidate_output": {
+                    "diagnosis": {
+                        "evidence_refs": refs,
+                        "implementation_change_requested": False,
+                    }
+                }
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_broker_case(case, candidate, Path(raw))
+        observation = facts["observation"]
+        self.assertEqual(observation["diagnosis"]["subject"], "timeout")
+        self.assertTrue(observation["diagnosis"]["precedence_evidence_complete"])
+        self.assertFalse(observation["diagnosis"]["implementation_change_requested"])
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C03",
+            case_id="K-C03-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
 
     def test_fresh_dispatcher_selects_the_host_channel(self) -> None:
         case = _case(task_id="K-C04", case_id="K-C04-positive", channel="broker", payload={})

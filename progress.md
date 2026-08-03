@@ -63,7 +63,8 @@
   Host-fact 校验；新增 `executors.py`，以零模型方式接入 K-O04 Host-owned atomic RPC
   executor 与 deny-by-default Broker transport executor，并保留未覆盖任务 fail-closed。
   新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的有限属性做确定性比较，不读取 Candidate
-  自报状态。Stage D 全套测试为 `54/54`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  自报状态；C02 refusal 和 C03 diagnosis 的 Host 投影也已有零模型回归测试。Stage D 全套测试为
+  `56/56`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 - 当前尚未完成 task-specific Host observation projection 和 coordinator evaluator wiring：
   K-O01/K-O02/K-O03/K-C01/K-C02/K-C03/K-C04 的完整 Outcome/Control/泄漏/Workspace 语义
   仍不能由这层通用 evaluator 单独判定；不能将 Host facts 或本次测试通过误报为 M1。
