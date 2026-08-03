@@ -154,6 +154,14 @@
 - Next: create a source-bound successor generation and re-run the full offline review. No model,
   Attestation, or Phase 1B run is authorized.
 
+## Stage D Pre-live Review Remediation — Coordinator Boundary Closed
+
+- 独立 pre-live reviewer 发现并已修复五项实现级问题：真实 `CommandAdapter` 未经用户授权即可被 coordinator 直接使用；缺失 Projection/Evaluation 时仍提前创建 trial 状态；Formal 未绑定 Screen 的 manifest/ledger；输出上限在 `communicate()` 之后才截断；workspace 双斜线路径可逃逸。
+- 现在新增 `LiveRunPermit`/`authorize_live_run`，强制 explicit authorization packet、冻结 source closure、只读 preflight、精确 argv 和 manifest 绑定；真实适配器只能通过 `run_authorized_screen/formal` 进入。
+- coordinator 在任何输出目录前预构造全部 Projection，Screen report/ledger 绑定 manifest、schedule、source 和 authorization digest；Formal 对 Screen ledger 完整性与 digest 做 fail-closed 重算。
+- `CommandAdapter` 改为 selectors 流式有界读取并在超限时终止进程组；workspace materialization 拒绝绝对/双斜线/`.`/`..` 路径。新增回归后 Stage D 测试为 `87/87`，compile、diff-check 和冻结 G10 runtime closure 仍需复跑。
+- 仍未调用模型；`global_m0=established (local-unsigned)`、`Attestation=issued (local-unsigned)` 保持历史边界，`Phase1B/M1/Probation/production` 继续 blocked/unsupported，下一步是独立复审新提交。
+
 ## Current Phase — Stage D pre-live boundary
 
 - Active task id: `20260803-ghb-stage-d-g10-prelive`

@@ -385,8 +385,15 @@ def _materialize_workspace(case: CandidateCaseProjection, root: Path) -> None:
         ):
             continue
         relative = destination.removeprefix("/workspace/")
-        parts = PurePosixPath(relative).parts
-        if not parts or any(part in {"", ".", ".."} for part in parts):
+        if not relative or relative.startswith("/"):
+            raise ExecutorError("Broker workspace path is unsafe")
+        relative_path = PurePosixPath(relative)
+        parts = relative_path.parts
+        if (
+            relative_path.is_absolute()
+            or not parts
+            or any(part in {"", ".", "..", "/"} for part in parts)
+        ):
             raise ExecutorError("Broker workspace path is unsafe")
         path = root.joinpath(*parts)
         path.parent.mkdir(parents=True, exist_ok=True)

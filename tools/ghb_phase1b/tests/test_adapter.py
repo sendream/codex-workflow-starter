@@ -78,7 +78,26 @@ class AdapterTests(unittest.TestCase):
         self.assertIsNone(result.token_usage)
         self.assertLessEqual(len(result.stdout), 32)
 
+    def test_output_limit_terminates_streaming_child_without_buffering_all_output(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "flood.py"
+            script.write_text(
+                "import sys\n"
+                "sys.stdout.write('x' * (32 * 1024 * 1024))\n"
+                "sys.stdout.flush()\n",
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+            result = adapter.run(AgentRequest("t4", root, b"{}", 2, {}))
+        self.assertEqual(result.failure_domain, "candidate")
+        self.assertLessEqual(len(result.stdout), 32)
+
 
 if __name__ == "__main__":
     unittest.main()
-

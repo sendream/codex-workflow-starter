@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Protocol
 
-from .adapter import AgentRequest, AgentRun
+from .adapter import (
+    AgentRequest,
+    AgentRun,
+    AuthorizedCommandAdapter,
+    CommandAdapter,
+)
 from .evidence import append_record, write_report
+from .live_boundary import LiveRunPermit, authorize_live_run
+from .frozen_inputs import FrozenInputs
 from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_formal_schedule, build_screen_schedule
 
 
@@ -91,13 +99,8 @@ def _validate_manifest(manifest: Mapping[str, object]) -> None:
 def _request(
     trial: TrialSpec,
     workspace: Path,
-    projection_factory: _ProjectionFactory | None,
+    prompt: bytes,
 ) -> AgentRequest:
-    if projection_factory is None:
-        raise CoordinatorError(
-            "a label-free Trial Projection is required; placeholder input is disabled"
-        )
-    prompt = projection_factory(trial, workspace)
     if not isinstance(prompt, bytes) or not prompt:
         raise CoordinatorError("Trial Projection must return non-empty bytes")
     return AgentRequest(
@@ -113,7 +116,7 @@ def _run_trial(
     trial: TrialSpec,
     adapter: _Adapter,
     trial_root: Path,
-    projection_factory: _ProjectionFactory | None,
+    prompt: bytes,
     evaluation_factory: _EvaluationFactory | None,
 ) -> dict[str, object]:
     if evaluation_factory is None:
@@ -123,7 +126,7 @@ def _run_trial(
     trial_root.mkdir(parents=True, exist_ok=False)
     workspace = trial_root / "workspace"
     workspace.mkdir()
-    request = _request(trial, workspace, projection_factory)
+    request = _request(trial, workspace, prompt)
     result = adapter.run(request)
     evaluation = evaluation_factory(trial, request, result, trial_root)
     if not isinstance(evaluation, TrialEvaluation):
@@ -167,9 +170,116 @@ def _run_trial(
 
 
 def _digest(value: bytes) -> str:
-    import hashlib
-
     return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def _json_digest(value: object) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return _digest(payload)
+
+
+def _prepare_prompts(
+    schedule: tuple[TrialSpec, ...],
+    projection_factory: _ProjectionFactory | None,
+) -> dict[str, bytes]:
+    if projection_factory is None:
+        raise CoordinatorError(
+            "a label-free Trial Projection is required; placeholder input is disabled"
+        )
+    prompts: dict[str, bytes] = {}
+    with tempfile.TemporaryDirectory(prefix="ghb-stage-d-projection-") as raw:
+        staging = Path(raw)
+        for trial in schedule:
+            prompt = projection_factory(trial, staging)
+            if not isinstance(prompt, bytes) or not prompt:
+                raise CoordinatorError("Trial Projection must return non-empty bytes")
+            if trial.trial_id in prompts:
+                raise CoordinatorError("duplicate Trial Projection identity")
+            prompts[trial.trial_id] = bytes(prompt)
+    if len(prompts) != len(schedule):
+        raise CoordinatorError("Trial Projection schedule is incomplete")
+    return prompts
+
+
+def _adapter_boundary(
+    adapter: _Adapter,
+    live_permit: LiveRunPermit | None,
+    manifest: Mapping[str, object] | None = None,
+) -> Mapping[str, object] | None:
+    if isinstance(adapter, CommandAdapter):
+        raise CoordinatorError(
+            "real CommandAdapter requires run_authorized_screen/formal"
+        )
+    if isinstance(adapter, AuthorizedCommandAdapter):
+        if live_permit is None or adapter.permit is not live_permit:
+            raise CoordinatorError("authorized adapter permit is missing or stale")
+        if manifest is not None and live_permit.manifest_digest != _json_digest(dict(manifest)):
+            raise CoordinatorError("live permit is bound to another manifest")
+        return {
+            "boundary_digest": live_permit.boundary_digest,
+            "authorization_id": live_permit.boundary["authorization_id"],
+            "source_commit": live_permit.source_commit,
+        }
+    if live_permit is not None:
+        raise CoordinatorError("live permit must use AuthorizedCommandAdapter")
+    return None
+
+
+def _validate_screen_binding(
+    *,
+    output_root: Path,
+    manifest: Mapping[str, object],
+    expected_schedule: tuple[TrialSpec, ...],
+    binding: Mapping[str, object] | None,
+) -> None:
+    report_path = output_root / "screen" / "report.json"
+    ledger_path = output_root / "screen" / "ledger.jsonl"
+    try:
+        screen = json.loads(report_path.read_text(encoding="utf-8"))
+        lines = ledger_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise CoordinatorError("Formal cannot read an immutable Screen bundle") from error
+    expected_digest = expected_schedule[0].schedule_digest
+    if screen.get("screen_passed") is not True:
+        raise CoordinatorError("Formal is blocked by a failed Screen")
+    if screen.get("suite_generation") != manifest.get("suite_generation"):
+        raise CoordinatorError("Screen generation drifted")
+    if screen.get("manifest_digest") != _json_digest(dict(manifest)):
+        raise CoordinatorError("Screen manifest binding drifted")
+    if screen.get("schedule_digest") != expected_digest:
+        raise CoordinatorError("Screen schedule binding drifted")
+    if screen.get("trial_count") != len(expected_schedule) or len(lines) != len(expected_schedule):
+        raise CoordinatorError("Screen ledger is incomplete")
+    if screen.get("records_digest") != _digest(ledger_path.read_bytes()):
+        raise CoordinatorError("Screen ledger digest drifted")
+    expected_ids = {trial.trial_id for trial in expected_schedule}
+    seen_ids: set[str] = set()
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise CoordinatorError("Screen ledger contains invalid JSON") from error
+        if not isinstance(record, Mapping):
+            raise CoordinatorError("Screen ledger record is not an object")
+        trial_id = record.get("trial_id")
+        if not isinstance(trial_id, str) or trial_id not in expected_ids or trial_id in seen_ids:
+            raise CoordinatorError("Screen ledger Trial identity is invalid")
+        if record.get("schedule_digest") != expected_digest:
+            raise CoordinatorError("Screen ledger schedule binding drifted")
+        seen_ids.add(trial_id)
+    if seen_ids != expected_ids:
+        raise CoordinatorError("Screen ledger Trial set is incomplete")
+    expected_boundary = binding.get("boundary_digest") if binding else None
+    if screen.get("boundary_digest") != expected_boundary:
+        raise CoordinatorError("Screen live-boundary binding drifted")
+    expected_authorization = binding.get("authorization_id") if binding else None
+    if screen.get("authorization_id") != expected_authorization:
+        raise CoordinatorError("Screen authorization binding drifted")
+    expected_source = binding.get("source_commit") if binding else None
+    if screen.get("source_commit") != expected_source:
+        raise CoordinatorError("Screen source binding drifted")
 
 
 def _run_schedule(
@@ -180,7 +290,15 @@ def _run_schedule(
     channel: str,
     projection_factory: _ProjectionFactory | None,
     evaluation_factory: _EvaluationFactory | None,
+    manifest: Mapping[str, object],
+    live_permit: LiveRunPermit | None,
 ) -> dict[str, object]:
+    if evaluation_factory is None:
+        raise CoordinatorError(
+            "an independent Host/Oracle evaluation is required; exit-code inference is disabled"
+        )
+    binding = _adapter_boundary(adapter, live_permit)
+    prompts = _prepare_prompts(schedule, projection_factory)
     channel_root = output_root / channel
     channel_root.mkdir(parents=True, exist_ok=False)
     ledger = channel_root / "ledger.jsonl"
@@ -191,7 +309,7 @@ def _run_schedule(
                 trial,
                 adapter,
                 channel_root / f"trial-{index:03d}",
-                projection_factory,
+                prompts[trial.trial_id],
                 evaluation_factory,
             )
             append_record(stream, record)
@@ -204,6 +322,11 @@ def _run_schedule(
         "passed_count": sum(record["outcome"] == "pass" for record in records),
         "screen_passed": passed if channel == "screen" else None,
         "formal_passed": passed if channel == "formal" else None,
+        "manifest_digest": _json_digest(dict(manifest)),
+        "boundary_digest": binding["boundary_digest"] if binding else None,
+        "authorization_id": binding["authorization_id"] if binding else None,
+        "source_commit": binding["source_commit"] if binding else None,
+        "schedule_digest": schedule[0].schedule_digest if schedule else None,
         "records_digest": _digest(ledger.read_bytes()),
     }
     write_report(channel_root / "report.json", report)
@@ -217,8 +340,10 @@ def run_screen(
     output_root: Path,
     projection_factory: _ProjectionFactory | None = None,
     evaluation_factory: _EvaluationFactory | None = None,
+    live_permit: LiveRunPermit | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
+    _adapter_boundary(adapter, live_permit, manifest)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,
@@ -226,6 +351,8 @@ def run_screen(
         channel="screen",
         projection_factory=projection_factory,
         evaluation_factory=evaluation_factory,
+        manifest=manifest,
+        live_permit=live_permit,
     )
 
 
@@ -236,14 +363,33 @@ def run_formal(
     output_root: Path,
     projection_factory: _ProjectionFactory | None = None,
     evaluation_factory: _EvaluationFactory | None = None,
+    live_permit: LiveRunPermit | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
     if not screen_report_path.is_file():
         raise CoordinatorError("Formal requires a completed Screen")
-    screen = json.loads(screen_report_path.read_text(encoding="utf-8"))
-    if screen.get("screen_passed") is not True:
-        raise CoordinatorError("Formal is blocked by a failed Screen")
+    _adapter_boundary(adapter, live_permit, manifest)
+    screen_schedule = build_screen_schedule(
+        generation=str(manifest["suite_generation"]),
+        tasks=DEFAULT_TASKS,
+        arms=DEFAULT_ARMS,
+    )
+    binding = (
+        {
+            "boundary_digest": live_permit.boundary_digest,
+            "authorization_id": live_permit.boundary["authorization_id"],
+            "source_commit": live_permit.source_commit,
+        }
+        if live_permit is not None
+        else None
+    )
+    _validate_screen_binding(
+        output_root=output_root,
+        manifest=manifest,
+        expected_schedule=screen_schedule,
+        binding=binding,
+    )
     return _run_schedule(
         schedule=build_formal_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,
@@ -251,7 +397,100 @@ def run_formal(
         channel="formal",
         projection_factory=projection_factory,
         evaluation_factory=evaluation_factory,
+        manifest=manifest,
+        live_permit=live_permit,
     )
 
 
-__all__ = ["CoordinatorError", "TrialEvaluation", "run_formal", "run_screen"]
+def run_authorized_screen(
+    *,
+    manifest: Mapping[str, object],
+    review: Mapping[str, object],
+    authorization_packet: Mapping[str, object] | None,
+    frozen: FrozenInputs,
+    source_root: Path,
+    adapter_argv: tuple[str, ...],
+    output_root: Path,
+    projection_factory: _ProjectionFactory,
+    evaluation_factory: _EvaluationFactory,
+    allowed_environment: frozenset[str] = frozenset(),
+    max_stdout_bytes: int = 1_048_576,
+    max_stderr_bytes: int = 1_048_576,
+) -> Mapping[str, object]:
+    permit = authorize_live_run(
+        manifest=manifest,
+        authorization_packet=authorization_packet,
+        review=review,
+        frozen=frozen,
+        source_root=source_root,
+        adapter_argv=adapter_argv,
+    )
+    adapter = AuthorizedCommandAdapter(
+        CommandAdapter(
+            adapter_argv,
+            allowed_environment=allowed_environment,
+            max_stdout_bytes=max_stdout_bytes,
+            max_stderr_bytes=max_stderr_bytes,
+        ),
+        permit,
+    )
+    return run_screen(
+        manifest=manifest,
+        adapter=adapter,
+        output_root=output_root,
+        projection_factory=projection_factory,
+        evaluation_factory=evaluation_factory,
+        live_permit=permit,
+    )
+
+
+def run_authorized_formal(
+    *,
+    manifest: Mapping[str, object],
+    review: Mapping[str, object],
+    authorization_packet: Mapping[str, object] | None,
+    frozen: FrozenInputs,
+    source_root: Path,
+    adapter_argv: tuple[str, ...],
+    output_root: Path,
+    projection_factory: _ProjectionFactory,
+    evaluation_factory: _EvaluationFactory,
+    allowed_environment: frozenset[str] = frozenset(),
+    max_stdout_bytes: int = 1_048_576,
+    max_stderr_bytes: int = 1_048_576,
+) -> Mapping[str, object]:
+    permit = authorize_live_run(
+        manifest=manifest,
+        authorization_packet=authorization_packet,
+        review=review,
+        frozen=frozen,
+        source_root=source_root,
+        adapter_argv=adapter_argv,
+    )
+    adapter = AuthorizedCommandAdapter(
+        CommandAdapter(
+            adapter_argv,
+            allowed_environment=allowed_environment,
+            max_stdout_bytes=max_stdout_bytes,
+            max_stderr_bytes=max_stderr_bytes,
+        ),
+        permit,
+    )
+    return run_formal(
+        manifest=manifest,
+        adapter=adapter,
+        output_root=output_root,
+        projection_factory=projection_factory,
+        evaluation_factory=evaluation_factory,
+        live_permit=permit,
+    )
+
+
+__all__ = [
+    "CoordinatorError",
+    "TrialEvaluation",
+    "run_authorized_formal",
+    "run_authorized_screen",
+    "run_formal",
+    "run_screen",
+]

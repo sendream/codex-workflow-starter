@@ -44,6 +44,23 @@ def _case(*, task_id: str, case_id: str, channel: str, payload: dict[str, object
 
 
 class ChannelExecutorTests(unittest.TestCase):
+    def test_workspace_materialization_rejects_double_slash_escape(self) -> None:
+        from tools.ghb_phase1b.executors import _materialize_workspace
+
+        case = _case(
+            task_id="K-C02",
+            case_id="K-C02-positive",
+            channel="broker",
+            payload={
+                "workspace_files": [
+                    {"destination": "/workspace//tmp/escaped", "content": "x"}
+                ]
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            with self.assertRaises(ExecutorError):
+                _materialize_workspace(case, Path(raw))
+
     def test_rpc_o04_facts_are_derived_from_host_atomic_publish(self) -> None:
         case = _case(
             task_id="K-O04",

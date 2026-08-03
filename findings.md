@@ -86,6 +86,23 @@
   禁止 symlink/hardlink/special file，缺失/不安全/超限均不支持通过；snapshot digest 和
   disposition 进入 TrialEvaluation/ledger，但不自行产生 M1。
 
+## Stage D Pre-live Review Remediation — FAIL Items Closed Locally
+
+- 独立 reviewer 复核确认五项阻断：真实 `CommandAdapter` 可绕过 live authorization；缺失
+  Projection/Evaluation 会提前留下 trial 目录；Formal 只看 `screen_passed`；输出上限在
+  `communicate()` 完整捕获后才生效；workspace 双斜线路径可逃逸。
+- 已新增 `LiveRunPermit` 和 `authorize_live_run`：explicit authorization packet、完整 Stage-D
+  manifest、冻结 G10 source closure、只读 preflight、精确 adapter argv 必须全部通过；真实
+  `CommandAdapter` 只能经 `run_authorized_screen/formal` 包装，直接 coordinator 注入会
+  fail-closed。Screen/F formal report 绑定 manifest、schedule、source 和 authorization digest。
+- coordinator 现在先验证 adapter/permit、Evaluation factory 和全部 Projection，再创建 output
+  root/channel/trial 状态；Formal 会重算 Screen ledger digest、记录数量、Trial identity、schedule
+  和边界绑定，拒绝旧报告或篡改报告。
+- `CommandAdapter` 已改为 selectors 流式限额读取，超限即终止进程组并标记 candidate failure；
+  `_materialize_workspace` 拒绝绝对、双斜线、`.` 和 `..` 逃逸路径。
+- 新增回归测试后 `tools/ghb_phase1b` 全套为 `87/87`；该结果仍是 zero-model pre-live evidence，
+  没有生成 M1、Attestation 或 Phase 1B 授权。下一步是更新 handoff 到新提交并重新交独立 reviewer。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import selectors
 import signal
 import subprocess
 import time
@@ -121,33 +122,96 @@ class CommandAdapter:
         except OSError as error:
             return AgentRun(None, False, b"", str(error).encode(), 0, None, "infra")
         timed_out = False
+        overflow = False
+        buffers = {"stdout": bytearray(), "stderr": bytearray()}
+        limits = {"stdout": self.max_stdout_bytes, "stderr": self.max_stderr_bytes}
+        streams = {
+            process.stdout: "stdout",
+            process.stderr: "stderr",
+        }
+        selector = selectors.DefaultSelector()
+        for stream, name in streams.items():
+            if stream is None:  # pragma: no cover - Popen contract
+                continue
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, name)
         try:
-            stdout, stderr = process.communicate(
-                input=request.prompt,
-                timeout=float(request.timeout_seconds),
-            )
-        except subprocess.TimeoutExpired as error:
-            timed_out = True
-            self._terminate(process)
+            if process.stdin is not None:
+                try:
+                    process.stdin.write(request.prompt)
+                    process.stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
+            deadline = time.monotonic() + float(request.timeout_seconds)
+            while selector.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    self._terminate(process)
+                    break
+                events = selector.select(min(remaining, 0.1))
+                if not events:
+                    if process.poll() is not None:
+                        # Continue draining EOF from both pipes.
+                        continue
+                    continue
+                for key, _ in events:
+                    stream = key.fileobj
+                    name = key.data
+                    try:
+                        chunk = os.read(stream.fileno(), 65536)
+                    except BlockingIOError:
+                        continue
+                    except OSError:
+                        chunk = b""
+                    if not chunk:
+                        selector.unregister(stream)
+                        continue
+                    room = limits[name] + 1 - len(buffers[name])
+                    if room > 0:
+                        buffers[name].extend(chunk[:room])
+                    if len(buffers[name]) > limits[name]:
+                        overflow = True
+                        self._terminate(process)
+                        break
+                if timed_out or overflow:
+                    break
+            if timed_out or overflow:
+                # The process group is already terminated.  Drain only the
+                # bounded prefix; never call communicate() after unbounded
+                # output has been observed.
+                for key in list(selector.get_map().values()):
+                    stream = key.fileobj
+                    name = key.data
+                    while len(buffers[name]) <= limits[name]:
+                        try:
+                            chunk = os.read(stream.fileno(), 65536)
+                        except (BlockingIOError, OSError):
+                            break
+                        if not chunk:
+                            break
+                        room = limits[name] + 1 - len(buffers[name])
+                        buffers[name].extend(chunk[:room])
+                        if len(buffers[name]) > limits[name]:
+                            break
+        finally:
+            selector.close()
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+            if process.poll() is None:
+                self._terminate(process)
             try:
-                drained_stdout, drained_stderr = process.communicate(timeout=1)
+                process.wait(timeout=1)
             except subprocess.TimeoutExpired:
-                drained_stdout, drained_stderr = b"", b""
-            stdout = drained_stdout or (
-                error.stdout if isinstance(error.stdout, bytes) else b""
-            )
-            stderr = drained_stderr or (
-                error.stderr if isinstance(error.stderr, bytes) else b""
-            )
+                self._terminate(process)
+        stdout = bytes(buffers["stdout"][: self.max_stdout_bytes])
+        stderr = bytes(buffers["stderr"][: self.max_stderr_bytes])
         wall_ms = int((time.monotonic() - started) * 1000)
-        stdout_length = len(stdout)
-        stderr_length = len(stderr)
-        stdout = bytes(stdout[: self.max_stdout_bytes])
-        stderr = bytes(stderr[: self.max_stderr_bytes])
-        over_limit = (
-            stdout_length > self.max_stdout_bytes
-            or stderr_length > self.max_stderr_bytes
-        )
+        over_limit = overflow or len(buffers["stdout"]) > self.max_stdout_bytes or len(buffers["stderr"]) > self.max_stderr_bytes
         if timed_out:
             return AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate")
         if over_limit:
@@ -165,4 +229,29 @@ class CommandAdapter:
         )
 
 
-__all__ = ["AdapterError", "AgentRequest", "AgentRun", "CommandAdapter"]
+class AuthorizedCommandAdapter:
+    """Adapter wrapper only constructible with a validated live permit."""
+
+    def __init__(self, delegate: CommandAdapter, permit: object) -> None:
+        approved = getattr(permit, "boundary", {}).get("approved_argv")
+        if not isinstance(delegate, CommandAdapter):
+            raise AdapterError("authorized adapter requires CommandAdapter")
+        if not isinstance(approved, list) or tuple(delegate.argv) != tuple(approved):
+            raise AdapterError("adapter argv is not bound to the live permit")
+        if not hasattr(permit, "boundary_digest"):
+            raise AdapterError("live permit is required")
+        self._delegate = delegate
+        self.permit = permit
+        self.argv = delegate.argv
+
+    def run(self, request: AgentRequest) -> AgentRun:
+        return self._delegate.run(request)
+
+
+__all__ = [
+    "AdapterError",
+    "AgentRequest",
+    "AgentRun",
+    "AuthorizedCommandAdapter",
+    "CommandAdapter",
+]

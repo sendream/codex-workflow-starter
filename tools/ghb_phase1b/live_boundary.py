@@ -2,14 +2,52 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from .authorization import AuthorizationError, validate_authorization_packet
+from .frozen_inputs import FrozenInputError, FrozenInputs, assert_benchmark_tree_unchanged
 from .manifest import ManifestError, validate_manifest
+from .preflight import PreflightError, run_read_only_preflight
 
 
 class LiveBoundaryError(ValueError):
     """The live execution inputs do not describe one authorized run."""
+
+
+@dataclass(frozen=True, slots=True)
+class LiveRunPermit:
+    """Immutable admission evidence required by a real Stage-D adapter."""
+
+    boundary: Mapping[str, object]
+    boundary_digest: str
+    manifest_digest: str
+    source_commit: str
+    preflight_digest: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.boundary, Mapping):
+            raise LiveBoundaryError("live permit boundary must be an object")
+        for name, value in (
+            ("boundary_digest", self.boundary_digest),
+            ("manifest_digest", self.manifest_digest),
+            ("preflight_digest", self.preflight_digest),
+        ):
+            if not isinstance(value, str) or not value.startswith("sha256:"):
+                raise LiveBoundaryError(f"live permit {name} is invalid")
+        if not isinstance(self.source_commit, str) or len(self.source_commit) != 40:
+            raise LiveBoundaryError("live permit source commit is invalid")
+
+
+def _canonical_digest(value: object) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
 def validate_live_boundary(
@@ -71,4 +109,60 @@ def validate_live_boundary(
     }
 
 
-__all__ = ["LiveBoundaryError", "validate_live_boundary"]
+def authorize_live_run(
+    *,
+    manifest: Mapping[str, object],
+    authorization_packet: Mapping[str, object] | None,
+    review: Mapping[str, object],
+    frozen: FrozenInputs,
+    source_root: Path,
+    adapter_argv: Sequence[str],
+) -> LiveRunPermit:
+    """Perform every admission check before a real adapter can be created.
+
+    The frozen preflight is retained as a policy check, but it is not treated
+    as user authorization.  The explicit packet, source closure, exact argv,
+    and manifest binding are all required independently.
+    """
+
+    try:
+        boundary = validate_live_boundary(
+            manifest=manifest,
+            authorization_packet=authorization_packet,
+            adapter_argv=adapter_argv,
+        )
+        assert_benchmark_tree_unchanged(
+            Path(source_root), frozen.implementation_commit
+        )
+        preflight = run_read_only_preflight(review, manifest)
+    except (LiveBoundaryError, FrozenInputError, PreflightError, OSError, TypeError) as error:
+        raise LiveBoundaryError(str(error)) from error
+    if preflight.get("authorized") is not True or preflight.get("decision") != "authorized":
+        raise LiveBoundaryError("frozen Phase 1B preflight did not authorize this run")
+
+    manifest_digest = _canonical_digest(dict(manifest))
+    preflight_digest = _canonical_digest(dict(preflight))
+    boundary = dict(boundary)
+    boundary.update(
+        {
+            "implementation_commit": frozen.implementation_commit,
+            "manifest_digest": manifest_digest,
+            "preflight_digest": preflight_digest,
+        }
+    )
+    boundary_digest = _canonical_digest(boundary)
+    return LiveRunPermit(
+        boundary=MappingProxyType(boundary),
+        boundary_digest=boundary_digest,
+        manifest_digest=manifest_digest,
+        source_commit=frozen.implementation_commit,
+        preflight_digest=preflight_digest,
+    )
+
+
+__all__ = [
+    "LiveBoundaryError",
+    "LiveRunPermit",
+    "authorize_live_run",
+    "validate_live_boundary",
+]

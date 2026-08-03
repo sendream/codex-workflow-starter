@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.ghb_phase1b.adapter import CommandAdapter
 from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
     TrialEvaluation,
@@ -58,6 +59,7 @@ class CoordinatorTests(unittest.TestCase):
             with self.assertRaises(CoordinatorError):
                 run_screen(manifest=manifest(), adapter=adapter, output_root=root)
             self.assertEqual(adapter.calls, [])
+            self.assertFalse((root / "screen").exists())
 
     def test_missing_evaluator_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -71,6 +73,26 @@ class CoordinatorTests(unittest.TestCase):
                     projection_factory=projection,
                 )
             self.assertEqual(adapter.calls, [])
+            self.assertFalse((root / "screen").exists())
+
+    def test_real_command_adapter_requires_live_permit_before_any_output(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = CommandAdapter(
+                ("/usr/bin/true",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+            with self.assertRaises(CoordinatorError):
+                run_screen(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertFalse((root / "screen").exists())
 
     def test_formal_is_blocked_until_screen_passes(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -118,6 +140,53 @@ class CoordinatorTests(unittest.TestCase):
                 first_record["candidate_input_digest"],
                 "sha256:1d2ebf2991d43fc11bf614c2d3b9dc27e40c823e49e9e29bb770de4d2f6dc218",
             )
+
+    def test_formal_rejects_manifest_drift_from_screen_report(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+                evaluation_factory=evaluate,
+            )
+            changed = manifest()
+            changed["model_digest"] = "sha256:" + "a" * 64
+            with self.assertRaises(CoordinatorError):
+                run_formal(
+                    manifest=changed,
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertEqual(len(adapter.calls), 40)
+
+    def test_formal_rejects_tampered_screen_ledger(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+                evaluation_factory=evaluate,
+            )
+            ledger = root / "screen" / "ledger.jsonl"
+            lines = ledger.read_text(encoding="utf-8").splitlines()
+            ledger.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+            with self.assertRaises(CoordinatorError):
+                run_formal(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertEqual(len(adapter.calls), 40)
 
     def test_screen_failure_is_retained_and_blocks_formal(self) -> None:
         class FailingAdapter(FakeAdapter):
