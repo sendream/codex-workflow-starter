@@ -33,6 +33,16 @@
   Stage D manifest/adapter 后，再由用户提供完整 live authorization；不得用 fake coordinator
   或旧 Attestation 代替真实模型实验。
 
+## Stage D Task Projection — Pre-live boundary added
+
+- 新增 `tools/ghb_phase1b/projection.py` 与 3 个 TDD 测试：从 active tracked G10
+  Authority 读取 Public Spec/Arm Treatment，复用冻结的 Candidate projection helper，
+  生成不含 Case/Arm/vector 标签的 canonical Candidate payload。
+- K-O04 的 target-specific Treatment 投影已覆盖；未知 Case/Arm fail-closed；该层只生成
+  Host metadata 和 Candidate bytes，不启动模型、不创建 trial state、不判断 Outcome。
+- 当前 Stage D 测试为 `29/29`；Projection 尚未接入 coordinator，因为 40/120 调度如何承载
+  每个任务的四个 Public Case、以及 RPC/Broker 交互协议仍需冻结。Phase 1B/M1 继续 blocked。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - 独立 reviewer 已从 r20 原始 handoff 重建 8 tasks、167 slots、95 vectors，并检查 archive/source/state/report 的 digest、replacement、tamper 与选定 replay。

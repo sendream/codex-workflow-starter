@@ -208,6 +208,29 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   and frozen benchmark-scope diff.
 - [ ] Step 5: Commit the Stage D packet and stop before any live model call.
 
+### Task 4A: Freeze and test the Candidate Case Projection before live wiring
+
+**Files:**
+
+- Create: `tools/ghb_phase1b/projection.py`
+- Test: `tools/ghb_phase1b/tests/test_projection.py`
+- Update: `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`
+
+- [x] Load the active tracked G10 Authority through its factory-issued,
+  generation-bound source.
+- [x] Reuse the frozen Public input and Treatment projection helpers; do not
+  duplicate label removal or Arm semantics in Stage D.
+- [x] Keep Case/Arm identity in Host metadata only and emit Canonical JSON
+  Candidate bytes containing only channel, public input and policy document.
+- [x] Add fail-closed tests for unknown Case/Arm, hidden comparison labels and
+  K-O04 target-specific treatment projection.
+- [ ] Before live wiring, freeze whether one Trial contains four sequential Cases
+  or one Case subcall, and define separate RPC/Broker interaction contracts.
+
+This task is intentionally a pre-live boundary, not an M1 run. The current
+stdin-only adapter and zero-model coordinator must not be treated as a complete
+task runner until that interaction contract is frozen.
+
 ### Task 6: Live Screen, review checkpoint, then Formal (separate authorization)
 
 **Files:**

@@ -21,6 +21,27 @@
 
 这些摘要只证明 Stage C 输入的身份，不证明模型、Provider 或生产环境。
 
+## Pre-live task projection contract
+
+固定模型运行前，Stage D 必须先把每个冻结 Public Case 投影为 Candidate-visible
+payload。该投影只能调用 G10 Authority 已有的 `candidate_public_input_view` 和
+`candidate_treatment_view`，不得在 Stage D 复制 Arm 或标签剥离语义。
+
+投影接口只接收 Host 侧的 `task_id`、`arm` 和 `case_id`，返回两部分：
+
+* Host metadata：Case/Arm 身份、Channel、Public Spec digest 和 Treatment Bundle
+  digest，仅用于记录和后续独立重算；
+* Candidate payload：`channel_mode`、无标签的 `case_input` 和 `policy_document`。
+
+Candidate payload 不得包含 `case_id`、`arm`、`known_good/known_bad`、`vector_kind`、
+`variant`、Hidden Oracle、`.agent-state` 或其他比较标签。投影模块只负责生成并绑定
+Canonical JSON bytes，不负责启动模型或判断 Outcome。
+
+Stage D 当前的 40/120 调度尚未规定一个 Trial 如何承载 Public Spec 的四个 Case；
+因此 Projection 已先独立实现和测试，但在明确“每 Trial 四 Case 顺序执行”或“每
+Case 一个受控子调用”之前，不得把它接入 live coordinator。RPC 与 Broker 也必须
+分别冻结交互协议，不能由 stdin-only adapter 猜测。
+
 ## 实验范围
 
 ### Screen

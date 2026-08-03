@@ -26,6 +26,15 @@
   treatment 投影、用户批准的 model/endpoint/provider/resource packet、实际 40 Screen、独立
   Stage D review 以及最多 120 Formal 尚未执行。
 
+## Stage D Finding — Projection exists; interaction contract remains open
+
+- 已新增只读 Candidate Case Projection，严格使用 G10 Authority 的既有 projection helper，
+  将 Host-only Case/Arm 身份与 Candidate-visible payload 分开；不把 `case_id`、Arm 标签、
+  vector label、Hidden Oracle 或 `.agent-state` 传给 Candidate。
+- 该实现只完成“输入边界”而非 live runner。当前 40/120 schedule 尚未定义每个 Trial 是
+  四 Case 顺序执行还是单 Case 子调用；RPC/Broker 也不能由现有 stdin-only adapter 猜测。
+  在这两个合同冻结、并由独立测试覆盖前，不得授权模型调用或声称 M1。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。
