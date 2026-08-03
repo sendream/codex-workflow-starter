@@ -46,6 +46,10 @@
   继续 blocked；Trial ledger 已增加实际 Candidate bundle digest，并要求独立
   Host/Oracle evaluation 才能形成 Trial judgment。
 
+- 已新增 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，将 Projection、
+  coordinator fail-closed、Trial digest、32/32 测试和明确的未支持主张交给下一轮独立
+  pre-live reviewer；该 handoff 不授权模型调用。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - 独立 reviewer 已从 r20 原始 handoff 重建 8 tasks、167 slots、95 vectors，并检查 archive/source/state/report 的 digest、replacement、tamper 与选定 replay。

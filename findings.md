@@ -37,6 +37,8 @@
   和独立测试完成前，不得授权模型调用或声称 M1；Trial ledger 现在记录实际 Projection
   bytes digest，便于独立重算输入绑定；coordinator 也不再允许仅凭 exit code 推断
   Outcome，必须注入独立 Host/Oracle evaluation。
+- 独立审核交接已写入 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`；
+  它只审查 pre-live 边界，不将 fake adapter 或 32/32 测试升级为 M1。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

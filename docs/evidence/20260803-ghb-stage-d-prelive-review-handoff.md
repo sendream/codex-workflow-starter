@@ -1,0 +1,80 @@
+# GHB Stage D pre-live review handoff
+
+## Review scope
+
+请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。审查对象
+从实现提交 `b98e75b` 开始，包含其后仅有的根状态/文档变更；冻结的 G10/r21
+benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
+作为本次 Stage D 代码的替代证据。
+
+本次不是 M1 审核，也没有模型调用。目标是确认：在任何 live authorization 之前，Stage D
+不会把占位输入、进程退出码或 fake adapter 结果误报成真实 Harness sensitivity。
+
+## Independently inspect
+
+1. `tools/ghb_phase1b/projection.py`
+   - 是否只通过冻结 G10 Authority 的 `candidate_public_input_view` 和
+     `candidate_treatment_view` 生成输入；
+   - Candidate payload 是否不含 `case_id`、Arm、`known_good/known_bad`、`vector_kind`、
+     `variant`、Hidden Oracle、`.agent-state`；
+   - 四 Case bundle 是否保持 Public Spec 顺序，Case/Arm 身份是否仅留在 Host metadata。
+2. `tools/ghb_phase1b/coordinator.py`
+   - 缺失 Projection factory 是否在任何 adapter 调用前 fail-closed；
+   - 缺失独立 Host/Oracle `evaluation_factory` 是否同样 fail-closed；
+   - Trial judgment 是否来自 `TrialEvaluation`，而不是由 `return_code` 推断；
+   - ledger 是否记录实际 Candidate input digest、执行事实和评估字段。
+3. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
+   - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
+   - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
+4. 根状态和 SAP
+   - 是否仍明确 `Phase1B=blocked`、`M1=unsupported`、没有真实模型调用；
+   - 是否没有把 local-unsigned M0/Attestation 外推为生产资格。
+
+## Required adversarial checks
+
+独立 reviewer 至少应验证：
+
+* 删除 Projection factory 不产生任何 adapter call、trial directory 或 model state；
+* 删除 Evaluation factory 不产生任何 adapter call；
+* fake adapter 返回 `return_code=0` 但 Evaluation 为 `fail` 时，Trial 不得通过；
+* fake adapter 返回非零但 Evaluation 为 `inconclusive` 时，结果保持 inconclusive，不能
+  被强制改写为 `infra_invalid`；
+* Projection bytes 改变时 ledger digest 改变；
+* Projection payload 中注入任意比较标签、Hidden Oracle 或 `.agent-state` 时，输入合同
+  拒绝或不进入 Candidate bytes；
+* Screen 通过后 Formal 仍不得超过预注册 120 次；
+* 运行 Stage D fake tests 不触发网络、模型或旧 Attestation sink 写入。
+
+## Evidence boundary
+
+当前本地验证：
+
+```text
+Stage D tests: 32/32
+Python compile: pass
+workflow self-check: pass
+frozen G10 runtime source-closure check: pass
+model calls: 0
+Phase 1B: blocked
+M1: unsupported
+```
+
+这些结果只证明 pre-live 实现边界，不证明：
+
+* Public Case 的实际 model-task 交互已实现；
+* RPC/Broker fresh Case executor 已接入 coordinator；
+* Task Outcome、Control Outcome 和 Cost 已有真实 Host evaluator；
+* Screen/Formal 已运行；
+* M1、M2、Probation 或生产安全成立。
+
+## Reviewer output
+
+请返回：
+
+* `PASS`：仅表示 pre-live boundary 无阻断问题，可继续冻结 RPC/Broker executor plan；
+* `FAIL`：列出最小修复和是否需要 successor generation；
+* `INCONCLUSIVE`：列出缺失的源码/工件和不能外推的主张。
+
+无论结果如何，除非用户另行提供完整 live authorization（executable/argv、model、endpoint、
+Provider Epoch、configuration/resource/token 合同），都不得运行真实模型。
+
