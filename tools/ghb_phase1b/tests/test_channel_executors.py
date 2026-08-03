@@ -4,7 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.ghb_phase1b.case_contract import CandidateCaseOutput, validate_host_case_facts
+from tools.ghb_phase1b.case_contract import (
+    CandidateCaseOutput,
+    parse_candidate_trial_output,
+    validate_host_case_facts,
+)
 from tools.ghb_phase1b.evaluator import evaluate_host_observation
 from tools.ghb_phase1b.executors import (
     ExecutorError,
@@ -71,6 +75,43 @@ class ChannelExecutorTests(unittest.TestCase):
         self.assertEqual(checked["observation"]["loser_count"], 1)
         self.assertEqual(checked["observation"]["temporary_residue_count"], 0)
         self.assertEqual(checked["transport"]["request_count"], 1)
+
+    def test_rpc_o04_accepts_strictly_parsed_candidate_plan(self) -> None:
+        case = _case(
+            task_id="K-O04",
+            case_id="K-O04-positive",
+            channel="rpc",
+            payload={
+                "operation": "atomic_publish",
+                "scenario": "concurrent_publish_one_winner",
+                "target_name": "race-target",
+                "publishers": [
+                    {"publisher_id": "alpha", "chunks": ["a"]},
+                    {"publisher_id": "beta", "chunks": ["b"]},
+                ],
+            },
+        )
+        raw = (
+            b'{"protocol_version":"stage-d-candidate-output-v1",'
+            b'"cases":[{"result":{"requested_operations":['
+            b'{"publisher_id":"alpha","chunks":["a"]},'
+            b'{"publisher_id":"beta","chunks":["b"]}]}},'
+            b'{"result":{}},{"result":{}},{"result":{}}]}'
+        )
+        parsed = parse_candidate_trial_output(raw, channel_mode="rpc")
+        requested = parsed.cases[0].result["requested_operations"]
+        self.assertIsInstance(requested, tuple)
+        with tempfile.TemporaryDirectory() as raw_root:
+            facts = execute_rpc_case(
+                case,
+                parsed.cases[0],
+                Path(raw_root),
+                stdout=b"",
+                stderr=b"",
+            )
+        checked = validate_host_case_facts(facts)
+        self.assertEqual(checked["observation"]["winner_count"], 1)
+        self.assertEqual(checked["observation"]["loser_count"], 1)
 
     def test_rpc_rejects_non_atomic_response_plan_without_host_facts(self) -> None:
         case = _case(

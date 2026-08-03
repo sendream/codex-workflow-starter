@@ -255,6 +255,9 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
 - [x] Add zero-model `g10_wiring.py` factories for coordinator injection and test them
   with fake `AgentRun`; malformed Candidate output remains inconclusive. This does
   not authorize a real adapter or establish M1.
+- [x] Keep strictly parsed O04 operation plans executable by Host primitives after
+  JSON parser freezing (list/tuple normalization); regression covered by the
+  Stage-D test suite.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete

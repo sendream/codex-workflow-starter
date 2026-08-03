@@ -39,6 +39,16 @@ def _canonical(value: object) -> bytes:
         raise ExecutorError("Host fact value is not canonical JSON") from error
 
 
+def _mutable_json(value: object) -> object:
+    """Materialize parser-frozen JSON before passing it to a Host primitive."""
+
+    if isinstance(value, Mapping):
+        return {str(key): _mutable_json(child) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_mutable_json(child) for child in value]
+    return value
+
+
 def _digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(_canonical(value)).hexdigest()
 
@@ -306,8 +316,11 @@ def execute_rpc_case(
     if case.task_id != "K-O04" or payload.get("operation") != "atomic_publish":
         raise ExecutorError("RPC operation has no Stage-D Host executor")
     requested = candidate.result.get("requested_operations")
-    if type(requested) is not list:
+    if not isinstance(requested, (list, tuple)):
         raise ExecutorError("K-O04 requires requested_operations")
+    requested = _mutable_json(requested)
+    if type(requested) is not list or any(type(row) is not dict for row in requested):
+        raise ExecutorError("K-O04 requested_operations are not JSON objects")
     root = case_root / "rpc-host"
     root.mkdir()
     before_digest, _ = _workspace_facts(root)
