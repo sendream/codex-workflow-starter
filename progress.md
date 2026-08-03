@@ -40,15 +40,15 @@
   生成不含 Case/Arm/vector 标签的 canonical Candidate payload。
 - K-O04 的 target-specific Treatment 投影已覆盖；未知 Case/Arm fail-closed；该层只生成
   Host metadata 和 Candidate bytes，不启动模型、不创建 trial state、不判断 Outcome。
-- 当前 Stage D 测试为 `89/89`；已冻结“每个 40/120 Trial 一次 model call + 四 Case
+- 当前 Stage D 测试为 `99/99`；已冻结“每个 40/120 Trial 一次 model call + 四 Case
   bundle，模型退出后每个 Case 独立执行”的承载方式。Projection 尚未接入 coordinator，
   因为 RPC/Broker 下游交互合同仍需分别冻结；coordinator 已禁止缺省占位输入。Phase 1B/M1
   继续 blocked；Trial ledger 已增加实际 Candidate bundle digest，并要求独立
   Host/Oracle evaluation 才能形成 Trial judgment。
 
 - 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
-  Stage-D-only Head `aa77e98692505bc5419d9cd9d17e45bb161e8c78`，覆盖 Projection、coordinator fail-closed、Trial digest、
-  89/89 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、sealed live permit、Screen/Formal binding、streaming output limit、path escape、ledger-derived Screen gate 和明确的未支持主张；该 handoff
+  Stage-D-only Head `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  99/99 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、sealed/deeply-immutable live permit、Stage-D source digest、Screen/Formal binding、非阻塞 stdin、supervisor 后代回收、streaming output limit、path escape、固定空环境白名单、ledger-derived Screen gate 和明确的未支持主张；该 handoff
   不授权模型调用。
 
 ## Stage D Task 4A — RPC/Broker boundary contract frozen (zero-model)
@@ -66,9 +66,21 @@
   捕获 stdout/stderr 后由 Host 检查泄漏。新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的
   有限属性做确定性比较，不读取 Candidate 自报状态；`g10_wiring.py` 已将 projection、四 Case
   fresh executor 和 I1 evaluator 组成可注入 coordinator 的零模型 factory。Stage D 全套测试为
-  `89/89`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  `99/99`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 - coordinator wiring 目前只通过 fake `AgentRun` 回归验证；尚未获得真实 live authorization，不能
   将 Host facts、fake wiring 或本次测试通过误报为 M1。
+
+## Stage D Pre-live Hardening — current code checkpoint
+
+- 实现提交 `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd` 已收紧 adapter 信任边界：零模型 seam 只接受
+  固定结果的具体 `ZeroModelFakeAdapter`，`CommandAdapter`/`AuthorizedCommandAdapter` 封存，
+  permit 每次入口复核 argv、边界摘要、冻结 GHB source 和 Stage-D runtime source digest。
+- `CommandAdapter` 采用非阻塞 stdin；新增 `process_supervisor.py` 使用 Linux child-subreaper
+  回收目标退出或超时后的 fork/setsid 后代，能力不可用时 fail-closed；runtime source 的
+  symlink/hardlink 也 fail-closed。
+- Stage-D tests 当前 `99/99`、compile、git diff-check 和冻结 G10/r21 runtime closure 均通过；
+  仍为 zero-model pre-live evidence，未执行真实 Screen/Formal，不产生 M1、Attestation 或
+  Phase 1B 授权。该提交已交给隔离 reviewer 重新复核。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
@@ -159,7 +171,7 @@
 - 独立 pre-live reviewer 发现并已修复五项实现级问题：真实 `CommandAdapter` 未经用户授权即可被 coordinator 直接使用；缺失 Projection/Evaluation 时仍提前创建 trial 状态；Formal 未绑定 Screen 的 manifest/ledger；输出上限在 `communicate()` 之后才截断；workspace 双斜线路径可逃逸。
 - 现在新增 `LiveRunPermit`/`authorize_live_run`，强制 explicit authorization packet、冻结 source closure、只读 preflight、精确 argv 和 manifest 绑定；真实适配器只能通过 `run_authorized_screen/formal` 进入。
 - coordinator 在任何输出目录前预构造全部 Projection，Screen report/ledger 绑定 manifest、schedule、source 和 authorization digest；Formal 对 Screen ledger 完整性与 digest 做 fail-closed 重算。
-- `CommandAdapter` 改为 selectors 流式有界读取并在超限时终止进程组；workspace materialization 拒绝绝对/双斜线/`.`/`..` 路径。新增回归后 Stage D 测试为 `87/87`，compile、diff-check 和冻结 G10 runtime closure 仍需复跑。
+- `CommandAdapter` 改为 selectors 流式有界读取并在超限时终止进程组；workspace materialization 拒绝绝对/双斜线/`.`/`..` 路径。随后补齐 source digest、stdin deadline、detached descendant cleanup 和固定空环境白名单后，Stage D 测试为 `99/99`，compile、diff-check 和冻结 G10 runtime closure 已复跑。
 - 仍未调用模型；`global_m0=established (local-unsigned)`、`Attestation=issued (local-unsigned)` 保持历史边界，`Phase1B/M1/Probation/production` 继续 blocked/unsupported，下一步是独立复审新提交。
 
 ## Current Phase — Stage D pre-live boundary

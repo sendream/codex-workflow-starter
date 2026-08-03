@@ -351,6 +351,10 @@ class AuthorizedCommandAdapter:
         return self._argv
 
     def run(self, request: AgentRequest) -> AgentRun:
+        try:
+            self._permit._validate()
+        except Exception as error:
+            raise AdapterError("live permit integrity drifted") from error
         approved = self._permit.boundary.get("approved_argv")
         if (
             type(self._delegate) is not CommandAdapter

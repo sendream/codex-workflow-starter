@@ -222,6 +222,10 @@ def _adapter_boundary(
     if type(adapter) is AuthorizedCommandAdapter:
         if type(live_permit) is not LiveRunPermit or adapter.permit is not live_permit:
             raise CoordinatorError("authorized adapter permit is missing or stale")
+        try:
+            live_permit._validate()
+        except Exception as error:
+            raise CoordinatorError("live permit integrity drifted") from error
         if source_root is None:
             raise CoordinatorError("authorized adapter requires Stage-D source root")
         try:

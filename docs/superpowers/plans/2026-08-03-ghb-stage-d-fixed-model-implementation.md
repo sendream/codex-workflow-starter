@@ -20,13 +20,22 @@ Adapter 执行，Host 事实与现有 Crosswalk/Oracle 结果分开保存。Stag
 
 ## Current implementation checkpoint
 
-截至 `aa77e98692505bc5419d9cd9d17e45bb161e8c78`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
+截至 `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
 Host executor、I1 evaluator 和 G10 coordinator factory 已实现；严格解析后的嵌套
 JSON 规范化、`AgentRun.failure_domain` fail-closed 语义和 Host-owned Workspace Snapshot
-也已覆盖。Stage-D focused tests 为 `89/89`，冻结 G10/r21 runtime source closure 未变，
+也已覆盖。Stage-D focused tests 为 `99/99`，冻结 G10/r21 runtime source closure 未变，
 模型调用为 `0`。
 Task 6（真实 Screen/Formal）仍未执行；缺少完整 live authorization 时不得创建正式
 Trial、调用模型或将 fake wiring 解释为 M1。
+
+## Stage-D pre-live hardening checkpoint
+
+`CommandAdapter` 通过独立 supervisor、非阻塞 stdin 和 deadline 受控的 bounded
+selectors loop 执行；supervisor 使用 Linux child-subreaper 回收目标退出后仍存活的
+fork/setsid 后代，能力不可用时 fail-closed。Zero-model seam 是固定结果、不可继承且
+无 delegate 的具体类型；授权 wrapper 与底层 adapter 封存，permit 在每个 Screen/Formal
+入口重新核验冻结 GHB source 与 Stage-D runtime source digest。Stage-D source closure
+中的 symlink/hardlink 拒绝。上述均为 zero-model pre-live hardening，不解除 Phase 1B/M1。
 
 ## Global Constraints
 

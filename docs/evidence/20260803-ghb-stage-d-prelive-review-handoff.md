@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `aa77e98692505bc5419d9cd9d17e45bb161e8c78`（`fix(ghb): seal live adapter permits`），审查对象从实现提交
+Head 为 `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd`（`fix(ghb): pin live environment boundary`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -74,6 +74,13 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - Screen report 是否绑定 manifest、schedule、ledger、source 和 authorization digest，Formal 是否拒绝旧/篡改 Screen；
    - adapter 输出上限是否在读取过程中生效并终止进程组，而不是先完整缓存后截断；
    - workspace materialization 是否拒绝绝对路径、双斜线路径和 `.`/`..` 逃逸。
+12. Final hardening
+   - `ZeroModelFakeAdapter` 是否为不可继承、无回调/委托的精确测试 seam，duck-typed wrapper 和子类不得执行 live command；
+   - `AuthorizedCommandAdapter`/`CommandAdapter` 是否封存且每次运行复核 delegate argv 与 permit；
+   - permit 是否绑定 Stage-D runtime source digest，并在 Screen/Formal 每次使用时重新核验；
+   - stdin 写入是否服从同一 deadline；目标退出后 fork/setsid 的脱离后代是否由 Linux subreaper 回收；无 `/proc` 或 subreaper 能力时是否 fail-closed；
+   - Stage-D source closure 中 symlink/hardlink 是否 fail-closed。
+   - live authorization 是否固定空环境白名单；任何未声明环境变量必须在 adapter 构造前拒绝。
 
 ## Required adversarial checks
 
@@ -93,13 +100,19 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 * Screen ledger 缺失、记录数漂移、manifest/source/authorization digest 漂移时 Formal 必须零调用退出。
 * 即使重写 Screen report/ledger digest，Formal 也必须从 ledger outcome 重新派生 Screen gate。
 * 伪造 permit 形状或字段不能构造 `AuthorizedCommandAdapter`，也不能绕过 source/preflight/authorization 检查。
+* 已签发 permit 的嵌套 boundary 字段不可变，修改 `approved_argv` 等字段必须失败而不能保持原 digest。
+* `ZeroModelFakeAdapter` 的子类或包装真实 `CommandAdapter` 必须在 coordinator 入口被拒绝。
+* Stage-D runtime 任一摘要变化后，复用旧 permit 的 Screen/Formal 必须在任何 adapter call 前失败。
+* 大于 pipe buffer 的 prompt 在不读 stdin 的 child 下必须按 deadline 返回 candidate timeout。
+* child fork 后 `setsid` 并延迟写 workspace 的后代，在正常返回和 timeout 后都不得留下写入或残留进程。
+* authorized live adapter 传入 `SECRET` 等未声明环境变量时必须 fail-closed。
 
 ## Evidence boundary
 
 当前本地验证：
 
 ```text
-Stage D tests: 89/89
+Stage D tests: 99/99
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
