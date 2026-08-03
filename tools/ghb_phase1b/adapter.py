@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
+from .live_boundary import LiveRunPermit
+
 
 @dataclass(frozen=True, slots=True)
 class AgentRequest:
@@ -233,13 +235,13 @@ class AuthorizedCommandAdapter:
     """Adapter wrapper only constructible with a validated live permit."""
 
     def __init__(self, delegate: CommandAdapter, permit: object) -> None:
-        approved = getattr(permit, "boundary", {}).get("approved_argv")
+        if not isinstance(permit, LiveRunPermit):
+            raise AdapterError("a sealed LiveRunPermit is required")
+        approved = permit.boundary.get("approved_argv")
         if not isinstance(delegate, CommandAdapter):
             raise AdapterError("authorized adapter requires CommandAdapter")
         if not isinstance(approved, list) or tuple(delegate.argv) != tuple(approved):
             raise AdapterError("adapter argv is not bound to the live permit")
-        if not hasattr(permit, "boundary_digest"):
-            raise AdapterError("live permit is required")
         self._delegate = delegate
         self.permit = permit
         self.argv = delegate.argv

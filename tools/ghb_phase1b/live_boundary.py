@@ -19,7 +19,10 @@ class LiveBoundaryError(ValueError):
     """The live execution inputs do not describe one authorized run."""
 
 
-@dataclass(frozen=True, slots=True)
+_PERMIT_SEAL = object()
+
+
+@dataclass(frozen=True, slots=True, init=False)
 class LiveRunPermit:
     """Immutable admission evidence required by a real Stage-D adapter."""
 
@@ -29,7 +32,26 @@ class LiveRunPermit:
     source_commit: str
     preflight_digest: str
 
-    def __post_init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        boundary: Mapping[str, object],
+        boundary_digest: str,
+        manifest_digest: str,
+        source_commit: str,
+        preflight_digest: str,
+        _seal: object,
+    ) -> None:
+        if _seal is not _PERMIT_SEAL:
+            raise LiveBoundaryError("LiveRunPermit can only be issued by authorization")
+        object.__setattr__(self, "boundary", boundary)
+        object.__setattr__(self, "boundary_digest", boundary_digest)
+        object.__setattr__(self, "manifest_digest", manifest_digest)
+        object.__setattr__(self, "source_commit", source_commit)
+        object.__setattr__(self, "preflight_digest", preflight_digest)
+        self._validate()
+
+    def _validate(self) -> None:
         if not isinstance(self.boundary, Mapping):
             raise LiveBoundaryError("live permit boundary must be an object")
         for name, value in (
@@ -157,6 +179,7 @@ def authorize_live_run(
         manifest_digest=manifest_digest,
         source_commit=frozen.implementation_commit,
         preflight_digest=preflight_digest,
+        _seal=_PERMIT_SEAL,
     )
 
 

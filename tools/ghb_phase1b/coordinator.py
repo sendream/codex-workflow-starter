@@ -213,7 +213,7 @@ def _adapter_boundary(
             "real CommandAdapter requires run_authorized_screen/formal"
         )
     if isinstance(adapter, AuthorizedCommandAdapter):
-        if live_permit is None or adapter.permit is not live_permit:
+        if not isinstance(live_permit, LiveRunPermit) or adapter.permit is not live_permit:
             raise CoordinatorError("authorized adapter permit is missing or stale")
         if manifest is not None and live_permit.manifest_digest != _json_digest(dict(manifest)):
             raise CoordinatorError("live permit is bound to another manifest")

@@ -7,8 +7,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
-from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
+from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
 
 
 SCRIPT = r'''
@@ -57,6 +58,20 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(Path(payload["cwd"]), root)
         self.assertEqual(result.token_usage, 10)
         self.assertIsNone(result.failure_domain)
+
+    def test_authorized_adapter_rejects_shape_only_fake_permit(self) -> None:
+        delegate = CommandAdapter(
+            ("/usr/bin/true",),
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+        )
+        fake_permit = SimpleNamespace(
+            boundary={"approved_argv": ["/usr/bin/true"]},
+            boundary_digest="sha256:" + "a" * 64,
+        )
+        with self.assertRaises(AdapterError):
+            AuthorizedCommandAdapter(delegate, fake_permit)
 
     def test_timeout_is_candidate_failure_and_cleans_process_group(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
