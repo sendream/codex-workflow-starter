@@ -47,7 +47,7 @@
   Host/Oracle evaluation 才能形成 Trial judgment。
 
 - 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
-  Stage-D-only Head `c0fc5b8`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  Stage-D-only Head `e937e8f0acae305c7d44ed8800e223fc9e521a67`，覆盖 Projection、coordinator fail-closed、Trial digest、
   80/80 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、live boundary 绑定和明确的未支持主张；该 handoff
   不授权模型调用。
 

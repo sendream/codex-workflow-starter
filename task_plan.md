@@ -42,7 +42,7 @@
   I1 judgment 聚合；Host-owned Candidate Workspace Snapshot 已写入每个 Trial 的证据目录并
   将 disposition/digest/容量元数据纳入 Trial ledger；当前仅以 fake `AgentRun` 验证，仍不能进入真实 live wiring。
 - Stage D pre-live 独立审核交接已记录在 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，
-  当前已绑定 Stage-D-only Head `c0fc5b8`，包含 80/80 测试、解析嵌套值规范化、
+  当前已绑定 Stage-D-only Head `e937e8f0acae305c7d44ed8800e223fc9e521a67`，包含 80/80 测试、解析嵌套值规范化、
   failure-domain fail-closed 和 Workspace Snapshot 回归；等待 reviewer 反馈后再冻结
   live wiring/Screen 计划。
 - r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。

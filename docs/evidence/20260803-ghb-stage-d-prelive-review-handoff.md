@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `c0fc5b8bda2790faf74f40844953f8fd8b184959`（`docs(ghb): bind workspace snapshot handoff`），审查对象从实现提交
+Head 为 `e937e8f0acae305c7d44ed8800e223fc9e521a67`（`feat(ghb): bind stage-d live authorization inputs`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或

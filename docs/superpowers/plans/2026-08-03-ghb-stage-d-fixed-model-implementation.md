@@ -20,7 +20,7 @@ Adapter 执行，Host 事实与现有 Crosswalk/Oracle 结果分开保存。Stag
 
 ## Current implementation checkpoint
 
-截至 `c0fc5b8`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
+截至 `e937e8f0acae305c7d44ed8800e223fc9e521a67`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
 Host executor、I1 evaluator 和 G10 coordinator factory 已实现；严格解析后的嵌套
 JSON 规范化、`AgentRun.failure_domain` fail-closed 语义和 Host-owned Workspace Snapshot
 也已覆盖。Stage-D focused tests 为 `80/80`，冻结 G10/r21 runtime source closure 未变，
