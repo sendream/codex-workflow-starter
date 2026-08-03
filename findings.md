@@ -75,11 +75,11 @@
   Case bundle；evaluation factory 解析无标签 Candidate output，调用 fresh Case executor，随后
   对 Host observation 执行 I1 Property evaluation，并将四 Case 结果聚合为 `TrialEvaluation`。
 - malformed Candidate output 返回 `inconclusive`；Candidate 的 `oracle_pass` 或 exit code 不会
-  单独产生通过结论。测试已扩展至 `76/76`，但只使用 fake `AgentRun`，没有任何模型调用或 live
+  单独产生通过结论。测试已扩展至 `80/80`，但只使用 fake `AgentRun`，没有任何模型调用或 live
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
-- 当前 pre-live handoff 已收口到 `5b10283`；新增的解析嵌套值规范化、failure-domain
+- 当前 pre-live handoff 已收口到 `c0fc5b8`；新增的解析嵌套值规范化、failure-domain
   fail-closed 回归已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
   `Phase1B=blocked`。
 - Host-owned Candidate Workspace Snapshot 已加入：只记录受限路径/类型/大小/内容摘要，
@@ -176,10 +176,10 @@
 - 该 reviewer 未执行全局 8-task/95-vector/63-mutation 独立重算，因此结论为 `INCONCLUSIVE`，不是 PASS，也没有生成 M0 review record 或 Attestation。当前 blocker 保持为缺少独立 global-M0 全量复核；在 PASS 前保持 M0/Attestation/Phase1B false/blocked。
 - r19 修复方向已冻结：r18 的 summary-only `validated-inputs` 不再作为 successor handoff 的 state/report；r19 会把完整 descriptor-bound raw state/report snapshots 放入 `formal/state` 与 `formal/report`。当前测试已通过，但尚未执行 r19 formal one-shot，也尚未形成新的 handoff 或 review record。
 
-## Active Task
+## Active Task — Stage D pre-live boundary
 
-- Active task id: `20260803-ghb-g10-global-m0-review-r20`
-- Current lifecycle: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
+- Active task id: `20260803-ghb-stage-d-g10-prelive`
+- Current lifecycle: `stage-d-prelive-zero-model / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
 - The former r16/r20 formal-attempt history below is retained as historical evidence; it is not the
   active implementation task and does not authorize a rerun or downstream gate. Current
   review input is the r20 archive/source/raw state/report set; the handoff manifest's

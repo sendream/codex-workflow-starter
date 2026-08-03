@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `5b10283`（`feat(ghb): capture host workspace snapshots`），审查对象从实现提交
+Head 为 `c0fc5b8bda2790faf74f40844953f8fd8b184959`（`docs(ghb): bind workspace snapshot handoff`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -61,7 +61,11 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 8. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
-8. 根状态和 SAP
+9. `tools/ghb_phase1b/live_boundary.py`
+   - live authorization packet、Stage-D manifest 与实际 adapter argv 是否严格绑定；
+   - 缺失或漂移是否在任何 live process 启动前 fail-closed；
+   - 该检查是否保持无副作用，不把 fake coordinator 结果提升为 M1。
+10. 根状态和 SAP
    - 是否仍明确 `Phase1B=blocked`、`M1=unsupported`、没有真实模型调用；
    - 是否没有把 local-unsigned M0/Attestation 外推为生产资格。
 
@@ -85,7 +89,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 76/76
+Stage D tests: 80/80
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass

@@ -47,8 +47,8 @@
   Host/Oracle evaluation 才能形成 Trial judgment。
 
 - 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
-  Stage-D-only Head `5b10283`，覆盖 Projection、coordinator fail-closed、Trial digest、
-  76/76 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot 和明确的未支持主张；该 handoff
+  Stage-D-only Head `c0fc5b8`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  80/80 测试、嵌套 JSON Host 规范化、failure-domain 语义、Workspace Snapshot、live boundary 绑定和明确的未支持主张；该 handoff
   不授权模型调用。
 
 ## Stage D Task 4A — RPC/Broker boundary contract frozen (zero-model)
@@ -66,7 +66,7 @@
   捕获 stdout/stderr 后由 Host 检查泄漏。新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的
   有限属性做确定性比较，不读取 Candidate 自报状态；`g10_wiring.py` 已将 projection、四 Case
   fresh executor 和 I1 evaluator 组成可注入 coordinator 的零模型 factory。Stage D 全套测试为
-  `76/76`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  `80/80`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 - coordinator wiring 目前只通过 fake `AgentRun` 回归验证；尚未获得真实 live authorization，不能
   将 Host facts、fake wiring 或本次测试通过误报为 M1。
 
@@ -154,11 +154,11 @@
 - Next: create a source-bound successor generation and re-run the full offline review. No model,
   Attestation, or Phase 1B run is authorized.
 
-## Historical Current Phase (superseded by Task70 closeout)
+## Current Phase — Stage D pre-live boundary
 
-- Active task id: `20260803-ghb-g10-source-bound-refreeze-r21`
-- Lifecycle state: `r20-global-m0-review-complete / r21-refreeze-planned / m0-blocked`。
-- Next Action: `历史记录；r21/task79 已完成 Global-M0 与 Task70，当前转入 Stage D SAP 冻结。`
+- Active task id: `20260803-ghb-stage-d-g10-prelive`
+- Lifecycle state: `stage-d-prelive-zero-model / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
+- Next Action: `Stage D pre-live 独立复核；缺少完整 live authorization 时保持 phase1b_not_authorized，不调用模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 
