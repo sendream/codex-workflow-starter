@@ -80,6 +80,13 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(len(adapter.calls), 160)
             self.assertTrue((root / "screen" / "ledger.jsonl").is_file())
             self.assertTrue((root / "formal" / "ledger.jsonl").is_file())
+            first_record = json.loads(
+                (root / "screen" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[0]
+            )
+            self.assertEqual(
+                first_record["candidate_input_digest"],
+                "sha256:1d2ebf2991d43fc11bf614c2d3b9dc27e40c823e49e9e29bb770de4d2f6dc218",
+            )
 
     def test_screen_failure_is_retained_and_blocks_formal(self) -> None:
         class FailingAdapter(FakeAdapter):

@@ -186,7 +186,7 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   and no model call occurs in fake tests.
 - [ ] Step 2: Run focused tests and observe RED.
 - [ ] Step 3: Implement evidence as append-only canonical JSONL with per-trial
-  stdout/stderr digests, token status, failure domain, schedule digest and
+  Candidate input digest, stdout/stderr digests, token status, failure domain, schedule digest and
   source/config digests. Do not import mutable state from `.agent-state`.
 - [ ] Step 4: Implement failure gates for known-bad, no-op/placebo, timeout,
   replacement and critical safety outcomes.

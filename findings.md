@@ -34,7 +34,8 @@
 - 该实现只完成“输入边界”而非 live runner。现已冻结一个 Trial 一次 model call、四 Case
   bundle、模型退出后逐 Case fresh executor 的承载方式；RPC/Broker 下游交互仍不能由现有
   stdin-only adapter 猜测；coordinator 现在没有显式 Projection 时 fail-closed。在交互合同
-  和独立测试完成前，不得授权模型调用或声称 M1。
+  和独立测试完成前，不得授权模型调用或声称 M1；Trial ledger 现在记录实际 Projection
+  bytes digest，便于独立重算输入绑定。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

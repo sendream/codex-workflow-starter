@@ -60,7 +60,8 @@ def _run_trial(
     trial_root.mkdir(parents=True, exist_ok=False)
     workspace = trial_root / "workspace"
     workspace.mkdir()
-    result = adapter.run(_request(trial, workspace, projection_factory))
+    request = _request(trial, workspace, projection_factory)
+    result = adapter.run(request)
     return {
         "trial_id": trial.trial_id,
         "task_id": trial.task_id,
@@ -69,6 +70,7 @@ def _run_trial(
         "channel": trial.channel,
         "is_formal": trial.is_formal,
         "schedule_digest": trial.schedule_digest,
+        "candidate_input_digest": _digest(request.prompt),
         "return_code": result.return_code,
         "timed_out": result.timed_out,
         "stdout_digest": _digest(result.stdout),

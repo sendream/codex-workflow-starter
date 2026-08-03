@@ -43,7 +43,7 @@
 - 当前 Stage D 测试为 `31/31`；已冻结“每个 40/120 Trial 一次 model call + 四 Case
   bundle，模型退出后每个 Case 独立执行”的承载方式。Projection 尚未接入 coordinator，
   因为 RPC/Broker 下游交互合同仍需分别冻结；coordinator 已禁止缺省占位输入。Phase 1B/M1
-  继续 blocked。
+  继续 blocked；Trial ledger 已增加实际 Candidate bundle digest。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

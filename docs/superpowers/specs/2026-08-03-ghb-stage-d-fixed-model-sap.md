@@ -41,7 +41,8 @@ Canonical JSON bytes，不负责启动模型或判断 Outcome。
 四 Case bundle；因此 Screen/Formal 仍分别是 40/120 次 model call。模型退出后，Host
 为 bundle 中的每个 Case 启动独立 fresh executor、namespace 和 writable overlay，分别
 运行 RPC 或 Broker 合同并重建 Outcome/Control/Cost 证据。Case 级执行不增加 model-call
-计数，但必须在 Trial ledger 中逐 Case 记录。
+计数，但必须在 Trial ledger 中逐 Case 记录；Trial ledger 同时必须记录实际送入 Model
+的 Candidate bundle canonical digest。
 
 RPC 与 Broker 的 channel interaction 仍需分别冻结实现合同；stdin-only adapter 只能
 承载 Task Model 的 bundle 输入，不能替代下游 Case 的单 FD/RPC/Broker 执行器。
