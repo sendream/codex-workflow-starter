@@ -3,8 +3,28 @@
 ## Current Phase
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-planned`
-- Next Action: `完成 r16 readonly-env bridge 的 TDD、scoped review 与 fresh preflight；仅通过后才在全新 r16 roots 运行一次零模型 formal freeze。`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-failed-before-formal / r17-failed-dynamic-loader / r18-stage-c-handoff-complete / global-m0-review-inconclusive`
+- Next Action: `完成 r19 raw state/report snapshot 的一次 fresh zero-model Stage-C handoff；在独立 global-M0 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+
+## 2026-08-03 r19 Raw-Run Handoff Closure — TDD Green, Formal Pending
+
+- r18 reviewer 的 `INCONCLUSIVE` 原因已定位为证据闭包缺口：r18 handoff 仅包含 scalar summary，未把原始 `Run/Run Manifest` 纳入 `formal/state`，因此无法独立重算 inclusion/replacement 和全局 tamper gate。
+- r19 规格/计划：`docs/superpowers/specs/2026-08-03-ghb-r19-raw-run-handoff-closure-design.md`、`docs/superpowers/plans/2026-08-03-ghb-r19-raw-run-handoff-closure-implementation.md`。
+- r19 TDD 已通过 5/5：完整 raw state copy、report inventory、缺 generation index、symlink/hardlink/FIFO 拒绝、r19/r18 路径隔离；实际 provider state snapshot 为 1409 files、report snapshot 为 4 files。worker/launcher compile、entry `bash -n`、benchmark diff 也通过。
+- r19 fresh roots 尚未执行正式 launcher。r18 archive/review 不变，M0/Attestation/Phase1B 仍 false/blocked。
+
+## 2026-08-03 r18 Bounded Global-M0 Review — Inconclusive
+
+- 隔离 reviewer 只读检查了 r18 handoff archive、两份 repack、manifest 和 source bundle：三份 archive 字节一致，digest 为 `sha256:5b5fbf6edd5a4f81920a0a5f8d739bfc2300e65992161ecce5006f473124099d`；manifest digest 为 `sha256:ff0d85d9bed780ada01c49d0215fae2403d298e13ba87ba009a453346d1c328c`；source bundle 为 `sha256:6807b2ff399c94d39bd79359f1a1a1766a3c7b0d2df9efdfefc4bcc99c1d4405`。
+- Review report：`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r18-global-m0-review.md`，SHA-256 `sha256:801f1998c4d9a83c7f6293bc57d9ca3937a742890dcc1849737083cb0f287513`。
+- 由于未执行 8 个任务、95 个向量和全量篡改/替换语义的独立重算，Verdict 为 `INCONCLUSIVE`。当前只证明 handoff integrity，不证明 global M0、Attestation 或 Phase 1B readiness；不创建 review record、不运行 verify-global-m0-v2、不签发 Attestation。
+
+## 2026-08-03 Task74 r18 Stage-C Formal Handoff Complete
+
+- r16 的 reviewed-path 参数顺序缺陷和 r17 的动态 held-byte `inspect.getsource()` 缺陷均已作为 immutable successor failure 保留；两次 reservation 不得重试或清理。
+- r18 经过独立 scoped implementation review 后，唯一 formal launcher 返回 `exit_code=0`。它在 clean `/usr/bin/env -i ... python3 -I -B` 边界完成 fresh zero-model Stage-C：A/B scalar capture 相同、原始/A/B handoff archive 相同、source/evidence/handoff/repack roots 均建立，`model_call_count=0`。
+- r18 run report：`sha256:1fb8b69aaf5bd67bdd605246924b7ea8315eabe33a8084874955f2b00bb0f754`；handoff archive：`sha256:5b5fbf6edd5a4f81920a0a5f8d739bfc2300e65992161ecce5006f473124099d`；source bundle：`sha256:6807b2ff399c94d39bd79359f1a1a1766a3c7b0d2df9efdfefc4bcc99c1d4405`；evidence manifest：`sha256:afd458e013b96c4283c47a74e3c3e6e59a3e5deb8288578ae8dfcc30e75ae3db`。
+- r18 仍明确输出 `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。当前只允许独立 global-M0 review，不允许把本地 handoff success 当成 M0 或 Attestation。
 
 ## 2026-08-03 Task74 r15 Formal Wrapper Stop / r16 Readonly-Environment Recovery Planned
 

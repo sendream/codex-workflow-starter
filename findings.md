@@ -1,5 +1,15 @@
 # Findings
 
+## Active Task Update — r18 Stage-C Handoff Ready, Global-M0 Review Inconclusive
+
+- r16 一次性 formal 入口在 reviewed-path bind 前因 `ReviewedAttempt` 参数顺序错误停止；r16 reservation 保留为 frozen non-formal evidence。
+- r17 使用 fresh successor 修正参数顺序，但动态执行 held worker 时 `inspect.getsource(observe_public_scalars)` 对 synthetic `__file__` 抛出 `OSError("could not get source code")`，在 authority/input preparation 后 fail-closed；r17 reservation 和 validated inputs 保留，不得重试。
+- r18 仅增加动态 held-byte source-locator fallback，并由独立 scoped implementation review 通过：正常/优化/定向测试、shell syntax、Python compile 和 benchmark-scope diff 均通过。
+- r18 formal one-shot 已成功完成：archive digest `sha256:5b5fbf6edd5a4f81920a0a5f8d739bfc2300e65992161ecce5006f473124099d`，source bundle `sha256:6807b2ff399c94d39bd79359f1a1a1766a3c7b0d2df9efdfefc4bcc99c1d4405`，evidence manifest `sha256:afd458e013b96c4283c47a74e3c3e6e59a3e5deb8288578ae8dfcc30e75ae3db`，report `sha256:1fb8b69aaf5bd67bdd605246924b7ea8315eabe33a8084874955f2b00bb0f754`。A/B 与原始 handoff archive 逐字节一致，0 model calls。
+- 隔离 handoff-integrity reviewer 已完成只读复核：原始 archive、repack-a、repack-b 三方字节一致，manifest digest 与 source bundle HEAD 可重建；报告 SHA-256 为 `sha256:801f1998c4d9a83c7f6293bc57d9ca3937a742890dcc1849737083cb0f287513`。
+- 该 reviewer 未执行全局 8-task/95-vector/63-mutation 独立重算，因此结论为 `INCONCLUSIVE`，不是 PASS，也没有生成 M0 review record 或 Attestation。当前 blocker 保持为缺少独立 global-M0 全量复核；在 PASS 前保持 M0/Attestation/Phase1B false/blocked。
+- r19 修复方向已冻结：r18 的 summary-only `validated-inputs` 不再作为 successor handoff 的 state/report；r19 会把完整 descriptor-bound raw state/report snapshots 放入 `formal/state` 与 `formal/report`。当前测试已通过，但尚未执行 r19 formal one-shot，也尚未形成新的 handoff 或 review record。
+
 ## Active Task
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`

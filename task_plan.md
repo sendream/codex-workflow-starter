@@ -3,7 +3,13 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-planned`。
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-failed-before-formal / r17-failed-dynamic-loader / r18-stage-c-handoff-complete / global-m0-review-inconclusive / r19-raw-run-closure-implementation`。
+- r16 的旧一次性尝试因 reviewed-path 参数顺序缺陷在 worker release 前停止；r17 修正该顺序后，动态 held-byte worker 又暴露 `inspect.getsource()` 对 synthetic `__file__` 抛出 `OSError`，两次 reservation 均已冻结、不可重试。
+- r18 仅修复动态 held-byte source-locator fallback，经过独立 scoped implementation review 后完成一次 fresh zero-model Stage-C formal：A/B scalar capture、原始/A/B archive bytes、source/evidence/handoff 与 report 均闭合；`model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`。
+- r18 formal handoff、source、evidence、repack roots 和 reservation 是当前唯一可供独立 global-M0 reviewer 消费的 successor 输入。隔离 reviewer 已完成 handoff-integrity bounded review，但未执行全局 8-task/95-vector 独立重算，结论为 `INCONCLUSIVE`；因此不得运行 Task70、签发 Attestation 或进入 Phase 1B。
+- r18 review report 为 `.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r18-global-m0-review.md`，SHA-256 为 `sha256:801f1998c4d9a83c7f6293bc57d9ca3937a742890dcc1849737083cb0f287513`。它仅证明 archive/repack 字节一致、manifest/source HEAD 绑定可读，不能建立 global M0 或 Attestation。
+- r19 successor 规格和 TDD 计划为 `docs/superpowers/specs/2026-08-03-ghb-r19-raw-run-handoff-closure-design.md` 与 `docs/superpowers/plans/2026-08-03-ghb-r19-raw-run-handoff-closure-implementation.md`。它只补齐 raw Run/Run Manifest 证据闭包，使用 fresh `-r19` roots；不修改 benchmark、不运行模型、不授权下游 gate。
+- r19 当前已完成 RED/GREEN：5 个 raw snapshot/hostile-input 测试通过，实际 r16 provider state 快照可复制为 1409 个 regular files，report 快照为 4 个文件；authorization/path freshness、Python compile、shell syntax 和 benchmark-scope diff 均通过。正式 r19 launcher 尚未执行。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
