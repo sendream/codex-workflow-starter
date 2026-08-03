@@ -29,6 +29,12 @@
 - 报告 `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`，SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`；机器 I2 Record `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`，SHA-256=`sha256:ee02f91dd895e71817fdaaae5ff5c80627d6836841ee143c5240fb2e70a27c67`。
 - 该 PASS 只覆盖四个 Critical Oracle；Global-M0 reviewer 正在将 Record 绑定到 task79 全量 handoff 并复核 8 tasks/167 slots/95 vectors。M0、Attestation、Phase 1B 在其明确 PASS 前继续 blocked。
 
+## Global-M0 Recheck — Blocked (4-task I2 Is Not Global-M0)
+
+- recheck 报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md`，SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。
+- I2 Record 的 source-side 与 held-handoff binding 通过；但 Global-M0 verifier 要求 `review_scope`、`global_m0_review_profile_digest`、`covered_component_ids`、`instrument_policy_digest` 及 8 个 task，当前记录只覆盖 4 个 Critical Task，因此不能生成 all-eight-task M0 Review Record。
+- fresh `verify-phase1a-v2` 另发现 sealed report drift；M0、Attestation、Phase 1B 继续 blocked。
+
 ## Local Validation — r21 task79
 
 - r21 operator合同单元测试：5/5；Python compile：通过。

@@ -27,6 +27,12 @@
 - 独立 I2 reviewer 对四个 Critical Task 明确 PASS，机器记录自排除摘要为
   `sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`；32/32 raw replay、known-good/known-bad 对照和 source/runtime/raw binding 均通过。
 - 记录与报告：`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`、`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`。它只解除 bounded Critical I2，不改变全局 M0、Attestation 或 Phase 1B 状态；Global-M0 reviewer 仍需复核全量门槛。
+
+## Global-M0 Recheck — Blocked
+
+- Global-M0 recheck 报告 `.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md` SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。
+- 四任务 I2 Record 通过 source/held-handoff binding，但不能代替 all-eight-task Global-M0 Record：缺 `review_scope`、profile digest、covered components、instrument policy digest，且 `covered_task_ids` 仅 4 项。
+- fresh verifier 的 sealed report drift 也未闭合；因此没有 M0、Attestation 或 Phase 1B 授权。不得在原 r21 handoff 内回填修复。
 - 当前唯一剩余高层风险是独立 reviewer 是否能在其隔离环境中获得并重建完整 raw roots，以及
   是否发现 source/runtime/provenance/Oracle 语义问题；本地 producer/verifier pass 不可替代该审查。
 

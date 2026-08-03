@@ -14,6 +14,7 @@
 - 后续独立 Critical-Oracle I2 复核已对 `K-O04/K-C02/K-C03/K-C04` 明确 PASS：报告
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`（SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`），机器记录
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`（SHA-256=`sha256:ee02f91dd895e71817fdaaae5ff5c80627d6836841ee143c5240fb2e70a27c67`；record_digest=`sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`）。这是 bounded Critical I2，不自动建立全局 M0；Global-M0 reviewer 正在用该记录重算全局门槛。
+- Global-M0 recheck 报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md`；SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。四任务 I2 Record 的 source/held-handoff binding PASS，但 Global-M0 schema 拒绝其 4/8 scope，且 fresh verifier 发现 sealed report drift；M0=`BLOCK/INCONCLUSIVE`，不生成 Attestation/Phase 1B。
 - task75、task76、task77、task78 均按 one-shot 规则封存为 immutable failed attempts：分别暴露
   launcher CLI 路径、systemd 会话环境、verifier 路径替换和 execution-record argv digest 的
   operator 缺陷；不得复用其任何 root。task79 使用全新 source/runtime/state/report/evidence/
