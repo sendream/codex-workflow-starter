@@ -240,7 +240,7 @@ class AuthorizedCommandAdapter:
         approved = permit.boundary.get("approved_argv")
         if not isinstance(delegate, CommandAdapter):
             raise AdapterError("authorized adapter requires CommandAdapter")
-        if not isinstance(approved, list) or tuple(delegate.argv) != tuple(approved):
+        if not isinstance(approved, (list, tuple)) or tuple(delegate.argv) != tuple(approved):
             raise AdapterError("adapter argv is not bound to the live permit")
         self._delegate = delegate
         self.permit = permit

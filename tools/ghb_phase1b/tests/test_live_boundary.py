@@ -142,6 +142,27 @@ class LiveBoundaryTests(unittest.TestCase):
 
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
+    def test_authorized_boundary_is_deeply_immutable(
+        self,
+        _tree_check: mock.Mock,
+        preflight: mock.Mock,
+    ) -> None:
+        preflight.return_value = {"authorized": True, "decision": "authorized"}
+        packet = _packet()
+        permit = authorize_live_run(
+            manifest=_manifest(packet),
+            authorization_packet=packet,
+            review=_review(),
+            frozen=_frozen(),
+            source_root=Path.cwd(),
+            adapter_argv=("/usr/bin/false", "--fixed"),
+        )
+        self.assertIsInstance(permit.boundary["approved_argv"], tuple)
+        with self.assertRaises(TypeError):
+            permit.boundary["approved_argv"][0] = "/bin/sh"  # type: ignore[index]
+
+    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
+    @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
     def test_authorize_live_run_rejects_preflight_not_authorized(
         self,
         _tree_check: mock.Mock,

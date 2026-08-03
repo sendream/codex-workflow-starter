@@ -72,6 +72,14 @@ def _canonical_digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
+def _freeze(value: object) -> object:
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 def validate_live_boundary(
     *,
     manifest: Mapping[str, object],
@@ -174,7 +182,7 @@ def authorize_live_run(
     )
     boundary_digest = _canonical_digest(boundary)
     return LiveRunPermit(
-        boundary=MappingProxyType(boundary),
+        boundary=_freeze(boundary),
         boundary_digest=boundary_digest,
         manifest_digest=manifest_digest,
         source_commit=frozen.implementation_commit,
