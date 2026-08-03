@@ -6,7 +6,7 @@
 - 报告路径：`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r20-global-m0-review.md`；报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`。
 - 完整语义套件因旧 G9 fixture 与现行 G10 Authority 不兼容而无法闭合，Verdict=`INCONCLUSIVE`；M0、Attestation、Phase 1B 继续 blocked。r20 Runner/handoff 不修改、不复用。
 
-## Active Review Result — r21 task79 Fresh Stage-C Complete, Global-M0 Review Inconclusive
+## Historical Pre-I2 Review — r21 task79 (superseded by Global-M0 PASS)
 
 - task75–78 已分别失败封存，旧 roots 不可重试；task79 使用全新 roots 成功完成 producer、
   Verifier B、evidence、handoff 和 A/B repack。
@@ -29,11 +29,17 @@
 - 报告 `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`，SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`；机器 I2 Record `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`，SHA-256=`sha256:ee02f91dd895e71817fdaaae5ff5c80627d6836841ee143c5240fb2e70a27c67`。
 - 该 PASS 只覆盖四个 Critical Oracle；Global-M0 reviewer 正在将 Record 绑定到 task79 全量 handoff 并复核 8 tasks/167 slots/95 vectors。M0、Attestation、Phase 1B 在其明确 PASS 前继续 blocked。
 
-## Global-M0 Recheck — Blocked (4-task I2 Is Not Global-M0)
+## Historical Global-M0 Recheck — Blocked (superseded by all-eight PASS)
 
 - recheck 报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md`，SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。
 - I2 Record 的 source-side 与 held-handoff binding 通过；但 Global-M0 verifier 要求 `review_scope`、`global_m0_review_profile_digest`、`covered_component_ids`、`instrument_policy_digest` 及 8 个 task，当前记录只覆盖 4 个 Critical Task，因此不能生成 all-eight-task M0 Review Record。
 - fresh `verify-phase1a-v2` 另发现 sealed report drift；M0、Attestation、Phase 1B 继续 blocked。
+
+## Global-M0 Established — Attestation Not Issued
+
+- 全新 all-eight reviewer 已 PASS：8 tasks、167 slots、95 vectors、17 components、0 unresolved finding；Record SHA-256=`sha256:1a87380090d187010b0579cfd0e24d82a4f467f62176e0508364fd5740cc714f`，record_digest=`sha256:d3e9a12bf31165b747ed7bac1454fe8aa26df2776b9a8387fc8a7bda4020c61b`。
+- 独立 frozen-contract gate 重算结果：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-result.json`，SHA-256=`sha256:f92f130a2c09c8a63cf57bb2890a57876d0afea28218f309945378c6d85b6d79`；`global_m0_independent_established=true`、`phase1b_ready=false`。
+- M0 为 local-unsigned、冻结 G10/task79 范围；Attestation 尚未签发，必须等待单独授权并写入新的空 sink。Phase 1B、模型 Trial、Probation/生产仍未授权。
 
 ## Local Validation — r21 task79
 

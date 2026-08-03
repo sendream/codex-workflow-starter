@@ -6,7 +6,7 @@
 - 独立报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`，最终结论为 `INCONCLUSIVE`，原因是完整 Verifier-B 语义负例套件仍被撤销 G9 fixture 阻塞。
 - 该结果不产生 M0/Attestation/Phase 1B 授权；r20 Runner、source bundle、raw state/report 和 handoff 均保持 immutable。后续只能使用新的 source-bound successor。
 
-## Active Finding Update — r21 task79 Fresh Closure Complete, I2 Inconclusive
+## Historical Finding — r21 task79 Fresh Closure Pre-I2 (superseded by all-eight PASS)
 
 - task75–78 均已按一次性 reservation 合同失败封存，不允许覆盖、补写或复用；失败原因均为
   operator 收尾/绑定缺陷，不能解释为 benchmark 失败。
@@ -28,11 +28,17 @@
   `sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`；32/32 raw replay、known-good/known-bad 对照和 source/runtime/raw binding 均通过。
 - 记录与报告：`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`、`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`。它只解除 bounded Critical I2，不改变全局 M0、Attestation 或 Phase 1B 状态；Global-M0 reviewer 仍需复核全量门槛。
 
-## Global-M0 Recheck — Blocked
+## Historical Global-M0 Recheck — Blocked (superseded by all-eight PASS)
 
 - Global-M0 recheck 报告 `.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md` SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。
 - 四任务 I2 Record 通过 source/held-handoff binding，但不能代替 all-eight-task Global-M0 Record：缺 `review_scope`、profile digest、covered components、instrument policy digest，且 `covered_task_ids` 仅 4 项。
 - fresh verifier 的 sealed report drift 也未闭合；因此没有 M0、Attestation 或 Phase 1B 授权。不得在原 r21 handoff 内回填修复。
+
+## Global-M0 PASS — Attestation Separately Gated
+
+- all-eight 独立 reviewer 已生成并校验 Global-M0 Record：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-all8-review.json`，文件 SHA-256=`sha256:1a87380090d187010b0579cfd0e24d82a4f467f62176e0508364fd5740cc714f`，record_digest=`sha256:d3e9a12bf31165b747ed7bac1454fe8aa26df2776b9a8387fc8a7bda4020c61b`；覆盖 8 tasks、17 components、95 vectors，无未决 finding。
+- M0 result 已按 frozen gate 独立重算并验证：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-result.json`，`global_m0_independent_established=true`、`phase1b_ready=false`。
+- 仅建立 local-unsigned bounded M0；Attestation 不在本步骤签发，需单独用户授权、新空 sink 和第二次独立 rebuild。Phase 1B 继续 blocked。
 - 当前唯一剩余高层风险是独立 reviewer 是否能在其隔离环境中获得并重建完整 raw roots，以及
   是否发现 source/runtime/provenance/Oracle 语义问题；本地 producer/verifier pass 不可替代该审查。
 

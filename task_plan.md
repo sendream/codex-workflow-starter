@@ -9,12 +9,13 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
-- Lifecycle state: `r21-task79-formal-complete / isolated-global-m0-review-complete-inconclusive / m0-blocked`。
+- Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-not-issued / phase1b-blocked`。
 - r21/task79 隔离复核报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。handoff/A-B self-integrity PASS，但 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`；不生成 M0、Attestation 或 Phase 1B 授权。
 - 后续独立 Critical-Oracle I2 复核已对 `K-O04/K-C02/K-C03/K-C04` 明确 PASS：报告
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`（SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`），机器记录
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`（SHA-256=`sha256:ee02f91dd895e71817fdaaae5ff5c80627d6836841ee143c5240fb2e70a27c67`；record_digest=`sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`）。这是 bounded Critical I2，不自动建立全局 M0；Global-M0 reviewer 正在用该记录重算全局门槛。
 - Global-M0 recheck 报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review-recheck.md`；SHA-256=`sha256:225ae5450e19a8fd35ed2d372181939b100030a120abecb9d785f36ddcd17b90`。四任务 I2 Record 的 source/held-handoff binding PASS，但 Global-M0 schema 拒绝其 4/8 scope，且 fresh verifier 发现 sealed report drift；M0=`BLOCK/INCONCLUSIVE`，不生成 Attestation/Phase 1B。
+- 随后全新 reviewer 已生成 all-eight Global-M0 PASS Record：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-all8-review.json`，文件 SHA-256=`sha256:1a87380090d187010b0579cfd0e24d82a4f467f62176e0508364fd5740cc714f`，record_digest=`sha256:d3e9a12bf31165b747ed7bac1454fe8aa26df2776b9a8387fc8a7bda4020c61b`；19 fields、8 tasks、17 components、无 unresolved finding。已独立生成并校验 M0 result `.superpowers/sdd/2026-08-03-ghb-task79-global-m0-result.json`（SHA-256=`sha256:f92f130a2c09c8a63cf57bb2890a57876d0afea28218f309945378c6d85b6d79`）。这只建立 local-unsigned bounded M0，不签发 Attestation。
 - task75、task76、task77、task78 均按 one-shot 规则封存为 immutable failed attempts：分别暴露
   launcher CLI 路径、systemd 会话环境、verifier 路径替换和 execution-record argv digest 的
   operator 缺陷；不得复用其任何 root。task79 使用全新 source/runtime/state/report/evidence/
@@ -26,13 +27,14 @@
   `sha256:3fda6de474b20237d499c5be3f772e30b305fec079866b788f44dcfc38aac1bd`，handoff archive
   `sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c`；repack-a/repack-b
   与 handoff 字节一致。
-- task79 report independently checked locally：1409 state files、1406 raw run leaves、167 logical
+- task79 **pre-I2 sealed report** independently checked locally：1409 state files、1406 raw run leaves、167 logical
   slots、40 generated、32 critical adversarial、63 mutation slots、95 vectors、0 model calls；
   `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、
   `phase1b_readiness=blocked`。这些是本地闭包证据，不是 I2/M0 结论。
-- 当前已将 task79 handoff 交给隔离 Global-M0 reviewer；reviewer 已从 fresh roots 独立重建
-  source/runtime/run/evidence/handoff，并完成 tamper/revocation/旧 task75–78 拒绝检查；由于 I2
-  未通过，继续禁止 M0、Attestation、Task70、Phase 1B 和任何模型 Trial。
+- 当前已将 task79 handoff 交给隔离 Global-M0 reviewer；其已从 fresh roots 独立重建
+  source/runtime/run/evidence/handoff，并完成 tamper/revocation/旧 task75–78 拒绝检查。该过程的
+  pre-I2 阻塞结果已被后续 all-eight Global-M0 PASS Record supersede；当前仅 Attestation、Task70、
+  Phase 1B 和模型 Trial 仍受单独授权门阻塞。
 - 独立 reviewer 已完成当前 r20 复核，报告为
   `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，SHA-256
   `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
