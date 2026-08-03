@@ -77,7 +77,7 @@
 - malformed Candidate output 返回 `inconclusive`；Candidate 的 `oracle_pass` 或 exit code 不会
   单独产生通过结论。测试已扩展至 `100/100`，但只使用 fake `AgentRun`，没有任何模型调用或 live
   Endpoint。
-- 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
+- 独立 pre-live review 已通过；下一步是等待用户单独授权后的 Screen。在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
 - 当前 pre-live handoff 已收口到 `2912deea4b6a9b584ce7f0e84b826bc357ac8892`；新增的解析嵌套值规范化、failure-domain
   fail-closed 回归、live permit、Screen/Formal binding、streaming output limit 和 path escape
@@ -102,7 +102,7 @@
 - `CommandAdapter` 已改为 selectors 流式限额读取，超限即终止进程组并标记 candidate failure；
   `_materialize_workspace` 拒绝绝对、双斜线、`.` 和 `..` 逃逸路径。
 - 新增回归测试后 `tools/ghb_phase1b` 全套为 `100/100`；该结果仍是 zero-model pre-live evidence，
-  没有生成 M1、Attestation 或 Phase 1B 授权。下一步是更新 handoff 到新提交并重新交独立 reviewer。
+  没有生成 M1、Attestation 或 Phase 1B 授权。下一步是等待完整 live authorization，不得自动启动模型。
 
 ## Stage D Pre-live Hardening — execution lifecycle and source binding
 

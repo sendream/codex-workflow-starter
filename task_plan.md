@@ -29,9 +29,9 @@
 - Stage D fixed-model SAP 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`，
   对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `100/100` 测试通过，
   但尚未运行模型，因此不构成 M1。
-- 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
-  Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
-  120 Formal。任何缺项都必须保持 `phase1b_not_authorized`。
+- 下一步：在独立 pre-live `PASS` 后等待用户提供完整 executable/argv、model、endpoint、Provider Epoch、
+  configuration/resource/token 合同；授权包齐全且只读 preflight 通过后，才可运行 40 Screen，再按
+  Formal 门控最多 120 次。任何缺项都必须保持 `phase1b_not_authorized`。
 - Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract/Bundle Runner/Host Executor/Property Evaluator/G10 wiring/Workspace Snapshot/sealed/deeply-immutable live permit/coordinator hardening/ledger-derived Screen gate、strict fake/live adapter、Stage-D source digest、非阻塞 stdin、detached descendant supervisor、固定空环境白名单和 permit 完整性重验后 Stage D 总计 100/100）：读取 active G10 Public Spec/Arm Treatment，
   生成不含比较标签的 Candidate payload；已冻结一次 model call 承载四 Case bundle，模型退出
   后逐 Case fresh executor；coordinator 缺少显式 Projection 时已 fail-closed。已冻结

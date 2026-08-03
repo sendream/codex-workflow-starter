@@ -179,7 +179,7 @@
 
 - Active task id: `20260803-ghb-stage-d-g10-prelive`
 - Lifecycle state: `stage-d-prelive-zero-model / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
-- Next Action: `Stage D pre-live 独立复核；缺少完整 live authorization 时保持 phase1b_not_authorized，不调用模型。`
+- Next Action: `等待完整 live authorization；缺少授权时保持 phase1b_not_authorized，不调用模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 
