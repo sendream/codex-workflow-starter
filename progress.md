@@ -1,5 +1,23 @@
 # Progress
 
+## Active Review Result — r20 Global-M0 Independent Review Complete
+
+- 隔离 reviewer 报告：`.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`。
+  SHA-256：`e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
+- Verdict：handoff integrity `PASS`（仅限交付包自身）；bounded critical I2
+  `INCONCLUSIVE/BLOCK`；Global M0 `BLOCK`。没有生成 M0 review record、Attestation 或
+  Phase 1B 授权。
+- 独立重建 handoff 计数：8 tasks、167 runs、40 generated、64 adversarial（32 critical）、
+  63 mutation rows、95 vectors、0 model calls；Verifier-B/CLI exit 0，篡改、重复、缺失和
+  gzip/绑定拒绝路径通过。
+- 阻断事实：raw task68 runtime 的 `implementation_commit=dd11231…` 与正式
+  source/handoff `021ed4…` 漂移；raw state 1132 files 与 handoff state 1409 files 不一致。
+  因此不能把 raw closure 与 handoff 混为一套可审计证据，也不能在 r20 内修补。
+- 后续必须建立 source-bound successor generation，使用全新 roots 重新生成 runtime/state/report/
+  evidence/source/handoff，并重新送同一隔离 reviewer；在 PASS 前继续保持
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`。
+
 ## 2026-08-03 G10 Semantic Fixture Compatibility — Local Boundary Complete
 
 - Active task: `20260803-ghb-g10-global-m0-review-r20`；G10 fixture compatibility was
@@ -11,17 +29,17 @@
 - `test_verifier_b_v2.py`'s legacy G9 characterization class is explicitly skipped
   under G10 (77 historical skips). Its old campaign builder is not treated as active
   evidence and cannot authorize a gate.
-- Formal r20 handoff and the independent global-M0 review state are unchanged:
+- Formal r20 handoff remains immutable; the independent review is complete with
   `global_m0_independent_established=false`, `attestation_allowed=false`,
   `phase1b_ready=false`, `phase1b_readiness=blocked`。
-- Next: isolated reviewer consumes the r20 archive/source/raw state/report and independently
-  rebuilds the full Global-M0 evidence. No model, Attestation, or Phase 1B run is authorized.
+- Next: create a source-bound successor generation and re-run the full offline review. No model,
+  Attestation, or Phase 1B run is authorized.
 
 ## Current Phase
 
 - Active task id: `20260803-ghb-g10-global-m0-review-r20`
-- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
-- Next Action: `等待隔离 reviewer 完成 r20 的 8-task/167-slot/95-vector Global-M0 重建；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-complete / successor-refreeze-required / m0-blocked`。
+- Next Action: `按新的 source-bound generation 重新生成全套 formal roots 并送独立 reviewer；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 

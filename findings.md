@@ -1,5 +1,19 @@
 # Findings
 
+## Active Finding Update — r20 Review Closed with Binding Drift
+
+- 独立 reviewer 报告 `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，
+  SHA-256 `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
+- handoff 内部完整性通过：archive/source/report bytes、167 runs、95 vectors、tamper/replacement
+  checks 可从 handoff 重建；这只是 handoff integrity，不是 I2 或 M0。
+- bounded critical I2=`INCONCLUSIVE/BLOCK`，Global M0=`BLOCK`。主要 blocker 是 task68 raw
+  runtime `dd11231…` 与 source/handoff `021ed4…` 的 implementation binding drift，以及 raw
+  state 与 handoff snapshot 的 byte-level 不一致。旧摘要 `001191…` 也没有对应 r20 文件。
+- 处理原则：r20 roots immutable、不可原地修补；新 successor 必须以正式 source commit 为唯一
+  implementation authority，重新生成全部 roots，并在独立 reviewer PASS 前禁止 Attestation、
+  Phase 1B 和模型。
+- 当前状态不支持任何“Global M0 已建立”“Attestation 可签发”或“Phase 1B 可进入”的表述。
+
 ## Active Task Update — G10 Semantic Fixture Compatibility Complete
 
 - r20 handoff remains immutable and its isolated global-M0 review remains `INCONCLUSIVE`;

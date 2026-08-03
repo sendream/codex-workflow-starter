@@ -3,7 +3,17 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-global-m0-review-r20`
-- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
+- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-complete / successor-refreeze-required / m0-blocked`。
+- 独立 reviewer 已完成当前 r20 复核，报告为
+  `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，SHA-256
+  `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
+  结论是：handoff 自身 integrity PASS；bounded critical I2=`INCONCLUSIVE/BLOCK`；Global
+  M0=`BLOCK`。因此不签发 M0、Attestation，也不启动 Phase 1B。
+- 独立复核确认 handoff 可重建 8 tasks、167 runs、40 generated、64 adversarial（32
+  critical）、63 mutation rows、95 vectors、0 model calls；但 task68 raw runtime 的
+  `implementation_commit=dd11231…` 与正式 source/handoff 的 `021ed4…` 不一致，raw
+  state 也与 handoff snapshot 不一致。该漂移不能在 r20 内修补，必须新建 source-bound
+  successor generation 并重新生成全部 formal roots。
 - 2026-08-03 G10 fixture compatibility successor was committed as `309d1b8`; the
   report-digest status correction was committed as `ff2d71a`; the active review is now:
   `docs/superpowers/plans/2026-08-03-ghb-g10-legacy-fixture-compatibility-implementation.md`.
@@ -23,7 +33,7 @@
 - r19 在正式 reservation 创建后因授权/旧 helper-authority 绑定问题 fail-closed；其 reservation 只含 validated-inputs，作为 immutable failed attempt，不得复用或清理。
 - r20 是新的 successor：加入 reservation-local runtime authority overlay，完成 7/7 raw snapshot/hostile-input TDD、独立 scoped implementation review、compile、shell syntax 和 benchmark-scope diff；正式零模型 Stage-C 已成功完成。
 - r20 handoff archive 为 `sha256:cf0881ef3c1f80c129b9883b95b2e4f8f1e2c06ebc3dc49f6a3da419775fcfc7`，source bundle 为 `sha256:eae1d3ee69c99313c12c409f5ab11ad3aeb291a209dcf415d0393bfa89a6f10c`，state snapshot 为 1409 files、report snapshot 为 4 files，A/B/repack archive 字节一致；handoff manifest 绑定的 formal report 为 `sha256:848731b91e3740ca3040359c8300e85749d8c9f66995c32927cca651cbd843e1`。旧摘要中的 `001191...` 无对应 r20 原始文件，需由独立 reviewer 判定是否为过期摘要或 binding drift。
-- r20 仍明确 `model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。当前下一步只有隔离 reviewer 从 archive 离线重建 8-task/95-vector 全量 M0 证据；在 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。
+- r20 仍明确 `model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。当前下一步不是重跑旧 roots，而是按新 successor 规格建立 source-bound runtime closure、fresh state/report/handoff，并让同一隔离 reviewer 重新执行全量复核；在 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -338,9 +348,9 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前等待隔离 Global-M0 reviewer 从 r20 原始 handoff 重建 8-task/167-slot/95-vector
-证据并执行 tamper/replacement/mutation 检查。旧 G9 characterization、本地 G10 夹具通过
-和任何摘要都不能替代该审核；在明确 PASS 前不得建立 global M0、签发 Attestation 或进入
-Phase 1B；始终保持
+当前 reviewer 已完成 r20 重建；handoff integrity 通过，但 raw runtime/source binding drift
+导致 Global M0 被阻断。下一步是建立 source-bound successor generation，不修补 r20 原根；
+旧 G9 characterization、本地 G10 夹具通过和任何摘要都不能替代新审核。在明确 PASS 前不得
+建立 global M0、签发 Attestation 或进入 Phase 1B；始终保持
 `global_m0_independent_established=false`、`attestation_allowed=false`、
 `phase1b_ready=false`、`phase1b_readiness=blocked`。
