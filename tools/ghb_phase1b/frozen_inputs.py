@@ -114,6 +114,38 @@ def assert_benchmark_tree_unchanged(
         if not path.startswith("experiments/generic-harness-benchmark/") and path != "experiments/generic-harness-benchmark":
             raise FrozenInputError(f"tracked path is outside benchmark: {path}")
     try:
+        status = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(source),
+                "status",
+                "--porcelain=v1",
+                "--untracked-files=all",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if status.returncode != 0:
+            raise FrozenInputError(
+                "cannot inspect Git status: "
+                + (status.stdout or status.stderr).strip()
+            )
+        for line in status.stdout.splitlines():
+            if len(line) < 4:
+                raise FrozenInputError("Git status output is malformed")
+            state, relative = line[:2], line[3:]
+            if " -> " in relative:
+                relative = relative.rsplit(" -> ", 1)[1]
+            if state == "??" and any(
+                relative == scope or relative.startswith(scope + "/")
+                for scope in _DEFAULT_SOURCE_PATHS
+            ):
+                raise FrozenInputError(
+                    "untracked file inside frozen runtime source closure: "
+                    + relative
+                )
         result = subprocess.run(
             [
                 "git",

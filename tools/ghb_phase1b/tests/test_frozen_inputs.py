@@ -55,7 +55,10 @@ class FrozenInputsTests(unittest.TestCase):
 
     @mock.patch("tools.ghb_phase1b.frozen_inputs.subprocess.run")
     def test_tree_check_is_read_only_and_scoped(self, run: mock.Mock) -> None:
-        run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+        run.side_effect = [
+            mock.Mock(returncode=0, stdout="", stderr=""),
+            mock.Mock(returncode=0, stdout="", stderr=""),
+        ]
         assert_benchmark_tree_unchanged(
             Path.cwd(),
             "0" * 40,
@@ -80,7 +83,26 @@ class FrozenInputsTests(unittest.TestCase):
 
     @mock.patch("tools.ghb_phase1b.frozen_inputs.subprocess.run")
     def test_tree_check_rejects_drift(self, run: mock.Mock) -> None:
-        run.return_value = mock.Mock(returncode=1, stdout="changed", stderr="")
+        run.side_effect = [
+            mock.Mock(returncode=0, stdout="", stderr=""),
+            mock.Mock(returncode=1, stdout="changed", stderr=""),
+        ]
+        with self.assertRaises(FrozenInputError):
+            assert_benchmark_tree_unchanged(Path.cwd(), "0" * 40)
+
+    @mock.patch("tools.ghb_phase1b.frozen_inputs.subprocess.run")
+    def test_tree_check_rejects_untracked_runtime_source(self, run: mock.Mock) -> None:
+        run.return_value = mock.Mock(
+            returncode=0,
+            stdout="?? experiments/generic-harness-benchmark/runner/new.py\n",
+            stderr="",
+        )
+        with self.assertRaises(FrozenInputError):
+            assert_benchmark_tree_unchanged(Path.cwd(), "0" * 40)
+
+    @mock.patch("tools.ghb_phase1b.frozen_inputs.subprocess.run")
+    def test_tree_check_rejects_git_status_failure(self, run: mock.Mock) -> None:
+        run.return_value = mock.Mock(returncode=1, stdout="", stderr="git failed")
         with self.assertRaises(FrozenInputError):
             assert_benchmark_tree_unchanged(Path.cwd(), "0" * 40)
 

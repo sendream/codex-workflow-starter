@@ -27,7 +27,7 @@
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
 - Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
 - Stage D fixed-model SAP 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`，
-  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `24/24` 测试通过，
+  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `26/26` 测试通过，
   但尚未运行模型，因此不构成 M1。
 - 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
   Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
