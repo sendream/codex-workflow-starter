@@ -2,9 +2,10 @@
 
 ## Current phase
 
-- Active task id: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`
-- Lifecycle state: `r20-stage-c-handoff-complete / global-m0-review-inconclusive / g10-fixture-compatibility-complete / m0-blocked`。
-- 2026-08-03 G10 fixture compatibility successor is now the active local task:
+- Active task id: `20260803-ghb-g10-global-m0-review-r20`
+- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
+- 2026-08-03 G10 fixture compatibility successor was committed as `309d1b8`; the
+  report-digest status correction was committed as `ff2d71a`; the active review is now:
   `docs/superpowers/plans/2026-08-03-ghb-g10-legacy-fixture-compatibility-implementation.md`.
   The active test contract is G10 (40 generated, 64 adversarial, 63 mutation rows,
   95 vectors, 167 total); the old monolithic G9 characterization class is explicitly
@@ -12,7 +13,8 @@
 - Active fixture boundary checks are green (7/7): G10 profile/catalog counts,
   Verifier-B policy acceptance, factory-bound AuthoritySource, and closed
   global-M0/Phase-1B flags. This is test-fixture compatibility evidence only; it does
-  not alter r20 handoff, M0, Attestation, or Phase 1B authorization.
+  not alter r20 handoff, M0, Attestation, or Phase 1B authorization. An isolated
+  Global-M0 reviewer is currently consuming the r20 archive/source/raw state/report.
 - r16 的旧一次性尝试因 reviewed-path 参数顺序缺陷在 worker release 前停止；r17 修正该顺序后，动态 held-byte worker 又暴露 `inspect.getsource()` 对 synthetic `__file__` 抛出 `OSError`，两次 reservation 均已冻结、不可重试。
 - r18 仅修复动态 held-byte source-locator fallback，经过独立 scoped implementation review 后完成一次 fresh zero-model Stage-C formal：A/B scalar capture、原始/A/B archive bytes、source/evidence/handoff 与 report 均闭合；`model_call_count=0`、`global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`。
 - r18 formal handoff、source、evidence、repack roots 和 reservation 是当前唯一可供独立 global-M0 reviewer 消费的 successor 输入。隔离 reviewer 已完成 handoff-integrity bounded review，但未执行全局 8-task/95-vector 独立重算，结论为 `INCONCLUSIVE`；因此不得运行 Task70、签发 Attestation 或进入 Phase 1B。
@@ -336,9 +338,9 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前 G10 语义夹具兼容性任务已完成并通过本地边界验证；如继续推进，必须另立计划实现
-完整 G10 campaign fixture（真实 generated/adversarial evidence 与 mutation execution），
-并重新进行独立审查。当前不得把旧 G9 characterization、r20 handoff 或本地测试结果升级为
-global M0、Attestation 或 Phase 1B 资格；始终保持
+当前等待隔离 Global-M0 reviewer 从 r20 原始 handoff 重建 8-task/167-slot/95-vector
+证据并执行 tamper/replacement/mutation 检查。旧 G9 characterization、本地 G10 夹具通过
+和任何摘要都不能替代该审核；在明确 PASS 前不得建立 global M0、签发 Attestation 或进入
+Phase 1B；始终保持
 `global_m0_independent_established=false`、`attestation_allowed=false`、
 `phase1b_ready=false`、`phase1b_readiness=blocked`。

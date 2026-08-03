@@ -33,10 +33,13 @@
 
 ## Active Task
 
-- Active task id: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`
-- Current lifecycle: `r20-stage-c-handoff-complete / global-m0-review-inconclusive / g10-fixture-compatibility-complete / m0-blocked`。
+- Active task id: `20260803-ghb-g10-global-m0-review-r20`
+- Current lifecycle: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
 - The former r16/r20 formal-attempt history below is retained as historical evidence; it is not the
-  active implementation task and does not authorize a rerun or downstream gate.
+  active implementation task and does not authorize a rerun or downstream gate. Current
+  review input is the r20 archive/source/raw state/report set; the handoff manifest's
+  formal report digest is authoritative until the independent review resolves the old
+  `001191...` summary discrepancy.
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或

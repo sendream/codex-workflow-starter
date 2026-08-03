@@ -2,7 +2,8 @@
 
 ## 2026-08-03 G10 Semantic Fixture Compatibility — Local Boundary Complete
 
-- Active task: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`。
+- Active task: `20260803-ghb-g10-global-m0-review-r20`；G10 fixture compatibility was
+  committed as `309d1b8`, and report-digest status correction as `ff2d71a`。
 - G10 compatibility spec/plan created; active profile is 40 generated slots, 64
   adversarial slots, 63 mutation rows, 95 vectors and 167 total slots.
 - Added generation-aware fixture guards and factory-bound G10 AuthoritySource wiring;
@@ -13,15 +14,14 @@
 - Formal r20 handoff and the independent global-M0 review state are unchanged:
   `global_m0_independent_established=false`, `attestation_allowed=false`,
   `phase1b_ready=false`, `phase1b_readiness=blocked`。
-- Next: retain this compatibility result as local test evidence, then decide whether a
-  separately designed full G10 campaign fixture is worth implementing before any new
-  independent review. No model or Attestation run is authorized.
+- Next: isolated reviewer consumes the r20 archive/source/raw state/report and independently
+  rebuilds the full Global-M0 evidence. No model, Attestation, or Phase 1B run is authorized.
 
 ## Current Phase
 
-- Active task id: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`
-- Lifecycle state: `r20-stage-c-handoff-complete / global-m0-review-inconclusive / g10-fixture-compatibility-complete / m0-blocked`。
-- Next Action: `保留 G10 兼容性边界结果；如继续推进，另行设计完整 G10 campaign fixture；在独立 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Active task id: `20260803-ghb-g10-global-m0-review-r20`
+- Lifecycle state: `g10-fixture-compatibility-committed / r20-global-m0-review-running / m0-blocked`。
+- Next Action: `等待隔离 reviewer 完成 r20 的 8-task/167-slot/95-vector Global-M0 重建；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 
