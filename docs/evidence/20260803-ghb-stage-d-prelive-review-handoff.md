@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `f4de0d5`（`fix(ghb): preserve execution failure domains`），审查对象从实现提交
+Head 为 `5b10283`（`feat(ghb): capture host workspace snapshots`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -55,6 +55,9 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - 该模块只允许 fake/authorized adapter 注入，不自行选择模型、Endpoint 或 live authorization。
    - `AgentRun.failure_domain` 是否先于 Oracle 结果处理：candidate 域保留负结果，
      infra/host/provider/unknown 域不能被误判为通过。
+   - 是否从 Adapter workspace 生成 Host-owned bounded Workspace Snapshot，写入 Trial
+     artifact，并将 digest/disposition/容量元数据纳入 `TrialEvaluation`/ledger；missing、
+     unsafe、truncated 不得被解释为 pass。
 8. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
@@ -82,7 +85,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 70/70
+Stage D tests: 76/76
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
