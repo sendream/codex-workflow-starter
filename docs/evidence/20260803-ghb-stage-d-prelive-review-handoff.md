@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd`（`fix(ghb): pin live environment boundary`），审查对象从实现提交
+Head 为 `0c9328c79567fd116e13a5edd0ffeae3c8806083`（`fix(ghb): revalidate sealed permit integrity`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -112,7 +112,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 99/99
+Stage D tests: 100/100
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass

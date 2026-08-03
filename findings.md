@@ -75,11 +75,11 @@
   Case bundle；evaluation factory 解析无标签 Candidate output，调用 fresh Case executor，随后
   对 Host observation 执行 I1 Property evaluation，并将四 Case 结果聚合为 `TrialEvaluation`。
 - malformed Candidate output 返回 `inconclusive`；Candidate 的 `oracle_pass` 或 exit code 不会
-  单独产生通过结论。测试已扩展至 `99/99`，但只使用 fake `AgentRun`，没有任何模型调用或 live
+  单独产生通过结论。测试已扩展至 `100/100`，但只使用 fake `AgentRun`，没有任何模型调用或 live
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
-- 当前 pre-live handoff 已收口到 `3edacbafe8b0ff95a7d18e2bcbc2b539451594bd`；新增的解析嵌套值规范化、failure-domain
+- 当前 pre-live handoff 已收口到 `0c9328c79567fd116e13a5edd0ffeae3c8806083`；新增的解析嵌套值规范化、failure-domain
   fail-closed 回归、live permit、Screen/Formal binding、streaming output limit 和 path escape
   回归以及从 ledger outcome 重算 Screen gate 已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
   `Phase1B=blocked`。
@@ -101,7 +101,7 @@
   和边界绑定，拒绝旧报告或篡改报告。
 - `CommandAdapter` 已改为 selectors 流式限额读取，超限即终止进程组并标记 candidate failure；
   `_materialize_workspace` 拒绝绝对、双斜线、`.` 和 `..` 逃逸路径。
-- 新增回归测试后 `tools/ghb_phase1b` 全套为 `99/99`；该结果仍是 zero-model pre-live evidence，
+- 新增回归测试后 `tools/ghb_phase1b` 全套为 `100/100`；该结果仍是 zero-model pre-live evidence，
   没有生成 M1、Attestation 或 Phase 1B 授权。下一步是更新 handoff 到新提交并重新交独立 reviewer。
 
 ## Stage D Pre-live Hardening — execution lifecycle and source binding
@@ -109,7 +109,7 @@
 - `ZeroModelFakeAdapter` 现在是固定 `AgentRun` 的具体测试 seam；coordinator 只接受精确类型，拒绝子类、duck-typed wrapper 和直接 `CommandAdapter`。
 - `CommandAdapter` 与 `AuthorizedCommandAdapter` 均封存；授权 wrapper 每次运行复核底层 argv 与 permit，permit 绑定 Stage-D runtime source digest，Screen/Formal 入口重新执行冻结 GHB 与 Stage-D source closure 检查。
 - `CommandAdapter` 的 stdin 写入改为 selectors 非阻塞写入，和 stdout/stderr 共用 deadline；新增 supervisor 使用 child-subreaper 在目标退出和 timeout 后回收 fork/setsid 脱离后代，不能建立可靠回收能力时失败关闭。
-- Stage-D runtime digest 对 symlink/hardlink 失败关闭；live 环境白名单固定为空；新增 99 项 zero-model 回归覆盖 wrapper bypass、delegate replacement、source drift、stdin backpressure、正常/超时 detached descendant 和 source closure link attack。
+- Stage-D runtime digest 对 symlink/hardlink 失败关闭；live 环境白名单固定为空；新增 100 项 zero-model 回归覆盖 wrapper bypass、delegate replacement、source drift、stdin backpressure、正常/超时 detached descendant 和 source closure link attack。
 - 本节只提高 pre-live 边界的实现可信度，不产生新的 model run、M1、Attestation 或 Phase 1B 授权；独立 reviewer 仍需按新提交重新复核。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
