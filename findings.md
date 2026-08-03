@@ -21,6 +21,12 @@
   SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。handoff/A-B
   self-integrity PASS，但 I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`；因此继续保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_readiness=blocked`。
+
+## Bounded Critical-Oracle I2 PASS — Does Not Establish Global M0
+
+- 独立 I2 reviewer 对四个 Critical Task 明确 PASS，机器记录自排除摘要为
+  `sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`；32/32 raw replay、known-good/known-bad 对照和 source/runtime/raw binding 均通过。
+- 记录与报告：`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`、`.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`。它只解除 bounded Critical I2，不改变全局 M0、Attestation 或 Phase 1B 状态；Global-M0 reviewer 仍需复核全量门槛。
 - 当前唯一剩余高层风险是独立 reviewer 是否能在其隔离环境中获得并重建完整 raw roots，以及
   是否发现 source/runtime/provenance/Oracle 语义问题；本地 producer/verifier pass 不可替代该审查。
 
