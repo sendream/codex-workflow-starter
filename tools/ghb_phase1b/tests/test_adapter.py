@@ -11,9 +11,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from types import MappingProxyType
+from unittest import mock
 
 from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b import process_supervisor
 
 
 SCRIPT = r'''
@@ -31,6 +33,13 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
 
 
 class AdapterTests(unittest.TestCase):
+    @mock.patch("tools.ghb_phase1b.process_supervisor.os.path.isdir", return_value=False)
+    @mock.patch("tools.ghb_phase1b.process_supervisor._prctl", return_value=True)
+    def test_supervisor_fails_before_target_without_proc(
+        self, _prctl: mock.Mock, _isdir: mock.Mock
+    ) -> None:
+        self.assertEqual(process_supervisor.main(["--", "/usr/bin/true"]), 125)
+
     def _permit(self, argv: tuple[str, ...]) -> LiveRunPermit:
         permit = object.__new__(LiveRunPermit)
         boundary = {

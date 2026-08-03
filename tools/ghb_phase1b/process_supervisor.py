@@ -111,6 +111,9 @@ def main(argv: list[str]) -> int:
     if not _prctl(36, 1):  # PR_SET_CHILD_SUBREAPER
         print("child subreaper is unavailable", file=sys.stderr)
         return 125
+    if not os.path.isdir("/proc"):
+        print("/proc is required for descendant cleanup", file=sys.stderr)
+        return 125
     try:
         child = subprocess.Popen(
             argv[1:],
