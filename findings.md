@@ -1,5 +1,21 @@
 # Findings
 
+## Active Finding Update — r21 task79 Fresh Closure Complete, I2 Pending
+
+- task75–78 均已按一次性 reservation 合同失败封存，不允许覆盖、补写或复用；失败原因均为
+  operator 收尾/绑定缺陷，不能解释为 benchmark 失败。
+- task79 已完成 fresh source-bound zero-model Stage-C：source bundle ref 固定到
+  `021ed4e0196d7149084f905453fae443510cf14e`，runtime projection 使用显式 user-systemd
+  会话白名单，Candidate 仍由 Runtime Closure `clearenv` 隔离；producer 和 Verifier B 均退出 0。
+- 本地检查确认 bundle `git bundle verify/list-heads`、source manifest、runtime execution
+  records、1409 state/1406 raw run leaves、report、evidence manifest、handoff parser 和 A/B
+  repack 均闭合。handoff archive digest 为
+  `sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c`。
+- task79 仍不建立 Global M0：report 明确 `critical_oracle_i2_review=pending_external_oracle_review`、
+  `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_readiness=blocked`。
+- 当前唯一剩余高层风险是独立 reviewer 是否能在其隔离环境中获得并重建完整 raw roots，以及
+  是否发现 source/runtime/provenance/Oracle 语义问题；本地 producer/verifier pass 不可替代该审查。
+
 ## Active Finding Update — r20 Review Closed with Binding Drift
 
 - 独立 reviewer 报告 `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，

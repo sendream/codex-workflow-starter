@@ -1,5 +1,29 @@
 # Progress
 
+## Active Review Result — r21 task79 Fresh Stage-C Complete, Global-M0 Review Running
+
+- task75–78 已分别失败封存，旧 roots 不可重试；task79 使用全新 roots 成功完成 producer、
+  Verifier B、evidence、handoff 和 A/B repack。
+- task79 reservation：`.superpowers/sdd/2026-08-03-ghb-r21-source-bound-refreeze-implementation/task-4a-stage-c-attempt-task79-r21/`。
+  handoff archive=`sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c`，
+  source bundle=`sha256:10f1bebbc951c4b8268c0418a80d3dd596384aa4b9444e37628e871bfc72ef73`，
+  runtime closure=`sha256:3fda6de474b20237d499c5be3f772e30b305fec079866b788f44dcfc38aac1bd`。
+- fresh report：167 slots、40 generated、32 critical adversarial、63 mutation slots、95 vectors、
+  1409 state files、1406 raw run leaves、0 model calls；本地重建和 A/B repack 字节一致。
+- downstream flags 继续为：`global_m0_independent_established=false`、
+  `attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。
+- 隔离 Global-M0 reviewer 已收到 task79 exact roots，正在独立验证 source binding、runtime
+  closure、raw run provenance、tamper/revocation、A/B repack 和旧 task75–78 拒绝路径；在其
+  明确 PASS 前，不运行 Task70、Attestation、Phase 1B 或任何模型。
+
+## Local Validation — r21 task79
+
+- r21 operator合同单元测试：5/5；Python compile：通过。
+- `git bundle verify/list-heads`：通过，唯一 ref 为
+  `refs/heads/r21-stage-c-source -> 021ed4e0196d7149084f905453fae443510cf14e`。
+- report/source/runtime/evidence/handoff bindings：本地闭合；旧 task75–78 marker 在 fresh-root
+  contract 中拒绝。
+
 ## Active Review Result — r20 Global-M0 Independent Review Complete
 
 - 隔离 reviewer 报告：`.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`。

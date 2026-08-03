@@ -2,8 +2,26 @@
 
 ## Current phase
 
-- Active task id: `20260803-ghb-g10-source-bound-refreeze-r21`
-- Lifecycle state: `r20-global-m0-review-complete / r21-refreeze-planned / m0-blocked`。
+- Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
+- Lifecycle state: `r21-task79-formal-complete / isolated-global-m0-review-pending / m0-blocked`。
+- task75、task76、task77、task78 均按 one-shot 规则封存为 immutable failed attempts：分别暴露
+  launcher CLI 路径、systemd 会话环境、verifier 路径替换和 execution-record argv digest 的
+  operator 缺陷；不得复用其任何 root。task79 使用全新 source/runtime/state/report/evidence/
+  handoff/repack roots 成功完成 producer、Verifier B、A/B repack 和 downstream blocked report。
+- task79 fresh roots：`ghb-calibration-v2-g10-task79-*`；reservation 为
+  `.superpowers/sdd/2026-08-03-ghb-r21-source-bound-refreeze-implementation/task-4a-stage-c-attempt-task79-r21/`。
+  implementation=`021ed4e0196d7149084f905453fae443510cf14e`，source bundle
+  `sha256:10f1bebbc951c4b8268c0418a80d3dd596384aa4b9444e37628e871bfc72ef73`，runtime closure
+  `sha256:3fda6de474b20237d499c5be3f772e30b305fec079866b788f44dcfc38aac1bd`，handoff archive
+  `sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c`；repack-a/repack-b
+  与 handoff 字节一致。
+- task79 report independently checked locally：1409 state files、1406 raw run leaves、167 logical
+  slots、40 generated、32 critical adversarial、63 mutation slots、95 vectors、0 model calls；
+  `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、
+  `phase1b_readiness=blocked`。这些是本地闭包证据，不是 I2/M0 结论。
+- 当前已将 task79 handoff 交给隔离 Global-M0 reviewer；reviewer 必须从 fresh roots 独立重建
+  source/runtime/run/evidence/handoff、执行 tamper/revocation/旧 task75–78 拒绝检查。明确 PASS
+  前禁止 M0、Attestation、Task70、Phase 1B 和任何模型 Trial。
 - 独立 reviewer 已完成当前 r20 复核，报告为
   `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，SHA-256
   `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。
