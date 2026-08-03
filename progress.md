@@ -1,5 +1,21 @@
 # Progress
 
+## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
+
+- task79/r21 全八任务 Global-M0 已有独立 PASS Record；Task70 只读 gate 输出
+  `global_m0_independent_established=true`、`attestation_allowed=true`、`phase1b_ready=false`。
+- 第一份 local-unsigned Attestation 的 canonical SHA-256 为
+  `sha256:7ea92e3e16772f8eb06df47cd365a572e8a23fdf4cba85768e62f81cdb272058`；对应 Gate
+  result digest 为 `sha256:c9c71e8f40d623bd1aac92de4747b037898bcbdc8d8c8ed883b2f6990331f545`。
+- 独立 r3 rebuild reviewer 记录：`.superpowers/sdd/2026-08-03-ghb-task79-attestation-rebuild-review.json`，
+  SHA-256=`sha256:7dcad37ca3573e42e70fbe899ec99f0eeeb96b0c52d5620507e7d1477b8b9bc6`，
+  `PASS`、无未决 finding；重建结果和 Attestation 与首份 canonical bytes 一致。
+- 当前边界：`global_m0=established (local-unsigned)`、`Attestation=issued (local-unsigned)`、
+  `Phase1B=blocked`、`Probation/production=unsupported`。下一步是冻结 Stage D SAP 和只读
+  `phase1b-preflight-v2` 输入，不自动调用模型。
+- 已执行只读 `phase1b-preflight-v2` 负例：缺少符合 Stage C 字段合同的审查记录/Stage D
+  manifest 时返回 `phase1b_not_authorized`，无模型调用、无状态写入。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - 独立 reviewer 已从 r20 原始 handoff 重建 8 tasks、167 slots、95 vectors，并检查 archive/source/state/report 的 digest、replacement、tamper 与选定 replay。
@@ -84,11 +100,11 @@
 - Next: create a source-bound successor generation and re-run the full offline review. No model,
   Attestation, or Phase 1B run is authorized.
 
-## Current Phase
+## Historical Current Phase (superseded by Task70 closeout)
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21`
 - Lifecycle state: `r20-global-m0-review-complete / r21-refreeze-planned / m0-blocked`。
-- Next Action: `按 r21 source-bound refreeze 计划重新生成全套 formal roots 并送独立 reviewer；在明确 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Next Action: `历史记录；r21/task79 已完成 Global-M0 与 Task70，当前转入 Stage D SAP 冻结。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 

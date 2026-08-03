@@ -1,5 +1,21 @@
 # Task Plan
 
+## Task70 Attestation — Issued and Independently Rebuilt
+
+- 在 task79/r21 immutable handoff 上执行了只读 `verify-global-m0-v2`：
+  `global_m0_independent_established=true`、`attestation_allowed=true`、
+  `phase1b_ready=false`；该 Gate 不修改 Formal 输入。
+- 第一份 Attestation 已写入全新空 sink：
+  `.agent-state/experiments/ghb-calibration-v2-g10-task79-attestation-r1/sink/`。
+  Canonical payload SHA-256=`sha256:7ea92e3e16772f8eb06df47cd365a572e8a23fdf4cba85768e62f81cdb272058`；
+  Gate result digest=`sha256:c9c71e8f40d623bd1aac92de4747b037898bcbdc8d8c8ed883b2f6990331f545`。
+- 第二个独立进程从同一 immutable handoff 重算并写入 r3 fresh sink；结果和 Attestation
+  与第一份 canonical bytes 完全一致。机器复核记录位于
+  `.superpowers/sdd/2026-08-03-ghb-task79-attestation-rebuild-review.json`，文件 SHA-256=`sha256:7dcad37ca3573e42e70fbe899ec99f0eeeb96b0c52d5620507e7d1477b8b9bc6`，
+  verdict=`PASS`，无未决 finding；CLI `validate-attestation-rebuild-review-v2` 已通过。
+- 该 Attestation 是 task79/G10 范围内的 `local-unsigned` 证据封装，不是第三方认证或生产资格。
+  Phase 1B、模型 Trial、Probation 和生产仍保持 blocked，必须另行冻结 Stage D SAP 并取得明确授权。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 handoff、source bundle、raw state/report 已交由隔离 reviewer 独立复核；其从原始包重建了 8 个任务、167 个 slot、95 个 vector，并完成包级 digest、replacement、tamper 和选定 replay 检查。
@@ -9,8 +25,8 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
-- Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-not-issued / phase1b-blocked`。
-- r21/task79 隔离复核报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。handoff/A-B self-integrity PASS，但 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`；不生成 M0、Attestation 或 Phase 1B 授权。
+- Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
+- r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。
 - 后续独立 Critical-Oracle I2 复核已对 `K-O04/K-C02/K-C03/K-C04` 明确 PASS：报告
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`（SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`），机器记录
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.json`（SHA-256=`sha256:ee02f91dd895e71817fdaaae5ff5c80627d6836841ee143c5240fb2e70a27c67`；record_digest=`sha256:085657e533fd2df2cb57780627c24d884c7591cf5aac20e81a0668635bcc20a2`）。这是 bounded Critical I2，不自动建立全局 M0；Global-M0 reviewer 正在用该记录重算全局门槛。
@@ -382,9 +398,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前 reviewer 已完成 r20 重建；handoff integrity 通过，但 raw runtime/source binding drift
-导致 Global M0 被阻断。下一步是按 r21 计划建立 source-bound successor，不修补 r20 原根；
-旧 G9 characterization、本地 G10 夹具通过和任何摘要都不能替代新审核。在明确 PASS 前不得
-建立 global M0、签发 Attestation 或进入 Phase 1B；始终保持
-`global_m0_independent_established=false`、`attestation_allowed=false`、
-`phase1b_ready=false`、`phase1b_readiness=blocked`。
+Global-M0 与 Task70 已完成 bounded local-unsigned 闭合。下一步只冻结 Stage D
+Phase 1B SAP、固定模型/Provider Epoch/资源合同和分析规则，先走只读授权预检；在用户明确
+授权前不调用模型、不预留 Trial、不进入 Probation 或生产。任何 SAP/Task/Oracle/Predicate
+变更都必须提升 generation，不能回填 task79。

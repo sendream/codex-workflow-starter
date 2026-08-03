@@ -1,5 +1,19 @@
 # Findings
 
+## Task70 PASS — Local-Unsigned Attestation Rebuilt
+
+- task79/r21 immutable handoff、all-eight Global-M0 Record 和 pre-I2 result 通过
+  `verify-global-m0-v2` 的有限 Gate；Gate 结果为 M0 established、Attestation allowed、Phase 1B not ready。
+- Attestation canonical payload：
+  `sha256:7ea92e3e16772f8eb06df47cd365a572e8a23fdf4cba85768e62f81cdb272058`；
+  verified result digest=`sha256:c9c71e8f40d623bd1aac92de4747b037898bcbdc8d8c8ed883b2f6990331f545`。
+- 独立 r3 reviewer 记录：`.superpowers/sdd/2026-08-03-ghb-task79-attestation-rebuild-review.json`，
+  SHA-256=`sha256:7dcad37ca3573e42e70fbe899ec99f0eeeb96b0c52d5620507e7d1477b8b9bc6`，
+  verdict=`PASS`、`unresolved_findings=[]`；第一/第二份结果和 Attestation canonical bytes 一致。
+- 该结果仅是冻结 task79/G10 范围的 `local-unsigned` Attestation，不构成第三方签名、
+  Harness Qualification 或生产授权。Phase 1B 仍需单独 Stage D SAP、固定模型/资源/Provider
+  合同和用户授权；不得把 Task70 PASS 外推为 M1/M2、Probation 或生产安全。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。
