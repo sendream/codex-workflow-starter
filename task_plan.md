@@ -32,13 +32,15 @@
 - 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
   Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
   120 Formal。任何缺项都必须保持 `phase1b_not_authorized`。
-- Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract/Bundle Runner 后 Stage D 总计 45/45）：读取 active G10 Public Spec/Arm Treatment，
+- Stage D pre-live Projection 已完成 TDD（32/32，连同 Case Contract/Bundle Runner/Host Executor 后 Stage D 总计 50/50）：读取 active G10 Public Spec/Arm Treatment，
   生成不含比较标签的 Candidate payload；已冻结一次 model call 承载四 Case bundle，模型退出
   后逐 Case fresh executor；coordinator 缺少显式 Projection 时已 fail-closed。已冻结
   `stage-d-candidate-output-v1` / `stage-d-host-facts-v1` 输入与 Host 事实边界，并已加入零模型
   四 Case bundle runner；尚未实现真实
   RPC/Broker fresh executor 或独立 Host/Oracle evaluator，之后才能进入 live adapter wiring；
-  coordinator 同时要求独立 Host/Oracle evaluation，禁止 exit-code 直接生成通过结论。
+  coordinator 同时要求独立 Host/Oracle evaluation，禁止 exit-code 直接生成通过结论。当前新增
+  `tools/ghb_phase1b/executors.py`：K-O04 使用 Host-owned atomic publish，Broker 使用 fresh
+  deny-by-default Formal Broker；其余 task-specific evaluator 尚未接入，故仍不能进入 live wiring。
 - Stage D pre-live 独立审核交接已记录在 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，
   等待 reviewer 反馈后再冻结 RPC/Broker executor 实现计划。
 - r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。

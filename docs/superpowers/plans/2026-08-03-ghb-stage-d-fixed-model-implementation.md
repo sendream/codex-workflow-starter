@@ -239,8 +239,12 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
 - [x] Add zero-model Four-Case bundle plumbing that pairs results by fixed
   ordinal, retains Host-only Case identity, allocates one directory per Case,
   and validates the returned Host facts.
-- [ ] Implement the RPC/Broker fresh Case executors and independent evaluator
-  that consume this contract before live wiring.
+- [x] Implement the zero-model Host executor boundary: K-O04 uses the frozen
+  Host-owned atomic-publish executor and Broker Cases use a fresh deny-by-default
+  Formal Broker exchange; unsupported RPC semantics fail closed.
+- [ ] Implement the task-specific independent evaluator for all eight G10 tasks
+  and wire it to the coordinator before live wiring. Host facts alone are not a
+  Trial judgment and do not establish M1.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete
