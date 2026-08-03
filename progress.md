@@ -65,7 +65,7 @@
   捕获 stdout/stderr 后由 Host 检查泄漏。新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的
   有限属性做确定性比较，不读取 Candidate 自报状态；`g10_wiring.py` 已将 projection、四 Case
   fresh executor 和 I1 evaluator 组成可注入 coordinator 的零模型 factory。Stage D 全套测试为
-  `69/69`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+  `70/70`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
 - coordinator wiring 目前只通过 fake `AgentRun` 回归验证；尚未获得真实 live authorization，不能
   将 Host facts、fake wiring 或本次测试通过误报为 M1。
 

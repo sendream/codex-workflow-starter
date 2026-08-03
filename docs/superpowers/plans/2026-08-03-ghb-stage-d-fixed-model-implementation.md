@@ -262,6 +262,9 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   passing them to frozen Host/RPC primitives; regressions cover O03 and C03.
 - [x] Cover the same parser-freeze boundary for C01/C04 structured Broker results;
   all four task families now have parsed-output regressions.
+- [x] Treat a non-empty AgentRun failure domain as an execution fact before
+  Host/Oracle evaluation: candidate failures remain negative; infrastructure or
+  unknown failures are inconclusive rather than passable.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete

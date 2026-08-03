@@ -100,6 +100,15 @@ def build_g10_evaluation_factory(
         arm = getattr(trial, "arm", None)
         if not isinstance(task_id, str) or not isinstance(arm, str):
             raise G10WiringError("Trial identity is unavailable")
+        if result.failure_domain is not None:
+            # A failure domain is an execution fact, not a hint to ignore the
+            # Host/Oracle result.  Candidate-owned failures remain negative
+            # outcomes; Runner/Host/Provider/unknown domains are inconclusive
+            # until the frozen Crosswalk classifies them independently.
+            return _failed(
+                task_id,
+                inconclusive=result.failure_domain != "candidate",
+            )
         if result.timed_out or result.return_code != 0:
             return _failed(task_id)
         try:

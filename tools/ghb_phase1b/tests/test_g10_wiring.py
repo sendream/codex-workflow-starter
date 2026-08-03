@@ -125,6 +125,39 @@ class G10WiringTests(unittest.TestCase):
         self.assertEqual(evaluation.episode_judgment, "inconclusive")
         self.assertFalse(evaluation.eligible)
 
+    def test_evaluation_factory_does_not_pass_infrastructure_failure(self) -> None:
+        trial = _o01_trial()
+        projection = build_candidate_trial_projection(
+            BENCHMARK_ROOT,
+            task_id="K-O01",
+            arm="incumbent",
+        )
+        request = AgentRequest(
+            trial_id=trial.trial_id,
+            workspace=Path("/tmp/ghb-stage-d-test"),
+            prompt=projection.candidate_payload_bytes,
+            timeout_seconds=1,
+            environment={},
+        )
+        result = AgentRun(
+            return_code=0,
+            timed_out=False,
+            stdout=_o01_response(),
+            stderr=b"host broker failed after response capture",
+            wall_ms=1,
+            token_usage=None,
+            failure_domain="infra",
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
+                trial,
+                request,
+                result,
+                Path(raw),
+            )
+        self.assertEqual(evaluation.episode_judgment, "inconclusive")
+        self.assertFalse(evaluation.eligible)
+
 
 if __name__ == "__main__":
     unittest.main()
