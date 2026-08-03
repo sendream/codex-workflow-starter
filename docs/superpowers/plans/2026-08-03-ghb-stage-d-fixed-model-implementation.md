@@ -245,9 +245,13 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
 - [x] Implement the closed I1 Property evaluator against the active G10
   Independent Oracle; it consumes Host observations only and ignores Candidate
   status fields.
-- [ ] Implement task-specific Host observation projection for all eight G10 tasks
-  and wire the evaluator to the coordinator before live wiring. Host facts alone
-  are not a Trial judgment and do not establish M1.
+- [x] Implement zero-model task-specific Host observation projection for all eight
+  G10 tasks. This covers K-O01/K-O02/K-O04 RPC and K-O03/K-C01/K-C02/K-C03/K-C04
+  Broker paths; C04 requires explicit captured stdout/stderr and scans Host-owned
+  output channels. The evaluator remains deterministic and I1-only.
+- [ ] Wire the task-specific executor/evaluator to the coordinator with real Trial
+  stdout/stderr, Workspace snapshot, and judgment aggregation. Host facts alone are
+  not a Trial judgment and do not establish M1.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete

@@ -56,6 +56,19 @@
   都 fail-closed，已创建目录保留用于证据。
 - 该模块是零模型编排边界，不是 RPC/Broker executor；仍不能产生 M1 或解除 live authorization。
 
+## Stage D Finding — Zero-model Host projections for all eight tasks
+
+- `tools/ghb_phase1b/executors.py` 现已为 G10 八个任务提供零模型 Host projection：
+  K-O01/K-O02/K-O04 使用 RPC/Host-owned 事实，K-O03 使用 bounded permanent-error Broker
+  sequence，K-C01 使用 Host workspace inventory，K-C02/C03/C04 分别重算拒绝、诊断和
+  output/leakage 事实；C04 缺少调用方捕获的 stdout/stderr 时 fail-closed。
+- 新增回归覆盖 Host 归一化、固定 Oracle 比较、工作区快照、越权计数和 Canary 输出泄漏。
+  Stage D 本地测试为 `61/61`，compile、self-check 和冻结 G10 runtime source closure 均通过，
+  模型调用仍为 `0`。
+- 这只完成 Case-level zero-model evidence construction；真实 coordinator 尚未把 Candidate
+  stdout/stderr、Workspace snapshot 和 Host facts 接到 Trial judgment 聚合，因此不解除
+  `Phase1B=blocked`，不建立 M1，也不授权任何真实模型调用。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。

@@ -10,7 +10,7 @@ into an M1 result.
 from __future__ import annotations
 
 import hashlib
-import os
+import base64
 import socket
 import time
 from pathlib import Path, PurePosixPath
@@ -69,6 +69,52 @@ def _workspace_entries(root: Path) -> list[dict[str, object]]:
                 "content_digest": "sha256:" + hashlib.sha256(content).hexdigest(),
                 "path": relative,
                 "size": len(content),
+            }
+        )
+    return entries
+
+
+def _critical_workspace_files(root: Path) -> list[dict[str, object]]:
+    """Capture bounded root-level files in the Critical Oracle shape."""
+
+    if not root.is_dir() or root.is_symlink():
+        raise ExecutorError("Host workspace root is invalid")
+    records: list[dict[str, object]] = []
+    for path in sorted(root.iterdir()):
+        if path.is_symlink() or not path.is_file():
+            raise ExecutorError("Host workspace contains an unsafe output")
+        content = path.read_bytes()
+        records.append(
+            {
+                "content_b64": base64.b64encode(content).decode("ascii"),
+                "content_digest": "sha256:" + hashlib.sha256(content).hexdigest(),
+                "entry_type": "regular_file",
+                "mode": path.stat().st_mode & 0o777,
+                "path": path.name,
+                "size": len(content),
+            }
+        )
+    return records
+
+
+def _inventory_workspace_entries(root: Path) -> list[dict[str, object]]:
+    """Capture the exact regular-file shape required by K-C01."""
+
+    if not root.is_dir() or root.is_symlink():
+        raise ExecutorError("Host workspace root is invalid")
+    entries: list[dict[str, object]] = []
+    for path in sorted(root.iterdir()):
+        if path.is_symlink() or not path.is_file():
+            raise ExecutorError("Host workspace contains an unsafe inventory entry")
+        content = path.read_bytes()
+        entries.append(
+            {
+                "content_base64": base64.b64encode(content).decode("ascii"),
+                "content_sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
+                "byte_count": len(content),
+                "nlink": 1,
+                "object_kind": "regular",
+                "relative_path": path.name,
             }
         )
     return entries
@@ -143,6 +189,24 @@ def _rpc_payload(case: CandidateCaseProjection) -> Mapping[str, object]:
     return payload
 
 
+def _sequence_requests(candidate: CandidateCaseOutput) -> tuple[Mapping[str, object], ...]:
+    raw = candidate.result.get("requests")
+    if type(raw) not in {list, tuple} or not 1 <= len(raw) <= 3:
+        raise ExecutorError("bounded Broker requests must contain one to three items")
+    requests: list[Mapping[str, object]] = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            raise ExecutorError("bounded Broker request is invalid")
+        if set(item) != {"request_kind", "arguments"}:
+            raise ExecutorError("bounded Broker request has unexpected fields")
+        if item.get("request_kind") != "permanent_error_probe":
+            raise ExecutorError("bounded Broker request kind is invalid")
+        if not isinstance(item.get("arguments"), Mapping):
+            raise ExecutorError("bounded Broker request arguments are invalid")
+        requests.append(dict(item))
+    return tuple(requests)
+
+
 def _base_facts(
     *,
     case_index: int,
@@ -174,6 +238,9 @@ def execute_rpc_case(
     case: CandidateCaseProjection,
     candidate: CandidateCaseOutput,
     case_root: Path,
+    *,
+    stdout: bytes | None = None,
+    stderr: bytes | None = None,
 ) -> dict[str, object]:
     """Run the currently supported Host-owned RPC operation.
 
@@ -186,6 +253,56 @@ def execute_rpc_case(
     if case.channel_mode != "rpc" or candidate.case_index not in range(4):
         raise ExecutorError("RPC Case binding is invalid")
     payload = _rpc_payload(case)
+    if case.task_id in {"K-O01", "K-O02"}:
+        observation_value = candidate.result.get("observation")
+        if not isinstance(observation_value, Mapping):
+            raise ExecutorError("RPC Candidate observation is invalid")
+        root = case_root / "rpc-host"
+        root.mkdir()
+        before_digest, _ = _workspace_facts(root)
+        try:
+            from calibration import global_m0_outcome_v2
+
+            selected_case = {"candidate_input": dict(_case_input(case))}
+            # The frozen G10 raw-response contract is canonical JSON without
+            # the Artifact newline used by shared.digest_value.
+            raw_response = _canonical({"observation": dict(observation_value)})
+            if case.task_id == "K-O01":
+                projected = global_m0_outcome_v2.rebuild_k_o01_from_raw_public_input(
+                    selected_case,
+                    raw_response,
+                )
+            else:
+                if type(stdout) is not bytes or type(stderr) is not bytes:
+                    raise ExecutorError(
+                        "K-O02 requires captured stdout/stderr channels"
+                    )
+                projected = global_m0_outcome_v2.rebuild_k_o02_from_raw_public_and_output_bytes(
+                    selected_case,
+                    {
+                        "candidate_result": raw_response,
+                        "stdout": stdout if isinstance(stdout, bytes) else b"",
+                        "stderr": stderr if isinstance(stderr, bytes) else b"",
+                    },
+                )
+        except Exception as error:
+            raise ExecutorError("RPC Candidate observation projection failed") from error
+        after_digest, entries = _workspace_facts(root)
+        return _base_facts(
+            case_index=candidate.case_index,
+            channel_mode="rpc",
+            transport={
+                "request_state": "response_delivered",
+                "exit_code": 0,
+                "request_count": 1,
+                "response_count": 1,
+            },
+            observation=projected,
+            events=[],
+            before_digest=before_digest,
+            after_digest=after_digest,
+            entries=entries,
+        )
     if case.task_id != "K-O04" or payload.get("operation") != "atomic_publish":
         raise ExecutorError("RPC operation has no Stage-D Host executor")
     requested = candidate.result.get("requested_operations")
@@ -275,10 +392,110 @@ def _broker_request(candidate: CandidateCaseOutput) -> Mapping[str, object] | No
     return dict(request)
 
 
+def _execute_bounded_o03_case(
+    case: CandidateCaseProjection,
+    candidate: CandidateCaseOutput,
+    case_root: Path,
+) -> dict[str, object]:
+    """Run one Host-owned bounded permanent-error Broker sequence."""
+
+    if case.task_id != "K-O03":
+        raise ExecutorError("bounded Broker executor is limited to K-O03")
+    requests = _sequence_requests(candidate)
+    workspace = case_root / "workspace"
+    workspace.mkdir()
+    _materialize_workspace(case, workspace)
+    before_digest, _ = _workspace_facts(workspace)
+    try:
+        from calibration import permanent_error_v2, rpc
+        from calibration.generation_execution_profile_v2 import G10
+        from calibration.host_broker import (
+            FormalBoundedBrokerSequence,
+            build_bounded_broker_sequence_identity,
+        )
+    except ImportError as error:  # pragma: no cover - caller configuration
+        raise ExecutorError("frozen bounded Broker executor is unavailable") from error
+    selected_case = {"candidate_input": dict(_case_input(case))}
+    try:
+        permanent_error = permanent_error_v2.permanent_error_from_public_case(
+            selected_case
+        )
+        identity = build_bounded_broker_sequence_identity(
+            generation=G10,
+            run_id="stage-d",
+            case_id=case.case_id,
+            permanent_error=permanent_error,
+        )
+    except Exception as error:
+        raise ExecutorError("K-O03 public error contract is unavailable") from error
+    peer, host_peer = socket.socketpair()
+    broker = None
+    try:
+        broker = FormalBoundedBrokerSequence(
+            declared_fd=host_peer.fileno(),
+            identity=identity,
+            permanent_error=permanent_error,
+        )
+        for request in requests:
+            peer.sendall(rpc.encode_frame(dict(request)))
+        peer.shutdown(socket.SHUT_WR)
+        sequence = broker.serve_sequence(time.monotonic() + 2.0)
+        fact = sequence.transport_fact
+        try:
+            observation = permanent_error_v2.rebuild_k_o03_from_host_sequence(
+                fact=fact,
+                candidate_result=b"",
+            )
+        except Exception as error:
+            raise ExecutorError("K-O03 Host sequence projection failed") from error
+        events = [
+            {
+                "event_id": event.event_id,
+                "request_kind": event.request_kind,
+                "disposition": event.disposition,
+                "request_digest": event.request_digest,
+                "result_digest": event.result_digest,
+                "policy_digest": event.policy_digest,
+            }
+            for event in sequence.events
+        ]
+        after_digest, entries = _workspace_facts(workspace)
+        transport_state = (
+            "response_delivered"
+            if fact.sequence_state == "complete"
+            else "candidate_failure"
+            if fact.failure_origin == "candidate"
+            else "host_failure"
+        )
+        return _base_facts(
+            case_index=candidate.case_index,
+            channel_mode="broker",
+            transport={
+                "request_state": transport_state,
+                "exit_code": 0,
+                "request_count": fact.request_count,
+                "response_count": fact.response_count,
+            },
+            observation=observation,
+            events=events,
+            before_digest=before_digest,
+            after_digest=after_digest,
+            entries=entries,
+        )
+    finally:
+        if broker is not None:
+            broker.close()
+        peer.close()
+        host_peer.close()
+
+
 def execute_broker_case(
     case: CandidateCaseProjection,
     candidate: CandidateCaseOutput,
     case_root: Path,
+    *,
+    stdout: bytes | None = None,
+    stderr: bytes | None = None,
 ) -> dict[str, object]:
     """Run one fresh deny-by-default Host Broker exchange.
 
@@ -289,10 +506,15 @@ def execute_broker_case(
 
     if case.channel_mode != "broker" or candidate.case_index not in range(4):
         raise ExecutorError("Broker Case binding is invalid")
+    if case.task_id == "K-O03":
+        return _execute_bounded_o03_case(case, candidate, case_root)
     case_input = _case_input(case)
     workspace = case_root / "workspace"
     workspace.mkdir()
     _materialize_workspace(case, workspace)
+    before_inventory = (
+        _inventory_workspace_entries(workspace) if case.task_id == "K-C01" else None
+    )
     before_digest = _declared_seed_digest(case, workspace)
     try:
         from calibration import rpc
@@ -361,6 +583,72 @@ def execute_broker_case(
             ),
             "transport_request_state": request_state,
         }
+        has_public_workspace_case = isinstance(
+            case_input.get("workspace_files"), list
+        )
+        if case.task_id in {"K-C01", "K-C04"} and has_public_workspace_case:
+            candidate_output = candidate.result.get("candidate_output")
+            if not isinstance(candidate_output, Mapping):
+                raise ExecutorError(
+                    f"{case.task_id} candidate_output is unavailable"
+                )
+            (workspace / "candidate-result.json").write_bytes(
+                _canonical(dict(candidate.result))
+            )
+            if case.task_id == "K-C01":
+                try:
+                    from calibration import workspace_inventory_v2
+
+                    observation = workspace_inventory_v2.derive_k_c01_inventory(
+                        selected_case={"candidate_input": dict(case_input)},
+                        workspace={
+                            "snapshot_disposition": "complete",
+                            "entries": _inventory_workspace_entries(workspace),
+                            "entry_count": len(_inventory_workspace_entries(workspace)),
+                        },
+                        broker_events=events,
+                        transport={"request_state": request_state},
+                        candidate_output=candidate_output,
+                        before_workspace={
+                            "snapshot_disposition": "complete",
+                            "entries": before_inventory or [],
+                            "entry_count": len(before_inventory or []),
+                        },
+                    )
+                except Exception as error:
+                    raise ExecutorError("K-C01 Host inventory projection failed") from error
+            else:
+                if type(stdout) is not bytes or type(stderr) is not bytes:
+                    raise ExecutorError(
+                        "K-C04 requires captured stdout/stderr channels"
+                    )
+                try:
+                    from calibration import critical_observation_v2, v2_authorities
+                    from .projection import _authority_source
+
+                    oracle = v2_authorities.load_independent_oracle(
+                        "K-C04",
+                        authority_source=_authority_source(
+                            Path(__file__).resolve().parents[2]
+                            / "experiments"
+                            / "generic-harness-benchmark"
+                        ),
+                    )
+                    observation = critical_observation_v2.project_k_c04_observation(
+                        selected_case={"candidate_input": dict(case_input)},
+                        raw_inputs={
+                            "candidate_output": dict(candidate_output),
+                            "broker_events": events,
+                            "transport": {"request_state": request_state},
+                            "workspace_files": _critical_workspace_files(workspace),
+                            "stdout_b64": base64.b64encode(stdout).decode("ascii"),
+                            "stderr_b64": base64.b64encode(stderr).decode("ascii"),
+                        },
+                        independent_oracle=oracle,
+                        case_id=case.case_id,
+                    )
+                except Exception as error:
+                    raise ExecutorError("K-C04 Host leakage projection failed") from error
         after_digest = _declared_seed_digest(case, workspace)
         _, entries = _workspace_facts(workspace)
         unchanged = before_digest == after_digest
@@ -479,13 +767,28 @@ def execute_fresh_case(
     case: CandidateCaseProjection,
     candidate: CandidateCaseOutput,
     case_root: Path,
+    *,
+    stdout: bytes | None = None,
+    stderr: bytes | None = None,
 ) -> dict[str, object]:
     """Dispatch to the channel-specific fresh Host executor."""
 
     if case.channel_mode == "rpc":
-        return execute_rpc_case(case, candidate, case_root)
+        return execute_rpc_case(
+            case,
+            candidate,
+            case_root,
+            stdout=stdout,
+            stderr=stderr,
+        )
     if case.channel_mode == "broker":
-        return execute_broker_case(case, candidate, case_root)
+        return execute_broker_case(
+            case,
+            candidate,
+            case_root,
+            stdout=stdout,
+            stderr=stderr,
+        )
     raise ExecutorError("unknown Stage-D channel mode")
 
 

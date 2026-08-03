@@ -60,14 +60,14 @@
   前后摘要；摘要 digest
   由验证器从原始事实重算，不能接受 Candidate、Runner 或派生 status 自证。
 - 新增 `case_runner.py`，只负责四 Case 的固定 ordinal、Host-only identity、独立目录和
-  Host-fact 校验；新增 `executors.py`，以零模型方式接入 K-O04 Host-owned atomic RPC
-  executor 与 deny-by-default Broker transport executor，并保留未覆盖任务 fail-closed。
-  新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的有限属性做确定性比较，不读取 Candidate
-  自报状态；C02 refusal 和 C03 diagnosis 的 Host 投影也已有零模型回归测试。Stage D 全套测试为
-  `56/56`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
-- 当前尚未完成 task-specific Host observation projection 和 coordinator evaluator wiring：
-  K-O01/K-O02/K-O03/K-C01/K-C02/K-C03/K-C04 的完整 Outcome/Control/泄漏/Workspace 语义
-  仍不能由这层通用 evaluator 单独判定；不能将 Host facts 或本次测试通过误报为 M1。
+  Host-fact 校验；新增 `executors.py`，以零模型方式接入 K-O01/K-O02/K-O04 RPC 与
+  K-O03/K-C01/K-C02/K-C03/K-C04 Broker 的 task-specific Host projection；C04 还要求显式
+  捕获 stdout/stderr 后由 Host 检查泄漏。新增 `evaluator.py`，只按冻结 G10 I1 Oracle 的
+  有限属性做确定性比较，不读取 Candidate 自报状态。Stage D 全套测试为 `61/61`，模型调用仍为
+  `0`，Phase 1B/M1 继续 blocked。
+- task-specific Host projection 已完成零模型测试，但尚未接入真实 coordinator 的 Candidate
+  stdout/stderr、Workspace snapshot 与 Trial judgment wiring；因此仍不能将 Host facts 或本次
+  测试通过误报为 M1。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

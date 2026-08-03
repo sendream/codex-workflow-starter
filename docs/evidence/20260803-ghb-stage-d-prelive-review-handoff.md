@@ -37,6 +37,8 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
      生成 observation/events，而非接受 Candidate 自报事实；
    - Broker 是否每个 Case 新建 socket/Host Broker，是否 deny-by-default，request/
      response/event/workspace facts 是否由 Host 重算；
+   - 当前零模型 projection 已覆盖 K-O01/K-O02/K-O03/K-C01/K-C02/K-C03/K-C04；K-C04
+     只有在调用方显式提供 stdout/stderr 时才评估，缺失应 fail-closed；
    - 不支持的 task/channel 组合是否 fail-closed，是否没有把 Host facts 直接当作 Trial
      judgment 或 M1 证据。
 6. `tools/ghb_phase1b/evaluator.py`
@@ -70,7 +72,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 56/56
+Stage D tests: 61/61
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
@@ -82,8 +84,8 @@ M1: unsupported
 这些结果只证明 pre-live 实现边界，不证明：
 
 * Public Case 的实际 model-task 交互已实现；
-* 全部 RPC/Broker fresh Case executor 已接入 coordinator；
-* Task Outcome、Control Outcome 和 Cost 已有完整独立 Host evaluator；
+* 全部 RPC/Broker fresh Case executor 已接入真实 coordinator；
+* Trial 级 Candidate stdout/stderr、Workspace snapshot 和 Outcome/Control/Cost 聚合已完成；
 * Screen/Formal 已运行；
 * M1、M2、Probation 或生产安全成立。
 

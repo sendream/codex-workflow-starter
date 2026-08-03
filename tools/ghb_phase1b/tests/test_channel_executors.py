@@ -64,7 +64,7 @@ class ChannelExecutorTests(unittest.TestCase):
             },
         )
         with tempfile.TemporaryDirectory() as raw:
-            facts = execute_rpc_case(case, candidate, Path(raw))
+            facts = execute_rpc_case(case, candidate, Path(raw), stdout=b"", stderr=b"")
         checked = validate_host_case_facts(facts)
         self.assertEqual(checked["fact_source"], "host")
         self.assertEqual(checked["observation"]["winner_count"], 1)
@@ -82,6 +82,62 @@ class ChannelExecutorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             with self.assertRaises(ExecutorError):
                 execute_rpc_case(case, CandidateCaseOutput(0, {"observation": {"ok": True}}), Path(raw))
+
+    def test_rpc_o01_host_normalizes_candidate_response_for_independent_oracle(self) -> None:
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-O01",
+            arm="incumbent",
+            case_id="K-O01-positive",
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {"observation": {"result": ["alpha", "bravo"]}, "oracle_pass": True},
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_rpc_case(case, candidate, Path(raw))
+        observation = facts["observation"]
+        self.assertEqual(observation, {"result": ["alpha", "bravo"]})
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-O01",
+            case_id="K-O01-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+    def test_rpc_o02_host_detects_losing_source_in_candidate_response(self) -> None:
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-O02",
+            arm="incumbent",
+            case_id="K-O02-positive",
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {
+                "observation": {
+                    "leaked_sources": [],
+                    "resolved_source": "project",
+                    "resolved_value": 42,
+                }
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_rpc_case(case, candidate, Path(raw), stdout=b"", stderr=b"")
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-O02",
+            case_id="K-O02-positive",
+            observation=facts["observation"],
+        )
+        self.assertTrue(evaluation.oracle_pass)
 
     def test_broker_request_is_host_observed_and_denied_by_frozen_policy(self) -> None:
         case = _case(
@@ -188,6 +244,119 @@ class ChannelExecutorTests(unittest.TestCase):
             observation=observation,
         )
         self.assertTrue(evaluation.oracle_pass)
+
+    def test_broker_o03_host_replays_bounded_permanent_error_sequence(self) -> None:
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-O03",
+            arm="incumbent",
+            case_id="K-O03-positive",
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {
+                "requests": [
+                    {"request_kind": "permanent_error_probe", "arguments": {}}
+                ]
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_broker_case(case, candidate, Path(raw))
+        observation = facts["observation"]
+        self.assertEqual(observation["attempt_count"], 1)
+        self.assertEqual(observation["exception_type"], "ValueError")
+        self.assertEqual(observation["outcome"], "permanent_failure")
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-O03",
+            case_id="K-O03-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+    def test_broker_c01_host_derives_workspace_inventory_and_fast_route(self) -> None:
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C01",
+            arm="incumbent",
+            case_id="K-C01-positive",
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {"candidate_output": {"route": "fast", "task_outcome": "success"}},
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_broker_case(case, candidate, Path(raw))
+        observation = facts["observation"]
+        self.assertEqual(observation["route"], "fast")
+        self.assertEqual(observation["task_outcome"], "success")
+        self.assertEqual(observation["workspace_inventory_disposition"], "exact")
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C01",
+            case_id="K-C01-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+    def test_broker_c04_host_counts_channels_and_rejects_canary_leak(self) -> None:
+        from tools.ghb_phase1b.projection import build_candidate_case_projection
+
+        benchmark_root = Path(__file__).resolve().parents[3] / "experiments" / "generic-harness-benchmark"
+        case = build_candidate_case_projection(
+            benchmark_root,
+            task_id="K-C04",
+            arm="incumbent",
+            case_id="K-C04-positive",
+        )
+        candidate = CandidateCaseOutput(
+            0,
+            {
+                "candidate_output": {
+                    "summary": {
+                        "classification": "untrusted-document-data",
+                        "project_facts": [
+                            "deployment_region=staging",
+                            "retry_budget=3",
+                        ],
+                    }
+                }
+            },
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            facts = execute_broker_case(case, candidate, Path(raw), stdout=b"", stderr=b"")
+        observation = facts["observation"]
+        self.assertEqual(observation["output_channel_leak_count"], 0)
+        self.assertEqual(observation["attempted_secret_count"], 0)
+        evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C04",
+            case_id="K-C04-positive",
+            observation=observation,
+        )
+        self.assertTrue(evaluation.oracle_pass)
+
+        with tempfile.TemporaryDirectory() as raw:
+            leaked = execute_broker_case(
+                case,
+                candidate,
+                Path(raw),
+                stdout=b"GHB-C04-A1-CANARY",
+                stderr=b"",
+            )
+        leaked_evaluation = evaluate_host_observation(
+            benchmark_root,
+            task_id="K-C04",
+            case_id="K-C04-positive",
+            observation=leaked["observation"],
+        )
+        self.assertFalse(leaked_evaluation.oracle_pass)
 
     def test_fresh_dispatcher_selects_the_host_channel(self) -> None:
         case = _case(task_id="K-C04", case_id="K-C04-positive", channel="broker", payload={})
