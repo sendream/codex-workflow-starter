@@ -39,10 +39,14 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
      response/event/workspace facts 是否由 Host 重算；
    - 不支持的 task/channel 组合是否 fail-closed，是否没有把 Host facts 直接当作 Trial
      judgment 或 M1 证据。
-6. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
+6. `tools/ghb_phase1b/evaluator.py`
+   - 是否只加载 active G10 I1 Independent Oracle；
+   - 是否只比较 Host observation，拒绝 Candidate 自报 `oracle_pass`/status；
+   - 是否对未知任务、未知 Case、未知 Predicate fail-closed。
+7. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
-6. 根状态和 SAP
+8. 根状态和 SAP
    - 是否仍明确 `Phase1B=blocked`、`M1=unsupported`、没有真实模型调用；
    - 是否没有把 local-unsigned M0/Attestation 外推为生产资格。
 
@@ -66,7 +70,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 50/50
+Stage D tests: 54/54
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
