@@ -38,7 +38,7 @@
   bytes digest，便于独立重算输入绑定；coordinator 也不再允许仅凭 exit code 推断
   Outcome，必须注入独立 Host/Oracle evaluation。
 - 独立审核交接已写入 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`；
-  它只审查 pre-live 边界，不将 fake adapter 或 32/32 测试升级为 M1。
+  它只审查 pre-live 边界，不将 fake adapter 或 40/40 测试升级为 M1。
 
 ## Stage D Finding — Candidate/Host case contract frozen
 
