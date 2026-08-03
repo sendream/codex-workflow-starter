@@ -15,10 +15,16 @@ from .adapter import (
     AgentRun,
     AuthorizedCommandAdapter,
     CommandAdapter,
+    ZeroModelFakeAdapter,
 )
 from .evidence import append_record, write_report
 from .live_boundary import LiveRunPermit, authorize_live_run
-from .frozen_inputs import FrozenInputs
+from .frozen_inputs import (
+    FrozenInputError,
+    FrozenInputs,
+    assert_benchmark_tree_unchanged,
+    stage_d_source_digest,
+)
 from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_formal_schedule, build_screen_schedule
 
 
@@ -207,23 +213,38 @@ def _adapter_boundary(
     adapter: _Adapter,
     live_permit: LiveRunPermit | None,
     manifest: Mapping[str, object] | None = None,
+    source_root: Path | None = None,
 ) -> Mapping[str, object] | None:
-    if isinstance(adapter, CommandAdapter):
+    if type(adapter) is CommandAdapter:
         raise CoordinatorError(
             "real CommandAdapter requires run_authorized_screen/formal"
         )
-    if isinstance(adapter, AuthorizedCommandAdapter):
-        if not isinstance(live_permit, LiveRunPermit) or adapter.permit is not live_permit:
+    if type(adapter) is AuthorizedCommandAdapter:
+        if type(live_permit) is not LiveRunPermit or adapter.permit is not live_permit:
             raise CoordinatorError("authorized adapter permit is missing or stale")
+        if source_root is None:
+            raise CoordinatorError("authorized adapter requires Stage-D source root")
+        try:
+            assert_benchmark_tree_unchanged(source_root, live_permit.source_commit)
+            current_stage_digest = stage_d_source_digest(source_root)
+        except (FrozenInputError, OSError) as error:
+            raise CoordinatorError(str(error)) from error
+        if current_stage_digest != live_permit.stage_d_source_digest:
+            raise CoordinatorError("Stage-D source closure drifted after authorization")
         if manifest is not None and live_permit.manifest_digest != _json_digest(dict(manifest)):
             raise CoordinatorError("live permit is bound to another manifest")
         return {
             "boundary_digest": live_permit.boundary_digest,
             "authorization_id": live_permit.boundary["authorization_id"],
             "source_commit": live_permit.source_commit,
+            "stage_d_source_digest": live_permit.stage_d_source_digest,
         }
     if live_permit is not None:
         raise CoordinatorError("live permit must use AuthorizedCommandAdapter")
+    if type(adapter) is not ZeroModelFakeAdapter:
+        raise CoordinatorError(
+            "unbound adapter must be an explicit ZeroModelFakeAdapter"
+        )
     return None
 
 
@@ -290,6 +311,9 @@ def _validate_screen_binding(
     expected_source = binding.get("source_commit") if binding else None
     if screen.get("source_commit") != expected_source:
         raise CoordinatorError("Screen source binding drifted")
+    expected_stage_source = binding.get("stage_d_source_digest") if binding else None
+    if screen.get("stage_d_source_digest") != expected_stage_source:
+        raise CoordinatorError("Screen Stage-D source binding drifted")
 
 
 def _run_schedule(
@@ -302,12 +326,13 @@ def _run_schedule(
     evaluation_factory: _EvaluationFactory | None,
     manifest: Mapping[str, object],
     live_permit: LiveRunPermit | None,
+    source_root: Path | None,
 ) -> dict[str, object]:
     if evaluation_factory is None:
         raise CoordinatorError(
             "an independent Host/Oracle evaluation is required; exit-code inference is disabled"
         )
-    binding = _adapter_boundary(adapter, live_permit)
+    binding = _adapter_boundary(adapter, live_permit, manifest, source_root)
     prompts = _prepare_prompts(schedule, projection_factory)
     channel_root = output_root / channel
     channel_root.mkdir(parents=True, exist_ok=False)
@@ -336,6 +361,9 @@ def _run_schedule(
         "boundary_digest": binding["boundary_digest"] if binding else None,
         "authorization_id": binding["authorization_id"] if binding else None,
         "source_commit": binding["source_commit"] if binding else None,
+        "stage_d_source_digest": (
+            binding["stage_d_source_digest"] if binding else None
+        ),
         "schedule_digest": schedule[0].schedule_digest if schedule else None,
         "records_digest": _digest(ledger.read_bytes()),
     }
@@ -351,9 +379,10 @@ def run_screen(
     projection_factory: _ProjectionFactory | None = None,
     evaluation_factory: _EvaluationFactory | None = None,
     live_permit: LiveRunPermit | None = None,
+    source_root: Path | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
-    _adapter_boundary(adapter, live_permit, manifest)
+    _adapter_boundary(adapter, live_permit, manifest, source_root)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,
@@ -363,6 +392,7 @@ def run_screen(
         evaluation_factory=evaluation_factory,
         manifest=manifest,
         live_permit=live_permit,
+        source_root=source_root,
     )
 
 
@@ -374,12 +404,13 @@ def run_formal(
     projection_factory: _ProjectionFactory | None = None,
     evaluation_factory: _EvaluationFactory | None = None,
     live_permit: LiveRunPermit | None = None,
+    source_root: Path | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
     if not screen_report_path.is_file():
         raise CoordinatorError("Formal requires a completed Screen")
-    _adapter_boundary(adapter, live_permit, manifest)
+    _adapter_boundary(adapter, live_permit, manifest, source_root)
     screen_schedule = build_screen_schedule(
         generation=str(manifest["suite_generation"]),
         tasks=DEFAULT_TASKS,
@@ -390,6 +421,7 @@ def run_formal(
             "boundary_digest": live_permit.boundary_digest,
             "authorization_id": live_permit.boundary["authorization_id"],
             "source_commit": live_permit.source_commit,
+            "stage_d_source_digest": live_permit.stage_d_source_digest,
         }
         if live_permit is not None
         else None
@@ -409,6 +441,7 @@ def run_formal(
         evaluation_factory=evaluation_factory,
         manifest=manifest,
         live_permit=live_permit,
+        source_root=source_root,
     )
 
 
@@ -451,6 +484,7 @@ def run_authorized_screen(
         projection_factory=projection_factory,
         evaluation_factory=evaluation_factory,
         live_permit=permit,
+        source_root=source_root,
     )
 
 
@@ -493,6 +527,7 @@ def run_authorized_formal(
         projection_factory=projection_factory,
         evaluation_factory=evaluation_factory,
         live_permit=permit,
+        source_root=source_root,
     )
 
 

@@ -10,7 +10,12 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from .authorization import AuthorizationError, validate_authorization_packet
-from .frozen_inputs import FrozenInputError, FrozenInputs, assert_benchmark_tree_unchanged
+from .frozen_inputs import (
+    FrozenInputError,
+    FrozenInputs,
+    assert_benchmark_tree_unchanged,
+    stage_d_source_digest,
+)
 from .manifest import ManifestError, validate_manifest
 from .preflight import PreflightError, run_read_only_preflight
 
@@ -30,6 +35,7 @@ class LiveRunPermit:
     boundary_digest: str
     manifest_digest: str
     source_commit: str
+    stage_d_source_digest: str
     preflight_digest: str
 
     def __init__(
@@ -39,6 +45,7 @@ class LiveRunPermit:
         boundary_digest: str,
         manifest_digest: str,
         source_commit: str,
+        stage_d_source_digest: str,
         preflight_digest: str,
         _seal: object,
     ) -> None:
@@ -48,21 +55,29 @@ class LiveRunPermit:
         object.__setattr__(self, "boundary_digest", boundary_digest)
         object.__setattr__(self, "manifest_digest", manifest_digest)
         object.__setattr__(self, "source_commit", source_commit)
+        object.__setattr__(self, "stage_d_source_digest", stage_d_source_digest)
         object.__setattr__(self, "preflight_digest", preflight_digest)
         self._validate()
 
     def _validate(self) -> None:
-        if not isinstance(self.boundary, Mapping):
-            raise LiveBoundaryError("live permit boundary must be an object")
+        if not isinstance(self.boundary, MappingProxyType):
+            raise LiveBoundaryError("live permit boundary must be immutable")
         for name, value in (
             ("boundary_digest", self.boundary_digest),
             ("manifest_digest", self.manifest_digest),
+            ("stage_d_source_digest", self.stage_d_source_digest),
             ("preflight_digest", self.preflight_digest),
         ):
             if not isinstance(value, str) or not value.startswith("sha256:"):
                 raise LiveBoundaryError(f"live permit {name} is invalid")
         if not isinstance(self.source_commit, str) or len(self.source_commit) != 40:
             raise LiveBoundaryError("live permit source commit is invalid")
+        if self.boundary.get("implementation_commit") != self.source_commit:
+            raise LiveBoundaryError("live permit source commit binding is invalid")
+        if self.boundary.get("stage_d_source_digest") != self.stage_d_source_digest:
+            raise LiveBoundaryError("live permit Stage-D source binding is invalid")
+        if _canonical_digest(dict(self.boundary)) != self.boundary_digest:
+            raise LiveBoundaryError("live permit boundary digest is invalid")
 
 
 def _canonical_digest(value: object) -> str:
@@ -164,6 +179,7 @@ def authorize_live_run(
         assert_benchmark_tree_unchanged(
             Path(source_root), frozen.implementation_commit
         )
+        stage_digest = stage_d_source_digest(Path(source_root))
         preflight = run_read_only_preflight(review, manifest)
     except (LiveBoundaryError, FrozenInputError, PreflightError, OSError, TypeError) as error:
         raise LiveBoundaryError(str(error)) from error
@@ -176,6 +192,7 @@ def authorize_live_run(
     boundary.update(
         {
             "implementation_commit": frozen.implementation_commit,
+            "stage_d_source_digest": stage_digest,
             "manifest_digest": manifest_digest,
             "preflight_digest": preflight_digest,
         }
@@ -186,6 +203,7 @@ def authorize_live_run(
         boundary_digest=boundary_digest,
         manifest_digest=manifest_digest,
         source_commit=frozen.implementation_commit,
+        stage_d_source_digest=stage_digest,
         preflight_digest=preflight_digest,
         _seal=_PERMIT_SEAL,
     )

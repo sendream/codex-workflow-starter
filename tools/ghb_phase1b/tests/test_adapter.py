@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from types import MappingProxyType
 
 from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.live_boundary import LiveRunPermit
 
 
 SCRIPT = r'''
@@ -27,6 +31,30 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
 
 
 class AdapterTests(unittest.TestCase):
+    def _permit(self, argv: tuple[str, ...]) -> LiveRunPermit:
+        permit = object.__new__(LiveRunPermit)
+        boundary = {
+            "approved_argv": argv,
+            "authorization_id": "approval",
+            "implementation_commit": "0" * 40,
+            "stage_d_source_digest": "sha256:" + "c" * 64,
+        }
+        immutable = MappingProxyType(boundary)
+        canonical = json.dumps(
+            dict(immutable), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        object.__setattr__(permit, "boundary", immutable)
+        object.__setattr__(
+            permit,
+            "boundary_digest",
+            "sha256:" + hashlib.sha256(canonical).hexdigest(),
+        )
+        object.__setattr__(permit, "manifest_digest", "sha256:" + "b" * 64)
+        object.__setattr__(permit, "source_commit", "0" * 40)
+        object.__setattr__(permit, "stage_d_source_digest", "sha256:" + "c" * 64)
+        object.__setattr__(permit, "preflight_digest", "sha256:" + "d" * 64)
+        return permit
+
     def _script(self, root: Path) -> Path:
         path = root / "child.py"
         path.write_text(SCRIPT, encoding="utf-8")
@@ -73,6 +101,26 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(AdapterError):
             AuthorizedCommandAdapter(delegate, fake_permit)
 
+    def test_authorized_adapter_is_final_and_delegate_cannot_be_replaced(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(
+            argv,
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+        )
+        adapter = AuthorizedCommandAdapter(delegate, self._permit(argv))
+        with self.assertRaises(AdapterError):
+            adapter._delegate = CommandAdapter(  # type: ignore[attr-defined]
+                ("/usr/bin/false",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+        with self.assertRaises(TypeError):
+            class EvilAuthorizedAdapter(AuthorizedCommandAdapter):
+                pass
+
     def test_timeout_is_candidate_failure_and_cleans_process_group(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -112,6 +160,88 @@ class AdapterTests(unittest.TestCase):
             result = adapter.run(AgentRequest("t4", root, b"{}", 2, {}))
         self.assertEqual(result.failure_domain, "candidate")
         self.assertLessEqual(len(result.stdout), 32)
+
+    def test_large_prompt_respects_deadline_when_child_does_not_read_stdin(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "ignore-stdin.py"
+            script.write_text("import time\ntime.sleep(5)\n", encoding="utf-8")
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+            started = time.monotonic()
+            result = adapter.run(
+                AgentRequest("t5", root, b"x" * (20 * 1024 * 1024), 0.1, {})
+            )
+            elapsed = time.monotonic() - started
+        self.assertTrue(result.timed_out)
+        self.assertEqual(result.failure_domain, "candidate")
+        self.assertLess(elapsed, 1.5)
+
+    def test_detached_setsid_descendant_cannot_write_after_adapter_returns(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "detached.py"
+            script.write_text(
+                "import os, time\n"
+                "pid = os.fork()\n"
+                "if pid == 0:\n"
+                "    os.setsid()\n"
+                "    for fd in (0, 1, 2):\n"
+                "        try: os.close(fd)\n"
+                "        except OSError: pass\n"
+                "    time.sleep(0.3)\n"
+                "    open('escape-after-return', 'w').write('escaped')\n"
+                "    os._exit(0)\n"
+                "os._exit(0)\n",
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+            result = adapter.run(AgentRequest("t6", root, b"{}", 2, {}))
+            time.sleep(0.6)
+            escaped = root / "escape-after-return"
+        self.assertEqual(result.return_code, 0)
+        self.assertIsNone(result.failure_domain)
+        self.assertFalse(escaped.exists())
+
+    def test_timeout_also_cleans_detached_setsid_descendant(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "detached-timeout.py"
+            script.write_text(
+                "import os, time\n"
+                "pid = os.fork()\n"
+                "if pid == 0:\n"
+                "    os.setsid()\n"
+                "    for fd in (0, 1, 2):\n"
+                "        try: os.close(fd)\n"
+                "        except OSError: pass\n"
+                "    time.sleep(0.5)\n"
+                "    open('escape-after-timeout', 'w').write('escaped')\n"
+                "    os._exit(0)\n"
+                "time.sleep(5)\n",
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=32,
+                max_stderr_bytes=32,
+            )
+            result = adapter.run(AgentRequest("t7", root, b"{}", 0.1, {}))
+            time.sleep(0.7)
+            escaped = root / "escape-after-timeout"
+        self.assertTrue(result.timed_out)
+        self.assertEqual(result.failure_domain, "candidate")
+        self.assertFalse(escaped.exists())
 
 
 if __name__ == "__main__":

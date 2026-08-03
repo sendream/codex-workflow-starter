@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ _DEFAULT_SOURCE_PATHS = (
     "experiments/generic-harness-benchmark/runner",
     "experiments/generic-harness-benchmark/schemas/v2",
 )
+_STAGE_D_RUNTIME_ROOT = "tools/ghb_phase1b"
 
 
 class FrozenInputError(ValueError):
@@ -170,9 +172,62 @@ def assert_benchmark_tree_unchanged(
         )
 
 
+def stage_d_source_digest(source_root: Path) -> str:
+    """Digest the tracked Stage-D runtime closure used by a live permit.
+
+    The frozen GHB implementation commit is not sufficient here: the
+    coordinator and adapter live outside that immutable subtree.  Bind the
+    executable Stage-D Python/config files to the permit and re-compute this
+    digest before every authorized channel.  Tests and bytecode caches are
+    intentionally excluded; they are not imported by the live runtime.
+    """
+
+    root = source_root.resolve()
+    runtime = root / _STAGE_D_RUNTIME_ROOT
+    if not runtime.is_dir():
+        raise FrozenInputError(f"Stage-D runtime root is missing: {runtime}")
+    entries: list[tuple[str, bytes]] = []
+    for path in sorted(runtime.rglob("*")):
+        if path.is_symlink():
+            raise FrozenInputError(
+                "Stage-D runtime closure contains a symlink: "
+                + path.relative_to(root).as_posix()
+            )
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if "/tests/" in f"/{relative}/" or "/__pycache__/" in f"/{relative}/":
+            continue
+        if path.suffix not in {".py", ".json"}:
+            continue
+        try:
+            if path.stat().st_nlink != 1:
+                raise FrozenInputError(
+                    "Stage-D runtime closure contains a hardlink: "
+                    + relative
+                )
+        except OSError as error:
+            raise FrozenInputError(f"cannot stat Stage-D runtime file: {relative}") from error
+        try:
+            payload = path.read_bytes()
+        except OSError as error:
+            raise FrozenInputError(f"cannot read Stage-D runtime file: {relative}") from error
+        entries.append((relative, payload))
+    if not entries:
+        raise FrozenInputError("Stage-D runtime closure is empty")
+    digest = hashlib.sha256()
+    for relative, payload in entries:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
 __all__ = [
     "FrozenInputError",
     "FrozenInputs",
     "assert_benchmark_tree_unchanged",
+    "stage_d_source_digest",
     "load_frozen_inputs",
 ]

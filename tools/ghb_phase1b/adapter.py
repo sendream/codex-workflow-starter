@@ -7,6 +7,7 @@ import os
 import selectors
 import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +40,29 @@ class AdapterError(ValueError):
     """The command adapter contract is invalid."""
 
 
+class ZeroModelFakeAdapter:
+    """A fixed-result, concrete test seam for zero-model execution only.
+
+    This deliberately has no callback or delegate hook.  The coordinator
+    accepts this exact concrete type (not subclasses or duck-typed wrappers),
+    so a live-capable adapter cannot hide behind the zero-model seam.
+    """
+
+    __slots__ = ("_result", "calls")
+
+    def __init__(self, result: AgentRun, calls: list[str] | None = None) -> None:
+        if not isinstance(result, AgentRun):
+            raise AdapterError("zero-model fake requires an AgentRun result")
+        self._result = result
+        self.calls = calls if calls is not None else []
+
+    def run(self, request: AgentRequest) -> AgentRun:
+        if not isinstance(request, AgentRequest):
+            raise AdapterError("zero-model fake received an invalid request")
+        self.calls.append(request.trial_id)
+        return self._result
+
+
 def _token_usage(stdout: bytes) -> int | None:
     """Read only explicit provider usage; never infer tokens from text."""
 
@@ -66,6 +90,22 @@ def _token_usage(stdout: bytes) -> int | None:
 
 
 class CommandAdapter:
+    __slots__ = (
+        "argv",
+        "allowed_environment",
+        "max_stdout_bytes",
+        "max_stderr_bytes",
+        "_sealed",
+    )
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        raise TypeError("CommandAdapter is final")
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if getattr(self, "_sealed", False):
+            raise AdapterError("CommandAdapter is immutable")
+        object.__setattr__(self, name, value)
+
     def __init__(
         self,
         argv: tuple[str, ...],
@@ -82,6 +122,7 @@ class CommandAdapter:
         self.allowed_environment = frozenset(allowed_environment)
         self.max_stdout_bytes = max_stdout_bytes
         self.max_stderr_bytes = max_stderr_bytes
+        self._sealed = True
 
     @staticmethod
     def _terminate(process: subprocess.Popen[bytes]) -> None:
@@ -110,8 +151,9 @@ class CommandAdapter:
         }
         started = time.monotonic()
         try:
+            supervisor = Path(__file__).with_name("process_supervisor.py")
             process = subprocess.Popen(
-                self.argv,
+                (sys.executable, str(supervisor), "--", *self.argv),
                 cwd=request.workspace,
                 env=environment,
                 stdin=subprocess.PIPE,
@@ -137,13 +179,15 @@ class CommandAdapter:
                 continue
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, name)
+        pending_prompt = memoryview(request.prompt)
+        prompt_offset = 0
+        if process.stdin is not None:
+            os.set_blocking(process.stdin.fileno(), False)
+            if pending_prompt:
+                selector.register(process.stdin, selectors.EVENT_WRITE, "stdin")
+            else:
+                process.stdin.close()
         try:
-            if process.stdin is not None:
-                try:
-                    process.stdin.write(request.prompt)
-                    process.stdin.close()
-                except (BrokenPipeError, OSError):
-                    pass
             deadline = time.monotonic() + float(request.timeout_seconds)
             while selector.get_map():
                 remaining = deadline - time.monotonic()
@@ -160,6 +204,23 @@ class CommandAdapter:
                 for key, _ in events:
                     stream = key.fileobj
                     name = key.data
+                    if name == "stdin":
+                        try:
+                            written = os.write(
+                                stream.fileno(),
+                                pending_prompt[prompt_offset : prompt_offset + 65536],
+                            )
+                        except (BrokenPipeError, OSError):
+                            written = 0
+                        if written:
+                            prompt_offset += written
+                        if not written or prompt_offset >= len(pending_prompt):
+                            selector.unregister(stream)
+                            try:
+                                stream.close()
+                            except OSError:
+                                pass
+                        continue
                     try:
                         chunk = os.read(stream.fileno(), 65536)
                     except BlockingIOError:
@@ -178,6 +239,17 @@ class CommandAdapter:
                         break
                 if timed_out or overflow:
                     break
+                if process.poll() is not None:
+                    stdin_key = next(
+                        (key for key in selector.get_map().values() if key.data == "stdin"),
+                        None,
+                    )
+                    if stdin_key is not None:
+                        selector.unregister(stdin_key.fileobj)
+                        try:
+                            stdin_key.fileobj.close()
+                        except OSError:
+                            pass
             if timed_out or overflow:
                 # The process group is already terminated.  Drain only the
                 # bounded prefix; never call communicate() after unbounded
@@ -185,6 +257,13 @@ class CommandAdapter:
                 for key in list(selector.get_map().values()):
                     stream = key.fileobj
                     name = key.data
+                    if name == "stdin":
+                        selector.unregister(stream)
+                        try:
+                            stream.close()
+                        except OSError:
+                            pass
+                        continue
                     while len(buffers[name]) <= limits[name]:
                         try:
                             chunk = os.read(stream.fileno(), 65536)
@@ -198,7 +277,7 @@ class CommandAdapter:
                             break
         finally:
             selector.close()
-            for stream in (process.stdout, process.stderr):
+            for stream in (process.stdin, process.stdout, process.stderr):
                 if stream is not None:
                     try:
                         stream.close()
@@ -234,19 +313,49 @@ class CommandAdapter:
 class AuthorizedCommandAdapter:
     """Adapter wrapper only constructible with a validated live permit."""
 
+    __slots__ = ("_delegate", "_permit", "_argv", "_sealed")
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        raise TypeError("AuthorizedCommandAdapter is final")
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if getattr(self, "_sealed", False):
+            raise AdapterError("AuthorizedCommandAdapter is immutable")
+        object.__setattr__(self, name, value)
+
     def __init__(self, delegate: CommandAdapter, permit: object) -> None:
-        if not isinstance(permit, LiveRunPermit):
+        if type(permit) is not LiveRunPermit:
             raise AdapterError("a sealed LiveRunPermit is required")
+        try:
+            permit._validate()
+        except Exception as error:
+            raise AdapterError("live permit integrity check failed") from error
         approved = permit.boundary.get("approved_argv")
-        if not isinstance(delegate, CommandAdapter):
+        if type(delegate) is not CommandAdapter:
             raise AdapterError("authorized adapter requires CommandAdapter")
         if not isinstance(approved, (list, tuple)) or tuple(delegate.argv) != tuple(approved):
             raise AdapterError("adapter argv is not bound to the live permit")
         self._delegate = delegate
-        self.permit = permit
-        self.argv = delegate.argv
+        self._permit = permit
+        self._argv = delegate.argv
+        self._sealed = True
+
+    @property
+    def permit(self) -> LiveRunPermit:
+        return self._permit
+
+    @property
+    def argv(self) -> tuple[str, ...]:
+        return self._argv
 
     def run(self, request: AgentRequest) -> AgentRun:
+        approved = self._permit.boundary.get("approved_argv")
+        if (
+            type(self._delegate) is not CommandAdapter
+            or tuple(self._delegate.argv) != self._argv
+            or tuple(self._argv) != tuple(approved or ())
+        ):
+            raise AdapterError("authorized adapter delegate drifted")
         return self._delegate.run(request)
 
 
@@ -256,4 +365,5 @@ __all__ = [
     "AgentRun",
     "AuthorizedCommandAdapter",
     "CommandAdapter",
+    "ZeroModelFakeAdapter",
 ]

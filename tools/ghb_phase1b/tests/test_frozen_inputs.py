@@ -11,6 +11,7 @@ from tools.ghb_phase1b.frozen_inputs import (
     FrozenInputs,
     assert_benchmark_tree_unchanged,
     load_frozen_inputs,
+    stage_d_source_digest,
 )
 
 
@@ -105,6 +106,45 @@ class FrozenInputsTests(unittest.TestCase):
         run.return_value = mock.Mock(returncode=1, stdout="", stderr="git failed")
         with self.assertRaises(FrozenInputError):
             assert_benchmark_tree_unchanged(Path.cwd(), "0" * 40)
+
+    def test_stage_d_source_digest_excludes_tests_and_bytecode(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "tools" / "ghb_phase1b"
+            (runtime / "tests").mkdir(parents=True)
+            (runtime / "__pycache__").mkdir()
+            (runtime / "adapter.py").write_text("one", encoding="utf-8")
+            (runtime / "tests" / "test_adapter.py").write_text("test", encoding="utf-8")
+            (runtime / "__pycache__" / "adapter.pyc").write_bytes(b"cache")
+            first = stage_d_source_digest(root)
+            (runtime / "tests" / "test_adapter.py").write_text("changed", encoding="utf-8")
+            (runtime / "__pycache__" / "adapter.pyc").write_bytes(b"changed-cache")
+            self.assertEqual(first, stage_d_source_digest(root))
+            (runtime / "adapter.py").write_text("two", encoding="utf-8")
+            self.assertNotEqual(first, stage_d_source_digest(root))
+
+    def test_stage_d_source_digest_rejects_symlink_and_hardlink(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "tools" / "ghb_phase1b"
+            runtime.mkdir(parents=True)
+            source = runtime / "adapter.py"
+            source.write_text("one", encoding="utf-8")
+            link = runtime / "linked.py"
+            try:
+                link.symlink_to(source)
+            except OSError as error:
+                self.skipTest(f"symlink unavailable: {error}")
+            with self.assertRaises(FrozenInputError):
+                stage_d_source_digest(root)
+            link.unlink()
+            hardlink = runtime / "hardlinked.py"
+            try:
+                hardlink.hardlink_to(source)
+            except OSError as error:
+                self.skipTest(f"hardlink unavailable: {error}")
+            with self.assertRaises(FrozenInputError):
+                stage_d_source_digest(root)
 
 
 if __name__ == "__main__":

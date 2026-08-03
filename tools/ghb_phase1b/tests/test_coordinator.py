@@ -5,14 +5,24 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+from types import MappingProxyType
+from unittest import mock
 
-from tools.ghb_phase1b.adapter import CommandAdapter
+from tools.ghb_phase1b.adapter import (
+    AgentRun,
+    AuthorizedCommandAdapter,
+    CommandAdapter,
+    ZeroModelFakeAdapter,
+)
 from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
     TrialEvaluation,
+    _adapter_boundary,
+    _json_digest,
     run_formal,
     run_screen,
 )
+from tools.ghb_phase1b.live_boundary import LiveRunPermit
 
 
 class FakeRun:
@@ -25,13 +35,19 @@ class FakeRun:
     failure_domain = None
 
 
-class FakeAdapter:
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def run(self, request: object) -> FakeRun:
-        self.calls.append(str(getattr(request, "trial_id")))
-        return FakeRun()
+def fake_adapter(result: AgentRun | None = None) -> ZeroModelFakeAdapter:
+    return ZeroModelFakeAdapter(
+        result
+        or AgentRun(
+            return_code=FakeRun.return_code,
+            timed_out=FakeRun.timed_out,
+            stdout=FakeRun.stdout,
+            stderr=FakeRun.stderr,
+            wall_ms=FakeRun.wall_ms,
+            token_usage=FakeRun.token_usage,
+            failure_domain=FakeRun.failure_domain,
+        )
+    )
 
 
 def manifest() -> dict[str, object]:
@@ -52,11 +68,47 @@ def evaluate(_trial: object, _request: object, result: FakeRun, _root: Path) -> 
     )
 
 
+def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
+    permit = object.__new__(LiveRunPermit)
+    boundary = {
+        "approved_argv": ("/usr/bin/true",),
+        "authorization_id": "approval",
+        "implementation_commit": "0" * 40,
+        "stage_d_source_digest": "sha256:" + "c" * 64,
+    }
+    immutable = MappingProxyType(boundary)
+    object.__setattr__(permit, "boundary", immutable)
+    object.__setattr__(permit, "boundary_digest", _json_digest(dict(immutable)))
+    object.__setattr__(permit, "manifest_digest", "sha256:" + "b" * 64)
+    object.__setattr__(permit, "source_commit", "0" * 40)
+    object.__setattr__(permit, "stage_d_source_digest", "sha256:" + "c" * 64)
+    object.__setattr__(permit, "preflight_digest", "sha256:" + "d" * 64)
+    delegate = CommandAdapter(
+        ("/usr/bin/true",),
+        allowed_environment=frozenset(),
+        max_stdout_bytes=32,
+        max_stderr_bytes=32,
+    )
+    return AuthorizedCommandAdapter(delegate, permit), permit
+
+
 class CoordinatorTests(unittest.TestCase):
+    @mock.patch("tools.ghb_phase1b.coordinator.assert_benchmark_tree_unchanged")
+    @mock.patch("tools.ghb_phase1b.coordinator.stage_d_source_digest")
+    def test_authorized_boundary_rechecks_stage_d_source_digest(
+        self, stage_digest: mock.Mock, _tree_check: mock.Mock
+    ) -> None:
+        adapter, permit = authorized_adapter()
+        stage_digest.return_value = permit.stage_d_source_digest
+        self.assertIsNotNone(_adapter_boundary(adapter, permit, source_root=Path.cwd()))
+        stage_digest.return_value = "sha256:" + "e" * 64
+        with self.assertRaises(CoordinatorError):
+            _adapter_boundary(adapter, permit, source_root=Path.cwd())
+
     def test_placeholder_projection_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             with self.assertRaises(CoordinatorError):
                 run_screen(manifest=manifest(), adapter=adapter, output_root=root)
             self.assertEqual(adapter.calls, [])
@@ -65,7 +117,7 @@ class CoordinatorTests(unittest.TestCase):
     def test_missing_evaluator_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             with self.assertRaises(CoordinatorError):
                 run_screen(
                     manifest=manifest(),
@@ -95,10 +147,35 @@ class CoordinatorTests(unittest.TestCase):
                 )
             self.assertFalse((root / "screen").exists())
 
+    def test_delegating_live_adapter_requires_explicit_fake_seam_or_permit(self) -> None:
+        class Wrapper:
+            def __init__(self) -> None:
+                self.delegate = CommandAdapter(
+                    ("/usr/bin/true",),
+                    allowed_environment=frozenset(),
+                    max_stdout_bytes=32,
+                    max_stderr_bytes=32,
+                )
+
+            def run(self, request: object) -> object:
+                return self.delegate.run(request)  # pragma: no cover - must not run
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            with self.assertRaises(CoordinatorError):
+                run_screen(
+                    manifest=manifest(),
+                    adapter=Wrapper(),
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertFalse((root / "screen").exists())
+
     def test_formal_is_blocked_until_screen_passes(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             with self.assertRaises(CoordinatorError):
                 run_formal(
                     manifest=manifest(),
@@ -112,7 +189,7 @@ class CoordinatorTests(unittest.TestCase):
     def test_screen_writes_40_records_and_formal_120_records(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             screen = run_screen(
                 manifest=manifest(),
                 adapter=adapter,
@@ -145,7 +222,7 @@ class CoordinatorTests(unittest.TestCase):
     def test_formal_rejects_manifest_drift_from_screen_report(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             run_screen(
                 manifest=manifest(),
                 adapter=adapter,
@@ -168,7 +245,7 @@ class CoordinatorTests(unittest.TestCase):
     def test_formal_rejects_tampered_screen_ledger(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             run_screen(
                 manifest=manifest(),
                 adapter=adapter,
@@ -192,7 +269,7 @@ class CoordinatorTests(unittest.TestCase):
     def test_formal_recomputes_screen_pass_from_ledger_records(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FakeAdapter()
+            adapter = fake_adapter()
             run_screen(
                 manifest=manifest(),
                 adapter=adapter,
@@ -224,16 +301,19 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(len(adapter.calls), 40)
 
     def test_screen_failure_is_retained_and_blocks_formal(self) -> None:
-        class FailingAdapter(FakeAdapter):
-            def run(self, request: object) -> FakeRun:
-                run = super().run(request)
-                run.return_code = 1
-                run.failure_domain = "candidate"
-                return run
-
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            adapter = FailingAdapter()
+            adapter = fake_adapter(
+                AgentRun(
+                    return_code=1,
+                    timed_out=False,
+                    stdout=FakeRun.stdout,
+                    stderr=FakeRun.stderr,
+                    wall_ms=FakeRun.wall_ms,
+                    token_usage=None,
+                    failure_domain="candidate",
+                )
+            )
             screen = run_screen(
                 manifest=manifest(),
                 adapter=adapter,
@@ -277,7 +357,7 @@ class CoordinatorTests(unittest.TestCase):
             root = Path(raw)
             run_screen(
                 manifest=manifest(),
-                adapter=FakeAdapter(),
+                adapter=fake_adapter(),
                 output_root=root,
                 projection_factory=projection,
                 evaluation_factory=evaluate_with_snapshot,
