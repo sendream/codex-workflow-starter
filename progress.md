@@ -59,8 +59,9 @@
   分别携带 channel-specific transport 状态、RPC observation 或 Broker 事件以及 Workspace
   前后摘要；摘要 digest
   由验证器从原始事实重算，不能接受 Candidate、Runner 或派生 status 自证。
-- 该合同仍未实现 fresh RPC/Broker executor 或真实模型评估；Stage D 全套测试在加入后为
-  `42/42`，模型调用仍为 `0`，Phase 1B/M1 继续 blocked。
+- 新增 `case_runner.py`，只负责四 Case 的固定 ordinal、Host-only identity、独立目录和
+  Host-fact 校验；它不执行 channel 语义，也不接模型。Stage D 全套测试为 `45/45`，模型
+  调用仍为 `0`，Phase 1B/M1 继续 blocked。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

@@ -40,6 +40,7 @@ class CandidateTrialProjection:
     task_id: str
     arm: str
     case_ids: tuple[str, ...]
+    case_projections: tuple[CandidateCaseProjection, ...]
     candidate_payload: Mapping[str, object]
     candidate_payload_bytes: bytes
     candidate_payload_digest: str
@@ -230,6 +231,7 @@ def build_candidate_trial_projection(
             task_id=task_id,
             arm=arm,
             case_ids=tuple(item.case_id for item in projections),
+            case_projections=projections,
             candidate_payload=candidate_payload,
             candidate_payload_bytes=canonical_bytes(candidate_payload),
             candidate_payload_digest=digest_value(candidate_payload),

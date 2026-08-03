@@ -28,10 +28,14 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
      Hidden/Arm/Case 标签是否 fail-closed；
    - `stage-d-host-facts-v1` 是否强制 Host 来源、RPC/Broker 分别所需事实以及由原始字段
      重算 digest，是否拒绝 Candidate/Runner/派生 status 自证。
-4. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
+4. `tools/ghb_phase1b/case_runner.py`
+   - 是否只按固定 ordinal 配对四个结果；Case/Arm 身份是否保持 Host-only；
+   - 每个 Case 是否使用独立目录，失败是否停止后续 Case 并保留证据；
+   - Host facts 是否重新经过 channel-specific 合同校验。
+5. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
-4. 根状态和 SAP
+6. 根状态和 SAP
    - 是否仍明确 `Phase1B=blocked`、`M1=unsupported`、没有真实模型调用；
    - 是否没有把 local-unsigned M0/Attestation 外推为生产资格。
 
@@ -55,7 +59,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 42/42
+Stage D tests: 45/45
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass

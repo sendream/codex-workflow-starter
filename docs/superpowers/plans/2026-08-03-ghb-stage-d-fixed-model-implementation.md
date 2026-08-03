@@ -236,6 +236,9 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
   Broker channels. Candidate responses are four ordered, unlabeled results;
   Host facts carry the channel-specific transport, observation, event and
   workspace envelope and derive their digest from source bytes.
+- [x] Add zero-model Four-Case bundle plumbing that pairs results by fixed
+  ordinal, retains Host-only Case identity, allocates one directory per Case,
+  and validates the returned Host facts.
 - [ ] Implement the RPC/Broker fresh Case executors and independent evaluator
   that consume this contract before live wiring.
 

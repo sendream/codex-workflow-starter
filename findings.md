@@ -38,7 +38,7 @@
   bytes digest，便于独立重算输入绑定；coordinator 也不再允许仅凭 exit code 推断
   Outcome，必须注入独立 Host/Oracle evaluation。
 - 独立审核交接已写入 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`；
-  它只审查 pre-live 边界，不将 fake adapter 或 42/42 测试升级为 M1。
+  它只审查 pre-live 边界，不将 fake adapter 或 45/45 测试升级为 M1。
 
 ## Stage D Finding — Candidate/Host case contract frozen
 
@@ -48,6 +48,13 @@
   由验证器重算。
 - 这一步只关闭“RPC/Broker 输入/事实边界未定义”，不等同于已实现 fresh Case executor、
   Host Oracle evaluator 或 M1；后续实现必须分别完成 RPC/Broker 执行器并通过独立测试。
+
+## Stage D Finding — Four-Case Host bundle runner added
+
+- `case_runner.py` 将一个模型 Trial 的四个无标签结果按固定 ordinal 映射到 Host-only
+  Case metadata，每个 Case 使用独立目录；任何 Host fact 的 index/channel 漂移或执行异常
+  都 fail-closed，已创建目录保留用于证据。
+- 该模块是零模型编排边界，不是 RPC/Broker executor；仍不能产生 M1 或解除 live authorization。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
