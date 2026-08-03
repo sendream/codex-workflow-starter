@@ -79,9 +79,9 @@
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
-- 当前 pre-live handoff 已收口到 `410a4525f7a85081459e613d1f031f31bdd881bc`；新增的解析嵌套值规范化、failure-domain
+- 当前 pre-live handoff 已收口到 `aa77e98692505bc5419d9cd9d17e45bb161e8c78`；新增的解析嵌套值规范化、failure-domain
   fail-closed 回归、live permit、Screen/Formal binding、streaming output limit 和 path escape
-  回归已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
+  回归以及从 ledger outcome 重算 Screen gate 已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
   `Phase1B=blocked`。
 - Host-owned Candidate Workspace Snapshot 已加入：只记录受限路径/类型/大小/内容摘要，
   禁止 symlink/hardlink/special file，缺失/不安全/超限均不支持通过；snapshot digest 和
@@ -101,7 +101,7 @@
   和边界绑定，拒绝旧报告或篡改报告。
 - `CommandAdapter` 已改为 selectors 流式限额读取，超限即终止进程组并标记 candidate failure；
   `_materialize_workspace` 拒绝绝对、双斜线、`.` 和 `..` 逃逸路径。
-- 新增回归测试后 `tools/ghb_phase1b` 全套为 `87/87`；该结果仍是 zero-model pre-live evidence，
+- 新增回归测试后 `tools/ghb_phase1b` 全套为 `89/89`；该结果仍是 zero-model pre-live evidence，
   没有生成 M1、Attestation 或 Phase 1B 授权。下一步是更新 handoff 到新提交并重新交独立 reviewer。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)

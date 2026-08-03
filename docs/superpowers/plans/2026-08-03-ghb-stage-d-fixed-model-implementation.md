@@ -20,10 +20,10 @@ Adapter 执行，Host 事实与现有 Crosswalk/Oracle 结果分开保存。Stag
 
 ## Current implementation checkpoint
 
-截至 `410a4525f7a85081459e613d1f031f31bdd881bc`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
+截至 `aa77e98692505bc5419d9cd9d17e45bb161e8c78`，Task 0–5 的零模型骨架、授权包校验、Stage-D projection、四 Case
 Host executor、I1 evaluator 和 G10 coordinator factory 已实现；严格解析后的嵌套
 JSON 规范化、`AgentRun.failure_domain` fail-closed 语义和 Host-owned Workspace Snapshot
-也已覆盖。Stage-D focused tests 为 `87/87`，冻结 G10/r21 runtime source closure 未变，
+也已覆盖。Stage-D focused tests 为 `89/89`，冻结 G10/r21 runtime source closure 未变，
 模型调用为 `0`。
 Task 6（真实 Screen/Formal）仍未执行；缺少完整 live authorization 时不得创建正式
 Trial、调用模型或将 fake wiring 解释为 M1。

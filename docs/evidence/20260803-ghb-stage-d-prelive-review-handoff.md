@@ -3,7 +3,7 @@
 ## Review scope
 
 请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
-Head 为 `410a4525f7a85081459e613d1f031f31bdd881bc`（`fix(ghb): close stage-d prelive authorization gaps`），审查对象从实现提交
+Head 为 `aa77e98692505bc5419d9cd9d17e45bb161e8c78`（`fix(ghb): seal live adapter permits`），审查对象从实现提交
 `b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
 executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
@@ -91,13 +91,15 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 * 运行 Stage D fake tests 不触发网络、模型或旧 Attestation sink 写入。
 * 直接把真实 `CommandAdapter` 传给 `run_screen`/`run_formal` 必须 fail-closed；只有授权包装器可执行。
 * Screen ledger 缺失、记录数漂移、manifest/source/authorization digest 漂移时 Formal 必须零调用退出。
+* 即使重写 Screen report/ledger digest，Formal 也必须从 ledger outcome 重新派生 Screen gate。
+* 伪造 permit 形状或字段不能构造 `AuthorizedCommandAdapter`，也不能绕过 source/preflight/authorization 检查。
 
 ## Evidence boundary
 
 当前本地验证：
 
 ```text
-Stage D tests: 87/87
+Stage D tests: 89/89
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
