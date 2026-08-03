@@ -79,6 +79,9 @@
   Endpoint。
 - 下一步是独立 pre-live review 和用户单独授权后的 Screen；在授权包缺少 executable/argv、model、
   endpoint、Provider Epoch、配置/资源/token 合同任一项时，仍必须保持 `phase1b_not_authorized`。
+- 当前 pre-live handoff 已收口到 `f4de0d5`；新增的解析嵌套值规范化和 failure-domain
+  fail-closed 回归已纳入审查范围，仍不改变 `model calls=0`、`M1=unsupported` 和
+  `Phase1B=blocked`。
 
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 

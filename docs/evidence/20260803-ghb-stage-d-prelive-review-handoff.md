@@ -2,8 +2,10 @@
 
 ## Review scope
 
-请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。审查对象
-从实现提交 `b98e75b` 开始，包含其后 Stage-D-only 的 projection、case-contract 以及根状态/文档变更；冻结的 G10/r21
+请对 `ghb-calibration-v2-g10` Stage D 的 pre-live 边界进行独立代码审查。当前冻结审查
+Head 为 `f4de0d5`（`fix(ghb): preserve execution failure domains`），审查对象从实现提交
+`b98e75b` 开始，包含截至该 Head 的所有 Stage-D-only projection、case-contract、Host
+executor、evaluator、coordinator wiring 以及根状态/文档变更；冻结的 G10/r21
 benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff 不得被修改或
 作为本次 Stage D 代码的替代证据。
 
@@ -41,6 +43,8 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
      只有在调用方显式提供 stdout/stderr 时才评估，缺失应 fail-closed；
    - 不支持的 task/channel 组合是否 fail-closed，是否没有把 Host facts 直接当作 Trial
      judgment 或 M1 证据。
+   - 严格 Candidate JSON 解析产生的 tuple/MappingProxy 嵌套值是否在进入冻结 Host/RPC
+     原语前被安全规范化；O03/C01/C03/C04 是否覆盖对应回归。
 6. `tools/ghb_phase1b/evaluator.py`
    - 是否只加载 active G10 I1 Independent Oracle；
    - 是否只比较 Host observation，拒绝 Candidate 自报 `oracle_pass`/status；
@@ -49,6 +53,8 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - 是否只通过显式 factory 注入 coordinator；Candidate output 是否先经过四 Case 无标签协议，
      再进入 fresh Host executor 和 I1 evaluator；Malformed output 是否保持 inconclusive；
    - 该模块只允许 fake/authorized adapter 注入，不自行选择模型、Endpoint 或 live authorization。
+   - `AgentRun.failure_domain` 是否先于 Oracle 结果处理：candidate 域保留负结果，
+     infra/host/provider/unknown 域不能被误判为通过。
 8. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。

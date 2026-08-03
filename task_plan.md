@@ -41,7 +41,8 @@
   `g10_wiring.py` 已提供真实 coordinator 可注入的 Candidate output parsing、fresh Case 执行和
   I1 judgment 聚合；当前仅以 fake `AgentRun` 验证，仍不能进入真实 live wiring。
 - Stage D pre-live 独立审核交接已记录在 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，
-  等待 reviewer 反馈后再冻结 RPC/Broker executor 实现计划。
+  当前已绑定 Stage-D-only Head `f4de0d5`，包含 70/70 测试、解析嵌套值规范化和
+  failure-domain fail-closed 回归；等待 reviewer 反馈后再冻结 live wiring/Screen 计划。
 - r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。
 - 后续独立 Critical-Oracle I2 复核已对 `K-O04/K-C02/K-C03/K-C04` 明确 PASS：报告
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`（SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`），机器记录

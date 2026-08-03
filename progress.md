@@ -46,9 +46,10 @@
   继续 blocked；Trial ledger 已增加实际 Candidate bundle digest，并要求独立
   Host/Oracle evaluation 才能形成 Trial judgment。
 
-- 已新增 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，将 Projection、
-  coordinator fail-closed、Trial digest、32/32 测试和明确的未支持主张交给下一轮独立
-  pre-live reviewer；该 handoff 不授权模型调用。
+- 已新增并更新 `docs/evidence/20260803-ghb-stage-d-prelive-review-handoff.md`，当前绑定
+  Stage-D-only Head `f4de0d5`，覆盖 Projection、coordinator fail-closed、Trial digest、
+  70/70 测试、嵌套 JSON Host 规范化、failure-domain 语义和明确的未支持主张；该 handoff
+  不授权模型调用。
 
 ## Stage D Task 4A — RPC/Broker boundary contract frozen (zero-model)
 
