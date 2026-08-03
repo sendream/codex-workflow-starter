@@ -1,5 +1,11 @@
 # Task Plan
 
+## r20 Independent Global-M0 Review — Inconclusive (immutable)
+
+- r20 handoff、source bundle、raw state/report 已交由隔离 reviewer 独立复核；其从原始包重建了 8 个任务、167 个 slot、95 个 vector，并完成包级 digest、replacement、tamper 和选定 replay 检查。
+- 报告：`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r20-global-m0-review.md`；SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`。
+- Verdict=`INCONCLUSIVE`：完整 Verifier-B 语义边界套件被已撤销 G9 测试夹具阻塞；不建立 M0、不签发 Attestation、不解除 Phase 1B。r20 Runner/handoff 保持 immutable，不在原 generation 内修补。
+
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`

@@ -1,5 +1,11 @@
 # Progress
 
+## r20 Independent Global-M0 Review — Inconclusive (immutable)
+
+- 独立 reviewer 已从 r20 原始 handoff 重建 8 tasks、167 slots、95 vectors，并检查 archive/source/state/report 的 digest、replacement、tamper 与选定 replay。
+- 报告路径：`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r20-global-m0-review.md`；报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`。
+- 完整语义套件因旧 G9 fixture 与现行 G10 Authority 不兼容而无法闭合，Verdict=`INCONCLUSIVE`；M0、Attestation、Phase 1B 继续 blocked。r20 Runner/handoff 不修改、不复用。
+
 ## Active Review Result — r21 task79 Fresh Stage-C Complete, Global-M0 Review Running
 
 - task75–78 已分别失败封存，旧 roots 不可重试；task79 使用全新 roots 成功完成 producer、

@@ -1,5 +1,11 @@
 # Findings
 
+## r20 Independent Global-M0 Review — Inconclusive (immutable)
+
+- r20 原始交付包已完成隔离复核：8 tasks、167 slots、95 vectors 可从 handoff 重建；包级 integrity、replacement、tamper 和选定 replay 检查通过。
+- 独立报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`，最终结论为 `INCONCLUSIVE`，原因是完整 Verifier-B 语义负例套件仍被撤销 G9 fixture 阻塞。
+- 该结果不产生 M0/Attestation/Phase 1B 授权；r20 Runner、source bundle、raw state/report 和 handoff 均保持 immutable。后续只能使用新的 source-bound successor。
+
 ## Active Finding Update — r21 task79 Fresh Closure Complete, I2 Pending
 
 - task75–78 均已按一次性 reservation 合同失败封存，不允许覆盖、补写或复用；失败原因均为
