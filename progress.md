@@ -29,6 +29,11 @@
   implementation directory 不在其中），以及唯一 r12 adapter descriptor-bound source exception；
   除该固定 bytes/digest 外，r10–r15 的任何 output、capture、helper、verifier、digest、handoff
   都不得成为 r16 input。
+- r16 初版 Task 1 的 normal/-O 11/11 static contract、bash syntax 与 Python parse 都通过，但
+  Task 2 fresh scoped reviewer 发现两个真实 gate gap：preflight 前 nonzero 没有 durable freeze，
+  且 helper/authority 同步漂移没有独立 fixed digest。formal execution 保持未启动。当前回到
+  Task 1，补入 atomic `task-3-r16-formal-attempt` reservation、original-rc-preserving trap 与 fixed
+  helper/verifier/canonical-authority-record digest contract；修订版必须重新 RED/GREEN/review。
 
 ## 2026-08-03 Task74 r14 Opaque-Manifest Stop / r15 Recovery Planned
 

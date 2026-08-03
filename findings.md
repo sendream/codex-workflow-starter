@@ -49,6 +49,12 @@
   SDD implementation directory 不属于 output。唯一历史 source 例外是固定 digest 的 r12
   `r12_report_binding_check.py` descriptor-bound bytes；它不是 r12 runtime/report/capture/handoff
   input，r10–r15 的其他 output、capture、helper、verifier、digest 与 handoff 一律禁止复用。
+- r16 初版 Task 1 的静态 TDD 曾通过，但 fresh scoped review 正确阻断 formal execution：仅打印的
+  `ERR` trap 无法让 preflight 前失败持久冻结；Stage-C verifier 仅比较可变 authority 中的 helper
+  digest，helper 与 record 同步漂移会被放行。没有 r16 preflight/formal CLI/root/capture 被执行或创建。
+  修订必须加入 wrapper-entry atomic reservation、保留原始 nonzero 的 trap，以及 fixed helper/verifier/
+  canonical-authority-record digests 的三层校验；完成后重新做 TDD 和 fresh review，不能把旧 11/11
+  静态结果当作 Task 2 gate 通过。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空

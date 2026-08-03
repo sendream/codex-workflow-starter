@@ -13,6 +13,10 @@
 - r10–r15 roots and captures are immutable historical or failed evidence.
 - \`experiments/generic-harness-benchmark/\` remains byte-identical to \`021ed4e0196d7149084f905453fae443510cf14e\`.
 - Use eight new \`-r16\` roots and one r16 CLI capture directory only.
+- The wrapper has one additional, non-output one-shot reservation directory:
+  \`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-3-r16-formal-attempt\`.
+  It is created atomically before preflight and is never removed; it prevents
+  a failure before capture creation from becoming replayable.
 - The r15 scalar helper/verifier are historical-only and cannot be an r16
   runtime, handoff, digest, or fallback input. r16 creates and seals its own
   two small Stage-C operator sources before formal execution.
@@ -38,7 +42,7 @@
 **Produces:** committed r16 authority and active task id \`20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery\`.
 
 - [ ] **Step 1: Record only observed r15 facts.** State the exact Bash error, empty capture, absent formal roots, and that neither formal CLI began. Mark r15 immutable/frozen.
-- [ ] **Step 2: Bind r16.** Freeze the three \`env R16_*\` key sets, the exact eight formal root paths and one capture path, no benchmark diff, the r16 helper-authority exact-key contract, the literal Task-0 authority SHA (not live Git lookup), the sole descriptor-bound r12 adapter exception, and continuing false/blocked authorization.
+- [ ] **Step 2: Bind r16.** Freeze the three \`env R16_*\` key sets, the exact eight formal root paths, one capture path, and one preflight reservation path; no benchmark diff; the r16 helper-authority exact-key contract; fixed helper/verifier/authority-record digests; the literal Task-0 authority SHA (not live Git lookup); the sole descriptor-bound r12 adapter exception; and continuing false/blocked authorization.
 - [ ] **Step 3: Validate and commit authority.**
 
   \`\`\`bash
@@ -64,7 +68,7 @@
 
 **Produces:** unexecuted r16 wrapper and a contract proving bridge semantics without formal CLI invocation.
 
-- [ ] **Step 1: Write the failing contract.** Require the exact three \`env\` key sets; reject direct command-prefix assignments to readonly names; require \`unset PYTHONOPTIMIZE\`, explicit \`RuntimeError\` gates, and descriptor-bound r12 adapter bytes. Require fresh r16 helper and non-importing verifier paths, reject every r15 helper/verifier path, and require a future bundle authority record with exact helper/verifier digests. Add a harmless subprocess micro-test where direct \`RUNTIME="$RUNTIME" env\` fails and proposed \`env R16_* python3 -c\` returns exactly the supplied JSON mapping.
+- [ ] **Step 1: Write the failing contract.** Require the exact three \`env\` key sets; reject direct command-prefix assignments to readonly names; require \`unset PYTHONOPTIMIZE\`, explicit \`RuntimeError\` gates, and descriptor-bound r12 adapter bytes. Require fresh r16 helper and non-importing verifier paths, reject every r15 helper/verifier path, and require a future bundle authority record with fixed helper/verifier/authority-record digests. Require an atomic one-shot reservation before \`bash "$PREFLIGHT"\` and a trap that preserves the original failure status. Add harmless subprocess micro-tests where direct \`RUNTIME="$RUNTIME" env\` fails, proposed \`env R16_* python3 -c\` returns exactly the supplied JSON mapping, and a second \`mkdir\` reservation fails.
 - [ ] **Step 2: Run RED.**
 
   \`\`\`bash
@@ -73,7 +77,7 @@
   \`\`\`
 
   Expected: failure because the r16 wrapper does not exist.
-- [ ] **Step 3: Implement minimal ignored wrappers and r16-only Stage-C controls.** Use new r16 roots/capture and the r16 authority. Implement the fresh helper and a non-importing verifier; calculate their fixed SHA-256 values only after their tests are GREEN, embed those values in r16 preflight/wrapper, and never import or execute an r15 helper/verifier. In each formal-wrapper Python heredoc read only \`R16_*\` variables. Retain r15's *semantic* source/freshness/adapter checks, one Producer, one Verifier, byte-equality, bounded report facts and one r12 adapter invocation. The preflight/wrapper must descriptor-bind the two r16 sources into the fresh runtime bundle and write \`r16-stagec-helper-authority.json\` containing the r16 generation, authority commit, bundle-relative paths, both exact helper digests, and r12 adapter digest.
+- [ ] **Step 3: Implement minimal ignored wrappers and r16-only Stage-C controls.** Use new r16 roots/capture/reservation and the r16 authority. Implement the fresh helper and a non-importing verifier; calculate their fixed SHA-256 values only after their tests are GREEN, then calculate the canonical authority-record SHA-256 from the frozen values. Embed all three values in r16 preflight/wrapper, and never import or execute an r15 helper/verifier. In each formal-wrapper Python heredoc read only \`R16_*\` variables. Retain r15's *semantic* source/freshness/adapter checks, one Producer, one Verifier, byte-equality, bounded report facts and one r12 adapter invocation. The preflight/wrapper must descriptor-bind the two r16 sources into the fresh runtime bundle, write \`r16-stagec-helper-authority.json\`, and re-read it to require the fixed canonical authority-record digest. The future Stage-C verifier must require that same digest and fixed helper digest; its caller must check the fixed verifier digest before executing it.
 - [ ] **Step 4: Run GREEN and negative witnesses.**
 
   \`\`\`bash
@@ -93,8 +97,8 @@
 
 **Produces:** review verdict only; no formal output.
 
-- [ ] **Step 1: Verify static no-execution boundary.** Confirm each of the eight exact formal roots and the exact capture directory is absent; do not treat the SDD implementation directory as an output. Confirm no r10–r15 artifact, helper, verifier, digest, or handoff is consumed except the descriptor-bound r12 adapter source/digest exception.
-- [ ] **Step 2: Obtain fresh read-only review.** Review \`env\` semantics, all key sets, readonly-prefix mutations, one-shot scope, adapter sealing, r16 helper/verifier authority, descriptor-bound runtime-bundle copies, archive-open-before-verifier prohibition, and formal CLI count. Do not run wrapper, preflight or formal CLI.
+- [ ] **Step 1: Verify static no-execution boundary.** Confirm each of the eight exact formal roots, exact capture directory, and exact one-shot reservation is absent; do not treat the SDD implementation directory as an output. Confirm no r10–r15 artifact, helper, verifier, digest, or handoff is consumed except the descriptor-bound r12 adapter source/digest exception.
+- [ ] **Step 2: Obtain fresh read-only review.** Review \`env\` semantics, all key sets, readonly-prefix mutations, durable reservation-before-preflight behavior, trap status preservation, one-shot scope, adapter sealing, r16 helper/verifier/authority-record fixed digests, descriptor-bound runtime-bundle copies, archive-open-before-verifier prohibition, and formal CLI count. Do not run wrapper, preflight or formal CLI.
 - [ ] **Step 3: Gate execution.** A request for changes returns to Task 1; after three failed fixes pause for an architecture review.
 
 ### Task 3: One r16 zero-model formal freeze
@@ -102,11 +106,11 @@
 **Files:**
 
 - Create (ignored, once): \`.agent-state/experiments/ghb-calibration-v2-g10-task74-{runtime-bundle,state,reports,evidence,source,handoff,repack-a,repack-b}-r16/\`
-- Create (ignored, once): r16 CLI capture
+- Create (ignored, once): r16 one-shot reservation before preflight and r16 CLI capture after preflight
 
 **Produces:** fresh r16 runtime/state/report roots and report-binding result, or frozen r16 failure evidence.
 
-- [ ] **Step 1: Recheck authority and freshness immediately before execution.** The wrapper itself enforces these conditions.
+- [ ] **Step 1: Recheck authority and freshness immediately before execution.** The wrapper itself enforces these conditions, atomically reserves r16 before preflight, and no later execution may remove or replace that reservation.
 - [ ] **Step 2: Run exactly once.**
 
   \`\`\`bash
@@ -126,8 +130,8 @@
 
 **Produces:** scalar-only r16 handoff with Producer A/B byte equality, or a frozen r16 failure.
 
-- [ ] **Step 1: Write failing handoff contract.** Reject raw manifest access, \`dict(held.manifest)\`, r10–r15 inputs, an absent/malformed r16 helper authority record, any authority key other than its exact seven-key set, helper/verifier paths other than \`stage-c/r16_handoff_capture.py\` / \`stage-c/r16_handoff_capture_verifier.py\`, helper/verifier bytes that differ from the record, unsealed helper bytes, and non-r16 output roots. Require the non-importing verifier CLI to accept only the bundle-owned helper path, bundle-owned authority path, literal r16 generation, and literal Task-0 authority SHA.
-- [ ] **Step 2: Implement minimum handoff.** After a second freshness/freeze check of the r16 runtime/state/report roots, create exactly one exclusive \`handoff-r16/.stage-c-attempt\` reservation; an existing reservation fails closed. Consume only the descriptor-bound r16 helper and non-importing verifier copies from \`runtime-bundle-r16\`. Invoke the verifier against \`r16-stagec-helper-authority.json\`, fixed bundle-relative helper/verifier paths, literal generation, and literal authority SHA before any archive parser/open. Publish only archive/manifest digest, source head, sorted logical-root names and scalar capture; never use an r15 helper/verifier or any historical digest as fallback. Any nonzero result freezes r16 without retry.
+- [ ] **Step 1: Write failing handoff contract.** Reject raw manifest access, \`dict(held.manifest)\`, r10–r15 inputs, an absent/malformed r16 helper authority record, any authority key other than its exact seven-key set, helper/verifier paths other than \`stage-c/r16_handoff_capture.py\` / \`stage-c/r16_handoff_capture_verifier.py\`, helper/verifier bytes that differ from the fixed r16 literal, an authority record whose canonical digest differs from the fixed r16 literal, unsealed helper bytes, and non-r16 output roots. Require the non-importing verifier CLI to accept only the bundle-owned helper path, bundle-owned authority path, fixed authority-record digest, literal r16 generation, and literal Task-0 authority SHA.
+- [ ] **Step 2: Implement minimum handoff.** After a second freshness/freeze check of the r16 runtime/state/report roots, create exactly one exclusive \`handoff-r16/.stage-c-attempt\` reservation; an existing reservation fails closed. Before invoking anything, compare the bundle verifier bytes against the fixed r16 verifier digest. Consume only the descriptor-bound r16 helper and non-importing verifier copies from \`runtime-bundle-r16\`. Invoke the verifier against \`r16-stagec-helper-authority.json\`, fixed bundle-relative helper/verifier paths, fixed authority-record digest, literal generation, and literal authority SHA before any archive parser/open. Publish only archive/manifest digest, source head, sorted logical-root names and scalar capture; never use an r15 helper/verifier or any historical digest as fallback. Any nonzero result freezes r16 without retry.
 - [ ] **Step 3: Verify A/B.** Reopen/repack and compare canonical bytes; failures freeze r16 without retry.
 
 ### Task 5: Bounded isolated review and state closeout

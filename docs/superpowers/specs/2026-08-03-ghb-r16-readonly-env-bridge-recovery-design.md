@@ -101,18 +101,25 @@ non-importing, bundle-owned verifier boundary:
 python3 <runtime-bundle-r16>/stage-c/r16_handoff_capture_verifier.py \
   --helper <runtime-bundle-r16>/stage-c/r16_handoff_capture.py \
   --authority <runtime-bundle-r16>/stage-c/r16-stagec-helper-authority.json \
+  --expected-authority-digest <fixed-r16-authority-record-sha256> \
   --expected-generation <literal-r16-generation> \
   --expected-authority-commit <literal-task-0-sha>
 ```
 
 The verifier must re-read the authority record and helper bytes, compare the
-exact paths/digests/literals, and fail closed before any archive parser or
-archive open is called. Stage-C then creates one exclusive
+exact paths/digests/literals, require the record's helper digest to equal the
+fixed r16 helper digest, and require the canonical authority-record bytes to
+equal the fixed r16 authority-record digest. The future Stage-C shell boundary
+separately compares the bundle verifier bytes with its fixed verifier digest
+before it executes that verifier. These three fixed values prevent a helper,
+authority record, and/or verifier from mutually making a later drift look
+valid. All checks fail closed before any archive parser or archive open is
+called. Stage-C then creates one exclusive
 `handoff-r16/.stage-c-attempt` reservation after a second root-freshness/freeze
 check; an existing reservation or any nonzero result freezes r16 and forbids a
 retry.
 
-## Exact r16 output boundary
+## Exact r16 output boundary and one-shot reservation
 
 The only r16 formal output/capture paths are these nine repo-relative paths:
 
@@ -132,6 +139,19 @@ The first eight are formal roots. The ninth is the only CLI-capture directory
 and is not a formal root. The r16 SDD implementation directory itself is not
 one of the nine outputs. Preflight mechanically checks each listed path is
 absent before output creation and does not infer freshness from a glob.
+
+The formal wrapper also owns exactly one non-output, durable reservation path:
+
+```text
+.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-3-r16-formal-attempt
+```
+
+At wrapper entry it verifies that this reservation and all nine listed paths
+are absent, then creates the reservation atomically with `mkdir` **before**
+preflight. The empty directory already makes a later wrapper invocation fail
+closed; an `ERR` trap may write a best-effort diagnostic inside it but must
+preserve the original nonzero status. Neither a preflight failure nor a
+failure before CLI-capture creation may make r16 re-runnable.
 
 The sole historical-source exception is the descriptor-bound byte sequence of
 the frozen r12 adapter at

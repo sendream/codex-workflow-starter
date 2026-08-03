@@ -56,6 +56,11 @@
   r12 report-binding adapter bytes，绝不允许由此扩展到 r12 或 r10–r15 的 runtime、report、capture、
   helper、verifier、digest 或 handoff。r16 helper authority 的七个键及 Task-0 committed literal
   authority SHA 均须在 formal execution 前冻结，禁止 live Git lookup。
+- r16 初版 ignored Task 1 已完成 real Bash bridge RED/GREEN，但 Task 2 fresh scoped review 阻断了
+  formal execution：其 `ERR` trap 在 capture 创建前无 durable freeze，Stage-C verifier 也未把 helper
+  与 canonical authority record 分别钉到 fixed r16 digests。r16 当前必须新增 wrapper-entry atomic
+  reservation、original-rc-preserving failure record 与三层 fixed digest contract，再重新 TDD/review；
+  旧 static pass 不得解锁 preflight 或 formal CLI。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
