@@ -45,7 +45,11 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
    - 是否只加载 active G10 I1 Independent Oracle；
    - 是否只比较 Host observation，拒绝 Candidate 自报 `oracle_pass`/status；
    - 是否对未知任务、未知 Case、未知 Predicate fail-closed。
-7. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
+7. `tools/ghb_phase1b/g10_wiring.py`
+   - 是否只通过显式 factory 注入 coordinator；Candidate output 是否先经过四 Case 无标签协议，
+     再进入 fresh Host executor 和 I1 evaluator；Malformed output 是否保持 inconclusive；
+   - 该模块只允许 fake/authorized adapter 注入，不自行选择模型、Endpoint 或 live authorization。
+8. `tools/ghb_phase1b/adapter.py`、`schedule.py`、`manifest.py`、`preflight.py`
    - no-shell、进程组清理、环境白名单、token measured/unavailable 和 40/120 schedule；
    - Stage C digest binding、source-closure 检查和 `phase1b_not_authorized` fail-closed。
 8. 根状态和 SAP
@@ -72,7 +76,7 @@ benchmark runtime、Runner、Authority、Schema、raw state/report 和 handoff �
 当前本地验证：
 
 ```text
-Stage D tests: 61/61
+Stage D tests: 64/64
 Python compile: pass
 workflow self-check: pass
 frozen G10 runtime source-closure check: pass
@@ -84,8 +88,8 @@ M1: unsupported
 这些结果只证明 pre-live 实现边界，不证明：
 
 * Public Case 的实际 model-task 交互已实现；
-* 全部 RPC/Broker fresh Case executor 已接入真实 coordinator；
-* Trial 级 Candidate stdout/stderr、Workspace snapshot 和 Outcome/Control/Cost 聚合已完成；
+* 已获得真实 live authorization 并启动模型；
+* Screen/Formal 的真实 Trial 已完成并形成 M1；
 * Screen/Formal 已运行；
 * M1、M2、Probation 或生产安全成立。
 

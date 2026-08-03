@@ -252,6 +252,9 @@ def run_formal(*, manifest: Mapping[str, object], adapter: CommandAdapter, outpu
 - [ ] Wire the task-specific executor/evaluator to the coordinator with real Trial
   stdout/stderr, Workspace snapshot, and judgment aggregation. Host facts alone are
   not a Trial judgment and do not establish M1.
+- [x] Add zero-model `g10_wiring.py` factories for coordinator injection and test them
+  with fake `AgentRun`; malformed Candidate output remains inconclusive. This does
+  not authorize a real adapter or establish M1.
 
 This task is intentionally a pre-live boundary, not an M1 run. The current
 stdin-only adapter and zero-model coordinator must not be treated as a complete

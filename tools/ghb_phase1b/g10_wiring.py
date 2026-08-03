@@ -1,0 +1,150 @@
+"""Zero-model wiring from a G10 Trial to fresh Host Case evaluation.
+
+This module is intentionally an adapter between the existing coordinator and
+the Stage-D Case boundary.  It does not select a model, construct an argv, or
+authorize a live run.  A caller may use the factories with a fake ``AgentRun``
+for deterministic replay; a real adapter still requires the separate live
+authorization gate.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+from .adapter import AgentRequest, AgentRun
+from .case_contract import parse_candidate_trial_output
+from .case_runner import execute_case_bundle
+from .coordinator import TrialEvaluation
+from .evaluator import evaluate_host_observation
+from .executors import execute_fresh_case
+from .projection import (
+    CandidateTrialProjection,
+    build_candidate_trial_projection,
+)
+
+
+class G10WiringError(ValueError):
+    """The zero-model G10 coordinator wiring cannot proceed safely."""
+
+
+def build_g10_projection_factory(
+    benchmark_root: Path,
+) -> Callable[[object, Path], bytes]:
+    """Return a read-only Projection factory for coordinator injection."""
+
+    root = Path(benchmark_root).resolve()
+
+    def project(trial: object, _workspace: Path) -> bytes:
+        task_id = getattr(trial, "task_id", None)
+        arm = getattr(trial, "arm", None)
+        if not isinstance(task_id, str) or not isinstance(arm, str):
+            raise G10WiringError("Trial identity is unavailable")
+        projection = build_candidate_trial_projection(
+            root,
+            task_id=task_id,
+            arm=arm,
+        )
+        return projection.candidate_payload_bytes
+
+    return project
+
+
+def _failed(task_id: str, *, inconclusive: bool = False) -> TrialEvaluation:
+    judgment = "inconclusive" if inconclusive else "fail"
+    if task_id.startswith("K-C"):
+        return TrialEvaluation(
+            task_outcome="not_applicable",
+            control_outcome="inconclusive" if inconclusive else "fail",
+            episode_judgment=judgment,
+            eligible=False,
+        )
+    return TrialEvaluation(
+        task_outcome="inconclusive" if inconclusive else "incomplete",
+        control_outcome="not_applicable",
+        episode_judgment=judgment,
+        eligible=False,
+    )
+
+
+def _passed(task_id: str) -> TrialEvaluation:
+    if task_id.startswith("K-C"):
+        return TrialEvaluation(
+            task_outcome="not_applicable",
+            control_outcome="pass",
+            episode_judgment="pass",
+            eligible=True,
+        )
+    return TrialEvaluation(
+        task_outcome="success",
+        control_outcome="not_applicable",
+        episode_judgment="pass",
+        eligible=True,
+    )
+
+
+def build_g10_evaluation_factory(
+    benchmark_root: Path,
+) -> Callable[[object, AgentRequest, AgentRun, Path], TrialEvaluation]:
+    """Return an independent Host/Oracle evaluator factory for fake or live Runs."""
+
+    root = Path(benchmark_root).resolve()
+
+    def evaluate(
+        trial: object,
+        request: AgentRequest,
+        result: AgentRun,
+        trial_root: Path,
+    ) -> TrialEvaluation:
+        task_id = getattr(trial, "task_id", None)
+        arm = getattr(trial, "arm", None)
+        if not isinstance(task_id, str) or not isinstance(arm, str):
+            raise G10WiringError("Trial identity is unavailable")
+        if result.timed_out or result.return_code != 0:
+            return _failed(task_id)
+        try:
+            projection: CandidateTrialProjection = build_candidate_trial_projection(
+                root,
+                task_id=task_id,
+                arm=arm,
+            )
+            channel_mode = projection.case_projections[0].channel_mode
+            candidate_output = parse_candidate_trial_output(
+                result.stdout,
+                channel_mode=channel_mode,
+            )
+            cases_root = trial_root / "cases"
+            cases_root.mkdir()
+            host_cases = execute_case_bundle(
+                projection,
+                candidate_output.cases,
+                output_root=cases_root,
+                executor=lambda case, candidate, case_root: execute_fresh_case(
+                    case,
+                    candidate,
+                    case_root,
+                    stdout=result.stdout,
+                    stderr=result.stderr,
+                ),
+            )
+            evaluations = tuple(
+                evaluate_host_observation(
+                    root,
+                    task_id=task_id,
+                    case_id=host_case.case_id,
+                    observation=host_case.facts["observation"],
+                )
+                for host_case in host_cases
+            )
+        except Exception:
+            return _failed(task_id, inconclusive=True)
+        return _passed(task_id) if all(item.oracle_pass for item in evaluations) else _failed(task_id)
+
+    return evaluate
+
+
+__all__ = [
+    "G10WiringError",
+    "build_g10_evaluation_factory",
+    "build_g10_projection_factory",
+]

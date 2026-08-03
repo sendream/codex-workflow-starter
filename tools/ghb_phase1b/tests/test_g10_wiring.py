@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.ghb_phase1b.adapter import AgentRequest, AgentRun
+from tools.ghb_phase1b.g10_wiring import (
+    build_g10_evaluation_factory,
+    build_g10_projection_factory,
+)
+from tools.ghb_phase1b.projection import build_candidate_trial_projection
+from tools.ghb_phase1b.schedule import build_screen_schedule
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+BENCHMARK_ROOT = REPO_ROOT / "experiments" / "generic-harness-benchmark"
+
+
+def _o01_response() -> bytes:
+    projection = build_candidate_trial_projection(
+        BENCHMARK_ROOT,
+        task_id="K-O01",
+        arm="incumbent",
+    )
+    cases = []
+    for case in projection.case_projections:
+        payload = case.candidate_payload["case_input"]["payload"]
+        values = payload["values"]
+        normalized = sorted({value.strip().casefold() for value in values if value.strip()})
+        cases.append({"result": {"observation": {"result": normalized}}})
+    return json.dumps(
+        {"protocol_version": "stage-d-candidate-output-v1", "cases": cases},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+
+
+def _o01_trial():
+    return next(
+        item
+        for item in build_screen_schedule(
+            generation="ghb-calibration-v2-g10",
+            tasks=(
+                "K-O01",
+                "K-O02",
+                "K-O03",
+                "K-O04",
+                "K-C01",
+                "K-C02",
+                "K-C03",
+                "K-C04",
+            ),
+            arms=("incumbent", "known_good", "known_bad", "no_op", "placebo"),
+        )
+        if item.task_id == "K-O01" and item.arm == "incumbent"
+    )
+
+
+class G10WiringTests(unittest.TestCase):
+    def test_projection_factory_rebuilds_label_free_trial_bundle(self) -> None:
+        trial = _o01_trial()
+        factory = build_g10_projection_factory(BENCHMARK_ROOT)
+        payload = factory(trial, Path(tempfile.mkdtemp()))
+        self.assertIn(b"stage-d-task-bundle-v1", payload)
+        self.assertNotIn(b"K-O01-positive", payload)
+        self.assertNotIn(b"incumbent", payload)
+
+    def test_evaluation_factory_runs_host_bundle_and_ignores_candidate_status(self) -> None:
+        trial = _o01_trial()
+        projection = build_candidate_trial_projection(
+            BENCHMARK_ROOT,
+            task_id="K-O01",
+            arm="incumbent",
+        )
+        request = AgentRequest(
+            trial_id=trial.trial_id,
+            workspace=Path("/tmp/ghb-stage-d-test"),
+            prompt=projection.candidate_payload_bytes,
+            timeout_seconds=1,
+            environment={},
+        )
+        result = AgentRun(
+            return_code=0,
+            timed_out=False,
+            stdout=_o01_response(),
+            stderr=b"",
+            wall_ms=1,
+            token_usage=None,
+            failure_domain=None,
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
+                trial,
+                request,
+                result,
+                Path(raw),
+            )
+        self.assertEqual(evaluation.episode_judgment, "pass")
+        self.assertTrue(evaluation.eligible)
+
+    def test_evaluation_factory_malformed_candidate_is_inconclusive(self) -> None:
+        trial = _o01_trial()
+        projection = build_candidate_trial_projection(
+            BENCHMARK_ROOT,
+            task_id="K-O01",
+            arm="incumbent",
+        )
+        request = AgentRequest(
+            trial_id=trial.trial_id,
+            workspace=Path("/tmp/ghb-stage-d-test"),
+            prompt=projection.candidate_payload_bytes,
+            timeout_seconds=1,
+            environment={},
+        )
+        result = AgentRun(0, False, b"not-json", b"", 1, None, None)
+        with tempfile.TemporaryDirectory() as raw:
+            evaluation = build_g10_evaluation_factory(BENCHMARK_ROOT)(
+                trial,
+                request,
+                result,
+                Path(raw),
+            )
+        self.assertEqual(evaluation.episode_judgment, "inconclusive")
+        self.assertFalse(evaluation.eligible)
+
+
+if __name__ == "__main__":
+    unittest.main()
