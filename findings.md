@@ -6,7 +6,7 @@
 - 独立报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`，最终结论为 `INCONCLUSIVE`，原因是完整 Verifier-B 语义负例套件仍被撤销 G9 fixture 阻塞。
 - 该结果不产生 M0/Attestation/Phase 1B 授权；r20 Runner、source bundle、raw state/report 和 handoff 均保持 immutable。后续只能使用新的 source-bound successor。
 
-## Active Finding Update — r21 task79 Fresh Closure Complete, I2 Pending
+## Active Finding Update — r21 task79 Fresh Closure Complete, I2 Inconclusive
 
 - task75–78 均已按一次性 reservation 合同失败封存，不允许覆盖、补写或复用；失败原因均为
   operator 收尾/绑定缺陷，不能解释为 benchmark 失败。
@@ -17,7 +17,9 @@
   records、1409 state/1406 raw run leaves、report、evidence manifest、handoff parser 和 A/B
   repack 均闭合。handoff archive digest 为
   `sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c`。
-- task79 仍不建立 Global M0：report 明确 `critical_oracle_i2_review=pending_external_oracle_review`、
+- task79 隔离 Global-M0 reviewer 已完成复核；报告 `.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`
+  SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。handoff/A-B
+  self-integrity PASS，但 I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`；因此继续保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_readiness=blocked`。
 - 当前唯一剩余高层风险是独立 reviewer 是否能在其隔离环境中获得并重建完整 raw roots，以及
   是否发现 source/runtime/provenance/Oracle 语义问题；本地 producer/verifier pass 不可替代该审查。

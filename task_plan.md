@@ -9,7 +9,8 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
-- Lifecycle state: `r21-task79-formal-complete / isolated-global-m0-review-pending / m0-blocked`。
+- Lifecycle state: `r21-task79-formal-complete / isolated-global-m0-review-complete-inconclusive / m0-blocked`。
+- r21/task79 隔离复核报告：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。handoff/A-B self-integrity PASS，但 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`；不生成 M0、Attestation 或 Phase 1B 授权。
 - task75、task76、task77、task78 均按 one-shot 规则封存为 immutable failed attempts：分别暴露
   launcher CLI 路径、systemd 会话环境、verifier 路径替换和 execution-record argv digest 的
   operator 缺陷；不得复用其任何 root。task79 使用全新 source/runtime/state/report/evidence/
@@ -25,9 +26,9 @@
   slots、40 generated、32 critical adversarial、63 mutation slots、95 vectors、0 model calls；
   `global_m0_independent_established=false`、`attestation_allowed=false`、`phase1b_ready=false`、
   `phase1b_readiness=blocked`。这些是本地闭包证据，不是 I2/M0 结论。
-- 当前已将 task79 handoff 交给隔离 Global-M0 reviewer；reviewer 必须从 fresh roots 独立重建
-  source/runtime/run/evidence/handoff、执行 tamper/revocation/旧 task75–78 拒绝检查。明确 PASS
-  前禁止 M0、Attestation、Task70、Phase 1B 和任何模型 Trial。
+- 当前已将 task79 handoff 交给隔离 Global-M0 reviewer；reviewer 已从 fresh roots 独立重建
+  source/runtime/run/evidence/handoff，并完成 tamper/revocation/旧 task75–78 拒绝检查；由于 I2
+  未通过，继续禁止 M0、Attestation、Task70、Phase 1B 和任何模型 Trial。
 - 独立 reviewer 已完成当前 r20 复核，报告为
   `.superpowers/sdd/2026-08-03-ghb-g10-global-m0-review-current.md`，SHA-256
   `e0006388d43b4ab0d73a803fdda389e00f4c45516d8da225b7f6953a9718e8dc`。

@@ -6,7 +6,7 @@
 - 报告路径：`.superpowers/sdd/2026-08-03-ghb-r16-readonly-env-bridge-recovery-implementation/task-4a-r20-global-m0-review.md`；报告 SHA-256=`sha256:e75aba83102a121168eb293df732345ed83094e5b8b764e7fcd17ef39b967d12`。
 - 完整语义套件因旧 G9 fixture 与现行 G10 Authority 不兼容而无法闭合，Verdict=`INCONCLUSIVE`；M0、Attestation、Phase 1B 继续 blocked。r20 Runner/handoff 不修改、不复用。
 
-## Active Review Result — r21 task79 Fresh Stage-C Complete, Global-M0 Review Running
+## Active Review Result — r21 task79 Fresh Stage-C Complete, Global-M0 Review Inconclusive
 
 - task75–78 已分别失败封存，旧 roots 不可重试；task79 使用全新 roots 成功完成 producer、
   Verifier B、evidence、handoff 和 A/B repack。
@@ -18,9 +18,10 @@
   1409 state files、1406 raw run leaves、0 model calls；本地重建和 A/B repack 字节一致。
 - downstream flags 继续为：`global_m0_independent_established=false`、
   `attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。
-- 隔离 Global-M0 reviewer 已收到 task79 exact roots，正在独立验证 source binding、runtime
-  closure、raw run provenance、tamper/revocation、A/B repack 和旧 task75–78 拒绝路径；在其
-  明确 PASS 前，不运行 Task70、Attestation、Phase 1B 或任何模型。
+- 隔离 Global-M0 reviewer 已完成 task79 exact roots 的 source binding、runtime closure、raw run
+  provenance、tamper/revocation、A/B repack 和旧 task75–78 拒绝路径检查。报告为
+  `.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`，SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`；handoff/A-B self-integrity PASS，I2=`INCONCLUSIVE/BLOCK`，Global M0=`BLOCK`。
+- 未生成 M0、Attestation 或 Phase 1B 授权；下游继续 blocked。
 
 ## Local Validation — r21 task79
 
