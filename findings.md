@@ -26,6 +26,10 @@
   已授权收敛为独立 source verifier。verifier 只对 helper bytes 比对固定 digest、不导入
   helper，Task 4 将在任何 archive open 前调用它。该防漂移控制不形成 Attestation 或
   global-M0 证据。
+- r15 Task 2 已通过 independent scoped re-review：helper 的固定 digest 未漂移；verifier
+  的 `--helper` CLI 对可读 drift、缺失文件和 expected-digest override 都 fail-closed，且只
+  发出 expected/actual scalar digest。该 gate 只允许 r15 进入 Task 3 preflight，不支持
+  formal success、M0、Attestation 或 Phase1B。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
@@ -41,8 +45,8 @@
 - Historical / Superseded：此前指向 r13 fresh formal source freeze、fresh Phase1A、
   Verifier B、source bundle/handoff/repack 与 r14 handoff recovery 的执行序列均已失效；
   r10–r14 roots 一律不得续跑、补建、复用或作为 formal 输入。
-- 当前唯一允许的顺序是：在八个全新 r15 roots 上，按 r15 TDD 计划完成 scalar-capture
-  contract/preflight → fresh zero-model formal freeze、fresh A/B、fresh
+- 当前唯一允许的顺序是：在八个全新 r15 roots 上，按 r15 TDD 计划完成 Task 3 preflight →
+  fresh zero-model formal freeze、fresh A/B、fresh
   source/evidence/handoff、scalar-only A/B repackage → bounded isolated review。任何
   历史 r10–r14 local result、repack、report 或 handoff digest 均不能支持 M0、Attestation
   或 Task70。

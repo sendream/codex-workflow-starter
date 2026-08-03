@@ -3,7 +3,7 @@
 ## Current phase
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-recovery-planned`。
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-task2-reviewed-preflight-pending`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -31,6 +31,11 @@
 - r15 的 ignored scalar helper 另由 non-importing verifier 固定其完整 source digest；
   Task 4 在任何 Stage-C archive open 前必须 fail-closed 验证该 digest。该本地 integrity
   check 不是新的 trust root，不改变 M0、Attestation 或 Phase1B 边界。
+- r15 Task 2 已经在 helper contract 6/6、verifier contract 7/7 的本地复跑和独立
+  scoped re-review 后闭合。verifier 的唯一 business CLI 为 `--helper`：固定 helper 成功
+  时输出 expected/actual digest scalars，readable drift 或缺失 helper 都非零 fail-closed；
+  它不接收 expected-digest override，也不读取 parser-owned payload。该结果只允许进入
+  Task 3 preflight，不能授权 formal evidence、M0、Attestation 或 Phase1B。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
@@ -288,7 +293,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前下一步只能先完成 r15 Task 2 的独立 helper source-verifier TDD 与 scoped review；仅在
-这些门禁通过后，才可在八个 fresh r15 roots 运行 zero-model formal freeze。r10–r14
+当前下一步只能先完成 r15 Task 3 的 preflight TDD、独立 scoped review 和 freeze-ready
+检查；仅在这些门禁通过后，才可在八个 fresh r15 roots 运行一次 zero-model formal freeze。r10–r14
 不得被消费或承接。始终保持 `global_m0_independent_established=false`、
 `attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。

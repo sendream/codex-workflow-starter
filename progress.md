@@ -3,8 +3,8 @@
 ## Current Phase
 
 - Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-recovery-planned`
-- Next Action: `完成 r15 Task 2 的独立 helper source-verifier TDD 与 scoped review；仅通过后才在全新 r15 roots 运行零模型 formal freeze。`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-task2-reviewed-preflight-pending`
+- Next Action: `完成 r15 Task 3 preflight 的 TDD、scoped review 与 freeze-ready 检查；仅通过后才在全新 r15 roots 运行一次零模型 formal freeze。`
 
 ## 2026-08-03 Task74 r14 Opaque-Manifest Stop / r15 Recovery Planned
 
@@ -22,6 +22,10 @@
   模块加载期 rebinding。用户已确认采用独立 source verifier：它不 import helper，只把
   helper bytes 与 frozen SHA-256 literal 比较；Task 4 在 archive open 前调用，任何 drift
   fail-closed。该调整仅收敛 operator integrity，不授予 M0、Attestation 或 Phase1B。
+- r15 Task 2 已完成：helper contract 6/6、verifier contract 7/7 在当前工作区复跑；fresh
+  scoped re-review 确认 `--helper` CLI 成功时只输出 expected/actual digest scalars，readable
+  drift、missing helper 和 expected-digest override 均非零。该局部控制只解锁 Task 3
+  preflight；r15 仍未创建任何 formal root，M0/Attestation/Phase1B 继续 false/blocked。
 - r15 规格和 TDD 计划为
   `docs/superpowers/specs/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-design.md`
   与
