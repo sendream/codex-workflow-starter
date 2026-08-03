@@ -1,0 +1,14 @@
+{
+  "record_type": "stage_d_live_config_example",
+  "suite_generation": "ghb-calibration-v2-g10",
+  "approved_executable": "/usr/bin/false",
+  "approved_argv": ["/usr/bin/false"],
+  "requested_model": "operator-supplied-at-live-authorization",
+  "accepted_model": "operator-supplied-at-live-authorization",
+  "endpoint": "operator-supplied-at-live-authorization",
+  "provider_epoch": "operator-supplied-at-live-authorization",
+  "token_accounting": "measured-or-unavailable",
+  "screen_trial_cap": 40,
+  "formal_trial_cap": 120,
+  "credentials": "never store credentials in this file"
+}

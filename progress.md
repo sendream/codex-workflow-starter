@@ -16,6 +16,23 @@
 - 已执行只读 `phase1b-preflight-v2` 负例：缺少符合 Stage C 字段合同的审查记录/Stage D
   manifest 时返回 `phase1b_not_authorized`，无模型调用、无状态写入。
 
+## Stage D Preparation — SAP Frozen Candidate; Zero-Model Coordinator Ready
+
+- 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md` 与对应 TDD
+  实施计划；Stage D 仍只允许在用户明确提供模型、Endpoint、Provider Epoch、配置/资源摘要和
+  live-run authorization 后运行，当前没有模型调用。
+- 新增 `tools/ghb_phase1b/` 的冻结输入、确定性 40/120 调度、无 shell Command Adapter、
+  manifest/preflight、fake coordinator、Evidence Ledger 和授权包校验；当前仅是零模型执行骨架，
+  尚不产生 M1 sensitivity evidence。
+- Stage D 单元测试 `23/23` 通过；Python compile、只读 `phase1b-preflight-v2` 负例和仓库
+  `verify-workflow-self-check.sh` 通过。冻结 g10 runtime source closure 校验使用
+  governance/calibration-v2/runner/schemas-v2 四个声明路径，已通过；后续测试适配文件不改变
+  冻结运行时闭包。
+- 当前边界保持：`global_m0=established (local-unsigned)`、`Attestation=issued
+  (local-unsigned)`、`Phase1B=blocked`、`M1/M2/production=unsupported`。下一步是独立复核
+  Stage D manifest/adapter 后，再由用户提供完整 live authorization；不得用 fake coordinator
+  或旧 Attestation 代替真实模型实验。
+
 ## r20 Independent Global-M0 Review — Inconclusive (immutable)
 
 - 独立 reviewer 已从 r20 原始 handoff 重建 8 tasks、167 slots、95 vectors，并检查 archive/source/state/report 的 digest、replacement、tamper 与选定 replay。

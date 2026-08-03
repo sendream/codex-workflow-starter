@@ -1,0 +1,130 @@
+"""Zero-model-testable Stage D Screen/Formal coordinator."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Mapping, Protocol
+
+from .adapter import AgentRequest, AgentRun
+from .evidence import append_record, write_report
+from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_formal_schedule, build_screen_schedule
+
+
+class CoordinatorError(ValueError):
+    """Stage D execution cannot continue under the frozen contract."""
+
+
+class _Adapter(Protocol):
+    def run(self, request: AgentRequest) -> AgentRun: ...
+
+
+def _validate_manifest(manifest: Mapping[str, object]) -> None:
+    if manifest.get("suite_generation") != "ghb-calibration-v2-g10":
+        raise CoordinatorError("coordinator requires g10")
+    if manifest.get("trial_cap") != 120:
+        raise CoordinatorError("coordinator requires trial_cap=120")
+
+
+def _request(trial: TrialSpec, workspace: Path) -> AgentRequest:
+    # This is a label-free skeleton input. A live task projection must replace
+    # the payload with the selected Public Spec and must never expose arm labels.
+    prompt = json.dumps(
+        {"task_id": trial.task_id, "contract": "stage-d-public-input"},
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return AgentRequest(
+        trial_id=trial.trial_id,
+        workspace=workspace,
+        prompt=prompt,
+        timeout_seconds=900,
+        environment={},
+    )
+
+
+def _run_trial(trial: TrialSpec, adapter: _Adapter, trial_root: Path) -> dict[str, object]:
+    trial_root.mkdir(parents=True, exist_ok=False)
+    workspace = trial_root / "workspace"
+    workspace.mkdir()
+    result = adapter.run(_request(trial, workspace))
+    return {
+        "trial_id": trial.trial_id,
+        "task_id": trial.task_id,
+        "arm": trial.arm,
+        "repeat": trial.repeat,
+        "channel": trial.channel,
+        "is_formal": trial.is_formal,
+        "schedule_digest": trial.schedule_digest,
+        "return_code": result.return_code,
+        "timed_out": result.timed_out,
+        "stdout_digest": _digest(result.stdout),
+        "stderr_digest": _digest(result.stderr),
+        "wall_ms": result.wall_ms,
+        "token_usage": result.token_usage,
+        "token_status": "measured" if result.token_usage is not None else "unavailable",
+        "failure_domain": result.failure_domain,
+        "outcome": "pass" if result.failure_domain is None and result.return_code == 0 else "candidate_negative",
+    }
+
+
+def _digest(value: bytes) -> str:
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def _run_schedule(
+    *, schedule: tuple[TrialSpec, ...], adapter: _Adapter, output_root: Path, channel: str
+) -> dict[str, object]:
+    channel_root = output_root / channel
+    channel_root.mkdir(parents=True, exist_ok=False)
+    ledger = channel_root / "ledger.jsonl"
+    records: list[dict[str, object]] = []
+    with ledger.open("x", encoding="utf-8") as stream:
+        for index, trial in enumerate(schedule):
+            record = _run_trial(trial, adapter, channel_root / f"trial-{index:03d}")
+            append_record(stream, record)
+            records.append(record)
+    passed = all(record["outcome"] == "pass" for record in records)
+    report = {
+        "suite_generation": "ghb-calibration-v2-g10",
+        "channel": channel,
+        "trial_count": len(records),
+        "passed_count": sum(record["outcome"] == "pass" for record in records),
+        "screen_passed": passed if channel == "screen" else None,
+        "formal_passed": passed if channel == "formal" else None,
+        "records_digest": _digest(ledger.read_bytes()),
+    }
+    write_report(channel_root / "report.json", report)
+    return report
+
+
+def run_screen(*, manifest: Mapping[str, object], adapter: _Adapter, output_root: Path) -> Mapping[str, object]:
+    _validate_manifest(manifest)
+    return _run_schedule(
+        schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
+        adapter=adapter,
+        output_root=output_root,
+        channel="screen",
+    )
+
+
+def run_formal(*, manifest: Mapping[str, object], adapter: _Adapter, output_root: Path) -> Mapping[str, object]:
+    _validate_manifest(manifest)
+    screen_report_path = output_root / "screen" / "report.json"
+    if not screen_report_path.is_file():
+        raise CoordinatorError("Formal requires a completed Screen")
+    screen = json.loads(screen_report_path.read_text(encoding="utf-8"))
+    if screen.get("screen_passed") is not True:
+        raise CoordinatorError("Formal is blocked by a failed Screen")
+    return _run_schedule(
+        schedule=build_formal_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
+        adapter=adapter,
+        output_root=output_root,
+        channel="formal",
+    )
+
+
+__all__ = ["CoordinatorError", "run_formal", "run_screen"]

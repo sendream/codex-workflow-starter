@@ -1,0 +1,8 @@
+{
+  "generation": "ghb-calibration-v2-g10",
+  "implementation_commit": "021ed4e0196d7149084f905453fae443510cf14e",
+  "handoff_archive_digest": "sha256:a0fe43894c73845a7c8e3d487dbd81418cb215a45ebce4eac94a1cd292533c4c",
+  "review_digest": "sha256:d3e9a12bf31165b747ed7bac1454fe8aa26df2776b9a8387fc8a7bda4020c61b",
+  "result_digest": "sha256:c9c71e8f40d623bd1aac92de4747b037898bcbdc8d8c8ed883b2f6990331f545",
+  "attestation_digest": "sha256:7ea92e3e16772f8eb06df47cd365a572e8a23fdf4cba85768e62f81cdb272058"
+}

@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.ghb_phase1b.coordinator import CoordinatorError, run_formal, run_screen
+
+
+class FakeRun:
+    return_code = 0
+    timed_out = False
+    stdout = b'{"stage_d_usage":{"input_tokens":1,"output_tokens":1}}\n'
+    stderr = b""
+    wall_ms = 1
+    token_usage = 2
+    failure_domain = None
+
+
+class FakeAdapter:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def run(self, request: object) -> FakeRun:
+        self.calls.append(str(getattr(request, "trial_id")))
+        return FakeRun()
+
+
+def manifest() -> dict[str, object]:
+    return {"suite_generation": "ghb-calibration-v2-g10", "trial_cap": 120}
+
+
+class CoordinatorTests(unittest.TestCase):
+    def test_formal_is_blocked_until_screen_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            with self.assertRaises(CoordinatorError):
+                run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(adapter.calls, [])
+
+    def test_screen_writes_40_records_and_formal_120_records(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FakeAdapter()
+            screen = run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertTrue(screen["screen_passed"])
+            self.assertEqual(screen["trial_count"], 40)
+            self.assertEqual(len(adapter.calls), 40)
+            formal = run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(formal["trial_count"], 120)
+            self.assertEqual(len(adapter.calls), 160)
+            self.assertTrue((root / "screen" / "ledger.jsonl").is_file())
+            self.assertTrue((root / "formal" / "ledger.jsonl").is_file())
+
+    def test_screen_failure_is_retained_and_blocks_formal(self) -> None:
+        class FailingAdapter(FakeAdapter):
+            def run(self, request: object) -> FakeRun:
+                run = super().run(request)
+                run.return_code = 1
+                run.failure_domain = "candidate"
+                return run
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = FailingAdapter()
+            screen = run_screen(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertFalse(screen["screen_passed"])
+            self.assertTrue((root / "screen" / "report.json").is_file())
+            with self.assertRaises(CoordinatorError):
+                run_formal(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(len(adapter.calls), 40)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

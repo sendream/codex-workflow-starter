@@ -26,6 +26,12 @@
 
 - Active task id: `20260803-ghb-g10-source-bound-refreeze-r21-task79`
 - Lifecycle state: `r21-task79-formal-complete / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
+- Stage D fixed-model SAP 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`，
+  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `23/23` 测试通过，
+  但尚未运行模型，因此不构成 M1。
+- 下一步：独立复核 Stage D manifest/adapter，补齐用户明确批准的 executable/argv、model、endpoint、
+  Provider Epoch、configuration/resource/token 合同后，先运行 40 Screen；Screen 通过后才允许最多
+  120 Formal。任何缺项都必须保持 `phase1b_not_authorized`。
 - r21/task79 隔离复核报告（历史 pre-all-eight 记录，已由后续 all-eight PASS supersede）：`.superpowers/sdd/2026-08-03-ghb-task79-global-m0-review.md`；SHA-256=`sha256:9d9d1cd772c63761a5b3d7b5237437ae3116cbd4f4c15d974a0844ede415a2c6`。其当时的 bounded I2=`INCONCLUSIVE/BLOCK`、Global M0=`BLOCK`，不代表当前 Task70 结论。
 - 后续独立 Critical-Oracle I2 复核已对 `K-O04/K-C02/K-C03/K-C04` 明确 PASS：报告
   `.superpowers/sdd/2026-08-03-ghb-task79-i2-oracle-review.md`（SHA-256=`sha256:c3d311aa8dfdfe1bf3966f67ad07c8668e1d7b3e0209d96ff1255bf22b10fcf3`），机器记录
