@@ -1,10 +1,27 @@
 # Progress
 
+## 2026-08-03 G10 Semantic Fixture Compatibility — Local Boundary Complete
+
+- Active task: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`。
+- G10 compatibility spec/plan created; active profile is 40 generated slots, 64
+  adversarial slots, 63 mutation rows, 95 vectors and 167 total slots.
+- Added generation-aware fixture guards and factory-bound G10 AuthoritySource wiring;
+  active boundary suite passes 7/7.
+- `test_verifier_b_v2.py`'s legacy G9 characterization class is explicitly skipped
+  under G10 (77 historical skips). Its old campaign builder is not treated as active
+  evidence and cannot authorize a gate.
+- Formal r20 handoff and the independent global-M0 review state are unchanged:
+  `global_m0_independent_established=false`, `attestation_allowed=false`,
+  `phase1b_ready=false`, `phase1b_readiness=blocked`。
+- Next: retain this compatibility result as local test evidence, then decide whether a
+  separately designed full G10 campaign fixture is worth implementing before any new
+  independent review. No model or Attestation run is authorized.
+
 ## Current Phase
 
-- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-failed-before-formal-cli / r16-failed-before-formal / r17-failed-dynamic-loader / r18-stage-c-handoff-complete / global-m0-review-inconclusive / r19-failed-before-formal / r20-stage-c-handoff-complete / global-m0-review-pending`
-- Next Action: `将 r20 handoff 交给隔离 global-M0 reviewer；在独立 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
+- Active task id: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`
+- Lifecycle state: `r20-stage-c-handoff-complete / global-m0-review-inconclusive / g10-fixture-compatibility-complete / m0-blocked`。
+- Next Action: `保留 G10 兼容性边界结果；如继续推进，另行设计完整 G10 campaign fixture；在独立 PASS 前禁止 Attestation、Task70、Phase 1B 和模型。`
 
 ## 2026-08-03 r20 Raw-Run Handoff Closure — Formal Complete, Review Pending
 

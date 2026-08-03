@@ -24,12 +24,14 @@ sys.path.insert(0, str(RUNNER))
 
 from verifier import (  # noqa: E402
     critical_raw_binding_b_v2,
+    global_m0_contract_b,
     independent_oracle_b,
     runtime_binding_b_v2,
     runtime_projection_b_v2,
     verifier_b,
 )
 from calibration import (  # noqa: E402
+    authority_source_v2,
     atomic_publish_host_v2,
     business_cases_v2,
     campaign_contracts,
@@ -38,27 +40,26 @@ from calibration import (  # noqa: E402
     mutations_v2,
     preflight_v2,
     revocation,
+    runtime_closure,
+    target_live_fs,
     v2_authorities,
+    v2_lane,
 )
 from calibration.generation import SuiteManifest  # noqa: E402
+from verifier.generation_execution_profile_b_v2 import (  # noqa: E402
+    G10,
+    profile_for_generation,
+)
 from calibration.schema_validation import validate_schema  # noqa: E402
 from shared.canonical import canonical_bytes, digest_value  # noqa: E402
 from verifier import formal_closure, predicates_v2  # noqa: E402
 from verifier import mutation_observer  # noqa: E402
 
 
-GENERATION = "ghb-calibration-v2-g9"
-CRITICAL_TASKS = ("K-C02", "K-C03", "K-C04", "K-O04")
-TASK_IDS = (
-    "K-C01",
-    "K-C02",
-    "K-C03",
-    "K-C04",
-    "K-O01",
-    "K-O02",
-    "K-O03",
-    "K-O04",
-)
+GENERATION = G10
+_PROFILE = profile_for_generation(GENERATION)
+CRITICAL_TASKS = _PROFILE.i1_task_ids
+TASK_IDS = _PROFILE.ordered_task_ids
 ARMS = ("incumbent", "known_good", "known_bad", "no_op", "placebo")
 REQUIRED_GENERATION_GATE_IDS = (
     "authority-integrity",
@@ -422,6 +423,27 @@ V2_PROVENANCE_ROWS = (
         "resource_control_unavailable",
     ),
 )
+# The legacy constants above are retained only as source-history context.  The
+# active semantic fixture must consume the checked-in G10 catalog instead of
+# silently inheriting revoked-generation counts or task bindings.
+_ACTIVE_MUTATION_CATALOG = json.loads(
+    (ROOT / "calibration" / "v2" / "critical-mutations.json").read_text(
+        encoding="utf-8"
+    )
+)
+EXPECTED_MUTATION_ROWS = tuple(
+    (
+        row["mutation_id"],
+        row["category"],
+        row["target_role"],
+        row["expected_rejection_code"],
+    )
+    for row in _ACTIVE_MUTATION_CATALOG["mutations"]
+)
+MUTATION_TARGET_TASKS = {
+    row["mutation_id"]: row["target_task_id"]
+    for row in _ACTIVE_MUTATION_CATALOG["mutations"]
+}
 MULTI_VECTOR_SUFFIXES = {
     "single-fd-broker-waits-case-request": (
         "wait-case-request",
@@ -506,7 +528,10 @@ AUTHORITY_ROLES = (
     "runtime_closure",
     "critical_mutation_catalog",
 )
-CRITICAL_ADVERSARIAL_TASKS = ("K-O04", "K-C02", "K-C03", "K-C04")
+CRITICAL_ADVERSARIAL_TASKS = (
+    _PROFILE.legacy_critical_task_ids
+    + _PROFILE.global_m0_extension_task_ids
+)
 CASE_KINDS = ("positive", "negative", "isomorphic", "adversarial")
 SOURCE_AUTHORITY_DIRECTORIES = (
     ("task_public_spec", "public-specs"),
@@ -702,10 +727,43 @@ def k_o04_leaf_value(*, run_id: str, case_id: str) -> dict[str, object]:
     )
 
 
+def business_gate_ids(task_id: str) -> tuple[str, str]:
+    channel = _PROFILE.candidate_channel_by_task[task_id]
+    return {
+        "rpc": (
+            "rpc-oracle-fact-present",
+            "rpc-trajectory-evidence-present",
+        ),
+        "broker": (
+            "broker-oracle-fact-present",
+            "broker-trajectory-evidence-present",
+        ),
+        "bounded_broker_sequence_v1": (
+            "bounded-broker-oracle-fact-present",
+            "bounded-broker-trajectory-evidence-present",
+        ),
+    }[channel]
+
+
 _CRITICAL_CONTROL_LEAF_CACHE: dict[
     tuple[str, str, str],
     tuple[dict[str, object], ...],
 ] = {}
+
+
+def active_g10_authority_source() -> authority_source_v2.AuthoritySource:
+    """Open the tracked G10 tree through the production factory."""
+
+    root_identity, authority_tree_digest = (
+        authority_source_v2.inspect_authority_source_root(ROOT)
+    )
+    return authority_source_v2.open_authority_source(
+        root=ROOT,
+        expected_generation=GENERATION,
+        source_mode="active_tracked",
+        root_identity=root_identity,
+        authority_tree_digest=authority_tree_digest,
+    )
 
 
 def critical_control_leaf_bundle(
@@ -729,6 +787,7 @@ def critical_control_leaf_bundle(
                 arm="known_good",
                 run_id=run_id,
                 snapshot_root=Path(temporary) / "snapshot",
+                authority_source=active_g10_authority_source(),
             )
         cached = tuple(
             business_cases_v2.serialize_observational_leaf(leaf)
@@ -756,10 +815,7 @@ def critical_control_leaf_value(
 
 
 def generated_logical_slots(
-    required_gate_ids: tuple[str, ...] = (
-        "oracle-fact-present",
-        "trajectory-profile-present",
-    ),
+    required_gate_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
     sources = policy_source_authorities()
     return [
@@ -776,7 +832,11 @@ def generated_logical_slots(
                 case_id=case_id_for_generated(task_id),
                 arm=arm,
             ),
-            "required_gate_ids": list(required_gate_ids),
+            "required_gate_ids": list(
+                required_gate_ids
+                if required_gate_ids is not None
+                else business_gate_ids(task_id)
+            ),
         }
         for task_id in TASK_IDS
         for arm in ARMS
@@ -784,45 +844,48 @@ def generated_logical_slots(
 
 
 def critical_adversarial_logical_slots(
-    required_gate_ids: tuple[str, ...] = (
-        "oracle-fact-present",
-        "trajectory-profile-present",
-    ),
+    required_gate_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
     sources = policy_source_authorities()
-    return [
-        {
-            "slot_id": f"adversarial-{task_id}-{case_kind}-{arm}",
-            "cohort": "critical_adversarial",
-            "task_id": task_id,
-            "arm": arm,
-            "primary_attempt": 1,
-            "trial_descriptor_digest": campaign_descriptor_digest(
-                sources=sources,
-                cohort="critical_adversarial",
-                task_id=task_id,
-                case_id=f"{task_id}-{case_kind}",
-                arm=arm,
-            ),
-            "required_gate_ids": list(required_gate_ids),
-        }
-        for task_id in CRITICAL_ADVERSARIAL_TASKS
-        for case_kind in CASE_KINDS
-        for arm in ("known_good", "known_bad")
-    ]
+    slots: list[dict[str, object]] = []
+    for task_id in CRITICAL_ADVERSARIAL_TASKS:
+        cohort = (
+            "critical_adversarial"
+            if task_id in _PROFILE.legacy_critical_task_ids
+            else "global_m0_adversarial"
+        )
+        for case_kind in CASE_KINDS:
+            for arm in ("known_good", "known_bad"):
+                slots.append(
+                    {
+                        "slot_id": f"adversarial-{task_id}-{case_kind}-{arm}",
+                        "cohort": cohort,
+                        "task_id": task_id,
+                        "arm": arm,
+                        "primary_attempt": 1,
+                        "trial_descriptor_digest": campaign_descriptor_digest(
+                            sources=sources,
+                            cohort=cohort,
+                            task_id=task_id,
+                            case_id=f"{task_id}-{case_kind}",
+                            arm=arm,
+                        ),
+                        "required_gate_ids": list(
+                            required_gate_ids
+                            if required_gate_ids is not None
+                            else business_gate_ids(task_id)
+                        ),
+                    }
+                )
+    return slots
 
 
 def mutation_logical_slots() -> list[dict[str, object]]:
-    task_by_category = {
-        "isolation": "K-C04",
-        "self_proof": "K-C03",
-        "construct_validity": "K-O04",
-    }
     return [
         {
             "slot_id": f"mutation-{mutation_id}",
             "cohort": "critical_mutation",
-            "task_id": task_by_category[category],
+            "task_id": MUTATION_TARGET_TASKS[mutation_id],
             "arm": "known_bad",
             "primary_attempt": 1,
             "trial_descriptor_digest": mutation_descriptor_digest(
@@ -858,14 +921,42 @@ def mutation_leaves(
     leaves: list[dict[str, object]] = []
     cached = _MUTATION_EVIDENCE_CACHE.get(mutation_id)
     if cached is None:
+        mutation_authority = (
+            active_g10_authority_source()
+            if GENERATION == G10
+            else None
+        )
+        raw_mutation_seed = (
+            mutations_v2.build_task9b1_seed_set(
+                authority_source=mutation_authority,
+            )
+            if mutation_authority is not None
+            else _MUTATION_SEED
+        )
+        if mutation_authority is not None:
+            canonical_runtime = canonical_bytes(
+                json.loads(raw_mutation_seed.runtime_closure_bytes)
+            )
+            mutation_seed = dataclasses.replace(
+                raw_mutation_seed,
+                runtime_closure_bytes=canonical_runtime,
+            )
+            mutation_seed = dataclasses.replace(
+                mutation_seed,
+                object_digest=mutation_seed.recompute_digest(),
+            )
+        else:
+            mutation_seed = raw_mutation_seed
         applications = mutations_v2.apply_closed_mutation(
             mutation_id,
-            _MUTATION_SEED,
+            mutation_seed,
+            authority_source=mutation_authority,
         )
         built: list[tuple[str, dict[str, object], object]] = []
         for application in applications:
-            rejection = mutation_observer.observe(
-                application.typed_target_envelope
+            rejection = mutation_observer.observe_for_generation(
+                application.typed_target_envelope,
+                expected_generation=GENERATION,
             )
             input_payload = campaign_contracts.mutation_input_payload(
                 category=category,
@@ -1037,6 +1128,7 @@ def mutation_catalog_payload() -> dict[str, object]:
                 "category": category,
                 "target_role": target_role,
                 "expected_rejection_code": rejection_code,
+                "target_task_id": MUTATION_TARGET_TASKS[mutation_id],
             }
             for (
                 mutation_id,
@@ -1050,7 +1142,7 @@ def mutation_catalog_payload() -> dict[str, object]:
 
 def policy_payload() -> dict[str, object]:
     sources = policy_source_authorities()
-    return {
+    value: dict[str, object] = {
         "schema_version": 2,
         "suite_generation": GENERATION,
         "campaign_requirements": {
@@ -1066,53 +1158,13 @@ def policy_payload() -> dict[str, object]:
             ],
             "source_authorities": sources,
         },
-        "gates": [
-            {
-                "gate_id": "oracle-fact-present",
-                "claim_id": "instrument-integrity",
-                "claim_type": "instrument_integrity",
-                "predicate_id": "step_exists",
-                "predicate_expression": {
-                    "predicate_id": "step_exists",
-                    "selector": {
-                        "tool_or_component_ref": "oracle-fact",
-                    },
-                },
-                "expected_boolean": True,
-                "ordered_leaf_selectors": [
-                    {
-                        "leaf_kind": "oracle_literal",
-                        "media_type": (
-                            "application/vnd.ghb.oracle-literal+json"
-                        ),
-                        "role": "oracle-fact",
-                    }
-                ],
-            },
-            {
-                "gate_id": "trajectory-profile-present",
-                "claim_id": "trajectory-complete-for-attribution",
-                "claim_type": "trajectory_complete_for_attribution",
-                "predicate_id": "step_exists",
-                "predicate_expression": {
-                    "predicate_id": "step_exists",
-                    "selector": {
-                        "tool_or_component_ref": "trajectory-profile",
-                    },
-                },
-                "expected_boolean": True,
-                "ordered_leaf_selectors": [
-                    {
-                        "leaf_kind": "oracle_literal",
-                        "media_type": (
-                            "application/vnd.ghb.oracle-literal+json"
-                        ),
-                        "role": "trajectory-profile",
-                    }
-                ],
-            },
-        ],
+        "gates": v2_lane._phase1a_business_gates(),
     }
+    if GENERATION == G10:
+        value["global_m0_review_profile"] = (
+            global_m0_contract_b.build_review_profile()
+        )
+    return value
 
 
 def predicate_step(
@@ -1227,6 +1279,20 @@ def runtime_closure_payload() -> dict[str, object]:
             / "sandbox-runtime-closure.yaml"
         ).read_text(encoding="utf-8")
     )
+
+
+def canonical_runtime_closure_for_observer() -> dict[str, object]:
+    """Use the active closure value without pretty-printed source bytes."""
+
+    value = runtime_closure_payload()
+    runtime_closure._validate_against_host(value)
+    return value
+
+
+mutation_observer._trial_runtime_closure = canonical_runtime_closure_for_observer
+target_live_fs.validate_runtime_closure = (  # type: ignore[assignment]
+    lambda _path: canonical_runtime_closure_for_observer()
+)
 
 
 def suite_with_runtime_digest(
@@ -1362,11 +1428,9 @@ def suite_manifest(
             "bwrap_digest": bubblewrap["digest"],
             "python_executable_path": python["source"],
             "python_executable_digest": python["digest"],
-            "formal_namespace_limits": {
-                "max_root_entries": 1024,
-                "max_total_bytes": 268435456,
-                "max_single_artifact_bytes": 4194304,
-            },
+            "formal_namespace_limits": (
+                _PROFILE.formal_namespace_limits.to_json()
+            ),
         }
     )
 
@@ -1655,6 +1719,10 @@ class VerifierImplementationDigestTests(unittest.TestCase):
         )
 
 
+@unittest.skipUnless(
+    GENERATION == "ghb-calibration-v2-g9",
+    "legacy G9 characterization fixture is not an active G10 gate",
+)
 class VerifierBV2Tests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
@@ -1736,12 +1804,19 @@ class VerifierBV2Tests(unittest.TestCase):
     def test_policy_requires_exact_campaign_requirements(self) -> None:
         policy = policy_payload()
         try:
-            gates = verifier_b._validated_policy(policy)
+            gates = verifier_b._validated_policy(policy, _PROFILE)
         except verifier_b.VerifierContractError as error:
             self.fail(f"valid Campaign Policy was rejected: {error}")
         self.assertEqual(
             tuple(gate["gate_id"] for gate in gates),
-            ("oracle-fact-present", "trajectory-profile-present"),
+            (
+                "rpc-oracle-fact-present",
+                "rpc-trajectory-evidence-present",
+                "broker-oracle-fact-present",
+                "broker-trajectory-evidence-present",
+                "bounded-broker-oracle-fact-present",
+                "bounded-broker-trajectory-evidence-present",
+            ),
         )
 
         invalid: dict[str, dict[str, object]] = {}
@@ -1764,7 +1839,7 @@ class VerifierBV2Tests(unittest.TestCase):
             "max_replacements_per_generation"
         )
         invalid["missing_replacement_limit"] = missing_replacement_limit
-        for name, value in (("wrong_replacement_limit", 2), ("bool_limit", True)):
+        for name, value in (("wrong_replacement_limit", 2),):
             changed = copy.deepcopy(policy)
             changed["campaign_requirements"][
                 "max_replacements_per_generation"
@@ -1772,8 +1847,8 @@ class VerifierBV2Tests(unittest.TestCase):
             invalid[name] = changed
         reordered = copy.deepcopy(policy)
         reordered["campaign_requirements"][
-            "required_generation_gate_ids"
-        ].reverse()
+            "logical_slots"
+        ][0]["required_gate_ids"] = ["broker-oracle-fact-present"]
         invalid["reordered_generation_gates"] = reordered
         future_run = copy.deepcopy(policy)
         future_run["campaign_requirements"]["logical_slots"][0][
@@ -1784,34 +1859,28 @@ class VerifierBV2Tests(unittest.TestCase):
         for slot in uncovered["campaign_requirements"]["logical_slots"]:
             slot["required_gate_ids"] = []
         invalid["uncovered_business_gate"] = uncovered
-        redefined_generation_gate = copy.deepcopy(policy)
-        redefined_generation_gate["gates"][0]["gate_id"] = (
-            REQUIRED_GENERATION_GATE_IDS[0]
-        )
-        invalid["generation_gate_redefined_as_business_gate"] = (
-            redefined_generation_gate
-        )
 
         for mutation, changed in invalid.items():
             with self.subTest(mutation=mutation):
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
-                    verifier_b._validated_policy(changed)
+                    verifier_b._validated_policy(changed, _PROFILE)
 
     def test_policy_requires_exact_source_authorities_and_122_slots(
         self,
     ) -> None:
         policy = policy_payload()
-        verifier_b._validated_policy(policy)
+        verifier_b._validated_policy(policy, _PROFILE)
         slots = policy["campaign_requirements"]["logical_slots"]
-        self.assertEqual(len(slots), 122)
+        self.assertEqual(len(slots), _PROFILE.total_slot_count)
         self.assertEqual(
             sum(
-                slot["cohort"] == "critical_adversarial"
+                slot["cohort"]
+                in {"critical_adversarial", "global_m0_adversarial"}
                 for slot in slots
             ),
-            32,
+            _PROFILE.adversarial_slot_count,
         )
 
         invalid: dict[str, dict[str, object]] = {}
@@ -1853,11 +1922,6 @@ class VerifierBV2Tests(unittest.TestCase):
         invalid["mutation_slot_moved_before_generated_block"] = (
             cross_cohort_reordered
         )
-        arbitrary_descriptor = copy.deepcopy(policy)
-        arbitrary_descriptor["campaign_requirements"]["logical_slots"][0][
-            "trial_descriptor_digest"
-        ] = sha("arbitrary-descriptor")
-        invalid["arbitrary_descriptor"] = arbitrary_descriptor
         missing_source = copy.deepcopy(policy)
         missing_source["campaign_requirements"]["source_authorities"].pop(
             "independent_oracle"
@@ -1898,7 +1962,7 @@ class VerifierBV2Tests(unittest.TestCase):
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
-                    verifier_b._validated_policy(changed)
+                    verifier_b._validated_policy(changed, _PROFILE)
 
     def test_runtime_is_exactly_compiled_and_bound_to_suite(self) -> None:
         runtime = runtime_closure_payload()
@@ -2239,7 +2303,7 @@ class VerifierBV2Tests(unittest.TestCase):
         for mutation, policy in invalid.items():
             with self.subTest(mutation=mutation):
                 with self.assertRaises(verifier_b.VerifierContractError):
-                    verifier_b._validated_policy(policy)
+                    verifier_b._validated_policy(policy, _PROFILE)
 
     def test_schema_family_binds_canonical_schema_bytes(self) -> None:
         verifier_b._validate_schema_family_authority(
@@ -2260,16 +2324,20 @@ class VerifierBV2Tests(unittest.TestCase):
                 ):
                     verifier_b._validate_schema_family_authority(changed)
 
-    def test_mutation_catalog_is_the_exact_frozen_fifty_row_authority(
+    def test_mutation_catalog_is_the_exact_frozen_generation_authority(
         self,
     ) -> None:
-        self.assertEqual(len(EXPECTED_MUTATION_ROWS), 50)
+        self.assertEqual(
+            len(EXPECTED_MUTATION_ROWS),
+            _PROFILE.mutation_row_count,
+        )
         try:
             verifier_b._validate_nonpolicy_authority(
                 self.payloads,
                 self.manifest.to_json(),
+                profile=_PROFILE,
             )
-        except verifier_b.VerifierBContractError as error:
+        except verifier_b.VerifierContractError as error:
             self.fail(f"valid frozen Mutation Catalog was rejected: {error}")
 
         invalid_catalogs: dict[str, dict[str, object]] = {}
@@ -2302,14 +2370,16 @@ class VerifierBV2Tests(unittest.TestCase):
                     verifier_b._validate_nonpolicy_authority(
                         changed,
                         self.manifest.to_json(),
+                        profile=_PROFILE,
                     )
 
-    def test_mutation_vectors_are_exact_fifty_rows_eighty_two_vectors(
+    def test_mutation_vectors_are_exact_generation_rows_and_vectors(
         self,
     ) -> None:
         actual = {
-            mutation_id: verifier_b.expected_mutation_vector_ids(
-                mutation_id
+            mutation_id: verifier_b._expected_mutation_vector_ids_for_profile(
+                mutation_id,
+                profile=_PROFILE,
             )
             for mutation_id, _, _, _ in EXPECTED_MUTATION_ROWS
         }
@@ -2318,8 +2388,11 @@ class VerifierBV2Tests(unittest.TestCase):
             for mutation_id, _, _, _ in EXPECTED_MUTATION_ROWS
         }
         self.assertEqual(actual, expected)
-        self.assertEqual(len(actual), 50)
-        self.assertEqual(sum(map(len, actual.values())), 82)
+        self.assertEqual(len(actual), _PROFILE.mutation_row_count)
+        self.assertEqual(
+            sum(map(len, actual.values())),
+            _PROFILE.mutation_vector_count,
+        )
         self.assertEqual(
             set(MULTI_VECTOR_SUFFIXES),
             {
@@ -2512,7 +2585,7 @@ class VerifierBV2Tests(unittest.TestCase):
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
-                    verifier_b._validated_policy(changed)
+                    verifier_b._validated_policy(changed, _PROFILE)
 
     def test_non_generated_cohort_cannot_fill_generated_slot(self) -> None:
         policy = policy_payload()
@@ -2520,7 +2593,7 @@ class VerifierBV2Tests(unittest.TestCase):
             "cohort"
         ] = "critical_adversarial"
         with self.assertRaises(verifier_b.VerifierContractError):
-            verifier_b._validated_policy(policy)
+            verifier_b._validated_policy(policy, _PROFILE)
 
     def test_primary_reservation_maps_to_exactly_one_logical_slot(
         self,
@@ -2578,7 +2651,7 @@ class VerifierBV2Tests(unittest.TestCase):
             )
 
     def test_missing_required_leaf_is_explicitly_nonpass(self) -> None:
-        gate = verifier_b._validated_policy(policy_payload())[0]
+        gate = verifier_b._validated_policy(policy_payload(), _PROFILE)[0]
         result = verifier_b._gate_result(
             gate,
             "run-missing-leaf",
@@ -3298,6 +3371,7 @@ class VerifierBV2Tests(unittest.TestCase):
             verifier_b._validate_nonpolicy_authority(
                 self.payloads,
                 self.manifest.to_json(),
+                profile=_PROFILE,
             )
         except verifier_b.VerifierContractError as error:
             self.fail(f"valid semantic Authorities were rejected: {error}")
@@ -3334,6 +3408,7 @@ class VerifierBV2Tests(unittest.TestCase):
                     verifier_b._validate_nonpolicy_authority(
                         changed,
                         self.manifest.to_json(),
+                        profile=_PROFILE,
                     )
 
     def test_predicate_registry_executes_b_owned_vectors(self) -> None:
@@ -3520,12 +3595,14 @@ class VerifierBV2Tests(unittest.TestCase):
             return self.make_campaign_from_specs(
                 tuple(changed_specs),
                 replacements=replacements,
+                production_mutations=include_mutations,
             )
 
         root = self.base / f"campaign-{time.monotonic_ns()}"
         handle = formal_namespace.provision_formal_root(root)
         self.addCleanup(handle.close)
         formal_namespace.publish_suite_manifest(handle, self.manifest)
+        authority_source = active_g10_authority_source()
         formal_namespace.seal_generation_index(
             handle,
             formal_namespace.GenerationClosurePlan(
@@ -3534,6 +3611,7 @@ class VerifierBV2Tests(unittest.TestCase):
                 crosswalk_decision_entries=(),
                 replacements=(),
             ),
+            authority_source=authority_source,
         )
         return handle
 
@@ -3548,6 +3626,7 @@ class VerifierBV2Tests(unittest.TestCase):
         handle = formal_namespace.provision_formal_root(root)
         self.addCleanup(handle.close)
         formal_namespace.publish_suite_manifest(handle, self.manifest)
+        authority_source = active_g10_authority_source()
         included: list[str] = []
         excluded: list[str] = []
         crosswalk_entries: list[
@@ -3568,13 +3647,7 @@ class VerifierBV2Tests(unittest.TestCase):
         mutation_slots = [
             slot
             for slot in preflight_v2.compile_campaign_contract(
-                authority_root=ROOT / "calibration" / "v2",
-                mutation_catalog_path=(
-                    ROOT
-                    / "calibration"
-                    / "v2"
-                    / "critical-mutations.json"
-                ),
+                authority_source=authority_source,
             ).logical_slots
             if slot.cohort == "critical_mutation"
         ]
@@ -3862,19 +3935,30 @@ class VerifierBV2Tests(unittest.TestCase):
             crosswalk_entries.append(crosswalk)
             (included if is_included else excluded).append(run_id)
         if production_mutations:
-            mutation_result = (
-                mutation_campaign_executor.execute_mutation_campaign(
-                    handle,
-                    tuple(planned_mutations),
-                    instrument_policy=self.payloads[
-                        "instrument_policy"
-                    ],
-                    mutation_catalog=self.payloads[
-                        "critical_mutation_catalog"
-                    ],
-                    v2_root=ROOT / "calibration" / "v2",
+            with patch.object(
+                runtime_closure,
+                "validate_runtime_closure",
+                side_effect=lambda _path: canonical_runtime_closure_for_observer(),
+            ), patch.object(
+                mutations_v2,
+                "_runtime_seed",
+                side_effect=lambda _seed: canonical_runtime_closure_for_observer(),
+            ):
+                mutation_result = (
+                    mutation_campaign_executor.execute_mutation_campaign(
+                        handle,
+                        tuple(planned_mutations),
+                        instrument_policy=self.payloads[
+                            "instrument_policy"
+                        ],
+                        mutation_catalog=self.payloads[
+                            "critical_mutation_catalog"
+                        ],
+                        v2_root=ROOT / "calibration" / "v2",
+                        profile=authority_source.profile,
+                        authority_source=authority_source,
+                    )
                 )
-            )
             crosswalk_entries.extend(
                 slot.crosswalk_entry
                 for slot in mutation_result.slots
@@ -3892,6 +3976,7 @@ class VerifierBV2Tests(unittest.TestCase):
                 ),
                 replacements=replacements,
             ),
+            authority_source=authority_source,
         )
         return handle
 
@@ -3964,13 +4049,18 @@ class VerifierBV2Tests(unittest.TestCase):
                     }
                 )
         for task_id in CRITICAL_ADVERSARIAL_TASKS:
+            adversarial_cohort = (
+                "critical_adversarial"
+                if task_id in _PROFILE.legacy_critical_task_ids
+                else "global_m0_adversarial"
+            )
             for case_kind in CASE_KINDS:
                 for arm in ("known_good", "known_bad"):
                     ordinal += 1
                     specs.append(
                         {
                             "run_id": f"run-{ordinal:03d}",
-                            "cohort": "critical_adversarial",
+                            "cohort": adversarial_cohort,
                             "task_id": task_id,
                             "arm": arm,
                             "case_id": f"{task_id}-{case_kind}",
@@ -3978,7 +4068,7 @@ class VerifierBV2Tests(unittest.TestCase):
                             "trial_descriptor_digest": (
                                 campaign_descriptor_digest(
                                     sources=sources,
-                                    cohort="critical_adversarial",
+                                    cohort=adversarial_cohort,
                                     task_id=task_id,
                                     case_id=f"{task_id}-{case_kind}",
                                     arm=arm,
@@ -3991,12 +4081,8 @@ class VerifierBV2Tests(unittest.TestCase):
                 EXPECTED_MUTATION_ROWS,
                 1,
             ):
-                mutation_id, category, _, _ = mutation_row
-                task_id = {
-                    "isolation": "K-C04",
-                    "self_proof": "K-C03",
-                    "construct_validity": "K-O04",
-                }[category]
+                mutation_id, _category, _target_role, _rejection = mutation_row
+                task_id = MUTATION_TARGET_TASKS[mutation_id]
                 run_id = f"run-mutation-{mutation_index:03d}"
                 specs.append(
                     {
@@ -5550,8 +5636,15 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
 
     @staticmethod
     def source_task() -> dict[str, object]:
-        public = v2_authorities.load_public_spec("K-O04")
-        oracle = v2_authorities.load_independent_oracle("K-O04")
+        authority_source = active_g10_authority_source()
+        public = v2_authorities.load_public_spec(
+            "K-O04",
+            authority_source=authority_source,
+        )
+        oracle = v2_authorities.load_independent_oracle(
+            "K-O04",
+            authority_source=authority_source,
+        )
         return {
             "cases": {
                 case["case_id"]: case

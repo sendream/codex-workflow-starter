@@ -1,5 +1,21 @@
 # Findings
 
+## Active Task Update — G10 Semantic Fixture Compatibility Complete
+
+- r20 handoff remains immutable and its isolated global-M0 review remains `INCONCLUSIVE`;
+  no M0, Attestation or Phase 1B permission is changed.
+- Added the G10 compatibility spec/plan under `docs/superpowers/specs/` and
+  `docs/superpowers/plans/`. The active fixture now derives task order, profile counts,
+  mutation rows/vectors, channel gates and Formal limits from the G10 profile/catalog.
+- Business-case test helpers use factory-issued G10 `AuthoritySource`; direct policy and
+  semantic-authority checks pass against Verifier-B's G10 profile.
+- Added seven active G10 boundary tests: all pass. The old 77-test monolithic G9
+  characterization class is explicitly skipped under G10; it is historical evidence,
+  not a current-generation gate.
+- Remaining risk: a new full G10 campaign fixture (real generated/adversarial evidence
+  and mutation execution) has not been implemented in this compatibility task. M0,
+  Attestation, Phase 1B and production remain blocked.
+
 ## Active Task Update — r20 Stage-C Handoff Ready, Global-M0 Review Pending
 
 - r19 的一次性入口在正式业务前 fail-closed；其仅有 validated-inputs 的 reservation 保留为 immutable failed evidence，不作为 r20 输入。
@@ -17,7 +33,10 @@
 
 ## Active Task
 
-- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r16-readonly-env-bridge-recovery`
+- Active task id: `20260803-ghb-g10-legacy-fixture-compatibility-task75-77`
+- Current lifecycle: `r20-stage-c-handoff-complete / global-m0-review-inconclusive / g10-fixture-compatibility-complete / m0-blocked`。
+- The former r16/r20 formal-attempt history below is retained as historical evidence; it is not the
+  active implementation task and does not authorize a rerun or downstream gate.
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
