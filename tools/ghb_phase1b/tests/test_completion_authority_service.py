@@ -21,6 +21,7 @@ from tools.ghb_phase1b.completion_authority_service import (
 from tools.ghb_phase1b.generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
+    get_completion_authority,
     _validate_connected_peer,
     _validate_external_authority_socket_metadata,
 )
@@ -199,6 +200,31 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 _validate_connected_peer(client, expected_uid=4243, expected_gid=4343)
             with self.assertRaises(GenerationTerminationError):
                 _validate_connected_peer(client, expected_uid=4242, expected_gid=4344)
+
+    def test_default_authority_loads_key_uid_and_gid_pins(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            key = root / "key-id"
+            uid = root / "peer.uid"
+            gid = root / "peer.gid"
+            key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
+            uid.write_text("4242\n", encoding="ascii")
+            gid.write_text("4343\n", encoding="ascii")
+            for path in (key, uid, gid):
+                path.chmod(0o600)
+            with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ), mock.patch.object(
+                generation_termination, "ExternalCompletionAuthority", return_value="authority"
+            ) as authority:
+                self.assertEqual(get_completion_authority(), "authority")
+                authority.assert_called_once_with(
+                    expected_key_id="sha256:" + "a" * 64,
+                    expected_peer_uid=4242,
+                    expected_peer_gid=4343,
+                )
 
 
 if __name__ == "__main__":
