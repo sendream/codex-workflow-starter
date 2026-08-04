@@ -15,6 +15,7 @@ from tools.ghb_phase1b.egress_guard import (
     EgressGuardError,
     HostEgressGuard,
     _tls_client_hello_sni,
+    _RECEIPT_LIMIT_FIELDS,
     egress_guard_digest,
     egress_guard_record,
     validate_connect_authority,
@@ -475,6 +476,31 @@ class EgressGuardTests(unittest.TestCase):
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
         with self.assertRaises(EgressGuardError):
             egress_guard_module.validate_egress_guard_receipt(receipt)
+
+    def test_receipt_rejects_limit_drift_even_with_recomputed_self_digest(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
+            guard = HostEgressGuard(Path(raw) / "guard.sock")
+            receipt = guard.receipt()
+        receipt["limits"] = dict(receipt["limits"])
+        receipt["limits"]["max_connections"] += 1
+        receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
+        with self.assertRaises(EgressGuardError):
+            egress_guard_module.validate_egress_guard_receipt(receipt)
+
+    def test_receipt_rejects_every_policy_limit_drift(self) -> None:
+        expected = egress_guard_record()["host_socket"]
+        for field in sorted(_RECEIPT_LIMIT_FIELDS):
+            with self.subTest(field=field), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
+                guard = HostEgressGuard(Path(raw) / "guard.sock")
+                receipt = guard.receipt()
+                limits = dict(receipt["limits"])
+                original = limits[field]
+                limits[field] = original + 1
+                receipt["limits"] = limits
+                receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
+                with self.assertRaises(EgressGuardError):
+                    egress_guard_module.validate_egress_guard_receipt(receipt)
+                self.assertEqual(expected[field], original)
 
     def test_receipt_rejects_closed_state_with_live_worker(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:

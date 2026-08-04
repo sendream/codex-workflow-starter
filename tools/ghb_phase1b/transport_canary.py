@@ -28,6 +28,11 @@ from .generation_termination import (
 )
 from .generation_contract import validate_generation_name, validate_live_generation_name
 from .live_boundary import LiveRunPermit
+from .egress_guard import (
+    EgressGuardError,
+    egress_guard_receipt_digest,
+    validate_egress_guard_receipt,
+)
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
@@ -141,6 +146,7 @@ class TransportCanaryResult:
     started_at_utc: str = ""
     finished_at_utc: str = ""
     generation_termination_digest: str | None = None
+    egress_receipt_digest: str | None = None
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
@@ -177,6 +183,7 @@ _RECEIPT_FIELDS = frozenset(
         "started_at_utc",
         "finished_at_utc",
         "generation_termination_digest",
+        "egress_receipt_digest",
         "report_relative_path",
         "report_bytes_digest",
         "source_record_relative_path",
@@ -275,6 +282,7 @@ def _receipt_projection(
         "started_at_utc": value.started_at_utc,
         "finished_at_utc": value.finished_at_utc,
         "generation_termination_digest": value.generation_termination_digest,
+        "egress_receipt_digest": value.egress_receipt_digest,
         "report_relative_path": report_relative_path,
         "report_bytes_digest": report_bytes_digest,
     }
@@ -317,6 +325,7 @@ def _result_from_canonical_report(report: Mapping[str, object]) -> TransportCana
         started_at_utc=report["started_at_utc"],
         finished_at_utc=report["finished_at_utc"],
         generation_termination_digest=report["generation_termination_digest"],
+        egress_receipt_digest=report.get("egress_receipt_digest"),
     )
 
 
@@ -497,8 +506,17 @@ def build_transport_canary_prompt(*, generation: str) -> bytes:
 
 def _failure_from_result(
     result: AgentRun,
+    *,
+    receipt_failure: bool = False,
 ) -> tuple[str | None, str | None, str | None, bool | None, dict[str, object] | None]:
-    if result.timed_out:
+    if receipt_failure:
+        evidence = classify_process_failure(
+            stderr=b"egress guard receipt invalid",
+            return_code=result.return_code,
+            timed_out=False,
+            launch_error=True,
+        )
+    elif result.timed_out:
         evidence = classify_process_failure(
             stderr=result.stderr, return_code=result.return_code, timed_out=True
         )
@@ -520,6 +538,33 @@ def _failure_from_result(
         evidence.retryable,
         diagnostic,
     )
+
+
+def _validate_canary_egress_receipt(
+    receipt: Mapping[str, object] | None,
+) -> str:
+    """Require closed, current-policy and positive guard facts for success."""
+
+    if not isinstance(receipt, Mapping):
+        raise EgressGuardError("transport canary egress receipt is missing")
+    validate_egress_guard_receipt(receipt)
+    if receipt.get("state") != "closed":
+        raise EgressGuardError("transport canary egress receipt is not closed")
+    counters = receipt.get("counters")
+    if not isinstance(counters, Mapping):  # pragma: no cover - validator already checks
+        raise EgressGuardError("transport canary egress receipt counters are invalid")
+    if (
+        counters["connections_admitted"] < 1
+        or counters["connections_completed"] != counters["connections_admitted"]
+        or counters["tunnels_established"] < 1
+        or counters["requests_denied"] != 0
+        or counters["upstream_failures"] != 0
+        or counters["bytes_total"] < 1
+        or counters["active_connections"] != 0
+        or counters["workers_alive"] != 0
+    ):
+        raise EgressGuardError("transport canary egress receipt lacks positive success facts")
+    return egress_guard_receipt_digest(receipt)
 
 
 def _utc_now() -> str:
@@ -556,6 +601,7 @@ _REPORT_FIELDS = frozenset(
         "manifest_digest",
         "boundary_digest",
         "stage_d_source_digest",
+        "egress_receipt_digest",
         "verification_source_digest",
         "evidence_mode",
         "historical_projection_version",
@@ -564,6 +610,7 @@ _REPORT_FIELDS = frozenset(
         "report_digest",
     }
 )
+_LEGACY_REPORT_FIELDS = _REPORT_FIELDS - {"egress_receipt_digest"}
 
 
 def validate_persisted_transport_canary_report(
@@ -575,7 +622,11 @@ def validate_persisted_transport_canary_report(
 ) -> dict[str, object]:
     """Validate a canonical report without trusting a producer status field."""
 
-    if not isinstance(value, Mapping) or set(value) != _REPORT_FIELDS:
+    if not isinstance(value, Mapping):
+        raise ValueError("transport canary report fields are not closed")
+    report_fields = set(value)
+    legacy_report = report_fields == _LEGACY_REPORT_FIELDS
+    if report_fields != _REPORT_FIELDS and not legacy_report:
         raise ValueError("transport canary report fields are not closed")
     if value["record_type"] != "stage-d-transport-canary-v1":
         raise ValueError("transport canary report type is invalid")
@@ -659,6 +710,15 @@ def validate_persisted_transport_canary_report(
     closure = value["failure_diagnostic_closure"]
     if not isinstance(closure, str):
         raise ValueError("transport canary diagnostic closure is invalid")
+    egress_receipt_digest_value = value.get("egress_receipt_digest")
+    if egress_receipt_digest_value is not None and (
+        not isinstance(egress_receipt_digest_value, str)
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", egress_receipt_digest_value)
+    ):
+        raise ValueError("transport canary egress receipt digest is invalid")
+    if value["evidence_mode"] == "runtime" and value["passed"] is True:
+        if egress_receipt_digest_value is None:
+            raise ValueError("passed runtime transport canary lacks egress receipt")
     if value["passed"] is True:
         if (
             value["return_code"] != 0
@@ -836,25 +896,39 @@ def run_transport_canary(
     except Exception:
         # Do not expose exception text across the canary boundary.  A thrown
         # adapter error is a failed canary, not a reason to create Screen data.
-        run = AgentRun(None, False, b"", b"adapter exception", 0, None, "infra", failure_retryable=False)
+        run = AgentRun(
+            None,
+            False,
+            b"",
+            b"adapter exception",
+            0,
+            None,
+            "infra",
+            failure_retryable=False,
+            invocation_started=False,
+        )
     passed = False
     failure_stage: str | None = None
     failure_code: str | None = None
     failure_summary: str | None = None
     failure_retryable: bool | None = None
     failure_diagnostic: dict[str, object] | None = None
+    egress_receipt_digest_value: str | None = None
+    egress_receipt_valid = False
+    try:
+        egress_receipt_digest_value = _validate_canary_egress_receipt(run.egress_receipt)
+        egress_receipt_valid = True
+    except (EgressGuardError, TypeError, ValueError):
+        # Receipt failure is a hard boundary failure.  It must never be
+        # converted into a successful canary merely because the candidate
+        # returned a valid-looking payload.
+        egress_receipt_valid = False
+
+    candidate_output_valid = False
     if run.stdout and not run.timed_out:
         try:
             parse_candidate_trial_output(run.stdout, channel_mode="rpc")
-            passed = run.return_code == 0
-            if not passed:
-                (
-                    failure_stage,
-                    failure_code,
-                    failure_summary,
-                    failure_retryable,
-                    failure_diagnostic,
-                ) = _failure_from_result(run)
+            candidate_output_valid = True
         except (CaseContractError, TypeError, ValueError):
             evidence = classify_process_failure(
                 stderr=b"candidate output contract invalid",
@@ -874,15 +948,32 @@ def run_transport_canary(
                 evidence.retryable,
                 json.loads(diagnostic_bytes(evidence)),
             )
-    else:
+    if candidate_output_valid and (
+        run.return_code == 0
+        and not run.timed_out
+        and run.failure_domain is None
+        and egress_receipt_valid
+    ):
+        passed = True
+    elif failure_stage is None:
         (
             failure_stage,
             failure_code,
             failure_summary,
             failure_retryable,
             failure_diagnostic,
-        ) = _failure_from_result(run)
-    model_call_count = 0 if run.failure_domain == "infra" else 1
+        ) = _failure_from_result(
+            run,
+            receipt_failure=(
+                run.failure_domain == "infra"
+                or (
+                    candidate_output_valid
+                    and run.return_code == 0
+                    and not egress_receipt_valid
+                )
+            ),
+        )
+    model_call_count = int(bool(run.invocation_started))
     finished_at_utc = _utc_now()
     nonce_digest = _digest(single_use_nonce.encode("utf-8"))
     body = {
@@ -922,6 +1013,7 @@ def run_transport_canary(
         "manifest_digest": permit.manifest_digest,
         "boundary_digest": permit.boundary_digest,
         "stage_d_source_digest": boundary.get("stage_d_source_digest"),
+        "egress_receipt_digest": egress_receipt_digest_value,
         "verification_source_digest": boundary.get("stage_d_source_digest"),
         "evidence_mode": "runtime",
         "historical_projection_version": None,
@@ -981,6 +1073,7 @@ def run_transport_canary(
         started_at_utc=started_at_utc,
         finished_at_utc=finished_at_utc,
         generation_termination_digest=body["generation_termination_digest"],
+        egress_receipt_digest=egress_receipt_digest_value,
     )
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[report_digest] = result

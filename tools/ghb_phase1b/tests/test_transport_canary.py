@@ -19,6 +19,14 @@ from tools.ghb_phase1b.codex_bridge import digest_codex_binary
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.egress_guard import (
+    EGRESS_GUARD_ID,
+    EGRESS_GUARD_RECEIPT_RECORD_TYPE,
+    _RECEIPT_COUNTER_FIELDS,
+    _RECEIPT_LIMIT_FIELDS,
+    egress_guard_receipt_digest,
+    egress_guard_record,
+)
 from tools.ghb_phase1b.generation_termination import (
     GenerationTerminatedError,
     assert_generation_open,
@@ -49,6 +57,51 @@ def _candidate() -> bytes:
         },
         separators=(",", ":"),
     ).encode("utf-8")
+
+
+def _closed_egress_receipt() -> dict[str, object]:
+    policy = egress_guard_record()
+    limits = {
+        field: policy["host_socket"][field]
+        for field in _RECEIPT_LIMIT_FIELDS
+    }
+    counters = {field: 0 for field in _RECEIPT_COUNTER_FIELDS}
+    counters.update(
+        {
+            "connections_admitted": 1,
+            "connections_completed": 1,
+            "peak_active_connections": 1,
+            "tunnels_established": 1,
+            "bytes_client_to_upstream": 1,
+            "bytes_upstream_to_client": 1,
+            "bytes_total": 2,
+            "max_connection_bytes": 2,
+        }
+    )
+    receipt: dict[str, object] = {
+        "record_type": EGRESS_GUARD_RECEIPT_RECORD_TYPE,
+        "guard_id": EGRESS_GUARD_ID,
+        "policy_digest": policy["self_digest"],
+        "state": "closed",
+        "limits": limits,
+        "counters": counters,
+    }
+    receipt["self_digest"] = egress_guard_receipt_digest(receipt)
+    return receipt
+
+
+def _successful_run(*, wall_ms: int = 3) -> AgentRun:
+    return AgentRun(
+        0,
+        False,
+        _candidate(),
+        b"",
+        wall_ms,
+        None,
+        None,
+        egress_receipt=_closed_egress_receipt(),
+        invocation_started=True,
+    )
 
 
 def _permit(generation: str = GENERATION) -> LiveRunPermit:
@@ -153,8 +206,48 @@ class TransportCanaryTests(unittest.TestCase):
         self.assertNotIn("arm", payload)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
-    def test_success_writes_only_dedicated_canary_report(self, run: mock.Mock) -> None:
+    def test_success_requires_a_closed_policy_bound_egress_receipt(self, run: mock.Mock) -> None:
         run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+        self.assertFalse(result.passed)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_guard_failure_after_invocation_cannot_publish_success(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(
+            0, False, _candidate(), b"", 3, None, "infra",
+            egress_receipt={"state": "closing"}, invocation_started=True,
+        )
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.model_call_count, 1)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_model_call_count_uses_explicit_invocation_fact(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(
+            None, False, b"", b"launch failed", 0, None, "infra",
+            invocation_started=False,
+        )
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+        self.assertEqual(result.model_call_count, 0)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_success_writes_only_dedicated_canary_report(self, run: mock.Mock) -> None:
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
@@ -168,6 +261,8 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertFalse((root / "screen").exists())
             report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["record_type"], "stage-d-transport-canary-v1")
+            self.assertEqual(report["egress_receipt_digest"], result.egress_receipt_digest)
+            self.assertIsNotNone(report["egress_receipt_digest"])
             self.assertEqual(
                 result.report_digest,
                 _json_digest({key: value for key, value in report.items() if key != "report_digest"}),
@@ -178,7 +273,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_receipt_survives_process_boundary_without_plaintext_nonce(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
@@ -211,7 +306,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_receipt_rejects_source_record_drift(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
@@ -231,7 +326,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_persisted_receipt_rejects_report_digest_drift(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
@@ -285,7 +380,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_persisted_receipt_consumption_survives_memory_reset(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
@@ -309,7 +404,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_receipt_consumption_cannot_be_reset_by_copying_artifact_root(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             base = Path(raw)
@@ -610,7 +705,7 @@ class TransportCanaryTests(unittest.TestCase):
         self,
         run: mock.Mock,
     ) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit_a = _permit()
         permit_b = _permit()
         with tempfile.TemporaryDirectory() as raw:
@@ -670,7 +765,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(CommandAdapter, "run")
     def test_concurrent_canary_adapter_calls_are_single_use(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 1, None, None)
+        run.return_value = _successful_run(wall_ms=1)
         permit = _permit()
         adapter = _adapter(permit)
         adapter._begin_live_execution(phase="canary", source_root=Path.cwd())
@@ -697,7 +792,7 @@ class TransportCanaryTests(unittest.TestCase):
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_one_canary_permit_cannot_be_consumed_twice(self, run: mock.Mock) -> None:
-        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        run.return_value = _successful_run()
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             first = run_transport_canary(

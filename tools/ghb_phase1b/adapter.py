@@ -51,6 +51,10 @@ class AgentRun:
     failure_summary_digest: str | None = None
     failure_retryable: bool | None = None
     egress_receipt: Mapping[str, object] | None = None
+    # This is an execution fact set by the adapter, not inferred from the
+    # failure domain.  It records whether the bounded child process was
+    # successfully launched and therefore whether a live-call attempt began.
+    invocation_started: bool = True
 
 
 class AdapterError(ValueError):
@@ -263,7 +267,7 @@ class CommandAdapter:
                         return_code=None,
                         launch_error=True,
                     )
-                    return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields))
+                    return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),
                 cwd=request.workspace,
@@ -282,7 +286,7 @@ class CommandAdapter:
                 return_code=None,
                 launch_error=True,
             )
-            return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields))
+            return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
         timed_out = False
         overflow = False
         buffers = {"stdout": bytearray(), "stderr": bytearray()}
@@ -417,14 +421,14 @@ class CommandAdapter:
                 return_code=None,
                 timed_out=True,
             )
-            return finish(AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate", *fields))
+            return finish(AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate", *fields, invocation_started=True))
         if over_limit:
             fields = _failure_fields(
                 stderr=stderr,
                 return_code=process.returncode,
                 overflow=True,
             )
-            return finish(AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields))
+            return finish(AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields, invocation_started=True))
         return_code = process.returncode
         failure = None if return_code == 0 else "candidate"
         fields = _failure_fields(
@@ -440,6 +444,7 @@ class CommandAdapter:
             _token_usage(stdout),
             failure,
             *fields,
+            invocation_started=True,
         ))
 
 

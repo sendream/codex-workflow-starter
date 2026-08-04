@@ -226,6 +226,12 @@ def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
         raise EgressGuardError("egress guard receipt limits are not closed")
     if not isinstance(counters, Mapping) or set(counters) != _RECEIPT_COUNTER_FIELDS:
         raise EgressGuardError("egress guard receipt counters are not closed")
+    expected_limits = {
+        field: egress_guard_record()["host_socket"][field]
+        for field in _RECEIPT_LIMIT_FIELDS
+    }
+    if dict(limits) != expected_limits:
+        raise EgressGuardError("egress guard receipt limits are not bound to current policy")
     integer_limits = (
         "max_connections",
         "max_concurrent_connections",
