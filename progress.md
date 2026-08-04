@@ -33,13 +33,14 @@
   `f985ddc` 的 route-contract/Canary-only review 正等待新复核；真实 Canary readiness 仍 NO-GO。
 - `f985ddc` 已加入 `model_digest_kind`：`route-contract` 仅允许 Canary；manifest、authorization scope 和 live boundary 同步绑定。
 - `f985ddc` 已加入 runtime-only/composite Canary review validator；该路径显式返回 `global_m0=false`、`attestation=false`，不调用旧 Stage-C M0 preflight；composite 必须嵌入完整 runtime review record。
+- `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变 Stage-D runtime source closure；当前全套零模型测试为 `200/200 PASS`。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`199/199`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`200/200`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
