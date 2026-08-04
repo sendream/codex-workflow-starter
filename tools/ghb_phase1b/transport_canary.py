@@ -48,6 +48,18 @@ _FAILURE_CLASSIFICATIONS = frozenset(
         ("provider", "unknown_nonzero_exit"),
     }
 )
+_FAILURE_RETRYABILITY = {
+    "process_launch_failed": False,
+    "invalid_cli_argument": False,
+    "timeout": True,
+    "output_limit_exceeded": False,
+    "model_unavailable": False,
+    "authentication_rejected": False,
+    "provider_rate_limited": True,
+    "output_schema_rejected": False,
+    "candidate_output_invalid": False,
+    "unknown_nonzero_exit": False,
+}
 # The only historical canary currently admitted is bound to a public,
 # redacted source-record preimage committed under docs/evidence.  This digest
 # is intentionally independent of the report/termination self-digests.
@@ -401,6 +413,8 @@ def validate_persisted_transport_canary_report(
                 raise ValueError("not-retained failure diagnostic must be null")
         if (value["failure_stage"], value["failure_code"]) not in _FAILURE_CLASSIFICATIONS:
             raise ValueError("transport canary failure classification is not registered")
+        if value["failure_retryable"] is not _FAILURE_RETRYABILITY[value["failure_code"]]:
+            raise ValueError("transport canary failure retryability is not registered")
     if value["evidence_mode"] == "historical-normalized-projection":
         if expected_source_record_digest is not None and value["source_report_digest"] != expected_source_record_digest:
             raise ValueError("historical transport canary source record digest drifted")

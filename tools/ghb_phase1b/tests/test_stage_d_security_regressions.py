@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import unittest
 import tempfile
+import os
 from pathlib import Path
 from types import MappingProxyType
+from unittest import mock
 
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
@@ -85,7 +87,8 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         import tools.ghb_phase1b.live_boundary as live_boundary
 
         with tempfile.TemporaryDirectory() as raw:
-            boundary = MappingProxyType({
+            with mock.patch.dict(os.environ, {"GHB_STAGE_D_TERMINATION_ROOT": raw}):
+                boundary = MappingProxyType({
                 "implementation_commit": "0" * 40,
                 "stage_d_source_digest": "sha256:" + "a" * 64,
                 "experiment_generation": "ghb-stage-d-g10-test-security-e1",
@@ -96,20 +99,20 @@ class StageDSecurityRegressionTests(unittest.TestCase):
                 "single_use_nonce": "nonce-persistent-regression-1234",
                 "replay_registry_path": str(Path(raw) / "nonce.used"),
             })
-            permit = LiveRunPermit(
-                boundary=boundary,
-                boundary_digest=_canonical_digest(dict(boundary)),
-                manifest_digest="sha256:" + "b" * 64,
-                source_commit="0" * 40,
-                stage_d_source_digest="sha256:" + "a" * 64,
-                preflight_digest="sha256:" + "c" * 64,
-                _seal=_PERMIT_SEAL,
-            )
-            live_boundary._CONSUMED_NONCES.clear()
-            consume_live_permit(permit, phase="canary")
-            live_boundary._CONSUMED_NONCES.clear()
-            with self.assertRaises(Exception):
+                permit = LiveRunPermit(
+                    boundary=boundary,
+                    boundary_digest=_canonical_digest(dict(boundary)),
+                    manifest_digest="sha256:" + "b" * 64,
+                    source_commit="0" * 40,
+                    stage_d_source_digest="sha256:" + "a" * 64,
+                    preflight_digest="sha256:" + "c" * 64,
+                    _seal=_PERMIT_SEAL,
+                )
+                live_boundary._CONSUMED_NONCES.clear()
                 consume_live_permit(permit, phase="canary")
+                live_boundary._CONSUMED_NONCES.clear()
+                with self.assertRaises(Exception):
+                    consume_live_permit(permit, phase="canary")
 
     def test_live_permit_expiry_is_rechecked_at_consumption(self) -> None:
         from tools.ghb_phase1b.live_boundary import LiveBoundaryError
