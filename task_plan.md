@@ -53,7 +53,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | H2 | technical | manifest | endpoint/config/resource digest re-computation | tests pass | done |
 | H3 | technical | bridge/readiness | bounded Provider Home, exact argv, bounded stderr | tests pass | done |
 | H4 | technical | transport/coordinator | one-time receipt and report self-digest | tests pass | done |
-| E6 | external-system | fresh authorization + real canary | exactly one Canary; independent review required after provider failure | done-with-failure | done |
+| E6 | external-system | historical e1 authorization + real canary | exactly one historical e1 Canary; independent review required after provider failure; current e2 remains unrequested | done-with-failure | done |
 | MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
 | MAT2 | technical/docs | external pre-live intake and reviewer handoff | non-authorizing intake, current source binding, no live call | done |
 | MAT3 | technical/runtime | close materials semantic fail-open paths | 172 tests, closed artifacts/token/generation/gates | done |
@@ -83,7 +83,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | local Stage-D contracts | S-local | 234 tests, compile, diff-check | latest command output after `1c4c332` |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | e2 host artifact, Sandbox, 0 calls | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
-| real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |
+| historical e1 endpoint | S-canary | historical auth + independent review | ran once; failed; e1 generation terminally closed |
 | Harness sensitivity | S-screen/S-formal | Screen then Formal gates | not run |
 
 ## Risks and stop conditions
@@ -91,7 +91,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- The single authorized Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal generation.
+- The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.
