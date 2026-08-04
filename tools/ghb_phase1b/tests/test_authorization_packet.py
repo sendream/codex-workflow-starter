@@ -11,6 +11,7 @@ def _packet() -> dict[str, object]:
     return {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
+        "experiment_generation": "ghb-stage-d-g10-terra-xhigh-legacy",
         "approved_executable": "/usr/bin/python3",
         "approved_argv": [
             "/usr/bin/python3",
@@ -23,6 +24,10 @@ def _packet() -> dict[str, object]:
             digest,
             "--codex-home-digest",
             digest,
+            "--model",
+            BRIDGE_MODEL,
+            "--reasoning-effort",
+            BRIDGE_REASONING_EFFORT,
             "--timeout-seconds",
             "600",
         ],
@@ -85,9 +90,15 @@ class AuthorizationPacketTests(unittest.TestCase):
 
     def test_route_cannot_be_replaced_by_another_model_or_test_seam(self) -> None:
         value = _packet()
+        value["requested_model"] = "gpt-5.6-sol"
         value["accepted_model"] = "gpt-5.6-sol"
-        with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+        value["reasoning_effort"] = "high"
+        argv = list(value["approved_argv"])
+        argv[argv.index("--model") + 1] = "gpt-5.6-sol"
+        argv[argv.index("--reasoning-effort") + 1] = "high"
+        value["approved_argv"] = argv
+        value["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+        self.assertEqual(validate_authorization_packet(value)["accepted_model"], "gpt-5.6-sol")
         value = _packet()
         value["approved_argv"] = list(value["approved_argv"]) + ["--codex-script", "/tmp/fake"]
         with self.assertRaises(AuthorizationError):

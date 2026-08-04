@@ -25,6 +25,7 @@ from typing import Mapping
 
 try:  # Direct-file execution is the authorized Stage-D argv shape.
     from .case_contract import CaseContractError, parse_candidate_trial_output
+    from .failure_taxonomy import classify_process_failure, diagnostic_bytes
 except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
     if str(_PACKAGE_ROOT) not in sys.path:
@@ -33,10 +34,16 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
         CaseContractError,
         parse_candidate_trial_output,
     )
+    from tools.ghb_phase1b.failure_taxonomy import (  # type: ignore[no-redef]
+        classify_process_failure,
+        diagnostic_bytes,
+    )
 
 
 BRIDGE_MODEL = "gpt-5.6-terra"
 BRIDGE_REASONING_EFFORT = "xhigh"
+_MODEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
+_REASONING_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 _TASK_PROTOCOL = "stage-d-task-bundle-v1"
 _MAX_PROMPT_BYTES = 4 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 256 * 1024
@@ -189,6 +196,8 @@ def build_codex_argv(
     codex_home: str | Path,
     schema_path: str | Path,
     output_path: str | Path,
+    model: str = BRIDGE_MODEL,
+    reasoning_effort: str = BRIDGE_REASONING_EFFORT,
     codex_script: str | Path | None = None,
 ) -> tuple[str, ...]:
     """Build the exact, non-interactive Codex invocation.
@@ -206,6 +215,7 @@ def build_codex_argv(
         raise BridgeError("Codex executable must be an absolute path")
     if not home.is_absolute() or not schema.is_absolute() or not output.is_absolute():
         raise BridgeError("Codex paths must be absolute")
+    _validate_route(model, reasoning_effort)
     argv: list[str] = [codex_executable]
     if codex_script is not None:
         script = Path(codex_script)
@@ -221,9 +231,9 @@ def build_codex_argv(
             "--sandbox",
             "read-only",
             "--model",
-            BRIDGE_MODEL,
+            model,
             "-c",
-            f'model_reasoning_effort="{BRIDGE_REASONING_EFFORT}"',
+            f'model_reasoning_effort="{reasoning_effort}"',
             "-c",
             'approval_policy="never"',
             "--output-schema",
@@ -241,10 +251,10 @@ def validate_live_bridge_argv(
     *,
     approved_executable: str,
     expected_entrypoint: Path,
-) -> tuple[str, str, str, str]:
+) -> tuple[str, str, str, str, str, str]:
     """Validate the outer argv shape used by an authorized live bridge.
 
-    Returns the inner Codex executable/home and their declared digests.  The
+    Returns the inner Codex executable/home, route and their declared digests.  The
     source-root-bound entrypoint check prevents an arbitrary command from
     hiding behind a packet that merely contains a plausible model string.
     """
@@ -267,6 +277,8 @@ def validate_live_bridge_argv(
         "--codex-binary-digest",
         "--codex-home-digest",
         "--timeout-seconds",
+        "--model",
+        "--reasoning-effort",
     }
     position = 2
     values: dict[str, str] = {}
@@ -294,6 +306,7 @@ def validate_live_bridge_argv(
         raise BridgeError("bridge timeout is invalid") from error
     if not 0 < timeout <= _MAX_TIMEOUT_SECONDS:
         raise BridgeError("bridge timeout is outside the frozen bound")
+    _validate_route(values["--model"], values["--reasoning-effort"])
     for flag in ("--codex-binary-digest", "--codex-home-digest"):
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", values[flag]):
             raise BridgeError(f"{flag} must be a sha256 digest")
@@ -302,7 +315,18 @@ def validate_live_bridge_argv(
         values["--codex-home"],
         values["--codex-binary-digest"],
         values["--codex-home-digest"],
+        values["--model"],
+        values["--reasoning-effort"],
     )
+
+
+def _validate_route(model: str, reasoning_effort: str) -> None:
+    if not isinstance(model, str) or _MODEL_PATTERN.fullmatch(model) is None:
+        raise BridgeError("model route is invalid")
+    if model.lower() == "latest" or "latest" in model.lower():
+        raise BridgeError("floating latest model routes are forbidden")
+    if reasoning_effort not in _REASONING_EFFORTS:
+        raise BridgeError("reasoning effort is invalid")
 
 
 def _output_schema() -> dict[str, object]:
@@ -444,11 +468,14 @@ def run_codex_bridge(
     allow_test_seam: bool = False,
     codex_binary_digest: str | None = None,
     codex_home_digest: str | None = None,
+    model: str = BRIDGE_MODEL,
+    reasoning_effort: str = BRIDGE_REASONING_EFFORT,
     timeout_seconds: float = 600.0,
 ) -> bytes:
     """Invoke Codex once and return only the validated candidate JSON."""
 
     channel_mode = derive_channel_mode(prompt)
+    _validate_route(model, reasoning_effort)
     if type(timeout_seconds) not in {int, float} or not 0 < timeout_seconds <= _MAX_TIMEOUT_SECONDS:
         raise BridgeError("bridge timeout is outside the frozen bound")
     if not codex_home.is_absolute() or not codex_home.is_dir():
@@ -484,6 +511,8 @@ def run_codex_bridge(
             codex_home=codex_home,
             schema_path=schema_path,
             output_path=output_path,
+            model=model,
+            reasoning_effort=reasoning_effort,
             codex_script=codex_script,
         )
         environment = {
@@ -498,13 +527,13 @@ def run_codex_bridge(
             env=environment,
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             shell=False,
             close_fds=True,
             start_new_session=True,
         )
         try:
-            process.communicate(_model_instruction(prompt), timeout=float(timeout_seconds))
+            _, stderr = process.communicate(_model_instruction(prompt), timeout=float(timeout_seconds))
         except subprocess.TimeoutExpired as error:
             _terminate_child_group(process)
             raise BridgeError("Codex execution timed out") from error
@@ -514,7 +543,12 @@ def run_codex_bridge(
             # alive to observe later Oracle loading or output files.
             _terminate_child_group(process)
         if process.returncode != 0:
-            raise BridgeError("Codex execution returned a non-zero status")
+            evidence = classify_process_failure(
+                stderr=stderr or b"",
+                return_code=process.returncode,
+                timed_out=False,
+            )
+            raise BridgeError(diagnostic_bytes(evidence).decode("utf-8"))
         response = _read_regular_file_no_follow(output_path, max_bytes=_MAX_RESPONSE_BYTES)
     return canonical_candidate_output(response, channel_mode=channel_mode)
 
@@ -525,6 +559,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--codex-home", required=True)
     parser.add_argument("--codex-binary-digest", required=True)
     parser.add_argument("--codex-home-digest", required=True)
+    parser.add_argument("--model", default=BRIDGE_MODEL)
+    parser.add_argument("--reasoning-effort", default=BRIDGE_REASONING_EFFORT)
     parser.add_argument("--timeout-seconds", type=float, default=600.0)
     args = parser.parse_args(argv)
     try:
@@ -534,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
             codex_home=Path(args.codex_home),
             codex_binary_digest=args.codex_binary_digest,
             codex_home_digest=args.codex_home_digest,
+            model=args.model,
+            reasoning_effort=args.reasoning_effort,
             timeout_seconds=args.timeout_seconds,
         )
     except BridgeError as error:

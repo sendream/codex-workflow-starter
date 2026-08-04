@@ -98,6 +98,8 @@ def classify_process_failure(
     text = _text(stderr)
     if any(token in text for token in ("unknown option", "unrecognized option", "invalid argument", "unexpected argument")):
         return FailureEvidence("cli_argument", "invalid_cli_argument", False, return_code, byte_count, raw_digest)
+    if any(token in text for token in ("timed out", "timeout", "deadline exceeded")):
+        return FailureEvidence("protocol", "timeout", True, return_code, byte_count, raw_digest)
     if (
         ("model" in text and any(token in text for token in ("not available", "unavailable", "not found", "invalid")))
         or "unknown model" in text

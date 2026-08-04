@@ -214,6 +214,7 @@ def validate_live_boundary(
 
     for field in (
         "suite_generation",
+        "experiment_generation",
         "model_digest",
         "endpoint_digest",
         "configuration_digest",
@@ -227,6 +228,8 @@ def validate_live_boundary(
     ):
         if packet[field] != manifest[field]:
             raise LiveBoundaryError(f"authorization and manifest drifted at {field}")
+    if packet["accepted_model"] != manifest["model"]:
+        raise LiveBoundaryError("authorization and manifest drifted at model")
 
     return {
         "record_type": "stage-d-live-boundary-v1",
@@ -236,6 +239,8 @@ def validate_live_boundary(
         "approved_argv": list(approved_argv),
         "requested_model": packet["requested_model"],
         "accepted_model": packet["accepted_model"],
+        "experiment_generation": packet["experiment_generation"],
+        "model": packet["accepted_model"],
         "endpoint": packet["endpoint"],
         "provider_epoch": packet["provider_epoch"],
         "model_digest": packet["model_digest"],
@@ -285,7 +290,14 @@ def authorize_live_run(
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
         expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
         try:
-            inner_executable, inner_home, binary_digest, home_digest = validate_live_bridge_argv(
+            (
+                inner_executable,
+                inner_home,
+                binary_digest,
+                home_digest,
+                argv_model,
+                argv_effort,
+            ) = validate_live_bridge_argv(
                 adapter_argv,
                 approved_executable=str(packet["approved_executable"]),
                 expected_entrypoint=expected_entrypoint,
@@ -294,6 +306,8 @@ def authorize_live_run(
             raise LiveBoundaryError(str(error)) from error
         if binary_digest != packet["codex_binary_digest"] or home_digest != packet["codex_home_digest"]:
             raise LiveBoundaryError("bridge argv digest binding drifted")
+        if argv_model != packet["accepted_model"] or argv_effort != packet["reasoning_effort"]:
+            raise LiveBoundaryError("bridge argv route binding drifted")
         if digest_codex_binary(Path(inner_executable)) != binary_digest:
             raise LiveBoundaryError("approved Codex executable digest drifted")
         if digest_codex_home(Path(inner_home)) != home_digest:

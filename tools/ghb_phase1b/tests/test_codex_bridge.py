@@ -104,6 +104,18 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn('model_reasoning_effort="xhigh"', argv)
         self.assertNotIn("gpt-5.6-sol", argv)
 
+    def test_argv_can_bind_a_new_sol_high_route_explicitly(self) -> None:
+        argv = build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+        )
+        self.assertIn("gpt-5.6-sol", argv)
+        self.assertIn('model_reasoning_effort="high"', argv)
+
     def test_channel_mode_requires_four_uniform_cases(self) -> None:
         self.assertEqual(derive_channel_mode(_bundle("broker")), "broker")
         mixed = json.loads(_bundle())

@@ -61,6 +61,7 @@ def _packet() -> dict[str, object]:
     return {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
+        "experiment_generation": "ghb-stage-d-g10-terra-xhigh-legacy",
         "approved_executable": "/usr/bin/python3",
         "approved_argv": [
             "/usr/bin/python3",
@@ -73,6 +74,10 @@ def _packet() -> dict[str, object]:
             digest,
             "--codex-home-digest",
             _digest("f"),
+            "--model",
+            BRIDGE_MODEL,
+            "--reasoning-effort",
+            BRIDGE_REASONING_EFFORT,
             "--timeout-seconds",
             "600",
         ],
@@ -100,6 +105,8 @@ def _packet() -> dict[str, object]:
 def _manifest(packet: dict[str, object]) -> dict[str, object]:
     return build_stage_d_manifest(
         frozen=_frozen(),
+        experiment_generation=str(packet["experiment_generation"]),
+        model=str(packet["accepted_model"]),
         model_digest=str(packet["model_digest"]),
         endpoint_digest=str(packet["endpoint_digest"]),
         configuration_digest=str(packet["configuration_digest"]),
@@ -142,6 +149,27 @@ class LiveBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(result["authorization_id"], "approval-1")
         self.assertEqual(result["trial_cap"], 120)
+        self.assertEqual(result["experiment_generation"], packet["experiment_generation"])
+        self.assertEqual(result["model"], packet["accepted_model"])
+
+    def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
+        packet = _packet()
+        manifest = _manifest(packet)
+        manifest["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+        with self.assertRaises(LiveBoundaryError):
+            validate_live_boundary(
+                manifest=manifest,
+                authorization_packet=packet,
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
+        manifest = _manifest(packet)
+        manifest["model"] = "gpt-5.6-sol"
+        with self.assertRaises(LiveBoundaryError):
+            validate_live_boundary(
+                manifest=manifest,
+                authorization_packet=packet,
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
 
     def test_manifest_digest_drift_is_rejected(self) -> None:
         packet = _packet()

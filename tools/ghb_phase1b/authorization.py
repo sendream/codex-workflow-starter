@@ -10,10 +10,14 @@ from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
+_GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
+_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 _FIELDS = frozenset(
     {
         "record_type",
         "suite_generation",
+        "experiment_generation",
         "approved_executable",
         "approved_argv",
         "requested_model",
@@ -73,10 +77,18 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     ):
         if not isinstance(value[field], str) or not value[field]:
             raise AuthorizationError(f"{field} is required")
-    if value["requested_model"] != BRIDGE_MODEL or value["accepted_model"] != BRIDGE_MODEL:
-        raise AuthorizationError("Stage-D g10 requires the frozen Codex Terra route")
-    if value["reasoning_effort"] != BRIDGE_REASONING_EFFORT:
-        raise AuthorizationError("Stage-D g10 requires xhigh reasoning effort")
+    if _GENERATION.fullmatch(str(value["experiment_generation"])) is None:
+        raise AuthorizationError("experiment_generation is invalid")
+    if (
+        _MODEL.fullmatch(str(value["requested_model"])) is None
+        or _MODEL.fullmatch(str(value["accepted_model"])) is None
+        or "latest" in str(value["requested_model"]).lower()
+        or "latest" in str(value["accepted_model"]).lower()
+        or value["requested_model"] != value["accepted_model"]
+    ):
+        raise AuthorizationError("model route is not an exact non-floating binding")
+    if value["reasoning_effort"] not in _EFFORTS:
+        raise AuthorizationError("reasoning effort is invalid")
     for field in (
         "model_digest",
         "endpoint_digest",
@@ -98,9 +110,20 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         "--codex-binary-digest",
         "--codex-home-digest",
         "--timeout-seconds",
+        "--model",
+        "--reasoning-effort",
     )
     if any(argv.count(flag) != 1 for flag in required_flags):
         raise AuthorizationError("approved_argv is not the closed Codex bridge shape")
+    def _argv_value(flag: str) -> str:
+        index = argv.index(flag)
+        if index + 1 >= len(argv):
+            raise AuthorizationError(f"approved_argv is missing a value for {flag}")
+        return argv[index + 1]
+    if _argv_value("--model") != value["accepted_model"]:
+        raise AuthorizationError("approved_argv model does not match packet")
+    if _argv_value("--reasoning-effort") != value["reasoning_effort"]:
+        raise AuthorizationError("approved_argv reasoning effort does not match packet")
     if "--codex-script" in argv or "--dangerously-bypass-approvals-and-sandbox" in argv:
         raise AuthorizationError("test or unsafe Codex bridge flags are forbidden")
     if "codex_bridge.py" not in argv_text:
