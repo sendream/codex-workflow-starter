@@ -1,6 +1,6 @@
 # Findings
 
-## Task 5A Hardening — outer read-scope blocker addressed; fresh review pending
+## Task 5A Hardening — Node runtime closure fixed; fresh review pending
 
 - The prior pre-live reviewer found route/effort ambiguity, missing Codex
   executable and `CODEX_HOME` binding, stale-review reuse risk, a direct test
@@ -21,6 +21,17 @@
 - Coordinator admission now repeats the frozen benchmark and Stage-D runtime
   closure check immediately before each live Trial; source mutation between
   Trial invocations fails closed and is covered by a focused regression test.
+- A pre-live zero-model probe exposed a runtime-only failure: the approved
+  Codex entrypoint is a Node shebang script, while the namespace PATH initially
+  contained only system directories. The fix binds and prepends only the exact
+  Node `bin` directory discovered from the approved executable; it does not
+  broaden the system PATH. The focused test was RED before the change and GREEN
+  after it, and an actual Bubblewrap `codex --version` probe succeeded without
+  a model call.
+- This changed the Stage-D source digest to
+  `sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5`;
+  the earlier pre-live review and permit are stale until a fresh source-bound
+  review completes.
 - The local Codex help describes `--sandbox read-only` as a policy for
   model-generated shell commands, not as proof of arbitrary host read
   isolation. This former blocker is now addressed by the outer namespace and

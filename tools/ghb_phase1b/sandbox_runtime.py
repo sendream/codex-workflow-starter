@@ -27,6 +27,7 @@ BWRAP_EXECUTABLE = "/usr/bin/bwrap"
 _RUNTIME_DEST = Path("/opt/ghb-stage-d/tools/ghb_phase1b")
 _CODEX_HOME_DEST = Path("/codex-home")
 _SYSTEM_ROOTS = ("/usr", "/usr/local", "/bin", "/sbin", "/lib", "/lib64", "/etc")
+_SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
 class SandboxError(ValueError):
@@ -112,7 +113,7 @@ def build_sandbox_argv(
         _add_ro_bind(argv, Path(raw_root), Path(raw_root))
     argv.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run"))
     argv.extend(("--bind", str(workspace), "/workspace", "--chdir", "/workspace"))
-    argv.extend(("--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"))
+    path_value = _SYSTEM_PATH
     argv.extend(("--setenv", "PYTHONNOUSERSITE", "1"))
     argv.extend(("--setenv", "NO_COLOR", "1", "--setenv", "TERM", "dumb"))
 
@@ -139,12 +140,16 @@ def build_sandbox_argv(
         node_root = _node_runtime_root(executable)
         if node_root is not None:
             argv.extend(("--ro-bind", str(node_root), str(node_root)))
+            path_value = f"{node_root / 'bin'}:{path_value}"
         inner[home_index + 1] = str(_CODEX_HOME_DEST)
         argv.extend(("--setenv", "CODEX_HOME", str(_CODEX_HOME_DEST), "--setenv", "HOME", str(_CODEX_HOME_DEST)))
     else:
         inner = [_workspace_argument(value, workspace) for value in inner]
 
-    argv.extend(("--", *inner))
+    # The approved Codex executable is a Node shebang entrypoint. Keep the
+    # base system PATH closed, but expose only the exact bound Node bin
+    # directory when that runtime is part of the command closure.
+    argv.extend(("--setenv", "PATH", path_value, "--", *inner))
     return tuple(argv)
 
 

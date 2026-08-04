@@ -1,6 +1,6 @@
 # Progress
 
-## Current Status — Task 5A outer read-scope hardening committed; fresh pre-live review required
+## Current Status — Task 5A Node runtime closure fixed; fresh pre-live review required
 
 - The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
   reserved for independent route advice/review. The bridge does not float a
@@ -25,12 +25,17 @@
   resulting digest is sealed into the immutable live boundary. A real probe
   confirmed workspace visibility and non-visibility of repository root,
   benchmark, `.agent-state`, and host Codex credentials.
-- Post-hardening verification is complete: Stage-D tests `116/116`, Python
+- A zero-model integration probe found that the bound `codex.js` uses an
+  `env node` shebang. The outer namespace now prepends only the bound Node
+  `bin` directory to its closed PATH; the focused regression was observed RED
+  before the fix and GREEN after it, and the same namespace reached
+  `codex-cli 0.146.0` without a model call.
+- Post-hardening verification is complete: Stage-D tests `117/117`, Python
   compile, `git diff --check`, frozen benchmark-scope check and repository
   self-check pass. Current Stage-D source digest is
-  `sha256:8b34aed6038cf5f4e5f90c97c31e44df95a67029bf4582eb843a17aa0edfd1f3`.
+  `sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5`.
 - The previous review/permit is invalid because the source digest changed. The
-  next gate is a fresh source-bound independent pre-live review of `6995991`,
+  next gate is a fresh source-bound independent pre-live review of the new
   then a new manifest/authorization packet. No model call has been made and
   Screen/Formal remain blocked until that review and explicit authorization.
 

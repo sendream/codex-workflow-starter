@@ -179,6 +179,41 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("/opt/ghb-stage-d/tools/ghb_phase1b/codex_bridge.py", sandboxed)
         self.assertNotIn(str(root / "repo"), sandboxed)
 
+    def test_live_sandbox_exposes_bound_node_bin_for_codex_shebang(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "repo" / "tools" / "ghb_phase1b"
+            runtime.mkdir(parents=True)
+            bridge = runtime / "codex_bridge.py"
+            bridge.write_text("# probe", encoding="utf-8")
+            home = root / "codex-home"
+            home.mkdir()
+            node_root = root / "node"
+            (node_root / "bin").mkdir(parents=True)
+            (node_root / "bin" / "node").write_text("# node", encoding="utf-8")
+            executable = node_root / "lib" / "codex.js"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("#!/usr/bin/env node\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            command = (
+                sys.executable,
+                str(bridge),
+                "--codex-executable",
+                str(executable),
+                "--codex-home",
+                str(home),
+            )
+            sandboxed = build_sandbox_argv(command, workspace=workspace)
+        path_index = sandboxed.index("PATH")
+        path_value = sandboxed[path_index + 1]
+        self.assertIn(str(node_root / "bin"), path_value.split(":"))
+        self.assertLess(
+            path_value.split(":").index(str(node_root / "bin")),
+            path_value.split(":").index("/usr/bin"),
+        )
+
     def test_authorized_adapter_rejects_shape_only_fake_permit(self) -> None:
         delegate = CommandAdapter(
             ("/usr/bin/true",),

@@ -25,12 +25,17 @@
   seals its observation digest into the immutable live boundary. It passed
   against the current repository: workspace visible; repository root,
   benchmark, `.agent-state`, and host Codex credentials not visible.
-- Post-commit verification: Stage-D `116/116`, compile, diff-check,
+- A pre-live zero-model probe exposed a real Node shebang boundary: the bound
+  Codex `codex.js` is launched through `env node`, so the outer namespace now
+  prepends only the bound Node `bin` directory to its closed `PATH`. The
+  focused regression was observed RED before the fix and GREEN after it; an
+  actual Bubblewrap probe reached `codex-cli 0.146.0` without a model call.
+- Post-commit verification: Stage-D `117/117`, compile, diff-check,
   frozen benchmark-scope check and repository self-check pass. Current Stage-D
   source digest is
-  `sha256:8b34aed6038cf5f4e5f90c97c31e44df95a67029bf4582eb843a17aa0edfd1f3`.
+  `sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5`.
 - The previous review/permit is stale. Next: fresh source-bound independent
-  pre-live review of `6995991`, then a new manifest/authorization packet.
+  pre-live review of the new hardening commit, then a new manifest/authorization packet.
   Screen/Formal remain blocked and no model call is allowed before both gates.
 
 ## Task70 Attestation — Issued and Independently Rebuilt
