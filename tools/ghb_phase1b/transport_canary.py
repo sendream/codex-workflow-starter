@@ -18,12 +18,18 @@ from .failure_taxonomy import (
     diagnostic_bytes,
     summary_digest,
 )
-from .generation_termination import record_generation_termination
+from .generation_termination import (
+    complete_generation_lease,
+    generation_state_root_from_boundary,
+    record_generation_termination,
+    validate_generation_termination_record,
+)
 from .generation_contract import validate_generation_name
 from .live_boundary import LiveRunPermit
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
+_HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
 
 def _digest(value: bytes) -> str:
@@ -184,6 +190,7 @@ _REPORT_FIELDS = frozenset(
         "stage_d_source_digest",
         "verification_source_digest",
         "evidence_mode",
+        "historical_projection_version",
         "source_report_digest",
         "generation_termination_digest",
         "report_digest",
@@ -203,6 +210,15 @@ def validate_persisted_transport_canary_report(
         raise ValueError("transport canary report fields are not closed")
     if value["record_type"] != "stage-d-transport-canary-v1":
         raise ValueError("transport canary report type is invalid")
+    if (
+        not isinstance(value["experiment_generation"], str)
+        or _GENERATION.fullmatch(value["experiment_generation"]) is None
+    ):
+        raise ValueError("transport canary report generation is invalid")
+    if not isinstance(value["authorization_id"], str) or not value["authorization_id"]:
+        raise ValueError("transport canary report authorization identity is invalid")
+    if value["model"] != "gpt-5.6-sol" or value["reasoning_effort"] != "high":
+        raise ValueError("transport canary report route is invalid")
     for field in (
         "authorization_scope_digest",
         "single_use_nonce_digest",
@@ -230,6 +246,12 @@ def validate_persisted_transport_canary_report(
         "historical-normalized-projection",
     }:
         raise ValueError("transport canary report evidence mode is invalid")
+    projection_version = value["historical_projection_version"]
+    if value["evidence_mode"] == "runtime":
+        if projection_version is not None:
+            raise ValueError("runtime transport canary report has projection metadata")
+    elif projection_version != _HISTORICAL_PROJECTION:
+        raise ValueError("historical transport canary projection version is invalid")
     source_report_digest = value["source_report_digest"]
     if source_report_digest is not None and (
         not isinstance(source_report_digest, str)
@@ -255,6 +277,10 @@ def validate_persisted_transport_canary_report(
         raise ValueError("transport canary report finished before it started")
     if value["authorization_phase"] != "canary":
         raise ValueError("transport canary report phase is invalid")
+    if value["return_code"] is not None and (
+        type(value["return_code"]) is not int
+    ):
+        raise ValueError("transport canary report return code is invalid")
     if type(value["passed"]) is not bool:
         raise ValueError("transport canary report passed flag is invalid")
     if type(value["attempt_count"]) is not int or type(value["model_call_count"]) is not int:
@@ -280,12 +306,18 @@ def validate_persisted_transport_canary_report(
     else:
         if (
             not isinstance(value["failure_stage"], str)
+            or not value["failure_stage"]
             or not isinstance(value["failure_code"], str)
+            or not value["failure_code"]
             or type(value["failure_retryable"]) is not bool
             or not isinstance(value["failure_diagnostic_status"], str)
             or value["failure_diagnostic_status"] not in {"available", "not-retained"}
             or not isinstance(value["failure_summary_digest"], str)
             or not isinstance(value["generation_termination_digest"], str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", value["failure_summary_digest"])
+            or not re.fullmatch(
+                r"sha256:[0-9a-f]{64}", value["generation_termination_digest"]
+            )
         ):
             raise ValueError("failed transport canary lacks closed failure evidence")
         if value["failure_diagnostic_status"] == "available":
@@ -317,6 +349,49 @@ def validate_persisted_transport_canary_report(
     if _json_digest(body) != supplied:
         raise ValueError("transport canary report digest is not self-consistent")
     return dict(value)
+
+
+def validate_historical_canary_evidence(
+    report: Mapping[str, object],
+    termination: Mapping[str, object],
+    *,
+    expected_verification_source_digest: str,
+) -> None:
+    """Rebuild the normalized report-to-termination provenance chain."""
+
+    validate_persisted_transport_canary_report(
+        report,
+        expected_source_digest=str(report["stage_d_source_digest"]),
+        expected_verification_source_digest=expected_verification_source_digest,
+    )
+    validate_generation_termination_record(termination)
+    if report["evidence_mode"] != "historical-normalized-projection":
+        raise ValueError("historical evidence report mode is invalid")
+    if termination["evidence_mode"] != "historical-normalized-projection":
+        raise ValueError("historical termination mode is invalid")
+    for field in ("experiment_generation", "authorization_id"):
+        if termination[field] != report[field]:
+            raise ValueError(f"historical evidence {field} drifted")
+    for field in (
+        "source_digest",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+        "started_at_utc",
+        "finished_at_utc",
+    ):
+        if termination[field] != report[field if field != "source_digest" else "stage_d_source_digest"]:
+            raise ValueError(f"historical evidence {field} drifted")
+    if termination["source_report_digest"] != report["source_report_digest"]:
+        raise ValueError("historical source report digest drifted")
+    if report["generation_termination_digest"] != termination["record_digest"]:
+        raise ValueError("historical termination pointer drifted")
+    pretermination = dict(report)
+    pretermination.pop("report_digest")
+    pretermination["generation_termination_digest"] = None
+    expected_event_digest = _json_digest(pretermination)
+    if termination["failure_event_digest"] != expected_event_digest:
+        raise ValueError("historical failure event projection is not reproducible")
 
 
 def _write_report(
@@ -465,6 +540,7 @@ def run_transport_canary(
         "stage_d_source_digest": boundary.get("stage_d_source_digest"),
         "verification_source_digest": boundary.get("stage_d_source_digest"),
         "evidence_mode": "runtime",
+        "historical_projection_version": None,
         "source_report_digest": None,
         "generation_termination_digest": None,
     }
@@ -480,6 +556,7 @@ def run_transport_canary(
             failure_retryable=bool(failure_retryable),
             started_at_utc=started_at_utc,
             finished_at_utc=finished_at_utc,
+            root=generation_state_root_from_boundary(boundary),
         )
     report_digest = _json_digest(body)
     result = TransportCanaryResult(
@@ -528,6 +605,11 @@ def run_transport_canary(
         body, expected_source_digest=str(boundary["stage_d_source_digest"])
     )
     _write_report(root, body)
+    if passed:
+        complete_generation_lease(
+            experiment_generation,
+            root=generation_state_root_from_boundary(boundary),
+        )
     return result
 
 

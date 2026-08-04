@@ -25,9 +25,10 @@
   "manifest_digest": "sha256:82275ef36aa4809ccac6b196b6214dcc59fdc8724531dfcbfac4f34ed362c43a",
   "boundary_digest": "sha256:3193fc483d3d3171ff81ed5e76ab824635a0cbc989d034dded90b1a23e26ba87",
   "stage_d_source_digest": "sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5",
-  "verification_source_digest": "sha256:1df1400bec3dda7be4bb0d4997b29a41b77bd33bea7c262576336c10dc433cf7",
+  "verification_source_digest": "sha256:6a89a67dd5517491fb4c21d62430811d6f52ae738b738052439bd5f1121d96f8",
   "evidence_mode": "historical-normalized-projection",
+  "historical_projection_version": "stage-d-transport-canary-historical-normalization-v1",
   "source_report_digest": "sha256:58912c99d53b4cc14566bedd4163dc80b2bb697be66badf588865ffea56aa84a",
-  "generation_termination_digest": "sha256:0c47b9ddb71aacba6bc76792d1e0553afc8622c528a11bd3d195d0b44b553fd3",
-  "report_digest": "sha256:a25e779f458a27c1e2882ebe6df9bb9ccf738258a207214c2d34c309005822aa"
+  "generation_termination_digest": "sha256:a9790684be0436b689dea7a6008ad43363dba5e8e8955b93f41699501543bf83",
+  "report_digest": "sha256:028309dd5d2a3588db8288b7de02d531db99e7c4e43eda8ec709fd0b810e01ff"
 }

@@ -2,13 +2,16 @@
   "authorization_id": "user-canary-20260804-01",
   "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
   "failure_code": "unknown_nonzero_exit",
-  "failure_event_digest": "sha256:9a546810be773a3056c985c32f4060120659edb490b2d00a2d9b71186789c8e2",
+  "failure_event_digest": "sha256:3dc36adde748e4ea2b7b81b6c4e4f97d2087adee1051aed76047463a12b555fe",
   "failure_retryable": false,
   "failure_stage": "provider",
   "finished_at_utc": "2026-08-04T14:34:04.797Z",
-  "record_digest": "sha256:0c47b9ddb71aacba6bc76792d1e0553afc8622c528a11bd3d195d0b44b553fd3",
+  "record_digest": "sha256:a9790684be0436b689dea7a6008ad43363dba5e8e8955b93f41699501543bf83",
   "record_type": "stage_d_generation_termination_v1",
   "source_digest": "sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5",
   "started_at_utc": "2026-08-04T14:34:04.673Z",
-  "terminated_at_utc": "2026-08-04T14:54:54Z"
+  "terminated_at_utc": "2026-08-04T14:54:54Z",
+  "evidence_mode": "historical-normalized-projection",
+  "projection_version": "stage-d-transport-canary-historical-normalization-v1",
+  "source_report_digest": "sha256:58912c99d53b4cc14566bedd4163dc80b2bb697be66badf588865ffea56aa84a"
 }

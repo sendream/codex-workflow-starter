@@ -6,8 +6,11 @@ import unittest
 from pathlib import Path
 
 from tools.ghb_phase1b.generation_termination import (
+    GenerationTerminationError,
     GenerationTerminatedError,
+    acquire_generation_lease,
     assert_generation_open,
+    complete_generation_lease,
     generation_termination_path,
     record_generation_termination,
 )
@@ -77,6 +80,43 @@ class GenerationTerminationTests(unittest.TestCase):
             record_generation_termination(GENERATION, **kwargs)
             with self.assertRaises(GenerationTerminatedError):
                 record_generation_termination(GENERATION, **kwargs)
+
+    def test_generation_lease_is_single_use_even_with_different_permits(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            acquire_generation_lease(
+                GENERATION,
+                authorization_id="canary-a",
+                source_digest="sha256:" + "b" * 64,
+                root=root,
+            )
+            with self.assertRaises(GenerationTerminatedError):
+                acquire_generation_lease(
+                    GENERATION,
+                    authorization_id="canary-b",
+                    source_digest="sha256:" + "b" * 64,
+                    root=root,
+                )
+            complete_generation_lease(GENERATION, root=root)
+            with self.assertRaises(GenerationTerminatedError):
+                acquire_generation_lease(
+                    GENERATION,
+                    authorization_id="canary-c",
+                    source_digest="sha256:" + "b" * 64,
+                    root=root,
+                )
+
+    def test_generation_lease_rejects_unsafe_root(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "unsafe"
+            root.write_text("not-a-directory", encoding="utf-8")
+            with self.assertRaises(GenerationTerminationError):
+                acquire_generation_lease(
+                    GENERATION,
+                    authorization_id="canary-a",
+                    source_digest="sha256:" + "b" * 64,
+                    root=root,
+                )
 
 
 if __name__ == "__main__":

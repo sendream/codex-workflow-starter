@@ -16,6 +16,7 @@ from .generation_contract import validate_generation_name
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _DEFAULT_ROOT = Path("/tmp/ghb-stage-d-generation-termination-v1")
+_HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
 
 class GenerationTerminationError(ValueError):
@@ -57,6 +58,32 @@ def generation_termination_path(
     return base / f"{generation_digest}.json"
 
 
+def generation_state_root_from_boundary(boundary: Mapping[str, object]) -> Path:
+    """Derive the generation state root from the sealed permit registry path."""
+
+    registry_value = boundary.get("replay_registry_path")
+    if not isinstance(registry_value, str) or not Path(registry_value).is_absolute():
+        raise GenerationTerminationError("permit replay registry path is missing")
+    registry = Path(registry_value)
+    if registry.is_symlink() or registry.parent.is_symlink():
+        raise GenerationTerminationError("permit replay registry path is unsafe")
+    return registry.parent
+
+
+def _generation_marker_path(generation: str, *, root: Path | None, suffix: str) -> Path:
+    return generation_termination_path(generation, root=root).with_name(
+        generation_termination_path(generation, root=root).stem + suffix
+    )
+
+
+def generation_lease_path(generation: str, *, root: Path | None = None) -> Path:
+    return _generation_marker_path(generation, root=root, suffix=".lease.json")
+
+
+def generation_completion_path(generation: str, *, root: Path | None = None) -> Path:
+    return _generation_marker_path(generation, root=root, suffix=".complete.json")
+
+
 def _ensure_private_root(root: Path) -> None:
     if root.exists() and (root.is_symlink() or not root.is_dir()):
         raise GenerationTerminationError("generation termination root is unsafe")
@@ -80,6 +107,83 @@ def assert_generation_open(
     raise GenerationTerminatedError(
         "experiment generation is terminally stopped after a prior Canary failure"
     )
+
+
+def _write_marker(path: Path, body: Mapping[str, object]) -> str:
+    payload_body = dict(body)
+    marker_digest = _canonical_digest(payload_body)
+    payload_body["record_digest"] = marker_digest
+    payload = json.dumps(
+        payload_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError as error:
+        raise GenerationTerminatedError(
+            "experiment generation already has a Canary admission marker"
+        ) from error
+    except OSError as error:
+        raise GenerationTerminationError("cannot create generation admission marker") from error
+    try:
+        os.write(fd, payload)
+        os.fsync(fd)
+    except OSError as error:
+        raise GenerationTerminationError("cannot persist generation admission marker") from error
+    finally:
+        os.close(fd)
+    return marker_digest
+
+
+def acquire_generation_lease(
+    generation: str,
+    *,
+    authorization_id: str,
+    source_digest: str,
+    root: Path | None = None,
+) -> str:
+    """Atomically reserve the only Canary admission for one generation."""
+
+    if not isinstance(authorization_id, str) or not authorization_id:
+        raise GenerationTerminationError("authorization_id is required")
+    if not isinstance(source_digest, str) or _DIGEST.fullmatch(source_digest) is None:
+        raise GenerationTerminationError("source_digest is invalid")
+    terminal = generation_termination_path(generation, root=root)
+    lease = generation_lease_path(generation, root=root)
+    completed = generation_completion_path(generation, root=root)
+    _ensure_private_root(terminal.parent)
+    if terminal.exists() or completed.exists():
+        raise GenerationTerminatedError(
+            "experiment generation has already completed or terminated a Canary"
+        )
+    body = {
+        "record_type": "stage_d_generation_lease_v1",
+        "experiment_generation": generation,
+        "authorization_id": authorization_id,
+        "source_digest": source_digest,
+        "acquired_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    }
+    return _write_marker(lease, body)
+
+
+def complete_generation_lease(
+    generation: str, *, root: Path | None = None
+) -> str:
+    """Persist a successful Canary completion and retain the lease marker."""
+
+    lease = generation_lease_path(generation, root=root)
+    if lease.is_symlink() or not lease.is_file():
+        raise GenerationTerminationError("generation Canary lease is missing")
+    completed = generation_completion_path(generation, root=root)
+    body = {
+        "record_type": "stage_d_generation_completion_v1",
+        "experiment_generation": generation,
+        "lease_digest": _canonical_digest(json.loads(lease.read_text(encoding="utf-8"))),
+        "completed_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    }
+    return _write_marker(completed, body)
 
 
 def record_generation_termination(
@@ -132,6 +236,9 @@ def record_generation_termination(
         "started_at_utc": started_at_utc,
         "finished_at_utc": finished_at_utc,
         "terminated_at_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "evidence_mode": "runtime",
+        "projection_version": None,
+        "source_report_digest": None,
     }
     record_digest = _canonical_digest(body)
     body["record_digest"] = record_digest
@@ -159,10 +266,81 @@ def record_generation_termination(
     return record_digest
 
 
+def validate_generation_termination_record(value: object) -> dict[str, object]:
+    """Validate a redacted terminal record and its self-digest."""
+
+    if not isinstance(value, Mapping):
+        raise GenerationTerminationError("generation termination record must be an object")
+    fields = {
+        "record_type",
+        "experiment_generation",
+        "authorization_id",
+        "failure_event_digest",
+        "source_digest",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+        "started_at_utc",
+        "finished_at_utc",
+        "terminated_at_utc",
+        "evidence_mode",
+        "projection_version",
+        "source_report_digest",
+        "record_digest",
+    }
+    if set(value) != fields:
+        raise GenerationTerminationError("generation termination record fields are not closed")
+    if value["record_type"] != "stage_d_generation_termination_v1":
+        raise GenerationTerminationError("generation termination record type is invalid")
+    try:
+        validate_generation_name(value["experiment_generation"])
+    except (TypeError, ValueError) as error:
+        raise GenerationTerminationError("generation termination generation is invalid") from error
+    for field in (
+        "failure_event_digest",
+        "source_digest",
+        "record_digest",
+    ):
+        if not isinstance(value[field], str) or _DIGEST.fullmatch(value[field]) is None:
+            raise GenerationTerminationError(f"generation termination {field} is invalid")
+    source_report_digest = value["source_report_digest"]
+    if source_report_digest is not None and (
+        not isinstance(source_report_digest, str)
+        or _DIGEST.fullmatch(source_report_digest) is None
+    ):
+        raise GenerationTerminationError("generation termination source report digest is invalid")
+    if not isinstance(value["authorization_id"], str) or not value["authorization_id"]:
+        raise GenerationTerminationError("generation termination authorization identity is invalid")
+    for field in ("failure_stage", "failure_code"):
+        if not isinstance(value[field], str) or not value[field]:
+            raise GenerationTerminationError(f"generation termination {field} is invalid")
+    if type(value["failure_retryable"]) is not bool:
+        raise GenerationTerminationError("generation termination retryable flag is invalid")
+    if value["evidence_mode"] not in {"runtime", "historical-normalized-projection"}:
+        raise GenerationTerminationError("generation termination evidence mode is invalid")
+    if value["evidence_mode"] == "runtime":
+        if value["projection_version"] is not None or source_report_digest is not None:
+            raise GenerationTerminationError("runtime termination record has projection metadata")
+    else:
+        if value["projection_version"] != _HISTORICAL_PROJECTION or source_report_digest is None:
+            raise GenerationTerminationError("historical termination record lacks projection binding")
+    body = dict(value)
+    supplied = body.pop("record_digest")
+    if _canonical_digest(body) != supplied:
+        raise GenerationTerminationError("generation termination record digest is not self-consistent")
+    return dict(value)
+
+
 __all__ = [
     "GenerationTerminationError",
     "GenerationTerminatedError",
+    "acquire_generation_lease",
     "assert_generation_open",
+    "complete_generation_lease",
+    "generation_completion_path",
+    "generation_lease_path",
+    "generation_state_root_from_boundary",
     "generation_termination_path",
     "record_generation_termination",
+    "validate_generation_termination_record",
 ]

@@ -13,7 +13,7 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from tools.ghb_phase1b.adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.adapter import AgentRequest, AgentRun, AdapterError, AuthorizedCommandAdapter, CommandAdapter
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
@@ -21,6 +21,7 @@ from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.generation_termination import (
     GenerationTerminatedError,
     assert_generation_open,
+    validate_generation_termination_record,
 )
 from tools.ghb_phase1b.transport_canary import (
     build_transport_canary_prompt,
@@ -47,7 +48,9 @@ def _candidate() -> bytes:
 
 
 def _permit(generation: str = GENERATION) -> LiveRunPermit:
-    registry_dir = Path(tempfile.gettempdir()) / "ghb-test-nonce-registry"
+    registry_dir = Path(
+        os.environ.get("GHB_STAGE_D_TERMINATION_ROOT", tempfile.gettempdir())
+    )
     registry_dir.mkdir(mode=0o700, exist_ok=True)
     registry_dir.chmod(0o700)
     registry_path = registry_dir / ("transport-" + uuid.uuid4().hex + ".used")
@@ -232,6 +235,94 @@ class TransportCanaryTests(unittest.TestCase):
                 expected_source_digest=report["stage_d_source_digest"],
                 expected_verification_source_digest="sha256:" + "0" * 64,
             )
+
+    def test_historical_report_and_termination_record_rebuild_together(self) -> None:
+        report = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        termination = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
+            ).read_text(encoding="utf-8")
+        )
+        validate_persisted_transport_canary_report(
+            report,
+            expected_source_digest=report["stage_d_source_digest"],
+            expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+        )
+        validate_generation_termination_record(termination)
+        from tools.ghb_phase1b.transport_canary import validate_historical_canary_evidence
+
+        validate_historical_canary_evidence(
+            report,
+            termination,
+            expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+        )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_report_rejects_wrong_field_types_even_with_recomputed_digest(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            for field, invalid in {
+                "experiment_generation": None,
+                "authorization_id": 7,
+                "model": {},
+                "reasoning_effort": [],
+                "return_code": "nonzero",
+                "failure_stage": "",
+                "failure_code": "",
+                "failure_summary_digest": "not-a-digest",
+                "generation_termination_digest": "not-a-digest",
+            }.items():
+                mutated = dict(report)
+                mutated[field] = invalid
+                mutated["report_digest"] = _json_digest(
+                    {key: value for key, value in mutated.items() if key != "report_digest"}
+                )
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    validate_persisted_transport_canary_report(mutated)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_different_permit_cannot_reenter_generation_after_success(
+        self,
+        run: mock.Mock,
+    ) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit_a = _permit()
+        permit_b = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            first = run_transport_canary(
+                adapter=_adapter(permit_a),
+                permit=permit_a,
+                root=Path(raw) / "first",
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            self.assertTrue(first.passed)
+            with self.assertRaises(AdapterError):
+                run_transport_canary(
+                    adapter=_adapter(permit_b),
+                    permit=permit_b,
+                    root=Path(raw) / "second",
+                    experiment_generation=GENERATION,
+                    source_root=Path.cwd(),
+                )
 
     def test_stale_generation_or_wrong_permit_fails_before_root_creation(self) -> None:
         permit = _permit()

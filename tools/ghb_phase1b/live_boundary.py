@@ -31,7 +31,12 @@ from .frozen_inputs import (
 from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
 from .preflight import PreflightError, run_read_only_preflight
 from .sandbox_runtime import ReadScopeProbeResult, SandboxError, run_read_scope_probe
-from .generation_termination import GenerationTerminationError, assert_generation_open
+from .generation_termination import (
+    GenerationTerminationError,
+    acquire_generation_lease,
+    assert_generation_open,
+    generation_state_root_from_boundary,
+)
 
 
 class LiveBoundaryError(ValueError):
@@ -704,6 +709,16 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
         assert_generation_open(generation)
     except GenerationTerminationError as error:
         raise LiveBoundaryError(str(error)) from error
+    if phase == "canary":
+        try:
+            acquire_generation_lease(
+                generation,
+                authorization_id=str(permit.boundary.get("authorization_id", "")),
+                source_digest=str(permit.boundary.get("stage_d_source_digest", "")),
+                root=generation_state_root_from_boundary(permit.boundary),
+            )
+        except GenerationTerminationError as error:
+            raise LiveBoundaryError(str(error)) from error
     nonce = permit.boundary.get("single_use_nonce")
     if not isinstance(nonce, str) or not nonce:
         raise LiveBoundaryError("live permit single-use nonce is missing")
