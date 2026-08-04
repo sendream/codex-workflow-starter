@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+import unittest
+
+from tools.ghb_phase1b.generation_contract import (
+    LEGACY_TERRA_GENERATION,
+    SOL_HIGH_CONTRACT,
+    SOL_HIGH_GENERATION,
+    SOL_HIGH_MODEL,
+    SOL_HIGH_REASONING_EFFORT,
+    validate_generation_name,
+)
+
+
+class GenerationContractTests(unittest.TestCase):
+    def test_sol_high_generation_is_explicit_and_capped(self) -> None:
+        self.assertEqual(SOL_HIGH_CONTRACT.experiment_generation, SOL_HIGH_GENERATION)
+        self.assertEqual(SOL_HIGH_CONTRACT.model, SOL_HIGH_MODEL)
+        self.assertEqual(SOL_HIGH_CONTRACT.reasoning_effort, SOL_HIGH_REASONING_EFFORT)
+        self.assertEqual((SOL_HIGH_CONTRACT.screen_trial_cap, SOL_HIGH_CONTRACT.formal_trial_cap), (40, 120))
+        self.assertEqual(SOL_HIGH_CONTRACT.status, "prepared-not-authorized")
+
+    def test_legacy_generation_cannot_be_reused(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_generation_name(LEGACY_TERRA_GENERATION)
+
+    def test_floating_or_malformed_names_are_rejected(self) -> None:
+        for value in ("latest", "", "gpt-5.6-sol", "ghb-stage-d-g10-"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_generation_name(value)
+
+    def test_sol_high_name_is_valid(self) -> None:
+        self.assertEqual(validate_generation_name(SOL_HIGH_GENERATION), SOL_HIGH_GENERATION)
+
+
+if __name__ == "__main__":
+    unittest.main()
