@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：非机密 Canary 材料模板、canonical digest 校验和授权前硬停止
-- Next Action：补齐外部 contracts，取得 fresh pre-live review，再申请 Canary 授权
+- Next Action：执行 Canary scope 已获用户确认；等待子代理整理外部 contracts 和 fresh pre-live review，随后生成待确认 phase packet
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -23,6 +23,7 @@
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
 - 非机密 Canary 材料模板、草案校验器和执行前硬停止清单。
 - 当前提交对应的外部 pre-live intake 与独立 reviewer 交接要求。
+- 用户已确认 Transport Canary scope；该决定不等于可执行 permit。
 
 ## Validation
 
@@ -48,6 +49,7 @@
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`
+- Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
