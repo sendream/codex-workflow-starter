@@ -86,6 +86,7 @@ _CANARY_COMPOSITE_REVIEW_FIELDS = frozenset(
         "handoff_head",
         "legacy_g10_evidence",
         "runtime_safety_review",
+        "runtime_safety_review_record",
         "claims",
         "model_calls",
         "credentials_read",
@@ -300,6 +301,12 @@ def _validate_canary_composite_review(
     runtime = review["runtime_safety_review"]
     if not isinstance(runtime, Mapping) or set(runtime) != _CANARY_COMPOSITE_RUNTIME_FIELDS:
         raise LiveBoundaryError("Canary composite runtime review is invalid")
+    runtime_record = review["runtime_safety_review_record"]
+    if not isinstance(runtime_record, Mapping):
+        raise LiveBoundaryError("Canary composite runtime review record is missing")
+    runtime_result = _validate_canary_source_review(
+        runtime_record, stage_digest=stage_digest
+    )
     if (
         runtime.get("verdict") != "PASS"
         or runtime.get("scope") != "local-runtime-boundary-only"
@@ -308,6 +315,9 @@ def _validate_canary_composite_review(
         or _SHA.fullmatch(str(runtime["reviewed_handoff_head"])) is None
         or not isinstance(runtime.get("runtime_head"), str)
         or _SHA.fullmatch(str(runtime["runtime_head"])) is None
+        or runtime["review_record_digest"] != runtime_result["review_digest"]
+        or runtime["reviewed_handoff_head"] != runtime_record["reviewed_head"]
+        or runtime["runtime_head"] != runtime_record["runtime_head"]
     ):
         raise LiveBoundaryError("Canary composite runtime review is not source-bound")
     for field in ("source_digest", "review_record_digest"):
@@ -325,7 +335,7 @@ def _validate_canary_composite_review(
         "global_m0_independent_established": False,
         "attestation_allowed": False,
         "phase1b_ready": False,
-        "runtime_review_digest": runtime["review_record_digest"],
+        "runtime_review_digest": runtime_result["review_digest"],
     }
 
 

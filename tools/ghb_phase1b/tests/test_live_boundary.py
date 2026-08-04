@@ -293,6 +293,36 @@ def _review() -> dict[str, object]:
 
 def _composite_review() -> dict[str, object]:
     digest = _digest("d")
+    runtime_record = {
+        "record_type": "stage_d_source_bound_prelive_review_v1",
+        "reviewer_id": "independent-runtime-reviewer",
+        "reviewed_head": "a" * 40,
+        "runtime_head": "b" * 40,
+        "source_digest": _digest("a"),
+        "verdict": "PASS",
+        "scope": ["stage-d-runtime-closure"],
+        "model_calls": 0,
+        "credentials_read": False,
+        "permit_generated": False,
+        "authorization_generated": False,
+        "attestation_generated": False,
+        "non_authorizing": True,
+        "phase1b_readiness": {
+            "status": "canary-packet-preparation-only",
+            "can_prepare_single_use_canary_packet": True,
+            "can_authorize_or_run_canary": False,
+            "screen_formal": "hard-blocked",
+        },
+        "evidence": {
+            "template_status": "prepared-not-authorized",
+            "template_source_digest_matches": True,
+            "zero_model_tests": {"passed": 199, "failed": 0},
+        },
+        "limitations": ["runtime-only review"],
+    }
+    runtime_record_digest = "sha256:" + hashlib.sha256(
+        json.dumps(runtime_record, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
     return {
         "record_type": "stage_d_canary_composite_handoff_v1",
         "status": "draft-non-authorizing",
@@ -313,10 +343,11 @@ def _composite_review() -> dict[str, object]:
             "reviewed_handoff_head": "a" * 40,
             "runtime_head": "b" * 40,
             "source_digest": _digest("a"),
-            "review_record_digest": digest,
+            "review_record_digest": runtime_record_digest,
             "verdict": "PASS",
             "scope": "local-runtime-boundary-only",
         },
+        "runtime_safety_review_record": runtime_record,
         "claims": {
             "legacy_g10_m0_inherited": True,
             "new_global_m0_established": False,
