@@ -54,9 +54,13 @@
 | F41 | e2 readiness/template/manifest 绑定旧 runtime/source 或缺少 credential boundary | S1 | fixed-locally-review-pending | 当前材料已重绑 `f7977d9`、source `sha256:b65cc1…`、credential boundary 和 274 tests；待推送复审 |
 | F42 | `c4205eb` max review 发现持久化 PASS receipt 只靠三份自摘要材料，跨进程可离线伪造 | S1 | fixed-locally / deployment-review-pending | `5a993ad`：外部 append-only ledger、prepare/commit/abort、key pin、peer UID/GID pin 和 allowlisted client 校验已实现；不同 UID 服务部署证据仍缺 |
 | F43 | clean clone 的 Generation contract 测试读取 ignored `.agent-state`，本地通过不能证明 source-bound 可复现 | S1 | resolved-locally / current-source-review-pending | tracked fixture 已进入 `tools/ghb_phase1b/tests/fixtures/`；当前 source 变更需新的 clean checkout 复核 |
-| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally / current-source-review-pending | `f01b574` + current artifacts：Receipt v2、readiness manifest、run manifest 已绑定 `317/316/1`、当前 source closure 和非授权状态 |
+| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally / current-source-review-pending | `7caa0af` + current artifacts：Receipt v2、readiness manifest、run manifest 已绑定 `331/330/1`、当前 source closure 和非授权状态 |
 | F45 | Completion Authority 若在 Adapter 运行后才发现不可用，可能产生未被签发的 Provider 调用 | S1 | fixed-locally / external-service-review-pending | `f01b574`：reservation 在 Adapter 前执行，commit/abort 失败路径有回归测试；需要不同 UID 服务部署和 source-bound 复核 |
 | F46 | 外部 Authority socket 若保持 `0600`，不同 UID 客户端无法连接；仅拒绝同 UID 不能形成可部署的访问模型 | S1 | fixed-locally / deployment-review-pending | `f01b574`：socket `0660`、服务 UID/GID 与 socket access GID 分离、allowlisted client UID/GID、服务端 SO_PEERCRED 和客户端 pin；待真实跨进程部署证据 |
+| F47 | 新 Authority probe 将 `peer_uid/gid` 同时当作 socket/service owner 和 SO_PEERCRED peer，实际合同中的 1000 客户端身份会与 2000 服务身份冲突，真实部署会被拒绝 | S1 | fixed-locally / current-source-review-pending | `7caa0af`：拆分 service UID/GID、client UID/GID 与 socket access GID，并增加构造参数和身份复用负向测试；仍需 fresh source-bound review |
+| F48 | Authority probe 的 PASS 结果可由调用方直接传入 `pass` 字符串构造，readiness 只校验 digest/status，不能独立证明 probe/rejection/restart 事实 | S1 | fixed-locally / current-source-review-pending | `7caa0af`：immutable observed leaves、状态重算 verifier、readiness 接线和 forged-pass tests；仍需 fresh source-bound review |
+| F49 | Authority deployment evidence 尚未绑定到 live authorization boundary；可达服务不能替代完整 rejection/restart matrix 的资格证明 | S1 | open / blocks-review | independent max audit：需要 completion-authority deployment digest/ledger/rejection evidence 进入 e2 authorization scope，并在 live admission 重新校验 |
+| F50 | 尚无不同 service/client UID/GID 的真实跨进程 probe/prepare/commit/abort/verify/restart e2e 工件 | S1 | open / blocks-review | independent max audit：本地 Mock/contract tests 不能替代 operator-owned service deployment and restart evidence |
 
 ## Errors / Failed Attempts
 

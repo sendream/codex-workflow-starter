@@ -6,9 +6,9 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
-- Current focus：完成外部 Completion Authority 的跨 UID/GID 部署合同、跨进程证据和新的 source-bound max 复核
-- Next Action: 当前 runtime/evidence 绑定提交为 `f01b574`；本地合同已修复，当前需完成最终 clean checkout 验证并再次送 `gpt-5.6-sol/max` 审核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
-- Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仅为 prepared-not-authorized，必须等待 fresh review 和一次性授权
+- Current focus：修复 Completion Authority 探针的身份语义和证据独立性，再做 source-bound max 复核
+- Next Action: `7caa0af` 已完成 F47/F48 的代码与 TDD 修复；先提交当前证据/根状态并推送，再做新的 source-bound `gpt-5.6-sol + max` 只读复核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
 
@@ -55,13 +55,16 @@
 - 上一轮独立 max 审查为 `NO-GO`：外部 Completion Authority 尚未部署，旧证据闭包和 clean-clone 复核此前不成立；E2H21 已修复本地跨 UID/GID 权限模型，新的 source-bound 复核仍待完成。
 - E2H17/E2H21 已在代码和聚焦测试中收口：成功 Receipt 绑定 completion marker、lease digest 和 report digest；进程内 Authority 不能通过公开安装入口，reservation 在 Adapter 前执行，commit/abort 具备幂等协议；服务端要求 allowlisted client UID/GID，socket 使用 `0660`，客户端固定校验 peer UID/GID；真正的不同 UID 服务部署与跨进程证据仍未配置。
 - E2H18 已完成：历史 Generation 测试不再读取 ignored `.agent-state`，改用 tracked fixture；E2H19 已加入 GHB 专用 canonical readiness manifest，绑定 implementation/runtime commit、Stage-D source digest、route-readiness/run-manifest digest、测试数、credential boundary 和非授权状态。
-- readiness/test receipt 已进一步绑定当前 Stage-D source closure、测试树、Runner、净化环境和稳定化输出摘要；旧 ancestor source digest 会被拒绝。当前 Receipt 为 v2，记录 `317/316/1`，skip 原因为冻结最小 PATH 下未暴露 Codex 探针。
+- readiness/test receipt 已进一步绑定当前 Stage-D source closure、测试树、Runner、净化环境和稳定化输出摘要；旧 ancestor source digest 会被拒绝。当前 Receipt 为 v2，记录 `331/330/1`，skip 原因为冻结最小 PATH 下未暴露 Codex 探针。
+- 已实现外部 Completion Authority 部署合同、零模型 synthetic probe、跨 UID/GID/拒绝矩阵接口和 blocked 证据；该实现仍未获得真实部署资格，且 max 审查发现身份字段和 PASS 证据来源需先修复。
+- E2H22 已完成本地修复：服务端 socket/peer 使用独立 service UID/GID，客户端 allowlist 与当前进程使用独立 client UID/GID；合同拒绝身份复用，并由测试锁定构造参数。
+- E2H23 已完成本地修复：Authority probe 只接受带 digest 的 observed leaf；状态由叶子重算，拒绝裸 `pass`、状态伪造和不完整 rejection matrix；readiness 现在重新执行 Authority evidence verifier。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`317 discovered / 316 executed / 1 skipped`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`331 discovered / 330 executed / 1 skipped`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -79,7 +82,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：外部 Authority 的真实部署/跨进程证据、当前 source-bound clean checkout 复核，以及新的 `gpt-5.6-sol/max` 明确结论。
+- 当前主要剩余项：推送 `7caa0af` 及文档/证据提交，完成新的 source-bound max 复核；随后仍需 operator 提供真实不同 UID/GID Authority 部署、将部署证据绑定到 live authorization boundary，并补充跨 UID/GID 的真实重启/拒绝回归。在此之前不得进入 e2 Canary。
 
 ## Review / Audit Boundary
 
@@ -151,19 +154,19 @@
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | PASS-local | `317/316/1` local test receipt; compile; diff-check; tracked readiness manifest | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | 本地合同通过，但独立审核仍阻断外部 Endpoint/Canary 主张 |
-| runtime-immutability | S-scope | boundary | PASS-local / review-pending | `git diff --check`; runtime/Authority closure; runtime/evidence binding commit `f01b574` | BLOCKED | `findings.md` | fresh remote review 仍需确认精确绑定 |
+| local-stage-d-contracts | S-local | contract | PASS-local | `331/330/1` local test receipt; compile; diff-check; tracked readiness manifest | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | 本地合同通过，但独立审核仍阻断外部 Endpoint/Canary 主张 |
+| runtime-immutability | S-scope | boundary | PASS-local / review-pending | `git diff --check`; runtime/Authority closure; local binding `7caa0af` | BLOCKED | `findings.md` | F49/F50 及 fresh remote review 仍需完成 |
 | route-readiness | S-zero-model | permission-deny | PASS | zero-model readiness artifact; model_call_count=0 | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权，凭证可见性仍待 E2H11 |
-| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / review-pending | `317/316/1`; fake-upstream; credential probe; canonical readiness/manifest + machine test receipt | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | fresh remote review 前禁止 Canary |
+| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / review-pending | `331/330/1`; fake-upstream; credential probe; canonical readiness/manifest + machine test receipt | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | F49/F50、真实部署证据和 fresh remote review 前禁止 Canary |
 | e2-transport-canary | S-canary | permission-deny | MISSING | `report: current gate state` | BLOCKED | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | e2 未授权、未运行；不得读取凭据或调用 Provider |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current tracked runtime implementation commit：`f01b574068b957a5a33e6c3920fe0fcf60232c46`
-- Current pushed implementation commit：`f01b574068b957a5a33e6c3920fe0fcf60232c46`
+- Current tracked runtime implementation commit：`7caa0afcbf7606d50978cbafc408c59723c4cdb0`（本地，待推送）
+- Current pushed implementation commit：`037a4654db57fc7990eaeab93ff70214a36f63aa`（不含 Authority probe）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current implementation source digest：`sha256:960e998da96450df92e682a387d1d59f388473011291636d0fe56a3be5917864`
+- Current implementation source digest：`sha256:d3c4eaa40661f6638de9885d75fea596805f56687196d6ca809b6d4961e9f1ce`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -179,7 +182,7 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `317/316/1`；readiness manifest 保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
-- Remaining：等待 fresh `gpt-5.6-sol + max` source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `331/330/1`；readiness manifest 保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
+- Remaining：先推送并完成 fresh `gpt-5.6-sol + max` source-bound review；即使该 review 通过，仍须获得 operator 的真实 Authority 部署证据并把它绑定到 live authorization boundary，才可讨论 e2 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
