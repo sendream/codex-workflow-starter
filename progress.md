@@ -2,14 +2,13 @@
 
 ## Current Status
 
-- 当前阶段：修复中（授权前）
+- 当前阶段：Canary 后复核（Screen/Formal 继续阻塞）
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：source-bound Canary packet 非执行准备与外部合同闭合
-- Next Action：补齐非机密外部合同并准备 exact one-time Canary packet；仍保持
-  `prepared-not-authorized`。不创建 Permit、不调用 Provider
-- Blocked By：缺精确 live packet 的 model/review/auth 字段；当前没有 permit、没有模型调用
+- Current focus：记录一次性 Sol/high Transport Canary 的失败证据并等待独立复核
+- Next Action：独立审查本次 Canary 的脱敏结果；在没有新的用户授权前不重试、不运行 Screen/Formal
+- Blocked By：Canary 返回 provider/unknown_nonzero_exit；route-contract 只允许 Canary，Screen/Formal 仍硬阻断
 
 ## Completed
 
@@ -39,6 +38,9 @@
 - 授权前对 review record 做了 schema-normalization：顶层字段已闭合，`validate_canary_prelive_review`
   通过，当前 review digest 为 `sha256:9f9207ff…`；这仍是非授权本地证据。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
+- 用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；授权包绑定 endpoint/config/resource digest、精确 argv、Codex/Home digest、当前 source/review digest，未授权 Screen/Formal。
+- 唯一一次 Canary 已执行：`attempt_count=1`、`model_call_count=1`、`passed=false`，结果为 `provider/unknown_nonzero_exit`、return code `2`；没有重试，也没有生成 M0/Attestation。
+- Canary 结果仅保留脱敏字段和摘要：`docs/evidence/20260804-ghb-stage-d-transport-canary-result.json`；原始 provider stdout/stderr 未进入仓库。
 
 ## Validation
 
@@ -52,10 +54,11 @@
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
 | source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `docs/evidence/20260804-ghb-stage-d-route-contract-review.json` |
+| single Sol/high Transport Canary | FAIL（一次、不可重试；provider/unknown_nonzero_exit，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 
 ## Current gate state
 
-- 新真实 Canary：未运行；非执行 packet 可准备，精确授权字段仍缺失。
+- 新真实 Canary：已运行一次并失败；不重试，等待独立复核。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
@@ -77,6 +80,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
+- Remaining：独立复核本次 Canary 失败 → 明确 provider failure 的后续处理和新的用户授权窗口；在此之前不重试。Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

@@ -1,0 +1,33 @@
+{
+  "record_type": "stage_d_transport_canary_result_v1",
+  "authorization_id": "user-canary-20260804-01",
+  "authorization_phase": "canary",
+  "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+  "model": "gpt-5.6-sol",
+  "reasoning_effort": "high",
+  "source_digest": "sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5",
+  "manifest_digest": "sha256:82275ef36aa4809ccac6b196b6214dcc59fdc8724531dfcbfac4f34ed362c43a",
+  "boundary_digest": "sha256:3193fc483d3d3171ff81ed5e76ab824635a0cbc989d034dded90b1a23e26ba87",
+  "prompt_digest": "sha256:2da39afd9ff7e9e3239921f23b69d2285e39827779d8cd43b8d6c0a6daf56a76",
+  "output_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "report_digest": "sha256:58912c99d53b4cc14566bedd4163dc80b2bb697be66badf588865ffea56aa84a",
+  "attempt_count": 1,
+  "model_call_count": 1,
+  "return_code": 2,
+  "passed": false,
+  "failure_stage": "provider",
+  "failure_code": "unknown_nonzero_exit",
+  "failure_summary_digest": "sha256:05992b44f7f869df1fab016d32d9254c90b9cc7b4be0925fa6e611d6d6b7e768",
+  "authorization_window": {
+    "valid_from_utc": "2026-08-04T14:33:59Z",
+    "expires_at_utc": "2026-08-05T14:32:59Z",
+    "max_duration_hours": 24
+  },
+  "single_use": true,
+  "screen_formal": false,
+  "global_m0_independent_established": false,
+  "attestation_allowed": false,
+  "raw_provider_output_retained": false,
+  "raw_provider_stderr_retained": false,
+  "note": "One transport-only Canary was consumed. The provider returned a bounded nonzero exit; no retry, Screen, Formal, M0 or Attestation was authorized."
+}

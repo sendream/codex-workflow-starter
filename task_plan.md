@@ -2,7 +2,7 @@
 
 ## Current phase
 
-- 阶段：修复中（真实模型实验授权前）
+- 阶段：Canary 后复核（Screen/Formal 继续阻塞）
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
@@ -18,8 +18,8 @@ route-contract 与 review scope 逻辑；Provider Epoch/Catalog
 现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate
 fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同语义、外层摘要和持久
-nonce registry；当前仍未获得精确的 live authorization packet 和真实授权，因此不得
-调用真实模型、运行 Screen 或生成 M1。
+nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
+`provider/unknown_nonzero_exit`（return code 2），不进行重试，不运行 Screen/Formal，不生成 M0/Attestation。
 
 ## Requirement Contract
 
@@ -35,7 +35,7 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
 ## Scope
 
 - In scope：Stage-D runtime、bounded Provider Home staging、route readiness、canary contract、generation docs、根状态。
-- Out of scope：修改 G10/R21 benchmark、真实模型调用、WorkBuddyBench、M2、Evolver、生产发布。
+- Out of scope：修改 G10/R21 benchmark、Screen/Formal、WorkBuddyBench、M2、Evolver、生产发布；本轮仅执行已授权的一次 Transport Canary。
 
 ## Execution Table
 
@@ -50,7 +50,7 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
 | H2 | technical | manifest | endpoint/config/resource digest re-computation | tests pass | done |
 | H3 | technical | bridge/readiness | bounded Provider Home, exact argv, bounded stderr | tests pass | done |
 | H4 | technical | transport/coordinator | one-time receipt and report self-digest | tests pass | done |
-| E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |
+| E6 | external-system | fresh authorization + real canary | exactly one Canary; independent review required after provider failure | done-with-failure | done |
 | MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
 | MAT2 | technical/docs | external pre-live intake and reviewer handoff | non-authorizing intake, current source binding, no live call | done |
 | MAT3 | technical/runtime | close materials semantic fail-open paths | 172 tests, closed artifacts/token/generation/gates | done |
@@ -64,7 +64,7 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
 
 1. Fresh source-bound pre-live review for the current Stage-D implementation head（旧 review 不可复用）。
 2. Explicit authorization packet for the exact Sol/high Generation.
-3. Real Transport Canary in its own root; independent review.
+3. Real Transport Canary in its own root; independent review. Canary 失败时停止且不得重试。
 4. New 40-trial Screen. Failure stops the campaign.
 5. Independent Screen review, then separate user authorization for at most 120 Formal trials.
 6. Only successful Formal can support a bounded M1 claim.
@@ -84,6 +84,7 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
+- The single authorized Sol/high Canary returned provider/unknown_nonzero_exit (return code 2); do not retry without a new explicit user authorization.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.
