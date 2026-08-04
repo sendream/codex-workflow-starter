@@ -41,7 +41,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:3b439dfff8f42dd5c83776f8804187be008d1fde1c0ed18a3a95ae9161df7edd`
+- Current implementation source digest：`sha256:0074f4d2b0c0ac9d9abcc71e95677f94066b4678257669a53d28cc5c1a425386`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`

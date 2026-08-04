@@ -99,6 +99,7 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("node_runtime", "node_runtime_unavailable"),
         ("workspace", "workspace_missing"),
         ("argv_shape", "argv_invalid"),
+        ("argv_runtime", "argv_runtime_mismatch"),
         ("argv_route", "argv_route_mismatch"),
         ("binary_digest", "binary_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
@@ -136,6 +137,7 @@ def check_route_readiness(
         "workspace": False,
         "argv_route": False,
         "argv_shape": False,
+        "argv_runtime": False,
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
@@ -171,12 +173,13 @@ def check_route_readiness(
         and not workspace.is_symlink()
         and workspace.is_dir()
     )
+    argv_runtime: tuple[str, str, str, str, str, str] | None = None
     if isinstance(approved_argv, (list, tuple)) and all(
         type(item) is str and bool(item) for item in approved_argv
     ):
         try:
             expected_entrypoint = Path(__file__).resolve().parent / "codex_bridge.py"
-            validate_live_bridge_argv(
+            argv_runtime = validate_live_bridge_argv(
                 approved_argv,
                 approved_executable=str(approved_argv[0]),
                 expected_entrypoint=expected_entrypoint,
@@ -191,18 +194,36 @@ def check_route_readiness(
             and argv_effort == reasoning_effort
             and "latest" not in str(argv_model).lower()
         )
+        if argv_runtime is not None:
+            inner_executable, inner_home, _, _, _, _ = argv_runtime
+            checks["argv_runtime"] = (
+                inner_executable == str(executable)
+                and inner_home == str(codex_home)
+            )
+    actual_binary_digest: str | None = None
     if checks["executable"]:
         try:
-            checks["binary_digest"] = bool(digest_codex_binary(executable))
+            actual_binary_digest = digest_codex_binary(executable)
+            checks["binary_digest"] = bool(actual_binary_digest)
         except (OSError, ValueError):
             checks["binary_digest"] = False
+    if checks["argv_runtime"] and argv_runtime is not None and actual_binary_digest is not None:
+        checks["binary_digest"] = checks["binary_digest"] and (
+            argv_runtime[2] == actual_binary_digest
+        )
+    actual_home_digest: str | None = None
     if checks["codex_home"]:
         try:
             validate_provider_home_shape(codex_home)
             checks["home_shape"] = True
-            checks["home_digest"] = bool(digest_codex_home(codex_home))
+            actual_home_digest = digest_codex_home(codex_home)
+            checks["home_digest"] = bool(actual_home_digest)
         except (OSError, ValueError):
             checks["home_digest"] = False
+    if checks["argv_runtime"] and argv_runtime is not None and actual_home_digest is not None:
+        checks["home_digest"] = checks["home_digest"] and (
+            argv_runtime[3] == actual_home_digest
+        )
     # Codex Home is the bound configuration root for the zero-model gate.  A
     # Node shebang additionally requires a visible executable Node runtime;
     # non-Node test executables intentionally do not invent that dependency.
@@ -224,6 +245,7 @@ def check_route_readiness(
     if (
         checks["executable"]
         and checks["codex_home"]
+        and checks["argv_runtime"]
         and checks["workspace"]
         and sandbox_available()
     ):

@@ -11,6 +11,7 @@ from tools.ghb_phase1b.route_readiness import (
     check_route_readiness,
     write_readiness_report,
 )
+from tools.ghb_phase1b.codex_bridge import digest_codex_binary, digest_codex_home
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
 
 
@@ -22,6 +23,14 @@ def _argv(
     codex_home: str = "/opt/codex-home",
 ) -> list[str]:
     bridge = str(Path(__file__).parents[1] / "codex_bridge.py")
+    try:
+        binary_digest = digest_codex_binary(Path(codex_executable))
+    except (OSError, ValueError):
+        binary_digest = "sha256:" + "a" * 64
+    try:
+        home_digest = digest_codex_home(Path(codex_home))
+    except (OSError, ValueError):
+        home_digest = "sha256:" + "b" * 64
     return [
         "/usr/bin/python3",
         bridge,
@@ -30,9 +39,9 @@ def _argv(
         "--codex-home",
         codex_home,
         "--codex-binary-digest",
-        "sha256:" + "a" * 64,
+        binary_digest,
         "--codex-home-digest",
-        "sha256:" + "b" * 64,
+        home_digest,
         "--model",
         model,
         "--reasoning-effort",
@@ -143,6 +152,31 @@ class RouteReadinessTests(unittest.TestCase):
         )
         self.assertFalse(drift.passed)
         self.assertEqual(drift.failure_code, "argv_route_mismatch")
+
+    def test_declared_argv_runtime_is_bound_to_readiness_runtime(self) -> None:
+        executable, home, workspace = self._runtime()
+        other_executable = workspace / "other-codex"
+        other_executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        other_executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+        other_home = workspace / "other-home"
+        other_home.mkdir()
+        other_auth = other_home / "auth.json"
+        other_auth.write_text("other-auth", encoding="utf-8")
+        other_auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            approved_argv=_argv(
+                codex_executable=str(other_executable),
+                codex_home=str(other_home),
+            ),
+            workspace=workspace,
+        )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "argv_runtime_mismatch")
 
     def test_non_closed_approved_argv_is_rejected(self) -> None:
         executable, home, workspace = self._runtime()
