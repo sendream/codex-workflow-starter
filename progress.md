@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：条件式 Provider evidence、非机密 Canary 材料模板和短期 phase authorization
-- Next Action：对当前 81f0049 / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
+- Next Action：对当前 903290c / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -52,7 +52,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:79bc3c9e47f2782a7c7a9c1b0b5f6ad6db2b6bf1fba11c7b8a3b2c51e221263f`
+- Current implementation source digest：`sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
