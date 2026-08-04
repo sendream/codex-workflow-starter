@@ -26,7 +26,7 @@ screen / formal: not authorized by this decision
 ## 当前绑定
 
 ```text
-runtime implementation head: fd26061e6ecd04cf2582f2e08f17abde756f2be6
+runtime implementation head: 434e9357f0ba5249aa2a45dd759cfd43de69aa4f
 stage-d source digest: sha256:01d713daf15bf57ace013b65c84c3bdf831a33e2e1345b8fc42b5325d2bd89cd
 frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 state: scope-approved / permit-pending / phase1b-blocked
