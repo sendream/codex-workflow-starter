@@ -11,8 +11,9 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 fresh source-bound review 已绑定
-handoff `bab6258` / runtime `7a90b60` / `sha256:008de19…`，仅确认本地运行边界；Provider Epoch/Catalog
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 fresh source-bound review 已绑定旧
+runtime `7a90b60` / `sha256:008de19…`，仅确认本地运行边界；`d38ce11` 新增 Canary-only
+route-contract 与 review scope 逻辑，正等待新的 source-bound review；Provider Epoch/Catalog
 现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate
 fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同语义、外层摘要和持久
@@ -90,6 +91,8 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
   transition 仍不自动成立。
 - Provider Epoch unavailable is an explicit Canary evidence state, not a provider-health claim;
   Screen/Formal remain blocked until stronger drift evidence exists.
+- `model_digest_kind=route-contract` 只允许一次 Canary；它是精确路由合同摘要，不是模型文件摘要，
+  不能用于 Screen/Formal/Production。新的 Canary-only review 也不得继承当前 M0/Attestation。
 - M1/M2, WorkBuddyBench transfer, B0–B3, Evolver, Probation and Production remain unsupported.
 
 ## Historical record
