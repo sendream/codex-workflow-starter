@@ -1,0 +1,26 @@
+# Stage-D network-policy hardening (non-authorizing)
+
+这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
+
+- Runtime implementation commit: `d7905d8b48fcfae6c798d0ee3087f13928b2a2de`
+- Current docs/materials commit: `24606a1`（仅更新材料绑定）
+- Stage-D source digest: `sha256:081688aee8dad6b30f5c9d999676239a62d65d44561ff41094bb26f700898aff`
+- Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
+- Local test result: `239/239 PASS`
+- Provider/API calls: `0`
+- Credentials read: `false`
+
+## 已实现
+
+1. `codex exec` 的网络配置采用闭合、版本化的 OpenAI 域名 allowlist；缺失、重复或增加域名的 `-c` 覆盖会在 bridge 边界拒绝。
+2. Configuration runtime artifact 绑定 `network_policy` 和其 digest；Manifest、Materials 和 runtime drift 校验都会重新计算该 digest。
+3. 非 live 的 Bubblewrap 探针默认使用 `--unshare-net`；不会因为零模型探针而共享宿主网络。
+4. 本机仅执行 Codex `--help` 配置解析探针，确认当前 CLI 接受这些配置键；没有发送 Provider 请求。
+
+## 尚未证明、因此继续硬阻断
+
+- live bridge 当前仍使用 `--share-net`，所以“只允许批准 OpenAI endpoint”的 OS 级 egress 约束尚未独立建立；Codex 内部 network-proxy 配置不能单独当作主机网络隔离证明。
+- 尚无受控 egress guard / proxy 的 source-bound runtime artifact、digest 和 negative tests。
+- e2 尚未生成授权 packet，未读取凭据，未调用 Canary；Screen、Formal、M0、Attestation 和生产发布均保持阻断。
+
+下一步应先实现并独立审查受控 egress guard；在此之前不得把本文件或 route-readiness artifact 当作 live endpoint-only 证明。

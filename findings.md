@@ -3,7 +3,7 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260805-ghb-stage-d-e2-hardening`
+- Active task id：`20260805-ghb-stage-d-e2-network-policy-hardening`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
@@ -42,6 +42,7 @@
 | F29 | runtime not-retained 报告可隐藏失败分类 | S1 | fixed-locally-current-review-pending | runtime 强制保留脱敏 diagnostic，并绑定分类/retryability |
 | F30 | 历史 termination-only 时间字段可与 report/termination 一起重签 | S1 | fixed-locally-current-review-pending | historical termination timestamp anchor + mutation test |
 | F31 | max 独立审查发现活动 `SOL_HIGH_CONTRACT` 仍导出 e1，旧 e1 模板/文档仍呈 prepared，e2 readiness/root 状态未刷新 | S1 | fixed-locally-review-pending | `1c4c332` + e2 template/readiness artifact |
+| F32 | inner Codex network policy 已闭合并绑定 digest；但 live bridge 仍使用 `--share-net`，不能把配置 allowlist 当作 OS 级 endpoint-only egress 证明 | S1 | hard-blocked-needs-egress-guard | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` |
 
 ## Errors / Failed Attempts
 
@@ -63,7 +64,7 @@
 ## Reboot Facts
 
 - Active task：`20260805-ghb-stage-d-e2-hardening`
-- Current phase：e1 已 terminal；e2 运行链和零模型材料已刷新，Screen/Formal 继续阻塞
-- Next safe action：对当前 checkout 完成 fresh source-bound review；未 review、未精确授权前不调用 Provider。
+- Current phase：e1 已 terminal；e2 运行链和零模型材料已刷新，网络 egress 仍未闭合，Screen/Formal 继续阻塞
+- Next safe action：实现受控 egress guard 并完成 fresh source-bound review；未 review、未精确授权前不调用 Provider。
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。
