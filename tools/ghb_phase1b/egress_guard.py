@@ -24,6 +24,8 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -33,12 +35,68 @@ class EgressGuardError(ValueError):
 
 
 EGRESS_GUARD_RECORD_TYPE = "stage_d_egress_guard_v1"
+EGRESS_GUARD_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v1"
 EGRESS_GUARD_ID = "stage-d-openai-connect-guard-v1"
 EGRESS_GUARD_SOCKET_DEST = "/run/ghb-egress/guard.sock"
 EGRESS_GUARD_PROXY_PORT = 18080
 EGRESS_GUARD_MAX_HEADER_BYTES = 16 * 1024
 EGRESS_GUARD_MAX_CONNECTIONS = 8
+EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS = 4
+EGRESS_GUARD_MAX_BYTES_PER_CONNECTION = 16 * 1024 * 1024
+EGRESS_GUARD_MAX_TOTAL_BYTES = 64 * 1024 * 1024
+EGRESS_GUARD_MAX_CONNECTION_SECONDS = 900
+EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS = 1
+PROXY_MAX_CONNECTIONS = EGRESS_GUARD_MAX_CONNECTIONS
+PROXY_MAX_CONCURRENT_CONNECTIONS = EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS
+PROXY_SHUTDOWN_GRACE_SECONDS = EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS
 _EXPECTED_TARGET = {"scheme": "https", "host": "api.openai.com", "port": 443}
+
+
+class _QuotaExceeded(EgressGuardError):
+    """An admitted connection exhausted a host-enforced runtime quota."""
+
+
+@dataclass(eq=False, slots=True)
+class _ConnectionState:
+    client: socket.socket
+    deadline: float
+    upstream: socket.socket | None = None
+    bytes_forwarded: int = 0
+    termination_reason: str | None = None
+    deadline_enforced: bool = False
+
+
+_RECEIPT_LIMIT_FIELDS = {
+    "max_connections",
+    "max_concurrent_connections",
+    "max_bytes_per_connection",
+    "max_total_bytes",
+    "max_connection_seconds",
+    "shutdown_grace_seconds",
+}
+_RECEIPT_COUNTER_FIELDS = {
+    "connections_admitted",
+    "connections_completed",
+    "active_connections",
+    "peak_active_connections",
+    "connections_rejected",
+    "total_connection_rejections",
+    "concurrency_rejections",
+    "total_byte_rejections",
+    "shutdown_rejections",
+    "requests_denied",
+    "tunnels_established",
+    "upstream_failures",
+    "bytes_client_to_upstream",
+    "bytes_upstream_to_client",
+    "bytes_total",
+    "max_connection_bytes",
+    "per_connection_byte_terminations",
+    "total_byte_terminations",
+    "connection_duration_terminations",
+    "shutdown_terminations",
+    "workers_alive",
+}
 
 
 def _canonical(value: object) -> bytes:
@@ -67,6 +125,12 @@ def egress_guard_digest(value: Mapping[str, object] | None = None) -> str:
     return "sha256:" + hashlib.sha256(_canonical(_without_digest(record))).hexdigest()
 
 
+def egress_guard_receipt_digest(value: Mapping[str, object]) -> str:
+    """Digest one runtime receipt without trusting its supplied self digest."""
+
+    return "sha256:" + hashlib.sha256(_canonical(_without_digest(value))).hexdigest()
+
+
 def egress_guard_record() -> dict[str, object]:
     record: dict[str, object] = {
         "record_type": EGRESS_GUARD_RECORD_TYPE,
@@ -81,11 +145,19 @@ def egress_guard_record() -> dict[str, object]:
             "listen_host": "127.0.0.1",
             "listen_port": EGRESS_GUARD_PROXY_PORT,
             "socket_destination": EGRESS_GUARD_SOCKET_DEST,
+            "max_connections": PROXY_MAX_CONNECTIONS,
+            "max_concurrent_connections": PROXY_MAX_CONCURRENT_CONNECTIONS,
+            "shutdown_grace_seconds": PROXY_SHUTDOWN_GRACE_SECONDS,
         },
         "host_socket": {
             "mode": "0600",
             "max_header_bytes": EGRESS_GUARD_MAX_HEADER_BYTES,
             "max_connections": EGRESS_GUARD_MAX_CONNECTIONS,
+            "max_concurrent_connections": EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS,
+            "max_bytes_per_connection": EGRESS_GUARD_MAX_BYTES_PER_CONNECTION,
+            "max_total_bytes": EGRESS_GUARD_MAX_TOTAL_BYTES,
+            "max_connection_seconds": EGRESS_GUARD_MAX_CONNECTION_SECONDS,
+            "shutdown_grace_seconds": EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS,
         },
         "upstream": {
             "tls_passthrough": True,
@@ -111,6 +183,125 @@ def validate_egress_guard_record(value: Mapping[str, object]) -> None:
         raise EgressGuardError("egress guard policy drifted")
     if value["self_digest"] != egress_guard_digest(value):
         raise EgressGuardError("egress guard self digest is invalid")
+
+
+def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
+    """Validate closed receipt fields, digest, and counter conservation rules."""
+
+    if not isinstance(value, Mapping):
+        raise EgressGuardError("egress guard receipt must be an object")
+    if set(value) != {
+        "record_type",
+        "guard_id",
+        "policy_digest",
+        "state",
+        "limits",
+        "counters",
+        "self_digest",
+    }:
+        raise EgressGuardError("egress guard receipt fields are not closed")
+    if value["record_type"] != EGRESS_GUARD_RECEIPT_RECORD_TYPE:
+        raise EgressGuardError("egress guard receipt type is invalid")
+    if value["guard_id"] != EGRESS_GUARD_ID:
+        raise EgressGuardError("egress guard receipt identity drifted")
+    for field in ("policy_digest", "self_digest"):
+        digest = value[field]
+        if (
+            type(digest) is not str
+            or not digest.startswith("sha256:")
+            or len(digest) != 71
+            or any(char not in "0123456789abcdef" for char in digest[7:])
+        ):
+            raise EgressGuardError(f"egress guard receipt {field} is invalid")
+    if value["self_digest"] != egress_guard_receipt_digest(value):
+        raise EgressGuardError("egress guard receipt digest is invalid")
+    if value["state"] not in {"not_started", "running", "closing", "closed"}:
+        raise EgressGuardError("egress guard receipt state is invalid")
+    current_policy = egress_guard_record()
+    if value["policy_digest"] != current_policy["self_digest"]:
+        raise EgressGuardError("egress guard receipt policy digest drifted")
+    limits = value["limits"]
+    counters = value["counters"]
+    if not isinstance(limits, Mapping) or set(limits) != _RECEIPT_LIMIT_FIELDS:
+        raise EgressGuardError("egress guard receipt limits are not closed")
+    if not isinstance(counters, Mapping) or set(counters) != _RECEIPT_COUNTER_FIELDS:
+        raise EgressGuardError("egress guard receipt counters are not closed")
+    integer_limits = (
+        "max_connections",
+        "max_concurrent_connections",
+        "max_bytes_per_connection",
+        "max_total_bytes",
+    )
+    if any(type(limits[field]) is not int or limits[field] < 1 for field in integer_limits):
+        raise EgressGuardError("egress guard receipt integer limit is invalid")
+    for field in ("max_connection_seconds", "shutdown_grace_seconds"):
+        if type(limits[field]) not in {int, float} or limits[field] <= 0:
+            raise EgressGuardError("egress guard receipt time limit is invalid")
+    if limits["max_concurrent_connections"] > limits["max_connections"]:
+        raise EgressGuardError("egress guard receipt concurrency limit is invalid")
+    if limits["max_bytes_per_connection"] > limits["max_total_bytes"]:
+        raise EgressGuardError("egress guard receipt byte limits are invalid")
+    if any(type(counters[field]) is not int or counters[field] < 0 for field in counters):
+        raise EgressGuardError("egress guard receipt counter is invalid")
+    if counters["connections_admitted"] > limits["max_connections"]:
+        raise EgressGuardError("egress guard receipt exceeded the connection limit")
+    if (
+        counters["connections_completed"] + counters["active_connections"]
+        != counters["connections_admitted"]
+    ):
+        raise EgressGuardError("egress guard receipt connection counters diverged")
+    if (
+        counters["active_connections"] > limits["max_concurrent_connections"]
+        or counters["peak_active_connections"] > limits["max_concurrent_connections"]
+        or counters["peak_active_connections"] < counters["active_connections"]
+    ):
+        raise EgressGuardError("egress guard receipt concurrency counters diverged")
+    rejection_sum = sum(
+        counters[field]
+        for field in (
+            "total_connection_rejections",
+            "concurrency_rejections",
+            "total_byte_rejections",
+            "shutdown_rejections",
+        )
+    )
+    if counters["connections_rejected"] != rejection_sum:
+        raise EgressGuardError("egress guard receipt rejection counters diverged")
+    if counters["bytes_total"] != (
+        counters["bytes_client_to_upstream"] + counters["bytes_upstream_to_client"]
+    ):
+        raise EgressGuardError("egress guard receipt byte counters diverged")
+    if counters["bytes_total"] > limits["max_total_bytes"]:
+        raise EgressGuardError("egress guard receipt exceeded the total byte limit")
+    if counters["max_connection_bytes"] > limits["max_bytes_per_connection"]:
+        raise EgressGuardError("egress guard receipt exceeded a connection byte limit")
+    if counters["workers_alive"] > limits["max_concurrent_connections"]:
+        raise EgressGuardError("egress guard receipt worker count is invalid")
+    if value["state"] == "closed" and (
+        counters["active_connections"] != 0
+        or counters["workers_alive"] != 0
+        or counters["connections_completed"] != counters["connections_admitted"]
+    ):
+        raise EgressGuardError("closed egress guard receipt still has live work")
+    if value["state"] == "closing" and counters["workers_alive"] == 0:
+        raise EgressGuardError("closing egress guard receipt has no live worker")
+    if sum(
+        counters[field]
+        for field in (
+            "per_connection_byte_terminations",
+            "total_byte_terminations",
+            "connection_duration_terminations",
+            "shutdown_terminations",
+        )
+    ) > counters["connections_admitted"]:
+        raise EgressGuardError("egress guard receipt termination counters diverged")
+    if (
+        counters["requests_denied"]
+        + counters["tunnels_established"]
+        + counters["upstream_failures"]
+        > counters["connections_admitted"]
+    ):
+        raise EgressGuardError("egress guard receipt outcome counters diverged")
 
 
 def validate_connect_authority(authority: str) -> tuple[str, int]:
@@ -276,7 +467,44 @@ class HostEgressGuard:
         self._server: socket.socket | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._workers: list[threading.Thread] = []
+        self._deadline_thread: threading.Thread | None = None
+        self._deadline_changed = threading.Event()
+        self._workers: set[threading.Thread] = set()
+        self._quota_lock = threading.Lock()
+        self._max_connections = EGRESS_GUARD_MAX_CONNECTIONS
+        self._max_concurrent_connections = EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS
+        self._max_bytes_per_connection = EGRESS_GUARD_MAX_BYTES_PER_CONNECTION
+        self._max_total_bytes = EGRESS_GUARD_MAX_TOTAL_BYTES
+        self._max_connection_seconds = EGRESS_GUARD_MAX_CONNECTION_SECONDS
+        self._shutdown_grace_seconds = EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS
+        self._policy_digest = egress_guard_digest()
+        self._connections_admitted = 0
+        self._connections_completed = 0
+        self._active_connections = 0
+        self._peak_active_connections = 0
+        self._connections: set[_ConnectionState] = set()
+        self._bytes_client_to_upstream = 0
+        self._bytes_upstream_to_client = 0
+        self._max_connection_bytes = 0
+        self._rejections = {
+            "total_connections": 0,
+            "concurrency": 0,
+            "total_bytes": 0,
+            "shutdown": 0,
+        }
+        self._terminations = {
+            "per_connection_bytes": 0,
+            "total_bytes": 0,
+            "connection_duration": 0,
+            "shutdown": 0,
+        }
+        self._requests_denied = 0
+        self._tunnels_established = 0
+        self._upstream_failures = 0
+        self._close_lock = threading.Lock()
+        self._closed = False
+        self._close_incomplete = False
+        self._started = False
 
     @staticmethod
     def _default_connector(host: str, port: int) -> socket.socket:
@@ -304,6 +532,8 @@ class HostEgressGuard:
         raise OSError("approved endpoint could not be reached") from last_error
 
     def start(self) -> None:
+        if self._closed:
+            raise EgressGuardError("guard is closed")
         if self._server is not None:
             raise EgressGuardError("guard is already running")
         self.socket_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -321,8 +551,50 @@ class HostEgressGuard:
             server.close()
             raise
         self._server = server
+        self._started = True
+        self._deadline_thread = threading.Thread(
+            target=self._enforce_connection_deadlines,
+            name="ghb-egress-deadlines",
+            daemon=True,
+        )
+        self._deadline_thread.start()
         self._thread = threading.Thread(target=self._serve, name="ghb-egress-guard", daemon=True)
         self._thread.start()
+
+    @staticmethod
+    def _interrupt_connection(connection: _ConnectionState) -> None:
+        for stream in (connection.upstream, connection.client):
+            if stream is None:
+                continue
+            try:
+                stream.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+    def _enforce_connection_deadlines(self) -> None:
+        while not self._stop.is_set():
+            now = time.monotonic()
+            expired: list[_ConnectionState] = []
+            next_deadline: float | None = None
+            with self._quota_lock:
+                for connection in self._connections:
+                    if connection.deadline_enforced:
+                        continue
+                    if connection.deadline <= now:
+                        connection.deadline_enforced = True
+                        self._mark_termination_locked(connection, "connection_duration")
+                        expired.append(connection)
+                    elif next_deadline is None or connection.deadline < next_deadline:
+                        next_deadline = connection.deadline
+            for connection in expired:
+                self._interrupt_connection(connection)
+            timeout = 0.2 if next_deadline is None else max(0.0, next_deadline - time.monotonic())
+            self._deadline_changed.wait(timeout=timeout)
+            self._deadline_changed.clear()
 
     def _serve(self) -> None:
         server = self._server
@@ -335,30 +607,209 @@ class HostEgressGuard:
                 continue
             except OSError:
                 break
-            worker = threading.Thread(target=self._handle, args=(client,), daemon=True)
-            self._workers.append(worker)
+            connection = self._admit_connection(client)
+            if connection is None:
+                try:
+                    client.sendall(b"HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+                finally:
+                    client.close()
+                continue
+            worker = threading.Thread(target=self._run_worker, args=(connection,), daemon=True)
+            with self._quota_lock:
+                self._workers.add(worker)
             worker.start()
 
-    def _handle(self, client: socket.socket) -> None:
+    def _admit_connection(self, client: socket.socket) -> _ConnectionState | None:
+        with self._quota_lock:
+            if self._stop.is_set():
+                self._rejections["shutdown"] += 1
+                return None
+            if self._connections_admitted >= self._max_connections:
+                self._rejections["total_connections"] += 1
+                return None
+            if self._active_connections >= self._max_concurrent_connections:
+                self._rejections["concurrency"] += 1
+                return None
+            if self._total_bytes_locked() >= self._max_total_bytes:
+                self._rejections["total_bytes"] += 1
+                return None
+            connection = _ConnectionState(
+                client=client,
+                deadline=time.monotonic() + self._max_connection_seconds,
+            )
+            self._connections_admitted += 1
+            self._active_connections += 1
+            self._peak_active_connections = max(
+                self._peak_active_connections,
+                self._active_connections,
+            )
+            self._connections.add(connection)
+            self._deadline_changed.set()
+            return connection
+
+    def _run_worker(self, connection: _ConnectionState) -> None:
+        try:
+            self._handle(connection)
+        finally:
+            with self._quota_lock:
+                self._active_connections -= 1
+                self._connections_completed += 1
+                self._max_connection_bytes = max(
+                    self._max_connection_bytes,
+                    connection.bytes_forwarded,
+                )
+                self._connections.discard(connection)
+                self._workers.discard(threading.current_thread())
+                self._deadline_changed.set()
+
+    def _total_bytes_locked(self) -> int:
+        return self._bytes_client_to_upstream + self._bytes_upstream_to_client
+
+    def _mark_termination_locked(
+        self,
+        connection: _ConnectionState,
+        reason: str,
+    ) -> None:
+        if connection.termination_reason is None:
+            connection.termination_reason = reason
+            self._terminations[reason] += 1
+
+    def _mark_termination(self, connection: _ConnectionState, reason: str) -> None:
+        with self._quota_lock:
+            self._mark_termination_locked(connection, reason)
+
+    def _remaining(self, connection: _ConnectionState) -> float:
+        if self._stop.is_set():
+            self._mark_termination(connection, "shutdown")
+            raise _QuotaExceeded("egress guard is shutting down")
+        remaining = connection.deadline - time.monotonic()
+        if remaining <= 0:
+            self._mark_termination(connection, "connection_duration")
+            raise _QuotaExceeded("egress connection duration quota exhausted")
+        return remaining
+
+    def _recv_before_deadline(
+        self,
+        connection: _ConnectionState,
+        stream: socket.socket,
+        size: int,
+    ) -> bytes:
+        stream.settimeout(self._remaining(connection))
+        try:
+            return stream.recv(size)
+        except socket.timeout as error:
+            self._mark_termination(connection, "connection_duration")
+            raise _QuotaExceeded("egress connection duration quota exhausted") from error
+
+    def _read_guard_headers(self, connection: _ConnectionState) -> bytes:
+        data = bytearray()
+        while b"\r\n\r\n" not in data:
+            if len(data) >= EGRESS_GUARD_MAX_HEADER_BYTES:
+                raise EgressGuardError("proxy headers exceed the guard limit")
+            chunk = self._recv_before_deadline(
+                connection,
+                connection.client,
+                min(4096, EGRESS_GUARD_MAX_HEADER_BYTES - len(data)),
+            )
+            if not chunk:
+                raise EgressGuardError("proxy request ended before headers")
+            data.extend(chunk)
+        return bytes(data)
+
+    def _forward(
+        self,
+        connection: _ConnectionState,
+        target: socket.socket,
+        data: bytes,
+        *,
+        client_to_upstream: bool,
+    ) -> None:
+        target.settimeout(self._remaining(connection))
+        with self._quota_lock:
+            connection_remaining = self._max_bytes_per_connection - connection.bytes_forwarded
+            total_remaining = self._max_total_bytes - self._total_bytes_locked()
+            allowed = max(0, min(len(data), connection_remaining, total_remaining))
+            connection.bytes_forwarded += allowed
+            if client_to_upstream:
+                self._bytes_client_to_upstream += allowed
+            else:
+                self._bytes_upstream_to_client += allowed
+            if allowed != len(data):
+                reason = (
+                    "per_connection_bytes"
+                    if connection_remaining <= total_remaining
+                    else "total_bytes"
+                )
+                self._mark_termination_locked(connection, reason)
+        if allowed:
+            target.sendall(data[:allowed])
+        if allowed != len(data):
+            raise _QuotaExceeded("egress relay byte quota exhausted")
+
+    def _relay_guarded(
+        self,
+        connection: _ConnectionState,
+        left: socket.socket,
+        right: socket.socket,
+    ) -> None:
+        sockets = [left, right]
+        while True:
+            remaining = self._remaining(connection)
+            readable, _, _ = select.select(sockets, [], [], min(30.0, remaining))
+            if not readable:
+                if connection.deadline - time.monotonic() <= 0:
+                    raise _QuotaExceeded("egress connection duration quota exhausted")
+                raise EgressGuardError("egress relay timed out")
+            for source in readable:
+                data = source.recv(64 * 1024)
+                if not data:
+                    return
+                target = right if source is left else left
+                self._forward(
+                    connection,
+                    target,
+                    data,
+                    client_to_upstream=source is left,
+                )
+
+    def _handle(self, connection: _ConnectionState) -> None:
+        client = connection.client
         upstream: socket.socket | None = None
         try:
-            client.settimeout(10)
-            payload = _read_headers(client, limit=EGRESS_GUARD_MAX_HEADER_BYTES)
+            payload = self._read_guard_headers(connection)
             try:
                 host, port = _parse_connect_request(payload)
             except EgressGuardError:
+                with self._quota_lock:
+                    self._requests_denied += 1
                 client.sendall(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
                 return
             try:
                 upstream = self._connector(host, port)
             except OSError:
+                with self._quota_lock:
+                    self._upstream_failures += 1
                 client.sendall(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
                 return
+            if self._stop.is_set():
+                with self._quota_lock:
+                    self._rejections["shutdown"] += 1
+                    self._mark_termination_locked(connection, "shutdown")
+                try:
+                    upstream.close()
+                except OSError:
+                    pass
+                upstream = None
+                return
+            client.settimeout(self._remaining(connection))
+            with self._quota_lock:
+                connection.upstream = upstream
             client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            client.settimeout(10)
             hello = bytearray()
             while True:
-                chunk = client.recv(16 * 1024)
+                chunk = self._recv_before_deadline(connection, client, 16 * 1024)
                 if not chunk:
                     raise EgressGuardError("TLS ClientHello was not provided")
                 hello.extend(chunk)
@@ -368,11 +819,22 @@ class HostEgressGuard:
                 if sni is None:
                     continue
                 if sni != "api.openai.com":
+                    with self._quota_lock:
+                        self._requests_denied += 1
                     raise EgressGuardError("TLS SNI is not approved")
-                upstream.sendall(hello)
+                self._forward(
+                    connection,
+                    upstream,
+                    bytes(hello),
+                    client_to_upstream=True,
+                )
+                with self._quota_lock:
+                    self._tunnels_established += 1
                 break
             client.settimeout(None)
-            _relay(client, upstream)
+            self._relay_guarded(connection, client, upstream)
+        except _QuotaExceeded:
+            pass
         except (EgressGuardError, OSError):
             try:
                 client.sendall(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
@@ -387,29 +849,112 @@ class HostEgressGuard:
                         pass
 
     def close(self) -> None:
-        self._stop.set()
-        server = self._server
-        self._server = None
-        if server is not None:
+        with self._close_lock:
+            if self._closed and not self._close_incomplete:
+                return
+            self._closed = True
+            deadline = time.monotonic() + self._shutdown_grace_seconds
+            self._stop.set()
+            self._deadline_changed.set()
+            server = self._server
+            self._server = None
+            if server is not None:
+                try:
+                    server.close()
+                except OSError:
+                    pass
+            with self._quota_lock:
+                connections = tuple(self._connections)
+                workers = tuple(self._workers)
+                for connection in connections:
+                    self._mark_termination_locked(connection, "shutdown")
+            for connection in connections:
+                self._interrupt_connection(connection)
+
+            def join_with_budget(thread: threading.Thread | None) -> None:
+                if thread is None:
+                    return
+                remaining = deadline - time.monotonic()
+                if remaining > 0:
+                    thread.join(timeout=remaining)
+
+            join_with_budget(self._deadline_thread)
+            join_with_budget(self._thread)
+            for worker in workers:
+                join_with_budget(worker)
+            with self._quota_lock:
+                self._workers = {worker for worker in self._workers if worker.is_alive()}
+                self._close_incomplete = bool(self._workers or self._active_connections)
             try:
-                server.close()
+                self.socket_path.unlink()
+            except FileNotFoundError:
+                pass
             except OSError:
                 pass
-        if self._thread is not None:
-            self._thread.join(timeout=1)
-        for worker in self._workers:
-            worker.join(timeout=1)
-        self._workers.clear()
-        try:
-            self.socket_path.unlink()
-        except FileNotFoundError:
-            pass
-        except OSError:
-            pass
-        try:
-            self.socket_path.parent.rmdir()
-        except OSError:
-            pass
+            if self._close_incomplete:
+                raise EgressGuardError("egress guard close budget expired with live work")
+            try:
+                self.socket_path.parent.rmdir()
+            except OSError:
+                pass
+
+    def receipt(self) -> dict[str, object]:
+        """Return a digest-bound snapshot of enforced quotas and runtime counters."""
+
+        with self._quota_lock:
+            max_connection_bytes = max(
+                [self._max_connection_bytes]
+                + [connection.bytes_forwarded for connection in self._connections]
+            )
+            rejection_count = sum(self._rejections.values())
+            counters: dict[str, int] = {
+                "connections_admitted": self._connections_admitted,
+                "connections_completed": self._connections_completed,
+                "active_connections": self._active_connections,
+                "peak_active_connections": self._peak_active_connections,
+                "connections_rejected": rejection_count,
+                "total_connection_rejections": self._rejections["total_connections"],
+                "concurrency_rejections": self._rejections["concurrency"],
+                "total_byte_rejections": self._rejections["total_bytes"],
+                "shutdown_rejections": self._rejections["shutdown"],
+                "requests_denied": self._requests_denied,
+                "tunnels_established": self._tunnels_established,
+                "upstream_failures": self._upstream_failures,
+                "bytes_client_to_upstream": self._bytes_client_to_upstream,
+                "bytes_upstream_to_client": self._bytes_upstream_to_client,
+                "bytes_total": self._total_bytes_locked(),
+                "max_connection_bytes": max_connection_bytes,
+                "per_connection_byte_terminations": self._terminations[
+                    "per_connection_bytes"
+                ],
+                "total_byte_terminations": self._terminations["total_bytes"],
+                "connection_duration_terminations": self._terminations[
+                    "connection_duration"
+                ],
+                "shutdown_terminations": self._terminations["shutdown"],
+                "workers_alive": len(self._workers),
+            }
+        if self._close_incomplete:
+            state = "closing"
+        else:
+            state = "closed" if self._closed else ("running" if self._started else "not_started")
+        receipt: dict[str, object] = {
+            "record_type": EGRESS_GUARD_RECEIPT_RECORD_TYPE,
+            "guard_id": EGRESS_GUARD_ID,
+            "policy_digest": self._policy_digest,
+            "state": state,
+            "limits": {
+                "max_connections": self._max_connections,
+                "max_concurrent_connections": self._max_concurrent_connections,
+                "max_bytes_per_connection": self._max_bytes_per_connection,
+                "max_total_bytes": self._max_total_bytes,
+                "max_connection_seconds": self._max_connection_seconds,
+                "shutdown_grace_seconds": self._shutdown_grace_seconds,
+            },
+            "counters": counters,
+        }
+        receipt["self_digest"] = egress_guard_receipt_digest(receipt)
+        return receipt
 
     def binding(self, *, proxy_port: int = EGRESS_GUARD_PROXY_PORT) -> dict[str, object]:
         if self._server is None or not self.socket_path.exists():
@@ -447,7 +992,7 @@ def run_proxy_bridge(
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", proxy_port))
-    listener.listen(8)
+    listener.listen(PROXY_MAX_CONNECTIONS)
     listener.settimeout(0.2)
     env = dict(os.environ)
     proxy = f"http://127.0.0.1:{proxy_port}"
@@ -463,9 +1008,13 @@ def run_proxy_bridge(
         start_new_session=True,
     )
     stop = threading.Event()
-    workers: list[threading.Thread] = []
+    worker_lock = threading.Lock()
+    workers: set[threading.Thread] = set()
+    clients: set[socket.socket] = set()
+    admitted = 0
 
     def accept_loop() -> None:
+        nonlocal admitted
         while not stop.is_set():
             try:
                 client, _ = listener.accept()
@@ -473,12 +1022,32 @@ def run_proxy_bridge(
                 continue
             except OSError:
                 break
+            with worker_lock:
+                stale_workers = {worker for worker in workers if not worker.is_alive()}
+                workers.difference_update(stale_workers)
+                if (
+                    admitted >= PROXY_MAX_CONNECTIONS
+                    or len(workers) >= PROXY_MAX_CONCURRENT_CONNECTIONS
+                ):
+                    reject = True
+                else:
+                    admitted += 1
+                    clients.add(client)
+                    reject = False
+            if reject:
+                try:
+                    client.sendall(b"HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+                client.close()
+                continue
             worker = threading.Thread(
                 target=_proxy_worker,
                 args=(client, socket_path),
                 daemon=True,
             )
-            workers.append(worker)
+            with worker_lock:
+                workers.add(worker)
             worker.start()
 
     def _proxy_worker(client: socket.socket, guard_socket: str) -> None:
@@ -491,6 +1060,9 @@ def run_proxy_bridge(
                 client.close()
             except OSError:
                 pass
+            with worker_lock:
+                clients.discard(client)
+                workers.discard(threading.current_thread())
 
     # The function is intentionally local so the child process gets no
     # callable or policy object from the host; it only receives the mounted
@@ -501,14 +1073,38 @@ def run_proxy_bridge(
         return child.wait()
     finally:
         stop.set()
-        listener.close()
+        try:
+            listener.close()
+        except OSError:
+            pass
+        with worker_lock:
+            active_clients = tuple(clients)
+            active_workers = tuple(workers)
+        for client in active_clients:
+            try:
+                client.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                client.close()
+            except OSError:
+                pass
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        for worker in workers:
-            worker.join(timeout=1)
-        accept_thread.join(timeout=1)
+        deadline = time.monotonic() + PROXY_SHUTDOWN_GRACE_SECONDS
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            accept_thread.join(timeout=remaining)
+        for worker in active_workers:
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                worker.join(timeout=remaining)
+        with worker_lock:
+            workers_alive = any(worker.is_alive() for worker in workers)
+        if workers_alive:
+            return 125
 
 
 def proxy_bridge_argv(*, socket_destination: str, proxy_port: int, command: Sequence[str]) -> tuple[str, ...]:
@@ -550,6 +1146,9 @@ __all__ = [
     "EGRESS_GUARD_ID",
     "EGRESS_GUARD_PROXY_PORT",
     "EGRESS_GUARD_RECORD_TYPE",
+    "PROXY_MAX_CONNECTIONS",
+    "PROXY_MAX_CONCURRENT_CONNECTIONS",
+    "PROXY_SHUTDOWN_GRACE_SECONDS",
     "EgressGuardError",
     "HostEgressGuard",
     "egress_guard_digest",

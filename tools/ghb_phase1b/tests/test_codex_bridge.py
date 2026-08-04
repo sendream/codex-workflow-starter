@@ -155,13 +155,33 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn("--ignore-user-config", argv)
         self.assertIn("--ephemeral", argv)
         self.assertIn("--skip-git-repo-check", argv)
-        self.assertIn("--sandbox", argv)
-        self.assertIn("read-only", argv)
+        self.assertNotIn("--sandbox", argv)
+        self.assertNotIn("read-only", argv)
         self.assertIn("--output-schema", argv)
         self.assertIn("--output-last-message", argv)
         self.assertIn("gpt-5.6-sol", argv)
         self.assertIn('model_reasoning_effort="high"', argv)
+        filesystem = next(
+            value
+            for value in argv
+            if value.startswith("permissions.stage_d_canary.filesystem=")
+        )
+        self.assertIn('":root"="deny"', filesystem)
+        self.assertIn('":minimal"="read"', filesystem)
+        self.assertIn('":workspace_roots"={"."="read"}', filesystem)
+        self.assertIn('"/opt/codex-home"="deny"', filesystem)
         self.assertNotIn("gpt-5.6-terra", argv)
+
+    def test_legacy_sandbox_cannot_bypass_the_credential_permission_profile(self) -> None:
+        argv = list(build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+        ))
+        argv[argv.index("exec") + 1:argv.index("exec") + 1] = ["--sandbox", "read-only"]
+        with self.assertRaises(BridgeError):
+            validate_codex_exec_argv(tuple(argv))
 
     def test_argv_binds_closed_openai_network_policy(self) -> None:
         argv = build_codex_argv(

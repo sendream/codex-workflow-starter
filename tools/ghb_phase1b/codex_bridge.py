@@ -23,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 from pathlib import Path
 from typing import Mapping
 
@@ -71,10 +72,97 @@ _MAX_DIGEST_FILE_BYTES = 512 * 1024 * 1024
 _MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
 _MAX_HOME_TOTAL_BYTES = 128 * 1024 * 1024
 PROVIDER_HOME_ALLOWLIST = ("auth.json", "config.toml")
+_PERMISSION_PROFILE = "stage_d_canary"
 
 
 class BridgeError(ValueError):
     """The Codex bridge could not produce a valid candidate response."""
+
+
+def _codex_runtime_read_root(executable: Path) -> Path:
+    """Return the smallest stable runtime root needed by a sandboxed tool."""
+
+    real = Path(os.path.realpath(executable))
+    for parent in real.parents:
+        if (parent / "bin" / "node").is_file():
+            return parent
+    return real
+
+
+def _toml_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def credential_permission_cli_overrides(
+    *, codex_executable: str | Path, codex_home: str | Path
+) -> tuple[str, ...]:
+    """Build the closed tool-filesystem profile for one Codex invocation.
+
+    The Codex process itself needs the bounded Home to authenticate.  Commands
+    proposed by the Candidate run under this separate permission profile: only
+    the minimal runtime, Trial workspace, and approved Codex runtime are
+    readable; the bounded Home is an explicit deny carve-out.
+    """
+
+    executable = Path(codex_executable)
+    home = Path(codex_home)
+    if not executable.is_absolute() or not home.is_absolute():
+        raise BridgeError("credential permission paths must be absolute")
+    runtime_root = _codex_runtime_read_root(executable)
+    if runtime_root == home:
+        raise BridgeError("Codex runtime and credential home must be distinct")
+    filesystem = (
+        '{":root"="deny",'
+        '":minimal"="read",'
+        '":workspace_roots"={"."="read"},'
+        f'{_toml_string(str(runtime_root))}="read",'
+        f'{_toml_string(str(home))}="deny"}}'
+    )
+    return ("-c", f"permissions.{_PERMISSION_PROFILE}.filesystem={filesystem}")
+
+
+def _validate_credential_permission_argv(
+    argv: tuple[str, ...] | list[str],
+    *,
+    expected_codex_home: Path | None = None,
+) -> None:
+    if "--sandbox" in argv or any(
+        value.startswith("sandbox_mode=") for value in argv if isinstance(value, str)
+    ):
+        raise BridgeError("legacy sandbox settings bypass the credential permission profile")
+    configs = [argv[index + 1] for index, item in enumerate(argv[:-1]) if item == "-c"]
+    prefix = f"permissions.{_PERMISSION_PROFILE}.filesystem="
+    filesystem_values = [value for value in configs if value.startswith(prefix)]
+    if len(filesystem_values) != 1:
+        raise BridgeError("credential permission filesystem profile is missing or duplicated")
+    try:
+        parsed = tomllib.loads(filesystem_values[0])
+        filesystem = parsed["permissions"][_PERMISSION_PROFILE]["filesystem"]
+    except (KeyError, TypeError, tomllib.TOMLDecodeError) as error:
+        raise BridgeError("credential permission filesystem profile is invalid") from error
+    if not isinstance(filesystem, dict):
+        raise BridgeError("credential permission filesystem profile is invalid")
+    runtime_root = str(_codex_runtime_read_root(Path(argv[0])))
+    expected_fixed = {
+        ":root": "deny",
+        ":minimal": "read",
+        ":workspace_roots": {".": "read"},
+        runtime_root: "read",
+    }
+    for key, value in expected_fixed.items():
+        if filesystem.get(key) != value:
+            raise BridgeError("credential permission filesystem profile is not closed")
+    deny_paths = [
+        key
+        for key, value in filesystem.items()
+        if key != ":root" and value == "deny"
+    ]
+    if len(deny_paths) != 1 or not Path(deny_paths[0]).is_absolute():
+        raise BridgeError("credential home deny rule is missing or ambiguous")
+    if expected_codex_home is not None and deny_paths[0] != str(expected_codex_home):
+        raise BridgeError("credential home deny rule does not match the Codex home")
+    if set(filesystem) != {*expected_fixed, deny_paths[0]}:
+        raise BridgeError("credential permission filesystem profile contains extra paths")
 
 
 def _digest_regular_file(path: Path, *, max_bytes: int) -> str:
@@ -397,14 +485,16 @@ def build_codex_argv(
             "--ignore-user-config",
             "--ephemeral",
             "--skip-git-repo-check",
-            "--sandbox",
-            "read-only",
             "--model",
             model,
             "-c",
             f'model_reasoning_effort="{reasoning_effort}"',
             "-c",
             'approval_policy="never"',
+            *credential_permission_cli_overrides(
+                codex_executable=executable,
+                codex_home=home,
+            ),
             *network_policy_cli_overrides(),
             "--output-schema",
             str(schema),
@@ -420,13 +510,21 @@ def build_codex_argv(
     return tuple(argv)
 
 
-def validate_codex_exec_argv(argv: list[str] | tuple[str, ...]) -> None:
+def validate_codex_exec_argv(
+    argv: list[str] | tuple[str, ...],
+    *,
+    expected_codex_home: Path | None = None,
+) -> None:
     """Expose the closed network-policy validator at the bridge boundary."""
 
     try:
         _validate_closed_network_argv(argv)
     except NetworkPolicyError as error:
         raise BridgeError(str(error)) from error
+    _validate_credential_permission_argv(
+        argv,
+        expected_codex_home=expected_codex_home,
+    )
 
 
 def validate_live_bridge_argv(
@@ -805,7 +903,7 @@ def run_codex_bridge(
             reasoning_effort=reasoning_effort,
             codex_script=codex_script,
         )
-        validate_codex_exec_argv(argv)
+        validate_codex_exec_argv(argv, expected_codex_home=codex_home)
         environment = {
             "CODEX_HOME": str(codex_home),
             "HOME": str(codex_home),
@@ -885,6 +983,7 @@ __all__ = [
     "BridgeError",
     "build_codex_argv",
     "canonical_candidate_output",
+    "credential_permission_cli_overrides",
     "derive_channel_mode",
     "digest_codex_binary",
     "digest_codex_home",

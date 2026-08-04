@@ -19,7 +19,12 @@ from .live_boundary import LiveRunPermit
 from .codex_bridge import digest_codex_binary
 from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
 from .sandbox_runtime import SandboxError, build_sandbox_argv
-from .egress_guard import EGRESS_GUARD_PROXY_PORT, EgressGuardError, HostEgressGuard
+from .egress_guard import (
+    EGRESS_GUARD_PROXY_PORT,
+    EgressGuardError,
+    HostEgressGuard,
+    validate_egress_guard_receipt,
+)
 from .failure_taxonomy import classify_process_failure, summary_digest
 
 
@@ -45,6 +50,7 @@ class AgentRun:
     failure_code: str | None = None
     failure_summary_digest: str | None = None
     failure_retryable: bool | None = None
+    egress_receipt: Mapping[str, object] | None = None
 
 
 class AdapterError(ValueError):
@@ -198,9 +204,37 @@ class CommandAdapter:
         guard: HostEgressGuard | None = None
 
         def finish(result: AgentRun) -> AgentRun:
-            if guard is not None:
+            if guard is None:
+                return result
+            close_error: EgressGuardError | None = None
+            try:
                 guard.close()
-            return result
+            except EgressGuardError as error:
+                close_error = error
+            receipt = guard.receipt()
+            receipt_error: EgressGuardError | None = None
+            try:
+                validate_egress_guard_receipt(receipt)
+            except EgressGuardError as error:
+                receipt_error = error
+            if close_error is not None or receipt_error is not None:
+                detail = "egress guard receipt was not closed and validated"
+                failure_stage, failure_code, failure_summary, failure_retryable = _failure_fields(
+                    stderr=(result.stderr + (detail + "\n").encode())[-self.max_stderr_bytes :],
+                    return_code=result.return_code,
+                    launch_error=True,
+                )
+                return replace(
+                    result,
+                    stderr=(result.stderr + (detail + "\n").encode())[-self.max_stderr_bytes :],
+                    failure_domain="infra",
+                    failure_stage=failure_stage,
+                    failure_code=failure_code or "egress_receipt_invalid",
+                    failure_summary_digest=failure_summary,
+                    failure_retryable=failure_retryable,
+                    egress_receipt=receipt,
+                )
+            return replace(result, egress_receipt=receipt)
 
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")

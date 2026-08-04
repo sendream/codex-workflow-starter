@@ -87,21 +87,27 @@ class RouteReadinessTests(unittest.TestCase):
     @unittest.skipUnless(sandbox_available(), "bubblewrap is required")
     def test_valid_sol_high_route_passes_without_model_call(self) -> None:
         executable, home, workspace = self._runtime()
-        result = check_route_readiness(
-            executable=executable,
-            codex_home=home,
-            model="gpt-5.6-sol",
-            reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
-            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
-            workspace=workspace,
-        )
+        with mock.patch(
+            "tools.ghb_phase1b.route_readiness.run_credential_boundary_probe"
+        ) as probe:
+            probe.return_value.passed = True
+            result = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+                approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
+                workspace=workspace,
+            )
         self.assertTrue(result.passed)
         self.assertEqual(result.failure_code, None)
         self.assertEqual(result.model_call_count, 0)
         self.assertTrue(result.checks["sandbox_contract"])
         self.assertTrue(result.checks["configuration"])
         self.assertTrue(result.checks["node_runtime"])
+        self.assertTrue(result.checks["credential_boundary"])
+        probe.assert_called_once_with(executable)
 
     def test_missing_runtime_or_invalid_route_fails_closed(self) -> None:
         executable, home, workspace = self._runtime()
@@ -139,6 +145,22 @@ class RouteReadinessTests(unittest.TestCase):
         )
         self.assertFalse(legacy.passed)
         self.assertEqual(legacy.failure_code, "generation_invalid")
+
+    def test_credential_boundary_must_be_proven_before_readiness_can_pass(self) -> None:
+        executable, home, workspace = self._runtime()
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
+            workspace=workspace,
+        )
+        self.assertIn("credential_boundary", result.checks)
+        self.assertFalse(result.checks["credential_boundary"])
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "credential_boundary_unproven")
 
     def test_argv_route_drift_and_sandbox_unavailability_are_reported(self) -> None:
         executable, home, workspace = self._runtime()

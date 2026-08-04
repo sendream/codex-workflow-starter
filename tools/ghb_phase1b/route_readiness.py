@@ -2,7 +2,8 @@
 
 Route readiness is deliberately weaker than authorization: it proves that a
 candidate route can be described and that the host can construct the expected
-sandbox command.  It never starts Codex, creates a Trial, or contacts a
+sandbox command.  It may run Codex's local sandbox helper for a zero-model
+credential probe, but never starts a model, creates a Trial, or contacts a
 provider.
 """
 
@@ -25,10 +26,11 @@ from .codex_bridge import (
     build_codex_argv,
     digest_codex_binary,
     digest_codex_home,
+    validate_codex_exec_argv,
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
-from .network_policy import NetworkPolicyError, validate_codex_exec_argv
+from .network_policy import NetworkPolicyError
 from .egress_guard import (
     EgressGuardError,
     egress_guard_digest,
@@ -41,7 +43,12 @@ from .generation_contract import (
     SOL_HIGH_REASONING_EFFORT,
     validate_live_generation_name,
 )
-from .sandbox_runtime import SandboxError, build_sandbox_argv, sandbox_available
+from .sandbox_runtime import (
+    SandboxError,
+    build_sandbox_argv,
+    run_credential_boundary_probe,
+    sandbox_available,
+)
 
 
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
@@ -120,6 +127,7 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("egress_guard", "egress_guard_invalid"),
         ("binary_digest", "binary_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
+        ("credential_boundary", "credential_boundary_unproven"),
     )
     for key, code in priorities:
         if checks.get(key) is False:
@@ -162,6 +170,7 @@ def check_route_readiness(
         "home_digest": False,
         "configuration": False,
         "node_runtime": False,
+        "credential_boundary": False,
     }
     executable = Path(executable)
     codex_home = Path(codex_home)
@@ -254,7 +263,10 @@ def check_route_readiness(
                 model=model,
                 reasoning_effort=reasoning_effort,
             )
-            validate_codex_exec_argv(inner_argv)
+            validate_codex_exec_argv(
+                inner_argv,
+                expected_codex_home=codex_home,
+            )
             checks["network_policy"] = True
         except (BridgeError, NetworkPolicyError, OSError, ValueError):
             checks["network_policy"] = False
@@ -282,6 +294,30 @@ def check_route_readiness(
         and Path(node_path).is_file()
         and os.access(node_path, os.X_OK)
     )
+    if all(
+        checks[key]
+        for key in (
+            "generation_shape",
+            "model_shape",
+            "effort_shape",
+            "executable",
+            "codex_home",
+            "home_shape",
+            "home_digest",
+            "workspace",
+            "argv_shape",
+            "argv_runtime",
+            "argv_route",
+            "network_policy",
+            "node_runtime",
+        )
+    ):
+        try:
+            checks["credential_boundary"] = run_credential_boundary_probe(
+                executable,
+            ).passed
+        except (SandboxError, OSError, ValueError):
+            checks["credential_boundary"] = False
     if (
         checks["executable"]
         and checks["codex_home"]

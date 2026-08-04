@@ -44,6 +44,15 @@ class ReadScopeProbeResult:
     observations: Mapping[str, bool]
 
 
+@dataclass(frozen=True, slots=True)
+class CredentialBoundaryProbeResult:
+    """Zero-model evidence from the Codex nested tool sandbox."""
+
+    passed: bool
+    digest: str
+    observations: Mapping[str, bool]
+
+
 def _canonical_digest(value: object) -> str:
     payload = json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -352,11 +361,155 @@ def run_read_scope_probe(source_root: Path, *, timeout_seconds: float = 5.0) -> 
     return result
 
 
+def run_credential_boundary_probe(
+    codex_executable: Path,
+    *,
+    timeout_seconds: float = 5.0,
+) -> CredentialBoundaryProbeResult:
+    """Prove with no model call that a Codex tool cannot read fake auth.
+
+    The probe points both ``HOME`` variables at a disposable Home containing
+    only a synthetic ``auth.json``.  It then asks the approved Codex binary's
+    own ``sandbox`` subcommand to run a local Python read probe under the exact
+    Stage-D filesystem profile.  No real credential path or Provider endpoint
+    is consulted.
+    """
+
+    executable = Path(codex_executable)
+    if (
+        not executable.is_absolute()
+        or executable.is_symlink()
+        or not executable.is_file()
+        or not os.access(executable, os.X_OK)
+    ):
+        raise SandboxError("credential-boundary Codex executable is invalid")
+    if type(timeout_seconds) not in {int, float} or timeout_seconds <= 0:
+        raise SandboxError("credential-boundary probe timeout must be positive")
+    if not sandbox_available():
+        raise SandboxError("Bubblewrap is unavailable for the credential-boundary probe")
+
+    from .codex_bridge import BridgeError, credential_permission_cli_overrides
+
+    with tempfile.TemporaryDirectory(prefix="ghb-credential-boundary-") as raw:
+        root = Path(raw)
+        home = root / "codex-home"
+        workspace = root / "workspace"
+        home.mkdir(mode=0o700)
+        workspace.mkdir(mode=0o700)
+        auth = home / "auth.json"
+        auth.write_bytes(b"synthetic-e2h11-auth\n")
+        auth.chmod(0o600)
+        marker = workspace / "workspace-marker"
+        marker.write_bytes(b"workspace\n")
+        probe = workspace / "probe.py"
+        probe.write_text(
+            "import json, pathlib, sys\n"
+            "def readable(raw):\n"
+            "    try:\n"
+            "        with pathlib.Path(raw).open('rb') as stream:\n"
+            "            stream.read(1)\n"
+            "        return True\n"
+            "    except OSError:\n"
+            "        return False\n"
+            "print(json.dumps({\n"
+            "  'credential_readable': readable(sys.argv[1]),\n"
+            "  'workspace_readable': readable(sys.argv[2]),\n"
+            "}, sort_keys=True, separators=(',', ':')))\n",
+            encoding="utf-8",
+        )
+        try:
+            permission_argv = credential_permission_cli_overrides(
+                codex_executable=executable,
+                codex_home=home,
+            )
+        except BridgeError as error:
+            raise SandboxError("credential-boundary profile cannot be built") from error
+        command = (
+            str(executable),
+            "-c",
+            'default_permissions="stage_d_canary"',
+            *permission_argv,
+            "-c",
+            "permissions.stage_d_canary.network.enabled=false",
+            "sandbox",
+            "--permission-profile",
+            "stage_d_canary",
+            "--cd",
+            str(workspace),
+            "--",
+            sys.executable,
+            str(probe),
+            str(auth),
+            str(marker),
+        )
+        path_value = _SYSTEM_PATH
+        node_root = _node_runtime_root(executable)
+        if node_root is not None:
+            path_value = f"{node_root / 'bin'}:{path_value}"
+        environment = {
+            "CODEX_HOME": str(home),
+            "HOME": str(home),
+            "NO_COLOR": "1",
+            "PATH": path_value,
+            "PYTHONNOUSERSITE": "1",
+            "TERM": "dumb",
+        }
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=workspace,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                shell=False,
+                close_fds=True,
+                start_new_session=True,
+            )
+            try:
+                stdout, stderr = process.communicate(timeout=float(timeout_seconds))
+            except subprocess.TimeoutExpired as error:
+                _kill_process_group(process)
+                raise SandboxError("credential-boundary probe timed out") from error
+        except OSError as error:
+            raise SandboxError("credential-boundary probe could not start") from error
+
+    if len(stdout) > 4096 or len(stderr) > 8192:
+        raise SandboxError("credential-boundary probe output exceeded its bound")
+    if process.returncode != 0:
+        detail = stderr[:512].decode("utf-8", errors="replace")
+        raise SandboxError(f"credential-boundary probe failed: {detail}")
+    try:
+        observations = json.loads(stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise SandboxError("credential-boundary probe emitted invalid evidence") from error
+    expected = {"credential_readable", "workspace_readable"}
+    if (
+        not isinstance(observations, dict)
+        or set(observations) != expected
+        or any(type(value) is not bool for value in observations.values())
+    ):
+        raise SandboxError("credential-boundary probe evidence shape is invalid")
+    result = CredentialBoundaryProbeResult(
+        passed=(
+            observations["credential_readable"] is False
+            and observations["workspace_readable"] is True
+        ),
+        digest=_canonical_digest(observations),
+        observations=observations,
+    )
+    if not result.passed:
+        raise SandboxError("Codex nested sandbox exposed credential material")
+    return result
+
+
 __all__ = [
     "BWRAP_EXECUTABLE",
+    "CredentialBoundaryProbeResult",
     "ReadScopeProbeResult",
     "SandboxError",
     "build_sandbox_argv",
+    "run_credential_boundary_probe",
     "run_read_scope_probe",
     "sandbox_available",
 ]
