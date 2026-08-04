@@ -54,7 +54,7 @@
 ## Handoff
 
 - Current runtime implementation commit：`7a90b60b98a42e4a29eba46034daa365dbd00ca9`
-- Current HEAD (tests/docs)：待本轮文档提交后更新
+- 文档状态随当前提交更新；源绑定仍以 runtime `7a90b60` 和 source digest 为准。
 - Current implementation source digest：`sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
