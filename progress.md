@@ -1,6 +1,6 @@
 # Progress
 
-## Current Status — Task 5A bridge hardening submitted; follow-up review pending
+## Current Status — Task 5A bridge hardening reviewed; pre-live blocked
 
 - The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
   reserved for independent route advice/review. The bridge does not float a
@@ -20,13 +20,16 @@
   host read-isolation guarantee. We therefore require an OS-level read-scope
   probe or an outer namespace contract before any real Screen; no model call is
   used for that probe.
-- Current local test count is `112/112` after the hardening edits; the new commit
-  still requires the final full test/closure rerun. This remains zero-model
-  prelive evidence: `M1=unsupported`, `Phase1B=blocked`, and the prior prelive
-  permit/review cannot be reused because the Stage-D source digest changed.
-- Next action: finish the post-commit verification and independent pre-live
-  review. Do not run Screen/Formal before that review and a fresh explicit user
-  authorization.
+- Current post-commit verification is complete: Stage-D tests `112/112`, Python
+  compile, `git diff --check`, frozen benchmark-scope check and repository
+  self-check all pass. This remains zero-model pre-live evidence: `M1=unsupported`,
+  `Phase1B=blocked`, and the prior permit/review cannot be reused because the
+  Stage-D source digest changed.
+- Independent pre-live review of commit `13821712` returned
+  `CONDITIONAL / PRE-LIVE BLOCKED`. The remaining gate is an OS-level read-scope
+  probe or outer namespace contract for the Codex child, followed by a fresh
+  source-bound review/authorization packet and explicit user authorization.
+  Do not run Screen/Formal before those gates.
 
 ## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
 

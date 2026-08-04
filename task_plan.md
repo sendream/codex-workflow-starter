@@ -1,6 +1,6 @@
 # Task Plan
 
-## Task 5A — Explicit Codex CLI bridge and authorization hardening (submitted; review pending)
+## Task 5A — Explicit Codex CLI bridge and authorization hardening (reviewed; pre-live blocked)
 
 - Formal route is frozen per generation as `gpt-5.6-terra + xhigh`; the user
   spelling `gpt-5.6-treea-xhigh` is normalized to the available model id.
@@ -20,9 +20,12 @@
   review are invalid until a new source-bound pre-live review and authorization
   packet are issued. Full Screen/Formal remains blocked pending the next
   independent pre-live review and explicit live authorization.
-- Next: run the full Stage-D tests/closure checks and send the new source digest
-  to an independent reviewer. The coordinator also rechecks source closure
-  before every live Trial. Do not run a model during this hardening cycle.
+- Post-commit verification is complete: Stage-D tests `112/112`, compile,
+  diff-check, frozen benchmark-scope check and repository self-check pass. The
+  independent reviewer returned `CONDITIONAL / PRE-LIVE BLOCKED`; the remaining
+  gate is an OS-level read-scope probe or outer namespace contract, then a fresh
+  source-bound review/authorization packet and explicit user authorization. Do
+  not run a model during this hardening cycle.
 
 ## Task70 Attestation — Issued and Independently Rebuilt
 

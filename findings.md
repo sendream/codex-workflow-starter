@@ -26,6 +26,10 @@
   isolation. Until an OS-level read-scope probe or outer namespace contract
   proves that Hidden/Oracle material is not readable, this remains a live
   Screen blocker. No model call is made to answer it.
+- The follow-up independent pre-live review of commit `13821712` confirmed the
+  route, digest and per-Trial source recheck, but returned
+  `CONDITIONAL / PRE-LIVE BLOCKED`. A new source-bound review/permit and explicit
+  user authorization are still required; M1 and Phase 1B remain unsupported.
 
 ## Task 5A Finding — Codex route is explicit, generation-bound, and not live yet
 
