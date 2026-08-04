@@ -3,7 +3,7 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260804-ghb-stage-d-live-gate-hardening`
+- Active task id：`20260804-ghb-stage-d-canary-materials`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
@@ -20,6 +20,8 @@
 | F7 | runtime endpoint/config/resource 只看声明 digest 会允许内容漂移 | S1 | resolved-locally | `validate_runtime_artifacts()` + regression test |
 | F8 | Provider Home、argv 和 stderr 无界会扩大 live 攻击面 | S1 | resolved-locally | bounded Home/closed argv/bounded process |
 | F9 | Canary 报告 digest 未覆盖失败摘要 | S2 | resolved-locally | self-consistent report digest |
+| F10 | 真实 Canary 前材料容易把非机密合同、授权和凭据混在一起 | S1 | resolved-locally | `materials.py` + materials template/checklist |
+| F11 | nonce/receipt registry 当前为进程内状态，跨进程 Canary→Screen 不可宣称连续性 | S1 | needs-more-evidence | materials checklist；需同进程 supervisor 或持久 registry |
 
 ## Errors / Failed Attempts
 
@@ -39,8 +41,8 @@
 
 ## Reboot Facts
 
-- Active task：`20260804-ghb-stage-d-live-gate-hardening`
+- Active task：`20260804-ghb-stage-d-canary-materials`
 - Current phase：Sol/high live-gate hardening complete; live authorization pending
-- Next safe action：提交当前 handoff 给独立 reviewer，取得 source-bound review 和精确授权包
+- Next safe action：补齐外部 contracts，取得 source-bound review，并由用户逐 phase 授权
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

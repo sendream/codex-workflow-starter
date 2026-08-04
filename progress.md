@@ -3,11 +3,11 @@
 ## Current Status
 
 - 当前阶段：验证中（授权前）
-- Active task id：`20260804-ghb-stage-d-live-gate-hardening`
+- Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：Sol/high Generation 的 live gate hardening、source-bound review 和授权前收口
-- Next Action：取得 fresh pre-live review 与明确 Transport Canary 授权
+- Current focus：非机密 Canary 材料模板、canonical digest 校验和授权前硬停止
+- Next Action：补齐外部 contracts，取得 fresh pre-live review，再申请 Canary 授权
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -21,12 +21,13 @@
 - 独立 Transport Canary、报告自洽 Digest 和 Screen admission gate。
 - Provider stderr 超限立即终止 process group；旧 Terra route 在 bridge 边界也被拒绝。
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
+- 非机密 Canary 材料模板、草案校验器和执行前硬停止清单。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`162/162`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`167/167`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
@@ -42,7 +43,9 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:e16681c835a57bec0e771e7972132ae791f379776a7137ae0ba3ea9dd3d82b17`
+- Current implementation source digest：`sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18`
+- Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
+- Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`

@@ -1,0 +1,95 @@
+{
+  "record_type": "stage_d_canary_materials_v1",
+  "schema_version": "stage-d-canary-materials-v1",
+  "status": "prepared-not-authorized",
+  "identity": {
+    "head": "295f3b59d0309f1c01930b9dc3ac678563dc6875",
+    "stage_d_source_digest": "sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18",
+    "suite_generation": "ghb-calibration-v2-g10",
+    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "high",
+    "frozen_benchmark_commit": "021ed4e0196d7149084f905453fae443510cf14e"
+  },
+  "contracts": {
+    "endpoint": {
+      "artifact": null,
+      "digest": null
+    },
+    "configuration": {
+      "artifact": null,
+      "digest": null
+    },
+    "resource": {
+      "artifact": null,
+      "digest": null
+    }
+  },
+  "runtime": {
+    "screen_trial_cap": 40,
+    "formal_trial_cap": 120,
+    "schedule_digests": {
+      "screen": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22",
+      "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507"
+    },
+    "approved_argv": null,
+    "outer_executable_digest": null,
+    "codex_binary_digest": null,
+    "codex_home_digest": null,
+    "provider_home": {
+      "allowed_files": [
+        "auth.json",
+        "config.toml"
+      ],
+      "content_status": "excluded",
+      "digest": null
+    },
+    "token_accounting": {
+      "mode": "unavailable",
+      "source": "provider-explicit-only",
+      "estimation_allowed": false,
+      "missing_usage_action": "record-unavailable"
+    }
+  },
+  "authorization_drafts": {
+    "canary": {
+      "authorization_id": null,
+      "user_authorized": false,
+      "authorization_scope_digest": null,
+      "single_use_nonce": null,
+      "predecessor_receipt_digest": null,
+      "predecessor_review_digest": null
+    },
+    "screen": {
+      "authorization_id": null,
+      "user_authorized": false,
+      "authorization_scope_digest": null,
+      "single_use_nonce": null,
+      "predecessor_receipt_digest": "pending-canary-receipt",
+      "predecessor_review_digest": null
+    },
+    "formal": {
+      "authorization_id": null,
+      "user_authorized": false,
+      "authorization_scope_digest": null,
+      "single_use_nonce": null,
+      "predecessor_receipt_digest": "pending-screen-receipt",
+      "predecessor_review_digest": "pending-screen-review"
+    }
+  },
+  "preflight": {
+    "stage_d_tests": 167,
+    "zero_model_calls": 0,
+    "status": "local-only"
+  },
+  "hard_stops": [
+    "missing external endpoint/provider epoch or runtime contract",
+    "source, manifest, argv, runtime or provider-home digest drift",
+    "missing independent source-bound pre-live review",
+    "user_authorized is not explicit for the exact phase scope",
+    "any credential, session, cache, log or raw provider output enters the material bundle",
+    "Canary failure, timeout, zero-call or receipt mismatch",
+    "Screen is not exactly 40 passing unique trials",
+    "Formal is not separately authorized after independent Screen review"
+  ]
+}

@@ -3,7 +3,7 @@
 ## Current phase
 
 - 阶段：验证中（真实模型实验授权前）
-- Active task id：`20260804-ghb-stage-d-live-gate-hardening`
+- Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
 
@@ -11,7 +11,8 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现。新 Generation 尚未获得 source-bound pre-live review 和真实授权，因此不得
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。新 Generation 尚未获得
+source-bound pre-live review 和真实授权，因此不得
 调用真实模型、运行 Screen 或生成 M1。
 
 ## Requirement Contract
@@ -23,6 +24,7 @@ Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route R
 | R3 | 独立 Transport Canary | 独立 root、严格四 Case、绑定 permit，不进入 Screen ledger | `tools/ghb_phase1b/transport_canary.py` |
 | R4 | 新 Generation 隔离 | Sol/high 不复用 Terra/xhigh；旧 `0/40` immutable | `docs/evidence/20260804-ghb-stage-d-sol-high-generation.md` |
 | R5 | Screen/Formal 门控 | Canary→Screen→独立复核→再次授权→Formal | `tools/ghb_phase1b/coordinator.py` |
+| R6 | 非机密材料包 | 草案拒绝授权/凭据，合同 digest 可重算，硬停止可追踪 | `tools/ghb_phase1b/materials.py` |
 
 ## Scope
 
@@ -43,6 +45,7 @@ Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route R
 | H3 | technical | bridge/readiness | bounded Provider Home, exact argv, bounded stderr | tests pass | done |
 | H4 | technical | transport/coordinator | one-time receipt and report self-digest | tests pass | done |
 | E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |
+| MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
 
 ## Gate order
 
@@ -57,7 +60,7 @@ Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route R
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 162 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 167 tests, compile, diff-check | latest command output |
 | benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
@@ -71,6 +74,10 @@ Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route R
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.
+- Materials draft is deliberately non-authorizing; `user_authorized=false` and null scope
+  digests are mandatory until an exact external approval exists.
+- Canary→Screen currently requires a same-process supervisor or a future persistent nonce
+  registry; cross-process replay continuity is not claimed.
 - M1/M2, WorkBuddyBench transfer, B0–B3, Evolver, Probation and Production remain unsupported.
 
 ## Historical record
