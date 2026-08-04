@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import unittest
 import shutil
 import tempfile
+from unittest import mock
 
 from tools.ghb_phase1b.readiness_manifest import (
     READINESS_MANIFEST_FIELDS,
@@ -42,6 +44,23 @@ def _manifest() -> dict[str, object]:
 
 
 class ReadinessManifestTests(unittest.TestCase):
+    def test_root_validation_rejects_ancestor_runtime_even_when_source_matches(self) -> None:
+        value = _manifest()
+        current = "c" * 40
+        value["implementation_head"] = "a" * 40
+        value["runtime_commit"] = "a" * 40
+        value["digest"] = canonical_readiness_manifest_digest(
+            {key: item for key, item in value.items() if key != "digest"}
+        )
+        completed = subprocess.CompletedProcess([], 0, stdout=(current + "\n").encode(), stderr=b"")
+        with mock.patch("tools.ghb_phase1b.readiness_manifest._git", return_value=completed), \
+             mock.patch(
+                 "tools.ghb_phase1b.readiness_manifest._source_digest_at_commit",
+                 return_value=value["source_digest"],
+             ):
+            with self.assertRaises(ReadinessManifestError):
+                validate_readiness_manifest(value, root=__import__("pathlib").Path.cwd())
+
     def test_tracked_e2_readiness_manifest_is_closed(self) -> None:
         path = (
             __import__("pathlib").Path(__file__).parents[2]

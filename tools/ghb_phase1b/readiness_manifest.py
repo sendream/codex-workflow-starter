@@ -10,7 +10,11 @@ from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Mapping
 
-from .test_receipt import TestReceiptError, validate_test_receipt
+from .test_receipt import (
+    TestReceiptError,
+    validate_test_receipt,
+    validate_test_receipt_against_root,
+)
 
 
 class ReadinessManifestError(ValueError):
@@ -129,9 +133,15 @@ def _validate_runtime_binding(root: Path, value: Mapping[str, object]) -> None:
     exists = _git(root, "cat-file", "-e", f"{runtime}^{{commit}}")
     if exists.returncode != 0:
         raise ReadinessManifestError("readiness runtime commit is not present")
-    ancestor = _git(root, "merge-base", "--is-ancestor", runtime, "HEAD")
-    if ancestor.returncode != 0:
-        raise ReadinessManifestError("readiness runtime commit is not an ancestor of HEAD")
+    current = _git(root, "rev-parse", "HEAD")
+    if current.returncode != 0:
+        raise ReadinessManifestError("cannot resolve current Git HEAD")
+    try:
+        current_head = current.stdout.decode("ascii").strip()
+    except UnicodeDecodeError as error:
+        raise ReadinessManifestError("current Git HEAD is not valid ASCII") from error
+    if current_head != runtime:
+        raise ReadinessManifestError("readiness runtime commit must equal current HEAD")
     if value["source_digest"] != _source_digest_at_commit(root, runtime):
         raise ReadinessManifestError("readiness source digest is not bound to runtime commit")
 
@@ -219,6 +229,14 @@ def validate_readiness_manifest(
                 expected_source_digest=str(value["source_digest"]),
                 expected_test_count=int(value["test_count"]),
             )
+            # The tracked readiness check is itself part of the frozen test
+            # command.  The emitter sets this guard for the nested replay so
+            # validation does not recurse forever; external/readiness callers
+            # always get a fresh machine replay.
+            import os
+
+            if os.environ.get("GHB_TEST_RECEIPT_REPLAY") != "1":
+                validate_test_receipt_against_root(test_receipt, base)
         except TestReceiptError as error:
             raise ReadinessManifestError(str(error)) from error
         if test_receipt.get("digest") != value["test_receipt_digest"]:

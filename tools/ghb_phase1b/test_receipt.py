@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import platform
 from pathlib import Path
 from typing import Mapping
 
@@ -39,6 +41,10 @@ _FIELDS = frozenset(
         "exit_code",
         "status",
         "test_count",
+        "runner_path",
+        "runner_digest",
+        "test_tree_digest",
+        "environment_digest",
         "stdout_digest",
         "stderr_digest",
         "digest",
@@ -82,6 +88,11 @@ def validate_test_receipt(
     for field in ("source_digest", "stdout_digest", "stderr_digest", "digest"):
         if not isinstance(value[field], str) or not _DIGEST.fullmatch(value[field]):
             raise TestReceiptError(f"test receipt {field} is invalid")
+    if not isinstance(value["runner_path"], str) or not Path(value["runner_path"]).is_absolute():
+        raise TestReceiptError("test receipt runner path is invalid")
+    for field in ("runner_digest", "test_tree_digest", "environment_digest"):
+        if not isinstance(value[field], str) or not _DIGEST.fullmatch(value[field]):
+            raise TestReceiptError(f"test receipt {field} is invalid")
     if expected_source_digest is not None and value["source_digest"] != expected_source_digest:
         raise TestReceiptError("test receipt source digest drifted")
     if value["command"] != list(TEST_COMMAND):
@@ -98,6 +109,119 @@ def validate_test_receipt(
     return dict(value)
 
 
+def _test_tree_digest(root: Path) -> str:
+    base = Path(root) / "tools" / "ghb_phase1b" / "tests"
+    entries: list[tuple[str, bytes]] = []
+    for path in sorted(base.rglob("*")):
+        if not path.is_file() or path.is_symlink() or path.suffix not in {".py", ".json"}:
+            continue
+        relative = path.relative_to(root).as_posix()
+        entries.append((relative, path.read_bytes()))
+    if not entries:
+        raise TestReceiptError("test tree is empty")
+    digest = hashlib.sha256()
+    for relative, payload in entries:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def _runner_digest() -> str:
+    try:
+        payload = Path(sys.executable).read_bytes()
+    except OSError as error:
+        raise TestReceiptError("cannot read test runner") from error
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _test_environment(root: Path) -> dict[str, str]:
+    return {
+        "cwd": str(Path(root).resolve()),
+        "python": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
+        "path": "/usr/bin:/bin",
+        "home": str((Path(root) / ".test-home").resolve()),
+        "pythonpath": ".",
+        "pythondontwritebytecode": "1",
+        "pythonhashseed": "0",
+        "lang": "C",
+        "lc_all": "C",
+    }
+
+
+def _environment_digest(root: Path) -> str:
+    return canonical_test_receipt_digest({"environment": _test_environment(root)})
+
+
+def _run_frozen_tests(root: Path) -> tuple[subprocess.CompletedProcess[bytes], int]:
+    environment = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str((Path(root) / ".test-home").resolve()),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPATH": ".",
+        "PYTHONHASHSEED": "0",
+        "GHB_TEST_RECEIPT_REPLAY": "1",
+        "LANG": "C",
+        "LC_ALL": "C",
+    }
+    try:
+        process = subprocess.run(
+            [sys.executable, *TEST_COMMAND[1:]],
+            cwd=root,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=False,
+            check=False,
+        )
+    except OSError as error:
+        raise TestReceiptError("cannot run Stage-D test command") from error
+    match = re.search(rb"Ran (\d+) tests? in", process.stdout + process.stderr)
+    if match is None:
+        raise TestReceiptError("Stage-D test command did not produce a test count")
+    return process, int(match.group(1))
+
+
+def validate_test_receipt_against_root(value: object, root: Path) -> dict[str, object]:
+    """Re-run the frozen command and compare machine-observed facts."""
+
+    root = Path(root).resolve()
+    checked = validate_test_receipt(value)
+    try:
+        commit = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+        ).strip()
+        from .frozen_inputs import stage_d_source_digest
+
+        source_digest = stage_d_source_digest(root)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        raise TestReceiptError("cannot resolve source-bound test facts") from error
+    if checked["implementation_head"] != commit:
+        raise TestReceiptError("test receipt implementation head drifted")
+    if checked["source_digest"] != source_digest:
+        raise TestReceiptError("test receipt source digest drifted")
+    if checked["runner_path"] != str(Path(sys.executable).resolve()):
+        raise TestReceiptError("test receipt runner path drifted")
+    if checked["runner_digest"] != _runner_digest():
+        raise TestReceiptError("test receipt runner digest drifted")
+    if checked["test_tree_digest"] != _test_tree_digest(root):
+        raise TestReceiptError("test receipt test tree drifted")
+    if checked["environment_digest"] != _environment_digest(root):
+        raise TestReceiptError("test receipt environment drifted")
+    process, count = _run_frozen_tests(root)
+    if process.returncode != 0 or checked["exit_code"] != 0 or checked["status"] != "passed":
+        raise TestReceiptError("replayed Stage-D test command did not pass")
+    if checked["test_count"] != count:
+        raise TestReceiptError("replayed Stage-D test count drifted")
+    if checked["stdout_digest"] != "sha256:" + hashlib.sha256(process.stdout).hexdigest():
+        raise TestReceiptError("replayed Stage-D stdout drifted")
+    if checked["stderr_digest"] != "sha256:" + hashlib.sha256(process.stderr).hexdigest():
+        raise TestReceiptError("replayed Stage-D stderr drifted")
+    return checked
+
+
 def emit_test_receipt(root: Path, output: Path) -> dict[str, object]:
     """Run the frozen Stage-D test command and write a closed receipt."""
 
@@ -110,20 +234,10 @@ def emit_test_receipt(root: Path, output: Path) -> dict[str, object]:
         from .frozen_inputs import stage_d_source_digest
 
         source_digest = stage_d_source_digest(root)
-        process = subprocess.run(
-            [sys.executable, *TEST_COMMAND[1:]],
-            cwd=root,
-            env={**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": "."},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=False,
-            check=False,
-        )
-    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        process, count = _run_frozen_tests(root)
+    except (OSError, subprocess.CalledProcessError, ValueError, TestReceiptError) as error:
         raise TestReceiptError("cannot generate test receipt") from error
-    combined = process.stdout + process.stderr
-    match = re.search(rb"Ran (\d+) tests? in", combined)
-    if process.returncode != 0 or match is None:
+    if process.returncode != 0:
         raise TestReceiptError("Stage-D test command did not produce a passing count")
     body: dict[str, object] = {
         "record_type": "stage-d-test-receipt-v1",
@@ -133,7 +247,11 @@ def emit_test_receipt(root: Path, output: Path) -> dict[str, object]:
         "command": list(TEST_COMMAND),
         "exit_code": process.returncode,
         "status": "passed",
-        "test_count": int(match.group(1)),
+        "test_count": count,
+        "runner_path": str(Path(sys.executable).resolve()),
+        "runner_digest": _runner_digest(),
+        "test_tree_digest": _test_tree_digest(root),
+        "environment_digest": _environment_digest(root),
         "stdout_digest": "sha256:" + hashlib.sha256(process.stdout).hexdigest(),
         "stderr_digest": "sha256:" + hashlib.sha256(process.stderr).hexdigest(),
     }
@@ -153,4 +271,5 @@ __all__ = [
     "canonical_test_receipt_digest",
     "emit_test_receipt",
     "validate_test_receipt",
+    "validate_test_receipt_against_root",
 ]

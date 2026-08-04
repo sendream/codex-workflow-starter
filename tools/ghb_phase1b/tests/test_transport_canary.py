@@ -49,6 +49,7 @@ GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
 
 
 class _TestCompletionAuthority:
+    _test_only = True
     authority_id = "test-authority"
     algorithm = "test-detached-sha256-v1"
     _secret = b"test-only-completion-authority"
@@ -60,6 +61,9 @@ class _TestCompletionAuthority:
         expected = hashlib.sha256(self._secret + payload).hexdigest()
         if signature != expected:
             raise ValueError("invalid test authority signature")
+
+    def probe(self) -> None:
+        return None
 
 
 def _candidate() -> bytes:
@@ -231,6 +235,26 @@ class TransportCanaryTests(unittest.TestCase):
     def test_agent_run_defaults_to_not_started(self) -> None:
         value = AgentRun(0, False, b"", b"", 0, None, None)
         self.assertFalse(value.invocation_started)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_unavailable_completion_authority_blocks_before_adapter_run(
+        self, run: mock.Mock
+    ) -> None:
+        permit = _permit()
+        with mock.patch(
+            "tools.ghb_phase1b.transport_canary.ensure_completion_authority_ready",
+            side_effect=ValueError("authority unavailable"),
+        ):
+            with tempfile.TemporaryDirectory() as raw:
+                with self.assertRaises(ValueError):
+                    run_transport_canary(
+                        adapter=_adapter(permit),
+                        permit=permit,
+                        root=Path(raw) / "canary",
+                        experiment_generation=GENERATION,
+                        source_root=Path.cwd(),
+                    )
+        run.assert_not_called()
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_success_requires_a_closed_policy_bound_egress_receipt(self, run: mock.Mock) -> None:

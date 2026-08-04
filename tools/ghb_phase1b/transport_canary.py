@@ -21,6 +21,7 @@ from .failure_taxonomy import (
 )
 from .generation_termination import (
     complete_generation_lease,
+    ensure_completion_authority_ready,
     generation_state_root_from_boundary,
     receipt_consumption_path,
     record_generation_termination,
@@ -887,6 +888,10 @@ def run_transport_canary(
     root = Path(root)
     if root.exists():
         raise FileExistsError("transport canary root must be new")
+    # Reserve the external completion authority before any adapter/provider
+    # execution.  A missing authority must imply zero live calls, not a
+    # post-hoc receipt failure after the Provider has already run.
+    ensure_completion_authority_ready()
     started_at_utc = _utc_now()
     prompt = build_transport_canary_prompt(generation=experiment_generation)
     adapter._begin_live_execution(phase="canary", source_root=source_root)

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import os
 import pwd
 import re
+import socket
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +31,7 @@ _DEFAULT_ROOT = (
     / "ghb-stage-d"
     / "termination"
 )
+_DEFAULT_AUTHORITY_SOCKET = _DEFAULT_ROOT.parent / "completion-authority.sock"
 _RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
@@ -53,8 +56,106 @@ class CompletionAuthority(Protocol):
     def verify(self, payload: bytes, signature: str) -> None:
         """Raise when ``signature`` is not valid for ``payload``."""
 
+    def probe(self) -> None:
+        """Verify the external authority is live and append-only."""
+
 
 _COMPLETION_AUTHORITY: CompletionAuthority | None = None
+
+
+class ExternalCompletionAuthority:
+    """Client for the operator-owned, separate-process completion authority.
+
+    The socket is deliberately fixed by the operator home and is never read
+    from a permit, packet, or ordinary environment variable.  The server must
+    be owned by a different UID and advertise an append-only ledger.  No live
+    Canary can complete without that external service.
+    """
+
+    authority_id = "ghb-completion-authority-v1"
+    algorithm = "external-detached-signature-v1"
+    external_boundary = True
+
+    def __init__(self, path: Path | None = None, *, timeout_seconds: float = 2.0) -> None:
+        self.path = _validate_external_authority_socket(
+            _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path)
+        )
+        if timeout_seconds <= 0 or timeout_seconds > 10:
+            raise GenerationTerminationError("completion authority timeout is invalid")
+        self.timeout_seconds = float(timeout_seconds)
+
+    def _request(self, operation: str, **fields: object) -> Mapping[str, object]:
+        body = {"protocol": "ghb-completion-authority-v1", "operation": operation, **fields}
+        payload = (json.dumps(body, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout_seconds)
+                client.connect(self.path)
+                client.sendall(payload)
+                chunks: list[bytes] = []
+                while True:
+                    chunk = client.recv(4096)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    if b"\n" in chunk:
+                        break
+        except OSError as error:
+            raise GenerationTerminationError("external completion authority is unavailable") from error
+        try:
+            value = json.loads(b"".join(chunks).splitlines()[0].decode("utf-8"))
+        except (IndexError, UnicodeError, json.JSONDecodeError) as error:
+            raise GenerationTerminationError("external completion authority response is invalid") from error
+        if not isinstance(value, Mapping) or value.get("status") != "ok":
+            raise GenerationTerminationError("external completion authority rejected the request")
+        if value.get("authority_id") != self.authority_id or value.get("algorithm") != self.algorithm:
+            raise GenerationTerminationError("external completion authority identity drifted")
+        return value
+
+    def probe(self) -> None:
+        value = self._request("probe")
+        if value.get("append_only") is not True or value.get("ready") is not True:
+            raise GenerationTerminationError("external completion authority is not ready")
+
+    def sign(self, payload: bytes) -> str:
+        if not isinstance(payload, bytes) or not payload:
+            raise GenerationTerminationError("completion authority payload is invalid")
+        value = self._request("sign", payload=base64.b64encode(payload).decode("ascii"))
+        signature = value.get("signature")
+        if not isinstance(signature, str) or not signature:
+            raise GenerationTerminationError("external completion authority signature is invalid")
+        return signature
+
+    def verify(self, payload: bytes, signature: str) -> None:
+        if not isinstance(payload, bytes) or not isinstance(signature, str) or not signature:
+            raise GenerationTerminationError("completion authority verification input is invalid")
+        self._request(
+            "verify",
+            payload=base64.b64encode(payload).decode("ascii"),
+            signature=signature,
+        )
+
+
+def _validate_external_authority_socket(path: Path) -> Path:
+    path = Path(path)
+    if not path.is_absolute() or path.is_symlink() or not path.exists():
+        raise GenerationTerminationError("external completion authority socket is missing or unsafe")
+    try:
+        info = path.stat()
+    except OSError as error:
+        raise GenerationTerminationError("cannot inspect external completion authority socket") from error
+    if not stat.S_ISSOCK(info.st_mode):
+        raise GenerationTerminationError("external completion authority endpoint is not a Unix socket")
+    if info.st_uid == os.getuid():
+        raise GenerationTerminationError("external completion authority must be owned by a different UID")
+    if stat.S_IMODE(info.st_mode) & 0o022:
+        raise GenerationTerminationError("external completion authority socket is writable by group or others")
+    cursor = path.parent
+    while cursor != cursor.parent:
+        if cursor.is_symlink() or not cursor.is_dir():
+            raise GenerationTerminationError("external completion authority parent chain is unsafe")
+        cursor = cursor.parent
+    return path
 
 
 def install_completion_authority(authority: CompletionAuthority) -> None:
@@ -65,12 +166,11 @@ def install_completion_authority(authority: CompletionAuthority) -> None:
     authority; the JSON markers are never trusted as their own authority.
     """
 
-    if not isinstance(getattr(authority, "authority_id", None), str) or not authority.authority_id:
-        raise GenerationTerminationError("completion authority id is required")
-    if not isinstance(getattr(authority, "algorithm", None), str) or not authority.algorithm:
-        raise GenerationTerminationError("completion authority algorithm is required")
-    if not callable(getattr(authority, "sign", None)) or not callable(getattr(authority, "verify", None)):
-        raise GenerationTerminationError("completion authority must expose sign and verify")
+    if not isinstance(authority, ExternalCompletionAuthority):
+        raise GenerationTerminationError(
+            "process-local completion authorities cannot be installed; use the fixed external authority socket"
+        )
+    authority.probe()
     global _COMPLETION_AUTHORITY
     _COMPLETION_AUTHORITY = authority
 
@@ -85,11 +185,25 @@ def clear_completion_authority() -> None:
 def get_completion_authority() -> CompletionAuthority:
     """Return the externally installed authority or fail closed."""
 
-    if _COMPLETION_AUTHORITY is None:
-        raise GenerationTerminationError(
-            "external completion authority is not configured; successful Canary completion is disabled"
-        )
-    return _COMPLETION_AUTHORITY
+    if _COMPLETION_AUTHORITY is not None:
+        if not getattr(_COMPLETION_AUTHORITY, "_test_only", False):
+            raise GenerationTerminationError("untrusted process-local completion authority is installed")
+        return _COMPLETION_AUTHORITY
+    return ExternalCompletionAuthority()
+
+
+def ensure_completion_authority_ready() -> None:
+    """Probe completion authority before any Provider-facing execution."""
+
+    authority = get_completion_authority()
+    if getattr(authority, "_test_only", False):
+        probe = getattr(authority, "probe", None)
+        if callable(probe):
+            probe()
+        return
+    if not isinstance(authority, ExternalCompletionAuthority):
+        raise GenerationTerminationError("completion authority is not an external authority")
+    authority.probe()
 
 
 def authority_root() -> Path:
@@ -625,8 +739,10 @@ __all__ = [
     "assert_generation_open",
     "authority_root",
     "CompletionAuthority",
+    "ExternalCompletionAuthority",
     "clear_completion_authority",
     "complete_generation_lease",
+    "ensure_completion_authority_ready",
     "get_completion_authority",
     "install_completion_authority",
     "validate_generation_completion_record",

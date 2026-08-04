@@ -24,6 +24,10 @@ def _receipt() -> dict[str, object]:
         "exit_code": 0,
         "status": "passed",
         "test_count": 282,
+        "runner_path": "/usr/bin/python3",
+        "runner_digest": "sha256:" + "4" * 64,
+        "test_tree_digest": "sha256:" + "5" * 64,
+        "environment_digest": "sha256:" + "6" * 64,
         "stdout_digest": "sha256:" + "2" * 64,
         "stderr_digest": "sha256:" + "3" * 64,
     }
@@ -53,6 +57,14 @@ class TestReceiptTests(unittest.TestCase):
         )
         with self.assertRaises(TestReceiptError):
             validate_test_receipt(value)
+
+    def test_hand_authored_self_digest_does_not_prove_a_root_run(self) -> None:
+        from pathlib import Path
+        from tools.ghb_phase1b.test_receipt import validate_test_receipt_against_root
+
+        value = _receipt()
+        with self.assertRaises(TestReceiptError):
+            validate_test_receipt_against_root(value, Path.cwd())
 
 
 if __name__ == "__main__":

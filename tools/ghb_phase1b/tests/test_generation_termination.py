@@ -27,6 +27,7 @@ GENERATION = "ghb-stage-d-g10-test-terminal-lock-e1"
 
 
 class _TestCompletionAuthority:
+    _test_only = True
     authority_id = "test-authority"
     algorithm = "test-detached-sha256-v1"
     _secret = b"test-only-completion-authority"
@@ -39,8 +40,20 @@ class _TestCompletionAuthority:
         if signature != expected:
             raise ValueError("invalid test authority signature")
 
+    def probe(self) -> None:
+        return None
+
 
 class GenerationTerminationTests(unittest.TestCase):
+    def test_install_rejects_process_local_authority(self) -> None:
+        with self.assertRaises(GenerationTerminationError):
+            generation_termination.install_completion_authority(_TestCompletionAuthority())
+
+    def test_completion_authority_probe_fails_closed_when_unconfigured(self) -> None:
+        with mock.patch.object(generation_termination, "_COMPLETION_AUTHORITY", None):
+            with self.assertRaises(GenerationTerminationError):
+                generation_termination.ensure_completion_authority_ready()
+
     def test_live_authority_root_is_durable_and_not_environment_overridable(self) -> None:
         expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
         with tempfile.TemporaryDirectory() as raw:
