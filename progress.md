@@ -1,6 +1,6 @@
 # Progress
 
-## Current Status — Task 5A bridge hardening in progress
+## Current Status — Task 5A bridge hardening submitted; follow-up review pending
 
 - The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
   reserved for independent route advice/review. The bridge does not float a
@@ -12,14 +12,21 @@
   no-follow bounded output reads.
 - The frozen Stage-C preflight is called only with a sanitized compatibility
   projection. A stale or mismatched Stage-D review cannot authorize a run.
-- Current local test count is `111/111` after the hardening edits; compile and
-  full closure checks are still being rerun before commit. This remains
-  zero-model prelive evidence: `M1=unsupported`, `Phase1B=blocked`, and the
-  prior prelive permit/review cannot be reused because the Stage-D source digest
-  changed.
-- Next action: finish verification, commit the hardening, and send the new
-  source-bound package to an independent reviewer. Do not run Screen/Formal
-  before that review and a fresh explicit user authorization.
+- The coordinator now rechecks the benchmark and Stage-D source closure before
+  every live Trial, not only at Screen/Formal admission. Local focused tests
+  cover source drift between two Trial invocations.
+- A separate security review item remains open: local Codex help describes
+  `--sandbox read-only` as a policy for model-generated shell commands, not a
+  host read-isolation guarantee. We therefore require an OS-level read-scope
+  probe or an outer namespace contract before any real Screen; no model call is
+  used for that probe.
+- Current local test count is `112/112` after the hardening edits; the new commit
+  still requires the final full test/closure rerun. This remains zero-model
+  prelive evidence: `M1=unsupported`, `Phase1B=blocked`, and the prior prelive
+  permit/review cannot be reused because the Stage-D source digest changed.
+- Next action: finish the post-commit verification and independent pre-live
+  review. Do not run Screen/Formal before that review and a fresh explicit user
+  authorization.
 
 ## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
 

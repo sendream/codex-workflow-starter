@@ -344,6 +344,10 @@ def _run_schedule(
     records: list[dict[str, object]] = []
     with ledger.open("x", encoding="utf-8") as stream:
         for index, trial in enumerate(schedule):
+            # Re-check the live source closure immediately before every model
+            # invocation.  A permit is not a blanket exemption for a later
+            # worktree mutation between trials.
+            binding = _adapter_boundary(adapter, live_permit, manifest, source_root)
             record = _run_trial(
                 trial,
                 adapter,

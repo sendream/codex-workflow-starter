@@ -128,6 +128,25 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(adapter.calls, [])
             self.assertFalse((root / "screen").exists())
 
+    def test_live_boundary_is_rechecked_before_each_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = fake_adapter()
+            with mock.patch(
+                "tools.ghb_phase1b.coordinator._adapter_boundary",
+                side_effect=[None, None, None, CoordinatorError("source drift")],
+            ) as boundary:
+                with self.assertRaises(CoordinatorError):
+                    run_screen(
+                        manifest=manifest(),
+                        adapter=adapter,
+                        output_root=root,
+                        projection_factory=projection,
+                        evaluation_factory=evaluate,
+                    )
+            self.assertEqual(len(adapter.calls), 1)
+            self.assertEqual(boundary.call_count, 4)
+
     def test_real_command_adapter_requires_live_permit_before_any_output(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

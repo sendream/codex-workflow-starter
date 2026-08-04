@@ -18,6 +18,14 @@
   previous pre-live review/permit is stale. Phase 1B, M1, Attestation promotion
   and production remain blocked until the new independent review and explicit
   live authorization.
+- Coordinator admission now repeats the frozen benchmark and Stage-D runtime
+  closure check immediately before each live Trial; source mutation between
+  Trial invocations fails closed and is covered by a focused regression test.
+- The local Codex help describes `--sandbox read-only` as a policy for
+  model-generated shell commands, not as proof of arbitrary host read
+  isolation. Until an OS-level read-scope probe or outer namespace contract
+  proves that Hidden/Oracle material is not readable, this remains a live
+  Screen blocker. No model call is made to answer it.
 
 ## Task 5A Finding — Codex route is explicit, generation-bound, and not live yet
 
