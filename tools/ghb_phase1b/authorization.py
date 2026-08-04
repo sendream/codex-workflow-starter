@@ -11,7 +11,11 @@ from typing import Mapping
 
 from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
-from .provider_evidence import ProviderEvidenceError, validate_provider_observation
+from .provider_evidence import (
+    ProviderEvidenceError,
+    validate_endpoint_identifier,
+    validate_provider_observation,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -24,6 +28,7 @@ _FIELDS = frozenset(
         "suite_generation",
         "experiment_generation",
         "approved_executable",
+        "outer_executable_digest",
         "approved_argv",
         "requested_model",
         "accepted_model",
@@ -47,6 +52,7 @@ _FIELDS = frozenset(
         "authorization_expires_at_utc",
         "authorization_scope_digest",
         "single_use_nonce",
+        "replay_registry_path",
         "predecessor_receipt_digest",
         "predecessor_review_digest",
         "user_authorized",
@@ -62,6 +68,7 @@ _SCOPE_FIELDS = (
     "suite_generation",
     "experiment_generation",
     "approved_executable",
+    "outer_executable_digest",
     "approved_argv",
     "requested_model",
     "accepted_model",
@@ -80,6 +87,7 @@ _SCOPE_FIELDS = (
     "authorization_valid_from_utc",
     "authorization_expires_at_utc",
     "single_use_nonce",
+    "replay_registry_path",
     "predecessor_receipt_digest",
     "predecessor_review_digest",
     "screen_trial_cap",
@@ -122,8 +130,13 @@ def _validate_authorization_window(value: Mapping[str, object], phase: str) -> N
         raise AuthorizationError("authorization validity window is invalid") from error
     if start.tzinfo != timezone.utc or end.tzinfo != timezone.utc or end <= start:
         raise AuthorizationError("authorization validity window must be an increasing UTC interval")
-    if phase == "canary" and end - start > timedelta(hours=24):
-        raise AuthorizationError("Canary authorization window cannot exceed 24 hours")
+    if end - start > timedelta(hours=24):
+        raise AuthorizationError("authorization window cannot exceed 24 hours")
+    now = datetime.now(timezone.utc)
+    if now < start:
+        raise AuthorizationError("authorization window is not active yet")
+    if now >= end:
+        raise AuthorizationError("authorization window has expired")
 
 
 def validate_authorization_packet(value: object) -> dict[str, object]:
@@ -144,6 +157,9 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     executable = value["approved_executable"]
     if not isinstance(executable, str) or not Path(executable).is_absolute():
         raise AuthorizationError("approved executable must be an absolute path")
+    outer_digest = value["outer_executable_digest"]
+    if not isinstance(outer_digest, str) or _DIGEST.fullmatch(outer_digest) is None:
+        raise AuthorizationError("outer_executable_digest must be a sha256 digest")
     argv = value["approved_argv"]
     if (
         not isinstance(argv, list)
@@ -162,6 +178,10 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     ):
         if not isinstance(value[field], str) or not value[field]:
             raise AuthorizationError(f"{field} is required")
+    try:
+        validate_endpoint_identifier(value["endpoint"], "authorization.endpoint")
+    except ProviderEvidenceError as error:
+        raise AuthorizationError(str(error)) from error
     if _GENERATION.fullmatch(str(value["experiment_generation"])) is None:
         raise AuthorizationError("experiment_generation is invalid")
     if (
@@ -205,15 +225,21 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     except ProviderEvidenceError as error:
         raise AuthorizationError(str(error)) from error
     _validate_authorization_window(value, phase)
-    if phase != "canary" and (
-        provider_observation["provider_epoch"]["availability"] != "available"
-    ):
+    if phase != "canary":
         raise AuthorizationError(
-            "Screen/Formal authorization needs an available provider epoch or replacement drift evidence"
+            "Screen/Formal authorization is blocked until independently verified provider drift evidence is implemented"
         )
     nonce = value["single_use_nonce"]
     if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{16,256}", nonce):
         raise AuthorizationError("single_use_nonce is invalid")
+    registry_path = value["replay_registry_path"]
+    if (
+        not isinstance(registry_path, str)
+        or not Path(registry_path).is_absolute()
+        or "\x00" in registry_path
+        or Path(registry_path).is_symlink()
+    ):
+        raise AuthorizationError("replay_registry_path must be an absolute non-symlink path")
     for field in ("predecessor_receipt_digest", "predecessor_review_digest"):
         predecessor = value[field]
         if predecessor is not None and (

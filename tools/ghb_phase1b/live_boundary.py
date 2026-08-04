@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
 import threading
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -246,6 +249,7 @@ def validate_live_boundary(
         "provider_observation",
         "resource_contract_digest",
         "reasoning_effort",
+        "outer_executable_digest",
         "codex_binary_digest",
         "codex_home_digest",
         "stage_d_source_digest",
@@ -262,7 +266,10 @@ def validate_live_boundary(
         "authorization_id": packet["authorization_id"],
         "authorization_phase": packet["authorization_phase"],
         "authorization_scope_digest": packet["authorization_scope_digest"],
+        "authorization_valid_from_utc": packet["authorization_valid_from_utc"],
+        "authorization_expires_at_utc": packet["authorization_expires_at_utc"],
         "single_use_nonce": packet["single_use_nonce"],
+        "replay_registry_path": packet["replay_registry_path"],
         "predecessor_receipt_digest": packet["predecessor_receipt_digest"],
         "predecessor_review_digest": packet["predecessor_review_digest"],
         "approved_executable": packet["approved_executable"],
@@ -279,6 +286,7 @@ def validate_live_boundary(
         "resource_contract_digest": packet["resource_contract_digest"],
         "token_accounting": packet["token_accounting"],
         "reasoning_effort": packet["reasoning_effort"],
+        "outer_executable_digest": packet["outer_executable_digest"],
         "codex_binary_digest": packet["codex_binary_digest"],
         "codex_home_digest": packet["codex_home_digest"],
         "stage_d_source_digest": packet["stage_d_source_digest"],
@@ -338,6 +346,8 @@ def authorize_live_run(
             raise LiveBoundaryError(str(error)) from error
         if binary_digest != packet["codex_binary_digest"] or home_digest != packet["codex_home_digest"]:
             raise LiveBoundaryError("bridge argv digest binding drifted")
+        if digest_codex_binary(Path(packet["approved_executable"])) != packet["outer_executable_digest"]:
+            raise LiveBoundaryError("approved outer executable digest drifted")
         if argv_model != packet["accepted_model"] or argv_effort != packet["reasoning_effort"]:
             raise LiveBoundaryError("bridge argv route binding drifted")
         if digest_codex_binary(Path(inner_executable)) != binary_digest:
@@ -391,7 +401,7 @@ def authorize_live_run(
 
 
 def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
-    """Consume one phase-scoped permit exactly once in this process."""
+    """Consume one phase-scoped permit exactly once across process restarts."""
 
     if type(permit) is not LiveRunPermit:
         raise LiveBoundaryError("a sealed LiveRunPermit is required")
@@ -401,6 +411,46 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
     nonce = permit.boundary.get("single_use_nonce")
     if not isinstance(nonce, str) or not nonce:
         raise LiveBoundaryError("live permit single-use nonce is missing")
+    start_text = permit.boundary.get("authorization_valid_from_utc")
+    end_text = permit.boundary.get("authorization_expires_at_utc")
+    try:
+        start = datetime.fromisoformat(str(start_text).replace("Z", "+00:00"))
+        end = datetime.fromisoformat(str(end_text).replace("Z", "+00:00"))
+    except (TypeError, ValueError) as error:
+        raise LiveBoundaryError("live permit authorization window is invalid") from error
+    now = datetime.now(timezone.utc)
+    if start.tzinfo != timezone.utc or end.tzinfo != timezone.utc or now < start or now >= end:
+        raise LiveBoundaryError("live permit authorization window is not active")
+    registry_value = permit.boundary.get("replay_registry_path")
+    if not isinstance(registry_value, str) or not Path(registry_value).is_absolute():
+        raise LiveBoundaryError("live permit replay registry path is missing")
+    registry = Path(registry_value)
+    if registry.is_symlink():
+        raise LiveBoundaryError("live permit replay registry cannot be a symlink")
+    parent = registry.parent
+    try:
+        parent_stat = parent.stat()
+    except OSError as error:
+        raise LiveBoundaryError("live permit replay registry parent is unavailable") from error
+    if not stat.S_ISDIR(parent_stat.st_mode) or stat.S_IMODE(parent_stat.st_mode) & 0o077:
+        raise LiveBoundaryError("live permit replay registry parent must be a private directory")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(registry, flags, 0o600)
+    except FileExistsError as error:
+        raise LiveBoundaryError("live permit has already been consumed") from error
+    except OSError as error:
+        raise LiveBoundaryError("live permit replay registry cannot be created") from error
+    try:
+        payload = hashlib.sha256(nonce.encode("utf-8")).hexdigest().encode("ascii") + b"\n"
+        os.write(fd, payload)
+        os.fsync(fd)
+    except OSError as error:
+        raise LiveBoundaryError("live permit replay registry could not be persisted") from error
+    finally:
+        os.close(fd)
     with _CONSUMED_NONCES_LOCK:
         if nonce in _CONSUMED_NONCES:
             raise LiveBoundaryError("live permit has already been consumed")

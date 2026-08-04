@@ -46,6 +46,7 @@ class ManifestTests(unittest.TestCase):
             provider_observation=self._provider_observation(digest),
             resource_contract_digest=digest,
             reasoning_effort="high",
+            outer_executable_digest=digest,
             codex_binary_digest=digest,
             codex_home_digest=digest,
             stage_d_source_digest=digest,
@@ -57,7 +58,7 @@ class ManifestTests(unittest.TestCase):
             "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
             "attestation_digest", "verified_result_digest", "model_digest",
             "endpoint_digest", "configuration_digest", "provider_observation",
-            "resource_contract_digest", "reasoning_effort", "codex_binary_digest",
+            "resource_contract_digest", "reasoning_effort", "outer_executable_digest", "codex_binary_digest",
             "codex_home_digest", "stage_d_source_digest", "model",
             "stage_d_prelive_review_digest", "trial_cap",
         })
@@ -68,7 +69,7 @@ class ManifestTests(unittest.TestCase):
             build_stage_d_manifest(
                 frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest="bad", endpoint_digest=digest,
                 configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
-                reasoning_effort="high", codex_binary_digest=digest,
+                reasoning_effort="high", outer_executable_digest=digest, codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest,
             )
@@ -76,7 +77,7 @@ class ManifestTests(unittest.TestCase):
             build_stage_d_manifest(
                 frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest=digest, endpoint_digest=digest,
                 configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
-                reasoning_effort="high", codex_binary_digest=digest,
+                reasoning_effort="high", outer_executable_digest=digest, codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest, trial_cap=121,
             )
@@ -94,6 +95,7 @@ class ManifestTests(unittest.TestCase):
                 provider_observation=self._provider_observation(digest),
                 resource_contract_digest=digest,
                 reasoning_effort="xhigh",
+                outer_executable_digest=digest,
                 codex_binary_digest=digest,
                 codex_home_digest=digest,
                 stage_d_source_digest=digest,
@@ -126,6 +128,7 @@ class ManifestTests(unittest.TestCase):
             provider_observation=provider_observation,
             resource_contract_digest=digest,
             reasoning_effort="high",
+            outer_executable_digest=digest,
             codex_binary_digest=digest,
             codex_home_digest=digest,
             stage_d_source_digest=digest,

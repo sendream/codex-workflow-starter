@@ -4,6 +4,8 @@ import json
 import hashlib
 import tempfile
 import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
@@ -72,9 +74,17 @@ def evaluate(_trial: object, _request: object, result: FakeRun, _root: Path) -> 
 
 def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
     permit = object.__new__(LiveRunPermit)
+    registry_dir = Path(tempfile.gettempdir()) / "ghb-test-nonce-registry"
+    registry_dir.mkdir(mode=0o700, exist_ok=True)
+    registry_dir.chmod(0o700)
     boundary = {
         "approved_argv": ("/usr/bin/true",),
         "authorization_id": "approval",
+        "authorization_phase": "screen",
+        "authorization_valid_from_utc": (datetime.now(timezone.utc) - timedelta(minutes=5)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "authorization_expires_at_utc": (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "single_use_nonce": "nonce-coordinator-" + uuid.uuid4().hex,
+        "replay_registry_path": str(registry_dir / ("coord-" + uuid.uuid4().hex + ".used")),
         "implementation_commit": "0" * 40,
         "stage_d_source_digest": "sha256:" + "c" * 64,
     }

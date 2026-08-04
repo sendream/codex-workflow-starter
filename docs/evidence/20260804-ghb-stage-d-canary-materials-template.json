@@ -78,7 +78,7 @@
     }
   },
   "preflight": {
-    "stage_d_tests": 172,
+    "stage_d_tests": 180,
     "zero_model_calls": 0,
     "status": "local-only"
   },

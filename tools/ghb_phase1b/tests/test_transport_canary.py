@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
@@ -35,14 +36,21 @@ def _candidate() -> bytes:
 
 
 def _permit(generation: str = GENERATION) -> LiveRunPermit:
+    registry_dir = Path(tempfile.gettempdir()) / "ghb-test-nonce-registry"
+    registry_dir.mkdir(mode=0o700, exist_ok=True)
+    registry_dir.chmod(0o700)
+    registry_path = registry_dir / ("transport-" + uuid.uuid4().hex + ".used")
     permit = object.__new__(LiveRunPermit)
     boundary = MappingProxyType(
         {
             "approved_argv": ("/usr/bin/true",),
             "authorization_id": "canary-approval",
             "authorization_phase": "canary",
+            "authorization_valid_from_utc": (datetime.now(timezone.utc) - timedelta(minutes=5)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "authorization_expires_at_utc": (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "authorization_scope_digest": "sha256:" + "e" * 64,
             "single_use_nonce": "nonce-stage-d-canary-" + uuid.uuid4().hex,
+            "replay_registry_path": str(registry_path),
             "predecessor_receipt_digest": None,
             "predecessor_review_digest": None,
             "experiment_generation": generation,

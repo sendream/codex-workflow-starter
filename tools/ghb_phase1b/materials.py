@@ -17,6 +17,7 @@ from typing import Mapping
 
 from .provider_evidence import (
     ProviderEvidenceError,
+    validate_endpoint_identifier,
     validate_profile_validity,
     validate_provider_observation,
 )
@@ -326,10 +327,18 @@ def _validate_endpoint_artifact(value: object) -> None:
     _closed(artifact, _ENDPOINT_ARTIFACT_FIELDS, "contracts.endpoint.artifact")
     if artifact["record_type"] != "stage_d_endpoint_contract_v2":
         raise MaterialsError("endpoint artifact record_type is invalid")
-    for field in ("endpoint", "protocol", "provider_id"):
+    try:
+        validate_endpoint_identifier(
+            artifact["endpoint"], "contracts.endpoint.artifact.endpoint"
+        )
+    except ProviderEvidenceError as error:
+        raise MaterialsError(str(error)) from error
+    for field in ("protocol", "provider_id"):
         _require_text(artifact[field], f"contracts.endpoint.artifact.{field}")
-    if any(char in artifact["endpoint"] for char in ("://", "?", "&")):
-        raise MaterialsError("endpoint must be a logical non-URL identifier")
+    if artifact["protocol"] != "stage-d-bridge-v1":
+        raise MaterialsError("endpoint protocol is not the approved bridge protocol")
+    if artifact["provider_id"] != "openai":
+        raise MaterialsError("endpoint provider is not the approved provider")
     try:
         validate_provider_observation(
             artifact["provider_observation"],

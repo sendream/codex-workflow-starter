@@ -14,6 +14,7 @@ from typing import Mapping
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
+_ENDPOINT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,127}$")
 PROVIDER_EPOCH_UNAVAILABLE_SOURCE = (
     "openai-public-surface-does-not-expose-immutable-epoch"
 )
@@ -23,6 +24,21 @@ CATALOG_OPERATOR_OBSERVED_SOURCE = "operator-observed"
 
 class ProviderEvidenceError(ValueError):
     """Provider observation evidence is malformed or semantically unsafe."""
+
+
+def validate_endpoint_identifier(value: object, label: str = "endpoint") -> str:
+    """Validate a logical endpoint identifier, never a URL or secret-bearing value."""
+
+    if (
+        not isinstance(value, str)
+        or _ENDPOINT_ID.fullmatch(value) is None
+        or any(char.isspace() for char in value)
+        or value.lower() in {"unavailable", "unknown", "none", "null"}
+    ):
+        raise ProviderEvidenceError(
+            f"{label} must be a non-secret logical endpoint identifier"
+        )
+    return value
 
 
 def _closed(value: Mapping[str, object], expected: set[str], label: str) -> None:
@@ -71,6 +87,14 @@ def validate_provider_observation(value: object, label: str = "provider_observat
     if epoch["availability"] == "available":
         _text(epoch["value"], f"{label}.provider_epoch.value")
         _text(epoch["source"], f"{label}.provider_epoch.source")
+        if str(epoch["value"]).lower() in {"unavailable", "unknown", "none", "null", "n/a"}:
+            raise ProviderEvidenceError(
+                f"{label}.provider_epoch.available value cannot be an unavailable sentinel"
+            )
+        if str(epoch["source"]).lower() in {"self-asserted", "unverified", "unknown"}:
+            raise ProviderEvidenceError(
+                f"{label}.provider_epoch.available source is not independently verifiable"
+            )
     else:
         if epoch["value"] is not None:
             raise ProviderEvidenceError(f"{label}.provider_epoch.value must be null when unavailable")
@@ -128,6 +152,7 @@ __all__ = [
     "CATALOG_UNAVAILABLE_SOURCE",
     "PROVIDER_EPOCH_UNAVAILABLE_SOURCE",
     "ProviderEvidenceError",
+    "validate_endpoint_identifier",
     "validate_profile_validity",
     "validate_provider_observation",
 ]

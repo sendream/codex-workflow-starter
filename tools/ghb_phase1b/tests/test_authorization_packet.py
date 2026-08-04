@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
@@ -17,6 +18,7 @@ def _packet() -> dict[str, object]:
         "suite_generation": "ghb-calibration-v2-g10",
         "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
         "approved_executable": "/usr/bin/python3",
+        "outer_executable_digest": digest,
         "approved_argv": [
             "/usr/bin/python3",
             "/repo/tools/ghb_phase1b/codex_bridge.py",
@@ -66,10 +68,11 @@ def _packet() -> dict[str, object]:
         "formal_trial_cap": 120,
         "authorization_id": "user-approval-1",
         "authorization_phase": "canary",
-        "authorization_valid_from_utc": "2026-08-04T14:00:00Z",
-        "authorization_expires_at_utc": "2026-08-05T14:00:00Z",
+        "authorization_valid_from_utc": (datetime.now(timezone.utc) - timedelta(minutes=5)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "authorization_expires_at_utc": (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "authorization_scope_digest": digest,
         "single_use_nonce": "nonce-stage-d-base",
+        "replay_registry_path": "/tmp/ghb-test-nonce-registry/stage-d-base.used",
         "predecessor_receipt_digest": None,
         "predecessor_review_digest": None,
         "user_authorized": True,
@@ -128,12 +131,14 @@ class AuthorizationPacketTests(unittest.TestCase):
         screen = self._phase_packet("screen")
         screen["predecessor_receipt_digest"] = "sha256:" + "b" * 64
         screen["authorization_scope_digest"] = authorization_scope_digest(screen)
-        self.assertEqual(validate_authorization_packet(screen)["authorization_phase"], "screen")
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(screen)
         formal = self._phase_packet("formal")
         formal["predecessor_receipt_digest"] = "sha256:" + "c" * 64
         formal["predecessor_review_digest"] = "sha256:" + "d" * 64
         formal["authorization_scope_digest"] = authorization_scope_digest(formal)
-        self.assertEqual(validate_authorization_packet(formal)["authorization_phase"], "formal")
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(formal)
         invalid = self._phase_packet("screen")
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(invalid)

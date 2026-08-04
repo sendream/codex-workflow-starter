@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 from pathlib import Path
 
@@ -58,14 +59,84 @@ def _packet() -> dict[str, object]:
     digest = _digest("e")
     source_digest = stage_d_source_digest(Path.cwd())
     bridge = str(Path.cwd() / "tools" / "ghb_phase1b" / "codex_bridge.py")
-    endpoint_artifact = {"endpoint": "approved-endpoint", "protocol": "stage-d-bridge-v1"}
-    configuration_artifact = {"model": "gpt-5.6-sol", "reasoning_effort": "high", "argv_mode": "closed"}
-    resource_artifact = {"screen_trial_cap": 40, "formal_trial_cap": 120, "timeout_seconds": 900}
+    provider_observation = {
+        "provider_epoch": {
+            "availability": "unavailable",
+            "value": None,
+            "source": "openai-public-surface-does-not-expose-immutable-epoch",
+        },
+        "catalog_snapshot": {
+            "availability": "operator_observed",
+            "id": None,
+            "digest": digest,
+            "observed_at_utc": "2026-08-04T09:26:57Z",
+            "source": "operator-observed",
+        },
+    }
+    endpoint_artifact = {
+        "record_type": "stage_d_endpoint_contract_v2",
+        "endpoint": "approved-endpoint",
+        "protocol": "stage-d-bridge-v1",
+        "provider_id": "openai",
+        "provider_observation": provider_observation,
+        "profile_validity": {
+            "valid_from_utc": "2026-08-04T00:00:00Z",
+            "expires_at_utc": "2027-08-04T00:00:00Z",
+            "semantics": "local-profile-administrative-window",
+        },
+        "credential_material": "excluded",
+    }
+    endpoint_digest = canonical_runtime_artifact_digest(endpoint_artifact)
+    configuration_artifact = {
+        "record_type": "stage_d_configuration_contract_v1",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+        "model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
+        "endpoint_contract_digest": endpoint_digest,
+        "argv_mode": "closed",
+        "codex_exec": {
+            "ignore_user_config": True,
+            "ephemeral": True,
+            "skip_git_repo_check": True,
+            "sandbox": "read-only",
+            "approval_policy": "never",
+        },
+        "outer_sandbox": "bubblewrap-read-scope-v1",
+        "environment_allowlist": [],
+        "provider_home_policy": {
+            "allowed_files": ["auth.json", "config.toml"],
+            "content_status": "excluded",
+        },
+    }
+    resource_artifact = {
+        "record_type": "stage_d_resource_contract_v1",
+        "canary_attempt_cap": 1,
+        "canary_model_call_cap": 1,
+        "canary_timeout_seconds": 120,
+        "screen_trial_cap": 40,
+        "formal_trial_cap": 120,
+        "trial_timeout_seconds": 900,
+        "adapter_stdout_max_bytes": 1048576,
+        "adapter_stderr_max_bytes": 1048576,
+        "provider_stderr_max_bytes": 65536,
+        "prompt_max_bytes": 4194304,
+        "response_max_bytes": 262144,
+        "provider_home_file_max_bytes": 67108864,
+        "provider_home_total_max_bytes": 134217728,
+        "retry_same_permit": False,
+        "token_accounting": {
+            "mode": "unavailable",
+            "source": "provider-explicit-only",
+            "estimation_allowed": False,
+            "missing_usage_action": "record-unavailable",
+        },
+    }
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
         "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
         "approved_executable": "/usr/bin/python3",
+        "outer_executable_digest": digest,
         "approved_argv": [
             "/usr/bin/python3",
             bridge,
@@ -88,22 +159,9 @@ def _packet() -> dict[str, object]:
         "accepted_model": "gpt-5.6-sol",
         "reasoning_effort": "high",
         "endpoint": "approved-endpoint",
-        "provider_observation": {
-            "provider_epoch": {
-                "availability": "unavailable",
-                "value": None,
-                "source": "openai-public-surface-does-not-expose-immutable-epoch",
-            },
-            "catalog_snapshot": {
-                "availability": "operator_observed",
-                "id": None,
-                "digest": digest,
-                "observed_at_utc": "2026-08-04T09:26:57Z",
-                "source": "operator-observed",
-            },
-        },
+        "provider_observation": provider_observation,
         "model_digest": digest,
-        "endpoint_digest": canonical_runtime_artifact_digest(endpoint_artifact),
+        "endpoint_digest": endpoint_digest,
         "configuration_digest": canonical_runtime_artifact_digest(configuration_artifact),
         "resource_contract_digest": canonical_runtime_artifact_digest(resource_artifact),
         "codex_binary_digest": digest,
@@ -115,10 +173,11 @@ def _packet() -> dict[str, object]:
         "formal_trial_cap": 120,
         "authorization_id": "approval-1",
         "authorization_phase": "canary",
-        "authorization_valid_from_utc": "2026-08-04T14:00:00Z",
-        "authorization_expires_at_utc": "2026-08-05T14:00:00Z",
+        "authorization_valid_from_utc": (datetime.now(timezone.utc) - timedelta(minutes=5)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "authorization_expires_at_utc": (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "authorization_scope_digest": _digest("9"),
         "single_use_nonce": "nonce-stage-d-live-boundary-1",
+        "replay_registry_path": "/tmp/ghb-test-nonce-registry/live-boundary.used",
         "predecessor_receipt_digest": None,
         "predecessor_review_digest": None,
         "user_authorized": True,
@@ -128,11 +187,67 @@ def _packet() -> dict[str, object]:
 
 
 def _runtime_artifacts() -> dict[str, object]:
-    return {
-        "endpoint": {"endpoint": "approved-endpoint", "protocol": "stage-d-bridge-v1"},
-        "configuration": {"model": "gpt-5.6-sol", "reasoning_effort": "high", "argv_mode": "closed"},
-        "resource": {"screen_trial_cap": 40, "formal_trial_cap": 120, "timeout_seconds": 900},
+    artifacts = {
+        "endpoint": {
+            "record_type": "stage_d_endpoint_contract_v2",
+            "endpoint": "approved-endpoint",
+            "protocol": "stage-d-bridge-v1",
+            "provider_id": "openai",
+            "provider_observation": _packet()["provider_observation"],
+            "profile_validity": {
+                "valid_from_utc": "2026-08-04T00:00:00Z",
+                "expires_at_utc": "2027-08-04T00:00:00Z",
+                "semantics": "local-profile-administrative-window",
+            },
+            "credential_material": "excluded",
+        },
+        "configuration": {
+            "record_type": "stage_d_configuration_contract_v1",
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            "model": "gpt-5.6-sol",
+            "reasoning_effort": "high",
+            "endpoint_contract_digest": "placeholder",
+            "argv_mode": "closed",
+            "codex_exec": {
+                "ignore_user_config": True,
+                "ephemeral": True,
+                "skip_git_repo_check": True,
+                "sandbox": "read-only",
+                "approval_policy": "never",
+            },
+            "outer_sandbox": "bubblewrap-read-scope-v1",
+            "environment_allowlist": [],
+            "provider_home_policy": {
+                "allowed_files": ["auth.json", "config.toml"],
+                "content_status": "excluded",
+            },
+        },
+        "resource": {
+            "record_type": "stage_d_resource_contract_v1",
+            "canary_attempt_cap": 1,
+            "canary_model_call_cap": 1,
+            "canary_timeout_seconds": 120,
+            "screen_trial_cap": 40,
+            "formal_trial_cap": 120,
+            "trial_timeout_seconds": 900,
+            "adapter_stdout_max_bytes": 1048576,
+            "adapter_stderr_max_bytes": 1048576,
+            "provider_stderr_max_bytes": 65536,
+            "prompt_max_bytes": 4194304,
+            "response_max_bytes": 262144,
+            "provider_home_file_max_bytes": 67108864,
+            "provider_home_total_max_bytes": 134217728,
+            "retry_same_permit": False,
+            "token_accounting": {
+                "mode": "unavailable",
+                "source": "provider-explicit-only",
+                "estimation_allowed": False,
+                "missing_usage_action": "record-unavailable",
+            },
+        },
     }
+    artifacts["configuration"]["endpoint_contract_digest"] = canonical_runtime_artifact_digest(artifacts["endpoint"])
+    return artifacts
 
 
 def _manifest(packet: dict[str, object]) -> dict[str, object]:
@@ -146,6 +261,7 @@ def _manifest(packet: dict[str, object]) -> dict[str, object]:
         provider_observation=packet["provider_observation"],
         resource_contract_digest=str(packet["resource_contract_digest"]),
         reasoning_effort=str(packet["reasoning_effort"]),
+        outer_executable_digest=str(packet["outer_executable_digest"]),
         codex_binary_digest=str(packet["codex_binary_digest"]),
         codex_home_digest=str(packet["codex_home_digest"]),
         stage_d_source_digest=str(packet["stage_d_source_digest"]),

@@ -9,7 +9,12 @@ from typing import Mapping
 
 from .frozen_inputs import FrozenInputs
 from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
-from .provider_evidence import ProviderEvidenceError, validate_provider_observation
+from .provider_evidence import (
+    ProviderEvidenceError,
+    validate_endpoint_identifier,
+    validate_profile_validity,
+    validate_provider_observation,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -54,8 +59,9 @@ def validate_runtime_artifacts(
         if not isinstance(value, Mapping) or not value:
             raise ManifestError(f"runtime {name} contract must be a non-empty object")
     endpoint = runtime_artifacts["endpoint"]
-    if endpoint.get("endpoint") != packet.get("endpoint"):
-        raise ManifestError("endpoint runtime artifact does not match authorization")
+    _validate_endpoint_runtime_artifact(endpoint, packet)
+    _validate_configuration_runtime_artifact(runtime_artifacts["configuration"], packet)
+    _validate_resource_runtime_artifact(runtime_artifacts["resource"])
     fields = {
         "endpoint": "endpoint_digest",
         "configuration": "configuration_digest",
@@ -68,6 +74,120 @@ def validate_runtime_artifacts(
             raise ManifestError(f"{name} runtime artifact digest drifted")
         result[f"{name}_digest"] = digest
     return result
+
+
+def _closed(value: Mapping[str, object], expected: set[str], label: str) -> None:
+    if set(value) != expected:
+        raise ManifestError(f"{label} fields are not closed")
+
+
+def _validate_endpoint_runtime_artifact(
+    value: object, packet: Mapping[str, object]
+) -> None:
+    if not isinstance(value, Mapping):
+        raise ManifestError("runtime endpoint contract must be an object")
+    expected = {
+        "record_type", "endpoint", "protocol", "provider_id",
+        "provider_observation", "profile_validity", "credential_material",
+    }
+    _closed(value, expected, "runtime.endpoint")
+    if value["record_type"] != "stage_d_endpoint_contract_v2":
+        raise ManifestError("runtime endpoint record_type is invalid")
+    try:
+        validate_endpoint_identifier(value["endpoint"], "runtime.endpoint.endpoint")
+        validate_provider_observation(value["provider_observation"], "runtime.endpoint.provider_observation")
+        validate_profile_validity(value["profile_validity"], "runtime.endpoint.profile_validity")
+    except ProviderEvidenceError as error:
+        raise ManifestError(str(error)) from error
+    if value["endpoint"] != packet.get("endpoint"):
+        raise ManifestError("endpoint runtime artifact does not match authorization")
+    if value["protocol"] != "stage-d-bridge-v1":
+        raise ManifestError("runtime endpoint protocol is not the approved bridge protocol")
+    if value["provider_id"] != "openai":
+        raise ManifestError("runtime endpoint provider is not the approved provider")
+    if value["provider_observation"] != packet.get("provider_observation"):
+        raise ManifestError("runtime provider observation does not match authorization")
+    if value["credential_material"] != "excluded":
+        raise ManifestError("runtime endpoint credential material must be excluded")
+
+
+def _validate_configuration_runtime_artifact(
+    value: object, packet: Mapping[str, object]
+) -> None:
+    if not isinstance(value, Mapping):
+        raise ManifestError("runtime configuration contract must be an object")
+    expected = {
+        "record_type", "experiment_generation", "model", "reasoning_effort",
+        "endpoint_contract_digest", "argv_mode", "codex_exec", "outer_sandbox",
+        "environment_allowlist", "provider_home_policy",
+    }
+    _closed(value, expected, "runtime.configuration")
+    if value["record_type"] != "stage_d_configuration_contract_v1":
+        raise ManifestError("runtime configuration record_type is invalid")
+    if value["experiment_generation"] != packet.get("experiment_generation"):
+        raise ManifestError("runtime configuration generation drifted")
+    if value["model"] != packet.get("accepted_model") or value["reasoning_effort"] != packet.get("reasoning_effort"):
+        raise ManifestError("runtime configuration route drifted")
+    if value["endpoint_contract_digest"] != packet.get("endpoint_digest"):
+        raise ManifestError("runtime configuration endpoint binding drifted")
+    if value["argv_mode"] != "closed" or value["outer_sandbox"] != "bubblewrap-read-scope-v1":
+        raise ManifestError("runtime configuration execution boundary drifted")
+    if value["environment_allowlist"] != []:
+        raise ManifestError("runtime configuration environment allowlist must be empty")
+    if value["codex_exec"] != {
+        "ignore_user_config": True,
+        "ephemeral": True,
+        "skip_git_repo_check": True,
+        "sandbox": "read-only",
+        "approval_policy": "never",
+    }:
+        raise ManifestError("runtime Codex execution contract drifted")
+    if value["provider_home_policy"] != {
+        "allowed_files": ["auth.json", "config.toml"],
+        "content_status": "excluded",
+    }:
+        raise ManifestError("runtime Provider Home policy drifted")
+
+
+def _validate_resource_runtime_artifact(value: object) -> None:
+    if not isinstance(value, Mapping):
+        raise ManifestError("runtime resource contract must be an object")
+    expected = {
+        "record_type", "canary_attempt_cap", "canary_model_call_cap",
+        "canary_timeout_seconds", "screen_trial_cap", "formal_trial_cap",
+        "trial_timeout_seconds", "adapter_stdout_max_bytes", "adapter_stderr_max_bytes",
+        "provider_stderr_max_bytes", "prompt_max_bytes", "response_max_bytes",
+        "provider_home_file_max_bytes", "provider_home_total_max_bytes",
+        "retry_same_permit", "token_accounting",
+    }
+    _closed(value, expected, "runtime.resource")
+    expected_values = {
+        "record_type": "stage_d_resource_contract_v1",
+        "canary_attempt_cap": 1,
+        "canary_model_call_cap": 1,
+        "canary_timeout_seconds": 120,
+        "screen_trial_cap": 40,
+        "formal_trial_cap": 120,
+        "trial_timeout_seconds": 900,
+        "adapter_stdout_max_bytes": 1_048_576,
+        "adapter_stderr_max_bytes": 1_048_576,
+        "provider_stderr_max_bytes": 65_536,
+        "prompt_max_bytes": 4_194_304,
+        "response_max_bytes": 262_144,
+        "provider_home_file_max_bytes": 67_108_864,
+        "provider_home_total_max_bytes": 134_217_728,
+        "retry_same_permit": False,
+    }
+    for field, expected_value in expected_values.items():
+        if value[field] != expected_value:
+            raise ManifestError(f"runtime resource {field} drifted")
+    if value["token_accounting"] != {
+        "mode": "unavailable",
+        "source": "provider-explicit-only",
+        "estimation_allowed": False,
+        "missing_usage_action": "record-unavailable",
+    }:
+        raise ManifestError("runtime token accounting contract drifted")
 
 
 def _require_digest(value: object, label: str) -> str:
@@ -87,6 +207,7 @@ def build_stage_d_manifest(
     provider_observation: Mapping[str, object],
     resource_contract_digest: str,
     reasoning_effort: str,
+    outer_executable_digest: str,
     codex_binary_digest: str,
     codex_home_digest: str,
     stage_d_source_digest: str,
@@ -117,6 +238,7 @@ def build_stage_d_manifest(
         ("endpoint_digest", endpoint_digest),
         ("configuration_digest", configuration_digest),
         ("resource_contract_digest", resource_contract_digest),
+        ("outer_executable_digest", outer_executable_digest),
         ("codex_binary_digest", codex_binary_digest),
         ("codex_home_digest", codex_home_digest),
         ("stage_d_source_digest", stage_d_source_digest),
@@ -138,6 +260,7 @@ def build_stage_d_manifest(
         "provider_observation": provider_observation,
         "resource_contract_digest": resource_contract_digest,
         "reasoning_effort": reasoning_effort,
+        "outer_executable_digest": outer_executable_digest,
         "codex_binary_digest": codex_binary_digest,
         "codex_home_digest": codex_home_digest,
         "stage_d_source_digest": stage_d_source_digest,
@@ -152,7 +275,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "attestation_digest", "verified_result_digest", "model", "model_digest",
         "endpoint_digest", "configuration_digest", "provider_observation",
         "resource_contract_digest", "trial_cap",
-        "reasoning_effort", "codex_binary_digest", "codex_home_digest",
+        "reasoning_effort", "outer_executable_digest", "codex_binary_digest", "codex_home_digest",
         "stage_d_source_digest", "stage_d_prelive_review_digest",
     }
     if set(value) != expected:
@@ -177,7 +300,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "review_digest", "attestation_digest", "verified_result_digest",
         "model_digest", "endpoint_digest", "configuration_digest",
         "resource_contract_digest",
-        "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
+        "outer_executable_digest", "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
         "stage_d_prelive_review_digest",
     ):
         _require_digest(value[field], f"manifest.{field}")
