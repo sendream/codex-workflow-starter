@@ -18,6 +18,7 @@ from tools.ghb_phase1b.live_boundary import (
     validate_live_boundary,
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
+from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
 
 
 def _digest(letter: str) -> str:
@@ -414,6 +415,72 @@ class LiveBoundaryTests(unittest.TestCase):
         review["claims"] = {**review["claims"], "canary_authorized": True}
         with self.assertRaises(LiveBoundaryError):
             validate_canary_prelive_review(review, stage_digest=_digest("a"))
+
+    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
+    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_scope_probe")
+    @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
+    def test_runtime_only_review_uses_canary_preflight_without_inheriting_stage_c_m0(
+        self,
+        _tree_check: mock.Mock,
+        scope_probe: mock.Mock,
+        old_preflight: mock.Mock,
+    ) -> None:
+        packet = _packet()
+        review = {
+            "record_type": "stage_d_source_bound_prelive_review_v1",
+            "reviewer_id": "independent-runtime-reviewer",
+            "reviewed_head": "a" * 40,
+            "runtime_head": "b" * 40,
+            "source_digest": packet["stage_d_source_digest"],
+            "verdict": "PASS",
+            "scope": ["stage-d-runtime-closure"],
+            "model_calls": 0,
+            "credentials_read": False,
+            "permit_generated": False,
+            "authorization_generated": False,
+            "attestation_generated": False,
+            "non_authorizing": True,
+            "phase1b_readiness": {
+                "status": "canary-packet-preparation-only",
+                "can_prepare_single_use_canary_packet": True,
+                "can_authorize_or_run_canary": False,
+                "screen_formal": "hard-blocked",
+            },
+            "evidence": {
+                "template_status": "prepared-not-authorized",
+                "template_source_digest_matches": True,
+                "zero_model_tests": {"passed": 199, "failed": 0},
+            },
+            "limitations": ["local-only"],
+        }
+        packet["stage_d_prelive_review_digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(review, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        ).hexdigest()
+        packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+        scope_probe.return_value = ReadScopeProbeResult(
+            passed=True, digest=_digest("7"), observations={}
+        )
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+            return_value=packet["codex_binary_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_home",
+            return_value=packet["codex_home_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
+            return_value={"digest": packet["codex_home_digest"]},
+        ):
+            permit = authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=review,
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+                runtime_artifacts=_runtime_artifacts(),
+            )
+        self.assertTrue(permit.boundary["preflight_digest"].startswith("sha256:"))
+        old_preflight.assert_not_called()
 
     def test_valid_packet_manifest_and_argv_are_bound(self) -> None:
         packet = _packet()
