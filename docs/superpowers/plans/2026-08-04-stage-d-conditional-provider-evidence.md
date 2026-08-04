@@ -1,6 +1,6 @@
 # Stage-D Conditional Provider Evidence Contract Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (\`- [ ]\`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Allow a single, tightly bounded Transport Canary to proceed when OpenAI does not expose an immutable provider epoch or provider-issued catalog ID, without weakening model, executable, sandbox, source, resource, credential, or authorization bindings.
 

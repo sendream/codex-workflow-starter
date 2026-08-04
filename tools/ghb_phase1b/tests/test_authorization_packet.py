@@ -41,9 +41,9 @@ def _packet() -> dict[str, object]:
         "endpoint": "approved-endpoint",
         "provider_observation": {
             "provider_epoch": {
-                "availability": "available",
-                "value": "approved-provider-epoch",
-                "source": "operator-observed-provider-response",
+                "availability": "unavailable",
+                "value": None,
+                "source": "openai-public-surface-does-not-expose-immutable-epoch",
             },
             "catalog_snapshot": {
                 "availability": "operator_observed",
@@ -207,6 +207,27 @@ class AuthorizationPacketTests(unittest.TestCase):
         value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
+
+    def test_screen_rejects_unavailable_provider_epoch(self) -> None:
+        value = self._phase_packet("screen")
+        value["provider_observation"] = _packet()["provider_observation"]
+        value["predecessor_receipt_digest"] = "sha256:" + "b" * 64
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_canary_authorization_window_is_bounded(self) -> None:
+        value = _packet()
+        value["authorization_expires_at_utc"] = "2027-08-04T14:00:00Z"
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_provider_observation_changes_scope_digest(self) -> None:
+        value = _packet()
+        original = authorization_scope_digest(value)
+        value["provider_observation"]["catalog_snapshot"]["digest"] = "sha256:" + "d" * 64
+        self.assertNotEqual(original, authorization_scope_digest(value))
 
     def test_caps_cannot_be_increased(self) -> None:
         value = _packet()

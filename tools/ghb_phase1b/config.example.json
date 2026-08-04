@@ -6,7 +6,22 @@
   "requested_model": "operator-supplied-at-live-authorization",
   "accepted_model": "operator-supplied-at-live-authorization",
   "endpoint": "operator-supplied-at-live-authorization",
-  "provider_epoch": "operator-supplied-at-live-authorization",
+  "provider_observation": {
+    "provider_epoch": {
+      "availability": "unavailable",
+      "value": null,
+      "source": "openai-public-surface-does-not-expose-immutable-epoch"
+    },
+    "catalog_snapshot": {
+      "availability": "operator_observed",
+      "id": null,
+      "digest": "sha256:operator-observed-catalog-digest-is-supplied-at-intake",
+      "observed_at_utc": "operator-supplied-at-live-intake",
+      "source": "operator-observed"
+    }
+  },
+  "authorization_valid_from_utc": "operator-supplied-per-run",
+  "authorization_expires_at_utc": "operator-supplied-per-run",
   "token_accounting": "measured-or-unavailable",
   "screen_trial_cap": 40,
   "formal_trial_cap": 120,
