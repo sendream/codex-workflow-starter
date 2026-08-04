@@ -12,9 +12,10 @@
 | id | finding | severity | disposition | evidence |
 |---|---|---|---|---|
 | F1 | 旧 Terra/xhigh Screen 为 `0/40` candidate failure，不能重分类或复用 | S1 | accepted | `20260804-ghb-stage-d-screen-r2.md` |
-| F2 | Sol/high 本地 Route Readiness 通过，但没有真实模型调用 | S1 | accepted | route readiness evidence |
+| F2 | Sol/high 本地 Route Readiness 通过，但没有真实模型调用；真实入口需使用 resolved regular Codex file 和 bounded Provider Home snapshot | S1 | accepted | route readiness evidence |
 | F3 | Transport Canary 已实现为独立授权前置门，但尚无真实报告 | S1 | needs-more-evidence | canary contract/handoff |
 | F4 | M1 需要新的 Screen + Formal，当前不支持任何泛化/生产结论 | S1 | accepted | SAP / current task plan |
+| F5 | 真实 Codex Home 含约 41GB 历史/日志，原始 symlink 入口和完整 home 不适合作为 live binding | S1 | resolved-locally | `prepare_codex_home_snapshot()` + host-only readiness probe |
 
 ## Errors / Failed Attempts
 

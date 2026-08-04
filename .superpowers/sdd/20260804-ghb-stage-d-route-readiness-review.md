@@ -6,9 +6,9 @@
 不得把项目方的测试输出、旧 Screen 报告或本文档本身当作真实性证明；请从当前提交
 重新计算源码摘要并检查 benchmark subtree 未变化。
 
-Stage-D implementation head：`f91343e`（后续仅有文档提交；benchmark subtree 和
-Stage-D runtime source bytes 未再变化）。Stage-D runtime source digest：
-`sha256:9bd692279220aea2acdd464f8c24c33d626019aeffc15766b25a9aa7c7467f7b`。
+Stage-D implementation head：`68274c3`（后续仅有文档提交；benchmark subtree 未变化）。
+当前 Stage-D runtime source digest：
+`sha256:76b9fc64e3961de69f72869fb3cca4be7db7d58ba627e99e1c72a57ad255ca20`。
 
 ## Independently inspect
 
@@ -23,6 +23,9 @@ Stage-D runtime source bytes 未再变化）。Stage-D runtime source digest：
    - 是否完全零模型、零 Trial；
    - executable、Codex Home、Sandbox command、argv route 和 digest 检查是否确定性；
    - readiness report 是否独立于 Screen/Formal。
+   - 真实 Codex symlink 是否被拒绝，并且 Provider Home 是否必须由
+     `prepare_codex_home_snapshot()` 生成只含 `auth.json`/可选 `config.toml` 的有界目录；
+     不得把完整历史、日志、session 或 cache 绑定进 live namespace。
 4. `transport_canary.py` 与 coordinator admission
    - 是否只接受 sealed `AuthorizedCommandAdapter` 和同一 permit；
    - canary 是否为四 case RPC、独立 root、只生成 canary report；

@@ -14,7 +14,7 @@
 
 - 脱敏失败 taxonomy 和 Adapter/Coordinator Ledger 字段。
 - `gpt-5.6-sol/high`、Generation、Manifest、Authorization、Bridge、Permit 精确绑定。
-- 零模型 Route Readiness（CLI/Node/config/model/effort/Sandbox）。
+- 零模型 Route Readiness（resolved CLI/Node、bounded Provider Home/config/model/effort/Sandbox）。
 - 独立 Transport Canary、报告 Digest 和 Screen admission gate。
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
 
@@ -27,7 +27,7 @@
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
-| synthetic Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
+| synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
 
 ## Current gate state
 
@@ -38,7 +38,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:9bd692279220aea2acdd464f8c24c33d626019aeffc15766b25a9aa7c7467f7b`
+- Current implementation source digest：`sha256:76b9fc64e3961de69f72869fb3cca4be7db7d58ba627e99e1c72a57ad255ca20`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-route-readiness-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`

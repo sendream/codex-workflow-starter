@@ -18,14 +18,14 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
 | R1 | 失败信息脱敏且可分类 | Ledger 只含 stage/code/digest/重试属性 | `tools/ghb_phase1b/failure_taxonomy.py` |
-| R2 | Route Readiness 零模型 | CLI/Node/config/model/effort/Sandbox 检查，model calls=0 | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
+| R2 | Route Readiness 零模型 | resolved CLI/Node + bounded Provider Home/config/model/effort/Sandbox 检查，model calls=0 | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
 | R3 | 独立 Transport Canary | 独立 root、严格四 Case、绑定 permit，不进入 Screen ledger | `tools/ghb_phase1b/transport_canary.py` |
 | R4 | 新 Generation 隔离 | Sol/high 不复用 Terra/xhigh；旧 `0/40` immutable | `docs/evidence/20260804-ghb-stage-d-sol-high-generation.md` |
 | R5 | Screen/Formal 门控 | Canary→Screen→独立复核→再次授权→Formal | `tools/ghb_phase1b/coordinator.py` |
 
 ## Scope
 
-- In scope：Stage-D runtime、route readiness、canary contract、generation docs、根状态。
+- In scope：Stage-D runtime、bounded Provider Home staging、route readiness、canary contract、generation docs、根状态。
 - Out of scope：修改 G10/R21 benchmark、真实模型调用、WorkBuddyBench、M2、Evolver、生产发布。
 
 ## Execution Table
@@ -34,7 +34,7 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 |---|---|---|---|---|---|
 | E1 | technical | `tools/ghb_phase1b/failure_taxonomy.py` | typed/redacted failures | tests pass | done |
 | E2 | technical | bridge/manifest/auth/live boundary | exact Sol/high binding | tests pass | done |
-| E3 | technical | `route_readiness.py` | zero-model checks | synthetic probe pass, 0 calls | done |
+| E3 | technical | `route_readiness.py`, `codex_bridge.py` | zero-model checks and bounded Provider Home | synthetic + host-only probe pass, 0 calls | done |
 | E4 | technical | `transport_canary.py`, coordinator | isolated canary and Screen gate | fake canary tests pass | done |
 | E5 | docs | root state/evidence/handoff | compact active state and history links | diff/self-check pass | done |
 | E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |

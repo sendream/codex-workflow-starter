@@ -9,8 +9,8 @@
 - Formal cap: `120`
 - Status: `prepared-not-authorized`
 - Current Stage-D source digest:
-  `sha256:9bd692279220aea2acdd464f8c24c33d626019aeffc15766b25a9aa7c7467f7b`
-- Preparation commit: `f91343e`
+  `sha256:76b9fc64e3961de69f72869fb3cca4be7db7d58ba627e99e1c72a57ad255ca20`
+- Preparation implementation head: `68274c3`
 
 ## What is intentionally not present
 
@@ -28,8 +28,9 @@ generation.
 
 ## Gate order
 
-1. Zero-model Route Readiness: executable, Codex Home, exact route, Sandbox
-   command construction, and no Trial/model call.
+1. Zero-model Route Readiness: resolved regular executable, bounded Provider
+   Home snapshot, exact route, Sandbox command construction, and no Trial/model
+   call.
 2. A separately authorized transport canary in its own root; it is not part of
    Screen/Formal statistics and cannot establish M1.
 3. Fresh source-bound pre-live review and explicit authorization for this

@@ -5,7 +5,8 @@
 `tools/ghb_phase1b/route_readiness.py` performs only deterministic host checks:
 
 - exact `gpt-5.6-sol` / `high` route and non-floating generation name;
-- executable, Node shebang/runtime (when required), and Codex Home/configuration shape plus bounded digests;
+- executable, Node shebang/runtime (when required), and a bounded Provider
+  Home snapshot/configuration shape plus bounded digests;
 - approved bridge argv route equality;
 - Workspace shape and Bubblewrap command construction.
 
@@ -13,10 +14,20 @@ The readiness result has `model_call_count=0`. It does not create a Screen or
 Formal ledger, load a hidden Oracle, or contact a provider. Its report belongs
 in a dedicated readiness root and is not an M1 result.
 
-The latest local Sol/high-shaped probe used a disposable test executable (not
-Codex and not a provider) and returned `passed=true`, `model_call_count=0`,
-with readiness digest
+The first synthetic Sol/high-shaped probe used a disposable test executable
+(not Codex and not a provider) and returned `passed=true`,
+`model_call_count=0`, with readiness digest
 `sha256:5976f04982dcdaa65c3658ed69b687d7b2fa75bccc2172ccd3b2fa12c618a0c1`.
+
+A subsequent host-only probe used the real Node Codex entrypoint resolved to
+the regular file
+`/home/lsy/.nvm/versions/node/v22.22.2/lib/node_modules/@openai/codex/bin/codex.js`
+and a disposable Provider Home snapshot containing only `auth.json` and the
+optional `config.toml`. It passed all readiness checks with
+`model_call_count=0`; it did not invoke `codex exec` or contact a provider.
+The original `bin/codex` symlink and the 41-GB full home remain deliberately
+unusable as live bindings. The staging helper is
+`prepare_codex_home_snapshot()` in `tools/ghb_phase1b/codex_bridge.py`.
 
 ## Transport canary scope
 
