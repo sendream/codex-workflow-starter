@@ -11,6 +11,7 @@ from tools.ghb_phase1b.test_receipt import (
     TestReceiptError,
     canonical_test_receipt_digest,
     validate_test_receipt,
+    _stable_stream_digest,
 )
 
 
@@ -36,6 +37,11 @@ def _receipt() -> dict[str, object]:
 
 
 class TestReceiptTests(unittest.TestCase):
+    def test_runtime_duration_is_removed_from_output_digest(self) -> None:
+        first = b"Ran 294 tests in 1.00s\n"
+        second = b"Ran 294 tests in 19.50s\n"
+        self.assertEqual(_stable_stream_digest(first), _stable_stream_digest(second))
+
     def test_closed_receipt_is_recomputable(self) -> None:
         value = _receipt()
         validate_test_receipt(value, expected_implementation_head="a" * 40)

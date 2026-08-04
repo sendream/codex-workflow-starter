@@ -31,6 +31,7 @@ class TestReceiptError(ValueError):
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
+_DURATION = re.compile(rb"(Ran \d+ tests? in )\d+(?:\.\d+)?s")
 _FIELDS = frozenset(
     {
         "record_type",
@@ -66,6 +67,15 @@ def canonical_test_receipt_digest(value: Mapping[str, object]) -> str:
     if "digest" in value:
         raise TestReceiptError("test receipt digest input must omit digest")
     return "sha256:" + hashlib.sha256(_canonical_bytes(value)).hexdigest()
+
+
+def _stable_stream_digest(value: bytes) -> str:
+    """Hash test output after removing the nondeterministic runtime duration."""
+
+    if not isinstance(value, bytes):
+        raise TestReceiptError("test output must be bytes")
+    normalized = _DURATION.sub(rb"\1<DURATION>", value)
+    return "sha256:" + hashlib.sha256(normalized).hexdigest()
 
 
 def validate_test_receipt(
@@ -215,9 +225,9 @@ def validate_test_receipt_against_root(value: object, root: Path) -> dict[str, o
         raise TestReceiptError("replayed Stage-D test command did not pass")
     if checked["test_count"] != count:
         raise TestReceiptError("replayed Stage-D test count drifted")
-    if checked["stdout_digest"] != "sha256:" + hashlib.sha256(process.stdout).hexdigest():
+    if checked["stdout_digest"] != _stable_stream_digest(process.stdout):
         raise TestReceiptError("replayed Stage-D stdout drifted")
-    if checked["stderr_digest"] != "sha256:" + hashlib.sha256(process.stderr).hexdigest():
+    if checked["stderr_digest"] != _stable_stream_digest(process.stderr):
         raise TestReceiptError("replayed Stage-D stderr drifted")
     return checked
 
@@ -252,8 +262,8 @@ def emit_test_receipt(root: Path, output: Path) -> dict[str, object]:
         "runner_digest": _runner_digest(),
         "test_tree_digest": _test_tree_digest(root),
         "environment_digest": _environment_digest(root),
-        "stdout_digest": "sha256:" + hashlib.sha256(process.stdout).hexdigest(),
-        "stderr_digest": "sha256:" + hashlib.sha256(process.stderr).hexdigest(),
+        "stdout_digest": _stable_stream_digest(process.stdout),
+        "stderr_digest": _stable_stream_digest(process.stderr),
     }
     body["digest"] = canonical_test_receipt_digest(body)
     validate_test_receipt(body)
@@ -272,4 +282,5 @@ __all__ = [
     "emit_test_receipt",
     "validate_test_receipt",
     "validate_test_receipt_against_root",
+    "_stable_stream_digest",
 ]
