@@ -3,8 +3,8 @@
   "schema_version": "stage-d-canary-materials-v1",
   "status": "prepared-not-authorized",
   "identity": {
-    "runtime_implementation_head": "f7977d98d1ac91f7414d10cafbd0d82c648ebc19",
-    "stage_d_source_digest": "sha256:5e768599f92d0b6a5e461e5048497c722bf7380ca2abc751fac7eb10f3fd9f5d",
+    "runtime_implementation_head": "d58fce074bf04f8e25490c375406d426c9e1335e",
+    "stage_d_source_digest": "sha256:ca67e95acb713a496327c6cc8f754ff1292ecd97a9b1bafe7ff19031c5850bea",
     "suite_generation": "ghb-calibration-v2-g10",
     "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
     "model": "gpt-5.6-sol",
@@ -79,7 +79,7 @@
     }
   },
   "preflight": {
-    "stage_d_tests": 274,
+    "stage_d_tests": 295,
     "zero_model_calls": 0,
     "status": "local-only"
   },

@@ -38,7 +38,7 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 授权；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 e2 未授权、未调用 Provider，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动。针对 `eda1e30` 的 max review 发现的配额、零模型 fake-upstream、credential boundary 和严格根状态问题已在本地以 TDD 修复；远端 `4ba75fe` 的 max 复核确认本地基础验证通过，但发现 Canary Receipt 消费、Receipt 限额绑定和 readiness 工件漂移仍阻断 e2。当前已在本地完成 Receipt fail-closed、显式 invocation fact 和逐字段 Policy 绑定修复，尚未推送和重新独立复核，e2 Canary 继续硬阻断。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动。针对 `eda1e30` 的 max review 发现的配额、零模型 fake-upstream、credential boundary 和严格根状态问题已在本地以 TDD 修复；随后 E2H17–E2H19 继续收口为外部 Authority 前置探测、receipt machine replay、当前 source closure 和非授权 readiness。最新本地代码基线为 `d58fce0`，当前全量 `295/295 PASS`；e2 Canary 继续硬阻断，必须 clean checkout、推送并重新独立复核。
 
 ## Requirement Contract
 
@@ -83,7 +83,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H3 | docs/validation | refresh e2 materials and current root state | HEAD/source/tests bound; e2 readiness artifact; full local validation | done |
 | E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | superseded-by-E2H8 |
 | E2H5 | technical | closed Codex network policy and zero-model network separation | 239 tests; exact policy digest; generic probe unshares network | done |
-| E2H6 | technical | source-bound Host-owned egress guard | 274 tests; default-deny CONNECT; live guard required; `--unshare-net` | done |
+| E2H6 | technical | source-bound Host-owned egress guard | 282 tests; default-deny CONNECT; live guard required; `--unshare-net` | done |
 | E2H7 | docs/validation | rebind materials/readiness/root state to guard-enabled source | current source digest, guard digest, readiness digest and no Provider call | done |
 | E2H8 | independent review | review exact guard-enabled checkout | no Provider call; fresh max source-bound verdict | superseded-by-E2H12 (pre-fix NO-GO) |
 | E2H9 | technical/TDD | enforce guard connection/byte/time quotas | bounded workers, counters, shutdown and negative tests | done-locally |
@@ -94,10 +94,14 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H14 | technical/TDD | bind every Receipt limit to current Egress Policy | all limit mutation vectors rejected after recomputed receipt digest | done-locally |
 | E2H15 | docs/validation | refresh readiness, e2 templates, manifest and root state to current runtime | current source/runtime/credential-boundary/test digest; no authorization | done |
 | E2H16 | independent review | source-bound max review of new pushed runtime | exact remote HEAD; no Provider/API; e2 remains blocked until PASS | in_progress |
+| E2H17 | technical/TDD | bind persisted PASS Receipt to external Authority completion proof | process-local Authority rejected; Authority probe before Adapter; signed completion marker contract; external different-UID service still required | partial-local |
+| E2H18 | technical/TDD | remove ignored `.agent-state` dependency from source-bound tests | clean checkout runs the historical Generation contract without external state | done |
+| E2H19 | technical/docs | canonical readiness/manifest closure | tracked manifest binds runtime/current source closure/test tree/runner/environment/artifact digests and non-authorizing state | local-pass-pending-clean |
+| E2H20 | independent review | fresh source-bound max review after E2H17–E2H19 | exact remote HEAD; clean checkout; no Provider/API; e2 remains blocked until PASS | pending |
 
 ## Gate order
 
-1. 提交并推送当前 Receipt/Policy/Readiness 修复后，fresh source-bound pre-live review（`4ba75fe` 的旧 NO-GO review 不可复用）。
+1. 提交并推送 E2H17–E2H19 后，在 clean checkout 重跑完整测试和 canonical manifest，再做 fresh source-bound max review（`c4205eb` 的 NO-GO review 不可复用）。
 2. Explicit authorization packet for the exact Sol/high Generation.
 3. Real Transport Canary in its own root; independent review. Canary 失败时停止且不得重试。
 4. New 40-trial Screen. Failure stops the campaign.
@@ -108,7 +112,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | command | 274 tests, compile, diff-check, strict root-state check | contract-schema | none | none | block | local command output |
+| local-stage-d-contracts | S-local | contract | command | 295 tests, compile, diff-check, tracked readiness-manifest check | contract-schema | none | none | block | local command output |
 | runtime-immutability | S-scope | boundary | artifact | runtime/Authority closure diff is empty; test-only harness changes are separately reported | independent digest comparison | secret-scan | none | block | source closure report |
 | route-readiness | S-zero-model | permission-deny | artifact | e2 host artifact, Sandbox, 0 calls | host-only readiness oracle | none | none | block | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | e2-pre-canary-hardening | S-hardening | failure-path | command / artifact | quotas, fake-upstream relay, wrong authority, SNI, direct-bypass and credential visibility probes | independent fake upstream and host observer | sast | none | block | E2H9-E2H11 artifacts |
@@ -120,7 +124,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；`274/274` 仍只是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；`295/295` 仍只是本地证据，必须在 clean checkout 和推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
