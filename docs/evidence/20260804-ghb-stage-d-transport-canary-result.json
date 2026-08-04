@@ -30,5 +30,5 @@
   "historical_projection_version": "stage-d-transport-canary-historical-normalization-v1",
   "source_report_digest": "sha256:58912c99d53b4cc14566bedd4163dc80b2bb697be66badf588865ffea56aa84a",
   "generation_termination_digest": "sha256:fac52902d3db1cb6247e53db52254e49d231c69d4f91a0b094b0722a221188f6",
-  "report_digest": "sha256:a7cbe644ddfd614d26d37c2412f27288ac343ce1fc1c244d2b435bb5ec8646c9"
+  "report_digest": "sha256:4dece6006ab40ae4a763d60c96cc99d8379bf934e99b73e013126164b3d51716"
 }

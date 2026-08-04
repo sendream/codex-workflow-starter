@@ -11,8 +11,8 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `0177a52` 已补齐失败报告闭合、
-Generation 终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `91897b4` 已补齐失败报告闭合、
+permit-bound Generation lease、终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
 route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
 `130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
 route-contract 与 review scope 逻辑；Provider Epoch/Catalog
@@ -76,7 +76,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 172 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 211 tests, compile, diff-check | latest command output |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |

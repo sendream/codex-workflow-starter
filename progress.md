@@ -44,12 +44,14 @@
 - 失败报告已补齐执行时间、授权 scope digest、nonce digest、不可重试标记、诊断闭合状态、验证源码 digest 和历史投影来源 digest；原始报告只作为摘要来源，不被重新解释为 provider 证明。
 - 同一 Experiment Generation 的失败现在写入私有原子终止记录；即使更换 nonce、permit 或 root，也不能在同代再次调用。
 - 终止记录的脱敏副本已纳入 `docs/evidence/20260804-ghb-stage-d-generation-termination.json`。
+- Canary admission 现在先在 permit 绑定的私有状态根上原子获取 generation lease；成功保留 completion marker，失败写 terminal marker，并覆盖两个不同 permit 的重入回归。
+- 历史报告与终止记录现在有版本化 projection、当前 verifier/source digest 和双向 provenance 重建校验。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`200/200`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`211/211`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -68,9 +70,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`0177a52361783419223778a9498b24dddf55bcb7`
+- Current runtime implementation commit：`91897b4715cd67d0a1d416cd5051e88e6d9bec83`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，因本轮运行时修订已标为历史参考，不能替代新 reviewer。
-- Current implementation source digest：`sha256:0bca781c0aefd1931615f3516a645c934b851e4c9f44902c6b17faab1b676e09`
+- Current implementation source digest：`sha256:2652b6ecaf857777adbc97b3083ffdbaa5167152615410732881811119968347`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`

@@ -35,6 +35,9 @@
 | F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | resolved-locally | `f985ddc` `validate_canary_prelive_review`、embedded review record、fail-closed Canary preflight；当前 source-bound review PASS |
 | F23 | 历史 Canary 报告缺少闭合的时间、授权、nonce、诊断和源码验证字段 | S1 | fixed-in-new-commit-pending-review | canonical historical projection + `validate_persisted_transport_canary_report()` |
 | F24 | 同一 Generation 在失败后可通过新 nonce/root 继续调用 | S1 | fixed-in-new-commit-pending-review | `generation_termination.py` 原子终止记录 + live-boundary gate + negative tests |
+| F25 | Canary report validator 对 generation、route、return code 和 failure digest 类型约束不足 | S1 | fixed-in-new-commit-pending-review | closed type checks + negative mutation tests |
+| F26 | 历史 report 与 termination record 的 projection 变换未版本化、不可双向重建 | S1 | fixed-in-new-commit-pending-review | historical projection version + termination/report cross-validator |
+| F27 | generation terminal check 与 Canary admission 之间存在并发窗口 | S1 | fixed-in-new-commit-pending-review | permit-bound O_EXCL generation lease + completion marker + re-entry tests |
 
 ## Errors / Failed Attempts
 
