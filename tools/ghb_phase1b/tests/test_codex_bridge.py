@@ -16,6 +16,7 @@ from tools.ghb_phase1b.codex_bridge import (
     derive_channel_mode,
     digest_codex_binary,
     digest_codex_home,
+    prepare_codex_home_snapshot,
     run_codex_bridge,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
@@ -83,6 +84,45 @@ class CodexBridgeTests(unittest.TestCase):
             (first / "auth.json").write_text("auth", encoding="utf-8")
             (second / "auth.json").write_text("auth", encoding="utf-8")
             self.assertEqual(digest_codex_home(first), digest_codex_home(second))
+
+    def test_provider_home_snapshot_ignores_unbounded_history_and_copies_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "source"
+            source.mkdir()
+            (source / "auth.json").write_text("auth", encoding="utf-8")
+            (source / "config.toml").write_text("model = 'fixed'\n", encoding="utf-8")
+            sessions = source / "sessions"
+            sessions.mkdir()
+            with (sessions / "large.jsonl").open("wb") as stream:
+                stream.truncate(65 * 1024 * 1024)
+            (source / "history.jsonl").write_text("must not be copied", encoding="utf-8")
+            destination = root / "prepared"
+
+            prepared = prepare_codex_home_snapshot(source, destination)
+
+            self.assertEqual(prepared, destination)
+            self.assertEqual(
+                sorted(path.relative_to(destination).as_posix() for path in destination.rglob("*")),
+                ["auth.json", "config.toml"],
+            )
+            self.assertRegex(digest_codex_home(destination), r"^sha256:[0-9a-f]{64}$")
+
+    def test_provider_home_snapshot_requires_auth_and_rejects_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            missing = root / "missing"
+            missing.mkdir()
+            with self.assertRaises(BridgeError):
+                prepare_codex_home_snapshot(missing, root / "missing-out")
+
+            source = root / "symlink"
+            source.mkdir()
+            target = root / "auth-source"
+            target.write_text("auth", encoding="utf-8")
+            (source / "auth.json").symlink_to(target)
+            with self.assertRaises(BridgeError):
+                prepare_codex_home_snapshot(source, root / "symlink-out")
 
     def test_argv_freezes_model_effort_and_safe_cli_flags(self) -> None:
         argv = build_codex_argv(

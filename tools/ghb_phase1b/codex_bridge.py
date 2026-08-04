@@ -16,6 +16,7 @@ import json
 import os
 import re
 import signal
+import shutil
 import stat
 import subprocess
 import sys
@@ -50,6 +51,7 @@ _MAX_RESPONSE_BYTES = 256 * 1024
 _MAX_TIMEOUT_SECONDS = 900.0
 _MAX_DIGEST_FILE_BYTES = 512 * 1024 * 1024
 _MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
+PROVIDER_HOME_ALLOWLIST = ("auth.json", "config.toml")
 
 
 class BridgeError(ValueError):
@@ -137,6 +139,116 @@ def digest_codex_home(path: Path) -> str:
         digest.update(file_digest.encode("ascii"))
         digest.update(b"\0")
     return "sha256:" + digest.hexdigest()
+
+
+def _copy_provider_home_file(source: Path, destination: Path) -> None:
+    """Copy one trusted provider-home file through stable descriptors."""
+
+    source_flags = os.O_RDONLY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        source_flags |= os.O_NOFOLLOW
+    destination_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        destination_flags |= os.O_NOFOLLOW
+    try:
+        source_fd = os.open(source, source_flags)
+    except OSError as error:
+        raise BridgeError("provider home source cannot be opened safely") from error
+    destination_fd: int | None = None
+    try:
+        before = os.fstat(source_fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise BridgeError("provider home source must be a regular single-link file")
+        if before.st_size > _MAX_HOME_FILE_BYTES:
+            raise BridgeError("provider home source exceeds the frozen size limit")
+        try:
+            destination_fd = os.open(destination, destination_flags, 0o600)
+        except OSError as error:
+            raise BridgeError("provider home destination cannot be created safely") from error
+        total = 0
+        while True:
+            chunk = os.read(source_fd, 64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _MAX_HOME_FILE_BYTES:
+                raise BridgeError("provider home source exceeds the frozen size limit")
+            offset = 0
+            while offset < len(chunk):
+                offset += os.write(destination_fd, chunk[offset:])
+        os.fsync(destination_fd)
+        after = os.fstat(source_fd)
+        if (
+            before.st_dev,
+            before.st_ino,
+            before.st_nlink,
+            before.st_size,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_nlink,
+            after.st_size,
+        ):
+            raise BridgeError("provider home source changed while it was copied")
+    except OSError as error:
+        raise BridgeError("provider home source could not be copied safely") from error
+    finally:
+        if destination_fd is not None:
+            os.close(destination_fd)
+        os.close(source_fd)
+
+
+def prepare_codex_home_snapshot(source: Path, destination: Path) -> Path:
+    """Create a minimal, disposable Codex Home for an authorized live run.
+
+    A real user Codex Home contains unbounded sessions, logs, caches and other
+    project state.  Binding that directory would both exceed the digest bound
+    and expose unrelated history to the candidate.  Only the authentication
+    file (required) and the optional user config are copied into a new,
+    owner-controlled directory.  The caller must bind and authorize this
+    returned directory, not the original home.
+    """
+
+    source = Path(source)
+    destination = Path(destination)
+    if (
+        not source.is_absolute()
+        or source.is_symlink()
+        or not source.is_dir()
+        or not destination.is_absolute()
+        or destination.exists()
+        or destination.is_symlink()
+    ):
+        raise BridgeError("provider home source/destination is invalid")
+    parent = destination.parent
+    if parent.is_symlink() or not parent.is_dir():
+        raise BridgeError("provider home destination parent is invalid")
+    required = source / "auth.json"
+    if required.is_symlink() or not required.is_file():
+        raise BridgeError("provider home auth.json is required and must be regular")
+
+    try:
+        destination.mkdir(mode=0o700)
+        for name in PROVIDER_HOME_ALLOWLIST:
+            candidate = source / name
+            if candidate.is_symlink():
+                raise BridgeError(f"provider home {name} must not be a symlink")
+            if not candidate.exists():
+                if name == "auth.json":
+                    raise BridgeError("provider home auth.json is required")
+                continue
+            if not candidate.is_file():
+                raise BridgeError(f"provider home {name} must be a regular file")
+            _copy_provider_home_file(candidate, destination / name)
+        directory_fd = os.open(destination, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except (OSError, BridgeError):
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
+    return destination
 
 
 def _reject_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -589,6 +701,7 @@ if __name__ == "__main__":  # pragma: no cover - exercised by adapter integratio
 __all__ = [
     "BRIDGE_MODEL",
     "BRIDGE_REASONING_EFFORT",
+    "PROVIDER_HOME_ALLOWLIST",
     "BridgeError",
     "build_codex_argv",
     "canonical_candidate_output",
@@ -596,6 +709,7 @@ __all__ = [
     "digest_codex_binary",
     "digest_codex_home",
     "main",
+    "prepare_codex_home_snapshot",
     "run_codex_bridge",
     "validate_live_bridge_argv",
 ]
