@@ -3,7 +3,7 @@
 这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
 
 - Runtime implementation commit: `69188902d52ba339e08680120dd8fd752f00dc8f`
-- Current docs/materials commit: `pending-docs-commit`（本文件随实现后的 source-bound 收口提交）
+- Current docs/materials commit: `951dfc28a9ede6d99410272d6715b62ea9faf745`
 - Stage-D source digest: `sha256:15292ddae93e472077f0f7c851fdfd77ed065461edf9cd8807ab3d532f50e5a0`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest: `sha256:cda3d7c397f435218d2d6958be1d72a969668fa5708cdbad40a71799641a707c`
