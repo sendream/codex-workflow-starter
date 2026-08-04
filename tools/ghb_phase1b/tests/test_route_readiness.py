@@ -5,6 +5,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.ghb_phase1b.route_readiness import (
     check_route_readiness,
@@ -102,6 +103,24 @@ class RouteReadinessTests(unittest.TestCase):
         )
         self.assertFalse(drift.passed)
         self.assertEqual(drift.failure_code, "argv_route_mismatch")
+
+    def test_digest_failure_has_a_closed_failure_code(self) -> None:
+        executable, home, workspace = self._runtime()
+        with mock.patch(
+            "tools.ghb_phase1b.route_readiness.digest_codex_binary",
+            side_effect=OSError("unavailable"),
+        ):
+            result = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+                approved_argv=_argv(),
+                workspace=workspace,
+            )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "binary_digest_unavailable")
 
     def test_report_is_canonical_and_dedicated(self) -> None:
         executable, home, workspace = self._runtime()

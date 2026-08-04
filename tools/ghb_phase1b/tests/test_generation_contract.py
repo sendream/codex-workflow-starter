@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import unittest
+import json
+from pathlib import Path
 
 from tools.ghb_phase1b.generation_contract import (
     LEGACY_TERRA_GENERATION,
@@ -31,6 +33,15 @@ class GenerationContractTests(unittest.TestCase):
 
     def test_sol_high_name_is_valid(self) -> None:
         self.assertEqual(validate_generation_name(SOL_HIGH_GENERATION), SOL_HIGH_GENERATION)
+
+    def test_committed_template_is_not_an_authorization_or_fake_pass(self) -> None:
+        path = Path(__file__).parents[3] / "docs" / "evidence" / "20260804-ghb-stage-d-sol-high-generation-template.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(value["status"], "prepared-not-authorized")
+        self.assertFalse(value["authorization"]["user_authorized"])
+        self.assertIsNone(value["authorization"]["approved_argv"])
+        self.assertFalse(value["execution"]["real_canary_run"])
+        self.assertFalse(value["execution"]["m1_established"])
 
 
 if __name__ == "__main__":

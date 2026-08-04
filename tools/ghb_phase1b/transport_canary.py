@@ -40,6 +40,7 @@ class TransportCanaryResult:
     failure_code: str | None
     output_digest: str
     report_digest: str
+    failure_summary_digest: str | None = None
 
 
 def build_transport_canary_prompt(*, generation: str) -> bytes:
@@ -104,6 +105,7 @@ def _write_report(
         "return_code": result.return_code,
         "failure_stage": result.failure_stage,
         "failure_code": result.failure_code,
+        "failure_summary_digest": result.failure_summary_digest,
         "output_digest": result.output_digest,
         "prompt_digest": prompt_digest,
         "model": boundary["model"],
@@ -183,9 +185,6 @@ def run_transport_canary(
             )
     else:
         failure_stage, failure_code, failure_summary = _failure_from_result(run)
-    # Keep the internal summary out of the report; it is only a typed evidence
-    # digest for future ledger integration and never contains raw stderr.
-    del failure_summary
     body = {
         "record_type": "stage-d-transport-canary-v1",
         "experiment_generation": experiment_generation,
@@ -213,6 +212,7 @@ def run_transport_canary(
         failure_code=failure_code,
         output_digest=_digest(run.stdout),
         report_digest=report_digest,
+        failure_summary_digest=failure_summary,
     )
     _write_report(root, result, prompt_digest=_digest(prompt), permit=permit)
     return result

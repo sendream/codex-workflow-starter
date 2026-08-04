@@ -123,6 +123,7 @@ def _validate_transport_canary_report(
         "return_code",
         "failure_stage",
         "failure_code",
+        "failure_summary_digest",
         "output_digest",
         "prompt_digest",
         "manifest_digest",
@@ -138,6 +139,7 @@ def _validate_transport_canary_report(
         or report["return_code"] != 0
         or report["failure_stage"] is not None
         or report["failure_code"] is not None
+        or report["failure_summary_digest"] is not None
     ):
         raise CoordinatorError("transport canary did not pass")
     if report["experiment_generation"] != manifest.get("experiment_generation"):
@@ -158,6 +160,12 @@ def _validate_transport_canary_report(
         value = report[field]
         if not isinstance(value, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
             raise CoordinatorError(f"transport canary {field} is invalid")
+    if report["failure_summary_digest"] is not None:
+        if (
+            not isinstance(report["failure_summary_digest"], str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", report["failure_summary_digest"]) is None
+        ):
+            raise CoordinatorError("transport canary failure summary digest is invalid")
     body = {key: value for key, value in report.items() if key != "report_digest"}
     if report["report_digest"] != _json_digest(body):
         raise CoordinatorError("transport canary report digest drifted")

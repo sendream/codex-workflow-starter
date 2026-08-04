@@ -87,6 +87,8 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("codex_home", "codex_home_missing"),
         ("workspace", "workspace_missing"),
         ("argv_route", "argv_route_mismatch"),
+        ("binary_digest", "binary_digest_unavailable"),
+        ("home_digest", "home_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
     )
     for key, code in priorities:
