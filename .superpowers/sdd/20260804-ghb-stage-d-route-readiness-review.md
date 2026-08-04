@@ -6,9 +6,9 @@
 不得把项目方的测试输出、旧 Screen 报告或本文档本身当作真实性证明；请从当前提交
 重新计算源码摘要并检查 benchmark subtree 未变化。
 
-当前提交：`b1eab53`（包含前序实现提交 `078ddd2`、`078a68d`、`b8f76cf`、
-`f302466`、`e0c9084`）。Stage-D runtime source digest：
-`sha256:72629cf1848fd0a566665a3ec8268da64ece50d18a35f27a9ea109d386e6551f`。
+当前提交：`83fdfa3`（包含前序实现提交 `078ddd2`、`078a68d`、`b8f76cf`、
+`f302466`、`e0c9084`、`233db33`）。Stage-D runtime source digest：
+`sha256:703b29f920438ceced5d6b60849fea225a3b99ffcdf95ca8924ae4ef002eb9a3`。
 
 ## Independently inspect
 

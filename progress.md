@@ -6,7 +6,7 @@
 - 已完成：脱敏失败阶段分类；Manifest/Authorization/Bridge/Permit 精确 route 绑定；
   zero-model Route Readiness；独立 transport canary contract 与 live Screen admission gate；
   generation contract 和交接证据文档。
-- 最新本地 Stage-D 测试：`135/135` pass；没有模型调用。
+- 最新本地 Stage-D 测试：`141/141` pass；没有模型调用。
 - Terra/xhigh `task80-screen-r2` 的 `0/40` 是 immutable candidate-failure evidence，不重分类、不补跑。
 - 新 generation 尚无真实 canary、Screen、Formal；M1/M2/生产仍不成立。
 - 下一步：为新 generation 生成 source-bound pre-live review，取得显式 canary authorization；
