@@ -102,7 +102,12 @@ def digest_codex_binary(path: Path) -> str:
 
 
 def digest_codex_home(path: Path) -> str:
-    """Digest an explicit Codex home without returning credential contents."""
+    """Digest Codex-home contents without returning credential contents.
+
+    The digest intentionally excludes the mount path because the live
+    namespace maps the approved home to a synthetic provider-only path.
+    The source path remains bound separately in the approved argv.
+    """
 
     if not path.is_absolute() or path.is_symlink() or not path.is_dir():
         raise BridgeError("Codex home must be a non-symlink directory")
@@ -119,8 +124,6 @@ def digest_codex_home(path: Path) -> str:
             (relative, _digest_regular_file(entry, max_bytes=_MAX_HOME_FILE_BYTES))
         )
     digest = hashlib.sha256()
-    digest.update(path.resolve().as_posix().encode("utf-8"))
-    digest.update(b"\0")
     for relative, file_digest in records:
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")

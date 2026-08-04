@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .live_boundary import LiveRunPermit
+from .sandbox_runtime import SandboxError, build_sandbox_argv
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +96,7 @@ class CommandAdapter:
         "allowed_environment",
         "max_stdout_bytes",
         "max_stderr_bytes",
+        "sandboxed",
         "_sealed",
     )
 
@@ -113,6 +115,7 @@ class CommandAdapter:
         allowed_environment: frozenset[str],
         max_stdout_bytes: int,
         max_stderr_bytes: int,
+        sandboxed: bool = False,
     ) -> None:
         if not argv or any(not isinstance(item, str) or not item for item in argv):
             raise AdapterError("argv must be a non-empty string tuple")
@@ -122,6 +125,9 @@ class CommandAdapter:
         self.allowed_environment = frozenset(allowed_environment)
         self.max_stdout_bytes = max_stdout_bytes
         self.max_stderr_bytes = max_stderr_bytes
+        if type(sandboxed) is not bool:
+            raise AdapterError("sandboxed must be boolean")
+        self.sandboxed = sandboxed
         self._sealed = True
 
     @staticmethod
@@ -152,8 +158,14 @@ class CommandAdapter:
         started = time.monotonic()
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")
+            command = self.argv
+            if self.sandboxed:
+                try:
+                    command = build_sandbox_argv(command, workspace=request.workspace)
+                except SandboxError as error:
+                    return AgentRun(None, False, b"", str(error).encode(), 0, None, "infra")
             process = subprocess.Popen(
-                (sys.executable, str(supervisor), "--", *self.argv),
+                (sys.executable, str(supervisor), "--", *command),
                 cwd=request.workspace,
                 env=environment,
                 stdin=subprocess.PIPE,
@@ -333,6 +345,8 @@ class AuthorizedCommandAdapter:
         approved = permit.boundary.get("approved_argv")
         if type(delegate) is not CommandAdapter:
             raise AdapterError("authorized adapter requires CommandAdapter")
+        if delegate.sandboxed is not True:
+            raise AdapterError("authorized adapter requires the OS-level sandbox")
         if delegate.allowed_environment != frozenset():
             raise AdapterError("live Stage-D adapter environment allowlist must be empty")
         if not isinstance(approved, (list, tuple)) or tuple(delegate.argv) != tuple(approved):

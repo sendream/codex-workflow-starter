@@ -88,6 +88,7 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
         allowed_environment=frozenset(),
         max_stdout_bytes=32,
         max_stderr_bytes=32,
+        sandboxed=True,
     )
     return AuthorizedCommandAdapter(delegate, permit), permit
 

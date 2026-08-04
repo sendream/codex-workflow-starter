@@ -486,6 +486,7 @@ def run_authorized_screen(
             allowed_environment=allowed_environment,
             max_stdout_bytes=max_stdout_bytes,
             max_stderr_bytes=max_stderr_bytes,
+            sandboxed=True,
         ),
         permit,
     )
@@ -533,6 +534,7 @@ def run_authorized_formal(
             allowed_environment=allowed_environment,
             max_stdout_bytes=max_stdout_bytes,
             max_stderr_bytes=max_stderr_bytes,
+            sandboxed=True,
         ),
         permit,
     )

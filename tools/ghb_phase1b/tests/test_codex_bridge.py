@@ -73,6 +73,17 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertEqual(BRIDGE_MODEL, "gpt-5.6-terra")
         self.assertEqual(BRIDGE_REASONING_EFFORT, "xhigh")
 
+    def test_codex_home_digest_is_stable_across_sandbox_mount_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            first = root / "first"
+            second = root / "second"
+            first.mkdir()
+            second.mkdir()
+            (first / "auth.json").write_text("auth", encoding="utf-8")
+            (second / "auth.json").write_text("auth", encoding="utf-8")
+            self.assertEqual(digest_codex_home(first), digest_codex_home(second))
+
     def test_argv_freezes_model_effort_and_safe_cli_flags(self) -> None:
         argv = build_codex_argv(
             codex_executable="/opt/codex",

@@ -25,6 +25,7 @@ from .frozen_inputs import (
 )
 from .manifest import ManifestError, validate_manifest
 from .preflight import PreflightError, run_read_only_preflight
+from .sandbox_runtime import ReadScopeProbeResult, SandboxError, run_read_scope_probe
 
 
 class LiveBoundaryError(ValueError):
@@ -297,13 +298,22 @@ def authorize_live_run(
             raise LiveBoundaryError("approved Codex executable digest drifted")
         if digest_codex_home(Path(inner_home)) != home_digest:
             raise LiveBoundaryError("approved Codex home digest drifted")
+        read_scope_probe: ReadScopeProbeResult = run_read_scope_probe(Path(source_root))
         if review.get("review_record_digest") != packet["stage_d_prelive_review_digest"]:
             raise LiveBoundaryError("prelive review digest does not match authorization")
         preflight = run_read_only_preflight(
             _preflight_review(review, stage_digest=stage_digest),
             _preflight_manifest(manifest),
         )
-    except (LiveBoundaryError, FrozenInputError, PreflightError, OSError, TypeError, BridgeError) as error:
+    except (
+        LiveBoundaryError,
+        FrozenInputError,
+        PreflightError,
+        SandboxError,
+        OSError,
+        TypeError,
+        BridgeError,
+    ) as error:
         raise LiveBoundaryError(str(error)) from error
     if preflight.get("authorized") is not True or preflight.get("decision") != "authorized":
         raise LiveBoundaryError("frozen Phase 1B preflight did not authorize this run")
@@ -317,6 +327,7 @@ def authorize_live_run(
             "stage_d_source_digest": stage_digest,
             "manifest_digest": manifest_digest,
             "preflight_digest": preflight_digest,
+            "read_scope_probe_digest": read_scope_probe.digest,
         }
     )
     boundary_digest = _canonical_digest(boundary)

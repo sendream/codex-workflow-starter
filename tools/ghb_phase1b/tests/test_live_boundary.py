@@ -227,6 +227,10 @@ class LiveBoundaryTests(unittest.TestCase):
                 adapter_argv=tuple(packet["approved_argv"]),
             )
         self.assertEqual(permit.boundary["authorization_id"], "approval-1")
+        self.assertRegex(
+            permit.boundary["read_scope_probe_digest"],
+            r"^sha256:[0-9a-f]{64}$",
+        )
         self.assertRegex(permit.boundary_digest, r"^sha256:[0-9a-f]{64}$")
         tree_check.assert_called_once()
         preflight.assert_called_once()

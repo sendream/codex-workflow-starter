@@ -16,6 +16,11 @@ from unittest import mock
 from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b import process_supervisor
+from tools.ghb_phase1b.sandbox_runtime import (
+    build_sandbox_argv,
+    run_read_scope_probe,
+    sandbox_available,
+)
 
 
 SCRIPT = r'''
@@ -33,6 +38,17 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
 
 
 class AdapterTests(unittest.TestCase):
+    @unittest.skipUnless(sandbox_available(), "bubblewrap is required for the read-scope probe")
+    def test_read_scope_probe_proves_workspace_only_view(self) -> None:
+        result = run_read_scope_probe(Path(__file__).parents[3])
+        self.assertTrue(result.passed)
+        self.assertRegex(result.digest, r"^sha256:[0-9a-f]{64}$")
+        self.assertTrue(result.observations["workspace_visible"])
+        self.assertFalse(result.observations["repository_root_visible"])
+        self.assertFalse(result.observations["benchmark_root_visible"])
+        self.assertFalse(result.observations["agent_state_visible"])
+        self.assertFalse(result.observations["codex_auth_visible"])
+
     @mock.patch("tools.ghb_phase1b.process_supervisor.os.path.isdir", return_value=False)
     @mock.patch("tools.ghb_phase1b.process_supervisor._prctl", return_value=True)
     def test_supervisor_fails_before_target_without_proc(
@@ -96,6 +112,73 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.token_usage, 10)
         self.assertIsNone(result.failure_domain)
 
+    def test_sandboxed_adapter_cannot_read_host_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            host_secret = root / "host-secret.txt"
+            host_secret.write_text("do-not-expose", encoding="utf-8")
+            script = workspace / "probe.py"
+            script.write_text(
+                "import json, pathlib\n"
+                "print(json.dumps({\n"
+                "  'workspace': pathlib.Path('/workspace').is_dir(),\n"
+                "  'host_secret': pathlib.Path(%r).exists(),\n"
+                "  'repo_file': pathlib.Path('/home/lsy/code/codex-workflow/task_plan.md').exists(),\n"
+                "  'agent_state': pathlib.Path('/home/lsy/code/codex-workflow/.agent-state').exists(),\n"
+                "}))\n" % str(host_secret),
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+                sandboxed=True,
+            )
+            result = adapter.run(
+                AgentRequest("sandbox-read-scope", workspace, b"{}", 2, {})
+            )
+        self.assertEqual(result.return_code, 0)
+        self.assertIsNone(result.failure_domain)
+        observed = json.loads(result.stdout)
+        self.assertTrue(observed["workspace"])
+        self.assertFalse(observed["host_secret"])
+        self.assertFalse(observed["repo_file"])
+        self.assertFalse(observed["agent_state"])
+
+    def test_live_sandbox_maps_bridge_without_mounting_repository_root(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "repo" / "tools" / "ghb_phase1b"
+            runtime.mkdir(parents=True)
+            bridge = runtime / "codex_bridge.py"
+            bridge.write_text("# probe", encoding="utf-8")
+            home = root / "codex-home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            command = (
+                sys.executable,
+                str(bridge),
+                "--codex-executable",
+                str(executable),
+                "--codex-home",
+                str(home),
+            )
+            sandboxed = build_sandbox_argv(command, workspace=workspace)
+        self.assertEqual(sandboxed[0], "/usr/bin/bwrap")
+        self.assertIn("--unshare-all", sandboxed)
+        self.assertIn("--share-net", sandboxed)
+        self.assertIn("--cap-drop", sandboxed)
+        self.assertIn("/workspace", sandboxed)
+        self.assertIn("/opt/ghb-stage-d/tools/ghb_phase1b/codex_bridge.py", sandboxed)
+        self.assertNotIn(str(root / "repo"), sandboxed)
+
     def test_authorized_adapter_rejects_shape_only_fake_permit(self) -> None:
         delegate = CommandAdapter(
             ("/usr/bin/true",),
@@ -117,6 +200,7 @@ class AdapterTests(unittest.TestCase):
             allowed_environment=frozenset(),
             max_stdout_bytes=32,
             max_stderr_bytes=32,
+            sandboxed=True,
         )
         adapter = AuthorizedCommandAdapter(delegate, self._permit(argv))
         with self.assertRaises(AdapterError):
@@ -125,6 +209,7 @@ class AdapterTests(unittest.TestCase):
                 allowed_environment=frozenset(),
                 max_stdout_bytes=32,
                 max_stderr_bytes=32,
+                sandboxed=True,
             )
         with self.assertRaises(TypeError):
             class EvilAuthorizedAdapter(AuthorizedCommandAdapter):
@@ -137,6 +222,7 @@ class AdapterTests(unittest.TestCase):
             allowed_environment=frozenset({"SECRET"}),
             max_stdout_bytes=32,
             max_stderr_bytes=32,
+            sandboxed=True,
         )
         with self.assertRaises(AdapterError):
             AuthorizedCommandAdapter(delegate, self._permit(argv))

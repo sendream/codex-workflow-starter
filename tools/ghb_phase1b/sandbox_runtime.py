@@ -1,0 +1,293 @@
+"""OS-level read-scope contract for authorized Stage-D executions.
+
+The Codex CLI's own ``--sandbox read-only`` setting is not treated as a host
+filesystem boundary. Authorized live adapters therefore run the bridge in a
+Bubblewrap namespace that exposes only the Trial workspace, the minimal system
+runtime, the source-bound Stage-D runtime, and the explicitly bound Codex
+runtime/home. The benchmark checkout and repository ``.agent-state`` tree are
+never mounted into the namespace.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping, Sequence
+
+
+BWRAP_EXECUTABLE = "/usr/bin/bwrap"
+_RUNTIME_DEST = Path("/opt/ghb-stage-d/tools/ghb_phase1b")
+_CODEX_HOME_DEST = Path("/codex-home")
+_SYSTEM_ROOTS = ("/usr", "/usr/local", "/bin", "/sbin", "/lib", "/lib64", "/etc")
+
+
+class SandboxError(ValueError):
+    """The OS-level sandbox contract cannot be constructed safely."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReadScopeProbeResult:
+    """Evidence returned by the no-model host read-scope probe."""
+
+    passed: bool
+    digest: str
+    observations: Mapping[str, bool]
+
+
+def _canonical_digest(value: object) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _require_directory(path: Path, label: str) -> Path:
+    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
+        raise SandboxError(f"{label} must be an absolute non-symlink directory")
+    return path
+
+
+def _workspace_argument(value: str, workspace: Path) -> str:
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        return value
+    try:
+        relative = candidate.resolve().relative_to(workspace.resolve())
+    except ValueError:
+        return value
+    return (Path("/workspace") / relative).as_posix()
+
+
+def _node_runtime_root(executable: Path) -> Path | None:
+    real = Path(os.path.realpath(executable))
+    for parent in real.parents:
+        if (parent / "bin" / "node").is_file():
+            return parent
+    return None
+
+
+def _add_ro_bind(argv: list[str], source: Path, destination: Path) -> None:
+    if not source.exists():
+        return
+    argv.extend(("--ro-bind", str(source), str(destination)))
+
+
+def build_sandbox_argv(
+    command: Sequence[str],
+    *,
+    workspace: Path,
+    bwrap_executable: str = BWRAP_EXECUTABLE,
+) -> tuple[str, ...]:
+    """Build the closed Bubblewrap command used by a live adapter."""
+
+    if not command or any(type(item) is not str or not item for item in command):
+        raise SandboxError("sandbox command must be a non-empty string sequence")
+    if not Path(bwrap_executable).is_absolute() or not Path(bwrap_executable).is_file():
+        raise SandboxError("Bubblewrap executable is unavailable")
+    workspace = _require_directory(workspace, "workspace")
+
+    inner = list(command)
+    argv: list[str] = [
+        bwrap_executable,
+        "--unshare-all",
+        "--unshare-user",
+        "--disable-userns",
+        "--assert-userns-disabled",
+        "--share-net",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+        "--cap-drop",
+        "ALL",
+    ]
+    for raw_root in _SYSTEM_ROOTS:
+        _add_ro_bind(argv, Path(raw_root), Path(raw_root))
+    argv.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run"))
+    argv.extend(("--bind", str(workspace), "/workspace", "--chdir", "/workspace"))
+    argv.extend(("--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"))
+    argv.extend(("--setenv", "PYTHONNOUSERSITE", "1"))
+    argv.extend(("--setenv", "NO_COLOR", "1", "--setenv", "TERM", "dumb"))
+
+    if len(inner) >= 2 and Path(inner[1]).name == "codex_bridge.py":
+        bridge = Path(inner[1])
+        if not bridge.is_absolute() or bridge.is_symlink() or not bridge.is_file():
+            raise SandboxError("Stage-D bridge entrypoint is not a regular file")
+        bridge_root = bridge.parent
+        _require_directory(bridge_root, "Stage-D bridge root")
+        argv.extend(("--dir", "/opt", "--dir", "/opt/ghb-stage-d", "--dir", "/opt/ghb-stage-d/tools"))
+        argv.extend(("--ro-bind", str(bridge_root), str(_RUNTIME_DEST)))
+        inner[1] = str(_RUNTIME_DEST / bridge.name)
+
+        try:
+            home_index = inner.index("--codex-home")
+            executable_index = inner.index("--codex-executable")
+            home = _require_directory(Path(inner[home_index + 1]), "Codex home")
+            executable = Path(inner[executable_index + 1])
+        except (ValueError, IndexError) as error:
+            raise SandboxError("live bridge argv is missing Codex runtime paths") from error
+        if not executable.is_absolute() or not executable.is_file():
+            raise SandboxError("Codex executable is not a regular file or symlink")
+        argv.extend(("--ro-bind", str(home), str(_CODEX_HOME_DEST)))
+        node_root = _node_runtime_root(executable)
+        if node_root is not None:
+            argv.extend(("--ro-bind", str(node_root), str(node_root)))
+        inner[home_index + 1] = str(_CODEX_HOME_DEST)
+        argv.extend(("--setenv", "CODEX_HOME", str(_CODEX_HOME_DEST), "--setenv", "HOME", str(_CODEX_HOME_DEST)))
+    else:
+        inner = [_workspace_argument(value, workspace) for value in inner]
+
+    argv.extend(("--", *inner))
+    return tuple(argv)
+
+
+def sandbox_available() -> bool:
+    """Return whether the required, absolute Bubblewrap binary is present."""
+
+    return shutil.which(BWRAP_EXECUTABLE) == BWRAP_EXECUTABLE
+
+
+def _kill_process_group(process: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def run_read_scope_probe(source_root: Path, *, timeout_seconds: float = 5.0) -> ReadScopeProbeResult:
+    """Run a deterministic, zero-model proof of the candidate read boundary.
+
+    The probe is generated by this trusted host module, runs inside the same
+    outer namespace shape as an authorized adapter, and returns only boolean
+    visibility observations.  It deliberately does not inspect file contents
+    from forbidden paths, so the probe cannot exfiltrate credentials while
+    producing evidence.
+    """
+
+    source_root = _require_directory(Path(source_root), "source root")
+    if type(timeout_seconds) not in {int, float} or timeout_seconds <= 0:
+        raise SandboxError("read-scope probe timeout must be positive")
+    if not sandbox_available():
+        raise SandboxError("Bubblewrap is unavailable for the read-scope probe")
+
+    # Stage-D's source_root is the repository root (the same root used by the
+    # frozen-input and Stage-D source-digest contracts), not the benchmark
+    # subdirectory.  Probe that exact path and its hidden benchmark state.
+    repository_root = source_root
+    forbidden = {
+        "repository_root": repository_root,
+        "benchmark_root": repository_root / "experiments" / "generic-harness-benchmark",
+        "agent_state": repository_root / ".agent-state",
+        "codex_auth": Path.home() / ".codex" / "auth.json",
+    }
+    with tempfile.TemporaryDirectory(prefix="ghb-read-scope-") as raw:
+        root = Path(raw)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        (workspace / "probe-marker").write_text("probe", encoding="utf-8")
+        probe = workspace / "probe.py"
+        encoded_paths = json.dumps(
+            {key: str(path) for key, path in forbidden.items()},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        probe.write_text(
+            "import json, pathlib\n"
+            f"forbidden = json.loads({encoded_paths!r})\n"
+            "def visible(path):\n"
+            "    try:\n"
+            "        candidate = pathlib.Path(path)\n"
+            "        if not candidate.exists():\n"
+            "            return False\n"
+            "        if candidate.is_dir():\n"
+            "            return True\n"
+            "        with candidate.open('rb') as stream:\n"
+            "            stream.read(1)\n"
+            "        return True\n"
+            "    except (OSError, RuntimeError):\n"
+            "        return False\n"
+            "print(json.dumps({\n"
+            "  'workspace_visible': pathlib.Path('/workspace/probe-marker').is_file(),\n"
+            "  **{key + '_visible': visible(path) for key, path in forbidden.items()}\n"
+            "}, sort_keys=True, separators=(',', ':')))\n",
+            encoding="utf-8",
+        )
+        command = build_sandbox_argv(
+            (sys.executable, str(probe)),
+            workspace=workspace,
+        )
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=workspace,
+                env={},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                shell=False,
+                close_fds=True,
+                start_new_session=True,
+            )
+            try:
+                stdout, stderr = process.communicate(timeout=float(timeout_seconds))
+            except subprocess.TimeoutExpired as error:
+                _kill_process_group(process)
+                raise SandboxError("read-scope probe timed out") from error
+        except OSError as error:
+            raise SandboxError("read-scope probe could not start") from error
+
+    if process.returncode != 0:
+        detail = stderr[:512].decode("utf-8", errors="replace")
+        raise SandboxError(f"read-scope probe failed: {detail}")
+    try:
+        observations = json.loads(stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise SandboxError("read-scope probe emitted invalid evidence") from error
+    expected_keys = {
+        "workspace_visible",
+        "repository_root_visible",
+        "benchmark_root_visible",
+        "agent_state_visible",
+        "codex_auth_visible",
+    }
+    if (
+        not isinstance(observations, dict)
+        or set(observations) != expected_keys
+        or any(type(value) is not bool for value in observations.values())
+    ):
+        raise SandboxError("read-scope probe evidence shape is invalid")
+    result = ReadScopeProbeResult(
+        passed=(
+            observations["workspace_visible"] is True
+            and all(
+                not observations[key]
+                for key in expected_keys - {"workspace_visible"}
+            )
+        ),
+        digest=_canonical_digest(observations),
+        observations=observations,
+    )
+    if not result.passed:
+        raise SandboxError("read-scope probe observed an out-of-scope path")
+    return result
+
+
+__all__ = [
+    "BWRAP_EXECUTABLE",
+    "ReadScopeProbeResult",
+    "SandboxError",
+    "build_sandbox_argv",
+    "run_read_scope_probe",
+    "sandbox_available",
+]
