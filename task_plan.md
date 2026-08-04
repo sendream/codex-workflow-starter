@@ -52,7 +52,7 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 141 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 143 tests, compile, diff-check | latest command output |
 | benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
