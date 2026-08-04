@@ -1,5 +1,22 @@
 # Task Plan
 
+## Task 5A — Explicit Codex CLI bridge (in progress)
+
+- Formal route is frozen per generation as `gpt-5.6-terra + xhigh`; the user
+  spelling `gpt-5.6-treea-xhigh` is normalized to the available model id.
+- `gpt-5.6-sol + max` is reserved for independent route advice/review, not the
+  fixed-model runner.
+- TDD bridge implementation is in `tools/ghb_phase1b/codex_bridge.py` with
+  seven focused tests. It invokes an approved absolute Codex CLI, uses an
+  explicit child `CODEX_HOME`, and emits only canonical Stage-D candidate JSON.
+- The bridge changes the Stage-D runtime digest. The prior pre-live permit and
+  review are invalid until a new source-bound pre-live review and authorization
+  packet are issued. No model call has been made.
+- Next: run full Stage-D tests/closure checks, update the authorization packet
+  with exact local Codex executable/argv and digests, then submit the new
+  runtime to an independent pre-live reviewer. Keep Screen/Formal blocked until
+  that review and explicit live authorization pass.
+
 ## Task70 Attestation — Issued and Independently Rebuilt
 
 - 在 task79/r21 immutable handoff 上执行了只读 `verify-global-m0-v2`：
@@ -27,7 +44,7 @@
 - Active task id: `20260803-ghb-stage-d-g10-prelive`
 - Lifecycle state: `stage-d-prelive-zero-model / global-m0-established-local-unsigned / attestation-issued-local-unsigned / phase1b-blocked`。
 - Stage D fixed-model SAP 已写入 `docs/superpowers/specs/2026-08-03-ghb-stage-d-fixed-model-sap.md`，
-  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `100/100` 测试通过，
+  对应实施计划和零模型 coordinator 已完成基础实现；`tools/ghb_phase1b` 当前 `107/107` 测试通过，
   但尚未运行模型，因此不构成 M1。
 - 下一步：在独立 pre-live `PASS` 后等待用户提供完整 executable/argv、model、endpoint、Provider Epoch、
   configuration/resource/token 合同；授权包齐全且只读 preflight 通过后，才可运行 40 Screen，再按

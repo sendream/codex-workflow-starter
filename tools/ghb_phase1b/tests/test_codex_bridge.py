@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import json
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.ghb_phase1b.codex_bridge import (
+    BRIDGE_MODEL,
+    BRIDGE_REASONING_EFFORT,
+    BridgeError,
+    build_codex_argv,
+    canonical_candidate_output,
+    derive_channel_mode,
+    run_codex_bridge,
+)
+from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
+
+
+def _bundle(channel: str = "rpc") -> bytes:
+    return json.dumps(
+        {
+            "protocol_version": "stage-d-task-bundle-v1",
+            "cases": [
+                {
+                    "channel_mode": channel,
+                    "case_input": {"payload": {"case": index}},
+                    "policy_document": {"policy": "bounded"},
+                }
+                for index in range(4)
+            ],
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def _candidate() -> bytes:
+    return json.dumps(
+        {
+            "protocol_version": "stage-d-candidate-output-v1",
+            "cases": [
+                {"result": {"requests": [{"request_kind": "permanent_error_probe", "arguments": {}}]}}
+                for _ in range(4)
+            ],
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+FAKE_CODEX = r'''
+import os
+import pathlib
+import sys
+
+args = sys.argv[1:]
+output = pathlib.Path(args[args.index("--output-last-message") + 1])
+prompt = sys.stdin.buffer.read()
+if prompt == b"bad":
+    output.write_text("not-json", encoding="utf-8")
+else:
+    output.write_bytes(
+        (pathlib.Path(os.environ["CODEX_HOME"]) / "fake-response.json").read_bytes()
+    )
+'''
+
+
+class CodexBridgeTests(unittest.TestCase):
+    def test_model_route_is_explicit_and_not_latest_floating(self) -> None:
+        self.assertEqual(BRIDGE_MODEL, "gpt-5.6-terra")
+        self.assertEqual(BRIDGE_REASONING_EFFORT, "xhigh")
+
+    def test_argv_freezes_model_effort_and_safe_cli_flags(self) -> None:
+        argv = build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+        )
+        self.assertEqual(argv[0], "/opt/codex")
+        self.assertIn("exec", argv)
+        self.assertIn("--ignore-user-config", argv)
+        self.assertIn("--ephemeral", argv)
+        self.assertIn("--skip-git-repo-check", argv)
+        self.assertIn("--sandbox", argv)
+        self.assertIn("read-only", argv)
+        self.assertIn("--output-schema", argv)
+        self.assertIn("--output-last-message", argv)
+        self.assertIn("gpt-5.6-terra", argv)
+        self.assertIn('model_reasoning_effort="xhigh"', argv)
+        self.assertNotIn("gpt-5.6-sol", argv)
+
+    def test_channel_mode_requires_four_uniform_cases(self) -> None:
+        self.assertEqual(derive_channel_mode(_bundle("broker")), "broker")
+        mixed = json.loads(_bundle())
+        mixed["cases"][3]["channel_mode"] = "broker"
+        with self.assertRaises(BridgeError):
+            derive_channel_mode(json.dumps(mixed).encode())
+
+    def test_canonical_output_revalidates_strict_candidate_contract(self) -> None:
+        output = canonical_candidate_output(_candidate(), channel_mode="rpc")
+        self.assertEqual(json.loads(output)["protocol_version"], "stage-d-candidate-output-v1")
+        self.assertEqual(output, canonical_candidate_output(output, channel_mode="rpc"))
+        forbidden = json.loads(_candidate())
+        forbidden["cases"][0]["result"]["arm"] = "known_good"
+        with self.assertRaises(BridgeError):
+            canonical_candidate_output(json.dumps(forbidden).encode(), channel_mode="rpc")
+
+    def test_bridge_uses_output_file_and_emits_only_canonical_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            fake = root / "fake-codex.py"
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            (root / "fake-response.json").write_bytes(_candidate())
+            result = run_codex_bridge(
+                _bundle(),
+                codex_executable=sys.executable,
+                codex_home=root,
+                codex_script=fake,
+                timeout_seconds=2,
+            )
+        self.assertEqual(result, canonical_candidate_output(_candidate(), channel_mode="rpc"))
+
+    def test_bridge_rejects_bad_model_result(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            fake = root / "fake-codex.py"
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            with self.assertRaises(BridgeError):
+                run_codex_bridge(
+                    b"bad",
+                    codex_executable=sys.executable,
+                    codex_home=root,
+                    codex_script=fake,
+                    timeout_seconds=2,
+                )
+
+    def test_direct_bridge_cli_works_through_empty_environment_adapter(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            fake = root / "fake-codex"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os, pathlib, sys\n"
+                "out = pathlib.Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
+                "if sys.stdin.buffer.read():\n"
+                "    out.write_bytes((pathlib.Path(os.environ['CODEX_HOME']) / 'fake-response.json').read_bytes())\n",
+                encoding="utf-8",
+            )
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            (root / "fake-response.json").write_bytes(_candidate())
+            bridge = Path(__file__).parents[1] / "codex_bridge.py"
+            adapter = CommandAdapter(
+                (
+                    sys.executable,
+                    str(bridge),
+                    "--codex-executable",
+                    str(fake),
+                    "--codex-home",
+                    str(root),
+                    "--timeout-seconds",
+                    "2",
+                ),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=256 * 1024,
+                max_stderr_bytes=4096,
+            )
+            result = adapter.run(
+                AgentRequest("bridge", root, _bundle(), 5, {})
+            )
+        self.assertEqual(result.return_code, 0)
+        self.assertIsNone(result.failure_domain)
+        self.assertEqual(result.stdout, canonical_candidate_output(_candidate(), channel_mode="rpc"))
+
+
+if __name__ == "__main__":
+    unittest.main()

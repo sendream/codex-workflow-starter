@@ -28,6 +28,32 @@ JSON 规范化、`AgentRun.failure_domain` fail-closed 语义和 Host-owned Work
 Task 6（真实 Screen/Formal）仍未执行；缺少完整 live authorization 时不得创建正式
 Trial、调用模型或将 fake wiring 解释为 M1。
 
+## Task 5A: Add the explicit Codex CLI bridge (current follow-up)
+
+The fixed-model adapter now has a TDD-tested bridge at
+`tools/ghb_phase1b/codex_bridge.py`. It is outside the frozen G10 benchmark
+subtree and is included in the Stage-D runtime digest. The bridge:
+
+* freezes `gpt-5.6-terra` with `model_reasoning_effort="xhigh"` for this
+  generation;
+* keeps `gpt-5.6-sol`/`max` as review-advisor configuration only;
+* invokes an approved absolute Codex CLI executable with
+  `--ignore-user-config`, `--ephemeral`, read-only sandboxing and a temporary
+  output schema/last-message file;
+* receives the Host-built bundle on stdin and emits only one canonical,
+  label-free `stage-d-candidate-output-v1` object;
+* rejects malformed, duplicate, trailing or forbidden candidate JSON before it
+  reaches the Host evaluator;
+* uses an explicit `CODEX_HOME`/`HOME` child environment and never stores
+  credentials in the repository.
+
+The bridge is a new Stage-D source revision. Existing permits and pre-live
+reviews bound to the previous runtime digest are therefore invalid and must not
+be reused. Before any live call, update the authorization packet with the exact
+bridge argv, Codex binary digest, CLI/provider epoch, configuration/resource
+digests and token-accounting declaration, then run a new independent pre-live
+review. No model call is part of this task.
+
 ## Stage-D pre-live hardening checkpoint
 
 `CommandAdapter` 通过独立 supervisor、非阻塞 stdin 和 deadline 受控的 bounded

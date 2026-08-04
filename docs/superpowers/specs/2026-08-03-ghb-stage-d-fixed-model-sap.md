@@ -187,3 +187,27 @@ Stage D manifest 只能在以下资料齐全后生成：
 冻结后调用现有只读 `phase1b-preflight-v2`。缺少 Stage D manifest、字段漂移、
 摘要不匹配或 `phase1b_ready != false` 的 Stage C 输入必须返回
 `phase1b_not_authorized`，并且不得创建 Trial、保留 slot、调用模型或修改状态。
+
+## Current Codex CLI route (generation-local)
+
+The current adapter implementation is a narrow Codex CLI bridge, not a
+floating model selector. The intended route for the next explicitly authorized
+Screen is `gpt-5.6-terra` with `model_reasoning_effort="xhigh"`; this is the
+normalized model identifier for the user-requested `gpt-5.6-treea-xhigh`
+spelling. `gpt-5.6-sol` with `max` is reserved for an independent route advisor
+and is not the fixed-model runner for this generation.
+
+The bridge is part of the Stage-D source digest and the exact approved argv. It
+invokes the locally approved Codex binary with `--ignore-user-config`,
+`--ephemeral`, `--sandbox read-only`, `--skip-git-repo-check`, an explicit
+model/effort, a temporary output schema and `--output-last-message`; it emits
+exactly one canonical `stage-d-candidate-output-v1` JSON object. The live packet
+must bind the absolute Codex executable, CLI version/digest, explicit
+`CODEX_HOME` path digest, Provider Epoch and configuration/resource digests.
+Credentials are not stored in this repository. The bridge currently declares
+token accounting `unavailable` unless an independently captured provider usage
+channel is added.
+
+If a newer model or a GPT-6 route is selected, this generation is not modified
+in place: create a new generation, freeze the exact model and effort (initially
+`high` for GPT-6 unless separately calibrated), and rerun the 40-trial Screen.

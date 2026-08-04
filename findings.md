@@ -1,5 +1,24 @@
 # Findings
 
+## Task 5A Finding — Codex route is explicit, generation-bound, and not live yet
+
+- Added a TDD-tested `tools/ghb_phase1b/codex_bridge.py` that converts one
+  Host-built Stage-D bundle into exactly one canonical
+  `stage-d-candidate-output-v1` response. It rejects duplicate/trailing JSON,
+  forbidden comparison labels and malformed model output before Host
+  evaluation.
+- The current formal route is `gpt-5.6-terra` with `xhigh`; `gpt-5.6-sol` with
+  `max` remains an independent route-advisor/review configuration. The route is
+  frozen per generation; a future model update requires a new generation and a
+  new Screen.
+- The bridge uses `--ignore-user-config`, `--ephemeral`, read-only Codex
+  sandboxing, explicit model/effort, temporary output schema and last-message
+  file, and an explicit `CODEX_HOME`/`HOME` child environment. Credentials are
+  not stored in the repository.
+- This is implementation/pre-live evidence only. It changes the Stage-D source
+  digest, invalidates the previous permit/review, does not call a model, does
+  not establish M1, and does not unblock Phase 1B.
+
 ## Task70 PASS — Local-Unsigned Attestation Rebuilt
 
 - task79/r21 immutable handoff、all-eight Global-M0 Record 和 pre-I2 result 通过

@@ -1279,3 +1279,13 @@ Generation Result。
 - g8 package 与 FAIL 报告保持不可改写；g9 handoff 与 Task56 PASS
   Review Record 保持独立。下一步进入 Stage C；只有全局 M0 PASS 与冻结
   的 SAP 才可进入 Stage D Phase 1B。
+# Current status — Task 5A Codex route bridge
+
+- Implemented and TDD-verified `tools/ghb_phase1b/codex_bridge.py` (7 focused
+  tests); it is label-free, bounded and emits one strict Stage-D JSON object.
+- Formal route: `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is advisor/reviewer
+  only. Future model changes require a new generation and a new 40-trial
+  Screen.
+- Full Stage-D tests remain the next verification step. Because the bridge
+  changes the Stage-D runtime closure, the previous pre-live permit/review is
+  stale. Model calls remain `0`; `M1=unsupported`; `Phase1B=blocked`.
