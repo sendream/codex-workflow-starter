@@ -10,6 +10,8 @@ from tools.ghb_phase1b.generation_contract import (
     SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
+    SUCCESSOR_SOL_HIGH_GENERATION,
+    validate_live_generation_name,
     validate_generation_name,
 )
 
@@ -39,6 +41,14 @@ class GenerationContractTests(unittest.TestCase):
 
     def test_sol_high_name_is_valid(self) -> None:
         self.assertEqual(validate_generation_name(SOL_HIGH_GENERATION), SOL_HIGH_GENERATION)
+
+    def test_terminal_e1_is_not_eligible_for_a_new_live_call(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_live_generation_name(SOL_HIGH_GENERATION)
+        self.assertEqual(
+            validate_live_generation_name(SUCCESSOR_SOL_HIGH_GENERATION),
+            SUCCESSOR_SOL_HIGH_GENERATION,
+        )
 
     def test_committed_template_is_not_an_authorization_or_fake_pass(self) -> None:
         path = Path(__file__).parents[3] / "docs" / "evidence" / "20260804-ghb-stage-d-sol-high-generation-template.json"

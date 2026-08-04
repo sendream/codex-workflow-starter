@@ -25,7 +25,7 @@ from .generation_termination import (
     record_generation_termination,
     validate_generation_termination_record,
 )
-from .generation_contract import validate_generation_name
+from .generation_contract import validate_generation_name, validate_live_generation_name
 from .live_boundary import LiveRunPermit
 
 
@@ -778,7 +778,7 @@ def run_transport_canary(
         raise ValueError("transport canary requires the sealed AuthorizedCommandAdapter")
     if adapter.permit is not permit:
         raise ValueError("transport canary permit is not the adapter permit")
-    validate_generation_name(experiment_generation)
+    validate_live_generation_name(experiment_generation)
     permit._validate()
     boundary = permit.boundary
     if boundary.get("experiment_generation") != experiment_generation:

@@ -34,7 +34,7 @@ from tools.ghb_phase1b.transport_canary import (
 )
 
 
-GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
 
 
 def _candidate() -> bytes:

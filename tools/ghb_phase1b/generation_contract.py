@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 
 SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+SUCCESSOR_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
 SOL_HIGH_MODEL = "gpt-5.6-sol"
 SOL_HIGH_REASONING_EFFORT = "high"
 LEGACY_TERRA_GENERATION = "ghb-stage-d-g10-terra-xhigh-legacy"
@@ -39,6 +40,20 @@ def validate_generation_name(value: str) -> str:
     return value
 
 
+def validate_live_generation_name(value: str) -> str:
+    """Validate a generation that may receive a new live call.
+
+    The original e1 generation is terminal after its one failed Canary.  It
+    remains parseable for historical evidence, but is not eligible for a new
+    live invocation.
+    """
+
+    validate_generation_name(value)
+    if value == SOL_HIGH_GENERATION:
+        raise ValueError("terminal e1 generation is revoked for new live calls")
+    return value
+
+
 __all__ = [
     "GenerationContract",
     "LEGACY_TERRA_GENERATION",
@@ -46,5 +61,7 @@ __all__ = [
     "SOL_HIGH_GENERATION",
     "SOL_HIGH_MODEL",
     "SOL_HIGH_REASONING_EFFORT",
+    "SUCCESSOR_SOL_HIGH_GENERATION",
+    "validate_live_generation_name",
     "validate_generation_name",
 ]
