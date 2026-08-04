@@ -24,6 +24,7 @@ from .generation_termination import (
     generation_state_root_from_boundary,
     receipt_consumption_path,
     record_generation_termination,
+    validate_generation_completion_record,
     validate_generation_termination_record,
 )
 from .generation_contract import validate_generation_name, validate_live_generation_name
@@ -455,6 +456,14 @@ def load_transport_canary_receipt(path: Path) -> TransportCanaryResult:
         raise ValueError("transport canary source record storage status is invalid")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     validate_persisted_transport_canary_report(report)
+    if report["passed"] is True:
+        try:
+            validate_generation_completion_record(
+                str(report["experiment_generation"]),
+                report_digest=str(report["report_digest"]),
+            )
+        except (OSError, TypeError, ValueError) as error:
+            raise ValueError("transport canary receipt lacks authority completion proof") from error
     if report.get("report_digest") != value["report_digest"]:
         raise ValueError("transport canary receipt report digest drifted")
     if _digest(report_path.read_bytes()) != value["report_bytes_digest"]:
@@ -1090,6 +1099,7 @@ def run_transport_canary(
     if passed:
         complete_generation_lease(
             experiment_generation,
+            report_digest=report_digest,
             root=generation_state_root_from_boundary(boundary),
         )
     return result

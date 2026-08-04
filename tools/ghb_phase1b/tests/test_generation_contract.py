@@ -49,7 +49,7 @@ class GenerationContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_generation_name(LEGACY_TERRA_GENERATION)
 
-        report = Path(__file__).parents[3] / ".agent-state" / "experiments" / "ghb-calibration-v2-g10-task80-screen-r2" / "screen" / "report.json"
+        report = Path(__file__).parent / "fixtures" / "historical_screen_r2_report.json"
         value = json.loads(report.read_text(encoding="utf-8"))
         self.assertEqual(value["trial_count"], 40)
         self.assertEqual(value["passed_count"], 0)

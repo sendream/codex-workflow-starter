@@ -54,7 +54,9 @@ class AgentRun:
     # This is an execution fact set by the adapter, not inferred from the
     # failure domain.  It records whether the bounded child process was
     # successfully launched and therefore whether a live-call attempt began.
-    invocation_started: bool = True
+    # A caller must explicitly attest that the child process was launched.
+    # The safe default prevents omitted fields from inflating model-call facts.
+    invocation_started: bool = False
 
 
 class AdapterError(ValueError):

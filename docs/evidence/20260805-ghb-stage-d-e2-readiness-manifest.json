@@ -1,0 +1,21 @@
+{
+  "canary_authorized": false,
+  "credential_boundary": true,
+  "credentials_read": false,
+  "digest": "sha256:0d9e3b48faad270e36a2e203b1f8889cfa8f7cc58c3e0889cd49587c03db0159",
+  "formal_authorized": false,
+  "implementation_head": "c4205ebc8c9432fc6b9e093f91d873abe87d5ef1",
+  "provider_calls": 0,
+  "route_readiness_digest": "sha256:1b8a107b63b4fdd40fe06d4b2e620631f3206636bb61b2a8a86890c9802b691c",
+  "route_readiness_path": "docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json",
+  "run_manifest_digest": "sha256:d52e7262e9bd90e0ca106cbcba00390a6fd6084f174dd53291355067be0b6798",
+  "run_manifest_path": "docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json",
+  "runtime_commit": "f7977d98d1ac91f7414d10cafbd0d82c648ebc19",
+  "schema_version": 1,
+  "screen_authorized": false,
+  "source_digest": "sha256:b65cc1ea1a39f0f4e2c67bc9da4e3e6e7ef793150b75e516d00cf125bdf8ea63",
+  "status": "prepared-not-authorized",
+  "test_command": "python3 -m unittest discover -s tools/ghb_phase1b/tests -t .",
+  "test_count": 274,
+  "record_type": "stage-d-readiness-manifest-v1"
+}

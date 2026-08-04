@@ -224,10 +224,15 @@ def acquire_generation_lease(
 
 
 def complete_generation_lease(
-    generation: str, *, root: Path | None = None
+    generation: str,
+    *,
+    report_digest: str,
+    root: Path | None = None,
 ) -> str:
     """Persist a successful Canary completion and retain the lease marker."""
 
+    if not isinstance(report_digest, str) or _DIGEST.fullmatch(report_digest) is None:
+        raise GenerationTerminationError("report_digest is invalid")
     lease = generation_lease_path(generation, root=root)
     if lease.is_symlink() or not lease.is_file():
         raise GenerationTerminationError("generation Canary lease is missing")
@@ -236,9 +241,60 @@ def complete_generation_lease(
         "record_type": "stage_d_generation_completion_v1",
         "experiment_generation": generation,
         "lease_digest": _canonical_digest(json.loads(lease.read_text(encoding="utf-8"))),
+        "report_digest": report_digest,
         "completed_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
     return _write_marker(completed, body)
+
+
+def validate_generation_completion_record(
+    generation: str,
+    *,
+    report_digest: str,
+    root: Path | None = None,
+) -> None:
+    """Verify the authority-owned success marker binds the persisted report."""
+
+    if not isinstance(report_digest, str) or _DIGEST.fullmatch(report_digest) is None:
+        raise GenerationTerminationError("report_digest is invalid")
+    path = generation_completion_path(generation, root=root)
+    if path.is_symlink() or not path.is_file():
+        raise GenerationTerminationError("generation Canary completion marker is missing")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise GenerationTerminationError("generation Canary completion marker is invalid") from error
+    if not isinstance(value, Mapping):
+        raise GenerationTerminationError("generation Canary completion marker is invalid")
+    expected_fields = {
+        "record_type",
+        "experiment_generation",
+        "lease_digest",
+        "report_digest",
+        "completed_at_utc",
+        "record_digest",
+    }
+    if set(value) != expected_fields:
+        raise GenerationTerminationError("generation Canary completion marker fields are not closed")
+    if value["record_type"] != "stage_d_generation_completion_v1":
+        raise GenerationTerminationError("generation Canary completion marker type is invalid")
+    if value["experiment_generation"] != generation:
+        raise GenerationTerminationError("generation Canary completion marker generation drifted")
+    if value["report_digest"] != report_digest:
+        raise GenerationTerminationError("generation Canary completion marker report drifted")
+    for field in ("lease_digest", "report_digest", "record_digest"):
+        if not isinstance(value[field], str) or _DIGEST.fullmatch(value[field]) is None:
+            raise GenerationTerminationError(f"generation Canary completion marker {field} is invalid")
+    _parse_utc_timestamp(value["completed_at_utc"], "completed_at_utc")
+    body = dict(value)
+    supplied = body.pop("record_digest")
+    if _canonical_digest(body) != supplied:
+        raise GenerationTerminationError("generation Canary completion marker digest is invalid")
+    lease = generation_lease_path(generation, root=root)
+    if lease.is_symlink() or not lease.is_file():
+        raise GenerationTerminationError("generation Canary lease is missing")
+    if _canonical_digest(json.loads(lease.read_text(encoding="utf-8"))) != value["lease_digest"]:
+        raise GenerationTerminationError("generation Canary completion marker lease drifted")
 
 
 def record_generation_termination(
@@ -401,6 +457,7 @@ __all__ = [
     "assert_generation_open",
     "authority_root",
     "complete_generation_lease",
+    "validate_generation_completion_record",
     "generation_completion_path",
     "generation_lease_path",
     "generation_state_root_from_boundary",

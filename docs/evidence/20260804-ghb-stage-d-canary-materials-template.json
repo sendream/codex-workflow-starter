@@ -4,7 +4,7 @@
   "status": "prepared-not-authorized",
   "identity": {
     "runtime_implementation_head": "f7977d98d1ac91f7414d10cafbd0d82c648ebc19",
-    "stage_d_source_digest": "sha256:b65cc1ea1a39f0f4e2c67bc9da4e3e6e7ef793150b75e516d00cf125bdf8ea63",
+    "stage_d_source_digest": "sha256:5e768599f92d0b6a5e461e5048497c722bf7380ca2abc751fac7eb10f3fd9f5d",
     "suite_generation": "ghb-calibration-v2-g10",
     "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
     "model": "gpt-5.6-sol",

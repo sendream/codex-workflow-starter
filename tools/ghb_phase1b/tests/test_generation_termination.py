@@ -138,7 +138,11 @@ class GenerationTerminationTests(unittest.TestCase):
                     source_digest="sha256:" + "b" * 64,
                     root=root,
                 )
-            complete_generation_lease(GENERATION, root=root)
+            complete_generation_lease(
+                GENERATION,
+                report_digest="sha256:" + "c" * 64,
+                root=root,
+            )
             with self.assertRaises(GenerationTerminatedError):
                 acquire_generation_lease(
                     GENERATION,

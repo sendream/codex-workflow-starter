@@ -1,0 +1,15 @@
+{
+  "authorization_id": "stage-d-g10-screen-20260804-user-authorized-r1",
+  "boundary_digest": "sha256:d67e799b541b1e4fe42bf3c483e40491f62b5eb996f03aec9a436ff09800cc8f",
+  "channel": "screen",
+  "formal_passed": null,
+  "manifest_digest": "sha256:dc50d565aa9bf7d94841bd35e215c33b54d7d3a54f76cd8b5ef7676ba8f54b19",
+  "passed_count": 0,
+  "records_digest": "sha256:584f0b20be01cdcf2e37de6336bf3655057ea1e145c6047df0f878e33867a7a5",
+  "schedule_digest": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22",
+  "screen_passed": false,
+  "source_commit": "021ed4e0196d7149084f905453fae443510cf14e",
+  "stage_d_source_digest": "sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5",
+  "suite_generation": "ghb-calibration-v2-g10",
+  "trial_count": 40
+}
