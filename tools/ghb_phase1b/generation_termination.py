@@ -37,6 +37,8 @@ _DEFAULT_ROOT = (
 # permissions.
 _DEFAULT_AUTHORITY_SOCKET = Path("/run/ghb-stage-d/completion-authority.sock")
 _DEFAULT_AUTHORITY_KEY_ID = Path("/etc/ghb-stage-d/completion-authority.key-id")
+_DEFAULT_AUTHORITY_PEER_UID = Path("/etc/ghb-stage-d/completion-authority.uid")
+_DEFAULT_AUTHORITY_PEER_GID = Path("/etc/ghb-stage-d/completion-authority.gid")
 _RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
@@ -93,21 +95,33 @@ class ExternalCompletionAuthority:
         *,
         timeout_seconds: float = 2.0,
         expected_key_id: str | None = None,
+        expected_peer_uid: int | None = None,
+        expected_peer_gid: int | None = None,
     ) -> None:
         self.path = _validate_external_authority_socket(
-            _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path)
+            _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path),
+            expected_uid=expected_peer_uid,
+            expected_gid=expected_peer_gid,
         )
         if timeout_seconds <= 0 or timeout_seconds > 10:
             raise GenerationTerminationError("completion authority timeout is invalid")
         self.timeout_seconds = float(timeout_seconds)
         self.expected_key_id = expected_key_id
+        self.expected_peer_uid = expected_peer_uid
+        self.expected_peer_gid = expected_peer_gid
+        if expected_peer_uid is None or expected_peer_gid is None:
+            raise GenerationTerminationError("completion authority requires pinned peer identity")
         self._observed_key_id: str | None = None
 
     def _request(self, operation: str, **fields: object) -> Mapping[str, object]:
         body = {"protocol": "ghb-completion-authority-v1", "operation": operation, **fields}
         payload = (json.dumps(body, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
         try:
-            _validate_external_authority_socket(self.path)
+            _validate_external_authority_socket(
+                self.path,
+                expected_uid=self.expected_peer_uid,
+                expected_gid=self.expected_peer_gid,
+            )
             before = self.path.stat()
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                 client.settimeout(self.timeout_seconds)
@@ -115,7 +129,11 @@ class ExternalCompletionAuthority:
                 after = self.path.stat()
                 if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
                     raise GenerationTerminationError("external completion authority endpoint changed")
-                _validate_connected_peer(client)
+                _validate_connected_peer(
+                    client,
+                    expected_uid=self.expected_peer_uid,
+                    expected_gid=self.expected_peer_gid,
+                )
                 client.sendall(payload)
                 chunks: list[bytes] = []
                 while True:
@@ -196,7 +214,12 @@ class ExternalCompletionAuthority:
         )
 
 
-def _validate_external_authority_socket(path: Path) -> Path:
+def _validate_external_authority_socket(
+    path: Path,
+    *,
+    expected_uid: int | None = None,
+    expected_gid: int | None = None,
+) -> Path:
     path = Path(path)
     if not path.is_absolute() or path.is_symlink() or not path.exists():
         raise GenerationTerminationError("external completion authority socket is missing or unsafe")
@@ -208,28 +231,48 @@ def _validate_external_authority_socket(path: Path) -> Path:
         raise GenerationTerminationError("external completion authority endpoint is not a Unix socket")
     if info.st_uid == os.getuid():
         raise GenerationTerminationError("external completion authority must be owned by a different UID")
-    if stat.S_IMODE(info.st_mode) & 0o022:
-        raise GenerationTerminationError("external completion authority socket is writable by group or others")
+    if expected_uid is not None and info.st_uid != expected_uid:
+        raise GenerationTerminationError("external completion authority socket UID pin drifted")
+    if expected_gid is not None and info.st_gid != expected_gid:
+        raise GenerationTerminationError("external completion authority socket GID pin drifted")
+    if stat.S_IMODE(info.st_mode) != 0o660:
+        raise GenerationTerminationError("external completion authority socket must be service-owned 0660")
+    service_uid = info.st_uid
+    service_gid = info.st_gid
     cursor = path.parent
+    first_parent = True
     while cursor != cursor.parent:
         if cursor.is_symlink() or not cursor.is_dir():
             raise GenerationTerminationError("external completion authority parent chain is unsafe")
         parent_info = cursor.stat()
         if parent_info.st_uid == os.getuid() or stat.S_IMODE(parent_info.st_mode) & 0o022:
             raise GenerationTerminationError("external completion authority parent is replaceable")
+        if first_parent and (parent_info.st_uid != service_uid or parent_info.st_gid != service_gid):
+            raise GenerationTerminationError("external completion authority parent identity drifted")
+        first_parent = False
         cursor = cursor.parent
     return path
 
 
-def _validate_connected_peer(client: socket.socket) -> None:
+def _validate_connected_peer(
+    client: socket.socket,
+    *,
+    expected_uid: int | None = None,
+    expected_gid: int | None = None,
+) -> None:
     if not hasattr(socket, "SO_PEERCRED"):
         raise GenerationTerminationError("external completion authority peer credentials are unavailable")
     raw = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
     if len(raw) < 8:
         raise GenerationTerminationError("external completion authority peer credentials are invalid")
     peer_uid = int.from_bytes(raw[4:8], "little")
+    peer_gid = int.from_bytes(raw[8:12], "little") if len(raw) >= 12 else None
     if peer_uid == os.getuid():
         raise GenerationTerminationError("external completion authority peer is not external")
+    if expected_uid is not None and peer_uid != expected_uid:
+        raise GenerationTerminationError("external completion authority peer UID drifted")
+    if expected_gid is not None and peer_gid != expected_gid:
+        raise GenerationTerminationError("external completion authority peer GID drifted")
 
 
 def install_completion_authority(authority: CompletionAuthority) -> None:
@@ -260,7 +303,26 @@ def get_completion_authority() -> CompletionAuthority:
     key_id = key_path.read_text(encoding="ascii").strip()
     if _DIGEST.fullmatch(key_id) is None:
         raise GenerationTerminationError("external completion authority key pin is invalid")
-    return ExternalCompletionAuthority(expected_key_id=key_id)
+    def read_identity_pin(path: Path, label: str) -> int:
+        if path.is_symlink() or not path.is_file():
+            raise GenerationTerminationError(f"external completion authority {label} pin is missing")
+        pin = path.read_text(encoding="ascii").strip()
+        if not pin.isdigit():
+            raise GenerationTerminationError(f"external completion authority {label} pin is invalid")
+        value = int(pin, 10)
+        if value < 0:
+            raise GenerationTerminationError(f"external completion authority {label} pin is invalid")
+        return value
+
+    peer_uid = read_identity_pin(_DEFAULT_AUTHORITY_PEER_UID, "peer UID")
+    peer_gid = read_identity_pin(_DEFAULT_AUTHORITY_PEER_GID, "peer GID")
+    if peer_uid == os.getuid():
+        raise GenerationTerminationError("external completion authority peer UID must be different")
+    return ExternalCompletionAuthority(
+        expected_key_id=key_id,
+        expected_peer_uid=peer_uid,
+        expected_peer_gid=peer_gid,
+    )
 
 
 def ensure_completion_authority_ready(*, authority: CompletionAuthority | None = None) -> None:

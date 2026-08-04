@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -15,7 +17,12 @@ from tools.ghb_phase1b.completion_authority_service import (
     CompletionAuthorityLedger,
     CompletionAuthorityServer,
 )
-from tools.ghb_phase1b.generation_termination import ExternalCompletionAuthority
+from tools.ghb_phase1b.generation_termination import (
+    ExternalCompletionAuthority,
+    GenerationTerminationError,
+    _validate_connected_peer,
+    _validate_external_authority_socket,
+)
 import tools.ghb_phase1b.generation_termination as generation_termination
 
 
@@ -69,7 +76,12 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             root = Path(raw)
             socket_path = root / "authority.sock"
             ledger = CompletionAuthorityLedger(root / "ledger.jsonl", secret=b"authority-test-secret")
-            server = CompletionAuthorityServer(socket_path, ledger)
+            server = CompletionAuthorityServer(
+                socket_path,
+                ledger,
+                client_uid=os.getuid() + 1,
+                client_gid=os.getgid(),
+            )
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -87,7 +99,11 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                     generation_termination,
                     "_validate_connected_peer",
                 ):
-                    client = ExternalCompletionAuthority(socket_path)
+                    client = ExternalCompletionAuthority(
+                        socket_path,
+                        expected_peer_uid=4242,
+                        expected_peer_gid=4343,
+                    )
                     client._request("probe")
                     token = client.prepare(b"binding")
                     signature = client.commit(token, b"completion")
@@ -96,6 +112,104 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join(timeout=2)
+
+    def test_server_requires_an_explicit_client_identity_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger = CompletionAuthorityLedger(root / "ledger.jsonl", secret=b"authority-test-secret")
+            with self.assertRaises(AuthorityProtocolError):
+                CompletionAuthorityServer(root / "authority.sock", ledger)
+
+    def test_server_peer_credentials_require_allowlisted_uid_and_gid(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger = CompletionAuthorityLedger(root / "ledger.jsonl", secret=b"authority-test-secret")
+            server = CompletionAuthorityServer(
+                root / "authority.sock",
+                ledger,
+                client_uid=4242,
+                client_gid=4343,
+            )
+
+            def peer(uid: int, gid: int) -> socket.socket:
+                connection = mock.Mock()
+                connection.getsockopt.return_value = struct.pack("3i", 123, uid, gid)
+                return connection
+
+            server._validate_peer(peer(4242, 4343))
+            with self.assertRaises(AuthorityProtocolError):
+                server._validate_peer(peer(4243, 4343))
+            with self.assertRaises(AuthorityProtocolError):
+                server._validate_peer(peer(4242, 4344))
+
+    def test_server_fails_closed_when_peer_credentials_are_unavailable(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger = CompletionAuthorityLedger(root / "ledger.jsonl", secret=b"authority-test-secret")
+            server = CompletionAuthorityServer(
+                root / "authority.sock",
+                ledger,
+                client_uid=4242,
+                client_gid=4343,
+            )
+            connection = mock.Mock()
+            connection.getsockopt.side_effect = OSError("unsupported")
+            with self.assertRaises(AuthorityProtocolError):
+                server._validate_peer(connection)
+
+    def test_external_socket_contract_requires_shared_group_mode_and_pins_identity(self) -> None:
+        with tempfile.TemporaryDirectory(dir=str(Path.home())) as raw:
+            root = Path(raw)
+            socket_path = root / "authority.sock"
+            server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                server_socket.bind(str(socket_path))
+                os.chmod(socket_path, 0o660)
+                info = socket_path.stat()
+                # The production caller is a different UID from the service
+                # owner; use a patched operator UID for this local contract
+                # test so no ownership mutation is required.
+                with mock.patch(
+                    "tools.ghb_phase1b.generation_termination.os.getuid",
+                    return_value=info.st_uid - 1,
+                ):
+                    self.assertEqual(
+                        _validate_external_authority_socket(
+                            socket_path,
+                            expected_uid=info.st_uid,
+                            expected_gid=info.st_gid,
+                        ),
+                        socket_path,
+                    )
+                    os.chmod(socket_path, 0o600)
+                    with self.assertRaises(GenerationTerminationError):
+                        _validate_external_authority_socket(
+                            socket_path,
+                            expected_uid=info.st_uid,
+                            expected_gid=info.st_gid,
+                        )
+                    os.chmod(socket_path, 0o666)
+                    with self.assertRaises(GenerationTerminationError):
+                        _validate_external_authority_socket(
+                            socket_path,
+                            expected_uid=info.st_uid,
+                            expected_gid=info.st_gid,
+                        )
+            finally:
+                server_socket.close()
+
+    def test_connected_peer_must_match_pinned_uid_and_gid(self) -> None:
+        client = mock.Mock()
+        client.getsockopt.return_value = struct.pack("3i", 123, 4242, 4343)
+        with mock.patch(
+            "tools.ghb_phase1b.generation_termination.os.getuid",
+            return_value=1000,
+        ):
+            _validate_connected_peer(client, expected_uid=4242, expected_gid=4343)
+            with self.assertRaises(GenerationTerminationError):
+                _validate_connected_peer(client, expected_uid=4243, expected_gid=4343)
+            with self.assertRaises(GenerationTerminationError):
+                _validate_connected_peer(client, expected_uid=4242, expected_gid=4344)
 
 
 if __name__ == "__main__":

@@ -262,18 +262,42 @@ class CompletionAuthorityLedger:
 class CompletionAuthorityServer:
     """Newline-delimited JSON server for a service-owned ledger."""
 
-    def __init__(self, socket_path: Path, ledger: CompletionAuthorityLedger) -> None:
+    def __init__(
+        self,
+        socket_path: Path,
+        ledger: CompletionAuthorityLedger,
+        *,
+        client_uid: int | None = None,
+        client_gid: int | None = None,
+    ) -> None:
         self.socket_path = Path(socket_path)
         self.ledger = ledger
+        if not isinstance(client_uid, int) or client_uid < 0:
+            raise AuthorityProtocolError("completion authority client UID pin is required")
+        if not isinstance(client_gid, int) or client_gid < 0:
+            raise AuthorityProtocolError("completion authority client GID pin is required")
+        if client_uid == os.getuid():
+            raise AuthorityProtocolError("completion authority client must be a different UID")
+        self.client_uid = client_uid
+        self.client_gid = client_gid
         self._server: socket.socket | None = None
         self._stop = threading.Event()
 
     def _validate_peer(self, connection: socket.socket) -> None:
-        if hasattr(socket, "SO_PEERCRED"):
+        if not hasattr(socket, "SO_PEERCRED"):
+            raise AuthorityProtocolError("peer credentials are unavailable")
+        try:
             raw = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            uid = int.from_bytes(raw[4:8], "little")
-            if uid == os.getuid():
-                raise AuthorityProtocolError("same-uid completion authority client is not allowed")
+        except OSError as error:
+            raise AuthorityProtocolError("peer credentials could not be read") from error
+        if len(raw) < 12:
+            raise AuthorityProtocolError("peer credentials are invalid")
+        uid = int.from_bytes(raw[4:8], "little")
+        gid = int.from_bytes(raw[8:12], "little")
+        if uid != self.client_uid or gid != self.client_gid:
+            raise AuthorityProtocolError("peer is not the pinned completion authority client")
+        if uid == os.getuid():
+            raise AuthorityProtocolError("same-uid completion authority client is not allowed")
 
     def _response(self, **body: object) -> bytes:
         value = {
@@ -318,12 +342,31 @@ class CompletionAuthorityServer:
     def serve_forever(self) -> None:
         parent = self.socket_path.parent
         parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-        parent.chmod(0o755)
+        if parent.is_symlink() or not parent.is_dir():
+            raise AuthorityProtocolError("completion authority socket parent is unsafe")
+        parent_info = parent.stat()
+        if parent_info.st_uid != os.getuid() or stat.S_IMODE(parent_info.st_mode) & 0o022:
+            raise AuthorityProtocolError("completion authority socket parent is not service-owned")
+        if parent_info.st_gid != self.client_gid:
+            try:
+                os.chown(parent, -1, self.client_gid)
+            except OSError as error:
+                raise AuthorityProtocolError("completion authority socket parent group is not pinned") from error
+        os.chmod(parent, 0o750)
         if self.socket_path.exists():
             self.socket_path.unlink()
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(str(self.socket_path))
-        os.chmod(self.socket_path, 0o600)
+        try:
+            os.chown(self.socket_path, -1, self.client_gid)
+        except OSError as error:
+            server.close()
+            try:
+                self.socket_path.unlink()
+            except FileNotFoundError:
+                pass
+            raise AuthorityProtocolError("completion authority socket group is not pinned") from error
+        os.chmod(self.socket_path, 0o660)
         server.listen(16)
         server.settimeout(0.2)
         self._server = server
@@ -363,6 +406,8 @@ def _service_main() -> int:
     parser.add_argument("--socket", required=True, type=Path)
     parser.add_argument("--ledger", required=True, type=Path)
     parser.add_argument("--secret-file", required=True, type=Path)
+    parser.add_argument("--client-uid", required=True, type=int)
+    parser.add_argument("--client-gid", required=True, type=int)
     args = parser.parse_args()
     secret_path = args.secret_file
     if secret_path.is_symlink() or not secret_path.is_file():
@@ -374,6 +419,8 @@ def _service_main() -> int:
     server = CompletionAuthorityServer(
         args.socket,
         CompletionAuthorityLedger(args.ledger, secret=secret),
+        client_uid=args.client_uid,
+        client_gid=args.client_gid,
     )
     server.serve_forever()
     return 0
