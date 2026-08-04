@@ -32,7 +32,7 @@
   `sha256:11524dfa…`；该结论仅覆盖本地运行边界，真实 Canary readiness 仍 NO-GO。
 - `f985ddc` 已加入 `model_digest_kind`：`route-contract` 仅允许 Canary；manifest、authorization scope 和 live boundary 同步绑定。
 - `f985ddc` 已加入 runtime-only/composite Canary review validator；该路径显式返回 `global_m0=false`、`attestation=false`，不调用旧 Stage-C M0 preflight；composite 必须嵌入完整 runtime review record。
-- `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变 Stage-D runtime source closure；当前全套零模型测试为 `200/200 PASS`。
+- 历史提交 `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变当时的 Stage-D runtime source closure；该提交当时为 `200/200 PASS`，不代表当前计数。
 - 独立 source-bound reviewer `/root/stage_d_f985_final_check` 对 `f985ddc` route-contract/Canary-only
   closure 返回 `PASS`；聚焦 live-boundary 测试 `16/16 PASS`，无模型调用、无凭据读取、无 Permit。
 - 授权前对 review record 做了 schema-normalization：顶层字段已闭合，`validate_canary_prelive_review`
@@ -52,7 +52,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`217/217`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`220/220`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -71,9 +71,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`3baad19ba4a06d26fdbd9daec0f7cf00eaaf3c1c`
+- Current runtime implementation commit：`d4ef13a926cdc3d79c3e5d8f398cc52101462782`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，因本轮运行时修订已标为历史参考，不能替代新 reviewer。
-- Current implementation source digest：`sha256:55fb1b9adc48224272fca1477508fc792fe57dc53294f28235bfe917920566eb`
+- Current implementation source digest：`sha256:1fc3682013150f6869719dbc4550b124158f328fe497f5bbc729e9913d0de206`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
@@ -86,6 +86,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：对 `3baad19` hardening commit 进行独立 source-bound review；只有 reviewer 明确通过且另有新授权，才可讨论新 Generation。当前失败 Generation 不重试，Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：对 `d4ef13a` hardening commit 进行独立 source-bound review；只有 reviewer 明确通过且另有新授权，才可讨论新 Generation。当前失败 Generation 不重试，Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

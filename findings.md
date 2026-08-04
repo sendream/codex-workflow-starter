@@ -39,6 +39,8 @@
 | F26 | 历史 report 与 termination record 的 projection 变换未版本化、不可双向重建 | S1 | fixed-in-new-commit-pending-review | public source-record preimage + projection version + cross-validator |
 | F27 | generation terminal check 与 Canary admission 之间存在并发窗口 | S1 | fixed-in-new-commit-pending-review | authority-owned O_EXCL lease + completion marker + re-entry tests |
 | F28 | 终止记录时间戳缺少完整类型、UTC 格式和顺序校验 | S1 | fixed-in-new-commit-pending-review | `_parse_utc_timestamp()` + malformed/order tests |
+| F29 | runtime not-retained 报告可隐藏失败分类 | S1 | fixed-in-new-commit-pending-review | runtime 强制保留脱敏 diagnostic，并绑定分类/retryability |
+| F30 | 历史 termination-only 时间字段可与 report/termination 一起重签 | S1 | fixed-in-new-commit-pending-review | historical termination timestamp anchor + mutation test |
 
 ## Errors / Failed Attempts
 
