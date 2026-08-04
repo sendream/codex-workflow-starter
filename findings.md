@@ -31,8 +31,8 @@
 | F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-in-new-commit-pending-review | `docs/evidence/20260804-ghb-stage-d-live-gate-remediation.md` |
 | F19 | 当前 OpenAI 公共面仍无可验证 Provider Epoch；Screen/Formal 不应靠自报 available 状态放行 | S1 | hard-blocked | authorization/provider evidence negative tests |
 | F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算；执行状态还需防直接改写和并发重复调用 | S1 | resolved-locally | `7a90b60` sealed state/lock + startup drift regression；fresh source-bound review PASS |
-| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | fixed-in-new-commit-pending-review | `f985ddc` authorization/manifest/live-boundary TDD |
-| F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | fixed-in-new-commit-pending-review | `f985ddc` `validate_canary_prelive_review`、embedded review record 与 fail-closed Canary preflight |
+| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | resolved-locally | `f985ddc` authorization/manifest/live-boundary TDD；当前 source-bound review PASS |
+| F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | resolved-locally | `f985ddc` `validate_canary_prelive_review`、embedded review record、fail-closed Canary preflight；当前 source-bound review PASS |
 
 ## Errors / Failed Attempts
 
@@ -54,6 +54,6 @@
 
 - Active task：`20260804-ghb-stage-d-canary-materials`
 - Current phase：Sol/high live-gate hardening complete; live authorization pending
-- Next safe action：完成 `f985ddc` 的新隔离 source-bound review；保持 `user_authorized=false`，再闭合非机密合同和 route-contract，之后才准备精确 Canary scope。真实调用仍需单独明确授权。
+- Next safe action：保持 `user_authorized=false`，闭合非机密外部合同并准备 exact one-time Canary scope；真实调用仍需单独明确授权。
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

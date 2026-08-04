@@ -1,0 +1,40 @@
+{
+  "record_type": "stage_d_source_bound_route_contract_review_v1",
+  "reviewer_id": "/root/stage_d_f985_final_check",
+  "reviewed_head": "130abea8d1813c295a79607379040f831a72d844",
+  "runtime_head": "f985ddc6d913011134e712aa47559bedca4b2d60",
+  "source_digest": "sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5",
+  "reviewed_at": "2026-08-04T12:07:14Z",
+  "verdict": "PASS",
+  "scope": [
+    "authorization-route-contract",
+    "manifest-binding",
+    "canary-review-closure",
+    "focused-zero-model-tests"
+  ],
+  "test_command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v tools.ghb_phase1b.tests.test_live_boundary",
+  "test_result": {
+    "passed": 16,
+    "failed": 0,
+    "model_calls": 0
+  },
+  "claims": {
+    "canary_only": true,
+    "new_global_m0": false,
+    "new_attestation": false,
+    "screen_formal": "hard-blocked",
+    "production": false
+  },
+  "non_authorizing": true,
+  "credentials_read": false,
+  "permit_generated": false,
+  "authorization_generated": false,
+  "attestation_generated": false,
+  "provider_called": false,
+  "review_record_digest": "sha256:9e4be9f7baff83947c77ebe0ed0efcfdb0f5165a517fc91476663060aa594bb7",
+  "limitations": [
+    "Only static/source-bound runtime review and focused tests",
+    "No real live adapter or external provider verification",
+    "Does not authorize Canary, Screen, Formal, M0 or Attestation"
+  ]
+}

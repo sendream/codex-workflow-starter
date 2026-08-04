@@ -7,8 +7,8 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：source-bound Canary packet 非执行准备与外部合同闭合
-- Next Action：完成 `f985ddc` 的新隔离 source-bound review；随后绑定 route-contract 与 Canary-only
-  review，仍保持 `prepared-not-authorized`。不创建 Permit、不调用 Provider
+- Next Action：补齐非机密外部合同并准备 exact one-time Canary packet；仍保持
+  `prepared-not-authorized`。不创建 Permit、不调用 Provider
 - Blocked By：缺精确 live packet 的 model/review/auth 字段；当前没有 permit、没有模型调用
 
 ## Completed
@@ -29,11 +29,13 @@
 - Provider Epoch/Catalog 现在是带 availability/source 的条件证据；Canary 可记录 unavailable，
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
-- 当前 fresh source-bound review 已绑定 handoff `bab6258` / runtime `7a90b60` / `sha256:008de19…`：本地边界 PASS；
-  `f985ddc` 的 route-contract/Canary-only review 正等待新复核；真实 Canary readiness 仍 NO-GO。
+- 当前 fresh source-bound review 已通过，绑定 review checkout `130abea` / runtime `f985ddc` /
+  `sha256:11524dfa…`；该结论仅覆盖本地运行边界，真实 Canary readiness 仍 NO-GO。
 - `f985ddc` 已加入 `model_digest_kind`：`route-contract` 仅允许 Canary；manifest、authorization scope 和 live boundary 同步绑定。
 - `f985ddc` 已加入 runtime-only/composite Canary review validator；该路径显式返回 `global_m0=false`、`attestation=false`，不调用旧 Stage-C M0 preflight；composite 必须嵌入完整 runtime review record。
 - `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变 Stage-D runtime source closure；当前全套零模型测试为 `200/200 PASS`。
+- 独立 source-bound reviewer `/root/stage_d_f985_final_check` 对 `f985ddc` route-contract/Canary-only
+  closure 返回 `PASS`；聚焦 live-boundary 测试 `16/16 PASS`，无模型调用、无凭据读取、无 Permit。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
@@ -47,7 +49,7 @@
 | benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
-| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `bab6258` / `7a90b60` / `sha256:008de19…` |
+| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `docs/evidence/20260804-ghb-stage-d-route-contract-review.json` |
 
 ## Current gate state
 
@@ -59,9 +61,9 @@
 ## Handoff
 
 - Current runtime implementation commit：`f985ddc6d913011134e712aa47559bedca4b2d60`
-- 文档状态随当前提交更新；源绑定仍以 runtime `7a90b60` 和 source digest 为准。
+- 文档状态随当前提交更新；当前 route-contract review 绑定 runtime `f985ddc` 和 source digest `sha256:11524dfa…`。
 - Current implementation source digest：`sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5`
-- Fresh source-bound review record（non-authorizing）canonical digest：`sha256:2730cb2dd30086096727d495c211ff945de5890bedb2bec9348b2d7b45f85873`
+- Current route-contract review record（non-authorizing）canonical digest：`sha256:9e4be9f7baff83947c77ebe0ed0efcfdb0f5165a517fc91476663060aa594bb7`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
@@ -73,6 +75,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：新 runtime source-bound review → 非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
+- Remaining：非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

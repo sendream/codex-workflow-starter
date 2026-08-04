@@ -11,9 +11,10 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 fresh source-bound review 已绑定旧
-runtime `7a90b60` / `sha256:008de19…`，仅确认本地运行边界；`f985ddc` 新增 Canary-only
-route-contract 与 review scope 逻辑，正等待新的 source-bound review；Provider Epoch/Catalog
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。针对 `f985ddc` 的新 source-bound
+route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
+`130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
+route-contract 与 review scope 逻辑；Provider Epoch/Catalog
 现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate
 fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同语义、外层摘要和持久
@@ -57,6 +58,7 @@ nonce registry；当前仍未获得精确的 live authorization packet 和真实
 | LG1 | technical/runtime | close independent-review fail-open findings B1–B6 | TDD negative cases, new source digest | done |
 | LG2 | docs/review | refresh non-authorizing materials and source-bound handoff | new HEAD/digest, no permit/model call | done |
 | LG3 | technical/review | gate Authorized Adapter phase-start and startup source/outer recheck | 191 tests, no direct delegate bypass | done |
+| LG4 | independent review | review `f985ddc` route-contract/Canary-only closure | source-bound PASS; no provider/model call; no permit | done |
 
 ## Gate order
 
