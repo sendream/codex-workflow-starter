@@ -172,6 +172,42 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(observed["repo_file"])
         self.assertFalse(observed["agent_state"])
 
+    def test_sandboxed_live_run_retains_valid_egress_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            bridge = root / "codex_bridge.py"
+            bridge.write_text(
+                "import sys\n"
+                "sys.stdin.buffer.read()\n"
+                "print('{}', flush=True)\n",
+                encoding="utf-8",
+            )
+            bridge.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            command = (sys.executable, str(bridge))
+            guard = HostEgressGuard(root / "guard.sock")
+            with mock.patch(
+                "tools.ghb_phase1b.adapter.HostEgressGuard",
+                return_value=guard,
+            ), mock.patch(
+                "tools.ghb_phase1b.adapter.build_sandbox_argv",
+                side_effect=lambda value, **_: tuple(value),
+            ):
+                adapter = CommandAdapter(
+                    command,
+                    allowed_environment=frozenset(),
+                    max_stdout_bytes=4096,
+                    max_stderr_bytes=4096,
+                    sandboxed=True,
+                )
+                result = adapter.run(AgentRequest("receipt", workspace, b"{}", 2, {}))
+        self.assertEqual(result.return_code, 0)
+        self.assertIsNotNone(result.egress_receipt)
+        assert result.egress_receipt is not None
+        self.assertEqual(result.egress_receipt["state"], "closed")
+        self.assertIsNone(result.failure_domain)
+
     def test_live_sandbox_maps_bridge_without_mounting_repository_root(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

@@ -360,6 +360,122 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
         self.assertIn(b"direct-bypass-blocked", result.stdout)
         self.assertFalse(host_reached.is_set())
 
+    def test_bwrap_unshared_network_rejects_host_ipv6_and_udp_bypass(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ghb-egress-bypass-matrix-") as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            home = root / "home"
+            home.mkdir(mode=0o700)
+            (home / "auth.json").write_text("{}", encoding="utf-8")
+            (home / "auth.json").chmod(0o600)
+            tcp4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            tcp4.bind(("127.0.0.1", 0))
+            tcp4.listen(1)
+            tcp4.settimeout(0.2)
+            tcp4_port = tcp4.getsockname()[1]
+            try:
+                tcp6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+                tcp6.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                tcp6.bind(("::1", 0))
+                tcp6.listen(1)
+                tcp6.settimeout(0.2)
+            except OSError as error:
+                tcp4.close()
+                self.skipTest(f"IPv6 loopback is unavailable: {error}")
+            tcp6_port = tcp6.getsockname()[1]
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.bind(("127.0.0.1", 0))
+            udp.settimeout(0.2)
+            udp_port = udp.getsockname()[1]
+            reached = {"tcp4": threading.Event(), "tcp6": threading.Event(), "udp": threading.Event()}
+
+            def observe_tcp(listener: socket.socket, key: str) -> None:
+                try:
+                    connection, _ = listener.accept()
+                except (socket.timeout, OSError):
+                    return
+                reached[key].set()
+                connection.close()
+
+            def observe_udp() -> None:
+                try:
+                    _payload, address = udp.recvfrom(128)
+                except (socket.timeout, OSError):
+                    return
+                reached["udp"].set()
+                try:
+                    udp.sendto(b"unexpected-host-response", address)
+                except OSError:
+                    pass
+
+            threads = [
+                threading.Thread(target=observe_tcp, args=(tcp4, "tcp4"), daemon=True),
+                threading.Thread(target=observe_tcp, args=(tcp6, "tcp6"), daemon=True),
+                threading.Thread(target=observe_udp, daemon=True),
+            ]
+            for thread in threads:
+                thread.start()
+            bridge_root = root / "bridge"
+            bridge_root.mkdir()
+            bridge = bridge_root / "codex_bridge.py"
+            bridge.write_text(
+                "import socket\n"
+                "blocked=[]\n"
+                f"try:\n    socket.create_connection(('127.0.0.1', {tcp4_port}), timeout=1)\n"
+                "except OSError:\n    blocked.append('tcp4')\n"
+                f"try:\n    socket.create_connection(('::1', {tcp6_port}), timeout=1)\n"
+                "except OSError:\n    blocked.append('tcp6')\n"
+                "try:\n"
+                f"    udp=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); udp.settimeout(.3); udp.sendto(b'x', ('127.0.0.1', {udp_port})); udp.recvfrom(128)\n"
+                "except OSError:\n    blocked.append('udp')\n"
+                "if len(blocked) == 3:\n    print('direct-matrix-blocked', flush=True); raise SystemExit(0)\n"
+                "raise SystemExit(24)\n",
+                encoding="utf-8",
+            )
+            bridge.chmod(0o700)
+            shutil.copy2(Path(__file__).parents[1] / "egress_guard.py", bridge_root / "egress_guard.py")
+            executable = root / "fake-codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            executable.chmod(0o700)
+            guard = HostEgressGuard(
+                root / "guard" / "guard.sock",
+                connector=lambda *_: self.fail("proxy was not expected"),
+            )
+            guard.start()
+            try:
+                command = (
+                    "/usr/bin/python3", str(bridge),
+                    "--codex-executable", str(executable),
+                    "--codex-home", str(home),
+                    "--codex-binary-digest", "sha256:" + "0" * 64,
+                    "--codex-home-digest", "sha256:" + "0" * 64,
+                    "--timeout-seconds", "5",
+                    "--model", "gpt-5.6-sol",
+                    "--reasoning-effort", "high",
+                )
+                argv = build_sandbox_argv(
+                    command,
+                    workspace=workspace,
+                    egress_guard={
+                        "socket_path": guard.socket_path,
+                        "proxy_port": 18080,
+                        "digest": egress_guard_digest(),
+                    },
+                )
+                result = subprocess.run(argv, cwd=workspace, capture_output=True, timeout=15, check=False)
+            finally:
+                guard.close()
+                tcp4.close()
+                tcp6.close()
+                udp.close()
+                for thread in threads:
+                    thread.join(timeout=1)
+
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        self.assertIn(b"direct-matrix-blocked", result.stdout)
+        self.assertFalse(any(event.is_set() for event in reached.values()))
+
     def test_bwrap_proxy_guard_rejects_wrong_connect_authority(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-deny-") as raw:
             root = Path(raw)

@@ -3,7 +3,7 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260805-ghb-stage-d-e2-network-policy-hardening`
+- Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
@@ -44,6 +44,11 @@
 | F31 | max 独立审查发现活动 `SOL_HIGH_CONTRACT` 仍导出 e1，旧 e1 模板/文档仍呈 prepared，e2 readiness/root 状态未刷新 | S1 | fixed-locally-review-pending | `1c4c332` + e2 template/readiness artifact |
 | F32 | inner Codex network policy 已闭合并绑定 digest；live bridge 已切换为 `--unshare-net` 并要求 Host-owned egress guard | S1 | fixed-locally-current-review-pending | `tools/ghb_phase1b/egress_guard.py` + 244 tests |
 | F33 | egress guard 尚未经过当前精确 HEAD 的独立 source-bound review；不能把本地 default-deny 测试升级为真实 endpoint-only 资格 | S1 | hard-blocked-review-pending | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` |
+| F34 | egress guard 的 `max_connections=8` 目前只作用于 listen backlog，未执行总量/并发/流量/关闭预算 | S1 | fixed-locally-review-pending | bounded worker/connection/byte/time quotas + close/receipt regressions; fresh review required |
+| F35 | 尚无完整零模型 `bwrap --unshare-net → loopback proxy → Unix socket → Host Guard → fake upstream` 集成测试 | S1 | fixed-locally-review-pending | fake-upstream relay, wrong-SNI, IPv4/IPv6/UDP direct-bypass tests; fresh review required |
+| F36 | bounded Provider Home 中认证材料对 Candidate 工具子进程的可读性尚未被零模型探针证明 | S1 | fixed-locally-review-pending | local Codex sandbox credential-boundary probe; no Provider call |
+| F37 | 根状态自检仍显示 `task_id=null`、`risk_tier=null`、`strict_required=false` 且无当前 run manifest，真实外部调用门禁存在 fail-open 风险 | S1 | fixed-locally-review-pending | current run manifest + strict root-state self-check pass |
+| F38 | 最终实现尚未推送到 origin，外部审核者无法取得精确远端 checkout | S1 | pending-current-push | current branch ahead origin; push is next gate |
 
 ## Errors / Failed Attempts
 
@@ -64,8 +69,14 @@
 
 ## Reboot Facts
 
-- Active task：`20260805-ghb-stage-d-e2-hardening`
+- Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：完成当前材料/状态 digest 收口并进行 fresh source-bound review；未 review、未精确授权前不调用 Provider。
+- Next safe action：推送当前本地修复并让新的 max reviewer 绑定远端精确 HEAD；未 review、未精确授权前不调用 Provider。
+
+## Knowledge Promotion
+
+| target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|---|
+| Stage-D pre-Canary hardening contract | defer | updates | deferred | `docs/evidence/20260805-ghb-stage-d-max-progress-review.md` | local-independent-review | after E2H9-E2H12 and fresh remote review | `progress.md` Final Evidence Ledger | 不把本地 NO-GO 审查或未完成外部验证提升为 starter/global knowledge；owner: main Codex |
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

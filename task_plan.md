@@ -1,11 +1,27 @@
 # Task Plan
 
+## Workflow Routing
+
+- Risk Tier: `high`
+- Impact Scope: `external-system`
+
 ## Current phase
 
-- 阶段：Successor e2 网络边界硬化（Screen/Formal 继续阻塞）
-- Active task id：`20260805-ghb-stage-d-egress-guard-hardening`
+- 阶段：Successor e2 Canary 前硬化（Screen/Formal 继续阻塞）
+- Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
+
+## Behavior Scenarios
+
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S-local | host-only maintainer | Stage-D source and tests are present; no Provider credential is loaded | run the local unittest, compile, and diff checks | local contract evidence is reproducible; no external-system claim is granted | contract | expected local-only evidence boundary | local-stage-d-contracts | integration | command output | verified |
+| S-scope | host-owned release boundary | runtime/authority source closure is frozen | compare source, runtime, guard, and policy digests before execution | any drift blocks live startup and requires a new review generation | boundary | test-only and docs-only drift are reported separately | runtime-immutability | contract | digest comparison | verified |
+| S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
+| S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | local-pass/review-pending |
+| S-canary | external-system boundary | exact e2 permit is absent or not consumed | attempt to start the Transport Canary | startup is denied; no Provider call is made; no receipt is issued | permission-deny | one-time permit, no retry, Provider Epoch unavailable is Canary-only evidence | e2-transport-canary | manual-gate | authorization artifact | blocked |
+| S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
 ## 当前结论
 
@@ -22,7 +38,7 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 授权；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 e2 未授权、未调用 Provider，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动；本地 245 项测试通过。Guard 尚未经过新的独立 source-bound review，e2 Canary 继续硬阻断。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动。针对 `eda1e30` 的 max review 发现的配额、零模型 fake-upstream、credential boundary 和严格根状态问题已在本地以 TDD 修复，当前本地验证为 `269/269 PASS`；这些修复仍需推送后由新的 source-bound max reviewer 复核。e2 Canary 继续硬阻断。
 
 ## Requirement Contract
 
@@ -65,15 +81,19 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H1 | technical | successor e2 runtime generation binding | authorization/manifest/readiness/live boundary all target e2; e1 rejected | done |
 | E2H2 | technical | receipt canonical rehydration and authority consumption | forged PASS and copied-root replay rejected | done |
 | E2H3 | docs/validation | refresh e2 materials and current root state | HEAD/source/tests bound; e2 readiness artifact; full local validation | done |
-| E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | in_progress |
+| E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | superseded-by-E2H8 |
 | E2H5 | technical | closed Codex network policy and zero-model network separation | 239 tests; exact policy digest; generic probe unshares network | done |
-| E2H6 | technical | source-bound Host-owned egress guard | 245 tests; default-deny CONNECT; live guard required; `--unshare-net` | done |
+| E2H6 | technical | source-bound Host-owned egress guard | 269 tests; default-deny CONNECT; live guard required; `--unshare-net` | done |
 | E2H7 | docs/validation | rebind materials/readiness/root state to guard-enabled source | current source digest, guard digest, readiness digest and no Provider call | done |
-| E2H8 | independent review | review exact guard-enabled checkout | no Provider call; fresh max source-bound verdict | in_progress |
+| E2H8 | independent review | review exact guard-enabled checkout | no Provider call; fresh max source-bound verdict | superseded-by-E2H12 (pre-fix NO-GO) |
+| E2H9 | technical/TDD | enforce guard connection/byte/time quotas | bounded workers, counters, shutdown and negative tests | done-locally |
+| E2H10 | technical/TDD | zero-model end-to-end fake-upstream network test | bwrap/proxy/Unix/guard relay and bypass negatives | done-locally |
+| E2H11 | technical/TDD | prove or remove bounded-home credential visibility | nested zero-model probe; no credential read | done-locally |
+| E2H12 | docs/validation/review | strict root-state gate, push, remote source-bound review | task/run manifest, exact remote HEAD, fresh max verdict | in_progress |
 
 ## Gate order
 
-1. Fresh source-bound pre-live review for the current Stage-D implementation head（旧 review 不可复用）。
+1. 提交并推送当前本地修复后，fresh source-bound pre-live review（`eda1e30` 的旧 review 不可复用）。
 2. Explicit authorization packet for the exact Sol/high Generation.
 3. Real Transport Canary in its own root; independent review. Canary 失败时停止且不得重试。
 4. New 40-trial Screen. Failure stops the campaign.
@@ -82,20 +102,21 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 
 ## Verification Matrix
 
-| acceptance / risk | scenario_id | required checks | evidence |
-|---|---|---|---|
-| local Stage-D contracts | S-local | 245 tests, compile, diff-check | latest command output after guard implementation |
-| runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
-| route readiness | S-zero-model | e2 host artifact, Sandbox, 0 calls | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
-| historical e1 endpoint | S-canary | historical auth + independent review | ran once; failed; e1 generation terminally closed |
-| Harness sensitivity | S-screen/S-formal | Screen then Formal gates | not run |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| local-stage-d-contracts | S-local | contract | command | 269 tests, compile, diff-check, strict root-state check | contract-schema | none | none | block | local command output |
+| runtime-immutability | S-scope | boundary | artifact | runtime/Authority closure diff is empty; test-only harness changes are separately reported | independent digest comparison | secret-scan | none | block | source closure report |
+| route-readiness | S-zero-model | permission-deny | artifact | e2 host artifact, Sandbox, 0 calls | host-only readiness oracle | none | none | block | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
+| e2-pre-canary-hardening | S-hardening | failure-path | command / artifact | quotas, fake-upstream relay, wrong authority, SNI, direct-bypass and credential visibility probes | independent fake upstream and host observer | sast | none | block | E2H9-E2H11 artifacts |
+| e2-transport-canary | S-canary | permission-deny | API response / manual note | exact one-time permit, isolated root, no retry, independent review | user authorization plus source-bound reviewer | none | block | current gate state |
+| screen-formal-gate | S-screen-formal | permission-deny | artifact | Screen then Formal gates remain closed until Canary and separate authorization | coordinator crosswalk and generation lease | none | none | block | coordinator state |
 
 ## Risks and stop conditions
 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同已闭合，但必须经过 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；`269/269` 仍只是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

@@ -2,12 +2,12 @@
 
 这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
 
-- Runtime implementation commit: `8d9b2cf9d408aa8ef504f17dff390e42f10dc992`
-- Current docs/materials/state commit: `a0baf34`
-- Stage-D source digest: `sha256:7bba962afa85201f55ff681703530c3ba16c1a4c55213d7213d3c0c567668c6b`
+- Runtime implementation commit: `cd90e65618b3470d1aff83752dc706111bbb20fe`
+- Documentation/state binding: this record is committed separately and must be checked against the exact remote HEAD by the next source-bound reviewer.
+- Stage-D source digest: `sha256:b21121fd43970c02ca9a7301d2e65053523715b7b73111474ba50d6a1d0d7b33`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
-- Egress guard digest: `sha256:3a05ae8be4daf7a6a6bd1381e0b328141e60867feffd414ef2cf9ab58cb93778`
-- Local test result: `245/245 PASS`
+- Egress guard digest: `sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
+- Local test result: `269/269 PASS`
 - Provider/API calls: `0`
 - Credentials read: `false`
 
@@ -22,7 +22,7 @@
 
 ## 尚未证明、因此继续硬阻断
 
-- 受控 egress guard 已实现并通过本地负向测试，但尚未由新的独立 source-bound reviewer 审查；因此尚未把它升级为 live Canary 资格。
+- 受控 egress guard、配额、关闭语义和零模型端到端负向矩阵已通过本地测试，但尚未由新的独立 source-bound reviewer 审查；因此尚未把它升级为 live Canary 资格。
 - 本地测试尚未、也不会调用真实 Provider；它们只验证 default-deny、Unix socket、`--unshare-net` 和策略摘要绑定。
 - e2 尚未生成授权 packet，未读取凭据，未调用 Canary；Screen、Formal、M0、Attestation 和生产发布均保持阻断。
 
