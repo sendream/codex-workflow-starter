@@ -44,6 +44,69 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
+    def test_contract_semantics_reject_secret_like_and_wrong_shape_artifacts(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        value["contracts"]["endpoint"]["artifact"] = {"client_secret": "opaque"}
+        value["contracts"]["endpoint"]["digest"] = canonical_material_digest(
+            value["contracts"]["endpoint"]["artifact"]
+        )
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["contracts"]["endpoint"]["artifact"] = {
+            "record_type": "unexpected",
+            "endpoint": "logical-endpoint",
+        }
+        value["contracts"]["endpoint"]["digest"] = canonical_material_digest(
+            value["contracts"]["endpoint"]["artifact"]
+        )
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+    def test_token_accounting_does_not_allow_estimation_or_wall_time(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["token_accounting"] = {
+            "mode": "unavailable",
+            "source": "wall-time-estimate",
+            "estimation_allowed": False,
+            "missing_usage_action": "record-unavailable",
+        }
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["token_accounting"] = {
+            "mode": "measured",
+            "source": "provider-explicit-usage-channel",
+            "estimation_allowed": True,
+            "missing_usage_action": "stop",
+        }
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+    def test_fixed_generation_schedule_and_hard_stops_are_closed(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        value["identity"]["experiment_generation"] = "wrong-generation"
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["schedule_digests"]["extra"] = value["runtime"]["schedule_digests"]["screen"]
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["hard_stops"] = value["hard_stops"][:-1]
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+    def test_materials_draft_keeps_authorization_id_empty(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        value["authorization_drafts"]["canary"]["authorization_id"] = "draft-id"
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
     def test_authorization_or_secret_material_is_rejected(self) -> None:
         value = load_materials_template(TEMPLATE)
         value["authorization_drafts"]["canary"]["user_authorized"] = True

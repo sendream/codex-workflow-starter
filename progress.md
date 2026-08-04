@@ -24,12 +24,13 @@
 - 非机密 Canary 材料模板、草案校验器和执行前硬停止清单。
 - 当前提交对应的外部 pre-live intake 与独立 reviewer 交接要求。
 - 用户已确认 Transport Canary scope；该决定不等于可执行 permit。
+- 独立审查发现的材料校验 fail-open 已修复，并增加合同语义、token accounting、generation、schedule、hard-stop 和空 authorization 回归。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`167/167`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`171/171`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
@@ -45,7 +46,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18`
+- Current implementation source digest：`sha256:9ba42c187b13613c08e07ed9b542b935cb6045977cd60bf5718a92ce90ea869d`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`

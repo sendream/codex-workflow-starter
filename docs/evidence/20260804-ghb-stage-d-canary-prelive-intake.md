@@ -7,10 +7,10 @@
 当前边界：
 
 ```text
-implementation head: 0851456b5e135e7284899d666968c46470755ec3
+runtime implementation head: 295f3b59d0309f1c01930b9dc3ac678563dc6875
 generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 model / effort: gpt-5.6-sol / high
-stage-d source digest: sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18
+stage-d source digest: sha256:9ba42c187b13613c08e07ed9b542b935cb6045977cd60bf5718a92ce90ea869d
 frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 screen / formal cap: 40 / 120
 status: prepared-not-authorized / phase1b-blocked
@@ -44,7 +44,7 @@ status: prepared-not-authorized / phase1b-blocked
 
 1. 将外部合同作为临时非机密 JSON 提供，不写入 Provider Home、Task Agent workspace 或 `.agent-state` 正式 Trial root。
 2. 使用 `tools.ghb_phase1b.materials` 的 canonical JSON 规则重新计算 digest；不接受外部自报 digest。
-3. 重新计算当前 `stage_d_source_digest`，并核对上表的 implementation head、冻结 benchmark 和 generation。
+3. 重新计算当前 `stage_d_source_digest`，并由 source-bound handoff 单独绑定 review checkout HEAD、冻结 benchmark 和 generation。
 4. 将完整当前 checkout 交给独立 reviewer；reviewer 必须重新读取源码，不能把项目方测试、旧报告或本文件当作证明。
 5. 只有 reviewer 对当前 source digest 给出明确结论，且用户对**唯一 Canary scope**另行批准后，才允许生成 phase-scoped Canary packet。
 

@@ -36,7 +36,7 @@ _TOP_LEVEL_FIELDS = frozenset(
 )
 _IDENTITY_FIELDS = frozenset(
     {
-        "head",
+        "runtime_implementation_head",
         "stage_d_source_digest",
         "suite_generation",
         "experiment_generation",
@@ -74,19 +74,97 @@ _RUNTIME_FIELDS = frozenset(
 _PROVIDER_HOME_FIELDS = frozenset({"allowed_files", "content_status", "digest"})
 _TOKEN_FIELDS = frozenset({"mode", "source", "estimation_allowed", "missing_usage_action"})
 _PREFLIGHT_FIELDS = frozenset({"stage_d_tests", "zero_model_calls", "status"})
+_SCHEDULE_FIELDS = frozenset({"screen", "formal"})
+_ENDPOINT_ARTIFACT_FIELDS = frozenset(
+    {
+        "record_type",
+        "endpoint",
+        "protocol",
+        "provider_id",
+        "provider_epoch",
+        "provider_epoch_source",
+        "catalog_snapshot_id",
+        "valid_from_utc",
+        "expires_at_utc",
+        "credential_material",
+    }
+)
+_CONFIGURATION_ARTIFACT_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "model",
+        "reasoning_effort",
+        "endpoint_contract_digest",
+        "argv_mode",
+        "codex_exec",
+        "outer_sandbox",
+        "environment_allowlist",
+        "provider_home_policy",
+    }
+)
+_CODEX_EXEC_FIELDS = frozenset(
+    {"ignore_user_config", "ephemeral", "skip_git_repo_check", "sandbox", "approval_policy"}
+)
+_PROVIDER_HOME_POLICY_FIELDS = frozenset({"allowed_files", "content_status"})
+_RESOURCE_ARTIFACT_FIELDS = frozenset(
+    {
+        "record_type",
+        "canary_attempt_cap",
+        "canary_model_call_cap",
+        "canary_timeout_seconds",
+        "screen_trial_cap",
+        "formal_trial_cap",
+        "trial_timeout_seconds",
+        "adapter_stdout_max_bytes",
+        "adapter_stderr_max_bytes",
+        "provider_stderr_max_bytes",
+        "prompt_max_bytes",
+        "response_max_bytes",
+        "provider_home_file_max_bytes",
+        "provider_home_total_max_bytes",
+        "retry_same_permit",
+        "token_accounting",
+    }
+)
+
+_EXPECTED_SUITE_GENERATION = "ghb-calibration-v2-g10"
+_EXPECTED_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+_EXPECTED_MODEL = "gpt-5.6-sol"
+_EXPECTED_REASONING_EFFORT = "high"
+_EXPECTED_FROZEN_BENCHMARK = "021ed4e0196d7149084f905453fae443510cf14e"
+_EXPECTED_HARD_STOPS = (
+    "missing external endpoint/provider epoch or runtime contract",
+    "source, manifest, argv, runtime or provider-home digest drift",
+    "missing independent source-bound pre-live review",
+    "user_authorized is not explicit for the exact phase scope",
+    "any credential, session, cache, log or raw provider output enters the material bundle",
+    "Canary failure, timeout, zero-call or receipt mismatch",
+    "Screen is not exactly 40 passing unique trials",
+    "Formal is not separately authorized after independent Screen review",
+)
 
 _FORBIDDEN_KEYS = frozenset(
     {
         "api_key",
+        "api_token",
         "access_token",
+        "auth",
+        "authorization",
         "password",
         "private_key",
+        "client_secret",
         "secret",
         "secret_value",
+        "session",
+        "cookie",
+        "cookies",
         "credential",
         "credentials",
         "headers",
         "query",
+        "token",
+        "tokens",
     }
 )
 _FORBIDDEN_VALUE = re.compile(
@@ -152,6 +230,97 @@ def _validate_digest(value: object, label: str, *, nullable: bool = False) -> No
         raise MaterialsError(f"{label} must be a sha256 digest")
 
 
+def _require_text(value: object, label: str) -> str:
+    if not isinstance(value, str) or not value or value.startswith("<"):
+        raise MaterialsError(f"{label} must be a concrete non-empty string")
+    return value
+
+
+def _validate_endpoint_artifact(value: object) -> None:
+    artifact = _require_mapping(value, "contracts.endpoint.artifact")
+    _closed(artifact, _ENDPOINT_ARTIFACT_FIELDS, "contracts.endpoint.artifact")
+    if artifact["record_type"] != "stage_d_endpoint_contract_v1":
+        raise MaterialsError("endpoint artifact record_type is invalid")
+    for field in (
+        "endpoint",
+        "protocol",
+        "provider_id",
+        "provider_epoch",
+        "provider_epoch_source",
+        "catalog_snapshot_id",
+        "valid_from_utc",
+    ):
+        _require_text(artifact[field], f"contracts.endpoint.artifact.{field}")
+    if any(char in artifact["endpoint"] for char in ("://", "?", "&")):
+        raise MaterialsError("endpoint must be a logical non-URL identifier")
+    if artifact["expires_at_utc"] is not None:
+        _require_text(artifact["expires_at_utc"], "contracts.endpoint.artifact.expires_at_utc")
+    if artifact["credential_material"] != "excluded":
+        raise MaterialsError("endpoint credential_material must be excluded")
+
+
+def _validate_configuration_artifact(value: object, endpoint_contract: Mapping[str, object]) -> None:
+    artifact = _require_mapping(value, "contracts.configuration.artifact")
+    _closed(artifact, _CONFIGURATION_ARTIFACT_FIELDS, "contracts.configuration.artifact")
+    if artifact["record_type"] != "stage_d_configuration_contract_v1":
+        raise MaterialsError("configuration artifact record_type is invalid")
+    if artifact["experiment_generation"] != _EXPECTED_EXPERIMENT_GENERATION:
+        raise MaterialsError("configuration experiment generation drifted")
+    if artifact["model"] != _EXPECTED_MODEL or artifact["reasoning_effort"] != _EXPECTED_REASONING_EFFORT:
+        raise MaterialsError("configuration model route drifted")
+    endpoint_artifact = endpoint_contract["artifact"]
+    endpoint_digest = endpoint_contract["digest"]
+    if endpoint_artifact is None or endpoint_digest is None:
+        raise MaterialsError("configuration requires an endpoint contract")
+    if artifact["endpoint_contract_digest"] != endpoint_digest:
+        raise MaterialsError("configuration endpoint digest is not bound")
+    if artifact["argv_mode"] != "closed" or artifact["outer_sandbox"] != "bubblewrap-read-scope-v1":
+        raise MaterialsError("configuration execution boundary drifted")
+    if artifact["environment_allowlist"] != []:
+        raise MaterialsError("configuration environment allowlist must be empty")
+    codex_exec = _require_mapping(artifact["codex_exec"], "configuration.codex_exec")
+    _closed(codex_exec, _CODEX_EXEC_FIELDS, "configuration.codex_exec")
+    if codex_exec != {
+        "ignore_user_config": True,
+        "ephemeral": True,
+        "skip_git_repo_check": True,
+        "sandbox": "read-only",
+        "approval_policy": "never",
+    }:
+        raise MaterialsError("configuration Codex execution contract drifted")
+    home_policy = _require_mapping(artifact["provider_home_policy"], "configuration.provider_home_policy")
+    _closed(home_policy, _PROVIDER_HOME_POLICY_FIELDS, "configuration.provider_home_policy")
+    if home_policy != {"allowed_files": ["auth.json", "config.toml"], "content_status": "excluded"}:
+        raise MaterialsError("configuration Provider Home policy drifted")
+
+
+def _validate_resource_artifact(value: object) -> None:
+    artifact = _require_mapping(value, "contracts.resource.artifact")
+    _closed(artifact, _RESOURCE_ARTIFACT_FIELDS, "contracts.resource.artifact")
+    if artifact["record_type"] != "stage_d_resource_contract_v1":
+        raise MaterialsError("resource artifact record_type is invalid")
+    expected = {
+        "canary_attempt_cap": 1,
+        "canary_model_call_cap": 1,
+        "canary_timeout_seconds": 120,
+        "screen_trial_cap": 40,
+        "formal_trial_cap": 120,
+        "trial_timeout_seconds": 900,
+        "adapter_stdout_max_bytes": 1048576,
+        "adapter_stderr_max_bytes": 1048576,
+        "provider_stderr_max_bytes": 65536,
+        "prompt_max_bytes": 4194304,
+        "response_max_bytes": 262144,
+        "provider_home_file_max_bytes": 67108864,
+        "provider_home_total_max_bytes": 134217728,
+        "retry_same_permit": False,
+    }
+    for field, expected_value in expected.items():
+        if artifact[field] != expected_value:
+            raise MaterialsError(f"resource.{field} drifted")
+    _validate_token_accounting(artifact["token_accounting"], "contracts.resource.artifact.token_accounting")
+
+
 def _validate_contracts(value: object) -> None:
     contracts = _require_mapping(value, "contracts")
     if set(contracts) != set(_CONTRACT_NAMES):
@@ -169,19 +338,56 @@ def _validate_contracts(value: object) -> None:
             _validate_digest(digest, f"contracts.{name}.digest")
             if digest != canonical_material_digest(artifact):
                 raise MaterialsError(f"contracts.{name}.digest does not match artifact")
+            if name == "endpoint":
+                _validate_endpoint_artifact(artifact)
+            elif name == "configuration":
+                _validate_configuration_artifact(artifact, contracts["endpoint"])
+            else:
+                _validate_resource_artifact(artifact)
 
 
 def _validate_identity(value: object) -> None:
     identity = _require_mapping(value, "identity")
     _closed(identity, _IDENTITY_FIELDS, "identity")
-    if not isinstance(identity["head"], str) or _HEAD.fullmatch(identity["head"]) is None:
-        raise MaterialsError("identity.head must be a full git SHA")
+    if (
+        not isinstance(identity["runtime_implementation_head"], str)
+        or _HEAD.fullmatch(identity["runtime_implementation_head"]) is None
+    ):
+        raise MaterialsError("identity.runtime_implementation_head must be a full git SHA")
     _validate_digest(identity["stage_d_source_digest"], "identity.stage_d_source_digest")
-    if identity["reasoning_effort"] != "high" or identity["model"] != "gpt-5.6-sol":
+    if identity["reasoning_effort"] != _EXPECTED_REASONING_EFFORT or identity["model"] != _EXPECTED_MODEL:
         raise MaterialsError("identity must target gpt-5.6-sol/high")
-    for field in ("suite_generation", "experiment_generation", "frozen_benchmark_commit"):
-        if not isinstance(identity[field], str) or not identity[field]:
-            raise MaterialsError(f"identity.{field} is required")
+    if identity["suite_generation"] != _EXPECTED_SUITE_GENERATION:
+        raise MaterialsError("identity.suite_generation drifted")
+    if identity["experiment_generation"] != _EXPECTED_EXPERIMENT_GENERATION:
+        raise MaterialsError("identity.experiment_generation drifted")
+    if identity["frozen_benchmark_commit"] != _EXPECTED_FROZEN_BENCHMARK:
+        raise MaterialsError("identity.frozen_benchmark_commit drifted")
+
+
+def _validate_token_accounting(value: object, label: str) -> None:
+    token = _require_mapping(value, label)
+    _closed(token, _TOKEN_FIELDS, label)
+    mode = token["mode"]
+    if mode == "unavailable":
+        if token != {
+            "mode": "unavailable",
+            "source": "provider-explicit-only",
+            "estimation_allowed": False,
+            "missing_usage_action": "record-unavailable",
+        }:
+            raise MaterialsError("unavailable token accounting must not estimate")
+        return
+    if mode == "measured":
+        if token != {
+            "mode": "measured",
+            "source": "provider-explicit-usage-channel",
+            "estimation_allowed": False,
+            "missing_usage_action": "stop",
+        }:
+            raise MaterialsError("measured token accounting requires an explicit usage channel")
+        return
+    raise MaterialsError("token accounting mode is invalid")
 
 
 def _validate_runtime(value: object) -> None:
@@ -191,6 +397,8 @@ def _validate_runtime(value: object) -> None:
         raise MaterialsError("Stage-D trial caps drifted")
     if not isinstance(runtime["schedule_digests"], Mapping):
         raise MaterialsError("runtime.schedule_digests must be an object")
+    if set(runtime["schedule_digests"]) != _SCHEDULE_FIELDS:
+        raise MaterialsError("runtime.schedule_digests fields are not closed")
     for name in ("screen", "formal"):
         _validate_digest(runtime["schedule_digests"].get(name), f"runtime.schedule_digests.{name}")
     if runtime["approved_argv"] is not None:
@@ -207,12 +415,7 @@ def _validate_runtime(value: object) -> None:
     if home["content_status"] != "excluded":
         raise MaterialsError("Provider Home content must remain excluded")
     _validate_digest(home["digest"], "runtime.provider_home.digest", nullable=True)
-    token = _require_mapping(runtime["token_accounting"], "runtime.token_accounting")
-    _closed(token, _TOKEN_FIELDS, "runtime.token_accounting")
-    if token["mode"] not in {"unavailable", "measured"}:
-        raise MaterialsError("token accounting mode is invalid")
-    if token["mode"] == "unavailable" and token["estimation_allowed"] is not False:
-        raise MaterialsError("unavailable token accounting cannot allow estimation")
+    _validate_token_accounting(runtime["token_accounting"], "runtime.token_accounting")
 
 
 def _validate_authorization_drafts(value: object) -> None:
@@ -222,6 +425,8 @@ def _validate_authorization_drafts(value: object) -> None:
     for phase in _AUTH_PHASES:
         draft = _require_mapping(drafts[phase], f"authorization_drafts.{phase}")
         _closed(draft, _AUTH_FIELDS, f"authorization_drafts.{phase}")
+        if draft["authorization_id"] is not None:
+            raise MaterialsError("materials draft authorization_id must remain null")
         if draft["user_authorized"] is not False:
             raise MaterialsError("materials draft cannot authorize a live phase")
         if draft["authorization_scope_digest"] is not None:
@@ -259,6 +464,8 @@ def validate_materials_draft(value: object) -> dict[str, object]:
         raise MaterialsError("preflight.stage_d_tests must be a non-negative integer")
     if not isinstance(root["hard_stops"], list) or not root["hard_stops"]:
         raise MaterialsError("hard_stops must be a non-empty list")
+    if tuple(root["hard_stops"]) != _EXPECTED_HARD_STOPS:
+        raise MaterialsError("hard_stops are not the frozen Stage-D set")
     if any(not isinstance(item, str) or not item for item in root["hard_stops"]):
         raise MaterialsError("hard_stops contains an invalid item")
     return json.loads(canonical_material_bytes(dict(root)).decode("utf-8"))
