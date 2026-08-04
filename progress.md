@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：校验一次性 Sol/high Transport Canary 的规范化失败证据，并等待当前源码绑定的独立复核
-- Next Action：推送本轮失败证据闭合与 Generation 终止锁修订，交独立 reviewer；不重试、不运行 Screen/Formal
+- Next Action：推送本轮历史来源锚定、权威状态根和失败分类修订，交独立 reviewer；不重试、不运行 Screen/Formal
 - Blocked By：bridge/CLI 返回 nonzero（`provider/unknown_nonzero_exit` 分类，未保留 provider 原始回执）；当前 Generation 已终止，Screen/Formal 仍硬阻断
 
 ## Completed
@@ -44,14 +44,15 @@
 - 失败报告已补齐执行时间、授权 scope digest、nonce digest、不可重试标记、诊断闭合状态、验证源码 digest 和历史投影来源 digest；原始报告只作为摘要来源，不被重新解释为 provider 证明。
 - 同一 Experiment Generation 的失败现在写入私有原子终止记录；即使更换 nonce、permit 或 root，也不能在同代再次调用。
 - 终止记录的脱敏副本已纳入 `docs/evidence/20260804-ghb-stage-d-generation-termination.json`。
-- Canary admission 现在先在 permit 绑定的私有状态根上原子获取 generation lease；成功保留 completion marker，失败写 terminal marker，并覆盖两个不同 permit 的重入回归。
-- 历史报告与终止记录现在有版本化 projection、当前 verifier/source digest 和双向 provenance 重建校验。
+- Canary admission 现在在 authority-owned 的唯一状态根上原子获取 generation lease；packet 不能通过更换 replay registry root 绕过同代终止锁，并覆盖跨 root 回归。
+- 历史报告与终止记录现在有版本化 projection、独立公开 source-record preimage、当前 verifier/source digest 和双向 provenance 重建校验。
+- 失败分类采用闭合 stage/code/retryability registry；终止记录的三个 UTC 时间戳均进行类型、格式和顺序校验。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`211/211`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`217/217`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -70,9 +71,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`91897b4715cd67d0a1d416cd5051e88e6d9bec83`
+- Current runtime implementation commit：`3baad19ba4a06d26fdbd9daec0f7cf00eaaf3c1c`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，因本轮运行时修订已标为历史参考，不能替代新 reviewer。
-- Current implementation source digest：`sha256:2652b6ecaf857777adbc97b3083ffdbaa5167152615410732881811119968347`
+- Current implementation source digest：`sha256:55fb1b9adc48224272fca1477508fc792fe57dc53294f28235bfe917920566eb`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
@@ -85,6 +86,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：对当前 hardening commit 进行独立 source-bound review；只有 reviewer 明确通过且另有新授权，才可讨论新 Generation。当前失败 Generation 不重试，Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：对 `3baad19` hardening commit 进行独立 source-bound review；只有 reviewer 明确通过且另有新授权，才可讨论新 Generation。当前失败 Generation 不重试，Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
