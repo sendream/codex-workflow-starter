@@ -46,6 +46,7 @@ source-bound pre-live review 和真实授权，因此不得
 | H4 | technical | transport/coordinator | one-time receipt and report self-digest | tests pass | done |
 | E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |
 | MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
+| MAT2 | technical/docs | external pre-live intake and reviewer handoff | non-authorizing intake, current source binding, no live call | done |
 
 ## Gate order
 

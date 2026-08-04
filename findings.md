@@ -22,6 +22,7 @@
 | F9 | Canary 报告 digest 未覆盖失败摘要 | S2 | resolved-locally | self-consistent report digest |
 | F10 | 真实 Canary 前材料容易把非机密合同、授权和凭据混在一起 | S1 | resolved-locally | `materials.py` + materials template/checklist |
 | F11 | nonce/receipt registry 当前为进程内状态，跨进程 Canary→Screen 不可宣称连续性 | S1 | needs-more-evidence | materials checklist；需同进程 supervisor 或持久 registry |
+| F12 | 外部合同和当前 source-bound pre-live review 尚未提供 | S1 | needs-external-input | pre-live intake；不进入 live gate |
 
 ## Errors / Failed Attempts
 
@@ -43,6 +44,6 @@
 
 - Active task：`20260804-ghb-stage-d-canary-materials`
 - Current phase：Sol/high live-gate hardening complete; live authorization pending
-- Next safe action：补齐外部 contracts，取得 source-bound review，并由用户逐 phase 授权
+- Next safe action：按 pre-live intake 补齐外部 contracts，取得 source-bound review，并由用户逐 phase 授权
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

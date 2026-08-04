@@ -22,6 +22,7 @@
 - Provider stderr 超限立即终止 process group；旧 Terra route 在 bridge 边界也被拒绝。
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
 - 非机密 Canary 材料模板、草案校验器和执行前硬停止清单。
+- 当前提交对应的外部 pre-live intake 与独立 reviewer 交接要求。
 
 ## Validation
 
@@ -46,6 +47,7 @@
 - Current implementation source digest：`sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
+- External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
