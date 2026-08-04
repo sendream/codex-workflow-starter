@@ -33,6 +33,8 @@ def _manifest() -> dict[str, object]:
         "route_readiness_digest": "sha256:" + "2" * 64,
         "run_manifest_path": "docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json",
         "run_manifest_digest": "sha256:" + "3" * 64,
+        "authority_deployment_path": "docs/evidence/20260805-ghb-stage-d-authority-deployment-evidence.json",
+        "authority_deployment_digest": "sha256:" + "5" * 64,
         "credential_boundary": True,
         "status": "prepared-not-authorized",
         "provider_calls": 0,
@@ -144,6 +146,7 @@ class ReadinessManifestTests(unittest.TestCase):
             for name in (
                 "20260805-ghb-stage-d-e2-route-readiness.json",
                 "20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json",
+                "20260805-ghb-stage-d-authority-deployment-evidence.json",
             ):
                 shutil.copy2(source / name, root / name)
             manifest = json.loads(

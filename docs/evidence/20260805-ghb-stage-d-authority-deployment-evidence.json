@@ -1,0 +1,56 @@
+{
+  "contract_digest": "sha256:95e7472426b88d799dc488aff296727425e1c1d6ddb72735792dca18006f9211",
+  "credentials_read": false,
+  "digest": "sha256:f25172da762af9fa67577f28d057c0a8afe3b8717a64ac47b7b4f03045909c5b",
+  "observed_external_process": false,
+  "provider_calls": 0,
+  "record_type": "stage-d-authority-deployment-evidence-v1",
+  "redaction_status": "pass",
+  "rejection_matrix": {
+    "missing": [
+      "wrong_service_uid",
+      "wrong_socket_access_gid",
+      "wrong_peer_uid",
+      "wrong_peer_gid",
+      "wrong_key_pin",
+      "writable_pin",
+      "socket_mode_not_0660",
+      "replaceable_parent",
+      "ledger_chain_drift",
+      "restart_replay"
+    ],
+    "observed": {
+      "ledger_chain_drift": "not_observed",
+      "replaceable_parent": "not_observed",
+      "restart_replay": "not_observed",
+      "socket_mode_not_0660": "not_observed",
+      "writable_pin": "not_observed",
+      "wrong_key_pin": "not_observed",
+      "wrong_peer_gid": "not_observed",
+      "wrong_peer_uid": "not_observed",
+      "wrong_service_uid": "not_observed",
+      "wrong_socket_access_gid": "not_observed"
+    },
+    "required": [
+      "wrong_service_uid",
+      "wrong_socket_access_gid",
+      "wrong_peer_uid",
+      "wrong_peer_gid",
+      "wrong_key_pin",
+      "writable_pin",
+      "socket_mode_not_0660",
+      "replaceable_parent",
+      "ledger_chain_drift",
+      "restart_replay"
+    ],
+    "status": "blocked",
+    "unknown": []
+  },
+  "status": "blocked",
+  "steps": {
+    "prepare_abort": "blocked",
+    "prepare_commit_verify": "blocked",
+    "probe": "blocked",
+    "restart_replay": "not_observed"
+  }
+}

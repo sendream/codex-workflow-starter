@@ -1,0 +1,21 @@
+{
+  "algorithm": "external-hmac-sha256-v1",
+  "authority_id": "ghb-completion-authority-v1",
+  "digest": "sha256:95e7472426b88d799dc488aff296727425e1c1d6ddb72735792dca18006f9211",
+  "key_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "key_id_path": "/etc/ghb-stage-d/completion-authority.key-id",
+  "ledger_path": "/var/lib/ghb-stage-d/completion-authority/ledger.jsonl",
+  "ledger_record_type": "ghb-authority-ledger-event-v1",
+  "peer_gid": 1000,
+  "peer_gid_path": "/etc/ghb-stage-d/completion-authority.gid",
+  "peer_uid": 1000,
+  "peer_uid_path": "/etc/ghb-stage-d/completion-authority.uid",
+  "record_type": "stage-d-authority-deployment-contract-v1",
+  "schema_version": 1,
+  "service_gid": 2000,
+  "service_uid": 2000,
+  "socket_access_gid": 1000,
+  "socket_gid_path": "/etc/ghb-stage-d/completion-authority.socket-gid",
+  "socket_mode": "0660",
+  "socket_path": "/run/ghb-stage-d/completion-authority.sock"
+}

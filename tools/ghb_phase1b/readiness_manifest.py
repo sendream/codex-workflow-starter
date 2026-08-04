@@ -41,6 +41,8 @@ READINESS_MANIFEST_FIELDS = frozenset(
         "route_readiness_digest",
         "run_manifest_path",
         "run_manifest_digest",
+        "authority_deployment_path",
+        "authority_deployment_digest",
         "credential_boundary",
         "status",
         "provider_calls",
@@ -179,8 +181,10 @@ def validate_readiness_manifest(
         _digest(value[field], f"readiness manifest {field}")
     _path(value["route_readiness_path"], "route_readiness_path")
     _path(value["run_manifest_path"], "run_manifest_path")
+    _path(value["authority_deployment_path"], "authority_deployment_path")
     _path(value["test_receipt_path"], "test_receipt_path")
     _digest(value["test_receipt_digest"], "test_receipt_digest")
+    _digest(value["authority_deployment_digest"], "authority_deployment_digest")
     if type(value["test_count"]) is not int or value["test_count"] < 1:
         raise ReadinessManifestError("readiness manifest test_count is invalid")
     if type(value["executed_count"]) is not int or value["executed_count"] < 0:
@@ -263,6 +267,23 @@ def validate_readiness_manifest(
         actual = "sha256:" + hashlib.sha256(_canonical_bytes(run_body)).hexdigest()
         if supplied != actual[7:] or actual != value["run_manifest_digest"]:
             raise ReadinessManifestError("run manifest artifact digest drifted")
+        authority_path = base / str(value["authority_deployment_path"])
+        if authority_path.is_symlink() or not authority_path.is_file():
+            raise ReadinessManifestError("authority deployment evidence is missing or unsafe")
+        authority = json.loads(authority_path.read_text(encoding="utf-8"))
+        if not isinstance(authority, Mapping):
+            raise ReadinessManifestError("authority deployment evidence is not an object")
+        authority_body = dict(authority)
+        authority_supplied = authority_body.pop("digest", None)
+        authority_actual = "sha256:" + hashlib.sha256(_canonical_bytes(authority_body)).hexdigest()
+        if authority_supplied != authority_actual or authority_actual != value["authority_deployment_digest"]:
+            raise ReadinessManifestError("authority deployment evidence digest drifted")
+        if authority.get("record_type") != "stage-d-authority-deployment-evidence-v1":
+            raise ReadinessManifestError("authority deployment evidence record type is invalid")
+        if authority.get("status") not in {"blocked", "pass"}:
+            raise ReadinessManifestError("authority deployment evidence status is invalid")
+        if authority.get("provider_calls") != 0 or authority.get("credentials_read") is not False:
+            raise ReadinessManifestError("authority deployment evidence records external activity")
     return dict(value)
 
 
