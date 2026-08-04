@@ -510,6 +510,8 @@ def validate_live_boundary(
         "codex_home_digest",
         "stage_d_source_digest",
         "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest",
+        "authority_deployment_evidence_digest",
     ):
         if packet[field] != manifest[field]:
             raise LiveBoundaryError(f"authorization and manifest drifted at {field}")
@@ -548,6 +550,8 @@ def validate_live_boundary(
         "codex_home_digest": packet["codex_home_digest"],
         "stage_d_source_digest": packet["stage_d_source_digest"],
         "stage_d_prelive_review_digest": packet["stage_d_prelive_review_digest"],
+        "authority_deployment_contract_digest": packet["authority_deployment_contract_digest"],
+        "authority_deployment_evidence_digest": packet["authority_deployment_evidence_digest"],
         "trial_cap": manifest["trial_cap"],
     }
 

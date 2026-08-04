@@ -61,7 +61,8 @@ class ManifestTests(unittest.TestCase):
             "endpoint_digest", "configuration_digest", "provider_observation",
             "resource_contract_digest", "reasoning_effort", "outer_executable_digest", "codex_binary_digest",
             "codex_home_digest", "stage_d_source_digest", "model",
-            "stage_d_prelive_review_digest", "trial_cap",
+            "stage_d_prelive_review_digest", "authority_deployment_contract_digest",
+            "authority_deployment_evidence_digest", "trial_cap",
         })
 
     def test_rejects_bad_cap_or_digest(self) -> None:

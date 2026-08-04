@@ -11,9 +11,11 @@ from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentError,
     AuthorityDeploymentContract,
     build_authority_probe_result,
+    build_observation_leaf,
     evaluate_rejection_matrix,
     merge_operator_observation,
     run_authority_deployment_probe,
+    verify_authority_deployment_binding,
     verify_authority_deployment_evidence,
 )
 
@@ -81,6 +83,30 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
 
 
 class AuthorityDeploymentEvidenceTests(unittest.TestCase):
+    def test_observation_leaf_rejects_boolean_only_evidence(self) -> None:
+        with self.assertRaises(AuthorityDeploymentError):
+            build_observation_leaf(
+                name="probe",
+                outcome="pass",
+                source="live-authority",
+                evidence={"kind": "probe", "observed": True},
+            )
+
+    def test_observation_leaf_requires_typed_raw_facts_for_pass(self) -> None:
+        evidence = {
+            "kind": "probe",
+            "observed": True,
+            "execution_id": "probe-12345678",
+            "captured_by": "authority-probe-host",
+            "fact_record_type": "stage-d-authority-raw-fact-v1",
+            "facts": {"reason_code": "claimed"},
+            "fact_digest": "sha256:" + "0" * 64,
+        }
+        with self.assertRaises(AuthorityDeploymentError):
+            build_observation_leaf(
+                name="probe", outcome="pass", source="live-authority", evidence=evidence
+            )
+
     def test_incomplete_rejection_matrix_is_blocked(self) -> None:
         matrix = evaluate_rejection_matrix({"wrong_service_uid": "pass"})
         self.assertEqual(matrix["status"], "blocked")
@@ -184,6 +210,19 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
         ).resolve()
         value = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(verify_authority_deployment_evidence(value), value)
+
+    def test_binding_rejects_blocked_bundle_when_pass_is_required(self) -> None:
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        evidence = run_authority_deployment_probe(contract)
+        with self.assertRaises(AuthorityDeploymentError):
+            verify_authority_deployment_binding(
+                {"contract": contract.as_mapping(), "evidence": evidence}
+            )
+        result = verify_authority_deployment_binding(
+            {"contract": contract.as_mapping(), "evidence": evidence},
+            require_pass=False,
+        )
+        self.assertEqual(result["status"], "blocked")
 
     def test_operator_observation_can_close_only_restart_and_rejection_evidence(self) -> None:
         contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())

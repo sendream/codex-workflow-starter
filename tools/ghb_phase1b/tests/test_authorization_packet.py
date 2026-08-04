@@ -67,6 +67,8 @@ def _packet() -> dict[str, object]:
         "codex_home_digest": digest,
         "stage_d_source_digest": digest,
         "stage_d_prelive_review_digest": digest,
+        "authority_deployment_contract_digest": digest,
+        "authority_deployment_evidence_digest": digest,
         "token_accounting": "unavailable",
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,

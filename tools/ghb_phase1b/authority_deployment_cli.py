@@ -42,7 +42,9 @@ def main(argv: list[str] | None = None) -> int:
         contract = AuthorityDeploymentContract.from_mapping(_load(args.contract))
         result = run_authority_deployment_probe(contract)
         if args.operator_observation is not None:
-            result = merge_operator_observation(result, _load(args.operator_observation))
+            result = merge_operator_observation(
+                result, _load(args.operator_observation), contract=contract
+            )
         args.output.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
         args.output.write_text(
             json.dumps(result, sort_keys=True, indent=2, ensure_ascii=False) + "\n",

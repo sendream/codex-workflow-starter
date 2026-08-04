@@ -2,12 +2,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
+from functools import lru_cache
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from pathlib import Path
 
 from tools.ghb_phase1b.authorization import AuthorizationError, authorization_scope_digest
+from tools.ghb_phase1b.authority_deployment import (
+    AuthorityDeploymentContract,
+    build_authority_probe_result,
+    build_observation_leaf,
+)
 from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
@@ -49,6 +56,124 @@ def _review_record_digest() -> str:
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
+@lru_cache(maxsize=1)
+def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
+    digest = _digest("a")
+    contract_value = {
+        "record_type": "stage-d-authority-deployment-contract-v1",
+        "schema_version": 1,
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "socket_path": "/run/ghb-stage-d/completion-authority.sock",
+        "ledger_path": "/var/lib/ghb-stage-d/completion-authority/ledger.jsonl",
+        "key_id_path": "/etc/ghb-stage-d/completion-authority.key-id",
+        "service_uid_path": "/etc/ghb-stage-d/completion-authority.service.uid",
+        "service_gid_path": "/etc/ghb-stage-d/completion-authority.service.gid",
+        "client_uid_path": "/etc/ghb-stage-d/completion-authority.client.uid",
+        "client_gid_path": "/etc/ghb-stage-d/completion-authority.client.gid",
+        "socket_gid_path": "/etc/ghb-stage-d/completion-authority.socket-gid",
+        "service_uid": 2000,
+        "service_gid": 2000,
+        "client_uid": 1000,
+        "client_gid": 1000,
+        "socket_access_gid": 1000,
+        "socket_mode": "0660",
+        "key_id": digest,
+        "ledger_record_type": "ghb-authority-ledger-event-v1",
+        "digest": "",
+    }
+    contract = AuthorityDeploymentContract.from_mapping(contract_value)
+    execution_id = "test-authority-0001"
+    raw_root = Path(tempfile.mkdtemp(prefix="ghb-authority-facts-"))
+
+    def leaf(
+        name: str,
+        facts: dict[str, object],
+        *,
+        rejection: bool = False,
+        source: str = "live-authority",
+        captured_by: str = "authority-probe-host",
+    ) -> dict[str, object]:
+        evidence = {
+            "kind": f"test-{name}",
+            "observed": True,
+            "execution_id": execution_id,
+            "captured_by": captured_by,
+            "fact_record_type": "stage-d-authority-raw-fact-v1",
+            "facts": facts,
+            "fact_digest": "sha256:" + hashlib.sha256(
+                json.dumps(facts, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest(),
+        }
+        raw_body = {
+            "record_type": "stage-d-authority-raw-fact-v1",
+            "name": name,
+            "execution_id": execution_id,
+            "captured_by": captured_by,
+            "facts": facts,
+        }
+        raw_digest = "sha256:" + hashlib.sha256(
+            json.dumps(raw_body, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        suffix = "-rejection" if rejection else "-step"
+        raw_path = raw_root / f"{name}{suffix}.json"
+        raw_path.write_text(
+            json.dumps({**raw_body, "digest": raw_digest}, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        evidence["raw_fact_path"] = str(raw_path)
+        evidence["raw_fact_digest"] = raw_digest
+        return build_observation_leaf(
+            name=name,
+            outcome="pass",
+            source=source,
+            evidence=evidence,
+            rejection=rejection,
+        )
+
+    steps = {
+        "probe": leaf("probe", {
+            "socket_uid": 2000, "socket_gid": 1000, "socket_mode": "0660",
+            "peer_uid": 2000, "peer_gid": 2000, "client_uid": 1000,
+            "client_gid": 1000, "pid": 1, "exit_code": 0, "request_count": 1,
+        }),
+        "prepare_commit_verify": leaf("prepare_commit_verify", {
+            "prepare_request_digest": digest, "commit_request_digest": digest,
+            "verify_request_digest": digest, "ledger_before_digest": digest,
+            "ledger_after_digest": digest, "signature_verified": True,
+        }),
+        "prepare_abort": leaf("prepare_abort", {
+            "prepare_request_digest": digest, "abort_request_digest": digest,
+            "ledger_before_digest": digest, "ledger_after_digest": digest,
+            "aborted": True,
+        }),
+        "restart_replay": leaf("restart_replay", {
+            "restart_instance_id": "authority-restart-1", "ledger_before_digest": digest,
+            "ledger_after_digest": digest, "replay_rejected": True, "exit_code": 0,
+        }),
+    }
+    cases = (
+        "wrong_service_uid", "wrong_socket_access_gid", "wrong_client_uid",
+        "wrong_client_gid", "wrong_key_pin", "writable_pin", "socket_mode_not_0660",
+        "replaceable_parent", "ledger_chain_drift", "restart_replay",
+    )
+    matrix = {
+        case: leaf(case, {
+            "case": case, "request_digest": digest, "reason_code": "rejected",
+            "attempted": False, "accepted": False,
+        }, rejection=True, source="operator-observed", captured_by="operator-verifier") for case in cases
+    }
+    evidence = build_authority_probe_result(
+        contract_digest=contract.digest(),
+        observed_external_process=True,
+        steps=steps,
+        rejection_matrix=matrix,
+        contract=contract,
+        operator_observation_digest=digest,
+    )
+    return contract.as_mapping(), evidence
+
+
 def _frozen() -> FrozenInputs:
     return FrozenInputs(
         generation="ghb-calibration-v2-g10",
@@ -62,6 +187,7 @@ def _frozen() -> FrozenInputs:
 
 def _packet() -> dict[str, object]:
     digest = _digest("e")
+    authority_contract, authority_evidence = _authority_bundle()
     source_digest = stage_d_source_digest(Path.cwd())
     bridge = str(Path.cwd() / "tools" / "ghb_phase1b" / "codex_bridge.py")
     provider_observation = {
@@ -178,6 +304,8 @@ def _packet() -> dict[str, object]:
         "codex_home_digest": _digest("f"),
         "stage_d_source_digest": source_digest,
         "stage_d_prelive_review_digest": _review_record_digest(),
+        "authority_deployment_contract_digest": authority_contract["digest"],
+        "authority_deployment_evidence_digest": authority_evidence["digest"],
         "token_accounting": "unavailable",
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,
@@ -197,6 +325,7 @@ def _packet() -> dict[str, object]:
 
 
 def _runtime_artifacts() -> dict[str, object]:
+    authority_contract, authority_evidence = _authority_bundle()
     artifacts = {
         "endpoint": {
             "record_type": "stage_d_endpoint_contract_v2",
@@ -259,6 +388,10 @@ def _runtime_artifacts() -> dict[str, object]:
                 "missing_usage_action": "record-unavailable",
             },
         },
+        "authority": {
+            "contract": authority_contract,
+            "evidence": authority_evidence,
+        },
     }
     artifacts["configuration"]["endpoint_contract_digest"] = canonical_runtime_artifact_digest(artifacts["endpoint"])
     return artifacts
@@ -280,6 +413,8 @@ def _manifest(packet: dict[str, object]) -> dict[str, object]:
         codex_home_digest=str(packet["codex_home_digest"]),
         stage_d_source_digest=str(packet["stage_d_source_digest"]),
         stage_d_prelive_review_digest=str(packet["stage_d_prelive_review_digest"]),
+        authority_deployment_contract_digest=str(packet["authority_deployment_contract_digest"]),
+        authority_deployment_evidence_digest=str(packet["authority_deployment_evidence_digest"]),
         model_digest_kind=str(packet["model_digest_kind"]),
     )
 

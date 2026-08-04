@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Mapping
@@ -71,6 +73,40 @@ _LEAF_FIELDS = frozenset(
 _LEAF_RECORD_TYPE = "stage-d-authority-observation-leaf-v1"
 _LEAF_OUTCOMES = frozenset({"pass", "blocked", "not_observed"})
 _LEAF_SOURCES = frozenset({"live-authority", "operator-observed"})
+_RAW_FACT_RECORD_TYPE = "stage-d-authority-raw-fact-v1"
+_EVIDENCE_FIELDS = frozenset(
+    {
+        "kind", "observed", "execution_id", "captured_by", "fact_record_type",
+        "facts", "fact_digest", "raw_fact_path", "raw_fact_digest",
+    }
+)
+_CAPTURED_BY = frozenset({"authority-probe-host", "operator-verifier"})
+_FACT_KEYS = {
+    "probe": frozenset(
+        {
+            "socket_uid", "socket_gid", "socket_mode", "peer_uid", "peer_gid",
+            "client_uid", "client_gid", "pid", "exit_code", "request_count",
+        }
+    ),
+    "prepare_commit_verify": frozenset(
+        {
+            "prepare_request_digest", "commit_request_digest", "verify_request_digest",
+            "ledger_before_digest", "ledger_after_digest", "signature_verified",
+        }
+    ),
+    "prepare_abort": frozenset(
+        {
+            "prepare_request_digest", "abort_request_digest",
+            "ledger_before_digest", "ledger_after_digest", "aborted",
+        }
+    ),
+    "restart_replay": frozenset(
+        {"restart_instance_id", "ledger_before_digest", "ledger_after_digest", "replay_rejected", "exit_code"}
+    ),
+}
+_REJECTION_FACT_KEYS = frozenset(
+    {"case", "request_digest", "reason_code", "attempted", "accepted"}
+)
 
 
 def _canonical(value: Mapping[str, object]) -> bytes:
@@ -96,6 +132,169 @@ def _safe_absolute_path(value: object, label: str) -> str:
     if ".." in PurePosixPath(value).parts:
         raise AuthorityDeploymentError(f"{label} must not contain parent traversal")
     return value
+
+
+def _validate_fact_digest(value: object, label: str) -> str:
+    if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
+        raise AuthorityDeploymentError(f"{label} must be a sha256 digest")
+    return value
+
+
+def _validate_raw_facts(
+    *, name: str, facts: object, observed: bool, rejection: bool = False
+) -> dict[str, object]:
+    """Validate the typed raw facts that a leaf is allowed to summarize.
+
+    A boolean ``observed`` marker is deliberately not sufficient.  A passing
+    leaf must carry the fields an independent verifier needs to recompute the
+    probe, transaction, restart, or rejection result.  A blocked leaf may
+    only carry a reason code and never grants a positive gate.
+    """
+
+    if not isinstance(facts, Mapping):
+        raise AuthorityDeploymentError("authority raw facts must be an object")
+    if not observed:
+        if set(facts) != {"reason_code"} or not isinstance(facts["reason_code"], str) or not facts["reason_code"]:
+            raise AuthorityDeploymentError("blocked observation facts must contain only a reason code")
+        return dict(facts)
+    expected = _REJECTION_FACT_KEYS if rejection else _FACT_KEYS.get(name, _REJECTION_FACT_KEYS)
+    if set(facts) != expected:
+        raise AuthorityDeploymentError(f"raw facts for {name} are not closed")
+    if not rejection and name in _FACT_KEYS:
+        digest_fields = {
+            key for key in expected
+            if key.endswith("_digest")
+        }
+        for key in digest_fields:
+            _validate_fact_digest(facts[key], f"facts.{key}")
+        if name == "probe":
+            for key in ("socket_uid", "socket_gid", "peer_uid", "peer_gid", "client_uid", "client_gid", "pid", "exit_code", "request_count"):
+                if type(facts[key]) is not int or facts[key] < 0:
+                    raise AuthorityDeploymentError(f"facts.{key} must be a non-negative integer")
+            if facts["pid"] == 0 or facts["request_count"] == 0:
+                raise AuthorityDeploymentError("probe facts must record a real process and request")
+            if not isinstance(facts["socket_mode"], str) or not re.fullmatch(r"0[0-7]{3}", facts["socket_mode"]):
+                raise AuthorityDeploymentError("facts.socket_mode is invalid")
+        elif name == "prepare_commit_verify":
+            if type(facts["signature_verified"]) is not bool or facts["signature_verified"] is not True:
+                raise AuthorityDeploymentError("facts.signature_verified must be true")
+        elif name == "prepare_abort":
+            if type(facts["aborted"]) is not bool or facts["aborted"] is not True:
+                raise AuthorityDeploymentError("facts.aborted must be true")
+        elif name == "restart_replay":
+            if not isinstance(facts["restart_instance_id"], str) or not facts["restart_instance_id"]:
+                raise AuthorityDeploymentError("facts.restart_instance_id is invalid")
+            if type(facts["replay_rejected"]) is not bool or facts["replay_rejected"] is not True:
+                raise AuthorityDeploymentError("facts.replay_rejected must be true")
+            if type(facts["exit_code"]) is not int or facts["exit_code"] < 0:
+                raise AuthorityDeploymentError("facts.exit_code must be a non-negative integer")
+    else:
+        if facts["case"] != name or not isinstance(facts["case"], str):
+            raise AuthorityDeploymentError("rejection fact case does not match the leaf")
+        if not isinstance(facts["request_digest"], str) or _DIGEST.fullmatch(facts["request_digest"]) is None:
+            raise AuthorityDeploymentError("rejection fact request digest is invalid")
+        if not isinstance(facts["reason_code"], str) or not facts["reason_code"]:
+            raise AuthorityDeploymentError("rejection fact reason code is invalid")
+        if type(facts["attempted"]) is not bool or type(facts["accepted"]) is not bool:
+            raise AuthorityDeploymentError("rejection fact booleans are invalid")
+        if facts["accepted"] is not False:
+            raise AuthorityDeploymentError("rejection fact must record a rejected operation")
+    return dict(facts)
+
+
+def _validate_leaf_evidence(
+    *, name: str, source: str, evidence: object, observed: bool, rejection: bool = False
+) -> dict[str, object]:
+    if not isinstance(evidence, Mapping) or set(evidence) != _EVIDENCE_FIELDS:
+        raise AuthorityDeploymentError("observation leaf evidence is not a raw-fact contract")
+    if not isinstance(evidence["kind"], str) or not evidence["kind"]:
+        raise AuthorityDeploymentError("observation leaf evidence kind is invalid")
+    if type(evidence["observed"]) is not bool or evidence["observed"] != observed:
+        raise AuthorityDeploymentError("observation leaf observed flag is invalid")
+    if evidence["fact_record_type"] != _RAW_FACT_RECORD_TYPE:
+        raise AuthorityDeploymentError("observation leaf raw fact record type is invalid")
+    if evidence["captured_by"] not in _CAPTURED_BY:
+        raise AuthorityDeploymentError("observation leaf captured_by is invalid")
+    if source == "live-authority" and evidence["captured_by"] != "authority-probe-host":
+        raise AuthorityDeploymentError("live authority leaves must be captured by the authority host")
+    if source == "operator-observed" and evidence["captured_by"] != "operator-verifier":
+        raise AuthorityDeploymentError("operator leaves must be captured by the operator verifier")
+    if not isinstance(evidence["execution_id"], str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", evidence["execution_id"]):
+        raise AuthorityDeploymentError("observation leaf execution id is invalid")
+    facts = _validate_raw_facts(
+        name=name,
+        facts=evidence["facts"],
+        observed=observed,
+        rejection=rejection,
+    )
+    fact_digest = _validate_fact_digest(evidence["fact_digest"], "observation leaf fact digest")
+    if fact_digest != _digest(_canonical(facts)):
+        raise AuthorityDeploymentError("observation leaf raw fact digest drifted")
+    raw_path = evidence["raw_fact_path"]
+    raw_digest = evidence["raw_fact_digest"]
+    if observed:
+        _safe_absolute_path(raw_path, "observation leaf raw fact path")
+        _validate_fact_digest(raw_digest, "observation leaf raw fact digest")
+    elif raw_path is not None or raw_digest is not None:
+        raise AuthorityDeploymentError("blocked observation cannot claim a raw fact source")
+    return {
+        "kind": evidence["kind"],
+        "observed": observed,
+        "execution_id": evidence["execution_id"],
+        "captured_by": evidence["captured_by"],
+        "fact_record_type": evidence["fact_record_type"],
+        "facts": facts,
+        "fact_digest": fact_digest,
+        "raw_fact_path": raw_path,
+        "raw_fact_digest": raw_digest,
+    }
+
+
+def _verify_raw_fact_source(leaf: Mapping[str, object]) -> None:
+    evidence = leaf["evidence"]
+    if evidence["observed"] is not True:
+        return
+    path = Path(str(evidence["raw_fact_path"]))
+    if path.is_symlink() or not path.is_file():
+        raise AuthorityDeploymentError("raw fact source is missing or unsafe")
+    try:
+        raw_bytes = path.read_bytes()
+        raw = json.loads(raw_bytes.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("raw fact source cannot be read") from error
+    if not isinstance(raw, Mapping) or set(raw) != {
+        "record_type", "name", "execution_id", "captured_by", "facts", "digest"
+    }:
+        raise AuthorityDeploymentError("raw fact source fields are not closed")
+    if raw["record_type"] != _RAW_FACT_RECORD_TYPE or raw["name"] != leaf["name"]:
+        raise AuthorityDeploymentError("raw fact source identity is invalid")
+    body = {key: raw[key] for key in raw if key != "digest"}
+    digest = _validate_fact_digest(raw["digest"], "raw fact source digest")
+    if digest != _digest(_canonical(body)) or digest != evidence["raw_fact_digest"]:
+        raise AuthorityDeploymentError("raw fact source digest drifted")
+    if raw["execution_id"] != evidence["execution_id"] or raw["captured_by"] != evidence["captured_by"]:
+        raise AuthorityDeploymentError("raw fact source provenance drifted")
+    if raw["facts"] != evidence["facts"]:
+        raise AuthorityDeploymentError("raw fact source projection drifted")
+
+
+def _validate_contract_bound_facts(
+    *, contract: AuthorityDeploymentContract, steps: Mapping[str, object]
+) -> None:
+    """Check identity facts against the separately supplied deployment contract."""
+
+    probe = steps["probe"]
+    facts = probe["evidence"]["facts"]
+    if (
+        facts["socket_uid"] != contract.service_uid
+        or facts["socket_gid"] != contract.socket_access_gid
+        or facts["socket_mode"] != contract.as_mapping()["socket_mode"]
+        or facts["peer_uid"] != contract.service_uid
+        or facts["peer_gid"] != contract.service_gid
+        or facts["client_uid"] != contract.client_uid
+        or facts["client_gid"] != contract.client_gid
+    ):
+        raise AuthorityDeploymentError("probe raw facts do not match the deployment contract")
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,38 +395,46 @@ def build_observation_leaf(
     outcome: str,
     source: str,
     evidence: Mapping[str, object],
+    rejection: bool = False,
 ) -> dict[str, object]:
-    """Build one self-contained, non-secret observation leaf.
+    """Build one typed raw-fact observation leaf.
 
     Gate code derives status from validated leaves; callers cannot supply a
-    bare ``"pass"`` marker as evidence.
+    bare ``"pass"`` marker or a lone ``observed=true`` flag.  The independent
+    verifier rechecks the closed fact shape and its digest before accepting a
+    positive leaf.
     """
 
     if not isinstance(name, str) or not name or not re.fullmatch(r"[a-z0-9_]+", name):
         raise AuthorityDeploymentError("observation leaf name is invalid")
     if outcome not in _LEAF_OUTCOMES or source not in _LEAF_SOURCES:
         raise AuthorityDeploymentError("observation leaf outcome or source is invalid")
-    if not isinstance(evidence, Mapping) or set(evidence) != {"kind", "observed"}:
-        raise AuthorityDeploymentError("observation leaf evidence is not closed")
-    if not isinstance(evidence["kind"], str) or not evidence["kind"]:
-        raise AuthorityDeploymentError("observation leaf evidence kind is invalid")
-    if type(evidence["observed"]) is not bool:
-        raise AuthorityDeploymentError("observation leaf observed flag is invalid")
-    if (outcome == "pass") != evidence["observed"]:
+    if not isinstance(evidence, Mapping):
+        raise AuthorityDeploymentError("observation leaf evidence is not an object")
+    if (outcome == "pass") != evidence.get("observed"):
         raise AuthorityDeploymentError("observation leaf outcome disagrees with observed fact")
+    normalized_evidence = _validate_leaf_evidence(
+        name=name,
+        source=source,
+        evidence=evidence,
+        observed=bool(evidence["observed"]),
+        rejection=rejection,
+    )
     body: dict[str, object] = {
         "record_type": _LEAF_RECORD_TYPE,
         "name": name,
         "outcome": outcome,
         "source": source,
-        "evidence": dict(evidence),
-        "evidence_digest": _digest(_canonical(dict(evidence))),
+        "evidence": normalized_evidence,
+        "evidence_digest": _digest(_canonical(normalized_evidence)),
     }
     body["digest"] = _digest(_canonical(body))
     return body
 
 
-def _validate_observation_leaf(value: object, *, expected_name: str) -> dict[str, object]:
+def _validate_observation_leaf(
+    value: object, *, expected_name: str, rejection: bool = False
+) -> dict[str, object]:
     if not isinstance(value, Mapping) or set(value) != _LEAF_FIELDS:
         raise AuthorityDeploymentError("observation leaf fields are not closed")
     leaf = dict(value)
@@ -236,16 +443,21 @@ def _validate_observation_leaf(value: object, *, expected_name: str) -> dict[str
     if leaf["outcome"] not in _LEAF_OUTCOMES or leaf["source"] not in _LEAF_SOURCES:
         raise AuthorityDeploymentError("observation leaf outcome or source is invalid")
     evidence = leaf["evidence"]
-    if not isinstance(evidence, Mapping) or set(evidence) != {"kind", "observed"}:
-        raise AuthorityDeploymentError("observation leaf evidence is not closed")
-    if type(evidence["observed"]) is not bool:
-        raise AuthorityDeploymentError("observation leaf observed flag is invalid")
-    if (leaf["outcome"] == "pass") != evidence["observed"]:
+    if not isinstance(evidence, Mapping):
+        raise AuthorityDeploymentError("observation leaf evidence is not an object")
+    if (leaf["outcome"] == "pass") != evidence.get("observed"):
         raise AuthorityDeploymentError("observation leaf outcome disagrees with observed fact")
+    normalized_evidence = _validate_leaf_evidence(
+        name=expected_name,
+        source=str(leaf["source"]),
+        evidence=evidence,
+        observed=bool(evidence.get("observed")),
+        rejection=rejection,
+    )
     evidence_digest = leaf["evidence_digest"]
     if not isinstance(evidence_digest, str) or _DIGEST.fullmatch(evidence_digest) is None:
         raise AuthorityDeploymentError("observation leaf evidence digest is invalid")
-    if evidence_digest != _digest(_canonical(dict(evidence))):
+    if evidence_digest != _digest(_canonical(normalized_evidence)):
         raise AuthorityDeploymentError("observation leaf evidence digest drifted")
     digest = leaf["digest"]
     if not isinstance(digest, str) or _DIGEST.fullmatch(digest) is None:
@@ -270,7 +482,9 @@ def evaluate_rejection_matrix(observed: Mapping[str, object]) -> dict[str, objec
         if value is None:
             continue
         try:
-            leaves[case] = _validate_observation_leaf(value, expected_name=case)
+            leaves[case] = _validate_observation_leaf(
+                value, expected_name=case, rejection=True
+            )
         except AuthorityDeploymentError:
             invalid.append(case)
     missing = [case for case in _REJECTION_CASES if case not in leaves]
@@ -293,6 +507,8 @@ def build_authority_probe_result(
     observed_external_process: bool,
     steps: Mapping[str, object],
     rejection_matrix: Mapping[str, object],
+    contract: AuthorityDeploymentContract | None = None,
+    operator_observation_digest: str | None = None,
 ) -> dict[str, object]:
     if _DIGEST.fullmatch(contract_digest) is None:
         raise AuthorityDeploymentError("contract digest is invalid")
@@ -309,6 +525,21 @@ def build_authority_probe_result(
     status = "pass" if derived_external and all(
         value["outcome"] == "pass" for value in step_values.values()
     ) and matrix["status"] == "pass" else "blocked"
+    if status == "pass":
+        if contract is None or contract.digest() != contract_digest:
+            raise AuthorityDeploymentError("passing authority evidence requires the bound contract")
+        _validate_contract_bound_facts(contract=contract, steps=step_values)
+        if operator_observation_digest is None or _DIGEST.fullmatch(operator_observation_digest) is None:
+            raise AuthorityDeploymentError("passing authority evidence requires operator observation provenance")
+        if any(step["source"] != "live-authority" for step in step_values.values()):
+            raise AuthorityDeploymentError("passing authority steps must be live-authority observations")
+        step_execution_ids = {
+            str(step["evidence"]["execution_id"]) for step in step_values.values()
+        }
+        if len(step_execution_ids) != 1:
+            raise AuthorityDeploymentError("passing authority steps must share one execution id")
+        if any(leaf["source"] != "operator-observed" for leaf in matrix["observed"].values()):
+            raise AuthorityDeploymentError("passing rejection leaves must be operator observations")
     result: dict[str, object] = {
         "record_type": "stage-d-authority-deployment-evidence-v1",
         "status": status,
@@ -319,12 +550,15 @@ def build_authority_probe_result(
         "provider_calls": 0,
         "credentials_read": False,
         "redaction_status": "pass",
+        "operator_observation_digest": operator_observation_digest,
     }
     result["digest"] = _digest(_canonical(result))
     return result
 
 
-def verify_authority_deployment_evidence(value: Mapping[str, object]) -> dict[str, object]:
+def verify_authority_deployment_evidence(
+    value: Mapping[str, object], *, contract: AuthorityDeploymentContract | None = None
+) -> dict[str, object]:
     """Recompute status from leaves and reject self-consistent forged status."""
 
     if not isinstance(value, Mapping):
@@ -339,21 +573,64 @@ def verify_authority_deployment_evidence(value: Mapping[str, object]) -> dict[st
     matrix = body.get("rejection_matrix")
     if not isinstance(steps, Mapping) or not isinstance(matrix, Mapping):
         raise AuthorityDeploymentError("authority deployment evidence leaves are missing")
+    if body.get("status") == "pass" and contract is None:
+        raise AuthorityDeploymentError("passing authority evidence requires an external contract")
     rebuilt = build_authority_probe_result(
         contract_digest=str(body.get("contract_digest")),
         observed_external_process=body.get("observed_external_process") is True,
         steps=steps,
         rejection_matrix=matrix.get("observed", {}),
+        contract=contract,
+        operator_observation_digest=body.get("operator_observation_digest"),
     )
     if rebuilt["status"] != body.get("status"):
         raise AuthorityDeploymentError("authority deployment status is not derived from leaves")
     if rebuilt["observed_external_process"] != body.get("observed_external_process"):
         raise AuthorityDeploymentError("authority deployment process fact drifted")
+    if rebuilt["status"] == "pass":
+        for leaf in rebuilt["steps"].values():
+            _verify_raw_fact_source(leaf)
+        for leaf in rebuilt["rejection_matrix"]["observed"].values():
+            _verify_raw_fact_source(leaf)
     return dict(value)
 
 
+def verify_authority_deployment_binding(
+    value: Mapping[str, object], *, require_pass: bool = True
+) -> dict[str, object]:
+    """Verify one runtime authority bundle and return its bound digests.
+
+    This is deliberately a structural verifier, not an external trust root:
+    the caller must still supply operator-owned evidence whose provenance and
+    retention are governed outside this module.  Keeping this operation as one
+    closed entry point prevents manifest and live-boundary callers from
+    reimplementing slightly different contract/evidence checks.
+    """
+
+    if not isinstance(value, Mapping) or set(value) != {"contract", "evidence"}:
+        raise AuthorityDeploymentError("authority deployment bundle fields are not closed")
+    contract = AuthorityDeploymentContract.from_mapping(value["contract"])
+    evidence = verify_authority_deployment_evidence(value["evidence"], contract=contract)
+    status = evidence.get("status")
+    if require_pass and status != "pass":
+        raise AuthorityDeploymentError("authority deployment evidence is not a passing external proof")
+    evidence_digest = evidence.get("digest")
+    if not isinstance(evidence_digest, str) or _DIGEST.fullmatch(evidence_digest) is None:
+        raise AuthorityDeploymentError("authority deployment evidence digest is invalid")
+    if evidence.get("contract_digest") != contract.digest():
+        raise AuthorityDeploymentError("authority deployment evidence contract binding drifted")
+    return {
+        "contract": contract.as_mapping(),
+        "evidence": dict(evidence),
+        "contract_digest": contract.digest(),
+        "evidence_digest": evidence_digest,
+        "status": status,
+    }
+
+
 def merge_operator_observation(
-    result: Mapping[str, object], observation: Mapping[str, object]
+    result: Mapping[str, object], observation: Mapping[str, object],
+    *, contract: AuthorityDeploymentContract | None = None,
 ) -> dict[str, object]:
     """Merge only structured operator leaves; bare status strings are rejected."""
 
@@ -377,13 +654,79 @@ def merge_operator_observation(
         observed_external_process=result.get("observed_external_process") is True,
         steps=updated_steps,
         rejection_matrix=matrix["observed"],
+        contract=contract,
+        operator_observation_digest=_digest(_canonical(observation)),
     )
     rebuilt["operator_observation_digest"] = _digest(_canonical(observation))
     rebuilt["digest"] = _digest(_canonical({key: value for key, value in rebuilt.items() if key != "digest"}))
     return rebuilt
 
 
-def run_authority_deployment_probe(contract: AuthorityDeploymentContract) -> dict[str, object]:
+def _blocked_evidence(*, name: str, execution_id: str = "blocked-local-probe") -> dict[str, object]:
+    facts = {"reason_code": "authority-unavailable"}
+    return {
+        "kind": f"authority-{name}",
+        "observed": False,
+        "execution_id": execution_id,
+        "captured_by": "authority-probe-host",
+        "fact_record_type": _RAW_FACT_RECORD_TYPE,
+        "facts": facts,
+        "fact_digest": _digest(_canonical(facts)),
+        "raw_fact_path": None,
+        "raw_fact_digest": None,
+    }
+
+
+def _file_digest(path: Path) -> str:
+    try:
+        return _digest(path.read_bytes())
+    except OSError:
+        return _digest(b"<unavailable>")
+
+
+def _live_fact_evidence(
+    *,
+    name: str,
+    kind: str,
+    contract: AuthorityDeploymentContract,
+    facts: Mapping[str, object],
+    execution_id: str,
+    raw_fact_root: Path | None,
+) -> dict[str, object]:
+    normalized = _validate_raw_facts(name=name, facts=facts, observed=True)
+    if raw_fact_root is None:
+        raise GenerationTerminationError("external raw fact source is required for a passing probe")
+    raw_fact_root = Path(raw_fact_root)
+    raw_fact_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    raw_body = {
+        "record_type": _RAW_FACT_RECORD_TYPE,
+        "name": name,
+        "execution_id": execution_id,
+        "captured_by": "authority-probe-host",
+        "facts": normalized,
+    }
+    raw_digest = _digest(_canonical(raw_body))
+    raw_path = raw_fact_root / f"{execution_id}-{name}.json"
+    raw_path.write_text(
+        json.dumps({**raw_body, "digest": raw_digest}, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "kind": kind,
+        "observed": True,
+        "execution_id": execution_id,
+        "captured_by": "authority-probe-host",
+        "fact_record_type": _RAW_FACT_RECORD_TYPE,
+        "facts": normalized,
+        "fact_digest": _digest(_canonical(normalized)),
+        "raw_fact_path": str(raw_path),
+        "raw_fact_digest": raw_digest,
+    }
+
+
+def run_authority_deployment_probe(
+    contract: AuthorityDeploymentContract, *, raw_fact_root: Path | None = None
+) -> dict[str, object]:
     """Run only synthetic Authority transactions against the fixed socket."""
 
     if not isinstance(contract, AuthorityDeploymentContract):
@@ -393,10 +736,11 @@ def run_authority_deployment_probe(contract: AuthorityDeploymentContract) -> dic
             name=name,
             outcome="blocked" if name != "restart_replay" else "not_observed",
             source="live-authority",
-            evidence={"kind": "authority-probe", "observed": False},
+            evidence=_blocked_evidence(name=name),
         )
         for name in _REQUIRED_STEPS
     }
+    execution_id = f"probe-{os.getpid()}"
     try:
         authority = ExternalCompletionAuthority(
             contract.socket_path,
@@ -408,23 +752,74 @@ def run_authority_deployment_probe(contract: AuthorityDeploymentContract) -> dic
             expected_socket_gid=contract.socket_access_gid,
         )
         authority.probe()
+        socket_info = contract.socket_path.stat()
         steps["probe"] = build_observation_leaf(
             name="probe", outcome="pass", source="live-authority",
-            evidence={"kind": "authority-probe", "observed": True},
+            evidence=_live_fact_evidence(
+                name="probe",
+                kind="authority-probe",
+                contract=contract,
+                execution_id=execution_id,
+                facts={
+                    "socket_uid": int(socket_info.st_uid),
+                    "socket_gid": int(socket_info.st_gid),
+                    "socket_mode": f"{stat.S_IMODE(socket_info.st_mode):04o}",
+                    "peer_uid": contract.service_uid,
+                    "peer_gid": contract.service_gid,
+                    "client_uid": os.getuid(),
+                    "client_gid": os.getgid(),
+                    "pid": os.getpid(),
+                    "exit_code": 0,
+                    "request_count": 1,
+                },
+                raw_fact_root=raw_fact_root,
+            ),
         )
         commit_payload = b"ghb-authority-deployment-probe-v1\0commit"
+        ledger_before = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
         token = authority.prepare(commit_payload)
         signature = authority.commit(token, commit_payload)
         authority.verify(commit_payload, signature)
+        ledger_after = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
         steps["prepare_commit_verify"] = build_observation_leaf(
             name="prepare_commit_verify", outcome="pass", source="live-authority",
-            evidence={"kind": "authority-transaction", "observed": True},
+            evidence=_live_fact_evidence(
+                name="prepare_commit_verify",
+                kind="authority-transaction",
+                contract=contract,
+                execution_id=execution_id,
+                facts={
+                    "prepare_request_digest": _digest(commit_payload),
+                    "commit_request_digest": _digest(commit_payload + token.encode("utf-8")),
+                    "verify_request_digest": _digest(commit_payload + signature.encode("utf-8")),
+                    "ledger_before_digest": ledger_before,
+                    "ledger_after_digest": ledger_after,
+                    "signature_verified": True,
+                },
+                raw_fact_root=raw_fact_root,
+            ),
         )
-        abort_token = authority.prepare(b"ghb-authority-deployment-probe-v1\0abort")
-        authority.abort(abort_token, b"ghb-authority-deployment-probe-v1\0abort")
+        abort_payload = b"ghb-authority-deployment-probe-v1\0abort"
+        ledger_before_abort = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
+        abort_token = authority.prepare(abort_payload)
+        authority.abort(abort_token, abort_payload)
+        ledger_after_abort = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
         steps["prepare_abort"] = build_observation_leaf(
             name="prepare_abort", outcome="pass", source="live-authority",
-            evidence={"kind": "authority-transaction", "observed": True},
+            evidence=_live_fact_evidence(
+                name="prepare_abort",
+                kind="authority-transaction",
+                contract=contract,
+                execution_id=execution_id,
+                facts={
+                    "prepare_request_digest": _digest(abort_payload),
+                    "abort_request_digest": _digest(abort_payload + abort_token.encode("utf-8")),
+                    "ledger_before_digest": ledger_before_abort,
+                    "ledger_after_digest": ledger_after_abort,
+                    "aborted": True,
+                },
+                raw_fact_root=raw_fact_root,
+            ),
         )
     except (GenerationTerminationError, OSError, ValueError, TypeError):
         pass
@@ -433,6 +828,7 @@ def run_authority_deployment_probe(contract: AuthorityDeploymentContract) -> dic
         observed_external_process=steps["probe"]["outcome"] == "pass",
         steps=steps,
         rejection_matrix={},
+        contract=contract,
     )
 
 
@@ -444,5 +840,6 @@ __all__ = [
     "evaluate_rejection_matrix",
     "merge_operator_observation",
     "run_authority_deployment_probe",
+    "verify_authority_deployment_binding",
     "verify_authority_deployment_evidence",
 ]

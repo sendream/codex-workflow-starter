@@ -28,6 +28,10 @@ from .egress_guard import (
     egress_guard_digest,
     validate_egress_guard_record,
 )
+from .authority_deployment import (
+    AuthorityDeploymentError,
+    verify_authority_deployment_binding,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -66,7 +70,7 @@ def validate_runtime_artifacts(
 
     if not isinstance(runtime_artifacts, Mapping):
         raise ManifestError("runtime artifacts are required for live authorization")
-    if set(runtime_artifacts) != {"endpoint", "configuration", "resource"}:
+    if set(runtime_artifacts) != {"endpoint", "configuration", "resource", "authority"}:
         raise ManifestError("runtime artifact fields are not closed")
     for name in ("endpoint", "configuration", "resource"):
         value = runtime_artifacts[name]
@@ -76,6 +80,21 @@ def validate_runtime_artifacts(
     _validate_endpoint_runtime_artifact(endpoint, packet)
     _validate_configuration_runtime_artifact(runtime_artifacts["configuration"], packet)
     _validate_resource_runtime_artifact(runtime_artifacts["resource"])
+    authority = runtime_artifacts["authority"]
+    if not isinstance(authority, Mapping) or set(authority) != {"contract", "evidence"}:
+        raise ManifestError("runtime authority artifact fields are not closed")
+    try:
+        binding = verify_authority_deployment_binding(
+            authority,
+            require_pass=True,
+        )
+    except (AuthorityDeploymentError, TypeError, ValueError) as error:
+        raise ManifestError("runtime authority evidence is invalid") from error
+    if binding["contract_digest"] != packet.get("authority_deployment_contract_digest"):
+        raise ManifestError("authority deployment contract digest drifted")
+    evidence_digest = binding["evidence_digest"]
+    if evidence_digest != packet.get("authority_deployment_evidence_digest"):
+        raise ManifestError("authority deployment evidence digest drifted")
     fields = {
         "endpoint": "endpoint_digest",
         "configuration": "configuration_digest",
@@ -87,6 +106,8 @@ def validate_runtime_artifacts(
         if digest != packet.get(field):
             raise ManifestError(f"{name} runtime artifact digest drifted")
         result[f"{name}_digest"] = digest
+    result["authority_deployment_contract_digest"] = str(binding["contract_digest"])
+    result["authority_deployment_evidence_digest"] = str(evidence_digest)
     return result
 
 
@@ -239,6 +260,8 @@ def build_stage_d_manifest(
     codex_home_digest: str,
     stage_d_source_digest: str,
     stage_d_prelive_review_digest: str,
+    authority_deployment_contract_digest: str = "sha256:" + "0" * 64,
+    authority_deployment_evidence_digest: str = "sha256:" + "0" * 64,
     trial_cap: int = 120,
     model_digest_kind: str = "immutable-artifact",
 ) -> dict[str, object]:
@@ -273,6 +296,8 @@ def build_stage_d_manifest(
         ("codex_home_digest", codex_home_digest),
         ("stage_d_source_digest", stage_d_source_digest),
         ("stage_d_prelive_review_digest", stage_d_prelive_review_digest),
+        ("authority_deployment_contract_digest", authority_deployment_contract_digest),
+        ("authority_deployment_evidence_digest", authority_deployment_evidence_digest),
     ):
         _require_digest(value, label)
     return {
@@ -296,6 +321,8 @@ def build_stage_d_manifest(
         "codex_home_digest": codex_home_digest,
         "stage_d_source_digest": stage_d_source_digest,
         "stage_d_prelive_review_digest": stage_d_prelive_review_digest,
+        "authority_deployment_contract_digest": authority_deployment_contract_digest,
+        "authority_deployment_evidence_digest": authority_deployment_evidence_digest,
         "trial_cap": 120,
     }
 
@@ -308,6 +335,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "resource_contract_digest", "trial_cap",
         "reasoning_effort", "outer_executable_digest", "codex_binary_digest", "codex_home_digest",
         "stage_d_source_digest", "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
     }
     if set(value) != expected:
         raise ManifestError("Stage D manifest fields are not closed")
@@ -335,6 +363,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "resource_contract_digest",
         "outer_executable_digest", "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
         "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
     ):
         _require_digest(value[field], f"manifest.{field}")
     try:

@@ -50,6 +50,8 @@ _FIELDS = frozenset(
         "codex_home_digest",
         "stage_d_source_digest",
         "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest",
+        "authority_deployment_evidence_digest",
         "token_accounting",
         "screen_trial_cap",
         "formal_trial_cap",
@@ -121,6 +123,8 @@ _SCOPE_FIELDS = (
     "codex_home_digest",
     "stage_d_source_digest",
     "stage_d_prelive_review_digest",
+    "authority_deployment_contract_digest",
+    "authority_deployment_evidence_digest",
     "authorization_phase",
     "authorization_valid_from_utc",
     "authorization_expires_at_utc",
@@ -244,6 +248,8 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         "codex_home_digest",
         "stage_d_source_digest",
         "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest",
+        "authority_deployment_evidence_digest",
     ):
         if not isinstance(value[field], str) or _DIGEST.fullmatch(value[field]) is None:
             raise AuthorizationError(f"{field} must be a sha256 digest")
