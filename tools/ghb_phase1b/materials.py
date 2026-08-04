@@ -158,6 +158,7 @@ _EXPECTED_SCHEDULE_DIGESTS = {
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _EXPECTED_HARD_STOPS = (
     "missing external endpoint/provider evidence or runtime contract",
+    "missing external Completion Authority deployment evidence and cross-UID/GID probe/prepare/commit/verify/abort/restart/reject matrix",
     "source, manifest, argv, runtime or provider-home digest drift",
     "missing independent source-bound pre-live review",
     "user_authorized is not explicit for the exact phase scope",

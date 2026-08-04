@@ -155,6 +155,13 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
+    def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        self.assertIn(
+            "missing external Completion Authority deployment evidence and cross-UID/GID probe/prepare/commit/verify/abort/restart/reject matrix",
+            value["hard_stops"],
+        )
+
         value = load_materials_template(TEMPLATE)
         value["runtime"]["schedule_digests"]["extra"] = value["runtime"]["schedule_digests"]["screen"]
         with self.assertRaises(MaterialsError):

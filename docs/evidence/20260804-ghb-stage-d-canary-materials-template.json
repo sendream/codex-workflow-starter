@@ -3,8 +3,8 @@
   "schema_version": "stage-d-canary-materials-v1",
   "status": "prepared-not-authorized",
   "identity": {
-    "runtime_implementation_head": "5a993ad2eccdb7c9ed3044909ff1fe0df69da6c9",
-    "stage_d_source_digest": "sha256:f8b08c6e690102df1c56ea43851e68b4537420a2db074efb915fea4d234ade79",
+    "runtime_implementation_head": "464b612b4b85bfb83096ee7ab054bbfd9a2c0ffc",
+    "stage_d_source_digest": "sha256:4d23e3e5cdfdf548fa9522c1e40f239494f4dcdb2798775659bd13d3dadffe03",
     "suite_generation": "ghb-calibration-v2-g10",
     "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
     "model": "gpt-5.6-sol",
@@ -79,12 +79,13 @@
     }
   },
   "preflight": {
-    "stage_d_tests": 313,
+    "stage_d_tests": 316,
     "zero_model_calls": 0,
     "status": "local-only"
   },
   "hard_stops": [
     "missing external endpoint/provider evidence or runtime contract",
+    "missing external Completion Authority deployment evidence and cross-UID/GID probe/prepare/commit/verify/abort/restart/reject matrix",
     "source, manifest, argv, runtime or provider-home digest drift",
     "missing independent source-bound pre-live review",
     "user_authorized is not explicit for the exact phase scope",
