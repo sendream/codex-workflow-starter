@@ -53,10 +53,12 @@ class ReadinessManifestTests(unittest.TestCase):
             {key: item for key, item in value.items() if key != "digest"}
         )
         completed = subprocess.CompletedProcess([], 0, stdout=(current + "\n").encode(), stderr=b"")
+        def source_digest(_root: object, commit: str) -> str:
+            return value["source_digest"] if commit == "a" * 40 else "sha256:" + "9" * 64
         with mock.patch("tools.ghb_phase1b.readiness_manifest._git", return_value=completed), \
              mock.patch(
                  "tools.ghb_phase1b.readiness_manifest._source_digest_at_commit",
-                 return_value=value["source_digest"],
+                 side_effect=source_digest,
              ):
             with self.assertRaises(ReadinessManifestError):
                 validate_readiness_manifest(value, root=__import__("pathlib").Path.cwd())

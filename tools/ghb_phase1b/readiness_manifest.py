@@ -140,10 +140,12 @@ def _validate_runtime_binding(root: Path, value: Mapping[str, object]) -> None:
         current_head = current.stdout.decode("ascii").strip()
     except UnicodeDecodeError as error:
         raise ReadinessManifestError("current Git HEAD is not valid ASCII") from error
-    if current_head != runtime:
-        raise ReadinessManifestError("readiness runtime commit must equal current HEAD")
-    if value["source_digest"] != _source_digest_at_commit(root, runtime):
+    runtime_source = _source_digest_at_commit(root, runtime)
+    current_source = _source_digest_at_commit(root, current_head)
+    if value["source_digest"] != runtime_source:
         raise ReadinessManifestError("readiness source digest is not bound to runtime commit")
+    if value["source_digest"] != current_source:
+        raise ReadinessManifestError("readiness source digest is stale for current HEAD")
 
 
 def validate_readiness_manifest(
