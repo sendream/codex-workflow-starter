@@ -6,9 +6,9 @@
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：修复独立复核发现的 live-gate fail-open 负例
-- Next Action：对当前 runtime `7a90b60` / 新 HEAD 和新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
-- Blocked By：旧实现复核发现 B1–B8；当前没有 permit、没有模型调用
+- Current focus：source-bound Canary packet 非执行准备与外部合同闭合
+- Next Action：将当前 review record 与非机密合同绑定，生成仍为 `prepared-not-authorized` 的 Canary 草案；不创建 Permit、不调用 Provider
+- Blocked By：缺精确 live packet 的 model/review/auth 字段；当前没有 permit、没有模型调用
 
 ## Completed
 
@@ -28,7 +28,7 @@
 - Provider Epoch/Catalog 现在是带 availability/source 的条件证据；Canary 可记录 unavailable，
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
-- 当前 `2da820d`/`2878a5c` 的 source-bound I2 review 已完成：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
+- 当前 fresh source-bound review 已绑定 `f843d219` / `7a90b60` / `sha256:008de19…`：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
@@ -42,11 +42,11 @@
 | benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
-| source-bound I2 pre-live review | stale after conditional-evidence code change; fresh review required | new source digest below |
+| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `f843d219` / `7a90b60` / `sha256:008de19…` |
 
 ## Current gate state
 
-- 新真实 Canary：未运行；fresh source-bound review 和 phase packet 仍缺失。
+- 新真实 Canary：未运行；非执行 packet 可准备，精确授权字段仍缺失。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
@@ -56,6 +56,7 @@
 - Current runtime implementation commit：`7a90b60b98a42e4a29eba46034daa365dbd00ca9`
 - 文档状态随当前提交更新；源绑定仍以 runtime `7a90b60` 和 source digest 为准。
 - Current implementation source digest：`sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
+- Fresh source-bound review record（non-authorizing）canonical digest：`sha256:9226c2c0c22b9d16b808663fed17a63da26e97cc4284635f464622f6bef794ad`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
@@ -67,6 +68,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：fresh source-bound review → 非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
+- Remaining：非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

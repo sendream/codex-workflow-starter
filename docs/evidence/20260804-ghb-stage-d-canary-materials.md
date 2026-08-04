@@ -13,7 +13,7 @@ Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 Screen/Formal caps: 40 / 120
-Local Stage-D tests: 180/180
+Local Stage-D tests: 193/193
 Model calls so far: 0
 Status: prepared-not-authorized / phase1b-blocked
 ```

@@ -28,7 +28,7 @@
 ## 验证结果
 
 ~~~text
-Stage-D unittest discovery: 189/189 PASS（修复后待重新执行）
+Stage-D unittest discovery: 193/193 PASS
 git diff --check: PASS
 model calls: 0
 ~~~
@@ -60,7 +60,7 @@ model calls: 0
 - Canary unavailable 分支只放宽不可观察字段，不放宽 argv、模型、Sandbox、Home、源码、配置、资源和凭据边界；
 - Screen/Formal 仍无法在 unavailable Epoch 下授权；
 - 兼容性 preflight projection 不会反向成为 Provider evidence；
-- 189 项本地测试和运行时闭包与提交绑定一致（修复后待重新执行）。
+- 193 项本地测试和运行时闭包与提交绑定一致。
 
 在新的 source-bound review 通过、用户生成一次性 phase authorization、且未发生其他代码漂移前，不得调用真实模型。
 

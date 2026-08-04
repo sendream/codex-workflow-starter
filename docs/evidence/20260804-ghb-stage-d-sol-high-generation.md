@@ -9,8 +9,12 @@
 - Formal cap: `120`
 - Status: `prepared-not-authorized`
 - Current Stage-D source digest:
-  `sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577`
-- Preparation implementation head: `2878a5c91fee32c1f739627044c2f46e7d64bf55`
+  `sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
+- Preparation implementation head: `7a90b60b98a42e4a29eba46034daa365dbd00ca9`
+- Review checkout head: `f843d219180134ebd07e230dfadd866fa37be60d`
+
+本记录只表示当前非授权 Generation 准备状态；任何 source-bound review 只覆盖其明确
+绑定的 runtime/source digest，旧 review 不得复用。
 
 ## What is intentionally not present
 

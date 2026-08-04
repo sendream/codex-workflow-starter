@@ -22,7 +22,7 @@
 | F9 | Canary 报告 digest 未覆盖失败摘要 | S2 | resolved-locally | self-consistent report digest |
 | F10 | 真实 Canary 前材料容易把非机密合同、授权和凭据混在一起 | S1 | resolved-locally | `materials.py` + materials template/checklist |
 | F11 | nonce/receipt registry 曾为进程内状态，跨进程 replay 不可接受 | S1 | resolved-locally | private artifact-root atomic nonce registry；receipt transition 仍受 phase gate 约束 |
-| F12 | endpoint/Provider Epoch/runtime contracts 尚未提供；source-bound I2 本地边界已 PASS | S1 | needs-external-input | pre-live review；不进入 live gate |
+| F12 | endpoint/Provider Epoch/runtime contracts 尚未提供；current source-bound pre-live review 仅覆盖本地边界 | S1 | needs-external-input | fresh review bound to current runtime/source；不进入 live gate |
 | F13 | 用户已确认 Canary scope，但 exact phase packet 仍缺外部合同和一次性授权 | S1 | scope-approved/permit-pending | scope decision + source-bound review；继续 fail-closed |
 | F14 | 非机密材料校验器对 secret-like contract、token estimation 和固定 gate 语义 fail-open | S1 | resolved-locally | closed artifact/token/generation/hard-stop validators + regression tests |
 | F15 | OpenAI 公共面不提供可验证 immutable Provider Epoch，不能以普通非空字符串作为 Canary 硬门禁 | S1 | resolved-locally | conditional provider observation contract + unavailable negative tests |
@@ -30,7 +30,7 @@
 | F17 | 根状态曾把整个 benchmark subtree 写成 unchanged，但实际有 test-only harness 变化 | S2 | resolved-locally | progress wording now separates runtime/Authority closure from test harness |
 | F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-in-new-commit-pending-review | `docs/evidence/20260804-ghb-stage-d-live-gate-remediation.md` |
 | F19 | 当前 OpenAI 公共面仍无可验证 Provider Epoch；Screen/Formal 不应靠自报 available 状态放行 | S1 | hard-blocked | authorization/provider evidence negative tests |
-| F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算；执行状态还需防直接改写和并发重复调用 | S1 | fixed-in-new-commit-pending-review | `7a90b60` sealed state/lock + startup drift regression |
+| F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算；执行状态还需防直接改写和并发重复调用 | S1 | resolved-locally | `7a90b60` sealed state/lock + startup drift regression；fresh source-bound review PASS |
 
 ## Errors / Failed Attempts
 
@@ -52,6 +52,6 @@
 
 - Active task：`20260804-ghb-stage-d-canary-materials`
 - Current phase：Sol/high live-gate hardening complete; live authorization pending
-- Next safe action：对 conditional provider evidence implementation 取得 fresh source-bound review，再由用户逐 phase 授权
+- Next safe action：闭合非机密 endpoint/configuration/resource 合同，保留 `user_authorized=false` 直到用户对精确 Canary scope 另行授权；之后才考虑真实调用
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

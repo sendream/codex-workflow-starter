@@ -1,5 +1,8 @@
 # Stage-D Sol/high g10 Source-bound Pre-live Review
 
+> Historical / superseded. This record is retained for audit history only and must not be
+> reused for the current `f843d219` / `7a90b60b` runtime or current source digest.
+
 ## Review result
 
 本记录只覆盖本地源代码边界，不是 Provider 可达性证明、用户授权、Canary

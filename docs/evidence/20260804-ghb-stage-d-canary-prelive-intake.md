@@ -97,6 +97,10 @@ independent Screen review
 new Formal approval (at most 120)
 ```
 
-任何阶段都不得复用旧 generation、旧 nonce、旧 receipt、旧 review 或旧授权。当前 nonce/receipt registry 仍是进程内状态；若 Canary 和 Screen 不由同一长驻 supervisor 连续编排，必须先实现并审核最小持久 registry，否则停在 Canary 前。
+任何阶段都不得复用旧 generation、旧 nonce、旧 receipt、旧 review 或旧授权。当前 nonce registry
+已使用私有 artifact root 的持久化原子记录；若 Canary 和 Screen 不由同一长驻 supervisor
+连续编排，仍必须先审核 receipt 的跨进程转移和最小持久 transition registry，否则停在 Canary 前。
 
-本交接单不授权任何模型调用，也不支持 M0、M1、M2、Probation、Production 或跨项目泛化。
+当前 nonce registry 已使用私有 artifact root 的持久化原子记录；receipt 的跨进程转移和
+Provider drift transition 仍需在同一 supervisor 或另行审核的最小 registry 中完成。本交接单
+不授权任何模型调用，也不支持 M0、M1、M2、Probation、Production 或跨项目泛化。
