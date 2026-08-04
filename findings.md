@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | F1 | 旧 Terra/xhigh Screen 为 `0/40` candidate failure，不能重分类或复用 | S1 | accepted | `20260804-ghb-stage-d-screen-r2.md` |
 | F2 | Sol/high 本地 Route Readiness 通过，但没有真实模型调用；真实入口需使用 resolved regular Codex file 和 bounded Provider Home snapshot | S1 | accepted | route readiness evidence |
-| F3 | Transport Canary 已执行一次；bridge/CLI 返回 bounded nonzero exit，未保留 provider 原始回执；不能重试或升级为 Screen | S1 | historical-accepted | `20260804-ghb-stage-d-transport-canary-result.json` |
+| F3 | 历史 e1 Transport Canary 已执行一次；bridge/CLI 返回 bounded nonzero exit，未保留 provider 原始回执；不能重试或升级为 Screen | S1 | historical-accepted | `20260804-ghb-stage-d-transport-canary-result.json` |
 | F4 | M1 需要新的 Screen + Formal，当前不支持任何泛化/生产结论 | S1 | accepted | SAP / current task plan |
 | F5 | 真实 Codex Home 含约 41GB 历史/日志，原始 symlink 入口和完整 home 不适合作为 live binding | S1 | resolved-locally | `prepare_codex_home_snapshot()` + host-only readiness probe |
 | F6 | Canary/Screen/Formal 共用授权会造成重放和跨阶段使用 | S1 | resolved-locally | phase-scoped permit + nonce/predecessor bindings |
@@ -23,7 +23,7 @@
 | F10 | 真实 Canary 前材料容易把非机密合同、授权和凭据混在一起 | S1 | resolved-locally | `materials.py` + materials template/checklist |
 | F11 | nonce/receipt registry 曾为进程内状态，跨进程 replay 不可接受 | S1 | resolved-locally | private artifact-root atomic nonce registry；receipt transition 仍受 phase gate 约束 |
 | F12 | endpoint/Provider Epoch/runtime contracts 尚未提供；current source-bound pre-live review 仅覆盖本地边界 | S1 | needs-external-input | fresh review bound to current runtime/source；不进入 live gate |
-| F13 | 用户曾确认 Canary scope，且该一次性 permit 已被消费；旧 permit 不可重放，新阶段需新的完整授权包 | S1 | historical-superseded | scope decision + transport-canary result + generation termination record |
+| F13 | 用户曾确认历史 e1 Canary scope，且该一次性 permit 已被消费；旧 permit 不可重放，新阶段需新的完整授权包 | S1 | historical-superseded | scope decision + transport-canary result + generation termination record |
 | F14 | 非机密材料校验器对 secret-like contract、token estimation 和固定 gate 语义 fail-open | S1 | resolved-locally | closed artifact/token/generation/hard-stop validators + regression tests |
 | F15 | OpenAI 公共面不提供可验证 immutable Provider Epoch，不能以普通非空字符串作为 Canary 硬门禁 | S1 | resolved-locally | conditional provider observation contract + unavailable negative tests |
 | F16 | 本地 profile 有效期与 Provider 新鲜度、单次 phase 授权语义混淆 | S1 | resolved-locally | profile_validity / authorization window split; Canary window <=24h |
@@ -48,7 +48,7 @@
 | id | action | result | likely cause | next changed strategy |
 |---|---|---|---|---|
 | E1 | Terra/xhigh Screen | 40 trials all return code 2 | exact provider/CLI cause unavailable by design | new Generation + typed failure evidence |
-| E2 | real Sol/high Canary | exactly one attempt; bridge/CLI classified `provider/unknown_nonzero_exit`, return code 2 | provider 原始回执未保留，不能把 bridge/CLI 分类升级为 provider 已确认结论 | do not retry; record redacted canonical result, terminate the generation, and request independent review |
+| E2 | historical e1 Sol/high Canary | exactly one attempt; bridge/CLI classified `provider/unknown_nonzero_exit`, return code 2 | provider 原始回执未保留，不能把 bridge/CLI 分类升级为 provider 已确认结论 | do not retry; record redacted canonical result, terminate the generation, and request independent review |
 
 ## Decisions
 
@@ -64,6 +64,6 @@
 
 - Active task：`20260805-ghb-stage-d-e2-hardening`
 - Current phase：e1 已 terminal；e2 运行链和零模型材料已刷新，Screen/Formal 继续阻塞
-- Next safe action：完成 `1c4c332` 后的完整验证并做 fresh source-bound review；未 review、未精确授权前不调用 Provider。
+- Next safe action：对当前 checkout 完成 fresh source-bound review；未 review、未精确授权前不调用 Provider。
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。
