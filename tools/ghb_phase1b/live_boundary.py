@@ -454,6 +454,10 @@ def _canonical_digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
+def _byte_digest(value: bytes) -> str:
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
 def _freeze(value: object) -> object:
     if isinstance(value, Mapping):
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})
@@ -715,6 +719,13 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
                 generation,
                 authorization_id=str(permit.boundary.get("authorization_id", "")),
                 source_digest=str(permit.boundary.get("stage_d_source_digest", "")),
+                authorization_scope_digest=(
+                    str(permit.boundary["authorization_scope_digest"])
+                    if permit.boundary.get("authorization_scope_digest") is not None
+                    else None
+                ),
+                boundary_digest=permit.boundary_digest,
+                single_use_nonce_digest=_byte_digest(str(permit.boundary.get("single_use_nonce", "")).encode("utf-8")),
                 root=generation_state_root_from_boundary(permit.boundary),
             )
         except GenerationTerminationError as error:

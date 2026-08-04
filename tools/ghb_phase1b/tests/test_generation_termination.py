@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import pwd
 import tempfile
@@ -23,6 +24,20 @@ import tools.ghb_phase1b.generation_termination as generation_termination
 
 
 GENERATION = "ghb-stage-d-g10-test-terminal-lock-e1"
+
+
+class _TestCompletionAuthority:
+    authority_id = "test-authority"
+    algorithm = "test-detached-sha256-v1"
+    _secret = b"test-only-completion-authority"
+
+    def sign(self, payload: bytes) -> str:
+        return hashlib.sha256(self._secret + payload).hexdigest()
+
+    def verify(self, payload: bytes, signature: str) -> None:
+        expected = hashlib.sha256(self._secret + payload).hexdigest()
+        if signature != expected:
+            raise ValueError("invalid test authority signature")
 
 
 class GenerationTerminationTests(unittest.TestCase):
@@ -138,16 +153,41 @@ class GenerationTerminationTests(unittest.TestCase):
                     source_digest="sha256:" + "b" * 64,
                     root=root,
                 )
-            complete_generation_lease(
-                GENERATION,
-                report_digest="sha256:" + "c" * 64,
-                root=root,
-            )
+            with mock.patch.object(
+                generation_termination,
+                "_COMPLETION_AUTHORITY",
+                _TestCompletionAuthority(),
+            ):
+                complete_generation_lease(
+                    GENERATION,
+                    report_digest="sha256:" + "c" * 64,
+                    report_bytes_digest="sha256:" + "d" * 64,
+                    egress_receipt_digest="sha256:" + "e" * 64,
+                    root=root,
+                )
             with self.assertRaises(GenerationTerminatedError):
                 acquire_generation_lease(
                     GENERATION,
                     authorization_id="canary-c",
                     source_digest="sha256:" + "b" * 64,
+                    root=root,
+                )
+
+    def test_success_completion_requires_external_authority(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            acquire_generation_lease(
+                GENERATION,
+                authorization_id="canary-a",
+                source_digest="sha256:" + "b" * 64,
+                root=root,
+            )
+            with self.assertRaises(GenerationTerminationError):
+                complete_generation_lease(
+                    GENERATION,
+                    report_digest="sha256:" + "c" * 64,
+                    report_bytes_digest="sha256:" + "d" * 64,
+                    egress_receipt_digest="sha256:" + "e" * 64,
                     root=root,
                 )
 

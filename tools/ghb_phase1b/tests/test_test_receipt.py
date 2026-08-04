@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.ghb_phase1b.test_receipt import (
+    TEST_COMMAND,
+    TestReceiptError,
+    canonical_test_receipt_digest,
+    validate_test_receipt,
+)
+
+
+def _receipt() -> dict[str, object]:
+    body: dict[str, object] = {
+        "record_type": "stage-d-test-receipt-v1",
+        "schema_version": 1,
+        "implementation_head": "a" * 40,
+        "source_digest": "sha256:" + "1" * 64,
+        "command": list(TEST_COMMAND),
+        "exit_code": 0,
+        "status": "passed",
+        "test_count": 282,
+        "stdout_digest": "sha256:" + "2" * 64,
+        "stderr_digest": "sha256:" + "3" * 64,
+    }
+    body["digest"] = canonical_test_receipt_digest(body)
+    return body
+
+
+class TestReceiptTests(unittest.TestCase):
+    def test_closed_receipt_is_recomputable(self) -> None:
+        value = _receipt()
+        validate_test_receipt(value, expected_implementation_head="a" * 40)
+
+    def test_nonzero_receipt_is_rejected(self) -> None:
+        value = _receipt()
+        value["exit_code"] = 1
+        value["digest"] = canonical_test_receipt_digest(
+            {key: item for key, item in value.items() if key != "digest"}
+        )
+        with self.assertRaises(TestReceiptError):
+            validate_test_receipt(value)
+
+    def test_command_or_count_drift_is_rejected(self) -> None:
+        value = _receipt()
+        value["command"] = ["not", "the", "test"]
+        value["digest"] = canonical_test_receipt_digest(
+            {key: item for key, item in value.items() if key != "digest"}
+        )
+        with self.assertRaises(TestReceiptError):
+            validate_test_receipt(value)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -45,6 +46,20 @@ from tools.ghb_phase1b.transport_canary import (
 
 
 GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
+
+
+class _TestCompletionAuthority:
+    authority_id = "test-authority"
+    algorithm = "test-detached-sha256-v1"
+    _secret = b"test-only-completion-authority"
+
+    def sign(self, payload: bytes) -> str:
+        return hashlib.sha256(self._secret + payload).hexdigest()
+
+    def verify(self, payload: bytes, signature: str) -> None:
+        expected = hashlib.sha256(self._secret + payload).hexdigest()
+        if signature != expected:
+            raise ValueError("invalid test authority signature")
 
 
 def _candidate() -> bytes:
@@ -178,6 +193,13 @@ class TransportCanaryTests(unittest.TestCase):
         )
         self._authority_patch.start()
         self.addCleanup(self._authority_patch.stop)
+        self._completion_authority_patch = mock.patch.object(
+            generation_termination,
+            "_COMPLETION_AUTHORITY",
+            _TestCompletionAuthority(),
+        )
+        self._completion_authority_patch.start()
+        self.addCleanup(self._completion_authority_patch.stop)
         self._tree_patch = mock.patch(
             "tools.ghb_phase1b.adapter.assert_benchmark_tree_unchanged"
         )
@@ -343,6 +365,34 @@ class TransportCanaryTests(unittest.TestCase):
             completion = generation_completion_path(GENERATION)
             marker = json.loads(completion.read_text(encoding="utf-8"))
             marker["report_digest"] = "sha256:" + "0" * 64
+            body = dict(marker)
+            body.pop("record_digest")
+            marker["record_digest"] = _json_digest(body)
+            completion.write_text(
+                json.dumps(marker, sort_keys=True, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            import tools.ghb_phase1b.transport_canary as transport_canary
+
+            with transport_canary._RECEIPT_LOCK:
+                transport_canary._ISSUED_RECEIPTS.clear()
+                transport_canary._RECEIPT_PATHS.clear()
+            with self.assertRaises(ValueError):
+                load_transport_canary_receipt(root / "canary-receipt.json")
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_persisted_pass_receipt_rejects_self_consistent_marker_without_authority_signature(self, run: mock.Mock) -> None:
+        run.return_value = _successful_run()
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            completion = generation_completion_path(GENERATION)
+            marker = json.loads(completion.read_text(encoding="utf-8"))
+            marker["authority_signature"] = "0" * 64
             body = dict(marker)
             body.pop("record_digest")
             marker["record_digest"] = _json_digest(body)

@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+import shutil
+import tempfile
 
 from tools.ghb_phase1b.readiness_manifest import (
     READINESS_MANIFEST_FIELDS,
@@ -21,6 +23,8 @@ def _manifest() -> dict[str, object]:
         "source_digest": "sha256:" + "1" * 64,
         "test_count": 274,
         "test_command": "python3 -m unittest discover -s tools/ghb_phase1b/tests -t .",
+        "test_receipt_path": "docs/evidence/20260805-ghb-stage-d-test-receipt.json",
+        "test_receipt_digest": "sha256:" + "4" * 64,
         "route_readiness_path": "docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json",
         "route_readiness_digest": "sha256:" + "2" * 64,
         "run_manifest_path": "docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json",
@@ -73,6 +77,63 @@ class ReadinessManifestTests(unittest.TestCase):
         value = _manifest()
         with self.assertRaises(ReadinessManifestError):
             validate_readiness_manifest(value, expected_implementation_head="c" * 40)
+
+    def test_root_validation_recomputes_route_body_digest(self) -> None:
+        source = (
+            __import__("pathlib").Path(__file__).parents[2]
+            / ".."
+            / "docs"
+            / "evidence"
+        ).resolve()
+        with tempfile.TemporaryDirectory() as raw:
+            root = __import__("pathlib").Path(raw)
+            route_name = "route.json"
+            run_name = "run.json"
+            manifest_name = "manifest.json"
+            route = json.loads((source / "20260805-ghb-stage-d-e2-route-readiness.json").read_text())
+            run = json.loads((source / "20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json").read_text())
+            manifest = json.loads(
+                (
+                    source / "20260805-ghb-stage-d-e2-readiness-manifest.json"
+                ).read_text()
+            )
+            route["model_call_count"] = 1
+            (root / route_name).write_text(json.dumps(route, separators=(",", ":")))
+            (root / run_name).write_text(json.dumps(run, separators=(",", ":")))
+            manifest["route_readiness_path"] = route_name
+            manifest["run_manifest_path"] = run_name
+            manifest["digest"] = canonical_readiness_manifest_digest(
+                {key: item for key, item in manifest.items() if key != "digest"}
+            )
+            (root / manifest_name).write_text(json.dumps(manifest, separators=(",", ":")))
+            with self.assertRaises(ReadinessManifestError):
+                validate_readiness_manifest(json.loads((root / manifest_name).read_text()), root=root)
+
+    def test_root_validation_rejects_runtime_commit_source_digest_drift(self) -> None:
+        source = (
+            __import__("pathlib").Path(__file__).parents[2]
+            / ".."
+            / "docs"
+            / "evidence"
+        ).resolve()
+        with tempfile.TemporaryDirectory() as raw:
+            root = __import__("pathlib").Path(raw)
+            for name in (
+                "20260805-ghb-stage-d-e2-route-readiness.json",
+                "20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json",
+            ):
+                shutil.copy2(source / name, root / name)
+            manifest = json.loads(
+                (
+                    source / "20260805-ghb-stage-d-e2-readiness-manifest.json"
+                ).read_text()
+            )
+            manifest["runtime_commit"] = "f7977d98d1ac91f7414d10cafbd0d82c648ebc19"
+            manifest["digest"] = canonical_readiness_manifest_digest(
+                {key: item for key, item in manifest.items() if key != "digest"}
+            )
+            with self.assertRaises(ReadinessManifestError):
+                validate_readiness_manifest(manifest, root=root)
 
 
 if __name__ == "__main__":

@@ -1091,6 +1091,7 @@ def run_transport_canary(
         body, expected_source_digest=str(boundary["stage_d_source_digest"])
     )
     _write_report(root, body)
+    report_bytes_digest = _digest((root / "canary-report.json").read_bytes())
     persist_transport_canary_receipt(
         result,
         report_path=root / "canary-report.json",
@@ -1100,6 +1101,8 @@ def run_transport_canary(
         complete_generation_lease(
             experiment_generation,
             report_digest=report_digest,
+            report_bytes_digest=report_bytes_digest,
+            egress_receipt_digest=str(egress_receipt_digest_value),
             root=generation_state_root_from_boundary(boundary),
         )
     return result

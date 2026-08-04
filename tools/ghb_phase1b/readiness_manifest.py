@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Mapping
+
+from .test_receipt import TestReceiptError, validate_test_receipt
 
 
 class ReadinessManifestError(ValueError):
@@ -26,6 +29,8 @@ READINESS_MANIFEST_FIELDS = frozenset(
         "source_digest",
         "test_count",
         "test_command",
+        "test_receipt_path",
+        "test_receipt_digest",
         "route_readiness_path",
         "route_readiness_digest",
         "run_manifest_path",
@@ -78,6 +83,59 @@ def _path(value: object, label: str) -> None:
         raise ReadinessManifestError(f"{label} must be a safe relative path")
 
 
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError as error:
+        raise ReadinessManifestError("cannot inspect Git source binding") from error
+
+
+def _source_digest_at_commit(root: Path, commit: str) -> str:
+    listing = _git(root, "ls-tree", "-r", "--name-only", commit, "tools/ghb_phase1b")
+    if listing.returncode != 0:
+        raise ReadinessManifestError("runtime commit is not readable")
+    entries: list[tuple[str, bytes]] = []
+    for raw in listing.stdout.splitlines():
+        relative = raw.decode("utf-8")
+        if "/tests/" in f"/{relative}/" or "/__pycache__/" in f"/{relative}/":
+            continue
+        if not relative.endswith((".py", ".json")):
+            continue
+        payload = _git(root, "show", f"{commit}:{relative}")
+        if payload.returncode != 0:
+            raise ReadinessManifestError("runtime commit contains an unreadable file")
+        entries.append((relative, payload.stdout))
+    if not entries:
+        raise ReadinessManifestError("runtime commit source closure is empty")
+    digest = hashlib.sha256()
+    for relative, payload in entries:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def _validate_runtime_binding(root: Path, value: Mapping[str, object]) -> None:
+    implementation = str(value["implementation_head"])
+    runtime = str(value["runtime_commit"])
+    if implementation != runtime:
+        raise ReadinessManifestError("implementation and runtime commit drifted")
+    exists = _git(root, "cat-file", "-e", f"{runtime}^{{commit}}")
+    if exists.returncode != 0:
+        raise ReadinessManifestError("readiness runtime commit is not present")
+    ancestor = _git(root, "merge-base", "--is-ancestor", runtime, "HEAD")
+    if ancestor.returncode != 0:
+        raise ReadinessManifestError("readiness runtime commit is not an ancestor of HEAD")
+    if value["source_digest"] != _source_digest_at_commit(root, runtime):
+        raise ReadinessManifestError("readiness source digest is not bound to runtime commit")
+
+
 def validate_readiness_manifest(
     value: object,
     *,
@@ -106,6 +164,8 @@ def validate_readiness_manifest(
         _digest(value[field], f"readiness manifest {field}")
     _path(value["route_readiness_path"], "route_readiness_path")
     _path(value["run_manifest_path"], "run_manifest_path")
+    _path(value["test_receipt_path"], "test_receipt_path")
+    _digest(value["test_receipt_digest"], "test_receipt_digest")
     if type(value["test_count"]) is not int or value["test_count"] < 1:
         raise ReadinessManifestError("readiness manifest test_count is invalid")
     if not isinstance(value["test_command"], str) or not value["test_command"]:
@@ -130,7 +190,8 @@ def validate_readiness_manifest(
         raise ReadinessManifestError("readiness manifest digest is not self-consistent")
     if root is not None:
         base = Path(root).resolve()
-        for field in ("route_readiness_path", "run_manifest_path"):
+        _validate_runtime_binding(base, value)
+        for field in ("route_readiness_path", "run_manifest_path", "test_receipt_path"):
             candidate = base / str(value[field])
             if candidate.is_symlink() or not candidate.is_file():
                 raise ReadinessManifestError(f"{field} is missing or unsafe")
@@ -144,6 +205,24 @@ def validate_readiness_manifest(
         route = json.loads((base / str(value["route_readiness_path"])).read_text(encoding="utf-8"))
         if not isinstance(route, Mapping) or route.get("digest") != value["route_readiness_digest"]:
             raise ReadinessManifestError("route readiness artifact digest drifted")
+        route_body = dict(route)
+        route_supplied = route_body.pop("digest", None)
+        route_actual = canonical_readiness_manifest_digest(route_body)
+        if route_supplied != route_actual or route_actual != value["route_readiness_digest"]:
+            raise ReadinessManifestError("route readiness artifact body digest is invalid")
+        test_receipt_path = base / str(value["test_receipt_path"])
+        test_receipt = json.loads(test_receipt_path.read_text(encoding="utf-8"))
+        try:
+            validate_test_receipt(
+                test_receipt,
+                expected_implementation_head=str(value["implementation_head"]),
+                expected_source_digest=str(value["source_digest"]),
+                expected_test_count=int(value["test_count"]),
+            )
+        except TestReceiptError as error:
+            raise ReadinessManifestError(str(error)) from error
+        if test_receipt.get("digest") != value["test_receipt_digest"]:
+            raise ReadinessManifestError("test receipt artifact digest drifted")
         run_path = base / str(value["run_manifest_path"])
         run = json.loads(run_path.read_text(encoding="utf-8"))
         if not isinstance(run, Mapping) or not isinstance(run.get("sha256"), str):

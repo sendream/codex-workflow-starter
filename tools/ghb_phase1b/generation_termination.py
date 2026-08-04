@@ -10,7 +10,7 @@ import re
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Protocol
 
 from .generation_contract import validate_generation_name
 
@@ -39,6 +39,57 @@ class GenerationTerminationError(ValueError):
 
 class GenerationTerminatedError(GenerationTerminationError):
     """The generation has already consumed its terminal failure budget."""
+
+
+class CompletionAuthority(Protocol):
+    """External authority used to sign and verify successful completion."""
+
+    authority_id: str
+    algorithm: str
+
+    def sign(self, payload: bytes) -> str:
+        """Return a detached signature for ``payload``."""
+
+    def verify(self, payload: bytes, signature: str) -> None:
+        """Raise when ``signature`` is not valid for ``payload``."""
+
+
+_COMPLETION_AUTHORITY: CompletionAuthority | None = None
+
+
+def install_completion_authority(authority: CompletionAuthority) -> None:
+    """Install a host-provided signer/verifier for the current process.
+
+    The live default is deliberately unset.  A real deployment must install a
+    signer backed by a different OS principal or an external append-only
+    authority; the JSON markers are never trusted as their own authority.
+    """
+
+    if not isinstance(getattr(authority, "authority_id", None), str) or not authority.authority_id:
+        raise GenerationTerminationError("completion authority id is required")
+    if not isinstance(getattr(authority, "algorithm", None), str) or not authority.algorithm:
+        raise GenerationTerminationError("completion authority algorithm is required")
+    if not callable(getattr(authority, "sign", None)) or not callable(getattr(authority, "verify", None)):
+        raise GenerationTerminationError("completion authority must expose sign and verify")
+    global _COMPLETION_AUTHORITY
+    _COMPLETION_AUTHORITY = authority
+
+
+def clear_completion_authority() -> None:
+    """Remove the process-local authority (primarily for test cleanup)."""
+
+    global _COMPLETION_AUTHORITY
+    _COMPLETION_AUTHORITY = None
+
+
+def get_completion_authority() -> CompletionAuthority:
+    """Return the externally installed authority or fail closed."""
+
+    if _COMPLETION_AUTHORITY is None:
+        raise GenerationTerminationError(
+            "external completion authority is not configured; successful Canary completion is disabled"
+        )
+    return _COMPLETION_AUTHORITY
 
 
 def authority_root() -> Path:
@@ -95,6 +146,11 @@ def _canonical_digest(value: object) -> str:
         allow_nan=False,
     ).encode("utf-8")
     return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _validate_optional_digest(value: object, label: str) -> None:
+    if value is not None and (not isinstance(value, str) or _DIGEST.fullmatch(value) is None):
+        raise GenerationTerminationError(f"{label} is invalid")
 
 
 def generation_termination_path(
@@ -197,6 +253,9 @@ def acquire_generation_lease(
     *,
     authorization_id: str,
     source_digest: str,
+    authorization_scope_digest: str | None = None,
+    boundary_digest: str | None = None,
+    single_use_nonce_digest: str | None = None,
     root: Path | None = None,
 ) -> str:
     """Atomically reserve the only Canary admission for one generation."""
@@ -205,6 +264,9 @@ def acquire_generation_lease(
         raise GenerationTerminationError("authorization_id is required")
     if not isinstance(source_digest, str) or _DIGEST.fullmatch(source_digest) is None:
         raise GenerationTerminationError("source_digest is invalid")
+    _validate_optional_digest(authorization_scope_digest, "authorization_scope_digest")
+    _validate_optional_digest(boundary_digest, "boundary_digest")
+    _validate_optional_digest(single_use_nonce_digest, "single_use_nonce_digest")
     terminal = generation_termination_path(generation, root=root)
     lease = generation_lease_path(generation, root=root)
     completed = generation_completion_path(generation, root=root)
@@ -218,6 +280,9 @@ def acquire_generation_lease(
         "experiment_generation": generation,
         "authorization_id": authorization_id,
         "source_digest": source_digest,
+        "authorization_scope_digest": authorization_scope_digest,
+        "boundary_digest": boundary_digest,
+        "single_use_nonce_digest": single_use_nonce_digest,
         "acquired_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
     return _write_marker(lease, body)
@@ -227,23 +292,67 @@ def complete_generation_lease(
     generation: str,
     *,
     report_digest: str,
+    report_bytes_digest: str,
+    egress_receipt_digest: str,
     root: Path | None = None,
 ) -> str:
     """Persist a successful Canary completion and retain the lease marker."""
 
     if not isinstance(report_digest, str) or _DIGEST.fullmatch(report_digest) is None:
         raise GenerationTerminationError("report_digest is invalid")
+    if not isinstance(report_bytes_digest, str) or _DIGEST.fullmatch(report_bytes_digest) is None:
+        raise GenerationTerminationError("report_bytes_digest is invalid")
+    if not isinstance(egress_receipt_digest, str) or _DIGEST.fullmatch(egress_receipt_digest) is None:
+        raise GenerationTerminationError("egress_receipt_digest is invalid")
     lease = generation_lease_path(generation, root=root)
     if lease.is_symlink() or not lease.is_file():
         raise GenerationTerminationError("generation Canary lease is missing")
+    try:
+        lease_value = json.loads(lease.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise GenerationTerminationError("generation Canary lease is invalid") from error
+    if not isinstance(lease_value, Mapping):
+        raise GenerationTerminationError("generation Canary lease is invalid")
+    if lease_value.get("experiment_generation") != generation:
+        raise GenerationTerminationError("generation Canary lease generation drifted")
+    authorization_id = lease_value.get("authorization_id")
+    source_digest = lease_value.get("source_digest")
+    if not isinstance(authorization_id, str) or not authorization_id:
+        raise GenerationTerminationError("generation Canary lease authorization is invalid")
+    if not isinstance(source_digest, str) or _DIGEST.fullmatch(source_digest) is None:
+        raise GenerationTerminationError("generation Canary lease source digest is invalid")
+    lease_digest = _canonical_digest(lease_value)
     completed = generation_completion_path(generation, root=root)
-    body = {
+    unsigned_body = {
         "record_type": "stage_d_generation_completion_v1",
         "experiment_generation": generation,
-        "lease_digest": _canonical_digest(json.loads(lease.read_text(encoding="utf-8"))),
+        "lease_digest": lease_digest,
         "report_digest": report_digest,
+        "report_bytes_digest": report_bytes_digest,
+        "egress_receipt_digest": egress_receipt_digest,
+        "authorization_id": authorization_id,
+        "source_digest": source_digest,
+        "authorization_scope_digest": lease_value.get("authorization_scope_digest"),
+        "boundary_digest": lease_value.get("boundary_digest"),
+        "single_use_nonce_digest": lease_value.get("single_use_nonce_digest"),
         "completed_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
+    authority = get_completion_authority()
+    authority_id = getattr(authority, "authority_id", None)
+    algorithm = getattr(authority, "algorithm", None)
+    if not isinstance(authority_id, str) or not authority_id:
+        raise GenerationTerminationError("completion authority id is invalid")
+    if not isinstance(algorithm, str) or not algorithm:
+        raise GenerationTerminationError("completion authority algorithm is invalid")
+    unsigned_body["authority_id"] = authority_id
+    unsigned_body["authority_algorithm"] = algorithm
+    signature = authority.sign(
+        json.dumps(unsigned_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    )
+    if not isinstance(signature, str) or not signature:
+        raise GenerationTerminationError("completion authority returned an invalid signature")
+    body = dict(unsigned_body)
+    body["authority_signature"] = signature
     return _write_marker(completed, body)
 
 
@@ -271,7 +380,17 @@ def validate_generation_completion_record(
         "experiment_generation",
         "lease_digest",
         "report_digest",
+        "report_bytes_digest",
+        "egress_receipt_digest",
+        "authorization_id",
+        "source_digest",
+        "authorization_scope_digest",
+        "boundary_digest",
+        "single_use_nonce_digest",
         "completed_at_utc",
+        "authority_id",
+        "authority_algorithm",
+        "authority_signature",
         "record_digest",
     }
     if set(value) != expected_fields:
@@ -282,9 +401,26 @@ def validate_generation_completion_record(
         raise GenerationTerminationError("generation Canary completion marker generation drifted")
     if value["report_digest"] != report_digest:
         raise GenerationTerminationError("generation Canary completion marker report drifted")
-    for field in ("lease_digest", "report_digest", "record_digest"):
+    for field in (
+        "lease_digest",
+        "report_digest",
+        "report_bytes_digest",
+        "egress_receipt_digest",
+        "source_digest",
+        "record_digest",
+    ):
         if not isinstance(value[field], str) or _DIGEST.fullmatch(value[field]) is None:
             raise GenerationTerminationError(f"generation Canary completion marker {field} is invalid")
+    for field in ("authorization_scope_digest", "boundary_digest", "single_use_nonce_digest"):
+        _validate_optional_digest(value[field], f"generation Canary completion marker {field}")
+    if not isinstance(value["authorization_id"], str) or not value["authorization_id"]:
+        raise GenerationTerminationError("generation Canary completion marker authorization is invalid")
+    if not isinstance(value["authority_id"], str) or not value["authority_id"]:
+        raise GenerationTerminationError("generation Canary completion marker authority is invalid")
+    if not isinstance(value["authority_algorithm"], str) or not value["authority_algorithm"]:
+        raise GenerationTerminationError("generation Canary completion marker authority algorithm is invalid")
+    if not isinstance(value["authority_signature"], str) or not value["authority_signature"]:
+        raise GenerationTerminationError("generation Canary completion marker authority signature is invalid")
     _parse_utc_timestamp(value["completed_at_utc"], "completed_at_utc")
     body = dict(value)
     supplied = body.pop("record_digest")
@@ -293,8 +429,40 @@ def validate_generation_completion_record(
     lease = generation_lease_path(generation, root=root)
     if lease.is_symlink() or not lease.is_file():
         raise GenerationTerminationError("generation Canary lease is missing")
-    if _canonical_digest(json.loads(lease.read_text(encoding="utf-8"))) != value["lease_digest"]:
+    try:
+        lease_value = json.loads(lease.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise GenerationTerminationError("generation Canary lease is invalid") from error
+    if not isinstance(lease_value, Mapping):
+        raise GenerationTerminationError("generation Canary lease is invalid")
+    if _canonical_digest(lease_value) != value["lease_digest"]:
         raise GenerationTerminationError("generation Canary completion marker lease drifted")
+    if lease_value.get("experiment_generation") != generation:
+        raise GenerationTerminationError("generation Canary lease generation drifted")
+    for field in (
+        "authorization_id",
+        "source_digest",
+        "authorization_scope_digest",
+        "boundary_digest",
+        "single_use_nonce_digest",
+    ):
+        if value[field] != lease_value.get(field):
+            raise GenerationTerminationError(f"generation Canary completion marker {field} drifted")
+    unsigned_body = dict(value)
+    unsigned_body.pop("authority_signature")
+    unsigned_body.pop("record_digest")
+    authority = get_completion_authority()
+    if getattr(authority, "authority_id", None) != value["authority_id"]:
+        raise GenerationTerminationError("generation Canary completion authority id is not trusted")
+    if getattr(authority, "algorithm", None) != value["authority_algorithm"]:
+        raise GenerationTerminationError("generation Canary completion authority algorithm is not trusted")
+    try:
+        authority.verify(
+            json.dumps(unsigned_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
+            value["authority_signature"],
+        )
+    except Exception as error:
+        raise GenerationTerminationError("generation Canary completion authority proof is invalid") from error
 
 
 def record_generation_termination(
@@ -456,7 +624,11 @@ __all__ = [
     "acquire_generation_lease",
     "assert_generation_open",
     "authority_root",
+    "CompletionAuthority",
+    "clear_completion_authority",
     "complete_generation_lease",
+    "get_completion_authority",
+    "install_completion_authority",
     "validate_generation_completion_record",
     "generation_completion_path",
     "generation_lease_path",
