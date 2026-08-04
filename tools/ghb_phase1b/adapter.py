@@ -8,6 +8,7 @@ import selectors
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -18,6 +19,7 @@ from .live_boundary import LiveRunPermit
 from .codex_bridge import digest_codex_binary
 from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
 from .sandbox_runtime import SandboxError, build_sandbox_argv
+from .egress_guard import EGRESS_GUARD_PROXY_PORT, EgressGuardError, HostEgressGuard
 from .failure_taxonomy import classify_process_failure, summary_digest
 
 
@@ -193,20 +195,41 @@ class CommandAdapter:
             if key in self.allowed_environment
         }
         started = time.monotonic()
+        guard: HostEgressGuard | None = None
+
+        def finish(result: AgentRun) -> AgentRun:
+            if guard is not None:
+                guard.close()
+            return result
+
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")
             command = self.argv
             if self.sandboxed:
                 try:
-                    command = build_sandbox_argv(command, workspace=request.workspace)
-                except SandboxError as error:
+                    live_bridge = len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
+                    if live_bridge:
+                        guard = HostEgressGuard(
+                            Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock"
+                        )
+                        guard.start()
+                    command = build_sandbox_argv(
+                        command,
+                        workspace=request.workspace,
+                        egress_guard=(
+                            guard.binding(proxy_port=EGRESS_GUARD_PROXY_PORT)
+                            if guard is not None
+                            else None
+                        ),
+                    )
+                except (SandboxError, EgressGuardError) as error:
                     stderr = str(error).encode()
                     fields = _failure_fields(
                         stderr=stderr,
                         return_code=None,
                         launch_error=True,
                     )
-                    return AgentRun(None, False, b"", stderr, 0, None, "infra", *fields)
+                    return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields))
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),
                 cwd=request.workspace,
@@ -225,7 +248,7 @@ class CommandAdapter:
                 return_code=None,
                 launch_error=True,
             )
-            return AgentRun(None, False, b"", stderr, 0, None, "infra", *fields)
+            return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields))
         timed_out = False
         overflow = False
         buffers = {"stdout": bytearray(), "stderr": bytearray()}
@@ -360,21 +383,21 @@ class CommandAdapter:
                 return_code=None,
                 timed_out=True,
             )
-            return AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate", *fields)
+            return finish(AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate", *fields))
         if over_limit:
             fields = _failure_fields(
                 stderr=stderr,
                 return_code=process.returncode,
                 overflow=True,
             )
-            return AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields)
+            return finish(AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields))
         return_code = process.returncode
         failure = None if return_code == 0 else "candidate"
         fields = _failure_fields(
             stderr=stderr,
             return_code=return_code,
         )
-        return AgentRun(
+        return finish(AgentRun(
             return_code,
             False,
             stdout,
@@ -383,7 +406,7 @@ class CommandAdapter:
             _token_usage(stdout),
             failure,
             *fields,
-        )
+        ))
 
 
 class AuthorizedCommandAdapter:

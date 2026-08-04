@@ -13,7 +13,9 @@ import json
 import os
 import re
 import shutil
+import socket
 import stat
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -27,6 +29,12 @@ from .codex_bridge import (
     validate_provider_home_shape,
 )
 from .network_policy import NetworkPolicyError, validate_codex_exec_argv
+from .egress_guard import (
+    EgressGuardError,
+    egress_guard_digest,
+    egress_guard_record,
+    validate_egress_guard_record,
+)
 from .generation_contract import (
     LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
@@ -109,6 +117,7 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("argv_runtime", "argv_runtime_mismatch"),
         ("argv_route", "argv_route_mismatch"),
         ("network_policy", "network_policy_invalid"),
+        ("egress_guard", "egress_guard_invalid"),
         ("binary_digest", "binary_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
     )
@@ -147,6 +156,7 @@ def check_route_readiness(
         "argv_shape": False,
         "argv_runtime": False,
         "network_policy": False,
+        "egress_guard": False,
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
@@ -248,6 +258,12 @@ def check_route_readiness(
             checks["network_policy"] = True
         except (BridgeError, NetworkPolicyError, OSError, ValueError):
             checks["network_policy"] = False
+    try:
+        guard_record = egress_guard_record()
+        validate_egress_guard_record(guard_record)
+        checks["egress_guard"] = egress_guard_digest(guard_record) == guard_record["self_digest"]
+    except (EgressGuardError, TypeError, ValueError):
+        checks["egress_guard"] = False
     # Codex Home is the bound configuration root for the zero-model gate.  A
     # Node shebang additionally requires a visible executable Node runtime;
     # non-Node test executables intentionally do not invent that dependency.
@@ -276,7 +292,23 @@ def check_route_readiness(
         try:
             # Construct only; do not execute.  This validates the same bounded
             # command shape used by the live adapter without a provider call.
-            build_sandbox_argv(tuple(approved_argv), workspace=workspace)
+            # The readiness check constructs the same live argv with a fresh
+            # local Unix socket.  It never starts a guard or opens a network
+            # connection; the socket only proves that the mount/proxy shape is
+            # closed and source-independent.
+            with tempfile.TemporaryDirectory(prefix="ghb-readiness-egress-") as raw:
+                socket_path = Path(raw) / "guard.sock"
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+                    listener.bind(str(socket_path))
+                    build_sandbox_argv(
+                        tuple(approved_argv),
+                        workspace=workspace,
+                        egress_guard={
+                            "socket_path": socket_path,
+                            "proxy_port": 18080,
+                            "digest": egress_guard_digest(),
+                        },
+                    )
             checks["sandbox_contract"] = True
         except (SandboxError, OSError):
             checks["sandbox_contract"] = False

@@ -24,6 +24,10 @@ from .network_policy import (
     network_policy_digest,
     validate_network_policy_record,
 )
+from .egress_guard import (
+    egress_guard_digest,
+    validate_egress_guard_record,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -130,7 +134,7 @@ def _validate_configuration_runtime_artifact(
         "record_type", "experiment_generation", "model", "reasoning_effort",
         "endpoint_contract_digest", "argv_mode", "codex_exec", "outer_sandbox",
         "environment_allowlist", "provider_home_policy", "network_policy",
-        "network_policy_digest",
+        "network_policy_digest", "egress_guard", "egress_guard_digest",
     }
     _closed(value, expected, "runtime.configuration")
     if value["record_type"] != "stage_d_configuration_contract_v1":
@@ -164,6 +168,12 @@ def _validate_configuration_runtime_artifact(
         raise ManifestError(str(error)) from error
     if value["network_policy_digest"] != network_policy_digest(value["network_policy"]):
         raise ManifestError("runtime network policy digest drifted")
+    try:
+        validate_egress_guard_record(value["egress_guard"])
+    except (TypeError, ValueError) as error:
+        raise ManifestError(str(error)) from error
+    if value["egress_guard_digest"] != egress_guard_digest(value["egress_guard"]):
+        raise ManifestError("runtime egress guard digest drifted")
 
 
 def _validate_resource_runtime_artifact(value: object) -> None:

@@ -25,6 +25,10 @@ from .network_policy import (
     network_policy_digest,
     validate_network_policy_record,
 )
+from .egress_guard import (
+    egress_guard_digest,
+    validate_egress_guard_record,
+)
 
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
@@ -113,6 +117,8 @@ _CONFIGURATION_ARTIFACT_FIELDS = frozenset(
         "provider_home_policy",
         "network_policy",
         "network_policy_digest",
+        "egress_guard",
+        "egress_guard_digest",
     }
 )
 _CODEX_EXEC_FIELDS = frozenset(
@@ -400,6 +406,12 @@ def _validate_configuration_artifact(value: object, endpoint_contract: Mapping[s
         raise MaterialsError(str(error)) from error
     if artifact["network_policy_digest"] != network_policy_digest(artifact["network_policy"]):
         raise MaterialsError("configuration network policy digest drifted")
+    try:
+        validate_egress_guard_record(artifact["egress_guard"])
+    except (TypeError, ValueError) as error:
+        raise MaterialsError(str(error)) from error
+    if artifact["egress_guard_digest"] != egress_guard_digest(artifact["egress_guard"]):
+        raise MaterialsError("configuration egress guard digest drifted")
 
 
 def _validate_resource_artifact(value: object) -> None:

@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -81,11 +82,16 @@ def _add_ro_bind(argv: list[str], source: Path, destination: Path) -> None:
     argv.extend(("--ro-bind", str(source), str(destination)))
 
 
+def _is_live_bridge_command(command: Sequence[str]) -> bool:
+    return len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
+
+
 def build_sandbox_argv(
     command: Sequence[str],
     *,
     workspace: Path,
     bwrap_executable: str = BWRAP_EXECUTABLE,
+    egress_guard: Mapping[str, object] | None = None,
 ) -> tuple[str, ...]:
     """Build the closed Bubblewrap command used by a live adapter."""
 
@@ -96,14 +102,16 @@ def build_sandbox_argv(
     workspace = _require_directory(workspace, "workspace")
 
     inner = list(command)
-    live_bridge = len(inner) >= 2 and Path(inner[1]).name == "codex_bridge.py"
+    live_bridge = _is_live_bridge_command(inner)
+    if live_bridge and egress_guard is None:
+        raise SandboxError("live bridge requires a host-owned egress guard")
     argv: list[str] = [
         bwrap_executable,
         "--unshare-all",
         "--unshare-user",
         "--disable-userns",
         "--assert-userns-disabled",
-        "--share-net" if live_bridge else "--unshare-net",
+        "--unshare-net",
         "--die-with-parent",
         "--new-session",
         "--clearenv",
@@ -119,6 +127,32 @@ def build_sandbox_argv(
     argv.extend(("--setenv", "NO_COLOR", "1", "--setenv", "TERM", "dumb"))
 
     if live_bridge:
+        from .egress_guard import (
+            EGRESS_GUARD_SOCKET_DEST,
+            EGRESS_GUARD_PROXY_PORT,
+            EgressGuardError,
+            egress_guard_digest,
+            proxy_bridge_argv,
+        )
+
+        if not isinstance(egress_guard, Mapping):  # pragma: no cover - guarded above
+            raise SandboxError("live egress guard binding is invalid")
+        socket_path = egress_guard.get("socket_path")
+        proxy_port = egress_guard.get("proxy_port")
+        declared_digest = egress_guard.get("digest")
+        if not isinstance(socket_path, (str, Path)) or not Path(socket_path).is_absolute():
+            raise SandboxError("egress guard socket path is not absolute")
+        socket_file = Path(socket_path)
+        try:
+            socket_mode = socket_file.stat().st_mode
+        except OSError as error:
+            raise SandboxError("egress guard socket is unavailable") from error
+        if not stat.S_ISSOCK(socket_mode):
+            raise SandboxError("egress guard binding is not a Unix socket")
+        if type(proxy_port) is not int or not 1024 <= proxy_port <= 65535:
+            raise SandboxError("egress guard proxy port is invalid")
+        if declared_digest != egress_guard_digest():
+            raise SandboxError("egress guard policy digest drifted")
         bridge = Path(inner[1])
         if not bridge.is_absolute() or bridge.is_symlink() or not bridge.is_file():
             raise SandboxError("Stage-D bridge entrypoint is not a regular file")
@@ -150,6 +184,29 @@ def build_sandbox_argv(
             path_value = f"{node_root / 'bin'}:{path_value}"
         inner[home_index + 1] = str(_CODEX_HOME_DEST)
         argv.extend(("--setenv", "CODEX_HOME", str(_CODEX_HOME_DEST), "--setenv", "HOME", str(_CODEX_HOME_DEST)))
+        # The socket is the only host network capability mounted into the
+        # namespace.  The candidate receives a loopback proxy endpoint; it
+        # cannot create a direct route because the namespace is unshared.
+        argv.extend(("--dir", "/run/ghb-egress", "--bind", str(socket_file), EGRESS_GUARD_SOCKET_DEST))
+        proxy = f"http://127.0.0.1:{proxy_port}"
+        argv.extend(
+            (
+                "--setenv", "HTTP_PROXY", proxy,
+                "--setenv", "HTTPS_PROXY", proxy,
+                "--setenv", "ALL_PROXY", proxy,
+                "--setenv", "NO_PROXY", "",
+            )
+        )
+        try:
+            inner = list(
+                proxy_bridge_argv(
+                    socket_destination=EGRESS_GUARD_SOCKET_DEST,
+                    proxy_port=proxy_port,
+                    command=inner,
+                )
+            )
+        except EgressGuardError as error:
+            raise SandboxError(str(error)) from error
     else:
         inner = [_workspace_argument(value, workspace) for value in inner]
 

@@ -14,6 +14,7 @@ from types import MappingProxyType
 from unittest import mock
 
 from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.egress_guard import HostEgressGuard
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b import process_supervisor
 from tools.ghb_phase1b.sandbox_runtime import (
@@ -196,10 +197,20 @@ class AdapterTests(unittest.TestCase):
                 "--codex-home",
                 str(home),
             )
-            sandboxed = build_sandbox_argv(command, workspace=workspace)
+            guard = HostEgressGuard(root / "guard.sock")
+            guard.start()
+            try:
+                sandboxed = build_sandbox_argv(
+                    command,
+                    workspace=workspace,
+                    egress_guard=guard.binding(),
+                )
+            finally:
+                guard.close()
         self.assertEqual(sandboxed[0], "/usr/bin/bwrap")
         self.assertIn("--unshare-all", sandboxed)
-        self.assertIn("--share-net", sandboxed)
+        self.assertIn("--unshare-net", sandboxed)
+        self.assertNotIn("--share-net", sandboxed)
         self.assertIn("--cap-drop", sandboxed)
         self.assertIn("/workspace", sandboxed)
         self.assertIn("/opt/ghb-stage-d/tools/ghb_phase1b/codex_bridge.py", sandboxed)
@@ -248,7 +259,16 @@ class AdapterTests(unittest.TestCase):
                 "--codex-home",
                 str(home),
             )
-            sandboxed = build_sandbox_argv(command, workspace=workspace)
+            guard = HostEgressGuard(root / "guard.sock")
+            guard.start()
+            try:
+                sandboxed = build_sandbox_argv(
+                    command,
+                    workspace=workspace,
+                    egress_guard=guard.binding(),
+                )
+            finally:
+                guard.close()
         path_index = sandboxed.index("PATH")
         path_value = sandboxed[path_index + 1]
         self.assertIn(str(node_root / "bin"), path_value.split(":"))
