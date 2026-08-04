@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Mapping
 
 from .live_boundary import LiveRunPermit
+from .codex_bridge import digest_codex_binary
+from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
 from .sandbox_runtime import SandboxError, build_sandbox_argv
 from .failure_taxonomy import classify_process_failure, summary_digest
 
@@ -377,7 +379,7 @@ class CommandAdapter:
 class AuthorizedCommandAdapter:
     """Adapter wrapper only constructible with a validated live permit."""
 
-    __slots__ = ("_delegate", "_permit", "_argv", "_sealed")
+    __slots__ = ("_delegate", "_permit", "_argv", "_execution_state", "_sealed")
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         raise TypeError("AuthorizedCommandAdapter is final")
@@ -406,6 +408,13 @@ class AuthorizedCommandAdapter:
         self._delegate = delegate
         self._permit = permit
         self._argv = delegate.argv
+        self._execution_state = {
+            "armed": False,
+            "phase": None,
+            "calls": 0,
+            "max_calls": 0,
+            "source_root": None,
+        }
         self._sealed = True
 
     @property
@@ -415,6 +424,50 @@ class AuthorizedCommandAdapter:
     @property
     def argv(self) -> tuple[str, ...]:
         return self._argv
+
+    def _begin_live_execution(self, *, phase: str, source_root: Path) -> None:
+        """Arm the adapter exactly once after rechecking the live boundary.
+
+        Construction alone never authorizes execution.  The coordinator (or
+        the transport-canary entry point) must call this method immediately
+        before the first delegate launch.  The persistent permit registry is
+        consumed here, not in a caller-controlled wrapper, so a direct
+        ``adapter.run`` cannot bypass the phase gate.
+        """
+
+        if phase not in {"canary", "screen", "formal"}:
+            raise AdapterError("invalid live execution phase")
+        state = self._execution_state
+        if state["armed"]:
+            raise AdapterError("live adapter has already been armed")
+        if not isinstance(source_root, Path) or not source_root.is_absolute():
+            raise AdapterError("live source root must be an absolute path")
+        expected_root = self._permit.boundary.get("source_root")
+        if not isinstance(expected_root, str) or Path(expected_root).resolve() != source_root.resolve():
+            raise AdapterError("live source root is not bound to the permit")
+        if self._permit.boundary.get("authorization_phase") != phase:
+            raise AdapterError("live permit phase does not match execution phase")
+        try:
+            assert_benchmark_tree_unchanged(source_root, self._permit.source_commit)
+            if stage_d_source_digest(source_root) != self._permit.stage_d_source_digest:
+                raise AdapterError("live Stage-D source digest drifted before execution")
+            approved_executable = self._permit.boundary.get("approved_executable")
+            outer_digest = self._permit.boundary.get("outer_executable_digest")
+            if not isinstance(approved_executable, str) or not isinstance(outer_digest, str):
+                raise AdapterError("live outer executable binding is missing")
+            if digest_codex_binary(Path(approved_executable)) != outer_digest:
+                raise AdapterError("live outer executable digest drifted before execution")
+            from .live_boundary import consume_live_permit
+
+            consume_live_permit(self._permit, phase=phase)
+        except AdapterError:
+            raise
+        except Exception as error:
+            raise AdapterError("live execution start validation failed") from error
+        state["armed"] = True
+        state["phase"] = phase
+        state["max_calls"] = {"canary": 1, "screen": 40, "formal": 120}[phase]
+        state["source_root"] = source_root
 
     def run(self, request: AgentRequest) -> AgentRun:
         try:
@@ -428,6 +481,30 @@ class AuthorizedCommandAdapter:
             or tuple(self._argv) != tuple(approved or ())
         ):
             raise AdapterError("authorized adapter delegate drifted")
+        state = self._execution_state
+        if state["armed"] is not True:
+            raise AdapterError("authorized adapter must be armed by its phase entry point")
+        if state["calls"] >= state["max_calls"]:
+            raise AdapterError("authorized adapter live call cap exhausted")
+        try:
+            from .live_boundary import assert_live_permit_active
+
+            assert_live_permit_active(self._permit)
+            source_root = state["source_root"]
+            assert_benchmark_tree_unchanged(source_root, self._permit.source_commit)
+            if stage_d_source_digest(source_root) != self._permit.stage_d_source_digest:
+                raise AdapterError("live Stage-D source digest drifted")
+            approved_executable = self._permit.boundary.get("approved_executable")
+            outer_digest = self._permit.boundary.get("outer_executable_digest")
+            if not isinstance(approved_executable, str) or not isinstance(outer_digest, str):
+                raise AdapterError("live outer executable binding is missing")
+            if digest_codex_binary(Path(approved_executable)) != outer_digest:
+                raise AdapterError("live outer executable digest drifted")
+        except AdapterError:
+            raise
+        except Exception as error:
+            raise AdapterError("live execution boundary recheck failed") from error
+        state["calls"] += 1
         return self._delegate.run(request)
 
 

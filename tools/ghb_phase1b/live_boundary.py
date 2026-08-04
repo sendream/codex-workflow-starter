@@ -382,6 +382,7 @@ def authorize_live_run(
     boundary.update(
         {
             "implementation_commit": frozen.implementation_commit,
+            "source_root": str(Path(source_root).resolve()),
             "stage_d_source_digest": stage_digest,
             "manifest_digest": manifest_digest,
             "preflight_digest": preflight_digest,
@@ -400,17 +401,12 @@ def authorize_live_run(
     )
 
 
-def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
-    """Consume one phase-scoped permit exactly once across process restarts."""
+def assert_live_permit_active(permit: LiveRunPermit) -> None:
+    """Re-check the sealed authorization window without consuming it."""
 
     if type(permit) is not LiveRunPermit:
         raise LiveBoundaryError("a sealed LiveRunPermit is required")
     permit._validate()
-    if permit.boundary.get("authorization_phase") != phase:
-        raise LiveBoundaryError("live permit phase does not match the requested operation")
-    nonce = permit.boundary.get("single_use_nonce")
-    if not isinstance(nonce, str) or not nonce:
-        raise LiveBoundaryError("live permit single-use nonce is missing")
     start_text = permit.boundary.get("authorization_valid_from_utc")
     end_text = permit.boundary.get("authorization_expires_at_utc")
     try:
@@ -421,6 +417,19 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
     now = datetime.now(timezone.utc)
     if start.tzinfo != timezone.utc or end.tzinfo != timezone.utc or now < start or now >= end:
         raise LiveBoundaryError("live permit authorization window is not active")
+
+
+def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
+    """Consume one phase-scoped permit exactly once across process restarts."""
+
+    if type(permit) is not LiveRunPermit:
+        raise LiveBoundaryError("a sealed LiveRunPermit is required")
+    assert_live_permit_active(permit)
+    if permit.boundary.get("authorization_phase") != phase:
+        raise LiveBoundaryError("live permit phase does not match the requested operation")
+    nonce = permit.boundary.get("single_use_nonce")
+    if not isinstance(nonce, str) or not nonce:
+        raise LiveBoundaryError("live permit single-use nonce is missing")
     registry_value = permit.boundary.get("replay_registry_path")
     if not isinstance(registry_value, str) or not Path(registry_value).is_absolute():
         raise LiveBoundaryError("live permit replay registry path is missing")
@@ -460,6 +469,7 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
 __all__ = [
     "LiveBoundaryError",
     "LiveRunPermit",
+    "assert_live_permit_active",
     "authorize_live_run",
     "consume_live_permit",
     "validate_live_boundary",

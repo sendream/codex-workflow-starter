@@ -14,7 +14,7 @@ from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
 from .case_contract import CaseContractError, parse_candidate_trial_output
 from .failure_taxonomy import classify_process_failure, summary_digest
 from .generation_contract import validate_generation_name
-from .live_boundary import LiveRunPermit, consume_live_permit
+from .live_boundary import LiveRunPermit
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
@@ -165,6 +165,7 @@ def run_transport_canary(
     permit: LiveRunPermit,
     root: Path,
     experiment_generation: str,
+    source_root: Path,
 ) -> TransportCanaryResult:
     """Run one authorized transport-only call outside Screen/Formal state."""
 
@@ -189,10 +190,10 @@ def run_transport_canary(
     if root.exists():
         raise FileExistsError("transport canary root must be new")
     prompt = build_transport_canary_prompt(generation=experiment_generation)
+    adapter._begin_live_execution(phase="canary", source_root=source_root)
     root.mkdir(parents=True)
     workspace = root / "workspace"
     workspace.mkdir()
-    consume_live_permit(permit, phase="canary")
     request = AgentRequest(
         trial_id="stage-d-transport-canary",
         workspace=workspace,

@@ -18,7 +18,7 @@ from .adapter import (
     ZeroModelFakeAdapter,
 )
 from .evidence import append_record, write_report
-from .live_boundary import LiveRunPermit, authorize_live_run, consume_live_permit
+from .live_boundary import LiveRunPermit, authorize_live_run
 from .frozen_inputs import (
     FrozenInputError,
     FrozenInputs,
@@ -466,7 +466,7 @@ def run_screen(
         _validate_transport_canary_report(
             transport_canary_report, manifest=manifest, permit=live_permit
         )
-        consume_live_permit(live_permit, phase="screen")
+        adapter._begin_live_execution(phase="screen", source_root=source_root or Path.cwd())
     _adapter_boundary(adapter, live_permit, manifest, source_root)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
@@ -525,7 +525,7 @@ def run_formal(
             raise CoordinatorError("authorized Formal requires a sealed permit")
         if live_permit.boundary.get("predecessor_review_digest") != screen_review_digest:
             raise CoordinatorError("Formal requires an independent Screen review digest")
-        consume_live_permit(live_permit, phase="formal")
+        adapter._begin_live_execution(phase="formal", source_root=source_root or Path.cwd())
     return _run_schedule(
         schedule=build_formal_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,

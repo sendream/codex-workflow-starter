@@ -279,6 +279,20 @@ class AdapterTests(unittest.TestCase):
             class EvilAuthorizedAdapter(AuthorizedCommandAdapter):
                 pass
 
+    def test_authorized_adapter_cannot_run_before_phase_start(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(
+            argv,
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+            sandboxed=True,
+        )
+        adapter = AuthorizedCommandAdapter(delegate, self._permit(argv))
+        with tempfile.TemporaryDirectory() as raw:
+            with self.assertRaises(AdapterError):
+                adapter.run(AgentRequest("unarmed", Path(raw), b"{}", 1, {}))
+
     def test_authorized_adapter_rejects_unbound_environment_allowlist(self) -> None:
         argv = ("/usr/bin/true",)
         delegate = CommandAdapter(

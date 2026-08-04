@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -10,6 +12,8 @@ from types import MappingProxyType
 from unittest import mock
 
 from tools.ghb_phase1b.adapter import AgentRun, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.codex_bridge import digest_codex_binary
+from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.transport_canary import (
@@ -41,9 +45,16 @@ def _permit(generation: str = GENERATION) -> LiveRunPermit:
     registry_dir.chmod(0o700)
     registry_path = registry_dir / ("transport-" + uuid.uuid4().hex + ".used")
     permit = object.__new__(LiveRunPermit)
+    implementation_commit = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=Path.cwd(), text=True
+    ).strip()
+    approved_outer = Path(sys.executable).resolve()
     boundary = MappingProxyType(
         {
             "approved_argv": ("/usr/bin/true",),
+            "approved_executable": str(approved_outer),
+            "outer_executable_digest": digest_codex_binary(approved_outer),
+            "source_root": str(Path.cwd()),
             "authorization_id": "canary-approval",
             "authorization_phase": "canary",
             "authorization_valid_from_utc": (datetime.now(timezone.utc) - timedelta(minutes=5)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
@@ -56,15 +67,15 @@ def _permit(generation: str = GENERATION) -> LiveRunPermit:
             "experiment_generation": generation,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
-            "implementation_commit": "0" * 40,
-            "stage_d_source_digest": "sha256:" + "c" * 64,
+            "implementation_commit": implementation_commit,
+            "stage_d_source_digest": stage_d_source_digest(Path.cwd()),
         }
     )
     object.__setattr__(permit, "boundary", boundary)
     object.__setattr__(permit, "boundary_digest", _json_digest(dict(boundary)))
     object.__setattr__(permit, "manifest_digest", "sha256:" + "b" * 64)
-    object.__setattr__(permit, "source_commit", "0" * 40)
-    object.__setattr__(permit, "stage_d_source_digest", "sha256:" + "c" * 64)
+    object.__setattr__(permit, "source_commit", implementation_commit)
+    object.__setattr__(permit, "stage_d_source_digest", stage_d_source_digest(Path.cwd()))
     object.__setattr__(permit, "preflight_digest", "sha256:" + "d" * 64)
     return permit
 
@@ -83,6 +94,25 @@ def _adapter(permit: LiveRunPermit) -> AuthorizedCommandAdapter:
 
 
 class TransportCanaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tree_patch = mock.patch(
+            "tools.ghb_phase1b.adapter.assert_benchmark_tree_unchanged"
+        )
+        self._stage_patch = mock.patch(
+            "tools.ghb_phase1b.adapter.stage_d_source_digest",
+            return_value=stage_d_source_digest(Path.cwd()),
+        )
+        self._outer_patch = mock.patch(
+            "tools.ghb_phase1b.adapter.digest_codex_binary",
+            return_value=digest_codex_binary(Path(sys.executable).resolve()),
+        )
+        self._tree_patch.start()
+        self._stage_patch.start()
+        self._outer_patch.start()
+        self.addCleanup(self._tree_patch.stop)
+        self.addCleanup(self._stage_patch.stop)
+        self.addCleanup(self._outer_patch.stop)
+
     def test_prompt_is_four_case_rpc_without_benchmark_labels(self) -> None:
         value = json.loads(build_transport_canary_prompt(generation=GENERATION))
         self.assertEqual(value["protocol_version"], "stage-d-task-bundle-v1")
@@ -100,7 +130,8 @@ class TransportCanaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "canary"
             result = run_transport_canary(
-                adapter=_adapter(permit), permit=permit, root=root, experiment_generation=GENERATION
+                adapter=_adapter(permit), permit=permit, root=root, experiment_generation=GENERATION,
+                source_root=Path.cwd(),
             )
             self.assertTrue(result.passed)
             self.assertEqual(result.model_call_count, 1)
@@ -122,7 +153,8 @@ class TransportCanaryTests(unittest.TestCase):
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             result = run_transport_canary(
-                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary", experiment_generation=GENERATION
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary", experiment_generation=GENERATION,
+                source_root=Path.cwd(),
             )
         self.assertFalse(result.passed)
         self.assertEqual(result.failure_stage, "candidate_output")
@@ -136,13 +168,14 @@ class TransportCanaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_transport_canary(
                     adapter=adapter, permit=permit, root=root,
-                    experiment_generation="ghb-stage-d-g10-other-e1",
+                    experiment_generation="ghb-stage-d-g10-other-e1", source_root=Path.cwd(),
                 )
             self.assertFalse(root.exists())
             other = _permit()
             with self.assertRaises(ValueError):
                 run_transport_canary(
-                    adapter=adapter, permit=other, root=root, experiment_generation=GENERATION
+                    adapter=adapter, permit=other, root=root, experiment_generation=GENERATION,
+                    source_root=Path.cwd(),
                 )
             self.assertFalse(root.exists())
 
@@ -153,13 +186,13 @@ class TransportCanaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             first = run_transport_canary(
                 adapter=_adapter(permit), permit=permit, root=Path(raw) / "first",
-                experiment_generation=GENERATION,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
             )
             self.assertTrue(first.passed)
             with self.assertRaises(ValueError):
                 run_transport_canary(
                     adapter=_adapter(permit), permit=permit, root=Path(raw) / "second",
-                    experiment_generation=GENERATION,
+                    experiment_generation=GENERATION, source_root=Path.cwd(),
                 )
 
     @mock.patch.object(AuthorizedCommandAdapter, "run", side_effect=RuntimeError("startup"))
@@ -168,7 +201,7 @@ class TransportCanaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             result = run_transport_canary(
                 adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
-                experiment_generation=GENERATION,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
             )
         self.assertEqual(result.attempt_count, 1)
         self.assertEqual(result.model_call_count, 0)
