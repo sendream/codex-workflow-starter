@@ -1,6 +1,6 @@
 # Task Plan
 
-## Task 5A — Explicit Codex CLI bridge and outer read-scope hardening (fresh pre-live review pending)
+## Task 5A — Explicit Codex CLI bridge and outer read-scope hardening (Screen executed; failed)
 
 - Formal route is frozen per generation as `gpt-5.6-terra + xhigh`; the user
   spelling `gpt-5.6-treea-xhigh` is normalized to the available model id.
@@ -15,7 +15,8 @@
   bridge entrypoint, binary/home digests, Stage-D source digest and a fresh
   source-bound prelive review digest. The frozen Stage-C preflight receives only
   a sanitized compatibility projection; it cannot silently authorize a stale
-  Stage-D review. No model call has been made.
+  Stage-D review. The authorized Screen result is recorded below; no Formal
+  call has been made.
 - Commit `6995991` adds the outer read-scope contract in
   `tools/ghb_phase1b/sandbox_runtime.py`: explicit user-namespace disable/assert,
   `cap-drop ALL`, clean environment, workspace-only writable scope, synthetic
@@ -34,9 +35,14 @@
   frozen benchmark-scope check and repository self-check pass. Current Stage-D
   source digest is
   `sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5`.
-- The previous review/permit is stale. Next: fresh source-bound independent
-  pre-live review of the new hardening commit, then a new manifest/authorization packet.
-  Screen/Formal remain blocked and no model call is allowed before both gates.
+- Fresh source-bound pre-live review v3 passed for the current Stage-D source.
+- A generation-local manifest and explicit user authorization packet passed all
+  admission checks, including the zero-model read-scope probe.
+- The authorized 40-trial Terra/xhigh Screen executed in a fresh r2 root, but
+  all 40 trials returned code 2 as candidate failures; `screen_passed=false`.
+  This is not M1 evidence. Formal remains blocked, and the failed campaign is
+  immutable. Any Sol/high route must be a new experiment generation with a new
+  packet and fresh review.
 
 ## Task70 Attestation — Issued and Independently Rebuilt
 

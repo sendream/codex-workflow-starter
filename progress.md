@@ -1,10 +1,11 @@
 # Progress
 
-## Current Status — Task 5A Node runtime closure fixed; fresh pre-live review required
+## Current Status — Task 5A 40-trial Screen executed and failed closed
 
-- The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
-  reserved for independent route advice/review. The bridge does not float a
-  `latest` alias and no model call has been made.
+- The explicit route for the recorded campaign was `gpt-5.6-terra + xhigh`;
+  `gpt-5.6-sol + max` remains reserved for independent route advice/review.
+  The bridge does not float a `latest` alias. The 40-trial Screen was executed
+  and failed closed; no Formal call has been made.
 - The hardening pass binds the authorization packet and manifest to the exact
   bridge argv, model effort, Codex executable digest, Codex home digest,
   Stage-D runtime source digest and a fresh source-bound prelive review digest.
@@ -34,10 +35,18 @@
   compile, `git diff --check`, frozen benchmark-scope check and repository
   self-check pass. Current Stage-D source digest is
   `sha256:6f46913013ba5c7c8f106e4aedd339d0c6d9a86eb940f5a95232f0124323c9b5`.
-- The previous review/permit is invalid because the source digest changed. The
-  next gate is a fresh source-bound independent pre-live review of the new
-  then a new manifest/authorization packet. No model call has been made and
-  Screen/Formal remain blocked until that review and explicit authorization.
+- Fresh pre-live review v3 passed and was bound to the current Stage-D source.
+- The generation-local manifest and explicit authorization packet passed
+  admission, including the zero-model read-scope probe.
+- The 40-trial Screen then executed in a fresh r2 root. All 40 trials returned
+  code 2 with `failure_domain=candidate`; `passed_count=0` and
+  `screen_passed=false`. The report and ledger digest were independently
+  rechecked. This does not establish M1 and does not unlock Formal.
+- Evidence record: `docs/evidence/20260804-ghb-stage-d-screen-r2.md`.
+- The r1 launch setup failure (missing benchmark runner on `PYTHONPATH`) is
+  recorded separately and did not enter the 40-trial ledger. Any change to
+  `sol/high` requires a new experiment generation; the failed Terra root is
+  immutable and not reusable.
 
 ## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
 
