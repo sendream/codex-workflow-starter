@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
-- Current focus：将 E2H9–E2H11 的本地修复绑定到一次可复核提交，并接受新的远端 source-bound max review
-- Next Action: 提交并推送当前修复，随后对精确远端 HEAD 做新的 gpt-5.6-sol/max 独立复核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Current focus：完成 E2H13–E2H15 的 Receipt、Policy 和 Readiness 收口，并接受新的远端 source-bound max review
+- Next Action: 推送 `f7977d9` 及当前材料/状态更新，随后对精确远端 HEAD 做新的 gpt-5.6-sol/max 独立复核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仅为 prepared-not-authorized，必须等待 fresh review 和一次性授权
 
 ## Completed
@@ -51,13 +51,13 @@
 - Authority root 由 OS operator home 解析，不受 `HOME` 或 packet 路径控制，并检查 root 权限与父链安全性。
 - 上一轮 max 独立进度审查结论为 `NO-GO`：本地实现验证通过，但根状态仍有 review 目标和活动 Generation 链接漂移；这些问题已在本轮状态修订中处理，等待对当前 checkout 的下一次精确复核。
 - 已新增闭合 OpenAI network policy：精确 `codex exec -c` allowlist、policy digest、configuration/materials/manifest drift 校验，以及 Host-owned egress guard。live bridge 缺少 guard 即 fail-closed，并统一使用 `--unshare-net`；Guard 只接受 `CONNECT api.openai.com:443`，本地合同不等于 Provider 已验证。
-- 针对 `eda1e30` max review 的本地修复已完成：Guard close/receipt/SNI 计数和 proxy worker/connection/byte/time 上限、bwrap fake-upstream/wrong-SNI/IPv4/IPv6/UDP 直连负向矩阵、真实本地 Codex credential-boundary 零模型 probe、当前 run manifest 与严格 root-state gate 均已加入；本地全量为 `269/269 PASS`。该状态尚未推送，也尚未获得新的独立审查结论。
+- 针对 `eda1e30` max review 的本地修复已完成：Guard close/receipt/SNI 计数和 proxy worker/connection/byte/time 上限、bwrap fake-upstream/wrong-SNI/IPv4/IPv6/UDP 直连负向矩阵、真实本地 Codex credential-boundary 零模型 probe、当前 run manifest 与严格 root-state gate 均已加入；远端 `4ba75fe` max review 独立复现了基础验证，但对 Canary Receipt 消费、Receipt 限额绑定和 readiness 工件提出 NO-GO。随后本地以 TDD 完成 E2H13/E2H14，并刷新 E2 readiness/template/manifest；当前全量为 `274/274 PASS`，新 runtime commit 为 `f7977d9`，待推送后重新独立复核。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`269/269`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`274/274`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -75,7 +75,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；fresh source-bound review 尚未完成，Canary 继续阻断。
-- 最新 max 独立完整进度审核（精确 `eda1e30`）为 `NO-GO`；其 F34–F38 已本地修复，已推送 `9477b22`，等待新 reviewer 对远端精确 HEAD 复核。
+- 最新 max 独立完整进度审核（精确远端 `4ba75fe`）为 `NO-GO`：基础硬化通过，但 Receipt 消费、Policy 限额绑定和 readiness 工件仍有阻断；这些已在本地修复，待推送 `f7977d9` 及材料更新后重新复核。
 
 ## Review / Audit Boundary
 
@@ -146,19 +146,19 @@
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | PASS | `269/269` local test output; compile; diff-check | BLOCKED | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | 本地合同通过，但独立审核仍阻断外部 Endpoint/Canary 主张 |
+| local-stage-d-contracts | S-local | contract | PASS | `274/274` local test output; compile; diff-check | BLOCKED | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | 本地合同通过，但独立审核仍阻断外部 Endpoint/Canary 主张 |
 | runtime-immutability | S-scope | boundary | PASS-local / review-pending | `git diff --check`; runtime/Authority closure; pushed HEAD `9477b22` | BLOCKED | `findings.md` | fresh remote review 仍需确认精确绑定 |
 | route-readiness | S-zero-model | permission-deny | PASS | zero-model readiness artifact; model_call_count=0 | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权，凭证可见性仍待 E2H11 |
-| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / review-pending | `269/269`; fake-upstream; credential probe; strict manifest | BLOCKED | `docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json` | fresh remote review 前禁止 Canary |
+| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / review-pending | `274/274`; fake-upstream; credential probe; strict manifest | BLOCKED | `docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json` | fresh remote review 前禁止 Canary |
 | e2-transport-canary | S-canary | permission-deny | MISSING | `report: current gate state` | BLOCKED | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | e2 未授权、未运行；不得读取凭据或调用 Provider |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current runtime implementation commit：`cd90e65618b3470d1aff83752dc706111bbb20fe`
-- Current pushed documentation/state commit：`9477b2253701cbcce0dfede6acba5f812a1457cf`
+- Current runtime implementation commit：`f7977d98d1ac91f7414d10cafbd0d82c648ebc19`（本地，待推送）
+- Current pushed documentation/state commit：`4ba75feb60d439f9d8ca11508c133f36c90a9bfc`（待更新）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current implementation source digest：`sha256:b21121fd43970c02ca9a7301d2e65053523715b7b73111474ba50d6a1d0d7b33`
+- Current implementation source digest：`sha256:b65cc1ea1a39f0f4e2c67bc9da4e3e6e7ef793150b75e516d00cf125bdf8ea63`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -174,6 +174,6 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：等待 `9477b2253701cbcce0dfede6acba5f812a1457cf` 的 fresh `gpt-5.6-sol + max` source-bound review。只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：推送 `f7977d9` 和当前材料/状态更新，等待新 HEAD 的 fresh `gpt-5.6-sol + max` source-bound review。只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

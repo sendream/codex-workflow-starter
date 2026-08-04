@@ -49,6 +49,9 @@
 | F36 | bounded Provider Home 中认证材料对 Candidate 工具子进程的可读性尚未被零模型探针证明 | S1 | fixed-locally-review-pending | local Codex sandbox credential-boundary probe; no Provider call |
 | F37 | 根状态自检仍显示 `task_id=null`、`risk_tier=null`、`strict_required=false` 且无当前 run manifest，真实外部调用门禁存在 fail-open 风险 | S1 | fixed-locally-review-pending | current run manifest + strict root-state self-check pass |
 | F38 | 最终实现尚未推送到 origin，外部审核者无法取得精确远端 checkout | S1 | fixed-locally-review-pending | `9477b2253701cbcce0dfede6acba5f812a1457cf` is on `origin/main`; fresh source-bound review required |
+| F39 | Canary 仅按候选输出和 return code 判成功，可能忽略 Guard receipt/failure_domain；model_call_count 也不能由 failure_domain 推断 | S1 | fixed-locally-review-pending | `f7977d98`：Receipt 必须 closed/current-policy/positive，`invocation_started` 为显式执行事实，274 tests |
+| F40 | Egress Guard Receipt limits 可在重算 self digest 后偏离当前 Policy | S1 | fixed-locally-review-pending | `f7977d98`：逐字段等价检查及所有 limit mutation tests |
+| F41 | e2 readiness/template/manifest 绑定旧 runtime/source 或缺少 credential boundary | S1 | fixed-locally-review-pending | 当前材料已重绑 `f7977d9`、source `sha256:b65cc1…`、credential boundary 和 274 tests；待推送复审 |
 
 ## Errors / Failed Attempts
 

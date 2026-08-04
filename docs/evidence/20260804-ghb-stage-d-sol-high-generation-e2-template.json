@@ -16,7 +16,7 @@
     "resource_contract_digest": null,
     "codex_binary_digest": null,
     "codex_home_digest": null,
-    "stage_d_source_digest": "sha256:dc3099df51e1230ffb054dc02eed35578257f9b9d2fee7c6dc4a7889941f2a76",
+    "stage_d_source_digest": "sha256:b65cc1ea1a39f0f4e2c67bc9da4e3e6e7ef793150b75e516d00cf125bdf8ea63",
     "stage_d_prelive_review_digest": null
   },
   "authorization": {

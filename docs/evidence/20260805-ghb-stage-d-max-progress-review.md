@@ -55,3 +55,25 @@ The reviewed `eda1e30` findings were addressed locally with TDD before the next 
 | F38 | fixed locally; commit `9477b2253701cbcce0dfede6acba5f812a1457cf` is pushed; fresh remote review pending | `git rev-list --left-right --count origin/main...HEAD` |
 
 Local verification currently reports `269/269` tests passing, compileall passing, `git diff --check` passing, and strict root-state self-check passing. Commit `9477b2253701cbcce0dfede6acba5f812a1457cf` is pushed to `origin/main`; these remain local facts until a new isolated `gpt-5.6-sol/max` reviewer confirms the exact remote source and evidence. No e2 authorization or Provider call is implied. The historical e1 generation remains terminal and is not retried.
+
+## Fresh remote review of `4ba75fe` (non-authorizing)
+
+A new isolated `gpt-5.6-sol/max` reviewer independently bound its review to
+remote `4ba75feb60d439f9d8ca11508c133f36c90a9bfc`. It reproduced `274/274`
+Stage-D tests, the egress/credential boundary checks, compileall,
+`git diff --check`, and the strict root-state checks without Provider/API
+calls, credential reads, Canary, Screen, or Formal execution.
+
+The verdict was `NO-GO` for e2 Canary. It found:
+
+| finding | disposition |
+|---|---|
+| Canary success did not require a valid closed positive Egress Receipt, and `model_call_count` was inferred from `failure_domain` | fixed locally in `f7977d9`; fresh remote review required |
+| Receipt limits were not compared field-by-field with the current Policy after digest recomputation | fixed locally in `f7977d9`; all limit mutation tests added |
+| Readiness JSON/Markdown and e2 materials still referenced stale runtime/source evidence and omitted the current credential-boundary check | refreshed locally to runtime `f7977d9`, source `sha256:b65cc1…`, and 274 tests; fresh remote review required |
+
+The local fixes are not a Canary authorization and are not yet an independent
+PASS. The exact current runtime commit is `f7977d98d1ac91f7414d10cafbd0d82c648ebc19`;
+the next safe action is to push the runtime and evidence updates, then request a
+new source-bound max review. e2, Screen, Formal, M0 and Attestation remain
+blocked.
