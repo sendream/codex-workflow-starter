@@ -64,6 +64,7 @@ _FAILURE_RETRYABILITY = {
 # redacted source-record preimage committed under docs/evidence.  This digest
 # is intentionally independent of the report/termination self-digests.
 _HISTORICAL_SOURCE_RECORD_DIGEST = "sha256:c2a1a101cf43fffe196fc6a74bbba29810d46346648c79667de0c713ec473006"
+_HISTORICAL_TERMINATED_AT_UTC = "2026-08-04T14:54:54Z"
 
 
 def _digest(value: bytes) -> str:
@@ -371,6 +372,8 @@ def validate_persisted_transport_canary_report(
         ):
             raise ValueError("passed transport canary contains failure evidence")
     else:
+        if value["evidence_mode"] == "runtime" and value["failure_diagnostic_status"] == "not-retained":
+            raise ValueError("runtime transport canary failure classification must retain its redacted diagnostic")
         if (
             not isinstance(value["failure_stage"], str)
             or not value["failure_stage"]
@@ -462,6 +465,8 @@ def validate_historical_canary_evidence(
             raise ValueError(f"historical evidence {field} drifted")
     if termination["source_report_digest"] != report["source_report_digest"]:
         raise ValueError("historical source report digest drifted")
+    if termination["terminated_at_utc"] != _HISTORICAL_TERMINATED_AT_UTC:
+        raise ValueError("historical termination timestamp is not anchored")
     if report["generation_termination_digest"] != termination["record_digest"]:
         raise ValueError("historical termination pointer drifted")
     pretermination = dict(report)

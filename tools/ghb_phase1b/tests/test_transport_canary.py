@@ -359,6 +359,55 @@ class TransportCanaryTests(unittest.TestCase):
                 validate_persisted_transport_canary_report(report)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_runtime_not_retained_failure_cannot_hide_classification(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            report["failure_diagnostic"] = None
+            report["failure_diagnostic_status"] = "not-retained"
+            report["failure_diagnostic_closure"] = "summary-digest-only"
+            report["evidence_mode"] = "runtime"
+            report["historical_projection_version"] = None
+            report["source_report_digest"] = None
+            report["report_digest"] = _json_digest(
+                {key: value for key, value in report.items() if key != "report_digest"}
+            )
+            with self.assertRaises(ValueError):
+                validate_persisted_transport_canary_report(report)
+
+    def test_historical_termination_timestamp_is_independently_anchored(self) -> None:
+        report = json.loads(
+            (Path.cwd() / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json").read_text()
+        )
+        termination = json.loads(
+            (Path.cwd() / "docs/evidence/20260804-ghb-stage-d-generation-termination.json").read_text()
+        )
+        termination["terminated_at_utc"] = "2026-08-04T15:00:00.000Z"
+        termination_body = dict(termination)
+        termination_body.pop("record_digest")
+        termination["record_digest"] = _json_digest(termination_body)
+        report["generation_termination_digest"] = termination["record_digest"]
+        report["report_digest"] = _json_digest(
+            {key: value for key, value in report.items() if key != "report_digest"}
+        )
+        with self.assertRaises(ValueError):
+            from tools.ghb_phase1b.transport_canary import validate_historical_canary_evidence
+
+            validate_historical_canary_evidence(
+                report,
+                termination,
+                expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+            )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_report_rejects_wrong_field_types_even_with_recomputed_digest(
         self, run: mock.Mock
     ) -> None:

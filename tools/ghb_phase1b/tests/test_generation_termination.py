@@ -168,6 +168,32 @@ class GenerationTerminationTests(unittest.TestCase):
             with self.assertRaises(GenerationTerminationError):
                 validate_generation_termination_record(value)
 
+    def test_termination_timestamp_requires_project_rfc3339_shape(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            record_generation_termination(
+                GENERATION,
+                authorization_id="canary-a",
+                failure_event_digest="sha256:" + "a" * 64,
+                source_digest="sha256:" + "b" * 64,
+                failure_stage="provider",
+                failure_code="unknown_nonzero_exit",
+                failure_retryable=False,
+                started_at_utc="2026-08-04T14:33:59Z",
+                finished_at_utc="2026-08-04T14:34:04Z",
+                root=root,
+            )
+            path = generation_termination_path(GENERATION, root=root)
+            value = json.loads(path.read_text(encoding="utf-8"))
+            value["terminated_at_utc"] = "20260804T143404Z"
+            body = dict(value)
+            body.pop("record_digest")
+            value["record_digest"] = "sha256:" + __import__("hashlib").sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            with self.assertRaises(GenerationTerminationError):
+                validate_generation_termination_record(value)
+
 
 if __name__ == "__main__":
     unittest.main()
