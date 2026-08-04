@@ -37,8 +37,10 @@ _DEFAULT_ROOT = (
 # permissions.
 _DEFAULT_AUTHORITY_SOCKET = Path("/run/ghb-stage-d/completion-authority.sock")
 _DEFAULT_AUTHORITY_KEY_ID = Path("/etc/ghb-stage-d/completion-authority.key-id")
-_DEFAULT_AUTHORITY_PEER_UID = Path("/etc/ghb-stage-d/completion-authority.uid")
-_DEFAULT_AUTHORITY_PEER_GID = Path("/etc/ghb-stage-d/completion-authority.gid")
+_DEFAULT_AUTHORITY_SERVICE_UID = Path("/etc/ghb-stage-d/completion-authority.service.uid")
+_DEFAULT_AUTHORITY_SERVICE_GID = Path("/etc/ghb-stage-d/completion-authority.service.gid")
+_DEFAULT_AUTHORITY_CLIENT_UID = Path("/etc/ghb-stage-d/completion-authority.client.uid")
+_DEFAULT_AUTHORITY_CLIENT_GID = Path("/etc/ghb-stage-d/completion-authority.client.gid")
 _DEFAULT_AUTHORITY_SOCKET_GID = Path("/etc/ghb-stage-d/completion-authority.socket-gid")
 _RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
@@ -96,25 +98,37 @@ class ExternalCompletionAuthority:
         *,
         timeout_seconds: float = 2.0,
         expected_key_id: str | None = None,
-        expected_peer_uid: int | None = None,
-        expected_peer_gid: int | None = None,
+        expected_service_uid: int | None = None,
+        expected_service_gid: int | None = None,
+        expected_client_uid: int | None = None,
+        expected_client_gid: int | None = None,
         expected_socket_gid: int | None = None,
     ) -> None:
         self.path = _validate_external_authority_socket(
             _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path),
-            expected_uid=expected_peer_uid,
-            expected_gid=expected_peer_gid,
+            expected_uid=expected_service_uid,
+            expected_gid=expected_service_gid,
             expected_socket_gid=expected_socket_gid,
         )
         if timeout_seconds <= 0 or timeout_seconds > 10:
             raise GenerationTerminationError("completion authority timeout is invalid")
         self.timeout_seconds = float(timeout_seconds)
         self.expected_key_id = expected_key_id
-        self.expected_peer_uid = expected_peer_uid
-        self.expected_peer_gid = expected_peer_gid
+        self.expected_service_uid = expected_service_uid
+        self.expected_service_gid = expected_service_gid
+        self.expected_client_uid = expected_client_uid
+        self.expected_client_gid = expected_client_gid
         self.expected_socket_gid = expected_socket_gid
-        if expected_peer_uid is None or expected_peer_gid is None or expected_socket_gid is None:
-            raise GenerationTerminationError("completion authority requires pinned peer identity")
+        if (
+            expected_service_uid is None
+            or expected_service_gid is None
+            or expected_client_uid is None
+            or expected_client_gid is None
+            or expected_socket_gid is None
+        ):
+            raise GenerationTerminationError("completion authority requires pinned service and client identities")
+        if os.getuid() != expected_client_uid or os.getgid() != expected_client_gid:
+            raise GenerationTerminationError("completion authority client identity is not pinned")
         self._observed_key_id: str | None = None
 
     def _request(self, operation: str, **fields: object) -> Mapping[str, object]:
@@ -123,8 +137,8 @@ class ExternalCompletionAuthority:
         try:
             _validate_external_authority_socket(
                 self.path,
-                expected_uid=self.expected_peer_uid,
-                expected_gid=self.expected_peer_gid,
+                expected_uid=self.expected_service_uid,
+                expected_gid=self.expected_service_gid,
                 expected_socket_gid=self.expected_socket_gid,
             )
             before = self.path.stat()
@@ -136,8 +150,8 @@ class ExternalCompletionAuthority:
                     raise GenerationTerminationError("external completion authority endpoint changed")
                 _validate_connected_peer(
                     client,
-                    expected_uid=self.expected_peer_uid,
-                    expected_gid=self.expected_peer_gid,
+                    expected_uid=self.expected_service_uid,
+                    expected_gid=self.expected_service_gid,
                 )
                 client.sendall(payload)
                 chunks: list[bytes] = []
@@ -318,22 +332,36 @@ def get_completion_authority() -> CompletionAuthority:
     if _DIGEST.fullmatch(key_id) is None:
         raise GenerationTerminationError("external completion authority key pin is invalid")
 
-    peer_uid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_UID, "peer UID")
-    peer_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_GID, "peer GID")
+    service_uid_text = _read_authority_pin(_DEFAULT_AUTHORITY_SERVICE_UID, "service UID")
+    service_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_SERVICE_GID, "service GID")
+    client_uid_text = _read_authority_pin(_DEFAULT_AUTHORITY_CLIENT_UID, "client UID")
+    client_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_CLIENT_GID, "client GID")
     socket_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_SOCKET_GID, "socket access GID")
-    if not peer_uid_text.isdigit() or not peer_gid_text.isdigit() or not socket_gid_text.isdigit():
+    if (
+        not service_uid_text.isdigit()
+        or not service_gid_text.isdigit()
+        or not client_uid_text.isdigit()
+        or not client_gid_text.isdigit()
+        or not socket_gid_text.isdigit()
+    ):
         raise GenerationTerminationError("external completion authority identity pin is invalid")
-    peer_uid = int(peer_uid_text, 10)
-    peer_gid = int(peer_gid_text, 10)
+    service_uid = int(service_uid_text, 10)
+    service_gid = int(service_gid_text, 10)
+    client_uid = int(client_uid_text, 10)
+    client_gid = int(client_gid_text, 10)
     socket_gid = int(socket_gid_text, 10)
-    if peer_uid < 0 or peer_gid < 0 or socket_gid < 0:
+    if min(service_uid, service_gid, client_uid, client_gid, socket_gid) < 0:
         raise GenerationTerminationError("external completion authority identity pin is invalid")
-    if peer_uid == os.getuid():
-        raise GenerationTerminationError("external completion authority peer UID must be different")
+    if service_uid == client_uid or service_gid == client_gid:
+        raise GenerationTerminationError("external completion authority service and client identities must differ")
+    if client_uid != os.getuid() or client_gid != os.getgid():
+        raise GenerationTerminationError("external completion authority client identity does not match process")
     return ExternalCompletionAuthority(
         expected_key_id=key_id,
-        expected_peer_uid=peer_uid,
-        expected_peer_gid=peer_gid,
+        expected_service_uid=service_uid,
+        expected_service_gid=service_gid,
+        expected_client_uid=client_uid,
+        expected_client_gid=client_gid,
         expected_socket_gid=socket_gid,
     )
 

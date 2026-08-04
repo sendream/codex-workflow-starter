@@ -14,6 +14,7 @@ from tools.ghb_phase1b.authority_deployment import (
     evaluate_rejection_matrix,
     merge_operator_observation,
     run_authority_deployment_probe,
+    verify_authority_deployment_evidence,
 )
 
 
@@ -26,13 +27,15 @@ def _contract_mapping() -> dict[str, object]:
         "socket_path": "/run/ghb-stage-d/completion-authority.sock",
         "ledger_path": "/var/lib/ghb-stage-d/completion-authority/ledger.jsonl",
         "key_id_path": "/etc/ghb-stage-d/completion-authority.key-id",
-        "peer_uid_path": "/etc/ghb-stage-d/completion-authority.uid",
-        "peer_gid_path": "/etc/ghb-stage-d/completion-authority.gid",
+        "service_uid_path": "/etc/ghb-stage-d/completion-authority.service.uid",
+        "service_gid_path": "/etc/ghb-stage-d/completion-authority.service.gid",
+        "client_uid_path": "/etc/ghb-stage-d/completion-authority.client.uid",
+        "client_gid_path": "/etc/ghb-stage-d/completion-authority.client.gid",
         "socket_gid_path": "/etc/ghb-stage-d/completion-authority.socket-gid",
         "service_uid": 2000,
         "service_gid": 2000,
-        "peer_uid": 1000,
-        "peer_gid": 1000,
+        "client_uid": 1000,
+        "client_gid": 1000,
         "socket_access_gid": 1000,
         "socket_mode": "0660",
         "key_id": "sha256:" + "a" * 64,
@@ -56,11 +59,19 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
         with self.assertRaises(AuthorityDeploymentError):
             AuthorityDeploymentContract.from_mapping(value)
 
-    def test_contract_rejects_same_service_and_peer_identity(self) -> None:
+    def test_contract_rejects_same_service_and_client_identity(self) -> None:
         value = _contract_mapping()
-        value["peer_uid"] = value["service_uid"]
+        value["client_uid"] = value["service_uid"]
         with self.assertRaises(AuthorityDeploymentError):
             AuthorityDeploymentContract.from_mapping(value)
+
+    def test_contract_exposes_distinct_service_and_client_identities(self) -> None:
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        self.assertEqual(contract.service_uid, 2000)
+        self.assertEqual(contract.service_gid, 2000)
+        self.assertEqual(contract.client_uid, 1000)
+        self.assertEqual(contract.client_gid, 1000)
+        self.assertEqual(contract.socket_access_gid, contract.client_gid)
 
     def test_contract_rejects_non_0660_socket_mode(self) -> None:
         value = _contract_mapping()
@@ -75,12 +86,12 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
         self.assertEqual(matrix["status"], "blocked")
         self.assertIn("wrong_key_pin", matrix["missing"])
 
-    def test_complete_rejection_matrix_can_pass(self) -> None:
+    def test_bare_rejection_statuses_cannot_pass(self) -> None:
         required = {
             "wrong_service_uid",
             "wrong_socket_access_gid",
-            "wrong_peer_uid",
-            "wrong_peer_gid",
+            "wrong_client_uid",
+            "wrong_client_gid",
             "wrong_key_pin",
             "writable_pin",
             "socket_mode_not_0660",
@@ -89,8 +100,8 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
             "restart_replay",
         }
         matrix = evaluate_rejection_matrix({name: "pass" for name in required})
-        self.assertEqual(matrix["status"], "pass")
-        self.assertEqual(matrix["missing"], [])
+        self.assertEqual(matrix["status"], "blocked")
+        self.assertNotEqual(matrix["missing"], [])
 
     def test_probe_missing_socket_is_blocked_without_provider_fields(self) -> None:
         contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
@@ -104,69 +115,85 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
         self.assertEqual(result["redaction_status"], "pass")
         self.assertNotIn("secret", json.dumps(result))
 
-    def test_probe_result_requires_external_process_and_all_steps(self) -> None:
-        result = build_authority_probe_result(
-            contract_digest="sha256:" + "b" * 64,
-            observed_external_process=True,
-            steps={
-                "probe": "pass",
-                "prepare_commit_verify": "pass",
-                "prepare_abort": "pass",
-                "restart_replay": "pass",
-            },
-            rejection_matrix={
-                name: "pass"
-                for name in (
-                    "wrong_service_uid",
-                    "wrong_socket_access_gid",
-                    "wrong_peer_uid",
-                    "wrong_peer_gid",
-                    "wrong_key_pin",
-                    "writable_pin",
-                    "socket_mode_not_0660",
-                    "replaceable_parent",
-                    "ledger_chain_drift",
-                    "restart_replay",
-                )
-            },
+    def test_live_probe_separates_service_and_client_identity_pins(self) -> None:
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        fake = mock.Mock()
+        fake.prepare.side_effect = ["commit-token", "abort-token"]
+        fake.commit.return_value = "signature"
+        with mock.patch(
+            "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority",
+            return_value=fake,
+        ) as authority_cls:
+            result = run_authority_deployment_probe(contract)
+        authority_cls.assert_called_once_with(
+            contract.socket_path,
+            expected_key_id=contract.key_id,
+            expected_service_uid=contract.service_uid,
+            expected_service_gid=contract.service_gid,
+            expected_client_uid=contract.client_uid,
+            expected_client_gid=contract.client_gid,
+            expected_socket_gid=contract.socket_access_gid,
         )
-        self.assertEqual(result["status"], "pass")
-        self.assertEqual(result["provider_calls"], 0)
-        self.assertFalse(result["credentials_read"])
+        self.assertEqual(result["status"], "blocked")
+
+    def test_probe_result_rejects_bare_status_strings(self) -> None:
+        with self.assertRaises(AuthorityDeploymentError):
+            build_authority_probe_result(
+                contract_digest="sha256:" + "b" * 64,
+                observed_external_process=True,
+                steps={
+                    "probe": "pass",
+                    "prepare_commit_verify": "pass",
+                    "prepare_abort": "pass",
+                    "restart_replay": "pass",
+                },
+                rejection_matrix={},
+            )
+
+    def test_probe_result_requires_immutable_observation_leaves(self) -> None:
+        with self.assertRaises(AuthorityDeploymentError):
+            build_authority_probe_result(
+                contract_digest="sha256:" + "b" * 64,
+                observed_external_process=True,
+                steps={},
+                rejection_matrix={},
+            )
+
+    def test_verifier_rejects_status_only_forgery(self) -> None:
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        result = run_authority_deployment_probe(contract)
+        forged = dict(result)
+        forged["status"] = "pass"
+        forged["digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(
+                {key: value for key, value in forged.items() if key != "digest"},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        with self.assertRaises(AuthorityDeploymentError):
+            verify_authority_deployment_evidence(forged)
+
+    def test_verifier_accepts_tracked_blocked_evidence_shape(self) -> None:
+        path = (
+            Path(__file__).parents[2]
+            / ".."
+            / "docs"
+            / "evidence"
+            / "20260805-ghb-stage-d-authority-deployment-evidence.json"
+        ).resolve()
+        value = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(verify_authority_deployment_evidence(value), value)
 
     def test_operator_observation_can_close_only_restart_and_rejection_evidence(self) -> None:
-        base = build_authority_probe_result(
-            contract_digest="sha256:" + "b" * 64,
-            observed_external_process=True,
-            steps={
-                "probe": "pass",
-                "prepare_commit_verify": "pass",
-                "prepare_abort": "pass",
-                "restart_replay": "not_observed",
-            },
-            rejection_matrix={},
-        )
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        base = run_authority_deployment_probe(contract)
         observation = {
             "restart_replay": "pass",
-            "rejection_matrix": {
-                name: "pass"
-                for name in (
-                    "wrong_service_uid",
-                    "wrong_socket_access_gid",
-                    "wrong_peer_uid",
-                    "wrong_peer_gid",
-                    "wrong_key_pin",
-                    "writable_pin",
-                    "socket_mode_not_0660",
-                    "replaceable_parent",
-                    "ledger_chain_drift",
-                    "restart_replay",
-                )
-            },
+            "rejection_matrix": {},
         }
-        closed = merge_operator_observation(base, observation)
-        self.assertEqual(closed["status"], "pass")
-        self.assertTrue(closed["operator_observation_digest"].startswith("sha256:"))
+        with self.assertRaises(AuthorityDeploymentError):
+            merge_operator_observation(base, observation)
 
 
 if __name__ == "__main__":

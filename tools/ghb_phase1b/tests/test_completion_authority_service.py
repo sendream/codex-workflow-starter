@@ -103,8 +103,10 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 ):
                     client = ExternalCompletionAuthority(
                         socket_path,
-                        expected_peer_uid=4242,
-                        expected_peer_gid=4343,
+                        expected_service_uid=4242,
+                        expected_service_gid=4343,
+                        expected_client_uid=os.getuid(),
+                        expected_client_gid=os.getgid(),
                         expected_socket_gid=os.getgid(),
                     )
                     client._request("probe")
@@ -206,19 +208,27 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             key = root / "key-id"
-            uid = root / "peer.uid"
-            gid = root / "peer.gid"
+            service_uid = root / "service.uid"
+            service_gid = root / "service.gid"
+            client_uid = root / "client.uid"
+            client_gid = root / "client.gid"
             socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
-            uid.write_text("4242\n", encoding="ascii")
-            gid.write_text("4343\n", encoding="ascii")
+            service_uid.write_text("4242\n", encoding="ascii")
+            service_gid.write_text("4343\n", encoding="ascii")
+            client_uid.write_text("2000\n", encoding="ascii")
+            client_gid.write_text(f"{os.getgid()}\n", encoding="ascii")
             socket_gid.write_text("4444\n", encoding="ascii")
-            for path in (key, uid, gid, socket_gid):
+            for path in (key, service_uid, service_gid, client_uid, client_gid, socket_gid):
                 path.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_UID", service_uid
             ), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_GID", service_gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_UID", client_uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_GID", client_gid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
             ), mock.patch.object(
@@ -229,8 +239,10 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 self.assertEqual(get_completion_authority(), "authority")
                 external_authority.assert_called_once_with(
                     expected_key_id="sha256:" + "a" * 64,
-                    expected_peer_uid=4242,
-                    expected_peer_gid=4343,
+                    expected_service_uid=4242,
+                    expected_service_gid=4343,
+                    expected_client_uid=2000,
+                    expected_client_gid=os.getgid(),
                     expected_socket_gid=4444,
                 )
 
@@ -238,19 +250,27 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             key = root / "key-id"
-            uid = root / "peer.uid"
-            gid = root / "peer.gid"
+            service_uid = root / "service.uid"
+            service_gid = root / "service.gid"
+            client_uid = root / "client.uid"
+            client_gid = root / "client.gid"
             socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
-            uid.write_text("4242\n", encoding="ascii")
-            gid.write_text("4343\n", encoding="ascii")
+            service_uid.write_text(f"{os.getuid()}\n", encoding="ascii")
+            service_gid.write_text("4343\n", encoding="ascii")
+            client_uid.write_text(f"{os.getuid() + 1}\n", encoding="ascii")
+            client_gid.write_text(f"{os.getgid()}\n", encoding="ascii")
             socket_gid.write_text("4444\n", encoding="ascii")
-            for path in (key, uid, gid, socket_gid):
+            for path in (key, service_uid, service_gid, client_uid, client_gid, socket_gid):
                 path.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_UID", service_uid
             ), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_GID", service_gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_UID", client_uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_GID", client_gid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
             ):
@@ -261,24 +281,34 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             key = root / "key-id"
-            uid = root / "peer.uid"
-            gid = root / "peer.gid"
+            service_uid = root / "service.uid"
+            service_gid = root / "service.gid"
+            client_uid = root / "client.uid"
+            client_gid = root / "client.gid"
             socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
-            uid.write_text("4242\n", encoding="ascii")
-            gid.write_text("4343\n", encoding="ascii")
+            service_uid.write_text("4242\n", encoding="ascii")
+            service_gid.write_text("4343\n", encoding="ascii")
+            client_uid.write_text(f"{os.getuid()}\n", encoding="ascii")
+            client_gid.write_text(f"{os.getgid()}\n", encoding="ascii")
             socket_gid.write_text("4444\n", encoding="ascii")
             key.chmod(0o460)
-            uid.chmod(0o400)
-            gid.chmod(0o400)
+            service_uid.chmod(0o400)
+            service_gid.chmod(0o400)
+            client_uid.chmod(0o400)
+            client_gid.chmod(0o400)
             socket_gid.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_UID", service_uid
             ), mock.patch.object(
-                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+                generation_termination, "_DEFAULT_AUTHORITY_SERVICE_GID", service_gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_UID", client_uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_CLIENT_GID", client_gid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
-            ), mock.patch.object(generation_termination.os, "getuid", return_value=2000):
+            ):
                 with self.assertRaises(GenerationTerminationError):
                     get_completion_authority()
 

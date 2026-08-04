@@ -15,6 +15,10 @@ from .test_receipt import (
     validate_test_receipt,
     validate_test_receipt_against_root,
 )
+from .authority_deployment import (
+    AuthorityDeploymentError,
+    verify_authority_deployment_evidence,
+)
 
 
 class ReadinessManifestError(ValueError):
@@ -278,6 +282,10 @@ def validate_readiness_manifest(
         authority_actual = "sha256:" + hashlib.sha256(_canonical_bytes(authority_body)).hexdigest()
         if authority_supplied != authority_actual or authority_actual != value["authority_deployment_digest"]:
             raise ReadinessManifestError("authority deployment evidence digest drifted")
+        try:
+            verify_authority_deployment_evidence(authority)
+        except AuthorityDeploymentError as error:
+            raise ReadinessManifestError(str(error)) from error
         if authority.get("record_type") != "stage-d-authority-deployment-evidence-v1":
             raise ReadinessManifestError("authority deployment evidence record type is invalid")
         if authority.get("status") not in {"blocked", "pass"}:

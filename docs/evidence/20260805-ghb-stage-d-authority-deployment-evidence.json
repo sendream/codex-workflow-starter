@@ -1,17 +1,18 @@
 {
-  "contract_digest": "sha256:95e7472426b88d799dc488aff296727425e1c1d6ddb72735792dca18006f9211",
+  "contract_digest": "sha256:a878f3f0bc9707f731bbbc4f4a60a460820fb61d224f1711591afea12bfe7ccf",
   "credentials_read": false,
-  "digest": "sha256:f25172da762af9fa67577f28d057c0a8afe3b8717a64ac47b7b4f03045909c5b",
+  "digest": "sha256:ea76308bfc748703b016e912f6513b04d96b01ddadabaeab61f4f076414c455f",
   "observed_external_process": false,
   "provider_calls": 0,
   "record_type": "stage-d-authority-deployment-evidence-v1",
   "redaction_status": "pass",
   "rejection_matrix": {
+    "invalid": [],
     "missing": [
       "wrong_service_uid",
       "wrong_socket_access_gid",
-      "wrong_peer_uid",
-      "wrong_peer_gid",
+      "wrong_client_uid",
+      "wrong_client_gid",
       "wrong_key_pin",
       "writable_pin",
       "socket_mode_not_0660",
@@ -19,23 +20,12 @@
       "ledger_chain_drift",
       "restart_replay"
     ],
-    "observed": {
-      "ledger_chain_drift": "not_observed",
-      "replaceable_parent": "not_observed",
-      "restart_replay": "not_observed",
-      "socket_mode_not_0660": "not_observed",
-      "writable_pin": "not_observed",
-      "wrong_key_pin": "not_observed",
-      "wrong_peer_gid": "not_observed",
-      "wrong_peer_uid": "not_observed",
-      "wrong_service_uid": "not_observed",
-      "wrong_socket_access_gid": "not_observed"
-    },
+    "observed": {},
     "required": [
       "wrong_service_uid",
       "wrong_socket_access_gid",
-      "wrong_peer_uid",
-      "wrong_peer_gid",
+      "wrong_client_uid",
+      "wrong_client_gid",
       "wrong_key_pin",
       "writable_pin",
       "socket_mode_not_0660",
@@ -48,9 +38,53 @@
   },
   "status": "blocked",
   "steps": {
-    "prepare_abort": "blocked",
-    "prepare_commit_verify": "blocked",
-    "probe": "blocked",
-    "restart_replay": "not_observed"
+    "prepare_abort": {
+      "digest": "sha256:9f7eb4fe0fdce7804761f3bbe3ad6f065d2d40b357740d176d04221b7216b77e",
+      "evidence": {
+        "kind": "authority-probe",
+        "observed": false
+      },
+      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "name": "prepare_abort",
+      "outcome": "blocked",
+      "record_type": "stage-d-authority-observation-leaf-v1",
+      "source": "live-authority"
+    },
+    "prepare_commit_verify": {
+      "digest": "sha256:5d178275cff5582fccdf0e8ed55cf99ef376518711aebaa22eefa9c47e3173db",
+      "evidence": {
+        "kind": "authority-probe",
+        "observed": false
+      },
+      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "name": "prepare_commit_verify",
+      "outcome": "blocked",
+      "record_type": "stage-d-authority-observation-leaf-v1",
+      "source": "live-authority"
+    },
+    "probe": {
+      "digest": "sha256:e68ae2378766624b18e95c0f1a716bf26a63b4a9f3132b629bc21a5b7b14f9e2",
+      "evidence": {
+        "kind": "authority-probe",
+        "observed": false
+      },
+      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "name": "probe",
+      "outcome": "blocked",
+      "record_type": "stage-d-authority-observation-leaf-v1",
+      "source": "live-authority"
+    },
+    "restart_replay": {
+      "digest": "sha256:882c1bcbb8fd65259db4ff7ebc69216d65de3f4897dba46f49b2b10a832c0825",
+      "evidence": {
+        "kind": "authority-probe",
+        "observed": false
+      },
+      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "name": "restart_replay",
+      "outcome": "not_observed",
+      "record_type": "stage-d-authority-observation-leaf-v1",
+      "source": "live-authority"
+    }
   }
 }
