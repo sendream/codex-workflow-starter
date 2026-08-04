@@ -81,4 +81,6 @@ endpoint, exact model id, reasoning effort, provider observation and the explici
 model binary digest and not evidence that the backend stayed unchanged. The
 live validator rejects this kind for Screen/Formal before any process is
 launched. The Canary pre-live review path also remains non-authorizing and must
-not establish a new M0 or Attestation claim.
+not establish a new M0 or Attestation claim. If a legacy G10 result is included
+in a Canary composite handoff, the composite must carry the canonical runtime
+review record itself; a bare review digest is not enough to create a permit.

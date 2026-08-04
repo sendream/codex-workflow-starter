@@ -111,6 +111,10 @@ reasoning effort 和观察记录。它不是模型文件摘要，也不能支持
 Production。任何把 `unavailable` 改成猜测的 epoch、`latest` 或模型名哈希的做法都应
 被拒绝。
 
+若把历史 G10 结果与当前 runtime review 组成 Canary composite，必须同时保留当前
+runtime review 的 canonical record bytes，并由 validator 重新计算其 digest；只提供一个
+无法重建的 review digest 不得生成 permit。
+
 ## Phase 草案边界
 
 | Phase | 前置证据 | 本材料包中的状态 |
