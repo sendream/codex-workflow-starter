@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
 - Current focus：完成 e2 运行链、receipt authority 和当前源码材料绑定，再做新的独立 source-bound review
-- Next Action：运行完整 233 项本地验证并提交推送；不调用 Provider、不重试 e1、不运行 Screen/Formal
+- Next Action：根据当前 max 独立审查修复 e2 contract/template/readiness 状态漂移，完成验证后再次送当前精确提交做独立 source-bound review；不调用 Provider、不重试 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仅为 prepared-not-authorized，必须等待 fresh review 和一次性授权
 
 ## Completed
@@ -49,33 +49,35 @@
 - Receipt rehydration 现在从 canonical report 重建，不接受 receipt 自报 `passed`、return code 或 failure 字段；对应伪造失败报告为成功 receipt 的负向测试已加入。
 - Receipt consumption marker 现在写入 authority-owned、digest-keyed registry；复制 receipt/report/source 到另一目录不能重置一次性消费状态。
 - Authority root 由 OS operator home 解析，不受 `HOME` 或 packet 路径控制，并检查 root 权限与父链安全性。
+- 当前 max 独立进度审查（绑定 `773578d`）结论为 `NO-GO`：本地实现验证通过，但活动 contract 仍导出 e1，旧 e1 模板/文档未完全标为 terminal，e2 host-only readiness 证据和根状态尚未刷新；这些问题在 `eef3c2f` 进入零模型修复。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`233/233`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`233/233`，修复后需重跑) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
 | benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
-| synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
-| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `docs/evidence/20260804-ghb-stage-d-route-contract-review.json` |
+| synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0`, e2 artifact | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
+| source-bound pre-live review | 历史 PASS；`773578d` max review 为 NO-GO，等待 `eef3c2f` 复审 | `docs/evidence/20260804-ghb-stage-d-route-contract-review.json` |
 | single Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 
 ## Current gate state
 
-- 新真实 Canary：已运行一次并失败；同代已终止，不重试，等待独立复核。
+- e1 Canary：历史上已运行一次并失败；同代已终止，不重试。
+- e2 Canary：未运行、未授权；仅有零模型 host-only readiness。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 
 ## Handoff
 
-- Current runtime implementation commit：`a4d897584cda9ba8cab9a2cdccab25c2b8e41c30`
-- 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `a4d8975` reviewer。
-- Current implementation source digest：`sha256:383181aa3106bdaefd5770dffb11f6c040cd6a2b238ac2a0384644a3eda34cd4`
+- Current runtime implementation commit：`eef3c2f72a43761c1023dee3e867080a2c709e00`
+- 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `eef3c2f` reviewer。
+- Current implementation source digest：`sha256:9c9f743fc14e67675d7fb01e23e7307217c2237674cd3c887949a9b45df58f1e`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
@@ -88,6 +90,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：先完成本地完整验证并提交当前文档，再由 `gpt-5.6-sol + max` 对 `a4d8975` 做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：完成 `eef3c2f` 后的完整验证并由 `gpt-5.6-sol + max` 对新精确提交做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

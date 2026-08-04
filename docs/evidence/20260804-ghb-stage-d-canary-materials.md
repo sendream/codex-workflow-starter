@@ -6,9 +6,9 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: a4d897584cda9ba8cab9a2cdccab25c2b8e41c30
+Runtime implementation commit: eef3c2f72a43761c1023dee3e867080a2c709e00
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:383181aa3106bdaefd5770dffb11f6c040cd6a2b238ac2a0384644a3eda34cd4
+Stage-D source digest: sha256:9c9f743fc14e67675d7fb01e23e7307217c2237674cd3c887949a9b45df58f1e
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e2
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
@@ -16,6 +16,11 @@ Screen/Formal caps: 40 / 120
 Local Stage-D tests: 233/233
 Model calls so far: 0
 Status: prepared-not-authorized / successor-generation-preflight / phase1b-blocked
+
+The active e2 route-readiness artifact is
+[`20260805-ghb-stage-d-e2-route-readiness.json`](20260805-ghb-stage-d-e2-route-readiness.json);
+it is host-only, zero-model (`model_call_count=0`) and does not authorize a
+Provider call.
 
 The predecessor `ghb-stage-d-g10-gpt-5p6-sol-high-e1` consumed its one Canary
 attempt and is terminal after `provider/unknown_nonzero_exit`; it must not be

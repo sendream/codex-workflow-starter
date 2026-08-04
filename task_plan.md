@@ -11,7 +11,7 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `a4d8975` 已补齐失败报告闭合、
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `eef3c2f` 已补齐失败报告闭合、
 permit-bound Generation lease、终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
 route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
 `130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
@@ -22,14 +22,14 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 Generation 已写入终止锁，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成，等待当前提交的独立 source-bound review。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `eef3c2f` 修复，等待该精确提交的独立 source-bound review。
 
 ## Requirement Contract
 
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
 | R1 | 失败信息脱敏且可分类 | Ledger 只含 stage/code/digest/重试属性 | `tools/ghb_phase1b/failure_taxonomy.py` |
-| R2 | Route Readiness 零模型 | resolved CLI/Node + bounded Provider Home/config/model/effort/Sandbox 检查，model calls=0 | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
+| R2 | Route Readiness 零模型 | resolved CLI/Node + bounded Provider Home/config/model/effort/Sandbox 检查，model calls=0 | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | R3 | 独立 Transport Canary | 独立 root、严格四 Case、绑定 permit，不进入 Screen ledger | `tools/ghb_phase1b/transport_canary.py` |
 | R4 | 新 Generation 隔离 | Sol/high 不复用 Terra/xhigh；旧 `0/40` immutable | `docs/evidence/20260804-ghb-stage-d-sol-high-generation.md` |
 | R5 | Screen/Formal 门控 | Canary→Screen→独立复核→再次授权→Formal | `tools/ghb_phase1b/coordinator.py` |
@@ -64,8 +64,8 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 | LG4 | independent review | review `f985ddc` route-contract/Canary-only closure | historical source-bound PASS; no provider/model call; no permit | historical |
 | E2H1 | technical | successor e2 runtime generation binding | authorization/manifest/readiness/live boundary all target e2; e1 rejected | done |
 | E2H2 | technical | receipt canonical rehydration and authority consumption | forged PASS and copied-root replay rejected | done |
-| E2H3 | docs/validation | refresh e2 materials and current root state | HEAD/source/tests bound; full local validation | in_progress |
-| E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | pending |
+| E2H3 | docs/validation | refresh e2 materials and current root state | HEAD/source/tests bound; e2 readiness artifact; full local validation | done |
+| E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | in_progress |
 
 ## Gate order
 
@@ -80,9 +80,9 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 233 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 233 tests, compile, diff-check | latest command output after `eef3c2f` |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
-| route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
+| route readiness | S-zero-model | e2 host artifact, Sandbox, 0 calls | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |
 | Harness sensitivity | S-screen/S-formal | Screen then Formal gates | not run |
 
