@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import unittest
 from unittest import mock
 from pathlib import Path
 
 from tools.ghb_phase1b.authorization import AuthorizationError
+from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
+from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.live_boundary import (
     LiveBoundaryError,
     authorize_live_run,
@@ -16,6 +20,27 @@ from tools.ghb_phase1b.manifest import build_stage_d_manifest
 
 def _digest(letter: str) -> str:
     return "sha256:" + letter * 64
+
+
+def _review_record_digest() -> str:
+    body = {
+        "record_type": "stage_d_prelive_review",
+        "suite_generation": "ghb-calibration-v2-g10",
+        "verdict": "PASS",
+        "unresolved_findings": [],
+        "global_m0_independent_established": True,
+        "attestation_allowed": True,
+        "phase1b_ready": False,
+        "review_digest": _digest("b"),
+        "attestation_digest": _digest("d"),
+        "verified_result_digest": _digest("c"),
+        "reviewer_identity": "independent-reviewer",
+        "stage_d_source_digest": stage_d_source_digest(Path.cwd()),
+    }
+    payload = json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
 def _frozen() -> FrozenInputs:
@@ -30,19 +55,40 @@ def _frozen() -> FrozenInputs:
 
 
 def _packet() -> dict[str, object]:
+    digest = _digest("e")
+    source_digest = stage_d_source_digest(Path.cwd())
+    bridge = str(Path.cwd() / "tools" / "ghb_phase1b" / "codex_bridge.py")
     return {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "approved_executable": "/usr/bin/false",
-        "approved_argv": ["/usr/bin/false", "--fixed"],
-        "requested_model": "requested-model",
-        "accepted_model": "accepted-model",
+        "approved_executable": "/usr/bin/python3",
+        "approved_argv": [
+            "/usr/bin/python3",
+            bridge,
+            "--codex-executable",
+            "/opt/codex",
+            "--codex-home",
+            "/opt/codex-home",
+            "--codex-binary-digest",
+            digest,
+            "--codex-home-digest",
+            _digest("f"),
+            "--timeout-seconds",
+            "600",
+        ],
+        "requested_model": BRIDGE_MODEL,
+        "accepted_model": BRIDGE_MODEL,
+        "reasoning_effort": BRIDGE_REASONING_EFFORT,
         "endpoint": "approved-endpoint",
         "provider_epoch": "provider-epoch",
-        "model_digest": _digest("e"),
+        "model_digest": digest,
         "endpoint_digest": _digest("f"),
         "configuration_digest": _digest("0"),
         "resource_contract_digest": _digest("1"),
+        "codex_binary_digest": digest,
+        "codex_home_digest": _digest("f"),
+        "stage_d_source_digest": source_digest,
+        "stage_d_prelive_review_digest": _review_record_digest(),
         "token_accounting": "unavailable",
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,
@@ -59,6 +105,11 @@ def _manifest(packet: dict[str, object]) -> dict[str, object]:
         configuration_digest=str(packet["configuration_digest"]),
         provider_epoch=str(packet["provider_epoch"]),
         resource_contract_digest=str(packet["resource_contract_digest"]),
+        reasoning_effort=str(packet["reasoning_effort"]),
+        codex_binary_digest=str(packet["codex_binary_digest"]),
+        codex_home_digest=str(packet["codex_home_digest"]),
+        stage_d_source_digest=str(packet["stage_d_source_digest"]),
+        stage_d_prelive_review_digest=str(packet["stage_d_prelive_review_digest"]),
     )
 
 
@@ -75,6 +126,9 @@ def _review() -> dict[str, object]:
         "attestation_digest": _digest("d"),
         "verified_result_digest": _digest("c"),
         "reviewer_identity": "independent-reviewer",
+        "record_type": "stage_d_prelive_review",
+        "review_record_digest": _review_record_digest(),
+        "stage_d_source_digest": stage_d_source_digest(Path.cwd()),
     }
 
 
@@ -84,7 +138,7 @@ class LiveBoundaryTests(unittest.TestCase):
         result = validate_live_boundary(
             manifest=_manifest(packet),
             authorization_packet=packet,
-            adapter_argv=("/usr/bin/false", "--fixed"),
+            adapter_argv=tuple(packet["approved_argv"]),
         )
         self.assertEqual(result["authorization_id"], "approval-1")
         self.assertEqual(result["trial_cap"], 120)
@@ -97,7 +151,7 @@ class LiveBoundaryTests(unittest.TestCase):
             validate_live_boundary(
                 manifest=manifest,
                 authorization_packet=packet,
-                adapter_argv=("/usr/bin/false", "--fixed"),
+                adapter_argv=tuple(packet["approved_argv"]),
             )
 
     def test_adapter_argv_drift_is_rejected(self) -> None:
@@ -115,8 +169,38 @@ class LiveBoundaryTests(unittest.TestCase):
             validate_live_boundary(
                 manifest=_manifest(packet),
                 authorization_packet=None,
-                adapter_argv=("/usr/bin/false", "--fixed"),
+                adapter_argv=tuple(packet["approved_argv"]),
             )
+
+    def test_authorize_rejects_stale_prelive_review_digest(self) -> None:
+        packet = _packet()
+        review = _review()
+        review["review_record_digest"] = _digest("9")
+        with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
+            with self.assertRaises(LiveBoundaryError):
+                authorize_live_run(
+                    manifest=_manifest(packet),
+                    authorization_packet=packet,
+                    review=review,
+                    frozen=_frozen(),
+                    source_root=Path.cwd(),
+                    adapter_argv=tuple(packet["approved_argv"]),
+                )
+
+    def test_authorize_rejects_bridge_entrypoint_outside_source_root(self) -> None:
+        packet = _packet()
+        packet["approved_argv"] = list(packet["approved_argv"])
+        packet["approved_argv"][1] = "/tmp/codex_bridge.py"
+        with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
+            with self.assertRaises(LiveBoundaryError):
+                authorize_live_run(
+                    manifest=_manifest(packet),
+                    authorization_packet=packet,
+                    review=_review(),
+                    frozen=_frozen(),
+                    source_root=Path.cwd(),
+                    adapter_argv=tuple(packet["approved_argv"]),
+                )
 
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
@@ -127,14 +211,21 @@ class LiveBoundaryTests(unittest.TestCase):
     ) -> None:
         preflight.return_value = {"authorized": True, "decision": "authorized"}
         packet = _packet()
-        permit = authorize_live_run(
-            manifest=_manifest(packet),
-            authorization_packet=packet,
-            review=_review(),
-            frozen=_frozen(),
-            source_root=Path.cwd(),
-            adapter_argv=("/usr/bin/false", "--fixed"),
-        )
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+            return_value=packet["codex_binary_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_home",
+            return_value=packet["codex_home_digest"],
+        ):
+            permit = authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
         self.assertEqual(permit.boundary["authorization_id"], "approval-1")
         self.assertRegex(permit.boundary_digest, r"^sha256:[0-9a-f]{64}$")
         tree_check.assert_called_once()
@@ -149,14 +240,21 @@ class LiveBoundaryTests(unittest.TestCase):
     ) -> None:
         preflight.return_value = {"authorized": True, "decision": "authorized"}
         packet = _packet()
-        permit = authorize_live_run(
-            manifest=_manifest(packet),
-            authorization_packet=packet,
-            review=_review(),
-            frozen=_frozen(),
-            source_root=Path.cwd(),
-            adapter_argv=("/usr/bin/false", "--fixed"),
-        )
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+            return_value=packet["codex_binary_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_home",
+            return_value=packet["codex_home_digest"],
+        ):
+            permit = authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
         self.assertIsInstance(permit.boundary["approved_argv"], tuple)
         with self.assertRaises(TypeError):
             permit.boundary["approved_argv"][0] = "/bin/sh"  # type: ignore[index]

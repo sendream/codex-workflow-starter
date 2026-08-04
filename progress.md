@@ -1,5 +1,26 @@
 # Progress
 
+## Current Status — Task 5A bridge hardening in progress
+
+- The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
+  reserved for independent route advice/review. The bridge does not float a
+  `latest` alias and no model call has been made.
+- The hardening pass binds the authorization packet and manifest to the exact
+  bridge argv, model effort, Codex executable digest, Codex home digest,
+  Stage-D runtime source digest and a fresh source-bound prelive review digest.
+  The live bridge verifies those bindings, uses a dedicated process group and
+  no-follow bounded output reads.
+- The frozen Stage-C preflight is called only with a sanitized compatibility
+  projection. A stale or mismatched Stage-D review cannot authorize a run.
+- Current local test count is `111/111` after the hardening edits; compile and
+  full closure checks are still being rerun before commit. This remains
+  zero-model prelive evidence: `M1=unsupported`, `Phase1B=blocked`, and the
+  prior prelive permit/review cannot be reused because the Stage-D source digest
+  changed.
+- Next action: finish verification, commit the hardening, and send the new
+  source-bound package to an independent reviewer. Do not run Screen/Formal
+  before that review and a fresh explicit user authorization.
+
 ## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
 
 - task79/r21 全八任务 Global-M0 已有独立 PASS Record；Task70 只读 gate 输出

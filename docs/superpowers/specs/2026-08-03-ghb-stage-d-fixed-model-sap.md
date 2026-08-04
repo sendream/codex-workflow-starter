@@ -208,6 +208,16 @@ Credentials are not stored in this repository. The bridge currently declares
 token accounting `unavailable` unless an independently captured provider usage
 channel is added.
 
+The live packet also binds the exact source-root bridge entrypoint, the frozen
+Stage-D runtime digest and a fresh `stage_d_prelive_review` digest. The bridge
+recomputes the executable and home digests before invocation, starts the inner
+Codex process in a dedicated process group, terminates that group on timeout or
+completion, and reads the response file through a bounded no-follow descriptor.
+The test-only fake executable seam is not accepted by live argv validation. The
+existing read-only Stage-C preflight is invoked only after a closed Stage-D
+review wrapper is projected into its legacy schema; Stage-C fields cannot be
+used to bypass the new source/review binding.
+
 If a newer model or a GPT-6 route is selected, this generation is not modified
 in place: create a new generation, freeze the exact model and effort (initially
 `high` for GPT-6 unless separately calibrated), and rerun the 40-trial Screen.

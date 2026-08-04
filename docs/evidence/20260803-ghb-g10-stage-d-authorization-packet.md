@@ -12,14 +12,17 @@ Stage D 的冻结输入已绑定到：
 
 在 live run 前，用户必须提供并明确批准以下不可变字段：
 
-1. executable 绝对路径和完整 argv；
-2. requested/accepted model identifier；
+1. executable 绝对路径和完整 bridge argv；
+2. requested/accepted model identifier 与 reasoning effort；
 3. endpoint 与 tool protocol；
 4. Provider Epoch；
 5. configuration/resource contract digest；
-6. token accounting 是 `measured` 还是 `unavailable`；
-7. 40 Screen、最多 120 Formal 的调用上限；
-8. 授权编号和明确的 live-run authorization。
+6. Codex 可执行文件 digest 与显式 `CODEX_HOME` digest；
+7. 当前 Stage-D runtime source digest；
+8. 新的、与该 source digest 绑定的 `stage_d_prelive_review` digest；
+9. token accounting 是 `measured` 还是 `unavailable`；
+10. 40 Screen、最多 120 Formal 的调用上限；
+11. 授权编号和明确的 live-run authorization。
 
 缺少任何字段时，`phase1b-preflight-v2` 必须返回
 `phase1b_not_authorized`。模型密钥、Cookie、全局 Codex Home 或其他凭证不得

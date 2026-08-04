@@ -1,5 +1,24 @@
 # Findings
 
+## Task 5A Hardening — route and live-boundary review findings addressed
+
+- The prior pre-live reviewer found route/effort ambiguity, missing Codex
+  executable and `CODEX_HOME` binding, stale-review reuse risk, a direct test
+  seam, descendant cleanup risk and output-file TOCTOU exposure.
+- The bridge now keeps the test seam explicit and non-live, verifies the
+  approved binary/home digests before invocation, starts Codex in a dedicated
+  process group and cleans that group after completion or timeout, and reads the
+  final response through one `O_NOFOLLOW` descriptor with inode/size checks.
+- The authorization packet and Stage-D manifest are closed over route effort,
+  bridge/runtime digests and source-bound prelive review. `authorize_live_run`
+  validates the exact source-root bridge entrypoint, recomputes binary/home and
+  Stage-D source digests, and projects the wrapper into the frozen Stage-C
+  preflight schema without permitting extra Stage-D fields to bypass it.
+- This is still zero-model hardening evidence. The source digest changed, so the
+  previous pre-live review/permit is stale. Phase 1B, M1, Attestation promotion
+  and production remain blocked until the new independent review and explicit
+  live authorization.
+
 ## Task 5A Finding — Codex route is explicit, generation-bound, and not live yet
 
 - Added a TDD-tested `tools/ghb_phase1b/codex_bridge.py` that converts one

@@ -27,6 +27,11 @@ class ManifestTests(unittest.TestCase):
             configuration_digest=digest,
             provider_epoch="provider-epoch-1",
             resource_contract_digest=digest,
+            reasoning_effort="xhigh",
+            codex_binary_digest=digest,
+            codex_home_digest=digest,
+            stage_d_source_digest=digest,
+            stage_d_prelive_review_digest=digest,
         )
         self.assertEqual(manifest["record_type"], "phase1b-experiment-manifest")
         self.assertEqual(manifest["trial_cap"], 120)
@@ -34,7 +39,9 @@ class ManifestTests(unittest.TestCase):
             "record_type", "manifest_version", "suite_generation", "review_digest",
             "attestation_digest", "verified_result_digest", "model_digest",
             "endpoint_digest", "configuration_digest", "provider_epoch",
-            "resource_contract_digest", "trial_cap",
+            "resource_contract_digest", "reasoning_effort", "codex_binary_digest",
+            "codex_home_digest", "stage_d_source_digest",
+            "stage_d_prelive_review_digest", "trial_cap",
         })
 
     def test_rejects_bad_cap_or_digest(self) -> None:
@@ -43,15 +50,19 @@ class ManifestTests(unittest.TestCase):
             build_stage_d_manifest(
                 frozen=self._frozen(), model_digest="bad", endpoint_digest=digest,
                 configuration_digest=digest, provider_epoch="p", resource_contract_digest=digest,
+                reasoning_effort="xhigh", codex_binary_digest=digest,
+                codex_home_digest=digest, stage_d_source_digest=digest,
+                stage_d_prelive_review_digest=digest,
             )
         with self.assertRaises(ManifestError):
             build_stage_d_manifest(
                 frozen=self._frozen(), model_digest=digest, endpoint_digest=digest,
                 configuration_digest=digest, provider_epoch="p", resource_contract_digest=digest,
-                trial_cap=121,
+                reasoning_effort="xhigh", codex_binary_digest=digest,
+                codex_home_digest=digest, stage_d_source_digest=digest,
+                stage_d_prelive_review_digest=digest, trial_cap=121,
             )
 
 
 if __name__ == "__main__":
     unittest.main()
-

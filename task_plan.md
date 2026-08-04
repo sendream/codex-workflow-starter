@@ -1,21 +1,28 @@
 # Task Plan
 
-## Task 5A — Explicit Codex CLI bridge (in progress)
+## Task 5A — Explicit Codex CLI bridge and authorization hardening (in progress)
 
 - Formal route is frozen per generation as `gpt-5.6-terra + xhigh`; the user
   spelling `gpt-5.6-treea-xhigh` is normalized to the available model id.
 - `gpt-5.6-sol + max` is reserved for independent route advice/review, not the
   fixed-model runner.
-- TDD bridge implementation is in `tools/ghb_phase1b/codex_bridge.py` with
-  seven focused tests. It invokes an approved absolute Codex CLI, uses an
-  explicit child `CODEX_HOME`, and emits only canonical Stage-D candidate JSON.
+- TDD bridge implementation is in `tools/ghb_phase1b/codex_bridge.py`. It invokes
+  an approved absolute Codex CLI, uses an explicit child `CODEX_HOME`, and emits
+  only canonical Stage-D candidate JSON. The bridge now verifies the bound Codex
+  binary/home digests, uses a dedicated process group, closes descendant groups,
+  and reads the final response through a no-follow descriptor.
+- `authorization.py`, `manifest.py` and `live_boundary.py` now bind route, effort,
+  bridge entrypoint, binary/home digests, Stage-D source digest and a fresh
+  source-bound prelive review digest. The frozen Stage-C preflight receives only
+  a sanitized compatibility projection; it cannot silently authorize a stale
+  Stage-D review. No model call has been made.
 - The bridge changes the Stage-D runtime digest. The prior pre-live permit and
   review are invalid until a new source-bound pre-live review and authorization
-  packet are issued. No model call has been made.
-- Next: run full Stage-D tests/closure checks, update the authorization packet
-  with exact local Codex executable/argv and digests, then submit the new
-  runtime to an independent pre-live reviewer. Keep Screen/Formal blocked until
-  that review and explicit live authorization pass.
+  packet are issued. Full Screen/Formal remains blocked pending the next
+  independent pre-live review and explicit live authorization.
+- Next: run the full Stage-D tests/closure checks, commit the hardening, and send
+  the new source digest to an independent reviewer. Do not run a model during
+  this hardening cycle.
 
 ## Task70 Attestation — Issued and Independently Rebuilt
 

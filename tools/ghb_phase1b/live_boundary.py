@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from .authorization import AuthorizationError, validate_authorization_packet
+from .codex_bridge import (
+    BridgeError,
+    digest_codex_binary,
+    digest_codex_home,
+    validate_live_bridge_argv,
+)
 from .frozen_inputs import (
     FrozenInputError,
     FrozenInputs,
@@ -25,6 +32,86 @@ class LiveBoundaryError(ValueError):
 
 
 _PERMIT_SEAL = object()
+_STAGE_D_REVIEW_FIELDS = frozenset(
+    {
+        "record_type",
+        "suite_generation",
+        "verdict",
+        "unresolved_findings",
+        "global_m0_independent_established",
+        "attestation_allowed",
+        "phase1b_ready",
+        "review_digest",
+        "attestation_digest",
+        "verified_result_digest",
+        "reviewer_identity",
+        "review_record_digest",
+        "stage_d_source_digest",
+    }
+)
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_PREFLIGHT_MANIFEST_FIELDS = frozenset(
+    {
+        "record_type",
+        "manifest_version",
+        "suite_generation",
+        "review_digest",
+        "attestation_digest",
+        "verified_result_digest",
+        "model_digest",
+        "endpoint_digest",
+        "configuration_digest",
+        "provider_epoch",
+        "resource_contract_digest",
+        "trial_cap",
+    }
+)
+
+
+def _preflight_review(review: Mapping[str, object], *, stage_digest: str) -> dict[str, object]:
+    """Project a Stage-D review wrapper into the frozen Stage-C contract."""
+
+    if set(review) != _STAGE_D_REVIEW_FIELDS:
+        raise LiveBoundaryError("Stage-D prelive review fields are not closed")
+    if (
+        review["record_type"] != "stage_d_prelive_review"
+        or review["suite_generation"] != "ghb-calibration-v2-g10"
+        or review["verdict"] != "PASS"
+        or review["unresolved_findings"] != []
+        or review["global_m0_independent_established"] is not True
+        or review["attestation_allowed"] is not True
+        or review["phase1b_ready"] is not False
+        or not isinstance(review["reviewer_identity"], str)
+        or not review["reviewer_identity"]
+        or review["stage_d_source_digest"] != stage_digest
+    ):
+        raise LiveBoundaryError("Stage-D prelive review is not a passing source-bound record")
+    for field in (
+        "review_record_digest",
+        "stage_d_source_digest",
+        "review_digest",
+        "attestation_digest",
+        "verified_result_digest",
+    ):
+        value = review[field]
+        if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
+            raise LiveBoundaryError(f"Stage-D review {field} is invalid")
+    body = {key: value for key, value in review.items() if key != "review_record_digest"}
+    if review["review_record_digest"] != _canonical_digest(body):
+        raise LiveBoundaryError("Stage-D prelive review digest is not self-consistent")
+    projected = dict(review)
+    projected["record_type"] = "stage_c_global_m0_review"
+    projected.pop("review_record_digest")
+    projected.pop("stage_d_source_digest")
+    return projected
+
+
+def _preflight_manifest(manifest: Mapping[str, object]) -> dict[str, object]:
+    """Project the extended Stage-D manifest into the frozen Stage-C schema."""
+
+    if not _PREFLIGHT_MANIFEST_FIELDS.issubset(manifest):
+        raise LiveBoundaryError("Stage-D manifest cannot be projected to preflight")
+    return {field: manifest[field] for field in _PREFLIGHT_MANIFEST_FIELDS}
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -131,6 +218,11 @@ def validate_live_boundary(
         "configuration_digest",
         "provider_epoch",
         "resource_contract_digest",
+        "reasoning_effort",
+        "codex_binary_digest",
+        "codex_home_digest",
+        "stage_d_source_digest",
+        "stage_d_prelive_review_digest",
     ):
         if packet[field] != manifest[field]:
             raise LiveBoundaryError(f"authorization and manifest drifted at {field}")
@@ -150,6 +242,11 @@ def validate_live_boundary(
         "configuration_digest": packet["configuration_digest"],
         "resource_contract_digest": packet["resource_contract_digest"],
         "token_accounting": packet["token_accounting"],
+        "reasoning_effort": packet["reasoning_effort"],
+        "codex_binary_digest": packet["codex_binary_digest"],
+        "codex_home_digest": packet["codex_home_digest"],
+        "stage_d_source_digest": packet["stage_d_source_digest"],
+        "stage_d_prelive_review_digest": packet["stage_d_prelive_review_digest"],
         "trial_cap": manifest["trial_cap"],
     }
 
@@ -180,8 +277,33 @@ def authorize_live_run(
             Path(source_root), frozen.implementation_commit
         )
         stage_digest = stage_d_source_digest(Path(source_root))
-        preflight = run_read_only_preflight(review, manifest)
-    except (LiveBoundaryError, FrozenInputError, PreflightError, OSError, TypeError) as error:
+        if authorization_packet is None:
+            raise LiveBoundaryError("explicit live authorization packet is required")
+        packet = validate_authorization_packet(authorization_packet)
+        if packet["stage_d_source_digest"] != stage_digest:
+            raise LiveBoundaryError("authorization Stage-D source digest drifted")
+        expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
+        try:
+            inner_executable, inner_home, binary_digest, home_digest = validate_live_bridge_argv(
+                adapter_argv,
+                approved_executable=str(packet["approved_executable"]),
+                expected_entrypoint=expected_entrypoint,
+            )
+        except BridgeError as error:
+            raise LiveBoundaryError(str(error)) from error
+        if binary_digest != packet["codex_binary_digest"] or home_digest != packet["codex_home_digest"]:
+            raise LiveBoundaryError("bridge argv digest binding drifted")
+        if digest_codex_binary(Path(inner_executable)) != binary_digest:
+            raise LiveBoundaryError("approved Codex executable digest drifted")
+        if digest_codex_home(Path(inner_home)) != home_digest:
+            raise LiveBoundaryError("approved Codex home digest drifted")
+        if review.get("review_record_digest") != packet["stage_d_prelive_review_digest"]:
+            raise LiveBoundaryError("prelive review digest does not match authorization")
+        preflight = run_read_only_preflight(
+            _preflight_review(review, stage_digest=stage_digest),
+            _preflight_manifest(manifest),
+        )
+    except (LiveBoundaryError, FrozenInputError, PreflightError, OSError, TypeError, BridgeError) as error:
         raise LiveBoundaryError(str(error)) from error
     if preflight.get("authorized") is not True or preflight.get("decision") != "authorized":
         raise LiveBoundaryError("frozen Phase 1B preflight did not authorize this run")

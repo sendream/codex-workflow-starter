@@ -29,17 +29,28 @@ def build_stage_d_manifest(
     configuration_digest: str,
     provider_epoch: str,
     resource_contract_digest: str,
+    reasoning_effort: str,
+    codex_binary_digest: str,
+    codex_home_digest: str,
+    stage_d_source_digest: str,
+    stage_d_prelive_review_digest: str,
     trial_cap: int = 120,
 ) -> dict[str, object]:
     if trial_cap != 120:
         raise ManifestError("Stage D trial_cap is fixed at 120")
     if not isinstance(provider_epoch, str) or not provider_epoch:
         raise ManifestError("provider_epoch is required")
+    if reasoning_effort != "xhigh":
+        raise ManifestError("Stage D g10 reasoning effort is fixed at xhigh")
     for label, value in (
         ("model_digest", model_digest),
         ("endpoint_digest", endpoint_digest),
         ("configuration_digest", configuration_digest),
         ("resource_contract_digest", resource_contract_digest),
+        ("codex_binary_digest", codex_binary_digest),
+        ("codex_home_digest", codex_home_digest),
+        ("stage_d_source_digest", stage_d_source_digest),
+        ("stage_d_prelive_review_digest", stage_d_prelive_review_digest),
     ):
         _require_digest(value, label)
     return {
@@ -54,6 +65,11 @@ def build_stage_d_manifest(
         "configuration_digest": configuration_digest,
         "provider_epoch": provider_epoch,
         "resource_contract_digest": resource_contract_digest,
+        "reasoning_effort": reasoning_effort,
+        "codex_binary_digest": codex_binary_digest,
+        "codex_home_digest": codex_home_digest,
+        "stage_d_source_digest": stage_d_source_digest,
+        "stage_d_prelive_review_digest": stage_d_prelive_review_digest,
         "trial_cap": 120,
     }
 
@@ -64,6 +80,8 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "attestation_digest", "verified_result_digest", "model_digest",
         "endpoint_digest", "configuration_digest", "provider_epoch",
         "resource_contract_digest", "trial_cap",
+        "reasoning_effort", "codex_binary_digest", "codex_home_digest",
+        "stage_d_source_digest", "stage_d_prelive_review_digest",
     }
     if set(value) != expected:
         raise ManifestError("Stage D manifest fields are not closed")
@@ -73,10 +91,14 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         raise ManifestError("Stage D manifest generation is invalid")
     if value["trial_cap"] != 120:
         raise ManifestError("Stage D trial_cap is invalid")
+    if value["reasoning_effort"] != "xhigh":
+        raise ManifestError("Stage D reasoning effort is invalid")
     for field in (
         "review_digest", "attestation_digest", "verified_result_digest",
         "model_digest", "endpoint_digest", "configuration_digest",
         "resource_contract_digest",
+        "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
+        "stage_d_prelive_review_digest",
     ):
         _require_digest(value[field], f"manifest.{field}")
     if not isinstance(value["provider_epoch"], str) or not value["provider_epoch"]:
@@ -84,4 +106,3 @@ def validate_manifest(value: Mapping[str, object]) -> None:
 
 
 __all__ = ["ManifestError", "build_stage_d_manifest", "validate_manifest"]
-

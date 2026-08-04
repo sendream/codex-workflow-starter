@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from tools.ghb_phase1b.authorization import AuthorizationError, validate_authorization_packet
+from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 
 
 def _packet() -> dict[str, object]:
@@ -10,16 +11,34 @@ def _packet() -> dict[str, object]:
     return {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "approved_executable": "/usr/bin/false",
-        "approved_argv": ["/usr/bin/false"],
-        "requested_model": "approved-model",
-        "accepted_model": "approved-model",
+        "approved_executable": "/usr/bin/python3",
+        "approved_argv": [
+            "/usr/bin/python3",
+            "/repo/tools/ghb_phase1b/codex_bridge.py",
+            "--codex-executable",
+            "/opt/codex",
+            "--codex-home",
+            "/opt/codex-home",
+            "--codex-binary-digest",
+            digest,
+            "--codex-home-digest",
+            digest,
+            "--timeout-seconds",
+            "600",
+        ],
+        "requested_model": BRIDGE_MODEL,
+        "accepted_model": BRIDGE_MODEL,
+        "reasoning_effort": BRIDGE_REASONING_EFFORT,
         "endpoint": "approved-endpoint",
         "provider_epoch": "approved-provider-epoch",
         "model_digest": digest,
         "endpoint_digest": digest,
         "configuration_digest": digest,
         "resource_contract_digest": digest,
+        "codex_binary_digest": digest,
+        "codex_home_digest": digest,
+        "stage_d_source_digest": digest,
+        "stage_d_prelive_review_digest": digest,
         "token_accounting": "unavailable",
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,
@@ -51,7 +70,29 @@ class AuthorizationPacketTests(unittest.TestCase):
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
 
+    def test_route_or_digest_fields_cannot_be_omitted(self) -> None:
+        for field in (
+            "reasoning_effort",
+            "codex_binary_digest",
+            "codex_home_digest",
+            "stage_d_source_digest",
+            "stage_d_prelive_review_digest",
+        ):
+            value = _packet()
+            value.pop(field)
+            with self.subTest(field=field), self.assertRaises(AuthorizationError):
+                validate_authorization_packet(value)
+
+    def test_route_cannot_be_replaced_by_another_model_or_test_seam(self) -> None:
+        value = _packet()
+        value["accepted_model"] = "gpt-5.6-sol"
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+        value = _packet()
+        value["approved_argv"] = list(value["approved_argv"]) + ["--codex-script", "/tmp/fake"]
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
 
 if __name__ == "__main__":
     unittest.main()
-

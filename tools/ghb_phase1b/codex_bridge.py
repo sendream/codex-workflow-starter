@@ -11,8 +11,12 @@ authorization packet.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,10 +41,92 @@ _TASK_PROTOCOL = "stage-d-task-bundle-v1"
 _MAX_PROMPT_BYTES = 4 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 256 * 1024
 _MAX_TIMEOUT_SECONDS = 900.0
+_MAX_DIGEST_FILE_BYTES = 512 * 1024 * 1024
+_MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
 
 
 class BridgeError(ValueError):
     """The Codex bridge could not produce a valid candidate response."""
+
+
+def _digest_regular_file(path: Path, *, max_bytes: int) -> str:
+    """Hash one regular, single-link file without a path-reopen race."""
+
+    flags = os.O_RDONLY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except OSError as error:
+        raise BridgeError("digest input cannot be opened safely") from error
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise BridgeError("digest input must be a regular single-link file")
+        if before.st_size > max_bytes:
+            raise BridgeError("digest input exceeds the frozen size limit")
+        digest = hashlib.sha256()
+        total = 0
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise BridgeError("digest input exceeds the frozen size limit")
+            digest.update(chunk)
+        after = os.fstat(fd)
+        if (
+            before.st_dev,
+            before.st_ino,
+            before.st_nlink,
+            before.st_size,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_nlink,
+            after.st_size,
+        ):
+            raise BridgeError("digest input changed while it was read")
+        return "sha256:" + digest.hexdigest()
+    except OSError as error:
+        raise BridgeError("digest input could not be read safely") from error
+    finally:
+        os.close(fd)
+
+
+def digest_codex_binary(path: Path) -> str:
+    """Return the digest bound to the approved Codex executable."""
+
+    return _digest_regular_file(path, max_bytes=_MAX_DIGEST_FILE_BYTES)
+
+
+def digest_codex_home(path: Path) -> str:
+    """Digest an explicit Codex home without returning credential contents."""
+
+    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
+        raise BridgeError("Codex home must be a non-symlink directory")
+    records: list[tuple[str, str]] = []
+    for entry in sorted(path.rglob("*")):
+        relative = entry.relative_to(path).as_posix()
+        if entry.is_symlink():
+            raise BridgeError("Codex home contains a symlink")
+        if entry.is_dir():
+            continue
+        if not entry.is_file():
+            raise BridgeError("Codex home contains a non-regular entry")
+        records.append(
+            (relative, _digest_regular_file(entry, max_bytes=_MAX_HOME_FILE_BYTES))
+        )
+    digest = hashlib.sha256()
+    digest.update(path.resolve().as_posix().encode("utf-8"))
+    digest.update(b"\0")
+    for relative, file_digest in records:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(file_digest.encode("ascii"))
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
 
 
 def _reject_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -147,6 +233,75 @@ def build_codex_argv(
     return tuple(argv)
 
 
+def validate_live_bridge_argv(
+    argv: list[str] | tuple[str, ...],
+    *,
+    approved_executable: str,
+    expected_entrypoint: Path,
+) -> tuple[str, str, str, str]:
+    """Validate the outer argv shape used by an authorized live bridge.
+
+    Returns the inner Codex executable/home and their declared digests.  The
+    source-root-bound entrypoint check prevents an arbitrary command from
+    hiding behind a packet that merely contains a plausible model string.
+    """
+
+    if not isinstance(argv, (list, tuple)) or not argv or argv[0] != approved_executable:
+        raise BridgeError("live bridge argv executable is not bound")
+    entrypoint = Path(argv[1]) if len(argv) >= 2 else None
+    if (
+        entrypoint is None
+        or not entrypoint.is_absolute()
+        or entrypoint.is_symlink()
+        or entrypoint != expected_entrypoint.resolve()
+    ):
+        raise BridgeError("live bridge entrypoint is not source-bound")
+    if "--codex-script" in argv:
+        raise BridgeError("live bridge test seam is forbidden")
+    allowed = {
+        "--codex-executable",
+        "--codex-home",
+        "--codex-binary-digest",
+        "--codex-home-digest",
+        "--timeout-seconds",
+    }
+    position = 2
+    values: dict[str, str] = {}
+    while position < len(argv):
+        flag = argv[position]
+        if flag not in allowed or position + 1 >= len(argv):
+            raise BridgeError("live bridge argv contains an unknown or incomplete flag")
+        if flag in values:
+            raise BridgeError("live bridge argv contains a duplicate flag")
+        value = argv[position + 1]
+        if not isinstance(value, str) or not value:
+            raise BridgeError("live bridge argv contains an invalid value")
+        values[flag] = value
+        position += 2
+    required = tuple(allowed)  # all five are required in live mode
+    if any(flag not in values for flag in required):
+        raise BridgeError("live bridge argv is missing a closed digest/runtime flag")
+    if not Path(values["--codex-executable"]).is_absolute():
+        raise BridgeError("inner Codex executable must be absolute")
+    if not Path(values["--codex-home"]).is_absolute():
+        raise BridgeError("inner Codex home must be absolute")
+    try:
+        timeout = float(values["--timeout-seconds"])
+    except (TypeError, ValueError) as error:
+        raise BridgeError("bridge timeout is invalid") from error
+    if not 0 < timeout <= _MAX_TIMEOUT_SECONDS:
+        raise BridgeError("bridge timeout is outside the frozen bound")
+    for flag in ("--codex-binary-digest", "--codex-home-digest"):
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", values[flag]):
+            raise BridgeError(f"{flag} must be a sha256 digest")
+    return (
+        values["--codex-executable"],
+        values["--codex-home"],
+        values["--codex-binary-digest"],
+        values["--codex-home-digest"],
+    )
+
+
 def _output_schema() -> dict[str, object]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -180,6 +335,67 @@ def _thaw(value: object) -> object:
     if isinstance(value, tuple):
         return [_thaw(item) for item in value]
     return value
+
+
+def _read_regular_file_no_follow(path: Path, *, max_bytes: int) -> bytes:
+    """Read a bounded output file through one descriptor and verify identity."""
+
+    flags = os.O_RDONLY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except OSError as error:
+        raise BridgeError("Codex output cannot be opened safely") from error
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise BridgeError("Codex output must be a regular single-link file")
+        if before.st_size > max_bytes:
+            raise BridgeError("Codex final response exceeds the output limit")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise BridgeError("Codex final response exceeds the output limit")
+            chunks.append(chunk)
+        after = os.fstat(fd)
+        if (
+            before.st_dev,
+            before.st_ino,
+            before.st_nlink,
+            before.st_size,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_nlink,
+            after.st_size,
+        ):
+            raise BridgeError("Codex output changed while it was read")
+        return b"".join(chunks)
+    except OSError as error:
+        raise BridgeError("Codex output could not be read safely") from error
+    finally:
+        os.close(fd)
+
+
+def _terminate_child_group(process: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=1)
 
 
 def canonical_candidate_output(raw: bytes, *, channel_mode: str) -> bytes:
@@ -222,6 +438,9 @@ def run_codex_bridge(
     codex_executable: str,
     codex_home: Path,
     codex_script: Path | None = None,
+    allow_test_seam: bool = False,
+    codex_binary_digest: str | None = None,
+    codex_home_digest: str | None = None,
     timeout_seconds: float = 600.0,
 ) -> bytes:
     """Invoke Codex once and return only the validated candidate JSON."""
@@ -238,6 +457,17 @@ def run_codex_bridge(
         not codex_script.is_absolute() or not codex_script.is_file()
     ):
         raise BridgeError("Codex test script is invalid")
+    if codex_script is not None and allow_test_seam is not True:
+        raise BridgeError("Codex test seam is disabled outside explicit tests")
+    if (codex_binary_digest is None) != (codex_home_digest is None):
+        raise BridgeError("Codex binary and home digests must be supplied together")
+    if codex_script is None and codex_binary_digest is None:
+        raise BridgeError("live Codex execution requires binary and home digests")
+    if codex_binary_digest is not None and codex_home_digest is not None:
+        if digest_codex_binary(executable) != codex_binary_digest:
+            raise BridgeError("approved Codex executable digest drifted")
+        if digest_codex_home(codex_home) != codex_home_digest:
+            raise BridgeError("approved Codex home digest drifted")
 
     with tempfile.TemporaryDirectory(prefix="ghb-stage-d-codex-") as raw_tmp:
         temp_root = Path(raw_tmp)
@@ -268,20 +498,21 @@ def run_codex_bridge(
             stderr=subprocess.DEVNULL,
             shell=False,
             close_fds=True,
+            start_new_session=True,
         )
         try:
             process.communicate(_model_instruction(prompt), timeout=float(timeout_seconds))
         except subprocess.TimeoutExpired as error:
-            process.kill()
-            process.wait(timeout=2)
+            _terminate_child_group(process)
             raise BridgeError("Codex execution timed out") from error
+        finally:
+            # The leader can exit while a descendant remains in its process
+            # group.  A direct bridge invocation must not leave that group
+            # alive to observe later Oracle loading or output files.
+            _terminate_child_group(process)
         if process.returncode != 0:
             raise BridgeError("Codex execution returned a non-zero status")
-        if not output_path.is_file() or output_path.is_symlink():
-            raise BridgeError("Codex did not produce its final response file")
-        if output_path.stat().st_size > _MAX_RESPONSE_BYTES:
-            raise BridgeError("Codex final response exceeds the output limit")
-        response = output_path.read_bytes()
+        response = _read_regular_file_no_follow(output_path, max_bytes=_MAX_RESPONSE_BYTES)
     return canonical_candidate_output(response, channel_mode=channel_mode)
 
 
@@ -289,6 +520,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-executable", required=True)
     parser.add_argument("--codex-home", required=True)
+    parser.add_argument("--codex-binary-digest", required=True)
+    parser.add_argument("--codex-home-digest", required=True)
     parser.add_argument("--timeout-seconds", type=float, default=600.0)
     args = parser.parse_args(argv)
     try:
@@ -296,6 +529,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdin.buffer.read(_MAX_PROMPT_BYTES + 1),
             codex_executable=args.codex_executable,
             codex_home=Path(args.codex_home),
+            codex_binary_digest=args.codex_binary_digest,
+            codex_home_digest=args.codex_home_digest,
             timeout_seconds=args.timeout_seconds,
         )
     except BridgeError as error:
@@ -317,6 +552,9 @@ __all__ = [
     "build_codex_argv",
     "canonical_candidate_output",
     "derive_channel_mode",
+    "digest_codex_binary",
+    "digest_codex_home",
     "main",
     "run_codex_bridge",
+    "validate_live_bridge_argv",
 ]

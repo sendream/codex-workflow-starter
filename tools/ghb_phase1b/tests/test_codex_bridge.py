@@ -14,6 +14,8 @@ from tools.ghb_phase1b.codex_bridge import (
     build_codex_argv,
     canonical_candidate_output,
     derive_channel_mode,
+    digest_codex_binary,
+    digest_codex_home,
     run_codex_bridge,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
@@ -119,6 +121,7 @@ class CodexBridgeTests(unittest.TestCase):
                 codex_executable=sys.executable,
                 codex_home=root,
                 codex_script=fake,
+                allow_test_seam=True,
                 timeout_seconds=2,
             )
         self.assertEqual(result, canonical_candidate_output(_candidate(), channel_mode="rpc"))
@@ -135,6 +138,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_executable=sys.executable,
                     codex_home=root,
                     codex_script=fake,
+                    allow_test_seam=True,
                     timeout_seconds=2,
                 )
 
@@ -152,6 +156,8 @@ class CodexBridgeTests(unittest.TestCase):
             )
             fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
             (root / "fake-response.json").write_bytes(_candidate())
+            binary_digest = digest_codex_binary(fake)
+            home_digest = digest_codex_home(root)
             bridge = Path(__file__).parents[1] / "codex_bridge.py"
             adapter = CommandAdapter(
                 (
@@ -161,6 +167,10 @@ class CodexBridgeTests(unittest.TestCase):
                     str(fake),
                     "--codex-home",
                     str(root),
+                    "--codex-binary-digest",
+                    binary_digest,
+                    "--codex-home-digest",
+                    home_digest,
                     "--timeout-seconds",
                     "2",
                 ),

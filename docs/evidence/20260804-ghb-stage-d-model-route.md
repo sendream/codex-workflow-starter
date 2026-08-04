@@ -42,6 +42,14 @@ schema/last-message file. Credentials are not stored in this repository; the
 live packet only binds the approved absolute executable, argv, auth-home digest,
 endpoint/provider epoch and configuration digest.
 
+The live packet additionally binds the bridge entrypoint, Stage-D runtime source
+digest and a fresh source-bound prelive review digest. Before a live permit is
+issued, the boundary recomputes the approved executable/home digests, rejects
+the test-only fake seam, and requires a closed bridge argv. The bridge runs the
+inner process in its own process group, cleans descendants, and reads the final
+response with a bounded `O_NOFOLLOW` descriptor. These are authorization and
+evidence-boundary properties; they do not imply that a model trial has run.
+
 This route document is a routing contract, not evidence of a model run. It does
 not establish M1, authorize Phase 1B, or make a local-unsigned Attestation a
 third-party certification.
