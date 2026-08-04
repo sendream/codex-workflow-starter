@@ -24,6 +24,8 @@ def _manifest() -> dict[str, object]:
         "runtime_commit": "b" * 40,
         "source_digest": "sha256:" + "1" * 64,
         "test_count": 274,
+        "executed_count": 273,
+        "skip_count": 1,
         "test_command": "python3 -m unittest discover -s tools/ghb_phase1b/tests -t .",
         "test_receipt_path": "docs/evidence/20260805-ghb-stage-d-test-receipt.json",
         "test_receipt_digest": "sha256:" + "4" * 64,

@@ -52,10 +52,10 @@
 | F39 | Canary 仅按候选输出和 return code 判成功，可能忽略 Guard receipt/failure_domain；model_call_count 也不能由 failure_domain 推断 | S1 | fixed-locally-review-pending | `f7977d98`：Receipt 必须 closed/current-policy/positive，`invocation_started` 为显式执行事实，274 tests |
 | F40 | Egress Guard Receipt limits 可在重算 self digest 后偏离当前 Policy | S1 | fixed-locally-review-pending | `f7977d98`：逐字段等价检查及所有 limit mutation tests |
 | F41 | e2 readiness/template/manifest 绑定旧 runtime/source 或缺少 credential boundary | S1 | fixed-locally-review-pending | 当前材料已重绑 `f7977d9`、source `sha256:b65cc1…`、credential boundary 和 274 tests；待推送复审 |
-| F42 | `c4205eb` max review 发现持久化 PASS receipt 只靠三份自摘要材料，跨进程可离线伪造 | S1 | partial-local-review-pending | `30e7340`/`d58fce0`：completion marker 绑定 lease/report/egress digest，进程内 Authority 安装被拒绝；真正不同 UID/外部 append-only Authority 尚未配置 |
+| F42 | `c4205eb` max review 发现持久化 PASS receipt 只靠三份自摘要材料，跨进程可离线伪造 | S1 | fixed-locally / deployment-review-pending | `85accf2`：外部 append-only ledger、prepare/commit/abort、key pin 和 peer credential 校验已实现；不同 UID 服务部署证据仍缺 |
 | F43 | clean clone 的 Generation contract 测试读取 ignored `.agent-state`，本地通过不能证明 source-bound 可复现 | S1 | resolved-locally | tracked fixture 已进入 `tools/ghb_phase1b/tests/fixtures/`；待最终 clean clone 复核 |
-| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally-review-pending | `d58fce0`：readiness 绑定当前 source closure、test tree、runner/environment 和 machine receipt；待最终 clean clone/fresh review |
-| F45 | Completion Authority 若在 Adapter 运行后才发现不可用，可能产生未被签发的 Provider 调用 | S1 | fixed-locally-review-pending | `30e7340`：`ensure_completion_authority_ready()` 已移到 Canary Adapter 前；需要外部服务部署和 source-bound 复核 |
+| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally / clean-remote-review-pending | `85accf2` + current artifacts：Receipt v2、readiness manifest、run manifest 已绑定 `308/308/0`、当前 source closure 和非授权状态 |
+| F45 | Completion Authority 若在 Adapter 运行后才发现不可用，可能产生未被签发的 Provider 调用 | S1 | fixed-locally / external-service-review-pending | `85accf2`：reservation 在 Adapter 前执行，commit/abort 失败路径有回归测试；需要不同 UID 服务部署和 source-bound 复核 |
 
 ## Errors / Failed Attempts
 
@@ -78,7 +78,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：提交当前材料/根状态，clean checkout 重跑 `297/297` 和 canonical readiness manifest，再推送并让新的 max reviewer 绑定远端精确 HEAD；未 review、未精确授权前不调用 Provider。
+- Next safe action：提交当前材料/根状态，clean checkout 重跑 `308/308/0` 和 canonical readiness manifest，再推送并让新的 max reviewer 绑定远端精确 HEAD；未 review、未精确授权前不调用 Provider。
 
 ## Knowledge Promotion
 

@@ -7,7 +7,7 @@
 - Stage-D source digest: `sha256:dcc80d3e4c0e77fdb3225ba118c695cef45552db4653d5ebd6d4a18efc74af70`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest: `sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
-- Local test result: `297/297 PASS`
+- Local test result: `308 discovered / 308 executed / 0 skipped`
 - Provider/API calls: `0`
 - Credentials read: `false`
 
