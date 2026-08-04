@@ -2,16 +2,16 @@
 
 ## Current phase
 
-- 阶段：Canary 后复核（Screen/Formal 继续阻塞）
-- Active task id：`20260804-ghb-stage-d-canary-materials`
-- Lifecycle state：`in_progress / phase1b-blocked`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
+- 阶段：Successor e2 零模型硬化（Screen/Formal 继续阻塞）
+- Active task id：`20260805-ghb-stage-d-e2-hardening`
+- Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
+- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
 
 ## 当前结论
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `d4ef13a` 已补齐失败报告闭合、
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `a4d8975` 已补齐失败报告闭合、
 permit-bound Generation lease、终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
 route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
 `130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
@@ -22,7 +22,7 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 Generation 已写入终止锁，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；等待新 hardening commit 的独立 source-bound review。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成，等待当前提交的独立 source-bound review。
 
 ## Requirement Contract
 
@@ -61,7 +61,11 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 | LG1 | technical/runtime | close independent-review fail-open findings B1–B6 | TDD negative cases, new source digest | done |
 | LG2 | docs/review | refresh non-authorizing materials and source-bound handoff | new HEAD/digest, no permit/model call | done |
 | LG3 | technical/review | gate Authorized Adapter phase-start and startup source/outer recheck | 191 tests, no direct delegate bypass | done |
-| LG4 | independent review | review `f985ddc` route-contract/Canary-only closure | source-bound PASS; no provider/model call; no permit | done |
+| LG4 | independent review | review `f985ddc` route-contract/Canary-only closure | historical source-bound PASS; no provider/model call; no permit | historical |
+| E2H1 | technical | successor e2 runtime generation binding | authorization/manifest/readiness/live boundary all target e2; e1 rejected | done |
+| E2H2 | technical | receipt canonical rehydration and authority consumption | forged PASS and copied-root replay rejected | done |
+| E2H3 | docs/validation | refresh e2 materials and current root state | HEAD/source/tests bound; full local validation | in_progress |
+| E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | pending |
 
 ## Gate order
 
@@ -76,7 +80,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 220 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 233 tests, compile, diff-check | latest command output |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |
@@ -93,8 +97,8 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
   endpoint secret is stored in this repository.
 - Materials draft is deliberately non-authorizing; `user_authorized=false` and null scope
   digests are mandatory until an exact external approval exists.
-- phase permit nonce 已绑定私有 artifact-root 的原子 registry；receipt 跨进程和 Provider drift
-  transition 仍不自动成立。
+- phase permit nonce 已绑定私有 artifact-root 的原子 registry；receipt consumption 现在绑定
+  authority-owned digest registry，Provider drift transition 仍不自动成立。
 - Provider Epoch unavailable is an explicit Canary evidence state, not a provider-health claim;
   Screen/Formal remain blocked until stronger drift evidence exists.
 - `model_digest_kind=route-contract` 只允许一次 Canary；它是精确路由合同摘要，不是模型文件摘要，

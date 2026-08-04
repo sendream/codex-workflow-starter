@@ -3,8 +3,8 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260804-ghb-stage-d-canary-materials`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
+- Active task id：`20260805-ghb-stage-d-e2-hardening`
+- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | F1 | 旧 Terra/xhigh Screen 为 `0/40` candidate failure，不能重分类或复用 | S1 | accepted | `20260804-ghb-stage-d-screen-r2.md` |
 | F2 | Sol/high 本地 Route Readiness 通过，但没有真实模型调用；真实入口需使用 resolved regular Codex file 和 bounded Provider Home snapshot | S1 | accepted | route readiness evidence |
-| F3 | Transport Canary 已执行一次；bridge/CLI 返回 bounded nonzero exit，未保留 provider 原始回执；不能重试或升级为 Screen | S1 | needs-independent-review | `20260804-ghb-stage-d-transport-canary-result.json` |
+| F3 | Transport Canary 已执行一次；bridge/CLI 返回 bounded nonzero exit，未保留 provider 原始回执；不能重试或升级为 Screen | S1 | historical-accepted | `20260804-ghb-stage-d-transport-canary-result.json` |
 | F4 | M1 需要新的 Screen + Formal，当前不支持任何泛化/生产结论 | S1 | accepted | SAP / current task plan |
 | F5 | 真实 Codex Home 含约 41GB 历史/日志，原始 symlink 入口和完整 home 不适合作为 live binding | S1 | resolved-locally | `prepare_codex_home_snapshot()` + host-only readiness probe |
 | F6 | Canary/Screen/Formal 共用授权会造成重放和跨阶段使用 | S1 | resolved-locally | phase-scoped permit + nonce/predecessor bindings |
@@ -28,19 +28,19 @@
 | F15 | OpenAI 公共面不提供可验证 immutable Provider Epoch，不能以普通非空字符串作为 Canary 硬门禁 | S1 | resolved-locally | conditional provider observation contract + unavailable negative tests |
 | F16 | 本地 profile 有效期与 Provider 新鲜度、单次 phase 授权语义混淆 | S1 | resolved-locally | profile_validity / authorization window split; Canary window <=24h |
 | F17 | 根状态曾把整个 benchmark subtree 写成 unchanged，但实际有 test-only harness 变化 | S2 | resolved-locally | progress wording now separates runtime/Authority closure from test harness |
-| F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-in-new-commit-pending-review | `docs/evidence/20260804-ghb-stage-d-live-gate-remediation.md` |
+| F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-locally-current-review-pending | `a4d8975` + focused regressions |
 | F19 | 当前 OpenAI 公共面仍无可验证 Provider Epoch；Screen/Formal 不应靠自报 available 状态放行 | S1 | hard-blocked | authorization/provider evidence negative tests |
 | F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算；执行状态还需防直接改写和并发重复调用 | S1 | resolved-locally | `7a90b60` sealed state/lock + startup drift regression；fresh source-bound review PASS |
-| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | resolved-locally | `f985ddc` authorization/manifest/live-boundary TDD；当前 source-bound review PASS |
-| F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | resolved-locally | `f985ddc` `validate_canary_prelive_review`、embedded review record、fail-closed Canary preflight；当前 source-bound review PASS |
-| F23 | 历史 Canary 报告缺少闭合的时间、授权、nonce、诊断和源码验证字段 | S1 | fixed-in-new-commit-pending-review | canonical historical projection + `validate_persisted_transport_canary_report()` |
-| F24 | 同一 Generation 在失败后可通过新 nonce/root 继续调用 | S1 | fixed-in-new-commit-pending-review | authority-owned O_EXCL generation lease + cross-root negative tests |
-| F25 | Canary report validator 对 generation、route、return code 和 failure digest 类型约束不足 | S1 | fixed-in-new-commit-pending-review | closed type checks + failure classification/retryability registry |
-| F26 | 历史 report 与 termination record 的 projection 变换未版本化、不可双向重建 | S1 | fixed-in-new-commit-pending-review | public source-record preimage + projection version + cross-validator |
-| F27 | generation terminal check 与 Canary admission 之间存在并发窗口 | S1 | fixed-in-new-commit-pending-review | authority-owned O_EXCL lease + completion marker + re-entry tests |
-| F28 | 终止记录时间戳缺少完整类型、UTC 格式和顺序校验 | S1 | fixed-in-new-commit-pending-review | `_parse_utc_timestamp()` + malformed/order tests |
-| F29 | runtime not-retained 报告可隐藏失败分类 | S1 | fixed-in-new-commit-pending-review | runtime 强制保留脱敏 diagnostic，并绑定分类/retryability |
-| F30 | 历史 termination-only 时间字段可与 report/termination 一起重签 | S1 | fixed-in-new-commit-pending-review | historical termination timestamp anchor + mutation test |
+| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | historical-resolved-locally / current-review-pending | `f985ddc` historical TDD；当前 e2 继续受限 |
+| F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | historical-resolved-locally / current-review-pending | `f985ddc` historical validator；当前 review 尚未完成 |
+| F23 | 历史 Canary 报告缺少闭合的时间、授权、nonce、诊断和源码验证字段 | S1 | fixed-locally-current-review-pending | canonical historical projection + `validate_persisted_transport_canary_report()` |
+| F24 | 同一 Generation 在失败后可通过新 nonce/root 继续调用 | S1 | fixed-locally-current-review-pending | authority-owned O_EXCL generation lease + cross-root negative tests |
+| F25 | Canary report validator 对 generation、route、return code 和 failure digest 类型约束不足 | S1 | fixed-locally-current-review-pending | closed type checks + failure classification/retryability registry |
+| F26 | 历史 report 与 termination record 的 projection 变换未版本化、不可双向重建 | S1 | fixed-locally-current-review-pending | public source-record preimage + projection version + cross-validator |
+| F27 | generation terminal check 与 Canary admission 之间存在并发窗口 | S1 | fixed-locally-current-review-pending | authority-owned O_EXCL lease + completion marker + re-entry tests |
+| F28 | 终止记录时间戳缺少完整类型、UTC 格式和顺序校验 | S1 | fixed-locally-current-review-pending | `_parse_utc_timestamp()` + malformed/order tests |
+| F29 | runtime not-retained 报告可隐藏失败分类 | S1 | fixed-locally-current-review-pending | runtime 强制保留脱敏 diagnostic，并绑定分类/retryability |
+| F30 | 历史 termination-only 时间字段可与 report/termination 一起重签 | S1 | fixed-locally-current-review-pending | historical termination timestamp anchor + mutation test |
 
 ## Errors / Failed Attempts
 
@@ -61,8 +61,8 @@
 
 ## Reboot Facts
 
-- Active task：`20260804-ghb-stage-d-canary-materials`
-- Current phase：Sol/high Transport Canary 已执行且失败；同代已终止，等待当前 hardening commit 的独立复核，Screen/Formal 继续阻塞
-- Next safe action：保持 Screen/Formal/M0/Attestation blocked；不重试已终止 Generation。任何新 Generation 都必须重新完成 source-bound review 和独立用户授权。
+- Active task：`20260805-ghb-stage-d-e2-hardening`
+- Current phase：e1 已 terminal；e2 运行链硬化和 233 项零模型验证进行中，Screen/Formal 继续阻塞
+- Next safe action：完成材料/状态提交后，对 `a4d8975` 做 fresh source-bound review；未 review、未精确授权前不调用 Provider。
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

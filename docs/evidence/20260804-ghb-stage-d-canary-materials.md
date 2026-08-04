@@ -6,14 +6,14 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: d29028de896579d5400bf9b1cb974499b1362b87
+Runtime implementation commit: a4d897584cda9ba8cab9a2cdccab25c2b8e41c30
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:57080bac9d4f6207e72e00d47dff99169318c81f887cf78dbb60f096f88256be
+Stage-D source digest: sha256:383181aa3106bdaefd5770dffb11f6c040cd6a2b238ac2a0384644a3eda34cd4
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e2
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 Screen/Formal caps: 40 / 120
-Local Stage-D tests: 228/228
+Local Stage-D tests: 233/233
 Model calls so far: 0
 Status: prepared-not-authorized / successor-generation-preflight / phase1b-blocked
 
