@@ -13,6 +13,7 @@ binding input; it is not a claim that a live Provider call has succeeded.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import select
@@ -88,6 +89,8 @@ def egress_guard_record() -> dict[str, object]:
         },
         "upstream": {
             "tls_passthrough": True,
+            "public_ip_only": True,
+            "sni_required": "api.openai.com",
             "redirects": "not_followed_by_guard",
             "proxy_auth": "rejected",
         },
@@ -170,6 +173,79 @@ def _parse_connect_request(payload: bytes) -> tuple[str, int]:
     return validate_connect_authority(request[1])
 
 
+def _tls_client_hello_sni(payload: bytes) -> str | None:
+    """Return the first SNI from a complete ClientHello, or ``None`` if partial."""
+
+    if len(payload) < 5:
+        return None
+    if payload[0] != 22 or payload[1:3] not in {b"\x03\x01", b"\x03\x02", b"\x03\x03", b"\x03\x04"}:
+        raise EgressGuardError("CONNECT payload is not TLS")
+    record_length = int.from_bytes(payload[3:5], "big")
+    if record_length <= 0 or record_length > 65535:
+        raise EgressGuardError("TLS record length is invalid")
+    if len(payload) < 5 + record_length:
+        return None
+    body = payload[5 : 5 + record_length]
+    if len(body) < 4 or body[0] != 1:
+        raise EgressGuardError("TLS payload is not ClientHello")
+    hello_length = int.from_bytes(body[1:4], "big")
+    if hello_length > len(body) - 4:
+        return None
+    hello = body[4 : 4 + hello_length]
+    if len(hello) < 34:
+        raise EgressGuardError("TLS ClientHello is truncated")
+    offset = 34
+    session_length = hello[offset]
+    offset += 1 + session_length
+    if offset + 2 > len(hello):
+        raise EgressGuardError("TLS session id is truncated")
+    cipher_length = int.from_bytes(hello[offset : offset + 2], "big")
+    offset += 2 + cipher_length
+    if offset >= len(hello):
+        raise EgressGuardError("TLS compression methods are truncated")
+    compression_length = hello[offset]
+    offset += 1 + compression_length
+    if offset + 2 > len(hello):
+        raise EgressGuardError("TLS extensions length is truncated")
+    extension_length = int.from_bytes(hello[offset : offset + 2], "big")
+    offset += 2
+    end = offset + extension_length
+    if end > len(hello):
+        raise EgressGuardError("TLS extensions are truncated")
+    while offset + 4 <= end:
+        extension_type = int.from_bytes(hello[offset : offset + 2], "big")
+        length = int.from_bytes(hello[offset + 2 : offset + 4], "big")
+        offset += 4
+        extension = hello[offset : offset + length]
+        if len(extension) != length:
+            raise EgressGuardError("TLS extension is truncated")
+        offset += length
+        if extension_type != 0:
+            continue
+        if len(extension) < 2:
+            raise EgressGuardError("TLS SNI extension is truncated")
+        names_length = int.from_bytes(extension[:2], "big")
+        position = 2
+        names_end = position + names_length
+        if names_end > len(extension):
+            raise EgressGuardError("TLS SNI names are truncated")
+        while position + 3 <= names_end:
+            name_type = extension[position]
+            name_length = int.from_bytes(extension[position + 1 : position + 3], "big")
+            position += 3
+            name = extension[position : position + name_length]
+            position += name_length
+            if len(name) != name_length:
+                raise EgressGuardError("TLS SNI name is truncated")
+            if name_type == 0:
+                try:
+                    return name.decode("idna").lower()
+                except UnicodeError as error:
+                    raise EgressGuardError("TLS SNI name is invalid") from error
+        return ""
+    return ""
+
+
 def _relay(left: socket.socket, right: socket.socket) -> None:
     sockets = [left, right]
     while True:
@@ -207,6 +283,12 @@ class HostEgressGuard:
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         last_error: OSError | None = None
         for family, socktype, proto, _canonname, sockaddr in addresses:
+            try:
+                address = ipaddress.ip_address(str(sockaddr[0]))
+            except ValueError:
+                continue
+            if not address.is_global:
+                continue
             try:
                 upstream = socket.socket(family, socktype, proto)
                 upstream.settimeout(10)
@@ -273,6 +355,22 @@ class HostEgressGuard:
                 client.sendall(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
                 return
             client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            client.settimeout(10)
+            hello = bytearray()
+            while True:
+                chunk = client.recv(16 * 1024)
+                if not chunk:
+                    raise EgressGuardError("TLS ClientHello was not provided")
+                hello.extend(chunk)
+                if len(hello) > 128 * 1024:
+                    raise EgressGuardError("TLS ClientHello exceeds the guard limit")
+                sni = _tls_client_hello_sni(bytes(hello))
+                if sni is None:
+                    continue
+                if sni != "api.openai.com":
+                    raise EgressGuardError("TLS SNI is not approved")
+                upstream.sendall(hello)
+                break
             client.settimeout(None)
             _relay(client, upstream)
         except (EgressGuardError, OSError):
