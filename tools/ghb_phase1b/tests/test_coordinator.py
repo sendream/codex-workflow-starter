@@ -115,6 +115,22 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(adapter.calls, [])
             self.assertFalse((root / "screen").exists())
 
+    def test_authorized_screen_requires_transport_canary_report(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter, permit = authorized_adapter()
+            with self.assertRaises(CoordinatorError):
+                run_screen(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    live_permit=permit,
+                    source_root=Path.cwd(),
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertFalse((root / "screen").exists())
+
     def test_missing_evaluator_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

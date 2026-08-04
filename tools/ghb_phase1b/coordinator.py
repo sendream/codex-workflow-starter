@@ -102,6 +102,67 @@ def _validate_manifest(manifest: Mapping[str, object]) -> None:
         raise CoordinatorError("coordinator requires trial_cap=120")
 
 
+def _validate_transport_canary_report(
+    report: Mapping[str, object] | None,
+    *,
+    manifest: Mapping[str, object],
+    permit: LiveRunPermit,
+) -> None:
+    """Require one passed, route- and permit-bound canary before live Screen."""
+
+    if not isinstance(report, Mapping):
+        raise CoordinatorError("live Screen requires a passed transport canary")
+    expected_fields = {
+        "record_type",
+        "experiment_generation",
+        "authorization_id",
+        "model",
+        "reasoning_effort",
+        "passed",
+        "model_call_count",
+        "return_code",
+        "failure_stage",
+        "failure_code",
+        "output_digest",
+        "prompt_digest",
+        "manifest_digest",
+        "boundary_digest",
+        "report_digest",
+    }
+    if set(report) != expected_fields:
+        raise CoordinatorError("transport canary report fields are not closed")
+    if (
+        report["record_type"] != "stage-d-transport-canary-v1"
+        or report["passed"] is not True
+        or report["model_call_count"] != 1
+        or report["return_code"] != 0
+        or report["failure_stage"] is not None
+        or report["failure_code"] is not None
+    ):
+        raise CoordinatorError("transport canary did not pass")
+    if report["experiment_generation"] != manifest.get("experiment_generation"):
+        raise CoordinatorError("transport canary generation drifted")
+    if report["experiment_generation"] != permit.boundary.get("experiment_generation"):
+        raise CoordinatorError("transport canary permit generation drifted")
+    if report["authorization_id"] != permit.boundary.get("authorization_id"):
+        raise CoordinatorError("transport canary authorization drifted")
+    if report["model"] != manifest.get("model") or report["model"] != permit.boundary.get("model"):
+        raise CoordinatorError("transport canary model route drifted")
+    if report["reasoning_effort"] != manifest.get("reasoning_effort") or report["reasoning_effort"] != permit.boundary.get("reasoning_effort"):
+        raise CoordinatorError("transport canary reasoning route drifted")
+    if report["manifest_digest"] != permit.manifest_digest or report["manifest_digest"] != _json_digest(dict(manifest)):
+        raise CoordinatorError("transport canary manifest binding drifted")
+    if report["boundary_digest"] != permit.boundary_digest:
+        raise CoordinatorError("transport canary boundary binding drifted")
+    for field in ("output_digest", "prompt_digest", "manifest_digest", "boundary_digest"):
+        value = report[field]
+        if not isinstance(value, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
+            raise CoordinatorError(f"transport canary {field} is invalid")
+    body = {key: value for key, value in report.items() if key != "report_digest"}
+    if report["report_digest"] != _json_digest(body):
+        raise CoordinatorError("transport canary report digest drifted")
+
+
 def _request(
     trial: TrialSpec,
     workspace: Path,
@@ -392,8 +453,15 @@ def run_screen(
     evaluation_factory: _EvaluationFactory | None = None,
     live_permit: LiveRunPermit | None = None,
     source_root: Path | None = None,
+    transport_canary_report: Mapping[str, object] | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
+    if type(adapter) is AuthorizedCommandAdapter:
+        if type(live_permit) is not LiveRunPermit:
+            raise CoordinatorError("authorized Screen requires a sealed permit")
+        _validate_transport_canary_report(
+            transport_canary_report, manifest=manifest, permit=live_permit
+        )
     _adapter_boundary(adapter, live_permit, manifest, source_root)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
@@ -468,6 +536,7 @@ def run_authorized_screen(
     output_root: Path,
     projection_factory: _ProjectionFactory,
     evaluation_factory: _EvaluationFactory,
+    transport_canary_report: Mapping[str, object] | None = None,
     allowed_environment: frozenset[str] = frozenset(),
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
@@ -502,6 +571,7 @@ def run_authorized_screen(
         evaluation_factory=evaluation_factory,
         live_permit=permit,
         source_root=source_root,
+        transport_canary_report=transport_canary_report,
     )
 
 
