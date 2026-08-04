@@ -7,10 +7,10 @@
 当前边界：
 
 ```text
-runtime implementation head: 2878a5c91fee32c1f739627044c2f46e7d64bf55
+runtime implementation head: 81f0049dc46391e06b4cb67dd4edbfbbf117e3fd
 generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 model / effort: gpt-5.6-sol / high
-stage-d source digest: sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577
+stage-d source digest: sha256:79bc3c9e47f2782a7c7a9c1b0b5f6ad6db2b6bf1fba11c7b8a3b2c51e221263f
 frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 screen / formal cap: 40 / 120
 status: prepared-not-authorized / phase1b-blocked
@@ -22,7 +22,7 @@ status: prepared-not-authorized / phase1b-blocked
 
 | 材料 | 必须包含 | 不得包含 |
 |---|---|---|
-| Endpoint contract | 逻辑 endpoint id、protocol、provider id、Provider Epoch、catalog snapshot | token、API key、header、query、带凭据 URL |
+| Endpoint contract | 逻辑 endpoint id、protocol、provider id、带 availability/source 的 Provider observation；Canary 可记录 Epoch unavailable | token、API key、header、query、带凭据 URL |
 | Configuration contract | 精确 model、reasoning effort、argv mode、环境白名单、Home 允许文件形状 | `auth.json` 内容、session/cache、原始模型输出 |
 | Resource contract | Canary/Screen/Formal 上限、timeout、输出上限、Home 限额、token accounting 决策 | 从 wall time 或日志推算的 token 数 |
 | Runtime approval | approved executable、完整 argv 的语义批准、binary/Home/runtime digest | 可执行授权本身、可复用 nonce |
@@ -75,7 +75,7 @@ reviewer 应返回 `PASS`、`FAIL` 或 `INCONCLUSIVE`，并至少说明：
 - phase-scoped authorization、一次性 nonce/receipt、runtime artifact 和 bounded Home 是否 fail-closed；
 - Sandbox/bridge 是否只在零模型 preflight 中运行；
 - 材料模板是否不含凭据且没有把草案变成授权；
-- 缺少真实 endpoint、Provider Epoch、运行时合同或原始工件时，不能外推为 M0/M1/生产资格。
+- 缺少真实 endpoint、Provider observation、运行时合同或原始工件时，不能外推为 M0/M1/生产资格；Screen/Formal 仍需 available Epoch 或等价 drift bundle。
 
 如果发现 source/manifest/runtime drift、凭据泄漏或缺失关键工件，应停止在 `INCONCLUSIVE`，不要生成资格证明。
 

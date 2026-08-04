@@ -6,8 +6,8 @@
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：非机密 Canary 材料模板、canonical digest 校验和授权前硬停止
-- Next Action：source-bound I2 本地边界已 PASS；等待外部 endpoint/Provider Epoch/runtime contracts 和唯一 Canary phase authorization，随后才可生成待确认 packet
+- Current focus：条件式 Provider evidence、非机密 Canary 材料模板和短期 phase authorization
+- Next Action：对当前 81f0049 / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -25,40 +25,45 @@
 - 当前提交对应的外部 pre-live intake 与独立 reviewer 交接要求。
 - 用户已确认 Transport Canary scope；该决定不等于可执行 permit。
 - 独立审查发现的材料校验 fail-open 已修复，并增加合同语义、token accounting、generation、schedule、hard-stop 和空 authorization 回归。
+- Provider Epoch/Catalog 现在是带 availability/source 的条件证据；Canary 可记录 unavailable，
+  Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
+- profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
 - 当前 `2da820d`/`2878a5c` 的 source-bound I2 review 已完成：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`172/172`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`180/180`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
-| benchmark subtree comparison | PASS / unchanged | local git diff |
+| runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
+| benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
-| source-bound I2 pre-live review | PASS（仅本地边界；真实 Canary 仍 NO-GO） | `docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md` |
+| source-bound I2 pre-live review | stale after conditional-evidence code change; fresh review required | new source digest below |
 
 ## Current gate state
 
-- 新真实 Canary：未运行；source-bound I2 本地边界 PASS，但外部 readiness 仍 NO-GO。
+- 新真实 Canary：未运行；fresh source-bound review 和 phase packet 仍缺失。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 
 ## Handoff
 
-- Current implementation source digest：`sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577`
+- Current implementation source digest：`sha256:79bc3c9e47f2782a7c7a9c1b0b5f6ad6db2b6bf1fba11c7b8a3b2c51e221263f`
+- Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`
 - Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
-- Source-bound I2 review：`docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md`
+- Previous Source-bound I2 review：`docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md`（因实现变更已 stale）
 - External material intake：`docs/evidence/20260804-ghb-stage-d-canary-external-material-intake.md`
 - Runtime intake review：`docs/evidence/20260804-ghb-stage-d-runtime-intake-review.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：外部 contracts/Provider Epoch → exact Canary phase packet → 用户授权 → Canary → Screen → independent review → Formal authorization。
+- Remaining：fresh source-bound review → exact one-time Canary phase packet → 用户授权 → Canary → independent review → Screen → Formal authorization。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

@@ -11,8 +11,10 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。新 Generation 尚未获得
-source-bound pre-live review 和真实授权，因此不得
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。Provider Epoch/Catalog
+现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
+仍需可用 Epoch 或未来的等价 drift bundle。新 Generation 尚未获得
+新的 source-bound pre-live review 和真实授权，因此不得
 调用真实模型、运行 Screen 或生成 M1。
 
 ## Requirement Contract
@@ -48,6 +50,7 @@ source-bound pre-live review 和真实授权，因此不得
 | MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
 | MAT2 | technical/docs | external pre-live intake and reviewer handoff | non-authorizing intake, current source binding, no live call | done |
 | MAT3 | technical/runtime | close materials semantic fail-open paths | 172 tests, closed artifacts/token/generation/gates | done |
+| MAT4 | technical/runtime | conditional Provider evidence and short phase window | 180 tests, explicit unavailable semantics, Screen/Formal fail-closed | done |
 
 ## Gate order
 
@@ -63,7 +66,7 @@ source-bound pre-live review 和真实授权，因此不得
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
 | local Stage-D contracts | S-local | 172 tests, compile, diff-check | latest command output |
-| benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
+| runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
 | Harness sensitivity | S-screen/S-formal | Screen then Formal gates | not run |
@@ -80,6 +83,8 @@ source-bound pre-live review 和真实授权，因此不得
   digests are mandatory until an exact external approval exists.
 - Canary→Screen currently requires a same-process supervisor or a future persistent nonce
   registry; cross-process replay continuity is not claimed.
+- Provider Epoch unavailable is an explicit Canary evidence state, not a provider-health claim;
+  Screen/Formal remain blocked until stronger drift evidence exists.
 - M1/M2, WorkBuddyBench transfer, B0–B3, Evolver, Probation and Production remain unsupported.
 
 ## Historical record

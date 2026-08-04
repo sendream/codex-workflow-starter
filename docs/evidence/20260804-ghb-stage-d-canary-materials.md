@@ -6,14 +6,14 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: 2878a5c91fee32c1f739627044c2f46e7d64bf55
+Runtime implementation commit: 81f0049dc46391e06b4cb67dd4edbfbbf117e3fd
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577
+Stage-D source digest: sha256:79bc3c9e47f2782a7c7a9c1b0b5f6ad6db2b6bf1fba11c7b8a3b2c51e221263f
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 Screen/Formal caps: 40 / 120
-Local Stage-D tests: 172/172
+Local Stage-D tests: 180/180
 Model calls so far: 0
 Status: prepared-not-authorized / phase1b-blocked
 ```
@@ -52,7 +52,7 @@ Status: prepared-not-authorized / phase1b-blocked
 ### 外部系统或用户提供
 
 - 非机密 endpoint 标识和 protocol；
-- Provider identity、Provider Epoch、model catalog snapshot；
+- Provider identity、带状态和来源的 Provider observation；Canary 可记录 Epoch unavailable，Screen/Formal 需要更强 drift evidence；
 - 资源预算和 token accounting 决策；
 - exact approved argv 的语义批准；
 - 独立 reviewer 的身份和 source-bound 结论；
@@ -112,7 +112,7 @@ UTF-8(json.dumps(value, sort_keys=true, separators=(",", ":"),
 以下任一项成立，都必须停止：
 
 1. source、manifest、argv、runtime 或 Provider Home digest 漂移；
-2. 缺少 endpoint、Provider Epoch 或 configuration/resource 合同；
+2. 缺少 endpoint、Provider observation 或 configuration/resource 合同；Screen/Formal 缺少 available Epoch 或等价 drift bundle；
 3. 没有 fresh source-bound pre-live review；
 4. `user_authorized` 不是针对精确 phase scope 的明确批准；
 5. 任何 credential、session、cache、log 或 raw provider output 进入材料包；

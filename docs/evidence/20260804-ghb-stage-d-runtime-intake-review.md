@@ -8,9 +8,9 @@
 ## Source binding
 
 ```text
-review checkout: 2da820d8276761f7394db3d1edc2e71317071948
-runtime implementation: 2878a5c91fee32c1f739627044c2f46e7d64bf55
-stage-d source digest: sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577
+review checkout: pending fresh review for 81f0049dc46391e06b4cb67dd4edbfbbf117e3fd
+runtime implementation: 81f0049dc46391e06b4cb67dd4edbfbbf117e3fd
+stage-d source digest: sha256:79bc3c9e47f2782a7c7a9c1b0b5f6ad6db2b6bf1fba11c7b8a3b2c51e221263f
 ```
 
 ## Locally verified executable identities
@@ -69,15 +69,15 @@ sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477
 --reasoning-effort high
 ```
 
-`approved_argv` 必须继续为 `null`，直到 bounded Home、endpoint/Provider Epoch、完整
-configuration/resource 合同和用户对唯一 Canary scope 的授权全部具备。
+`approved_argv` 必须继续为 `null`，直到 bounded Home、endpoint/provider observation、完整
+configuration/resource 合同和用户对唯一 Canary scope 的授权全部具备。Canary 可以明确记录
+Provider Epoch unavailable；这不解除 Screen/Formal 的更强 drift 要求。
 
 ## Still external / unavailable
 
 ```text
 endpoint: null
-provider_epoch: null
-catalog_snapshot_id: null
+provider_observation: null
 configuration_artifact: null
 approved_argv: null
 codex_home_digest: null
@@ -90,5 +90,5 @@ formal: forbidden
 production: forbidden
 ```
 
-本地 runtime intake 不能证明 endpoint、Provider Epoch 的真实性或 freshness，也不能
+本地 runtime intake 不能证明 endpoint、Provider observation 的真实性或 freshness，也不能
 替代用户授权。真实 Canary 继续保持 NO-GO。

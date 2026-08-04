@@ -1,5 +1,9 @@
 # Stage-D Canary External Material Intake
 
+本记录保留原始 intake 形状；Provider Epoch/Catalog 的当前规范已由
+conditional provider observation contract supersede。Canary 可以显式记录 unavailable，
+但不能把该状态当作 Provider freshness 或 Screen/Formal 资格。
+
 状态：`FOR-USER-REVIEW / NOT-AUTHORIZED / NO-PERMIT`
 
 该文件只收集待外部确认的非机密事实，不是授权包，不含凭据，不触发 Provider

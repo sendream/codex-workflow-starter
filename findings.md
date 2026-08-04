@@ -25,6 +25,9 @@
 | F12 | endpoint/Provider Epoch/runtime contracts 尚未提供；source-bound I2 本地边界已 PASS | S1 | needs-external-input | pre-live review；不进入 live gate |
 | F13 | 用户已确认 Canary scope，但 exact phase packet 仍缺外部合同和一次性授权 | S1 | scope-approved/permit-pending | scope decision + source-bound review；继续 fail-closed |
 | F14 | 非机密材料校验器对 secret-like contract、token estimation 和固定 gate 语义 fail-open | S1 | resolved-locally | closed artifact/token/generation/hard-stop validators + regression tests |
+| F15 | OpenAI 公共面不提供可验证 immutable Provider Epoch，不能以普通非空字符串作为 Canary 硬门禁 | S1 | resolved-locally | conditional provider observation contract + unavailable negative tests |
+| F16 | 本地 profile 有效期与 Provider 新鲜度、单次 phase 授权语义混淆 | S1 | resolved-locally | profile_validity / authorization window split; Canary window <=24h |
+| F17 | 根状态曾把整个 benchmark subtree 写成 unchanged，但实际有 test-only harness 变化 | S2 | resolved-locally | progress wording now separates runtime/Authority closure from test harness |
 
 ## Errors / Failed Attempts
 
@@ -46,6 +49,6 @@
 
 - Active task：`20260804-ghb-stage-d-canary-materials`
 - Current phase：Sol/high live-gate hardening complete; live authorization pending
-- Next safe action：按 pre-live intake 补齐外部 contracts，取得 source-bound review，并由用户逐 phase 授权
+- Next safe action：对 conditional provider evidence implementation 取得 fresh source-bound review，再由用户逐 phase 授权
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

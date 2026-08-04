@@ -87,5 +87,5 @@ PASS
 - 不能从本地零模型测试推导模型质量或 Harness sensitivity。
 
 下一步必须由独立 reviewer 针对当前提交重新计算 source digest、检查新授权相位和
-runtime artifact 绑定；在用户提供明确授权及真实 endpoint/Provider Epoch 前，继续
+runtime artifact 绑定；在用户提供明确授权及真实 endpoint/provider observation 前，继续
 保持 Phase 1B blocked。

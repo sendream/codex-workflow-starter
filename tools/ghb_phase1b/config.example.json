@@ -13,11 +13,11 @@
       "source": "openai-public-surface-does-not-expose-immutable-epoch"
     },
     "catalog_snapshot": {
-      "availability": "operator_observed",
+      "availability": "unavailable",
       "id": null,
-      "digest": "sha256:operator-observed-catalog-digest-is-supplied-at-intake",
-      "observed_at_utc": "operator-supplied-at-live-intake",
-      "source": "operator-observed"
+      "digest": null,
+      "observed_at_utc": null,
+      "source": "openai-public-surface-does-not-expose-catalog-id"
     }
   },
   "authorization_valid_from_utc": "operator-supplied-per-run",
