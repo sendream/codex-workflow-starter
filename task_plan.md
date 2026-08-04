@@ -68,8 +68,8 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H4 | independent review | review exact current hardening commit | no Provider call; fresh source-bound verdict | in_progress |
 | E2H5 | technical | closed Codex network policy and zero-model network separation | 239 tests; exact policy digest; generic probe unshares network | done |
 | E2H6 | technical | source-bound Host-owned egress guard | 244 tests; default-deny CONNECT; live guard required; `--unshare-net` | done |
-| E2H7 | docs/validation | rebind materials/readiness/root state to guard-enabled source | current source digest, guard digest, readiness digest and no Provider call | in_progress |
-| E2H8 | independent review | review exact guard-enabled checkout | no Provider call; fresh max source-bound verdict | pending |
+| E2H7 | docs/validation | rebind materials/readiness/root state to guard-enabled source | current source digest, guard digest, readiness digest and no Provider call | done |
+| E2H8 | independent review | review exact guard-enabled checkout | no Provider call; fresh max source-bound verdict | in_progress |
 
 ## Gate order
 
