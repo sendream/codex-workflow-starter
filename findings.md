@@ -23,7 +23,7 @@
 | F10 | 真实 Canary 前材料容易把非机密合同、授权和凭据混在一起 | S1 | resolved-locally | `materials.py` + materials template/checklist |
 | F11 | nonce/receipt registry 当前为进程内状态，跨进程 Canary→Screen 不可宣称连续性 | S1 | needs-more-evidence | materials checklist；需同进程 supervisor 或持久 registry |
 | F12 | endpoint/Provider Epoch/runtime contracts 尚未提供；source-bound I2 本地边界已 PASS | S1 | needs-external-input | pre-live review；不进入 live gate |
-| F13 | 用户已确认 Canary scope，但 exact phase packet 仍缺合同和 fresh review | S1 | scope-approved/permit-pending | scope decision；继续 fail-closed |
+| F13 | 用户已确认 Canary scope，但 exact phase packet 仍缺外部合同和一次性授权 | S1 | scope-approved/permit-pending | scope decision + source-bound review；继续 fail-closed |
 | F14 | 非机密材料校验器对 secret-like contract、token estimation 和固定 gate 语义 fail-open | S1 | resolved-locally | closed artifact/token/generation/hard-stop validators + regression tests |
 
 ## Errors / Failed Attempts
