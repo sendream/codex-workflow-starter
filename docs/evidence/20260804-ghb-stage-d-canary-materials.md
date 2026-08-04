@@ -6,16 +6,20 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: d4ef13a926cdc3d79c3e5d8f398cc52101462782
+Runtime implementation commit: d29028de896579d5400bf9b1cb974499b1362b87
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:1fc3682013150f6869719dbc4550b124158f328fe497f5bbc729e9913d0de206
-Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
+Stage-D source digest: sha256:57080bac9d4f6207e72e00d47dff99169318c81f887cf78dbb60f096f88256be
+Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e2
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 Screen/Formal caps: 40 / 120
-Local Stage-D tests: 220/220
+Local Stage-D tests: 228/228
 Model calls so far: 0
-Status: prepared-not-authorized / phase1b-blocked
+Status: prepared-not-authorized / successor-generation-preflight / phase1b-blocked
+
+The predecessor `ghb-stage-d-g10-gpt-5p6-sol-high-e1` consumed its one Canary
+attempt and is terminal after `provider/unknown_nonzero_exit`; it must not be
+reused. This document and its JSON template describe the fresh e2 draft only.
 ```
 
 机器可校验的草案位于
@@ -142,12 +146,10 @@ runtime review 的 canonical record bytes，并由 validator 重新计算其 dig
 
 ## 仍需在真实执行前决定的编排问题
 
-phase permit nonce 已使用私有 artifact root 的原子 registry 文件；真实 Canary→Screen 仍必须二选一：
-
-- 使用同一长驻 supervisor 完成 Canary、复核和 Screen admission；或
-- 先实现一个持久化、最小权限、可审计的 nonce/receipt registry。
-
-在该问题解决前，材料包可以准备，但不能声称跨进程 live workflow 已经可用。
+phase permit nonce 使用固定、持久且权限受控的 authority root；Canary
+receipt 现在同时写入无明文 nonce 的持久化 receipt 和 source-record，Screen
+可以在新的进程中重新加载并一次性消费它。任何 receipt、source、generation
+或 authorization digest 漂移都会 fail-closed。
 
 ## 正确的下一步
 
