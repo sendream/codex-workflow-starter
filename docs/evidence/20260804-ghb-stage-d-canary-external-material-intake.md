@@ -66,6 +66,7 @@ Resource/token 合同固定为：
 
 ```json
 {
+  "record_type": "stage_d_resource_contract_v1",
   "canary_attempt_cap": 1,
   "canary_model_call_cap": 1,
   "canary_timeout_seconds": 120,
