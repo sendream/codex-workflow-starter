@@ -63,6 +63,8 @@ class RouteReadinessTests(unittest.TestCase):
         self.assertEqual(result.failure_code, None)
         self.assertEqual(result.model_call_count, 0)
         self.assertTrue(result.checks["sandbox_contract"])
+        self.assertTrue(result.checks["configuration"])
+        self.assertTrue(result.checks["node_runtime"])
 
     def test_missing_runtime_or_invalid_route_fails_closed(self) -> None:
         executable, home, workspace = self._runtime()

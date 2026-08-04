@@ -5,7 +5,7 @@
 `tools/ghb_phase1b/route_readiness.py` performs only deterministic host checks:
 
 - exact `gpt-5.6-sol` / `high` route and non-floating generation name;
-- executable and Codex Home shape plus bounded digests;
+- executable, Node shebang/runtime (when required), and Codex Home/configuration shape plus bounded digests;
 - approved bridge argv route equality;
 - Workspace shape and Bubblewrap command construction.
 

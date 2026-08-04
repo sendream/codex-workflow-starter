@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -85,6 +86,8 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("effort_shape", "route_invalid"),
         ("executable", "executable_missing"),
         ("codex_home", "codex_home_missing"),
+        ("configuration", "configuration_unavailable"),
+        ("node_runtime", "node_runtime_unavailable"),
         ("workspace", "workspace_missing"),
         ("argv_route", "argv_route_mismatch"),
         ("binary_digest", "binary_digest_unavailable"),
@@ -127,6 +130,8 @@ def check_route_readiness(
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
+        "configuration": False,
+        "node_runtime": False,
     }
     executable = Path(executable)
     codex_home = Path(codex_home)
@@ -172,6 +177,24 @@ def check_route_readiness(
             checks["home_digest"] = bool(digest_codex_home(codex_home))
         except (OSError, ValueError):
             checks["home_digest"] = False
+    # Codex Home is the bound configuration root for the zero-model gate.  A
+    # Node shebang additionally requires a visible executable Node runtime;
+    # non-Node test executables intentionally do not invent that dependency.
+    checks["configuration"] = checks["home_digest"]
+    requires_node = False
+    if checks["executable"]:
+        try:
+            with executable.open("rb") as stream:
+                first_line = stream.read(256).splitlines()[0]
+            requires_node = b"node" in first_line.lower() or executable.suffix in {".js", ".mjs", ".cjs"}
+        except (OSError, IndexError):
+            requires_node = False
+    node_path = shutil.which("node") if requires_node else None
+    checks["node_runtime"] = not requires_node or bool(
+        node_path
+        and Path(node_path).is_file()
+        and os.access(node_path, os.X_OK)
+    )
     if (
         checks["executable"]
         and checks["codex_home"]
