@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from .codex_bridge import digest_codex_binary, digest_codex_home
+from .generation_contract import validate_generation_name
 from .sandbox_runtime import SandboxError, build_sandbox_argv, sandbox_available
 
 
@@ -113,10 +114,7 @@ def check_route_readiness(
     """Check a route without starting a model or creating Trial state."""
 
     checks: dict[str, bool] = {
-        "generation_shape": bool(
-            isinstance(experiment_generation, str)
-            and _GENERATION.fullmatch(experiment_generation) is not None
-        ),
+        "generation_shape": False,
         "model_shape": bool(
             isinstance(model, str)
             and _MODEL.fullmatch(model) is not None
@@ -136,6 +134,11 @@ def check_route_readiness(
     executable = Path(executable)
     codex_home = Path(codex_home)
     workspace = Path(workspace)
+    try:
+        validate_generation_name(experiment_generation)
+        checks["generation_shape"] = True
+    except ValueError:
+        checks["generation_shape"] = False
     if (
         executable.is_absolute()
         and not executable.is_symlink()

@@ -91,6 +91,17 @@ class RouteReadinessTests(unittest.TestCase):
         )
         self.assertFalse(invalid.passed)
         self.assertEqual(invalid.failure_code, "route_invalid")
+        legacy = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-terra",
+            reasoning_effort="xhigh",
+            experiment_generation="ghb-stage-d-g10-terra-xhigh-legacy",
+            approved_argv=_argv(model="gpt-5.6-terra", effort="xhigh"),
+            workspace=workspace,
+        )
+        self.assertFalse(legacy.passed)
+        self.assertEqual(legacy.failure_code, "generation_invalid")
 
     def test_argv_route_drift_and_sandbox_unavailability_are_reported(self) -> None:
         executable, home, workspace = self._runtime()

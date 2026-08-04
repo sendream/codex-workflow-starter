@@ -12,6 +12,7 @@ from typing import Mapping
 from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
 from .case_contract import CaseContractError, parse_candidate_trial_output
 from .failure_taxonomy import classify_process_failure, summary_digest
+from .generation_contract import validate_generation_name
 from .live_boundary import LiveRunPermit
 
 
@@ -133,8 +134,7 @@ def run_transport_canary(
         raise ValueError("transport canary requires the sealed AuthorizedCommandAdapter")
     if adapter.permit is not permit:
         raise ValueError("transport canary permit is not the adapter permit")
-    if _GENERATION.fullmatch(experiment_generation) is None:
-        raise ValueError("transport canary generation is invalid")
+    validate_generation_name(experiment_generation)
     permit._validate()
     boundary = permit.boundary
     if boundary.get("experiment_generation") != experiment_generation:
