@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -249,6 +250,40 @@ class TransportCanaryTests(unittest.TestCase):
                 load_transport_canary_receipt(receipt_path)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_persisted_failed_receipt_cannot_be_rewritten_as_success(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            self.assertFalse(result.passed)
+            receipt_path = root / "canary-receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt.update(
+                {
+                    "passed": True,
+                    "return_code": 0,
+                    "failure_stage": None,
+                    "failure_code": None,
+                    "failure_retryable": None,
+                    "failure_diagnostic": None,
+                    "failure_diagnostic_status": "none",
+                    "failure_diagnostic_closure": "not-applicable",
+                    "failure_summary_digest": None,
+                    "generation_termination_digest": None,
+                }
+            )
+            body = dict(receipt)
+            body.pop("receipt_digest")
+            receipt["receipt_digest"] = _json_digest(body)
+            receipt_path.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_transport_canary_receipt(receipt_path)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_persisted_receipt_consumption_survives_memory_reset(self, run: mock.Mock) -> None:
         run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
         permit = _permit()
@@ -271,6 +306,27 @@ class TransportCanaryTests(unittest.TestCase):
             consume_transport_canary_receipt(loaded)
             with self.assertRaises(ValueError):
                 consume_transport_canary_receipt(load_transport_canary_receipt(receipt_path))
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_receipt_consumption_cannot_be_reset_by_copying_artifact_root(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            base = Path(raw)
+            original = base / "original"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=original,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            left = base / "left"
+            right = base / "right"
+            shutil.copytree(original, left)
+            shutil.copytree(original, right)
+            from tools.ghb_phase1b.transport_canary import consume_transport_canary_receipt
+
+            consume_transport_canary_receipt(load_transport_canary_receipt(left / "canary-receipt.json"))
+            with self.assertRaises(ValueError):
+                consume_transport_canary_receipt(load_transport_canary_receipt(right / "canary-receipt.json"))
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_malformed_output_is_a_redacted_candidate_failure(self, run: mock.Mock) -> None:

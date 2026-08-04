@@ -25,7 +25,12 @@ from .codex_bridge import (
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
-from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
+from .generation_contract import (
+    LIVE_SOL_HIGH_GENERATION,
+    SOL_HIGH_MODEL,
+    SOL_HIGH_REASONING_EFFORT,
+    validate_live_generation_name,
+)
 from .sandbox_runtime import SandboxError, build_sandbox_argv, sandbox_available
 
 
@@ -148,8 +153,8 @@ def check_route_readiness(
     codex_home = Path(codex_home)
     workspace = Path(workspace)
     try:
-        validate_generation_name(experiment_generation)
-        checks["generation_shape"] = experiment_generation == SOL_HIGH_GENERATION
+        validate_live_generation_name(experiment_generation)
+        checks["generation_shape"] = experiment_generation == LIVE_SOL_HIGH_GENERATION
     except ValueError:
         checks["generation_shape"] = False
     if (

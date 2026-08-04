@@ -13,6 +13,7 @@ from tools.ghb_phase1b.route_readiness import (
 )
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary, digest_codex_home
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
+from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
 
 
 def _argv(
@@ -76,7 +77,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -91,7 +92,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -109,7 +110,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -121,7 +122,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="latest",
             reasoning_effort="xhigh",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(model="latest", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -146,7 +147,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(model="gpt-5.6-sol", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -168,7 +169,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(
                 codex_executable=str(other_executable),
                 codex_home=str(other_home),
@@ -186,7 +187,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=argv,
             workspace=workspace,
         )
@@ -204,7 +205,7 @@ class RouteReadinessTests(unittest.TestCase):
                 codex_home=home,
                 model="gpt-5.6-sol",
                 reasoning_effort="high",
-                experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
                 approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
                 workspace=workspace,
             )
@@ -218,7 +219,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )

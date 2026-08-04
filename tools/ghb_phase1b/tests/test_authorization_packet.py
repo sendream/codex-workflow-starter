@@ -11,6 +11,7 @@ from tools.ghb_phase1b.authorization import (
     validate_authorization_packet,
 )
 from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
+from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
 
 
 def _packet() -> dict[str, object]:
@@ -18,7 +19,7 @@ def _packet() -> dict[str, object]:
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+        "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
         "approved_executable": "/usr/bin/python3",
         "outer_executable_digest": digest,
         "approved_argv": [
@@ -89,7 +90,7 @@ class AuthorizationPacketTests(unittest.TestCase):
         value = _packet()
         value.update(
             {
-                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+                "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
                 "authorization_phase": phase,
                 "authorization_scope_digest": "sha256:" + "a" * 64,
                 "single_use_nonce": f"nonce-stage-d-{phase}",
@@ -265,7 +266,7 @@ class AuthorizationPacketTests(unittest.TestCase):
         argv[argv.index("--model") + 1] = "gpt-5.6-sol"
         argv[argv.index("--reasoning-effort") + 1] = "high"
         value["approved_argv"] = argv
-        value["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+        value["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
         self.assertEqual(validate_authorization_packet(value)["accepted_model"], "gpt-5.6-sol")
         value = _packet()
         value["approved_argv"] = list(value["approved_argv"]) + ["--codex-script", "/tmp/fake"]
@@ -292,6 +293,17 @@ class AuthorizationPacketTests(unittest.TestCase):
             validate_authorization_packet(value)["model_digest_kind"],
             "route-contract",
         )
+
+    def test_terminal_e1_packet_is_rejected_but_successor_e2_is_live_eligible(self) -> None:
+        value = _packet()
+        self.assertEqual(
+            validate_authorization_packet(value)["experiment_generation"],
+            SUCCESSOR_SOL_HIGH_GENERATION,
+        )
+        value["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
 
     def test_route_contract_model_binding_is_rejected_for_screen(self) -> None:
         value = self._phase_packet("screen")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import tempfile
 import unittest
 from unittest import mock
@@ -26,7 +27,7 @@ GENERATION = "ghb-stage-d-g10-test-terminal-lock-e1"
 
 class GenerationTerminationTests(unittest.TestCase):
     def test_live_authority_root_is_durable_and_not_environment_overridable(self) -> None:
-        expected = Path.home() / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
+        expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
         with tempfile.TemporaryDirectory() as raw:
             with mock.patch.dict(
                 os.environ,
@@ -34,6 +35,19 @@ class GenerationTerminationTests(unittest.TestCase):
             ):
                 self.assertEqual(generation_termination.authority_root(), expected)
                 self.assertNotEqual(generation_termination.authority_root(), Path(raw) / "attacker-controlled")
+
+    def test_home_environment_cannot_move_operator_authority_root(self) -> None:
+        expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
+        with mock.patch.dict(os.environ, {"HOME": "/tmp/reviewer-controlled-home"}):
+            self.assertEqual(generation_termination.authority_root(), expected)
+
+    def test_receipt_consumption_path_is_digest_keyed_under_authority(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "authority"
+            with mock.patch.object(generation_termination, "authority_root", return_value=root):
+                path = generation_termination.receipt_consumption_path("sha256:" + "a" * 64)
+                self.assertEqual(path.parent, root / "receipt-consumption")
+                self.assertEqual(path.name, "a" * 64 + ".consumed")
 
     def test_boundary_state_root_uses_fixed_durable_authority(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

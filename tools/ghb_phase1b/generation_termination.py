@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pwd
 import re
 import stat
 from datetime import datetime, timezone
@@ -21,13 +22,14 @@ _UTC_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$
 # explicit root into the pure functions below instead of weakening live
 # authority with an environment override.
 _DEFAULT_ROOT = (
-    Path.home()
+    Path(pwd.getpwuid(os.getuid()).pw_dir)
     / ".local"
     / "state"
     / "codex-workflow"
     / "ghb-stage-d"
     / "termination"
 )
+_RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
 
@@ -47,7 +49,29 @@ def authority_root() -> Path:
         raise GenerationTerminationError("generation termination root must be absolute")
     if base.exists() and base.is_symlink():
         raise GenerationTerminationError("generation termination root cannot be a symlink")
+    if base.exists():
+        if not base.is_dir():
+            raise GenerationTerminationError("generation termination root must be a directory")
+        if base.stat().st_uid != os.getuid():
+            raise GenerationTerminationError("generation termination root is not owned by the operator")
+        if stat.S_IMODE(base.stat().st_mode) & 0o077:
+            raise GenerationTerminationError("generation termination root must be private")
+    cursor = base.parent
+    while cursor != cursor.parent:
+        if cursor.exists() and (cursor.is_symlink() or not cursor.is_dir()):
+            raise GenerationTerminationError("generation termination parent chain is unsafe")
+        cursor = cursor.parent
     return base
+
+
+def receipt_consumption_path(report_digest: str) -> Path:
+    """Return the authority-owned, digest-keyed receipt consumption marker."""
+
+    if not isinstance(report_digest, str) or _DIGEST.fullmatch(report_digest) is None:
+        raise GenerationTerminationError("receipt report digest is invalid")
+    root = authority_root() / _RECEIPT_CONSUMPTION_DIR
+    _ensure_private_root(root)
+    return root / f"{report_digest[7:]}.consumed"
 
 
 def _parse_utc_timestamp(value: object, label: str) -> datetime:
@@ -380,6 +404,7 @@ __all__ = [
     "generation_completion_path",
     "generation_lease_path",
     "generation_state_root_from_boundary",
+    "receipt_consumption_path",
     "generation_termination_path",
     "record_generation_termination",
     "validate_generation_termination_record",

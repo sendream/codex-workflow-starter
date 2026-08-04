@@ -4,6 +4,7 @@ import unittest
 
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
 from tools.ghb_phase1b.manifest import ManifestError, build_stage_d_manifest, validate_manifest
+from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
 
 
 class ManifestTests(unittest.TestCase):
@@ -38,7 +39,7 @@ class ManifestTests(unittest.TestCase):
         digest = "sha256:" + "b" * 64
         manifest = build_stage_d_manifest(
             frozen=self._frozen(),
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             model="gpt-5.6-sol",
             model_digest=digest,
             endpoint_digest=digest,
@@ -67,7 +68,7 @@ class ManifestTests(unittest.TestCase):
         digest = "sha256:" + "b" * 64
         with self.assertRaises(ManifestError):
             build_stage_d_manifest(
-                frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest="bad", endpoint_digest=digest,
+                frozen=self._frozen(), experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION, model="gpt-5.6-sol", model_digest="bad", endpoint_digest=digest,
                 configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
                 reasoning_effort="high", outer_executable_digest=digest, codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
@@ -75,7 +76,7 @@ class ManifestTests(unittest.TestCase):
             )
         with self.assertRaises(ManifestError):
             build_stage_d_manifest(
-                frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest=digest, endpoint_digest=digest,
+                frozen=self._frozen(), experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION, model="gpt-5.6-sol", model_digest=digest, endpoint_digest=digest,
                 configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
                 reasoning_effort="high", outer_executable_digest=digest, codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
@@ -120,7 +121,7 @@ class ManifestTests(unittest.TestCase):
         }
         manifest = build_stage_d_manifest(
             frozen=self._frozen(),
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             model="gpt-5.6-sol",
             model_digest=digest,
             endpoint_digest=digest,
@@ -143,7 +144,7 @@ class ManifestTests(unittest.TestCase):
         digest = "sha256:" + "b" * 64
         manifest = build_stage_d_manifest(
             frozen=self._frozen(),
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
             model="gpt-5.6-sol",
             model_digest=digest,
             model_digest_kind="route-contract",

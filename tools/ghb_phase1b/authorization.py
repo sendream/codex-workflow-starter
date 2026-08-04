@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Mapping
 
 from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
-from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
+from .generation_contract import (
+    LIVE_SOL_HIGH_GENERATION,
+    SOL_HIGH_MODEL,
+    SOL_HIGH_REASONING_EFFORT,
+    validate_live_generation_name,
+)
 from .provider_evidence import (
     ProviderEvidenceError,
     validate_endpoint_identifier,
@@ -182,11 +187,11 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     if value["suite_generation"] != "ghb-calibration-v2-g10":
         raise AuthorizationError("authorization packet generation is invalid")
     try:
-        validate_generation_name(str(value["experiment_generation"]))
+        validate_live_generation_name(str(value["experiment_generation"]))
     except (TypeError, ValueError) as error:
         raise AuthorizationError(str(error)) from error
-    if value["experiment_generation"] != SOL_HIGH_GENERATION:
-        raise AuthorizationError("authorization packet must target the active Sol/high generation")
+    if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
+        raise AuthorizationError("authorization packet must target the current live Sol/high generation")
     executable = value["approved_executable"]
     if not isinstance(executable, str) or not Path(executable).is_absolute():
         raise AuthorizationError("approved executable must be an absolute path")

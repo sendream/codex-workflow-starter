@@ -22,6 +22,7 @@ from .failure_taxonomy import (
 from .generation_termination import (
     complete_generation_lease,
     generation_state_root_from_boundary,
+    receipt_consumption_path,
     record_generation_termination,
     validate_generation_termination_record,
 )
@@ -218,7 +219,7 @@ def consume_transport_canary_receipt(value: object) -> None:
             raise ValueError("transport canary receipt has already been consumed")
         receipt_path = _RECEIPT_PATHS.get(value.report_digest)
         if receipt_path is not None:
-            marker = receipt_path.with_name(receipt_path.name + ".consumed")
+            marker = receipt_consumption_path(value.report_digest)
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
@@ -277,6 +278,46 @@ def _receipt_projection(
         "report_relative_path": report_relative_path,
         "report_bytes_digest": report_bytes_digest,
     }
+
+
+def _result_from_canonical_report(report: Mapping[str, object]) -> TransportCanaryResult:
+    """Build a receipt result only from a validated canonical report.
+
+    Persisted receipt fields are transport metadata, not an independent source
+    of truth.  Rehydration must therefore use the report projection after the
+    report validator has checked its closed schema, failure taxonomy and
+    self-digest.
+    """
+
+    return TransportCanaryResult(
+        experiment_generation=report["experiment_generation"],
+        authorization_id=report["authorization_id"],
+        model=report["model"],
+        reasoning_effort=report["reasoning_effort"],
+        manifest_digest=report["manifest_digest"],
+        boundary_digest=report["boundary_digest"],
+        prompt_digest=report["prompt_digest"],
+        passed=report["passed"],
+        attempt_count=report["attempt_count"],
+        model_call_count=report["model_call_count"],
+        return_code=report["return_code"],
+        failure_stage=report["failure_stage"],
+        failure_code=report["failure_code"],
+        output_digest=report["output_digest"],
+        report_digest=report["report_digest"],
+        failure_summary_digest=report["failure_summary_digest"],
+        authorization_phase=report["authorization_phase"],
+        single_use_nonce="",
+        failure_retryable=report["failure_retryable"],
+        failure_diagnostic=report["failure_diagnostic"],
+        failure_diagnostic_status=report["failure_diagnostic_status"],
+        failure_diagnostic_closure=report["failure_diagnostic_closure"],
+        authorization_scope_digest=report["authorization_scope_digest"],
+        single_use_nonce_digest=report["single_use_nonce_digest"],
+        started_at_utc=report["started_at_utc"],
+        finished_at_utc=report["finished_at_utc"],
+        generation_termination_digest=report["generation_termination_digest"],
+    )
 
 
 def persist_transport_canary_receipt(
@@ -409,35 +450,18 @@ def load_transport_canary_receipt(path: Path) -> TransportCanaryResult:
         raise ValueError("transport canary receipt report digest drifted")
     if _digest(report_path.read_bytes()) != value["report_bytes_digest"]:
         raise ValueError("transport canary receipt report bytes drifted")
-    result = TransportCanaryResult(
-        experiment_generation=str(value["experiment_generation"]),
-        authorization_id=str(value["authorization_id"]),
-        model=str(value["model"]),
-        reasoning_effort=str(value["reasoning_effort"]),
-        manifest_digest=str(value["manifest_digest"]),
-        boundary_digest=str(value["boundary_digest"]),
-        prompt_digest=str(value["prompt_digest"]),
-        passed=bool(value["passed"]),
-        attempt_count=int(value["attempt_count"]),
-        model_call_count=int(value["model_call_count"]),
-        return_code=value["return_code"],
-        failure_stage=value["failure_stage"],
-        failure_code=value["failure_code"],
-        output_digest=str(value["output_digest"]),
-        report_digest=str(value["report_digest"]),
-        failure_summary_digest=value["failure_summary_digest"],
-        authorization_phase=str(value["authorization_phase"]),
-        single_use_nonce="",
-        failure_retryable=value["failure_retryable"],
-        failure_diagnostic=value["failure_diagnostic"],
-        failure_diagnostic_status=str(value["failure_diagnostic_status"]),
-        failure_diagnostic_closure=str(value["failure_diagnostic_closure"]),
-        authorization_scope_digest=str(value["authorization_scope_digest"]),
-        single_use_nonce_digest=str(value["single_use_nonce_digest"]),
-        started_at_utc=str(value["started_at_utc"]),
-        finished_at_utc=str(value["finished_at_utc"]),
-        generation_termination_digest=value["generation_termination_digest"],
+    result = _result_from_canonical_report(report)
+    expected_body = _receipt_projection(
+        result,
+        report_relative_path=value["report_relative_path"],
+        report_bytes_digest=value["report_bytes_digest"],
     )
+    expected_body["source_record_relative_path"] = value["source_record_relative_path"]
+    expected_body["source_record_digest"] = source_digest
+    supplied_body = dict(value)
+    supplied_body.pop("receipt_digest")
+    if supplied_body != expected_body:
+        raise ValueError("transport canary receipt does not match canonical report projection")
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[result.report_digest] = result
         _RECEIPT_PATHS[result.report_digest] = path

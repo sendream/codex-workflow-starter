@@ -19,6 +19,7 @@ from tools.ghb_phase1b.live_boundary import (
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
 from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
+from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
 
 
 def _digest(letter: str) -> str:
@@ -91,7 +92,7 @@ def _packet() -> dict[str, object]:
     endpoint_digest = canonical_runtime_artifact_digest(endpoint_artifact)
     configuration_artifact = {
         "record_type": "stage_d_configuration_contract_v1",
-        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+        "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
         "model": "gpt-5.6-sol",
         "reasoning_effort": "high",
         "endpoint_contract_digest": endpoint_digest,
@@ -136,7 +137,7 @@ def _packet() -> dict[str, object]:
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
         "approved_executable": "/usr/bin/python3",
         "outer_executable_digest": digest,
         "approved_argv": [
@@ -206,7 +207,7 @@ def _runtime_artifacts() -> dict[str, object]:
         },
         "configuration": {
             "record_type": "stage_d_configuration_contract_v1",
-            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "endpoint_contract_digest": "placeholder",
