@@ -2,11 +2,12 @@
 
 这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
 
-- Runtime implementation commit: `d7905d8b48fcfae6c798d0ee3087f13928b2a2de`
-- Current docs/materials commit: `12567f7`（状态与非授权证据收口）
-- Stage-D source digest: `sha256:081688aee8dad6b30f5c9d999676239a62d65d44561ff41094bb26f700898aff`
+- Runtime implementation commit: `69188902d52ba339e08680120dd8fd752f00dc8f`
+- Current docs/materials commit: `pending-docs-commit`（本文件随实现后的 source-bound 收口提交）
+- Stage-D source digest: `sha256:15292ddae93e472077f0f7c851fdfd77ed065461edf9cd8807ab3d532f50e5a0`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
-- Local test result: `239/239 PASS`
+- Egress guard digest: `sha256:cda3d7c397f435218d2d6958be1d72a969668fa5708cdbad40a71799641a707c`
+- Local test result: `244/244 PASS`
 - Provider/API calls: `0`
 - Credentials read: `false`
 
@@ -15,12 +16,14 @@
 1. `codex exec` 的网络配置采用闭合、版本化的 OpenAI 域名 allowlist；缺失、重复或增加域名的 `-c` 覆盖会在 bridge 边界拒绝。
 2. Configuration runtime artifact 绑定 `network_policy` 和其 digest；Manifest、Materials 和 runtime drift 校验都会重新计算该 digest。
 3. 非 live 的 Bubblewrap 探针默认使用 `--unshare-net`；不会因为零模型探针而共享宿主网络。
-4. 本机仅执行 Codex `--help` 配置解析探针，确认当前 CLI 接受这些配置键；没有发送 Provider 请求。
+4. live bridge 现在缺少 Host-owned egress guard 时 fail-closed，并统一使用 `--unshare-net`。
+5. Host guard 只接受规范化 `CONNECT api.openai.com:443`；sandbox 内只通过 loopback→Unix socket relay 访问它。
+6. 本机仅执行 Codex `--help` 配置解析探针和本地拒绝测试，确认当前 CLI 接受这些配置键；没有发送 Provider 请求。
 
 ## 尚未证明、因此继续硬阻断
 
-- live bridge 当前仍使用 `--share-net`，所以“只允许批准 OpenAI endpoint”的 OS 级 egress 约束尚未独立建立；Codex 内部 network-proxy 配置不能单独当作主机网络隔离证明。
-- 尚无受控 egress guard / proxy 的 source-bound runtime artifact、digest 和 negative tests。
+- 受控 egress guard 已实现并通过本地负向测试，但尚未由新的独立 source-bound reviewer 审查；因此尚未把它升级为 live Canary 资格。
+- 本地测试尚未、也不会调用真实 Provider；它们只验证 default-deny、Unix socket、`--unshare-net` 和策略摘要绑定。
 - e2 尚未生成授权 packet，未读取凭据，未调用 Canary；Screen、Formal、M0、Attestation 和生产发布均保持阻断。
 
-下一步应先实现并独立审查受控 egress guard；在此之前不得把本文件或 route-readiness artifact 当作 live endpoint-only 证明。
+下一步应先完成材料/根状态 digest 收口，并由新的独立 `gpt-5.6-sol + max` reviewer 审查当前精确 HEAD；在 reviewer 明确通过且用户提供精确的一次性授权前，不得运行 e2 Canary。

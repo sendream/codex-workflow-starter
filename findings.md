@@ -42,7 +42,8 @@
 | F29 | runtime not-retained 报告可隐藏失败分类 | S1 | fixed-locally-current-review-pending | runtime 强制保留脱敏 diagnostic，并绑定分类/retryability |
 | F30 | 历史 termination-only 时间字段可与 report/termination 一起重签 | S1 | fixed-locally-current-review-pending | historical termination timestamp anchor + mutation test |
 | F31 | max 独立审查发现活动 `SOL_HIGH_CONTRACT` 仍导出 e1，旧 e1 模板/文档仍呈 prepared，e2 readiness/root 状态未刷新 | S1 | fixed-locally-review-pending | `1c4c332` + e2 template/readiness artifact |
-| F32 | inner Codex network policy 已闭合并绑定 digest；但 live bridge 仍使用 `--share-net`，不能把配置 allowlist 当作 OS 级 endpoint-only egress 证明 | S1 | hard-blocked-needs-egress-guard | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` |
+| F32 | inner Codex network policy 已闭合并绑定 digest；live bridge 已切换为 `--unshare-net` 并要求 Host-owned egress guard | S1 | fixed-locally-current-review-pending | `tools/ghb_phase1b/egress_guard.py` + 244 tests |
+| F33 | egress guard 尚未经过当前精确 HEAD 的独立 source-bound review；不能把本地 default-deny 测试升级为真实 endpoint-only 资格 | S1 | hard-blocked-review-pending | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` |
 
 ## Errors / Failed Attempts
 
@@ -64,7 +65,7 @@
 ## Reboot Facts
 
 - Active task：`20260805-ghb-stage-d-e2-hardening`
-- Current phase：e1 已 terminal；e2 运行链和零模型材料已刷新，网络 egress 仍未闭合，Screen/Formal 继续阻塞
-- Next safe action：实现受控 egress guard 并完成 fresh source-bound review；未 review、未精确授权前不调用 Provider。
+- Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
+- Next safe action：完成当前材料/状态 digest 收口并进行 fresh source-bound review；未 review、未精确授权前不调用 Provider。
 
 完整历史 Findings 保留于 [`docs/history/findings-20260804.md`](docs/history/findings-20260804.md)。

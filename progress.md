@@ -3,11 +3,11 @@
 ## Current Status
 
 - 当前阶段：Successor e2 网络边界硬化（Screen/Formal 继续阻塞）
-- Active task id：`20260805-ghb-stage-d-e2-network-policy-hardening`
+- Active task id：`20260805-ghb-stage-d-egress-guard-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
-- Current focus：完成闭合 Codex network policy、outer egress 边界和当前源码材料绑定，再做新的独立 source-bound review
-- Next Action：先解决 live `--share-net` 的 endpoint-only egress 证明，再做 max 独立 source-bound review；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Current focus：完成 egress guard 的 source-bound 材料绑定并等待新的独立 review，再决定是否准备 e2 Canary
+- Next Action：先完成当前 docs/materials/root digest 收口，再做 max 独立 source-bound review；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仅为 prepared-not-authorized，必须等待 fresh review 和一次性授权
 
 ## Completed
@@ -50,13 +50,13 @@
 - Receipt consumption marker 现在写入 authority-owned、digest-keyed registry；复制 receipt/report/source 到另一目录不能重置一次性消费状态。
 - Authority root 由 OS operator home 解析，不受 `HOME` 或 packet 路径控制，并检查 root 权限与父链安全性。
 - 上一轮 max 独立进度审查结论为 `NO-GO`：本地实现验证通过，但根状态仍有 review 目标和活动 Generation 链接漂移；这些问题已在本轮状态修订中处理，等待对当前 checkout 的下一次精确复核。
-- 已新增闭合 OpenAI network policy：精确 `codex exec -c` allowlist、policy digest、configuration/materials/manifest drift 校验，以及非 live 探针的 `--unshare-net`。这只证明配置合同闭合；live bridge 仍是 `--share-net`，没有把 inner Codex 配置冒充 OS 级 egress 隔离。
+- 已新增闭合 OpenAI network policy：精确 `codex exec -c` allowlist、policy digest、configuration/materials/manifest drift 校验，以及 Host-owned egress guard。live bridge 缺少 guard 即 fail-closed，并统一使用 `--unshare-net`；Guard 只接受 `CONNECT api.openai.com:443`，本地合同不等于 Provider 已验证。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`239/239`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`244/244`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -73,14 +73,15 @@
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
-- e2 live endpoint-only egress：未建立；需要受控 egress guard/proxy 和负向测试。
+- e2 live endpoint-only egress：Guard 已实现并通过本地负向测试；fresh source-bound review 尚未完成，Canary 继续阻断。
 
 ## Handoff
 
-- Current runtime implementation commit：`d7905d8b48fcfae6c798d0ee3087f13928b2a2de`
+- Current runtime implementation commit：`69188902d52ba339e08680120dd8fd752f00dc8f`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current implementation source digest：`sha256:081688aee8dad6b30f5c9d999676239a62d65d44561ff41094bb26f700898aff`
+- Current implementation source digest：`sha256:15292ddae93e472077f0f7c851fdfd77ed065461edf9cd8807ab3d532f50e5a0`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
+- Egress guard digest：`sha256:cda3d7c397f435218d2d6958be1d72a969668fa5708cdbad40a71799641a707c`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
@@ -94,6 +95,6 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：实现受控 egress guard 并由 `gpt-5.6-sol + max` 对当前 checkout 做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：由 `gpt-5.6-sol + max` 对 guard-enabled 当前 checkout 做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
