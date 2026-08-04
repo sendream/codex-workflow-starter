@@ -155,6 +155,7 @@ def validate_readiness_manifest(
     expected_implementation_head: str | None = None,
     expected_runtime_commit: str | None = None,
     expected_source_digest: str | None = None,
+    _verify_test_receipt: bool = True,
 ) -> dict[str, object]:
     """Validate one closed, non-authorizing readiness manifest."""
 
@@ -231,13 +232,11 @@ def validate_readiness_manifest(
                 expected_source_digest=str(value["source_digest"]),
                 expected_test_count=int(value["test_count"]),
             )
-            # The tracked readiness check is itself part of the frozen test
-            # command.  The emitter sets this guard for the nested replay so
-            # validation does not recurse forever; external/readiness callers
-            # always get a fresh machine replay.
-            import os
-
-            if os.environ.get("GHB_TEST_RECEIPT_REPLAY") != "1":
+            # The tracked readiness assertion is part of the frozen test
+            # command.  That test invokes this function with the explicit
+            # private flag below so the replay does not recurse.  We do not
+            # trust an environment variable to disable this machine check.
+            if _verify_test_receipt:
                 validate_test_receipt_against_root(test_receipt, base)
         except TestReceiptError as error:
             raise ReadinessManifestError(str(error)) from error

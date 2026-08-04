@@ -72,7 +72,7 @@ class ReadinessManifestTests(unittest.TestCase):
             / "20260805-ghb-stage-d-e2-readiness-manifest.json"
         ).resolve()
         value = json.loads(path.read_text(encoding="utf-8"))
-        validate_readiness_manifest(value, root=path.parents[2])
+        validate_readiness_manifest(value, root=path.parents[2], _verify_test_receipt=False)
 
     def test_valid_manifest_is_closed_and_recomputable(self) -> None:
         value = _manifest()

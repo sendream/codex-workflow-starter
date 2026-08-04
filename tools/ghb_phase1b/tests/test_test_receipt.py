@@ -12,6 +12,7 @@ from tools.ghb_phase1b.test_receipt import (
     canonical_test_receipt_digest,
     validate_test_receipt,
     _stable_stream_digest,
+    _environment_digest,
 )
 
 
@@ -41,6 +42,12 @@ class TestReceiptTests(unittest.TestCase):
         first = b"Ran 294 tests in 1.00s\n"
         second = b"Ran 294 tests in 19.50s\n"
         self.assertEqual(_stable_stream_digest(first), _stable_stream_digest(second))
+
+    def test_environment_digest_is_clone_path_independent(self) -> None:
+        self.assertEqual(
+            _environment_digest(Path("/tmp/clone-a")),
+            _environment_digest(Path("/tmp/clone-b")),
+        )
 
     def test_closed_receipt_is_recomputable(self) -> None:
         value = _receipt()

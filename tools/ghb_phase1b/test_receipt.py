@@ -148,11 +148,14 @@ def _runner_digest() -> str:
 
 def _test_environment(root: Path) -> dict[str, str]:
     return {
-        "cwd": str(Path(root).resolve()),
+        # The receipt must be replayable from a different clean-clone path.
+        # Runtime paths are fixed below; the repository-specific absolute path
+        # is deliberately not part of the semantic environment contract.
+        "cwd": "<repo>",
         "python": platform.python_version(),
         "python_implementation": platform.python_implementation(),
         "path": "/usr/bin:/bin",
-        "home": str((Path(root) / ".test-home").resolve()),
+        "home": "<repo>/.test-home",
         "pythonpath": ".",
         "pythondontwritebytecode": "1",
         "pythonhashseed": "0",
@@ -172,7 +175,6 @@ def _run_frozen_tests(root: Path) -> tuple[subprocess.CompletedProcess[bytes], i
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": ".",
         "PYTHONHASHSEED": "0",
-        "GHB_TEST_RECEIPT_REPLAY": "1",
         "LANG": "C",
         "LC_ALL": "C",
     }
