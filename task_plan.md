@@ -1,4 +1,28 @@
-# Task Plan
+# Current Authoritative Snapshot — 2026-08-04
+
+> 本段是当前唯一活动状态。下方按 Task 叙述的旧内容是 Historical Record，保留用于
+> 追溯，不参与当前 Gate 判定；新实施应以 Stage-D route-readiness plan 和本段为准。
+
+- Active generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e1`。
+- Route: `gpt-5.6-sol` / `high`；旧 Terra/xhigh Screen generation immutable。
+- Failure taxonomy、route binding、zero-model readiness、transport-canary contract 已实现并有 TDD 覆盖。
+- Current Stage-D source digest:
+  `sha256:72629cf1848fd0a566665a3ec8268da64ece50d18a35f27a9ea109d386e6551f`。
+- Stage-D local verification: `135/135` tests pass at the latest implementation checkpoint；
+  this is not a model result and does not establish M1。
+- M0: bounded local-unsigned legacy evidence remains historical; no new M0 claim is issued by
+  the Sol/high preparation.
+- Attestation: no new Attestation is authorized for the new generation。
+- Route Readiness: zero-model gate is ready; real canary awaits a fresh source-bound review and
+  explicit authorization。
+- Screen: new 40-trial Screen not run；Formal: blocked；M1/M2/Probation/Production: unsupported。
+- Next implementation gates: fresh pre-live review → explicit canary authorization → transport
+  canary → new 40-trial Screen → independent review → explicit Formal authorization (max 120)。
+- Plan: [`20260804-ghb-stage-d-route-readiness-and-failure-observability-implementation.md`](docs/superpowers/plans/2026-08-04-ghb-stage-d-route-readiness-and-failure-observability-implementation.md)。
+
+---
+
+# Historical Task Plan
 
 ## Task 5A — Explicit Codex CLI bridge and outer read-scope hardening (Screen executed; failed)
 

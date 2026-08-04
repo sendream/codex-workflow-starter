@@ -1,4 +1,20 @@
-# Progress
+# Current Authoritative Snapshot — 2026-08-04
+
+> 本段是当前唯一活动状态；其后的历史条目仅用于审计追溯，不覆盖本快照。
+
+- Sol/high Generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e1`，模型 `gpt-5.6-sol`，effort `high`。
+- 已完成：脱敏失败阶段分类；Manifest/Authorization/Bridge/Permit 精确 route 绑定；
+  zero-model Route Readiness；独立 transport canary contract 与 live Screen admission gate；
+  generation contract 和交接证据文档。
+- 最新本地 Stage-D 测试：`135/135` pass；没有模型调用。
+- Terra/xhigh `task80-screen-r2` 的 `0/40` 是 immutable candidate-failure evidence，不重分类、不补跑。
+- 新 generation 尚无真实 canary、Screen、Formal；M1/M2/生产仍不成立。
+- 下一步：为新 generation 生成 source-bound pre-live review，取得显式 canary authorization；
+  canary 通过后再由用户显式授权 40 Screen，并把结果交独立 reviewer。
+
+---
+
+# Historical Progress
 
 ## Current Status — Task 5A 40-trial Screen executed and failed closed
 

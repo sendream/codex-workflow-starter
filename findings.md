@@ -1,4 +1,17 @@
-# Findings
+# Current Authoritative Findings — 2026-08-04
+
+> 以下为当前活动 Findings。后续旧编号和历史审计结论保留作证据索引，不得覆盖本段。
+
+1. 旧 Terra/xhigh Screen 已按 candidate failure 记录，精确 provider 原因因原始 stderr 未保留而未知；
+   该 generation 不可修补或复用。
+2. 新 Sol/high generation 已完成实现合同，但真实模型入口仍受 fresh review、显式授权和 canary gate 约束。
+3. 失败 ledger 只写 stage/code/retryable/byte count/raw digest/summary digest，不写原始 provider stderr。
+4. Route Readiness 是零模型证据；transport canary 是独立传输证据；两者都不构成 M1。
+5. Formal、M1、M2、Probation 和 Production 继续 blocked/unsupported，直到新 Screen 与独立审核完成。
+
+---
+
+# Historical Findings
 
 ## Task 5A Hardening — Node runtime closure reviewed; Screen failed closed
 
