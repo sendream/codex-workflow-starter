@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Mapping
 
@@ -133,6 +134,11 @@ _EXPECTED_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
 _EXPECTED_MODEL = "gpt-5.6-sol"
 _EXPECTED_REASONING_EFFORT = "high"
 _EXPECTED_FROZEN_BENCHMARK = "021ed4e0196d7149084f905453fae443510cf14e"
+_EXPECTED_SCHEDULE_DIGESTS = {
+    "screen": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22",
+    "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507",
+}
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _EXPECTED_HARD_STOPS = (
     "missing external endpoint/provider epoch or runtime contract",
     "source, manifest, argv, runtime or provider-home digest drift",
@@ -228,6 +234,37 @@ def _validate_digest(value: object, label: str, *, nullable: bool = False) -> No
         return
     if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
         raise MaterialsError(f"{label} must be a sha256 digest")
+
+
+def _validate_runtime_implementation_head(value: object) -> None:
+    if not isinstance(value, str) or _HEAD.fullmatch(value) is None:
+        raise MaterialsError("identity.runtime_implementation_head must be a full git SHA")
+    try:
+        exists = subprocess.run(
+            ["git", "-C", str(_REPOSITORY_ROOT), "cat-file", "-e", f"{value}^{{commit}}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0
+        ancestor = subprocess.run(
+            ["git", "-C", str(_REPOSITORY_ROOT), "merge-base", "--is-ancestor", value, "HEAD"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0
+    except OSError as error:
+        raise MaterialsError("cannot verify runtime implementation head") from error
+    if not exists or not ancestor:
+        raise MaterialsError("runtime implementation head is not a current repository ancestor")
+
+
+def _current_stage_d_source_digest() -> str:
+    try:
+        from .frozen_inputs import stage_d_source_digest
+
+        return stage_d_source_digest(_REPOSITORY_ROOT)
+    except (ImportError, OSError, ValueError) as error:
+        raise MaterialsError("cannot recompute Stage-D source digest") from error
 
 
 def _require_text(value: object, label: str) -> str:
@@ -349,12 +386,10 @@ def _validate_contracts(value: object) -> None:
 def _validate_identity(value: object) -> None:
     identity = _require_mapping(value, "identity")
     _closed(identity, _IDENTITY_FIELDS, "identity")
-    if (
-        not isinstance(identity["runtime_implementation_head"], str)
-        or _HEAD.fullmatch(identity["runtime_implementation_head"]) is None
-    ):
-        raise MaterialsError("identity.runtime_implementation_head must be a full git SHA")
+    _validate_runtime_implementation_head(identity["runtime_implementation_head"])
     _validate_digest(identity["stage_d_source_digest"], "identity.stage_d_source_digest")
+    if identity["stage_d_source_digest"] != _current_stage_d_source_digest():
+        raise MaterialsError("identity.stage_d_source_digest is not bound to this checkout")
     if identity["reasoning_effort"] != _EXPECTED_REASONING_EFFORT or identity["model"] != _EXPECTED_MODEL:
         raise MaterialsError("identity must target gpt-5.6-sol/high")
     if identity["suite_generation"] != _EXPECTED_SUITE_GENERATION:
@@ -401,6 +436,8 @@ def _validate_runtime(value: object) -> None:
         raise MaterialsError("runtime.schedule_digests fields are not closed")
     for name in ("screen", "formal"):
         _validate_digest(runtime["schedule_digests"].get(name), f"runtime.schedule_digests.{name}")
+        if runtime["schedule_digests"][name] != _EXPECTED_SCHEDULE_DIGESTS[name]:
+            raise MaterialsError(f"runtime.schedule_digests.{name} is not bound to the frozen schedule")
     if runtime["approved_argv"] is not None:
         if not isinstance(runtime["approved_argv"], list) or not runtime["approved_argv"]:
             raise MaterialsError("runtime.approved_argv must be null or a non-empty list")

@@ -27,7 +27,7 @@ screen / formal: not authorized by this decision
 
 ```text
 runtime implementation head: fd26061e6ecd04cf2582f2e08f17abde756f2be6
-stage-d source digest: sha256:9ba42c187b13613c08e07ed9b542b935cb6045977cd60bf5718a92ce90ea869d
+stage-d source digest: sha256:01d713daf15bf57ace013b65c84c3bdf831a33e2e1345b8fc42b5325d2bd89cd
 frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 state: scope-approved / permit-pending / phase1b-blocked
 ```

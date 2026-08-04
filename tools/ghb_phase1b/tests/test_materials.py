@@ -107,6 +107,22 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
+    def test_identity_and_schedule_digests_are_bound(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        value["identity"]["runtime_implementation_head"] = "0" * 40
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["identity"]["stage_d_source_digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["schedule_digests"]["screen"] = "sha256:" + "0" * 64
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
     def test_authorization_or_secret_material_is_rejected(self) -> None:
         value = load_materials_template(TEMPLATE)
         value["authorization_drafts"]["canary"]["user_authorized"] = True

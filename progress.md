@@ -30,7 +30,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`171/171`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`172/172`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
@@ -46,7 +46,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:9ba42c187b13613c08e07ed9b542b935cb6045977cd60bf5718a92ce90ea869d`
+- Current implementation source digest：`sha256:01d713daf15bf57ace013b65c84c3bdf831a33e2e1345b8fc42b5325d2bd89cd`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`

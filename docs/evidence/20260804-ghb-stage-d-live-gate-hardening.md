@@ -16,7 +16,7 @@ reasoning_effort: high
 Stage-D runtime source digest（代码完成后的本地值）：
 
 ```text
-sha256:9ba42c187b13613c08e07ed9b542b935cb6045977cd60bf5718a92ce90ea869d
+sha256:01d713daf15bf57ace013b65c84c3bdf831a33e2e1345b8fc42b5325d2bd89cd
 ```
 
 ## 已完成的本地硬化
@@ -60,7 +60,7 @@ Provider stderr 由独立读取线程限制为 64 KiB；超限会立即终止整
 
 ```text
 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -q
-Ran 171 tests ... OK
+Ran 172 tests ... OK
 
 python3 -m compileall -q tools/ghb_phase1b
 PASS

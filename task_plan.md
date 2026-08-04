@@ -62,7 +62,7 @@ source-bound pre-live review 和真实授权，因此不得
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 171 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 172 tests, compile, diff-check | latest command output |
 | benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
