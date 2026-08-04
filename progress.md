@@ -55,6 +55,7 @@
 - Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
 - Source-bound I2 review：`docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md`
 - External material intake：`docs/evidence/20260804-ghb-stage-d-canary-external-material-intake.md`
+- Runtime intake review：`docs/evidence/20260804-ghb-stage-d-runtime-intake-review.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
