@@ -38,6 +38,29 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
 
 
 class AdapterTests(unittest.TestCase):
+    def test_nonzero_result_carries_typed_redacted_failure_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "failure.py"
+            script.write_text(
+                "import sys\n"
+                "sys.stderr.write('model gpt-5.6-sol is not available; secret=hidden\\n')\n"
+                "raise SystemExit(2)\n",
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+            )
+            result = adapter.run(AgentRequest("failure", root, b"{}", 2, {}))
+        self.assertEqual(result.failure_domain, "candidate")
+        self.assertEqual(result.failure_stage, "model_route")
+        self.assertEqual(result.failure_code, "model_unavailable")
+        self.assertFalse(result.failure_retryable)
+        self.assertRegex(result.failure_summary_digest or "", r"^sha256:[0-9a-f]{64}$")
+
     @unittest.skipUnless(sandbox_available(), "bubblewrap is required for the read-scope probe")
     def test_read_scope_probe_proves_workspace_only_view(self) -> None:
         result = run_read_scope_probe(Path(__file__).parents[3])

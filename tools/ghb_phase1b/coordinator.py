@@ -155,6 +155,10 @@ def _run_trial(
         "token_usage": result.token_usage,
         "token_status": "measured" if result.token_usage is not None else "unavailable",
         "failure_domain": result.failure_domain,
+        "failure_stage": getattr(result, "failure_stage", None),
+        "failure_code": getattr(result, "failure_code", None),
+        "failure_summary_digest": getattr(result, "failure_summary_digest", None),
+        "failure_retryable": getattr(result, "failure_retryable", None),
         "workspace_snapshot_digest": (
             snapshot["snapshot_digest"] if snapshot is not None else None
         ),

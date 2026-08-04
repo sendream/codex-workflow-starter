@@ -15,6 +15,7 @@ from typing import Mapping
 
 from .live_boundary import LiveRunPermit
 from .sandbox_runtime import SandboxError, build_sandbox_argv
+from .failure_taxonomy import classify_process_failure, summary_digest
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,10 @@ class AgentRun:
     wall_ms: int
     token_usage: int | None
     failure_domain: str | None
+    failure_stage: str | None = None
+    failure_code: str | None = None
+    failure_summary_digest: str | None = None
+    failure_retryable: bool | None = None
 
 
 class AdapterError(ValueError):
@@ -88,6 +93,26 @@ def _token_usage(stdout: bytes) -> int | None:
             return None
         return input_tokens + output_tokens
     return None
+
+
+def _failure_fields(
+    *,
+    stderr: bytes,
+    return_code: int | None,
+    timed_out: bool = False,
+    overflow: bool = False,
+    launch_error: bool = False,
+) -> tuple[str | None, str | None, str | None, bool | None]:
+    evidence = classify_process_failure(
+        stderr=stderr,
+        return_code=return_code,
+        timed_out=timed_out,
+        overflow=overflow,
+        launch_error=launch_error,
+    )
+    if evidence.stage == "none":
+        return None, None, None, None
+    return evidence.stage, evidence.code, summary_digest(evidence), evidence.retryable
 
 
 class CommandAdapter:
@@ -163,7 +188,13 @@ class CommandAdapter:
                 try:
                     command = build_sandbox_argv(command, workspace=request.workspace)
                 except SandboxError as error:
-                    return AgentRun(None, False, b"", str(error).encode(), 0, None, "infra")
+                    stderr = str(error).encode()
+                    fields = _failure_fields(
+                        stderr=stderr,
+                        return_code=None,
+                        launch_error=True,
+                    )
+                    return AgentRun(None, False, b"", stderr, 0, None, "infra", *fields)
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),
                 cwd=request.workspace,
@@ -176,7 +207,13 @@ class CommandAdapter:
                 start_new_session=True,
             )
         except OSError as error:
-            return AgentRun(None, False, b"", str(error).encode(), 0, None, "infra")
+            stderr = str(error).encode()
+            fields = _failure_fields(
+                stderr=stderr,
+                return_code=None,
+                launch_error=True,
+            )
+            return AgentRun(None, False, b"", stderr, 0, None, "infra", *fields)
         timed_out = False
         overflow = False
         buffers = {"stdout": bytearray(), "stderr": bytearray()}
@@ -306,11 +343,25 @@ class CommandAdapter:
         wall_ms = int((time.monotonic() - started) * 1000)
         over_limit = overflow or len(buffers["stdout"]) > self.max_stdout_bytes or len(buffers["stderr"]) > self.max_stderr_bytes
         if timed_out:
-            return AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate")
+            fields = _failure_fields(
+                stderr=stderr,
+                return_code=None,
+                timed_out=True,
+            )
+            return AgentRun(None, True, stdout, stderr, wall_ms, None, "candidate", *fields)
         if over_limit:
-            return AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate")
+            fields = _failure_fields(
+                stderr=stderr,
+                return_code=process.returncode,
+                overflow=True,
+            )
+            return AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields)
         return_code = process.returncode
         failure = None if return_code == 0 else "candidate"
+        fields = _failure_fields(
+            stderr=stderr,
+            return_code=return_code,
+        )
         return AgentRun(
             return_code,
             False,
@@ -319,6 +370,7 @@ class CommandAdapter:
             wall_ms,
             _token_usage(stdout),
             failure,
+            *fields,
         )
 
 

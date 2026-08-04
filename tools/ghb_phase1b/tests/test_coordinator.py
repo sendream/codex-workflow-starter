@@ -353,6 +353,40 @@ class CoordinatorTests(unittest.TestCase):
                 )
             self.assertEqual(len(adapter.calls), 40)
 
+    def test_ledger_retains_typed_failure_without_raw_stderr(self) -> None:
+        raw = b"model gpt-5.6-sol is not available; secret=hidden"
+        with tempfile.TemporaryDirectory() as raw_root:
+            root = Path(raw_root)
+            adapter = fake_adapter(
+                AgentRun(
+                    return_code=2,
+                    timed_out=False,
+                    stdout=b"",
+                    stderr=raw,
+                    wall_ms=1,
+                    token_usage=None,
+                    failure_domain="candidate",
+                    failure_stage="model_route",
+                    failure_code="model_unavailable",
+                    failure_summary_digest="sha256:" + "a" * 64,
+                    failure_retryable=False,
+                )
+            )
+            run_screen(
+                manifest=manifest(),
+                adapter=adapter,
+                output_root=root,
+                projection_factory=projection,
+                evaluation_factory=evaluate,
+            )
+            first = json.loads(
+                (root / "screen" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[0]
+            )
+        self.assertEqual(first["failure_stage"], "model_route")
+        self.assertEqual(first["failure_code"], "model_unavailable")
+        self.assertFalse(first["failure_retryable"])
+        self.assertNotIn("secret=hidden", json.dumps(first))
+
     def test_trial_ledger_retains_host_workspace_snapshot_metadata(self) -> None:
         def evaluate_with_snapshot(
             _trial: object,
