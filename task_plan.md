@@ -7,7 +7,7 @@
 - Route: `gpt-5.6-sol` / `high`；旧 Terra/xhigh Screen generation immutable。
 - Failure taxonomy、route binding、zero-model readiness、transport-canary contract 已实现并有 TDD 覆盖。
 - Current Stage-D source digest:
-  `sha256:0a8c671bed556bdce122acebc928d20c684d9cbf50b4637df3cb02e61ef50d1e`。
+  `sha256:9bd692279220aea2acdd464f8c24c33d626019aeffc15766b25a9aa7c7467f7b`。
 - Stage-D local verification: `141/141` tests pass at the latest implementation checkpoint；
   this is not a model result and does not establish M1。
 - M0: bounded local-unsigned legacy evidence remains historical; no new M0 claim is issued by

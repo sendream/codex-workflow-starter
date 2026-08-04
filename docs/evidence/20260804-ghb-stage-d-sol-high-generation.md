@@ -9,8 +9,8 @@
 - Formal cap: `120`
 - Status: `prepared-not-authorized`
 - Current Stage-D source digest:
-  `sha256:0a8c671bed556bdce122acebc928d20c684d9cbf50b4637df3cb02e61ef50d1e`
-- Preparation commit: `8beca0a`
+  `sha256:9bd692279220aea2acdd464f8c24c33d626019aeffc15766b25a9aa7c7467f7b`
+- Preparation commit: `f91343e`
 
 ## What is intentionally not present
 
