@@ -105,6 +105,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                         socket_path,
                         expected_peer_uid=4242,
                         expected_peer_gid=4343,
+                        expected_socket_gid=os.getgid(),
                     )
                     client._request("probe")
                     token = client.prepare(b"binding")
@@ -169,7 +170,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 _validate_external_authority_socket_metadata(
                     info,
                     expected_uid=4242,
-                    expected_gid=4343,
+                    expected_socket_gid=4343,
                 ),
                 (4242, 4343),
             )
@@ -178,14 +179,14 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 _validate_external_authority_socket_metadata(
                     info,
                     expected_uid=4242,
-                    expected_gid=4343,
+                    expected_socket_gid=4343,
                 )
             info.st_mode = stat.S_IFSOCK | 0o666
             with self.assertRaises(GenerationTerminationError):
                 _validate_external_authority_socket_metadata(
                     info,
                     expected_uid=4242,
-                    expected_gid=4343,
+                    expected_socket_gid=4343,
                 )
 
     def test_connected_peer_must_match_pinned_uid_and_gid(self) -> None:
@@ -207,15 +208,19 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             key = root / "key-id"
             uid = root / "peer.uid"
             gid = root / "peer.gid"
+            socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
             uid.write_text("4242\n", encoding="ascii")
             gid.write_text("4343\n", encoding="ascii")
-            for path in (key, uid, gid):
+            socket_gid.write_text("4444\n", encoding="ascii")
+            for path in (key, uid, gid, socket_gid):
                 path.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
             ), mock.patch.object(
                 generation_termination, "ExternalCompletionAuthority", return_value="authority"
             ) as external_authority, mock.patch.object(
@@ -226,6 +231,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                     expected_key_id="sha256:" + "a" * 64,
                     expected_peer_uid=4242,
                     expected_peer_gid=4343,
+                    expected_socket_gid=4444,
                 )
 
     def test_default_authority_rejects_adapter_owned_pin(self) -> None:
@@ -234,15 +240,19 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             key = root / "key-id"
             uid = root / "peer.uid"
             gid = root / "peer.gid"
+            socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
             uid.write_text("4242\n", encoding="ascii")
             gid.write_text("4343\n", encoding="ascii")
-            for path in (key, uid, gid):
+            socket_gid.write_text("4444\n", encoding="ascii")
+            for path in (key, uid, gid, socket_gid):
                 path.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
             ):
                 with self.assertRaises(GenerationTerminationError):
                     get_completion_authority()
@@ -253,16 +263,21 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             key = root / "key-id"
             uid = root / "peer.uid"
             gid = root / "peer.gid"
+            socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
             uid.write_text("4242\n", encoding="ascii")
             gid.write_text("4343\n", encoding="ascii")
+            socket_gid.write_text("4444\n", encoding="ascii")
             key.chmod(0o460)
             uid.chmod(0o400)
             gid.chmod(0o400)
+            socket_gid.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_SOCKET_GID", socket_gid
             ), mock.patch.object(generation_termination.os, "getuid", return_value=2000):
                 with self.assertRaises(GenerationTerminationError):
                     get_completion_authority()

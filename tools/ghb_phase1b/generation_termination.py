@@ -39,6 +39,7 @@ _DEFAULT_AUTHORITY_SOCKET = Path("/run/ghb-stage-d/completion-authority.sock")
 _DEFAULT_AUTHORITY_KEY_ID = Path("/etc/ghb-stage-d/completion-authority.key-id")
 _DEFAULT_AUTHORITY_PEER_UID = Path("/etc/ghb-stage-d/completion-authority.uid")
 _DEFAULT_AUTHORITY_PEER_GID = Path("/etc/ghb-stage-d/completion-authority.gid")
+_DEFAULT_AUTHORITY_SOCKET_GID = Path("/etc/ghb-stage-d/completion-authority.socket-gid")
 _RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
@@ -97,11 +98,13 @@ class ExternalCompletionAuthority:
         expected_key_id: str | None = None,
         expected_peer_uid: int | None = None,
         expected_peer_gid: int | None = None,
+        expected_socket_gid: int | None = None,
     ) -> None:
         self.path = _validate_external_authority_socket(
             _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path),
             expected_uid=expected_peer_uid,
             expected_gid=expected_peer_gid,
+            expected_socket_gid=expected_socket_gid,
         )
         if timeout_seconds <= 0 or timeout_seconds > 10:
             raise GenerationTerminationError("completion authority timeout is invalid")
@@ -109,7 +112,8 @@ class ExternalCompletionAuthority:
         self.expected_key_id = expected_key_id
         self.expected_peer_uid = expected_peer_uid
         self.expected_peer_gid = expected_peer_gid
-        if expected_peer_uid is None or expected_peer_gid is None:
+        self.expected_socket_gid = expected_socket_gid
+        if expected_peer_uid is None or expected_peer_gid is None or expected_socket_gid is None:
             raise GenerationTerminationError("completion authority requires pinned peer identity")
         self._observed_key_id: str | None = None
 
@@ -121,6 +125,7 @@ class ExternalCompletionAuthority:
                 self.path,
                 expected_uid=self.expected_peer_uid,
                 expected_gid=self.expected_peer_gid,
+                expected_socket_gid=self.expected_socket_gid,
             )
             before = self.path.stat()
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -219,6 +224,7 @@ def _validate_external_authority_socket(
     *,
     expected_uid: int | None = None,
     expected_gid: int | None = None,
+    expected_socket_gid: int | None = None,
 ) -> Path:
     path = Path(path)
     if not path.is_absolute() or path.is_symlink() or not path.exists():
@@ -229,10 +235,10 @@ def _validate_external_authority_socket(
         raise GenerationTerminationError("cannot inspect external completion authority socket") from error
     if not stat.S_ISSOCK(info.st_mode):
         raise GenerationTerminationError("external completion authority endpoint is not a Unix socket")
-    service_uid, service_gid = _validate_external_authority_socket_metadata(
+    service_uid, socket_gid = _validate_external_authority_socket_metadata(
         info,
         expected_uid=expected_uid,
-        expected_gid=expected_gid,
+        expected_socket_gid=expected_socket_gid,
     )
     cursor = path.parent
     first_parent = True
@@ -242,7 +248,7 @@ def _validate_external_authority_socket(
         parent_info = cursor.stat()
         if parent_info.st_uid == os.getuid() or stat.S_IMODE(parent_info.st_mode) & 0o022:
             raise GenerationTerminationError("external completion authority parent is replaceable")
-        if first_parent and (parent_info.st_uid != service_uid or parent_info.st_gid != service_gid):
+        if first_parent and (parent_info.st_uid != service_uid or parent_info.st_gid != socket_gid):
             raise GenerationTerminationError("external completion authority parent identity drifted")
         first_parent = False
         cursor = cursor.parent
@@ -253,7 +259,7 @@ def _validate_external_authority_socket_metadata(
     info: os.stat_result | object,
     *,
     expected_uid: int | None = None,
-    expected_gid: int | None = None,
+    expected_socket_gid: int | None = None,
 ) -> tuple[int, int]:
     """Validate the non-path identity contract for one Authority socket."""
 
@@ -261,7 +267,7 @@ def _validate_external_authority_socket_metadata(
         raise GenerationTerminationError("external completion authority must be owned by a different UID")
     if expected_uid is not None and info.st_uid != expected_uid:
         raise GenerationTerminationError("external completion authority socket UID pin drifted")
-    if expected_gid is not None and info.st_gid != expected_gid:
+    if expected_socket_gid is not None and info.st_gid != expected_socket_gid:
         raise GenerationTerminationError("external completion authority socket GID pin drifted")
     if stat.S_IMODE(info.st_mode) != 0o660:
         raise GenerationTerminationError("external completion authority socket must be service-owned 0660")
@@ -314,11 +320,13 @@ def get_completion_authority() -> CompletionAuthority:
 
     peer_uid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_UID, "peer UID")
     peer_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_GID, "peer GID")
-    if not peer_uid_text.isdigit() or not peer_gid_text.isdigit():
+    socket_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_SOCKET_GID, "socket access GID")
+    if not peer_uid_text.isdigit() or not peer_gid_text.isdigit() or not socket_gid_text.isdigit():
         raise GenerationTerminationError("external completion authority identity pin is invalid")
     peer_uid = int(peer_uid_text, 10)
     peer_gid = int(peer_gid_text, 10)
-    if peer_uid < 0 or peer_gid < 0:
+    socket_gid = int(socket_gid_text, 10)
+    if peer_uid < 0 or peer_gid < 0 or socket_gid < 0:
         raise GenerationTerminationError("external completion authority identity pin is invalid")
     if peer_uid == os.getuid():
         raise GenerationTerminationError("external completion authority peer UID must be different")
@@ -326,6 +334,7 @@ def get_completion_authority() -> CompletionAuthority:
         expected_key_id=key_id,
         expected_peer_uid=peer_uid,
         expected_peer_gid=peer_gid,
+        expected_socket_gid=socket_gid,
     )
 
 
