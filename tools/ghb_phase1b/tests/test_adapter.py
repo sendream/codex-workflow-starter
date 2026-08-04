@@ -293,6 +293,19 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(AdapterError):
                 adapter.run(AgentRequest("unarmed", Path(raw), b"{}", 1, {}))
 
+    def test_authorized_execution_state_cannot_be_mutated_to_bypass_start(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(
+            argv,
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+            sandboxed=True,
+        )
+        adapter = AuthorizedCommandAdapter(delegate, self._permit(argv))
+        with self.assertRaises(TypeError):
+            adapter._execution_state["armed"] = True  # type: ignore[index]
+
     def test_authorized_adapter_rejects_unbound_environment_allowlist(self) -> None:
         argv = ("/usr/bin/true",)
         delegate = CommandAdapter(

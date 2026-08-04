@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -11,7 +12,7 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from tools.ghb_phase1b.adapter import AgentRun, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter, CommandAdapter
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
@@ -196,6 +197,33 @@ class TransportCanaryTests(unittest.TestCase):
                     source_root=Path.cwd(),
                 )
             self.assertFalse(root.exists())
+
+    @mock.patch.object(CommandAdapter, "run")
+    def test_concurrent_canary_adapter_calls_are_single_use(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 1, None, None)
+        permit = _permit()
+        adapter = _adapter(permit)
+        adapter._begin_live_execution(phase="canary", source_root=Path.cwd())
+        barrier = threading.Barrier(16)
+        successes: list[object] = []
+        failures: list[Exception] = []
+
+        def invoke() -> None:
+            try:
+                barrier.wait(timeout=2)
+                successes.append(adapter.run(
+                    AgentRequest("concurrent", Path.cwd(), b"{}", 1, {})
+                ))
+            except Exception as error:  # expected for all but one caller
+                failures.append(error)
+
+        threads = [threading.Thread(target=invoke) for _ in range(16)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=3)
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(run.call_count, 1)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_one_canary_permit_cannot_be_consumed_twice(self, run: mock.Mock) -> None:
