@@ -36,6 +36,8 @@
 - `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变 Stage-D runtime source closure；当前全套零模型测试为 `200/200 PASS`。
 - 独立 source-bound reviewer `/root/stage_d_f985_final_check` 对 `f985ddc` route-contract/Canary-only
   closure 返回 `PASS`；聚焦 live-boundary 测试 `16/16 PASS`，无模型调用、无凭据读取、无 Permit。
+- 授权前对 review record 做了 schema-normalization：顶层字段已闭合，`validate_canary_prelive_review`
+  通过，当前 review digest 为 `sha256:9f9207ff…`；这仍是非授权本地证据。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
@@ -63,7 +65,7 @@
 - Current runtime implementation commit：`f985ddc6d913011134e712aa47559bedca4b2d60`
 - 文档状态随当前提交更新；当前 route-contract review 绑定 runtime `f985ddc` 和 source digest `sha256:11524dfa…`。
 - Current implementation source digest：`sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5`
-- Current route-contract review record（non-authorizing）canonical digest：`sha256:9e4be9f7baff83947c77ebe0ed0efcfdb0f5165a517fc91476663060aa594bb7`
+- Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
