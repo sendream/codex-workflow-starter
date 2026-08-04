@@ -156,7 +156,7 @@
 ## Handoff
 
 - Current runtime implementation commit：`f7977d98d1ac91f7414d10cafbd0d82c648ebc19`（本地，待推送）
-- Current pushed documentation/state commit：`4ba75feb60d439f9d8ca11508c133f36c90a9bfc`（待更新）
+- Current pushed documentation/state commit：`624d3a0d0821c3d592078f84b3f8dfecf387e990`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:b65cc1ea1a39f0f4e2c67bc9da4e3e6e7ef793150b75e516d00cf125bdf8ea63`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`

@@ -92,8 +92,8 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H12 | docs/validation/review | strict root-state gate, push, remote source-bound review | task/run manifest, exact remote HEAD, fresh max verdict | done-with-no-go |
 | E2H13 | technical/TDD | consume Canary Egress Receipt fail-closed and record explicit invocation fact | invalid/closing/infra receipt cannot produce success; model call count is adapter fact | done-locally |
 | E2H14 | technical/TDD | bind every Receipt limit to current Egress Policy | all limit mutation vectors rejected after recomputed receipt digest | done-locally |
-| E2H15 | docs/validation | refresh readiness, e2 templates, manifest and root state to current runtime | current source/runtime/credential-boundary/test digest; no authorization | in_progress |
-| E2H16 | independent review | source-bound max review of new pushed runtime | exact remote HEAD; no Provider/API; e2 remains blocked until PASS | pending |
+| E2H15 | docs/validation | refresh readiness, e2 templates, manifest and root state to current runtime | current source/runtime/credential-boundary/test digest; no authorization | done |
+| E2H16 | independent review | source-bound max review of new pushed runtime | exact remote HEAD; no Provider/API; e2 remains blocked until PASS | in_progress |
 
 ## Gate order
 
