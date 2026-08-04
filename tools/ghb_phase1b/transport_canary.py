@@ -30,6 +30,28 @@ from .live_boundary import LiveRunPermit
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
+# This is a closed failure taxonomy for the transport-canary report.  The
+# process classifier is the producer, but persisted historical evidence must
+# not accept an arbitrary re-written label merely because its self-digest was
+# updated.
+_FAILURE_CLASSIFICATIONS = frozenset(
+    {
+        ("launch", "process_launch_failed"),
+        ("cli_argument", "invalid_cli_argument"),
+        ("protocol", "timeout"),
+        ("protocol", "output_limit_exceeded"),
+        ("model_route", "model_unavailable"),
+        ("authentication", "authentication_rejected"),
+        ("provider", "provider_rate_limited"),
+        ("output_schema", "output_schema_rejected"),
+        ("candidate_output", "candidate_output_invalid"),
+        ("provider", "unknown_nonzero_exit"),
+    }
+)
+# The only historical canary currently admitted is bound to a public,
+# redacted source-record preimage committed under docs/evidence.  This digest
+# is intentionally independent of the report/termination self-digests.
+_HISTORICAL_SOURCE_RECORD_DIGEST = "sha256:c2a1a101cf43fffe196fc6a74bbba29810d46346648c79667de0c713ec473006"
 
 
 def _digest(value: bytes) -> str:
@@ -41,6 +63,38 @@ def _json_digest(value: object) -> str:
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return _digest(payload)
+
+
+def _historical_source_record_projection(value: Mapping[str, object]) -> dict[str, object]:
+    """Project immutable execution facts into the committed source preimage."""
+
+    return {
+        "record_type": "stage-d-transport-canary-source-record-v1",
+        "experiment_generation": value["experiment_generation"],
+        "authorization_id": value["authorization_id"],
+        "authorization_phase": value["authorization_phase"],
+        "authorization_scope_digest": value["authorization_scope_digest"],
+        "single_use_nonce_digest": value["single_use_nonce_digest"],
+        "started_at_utc": value["started_at_utc"],
+        "finished_at_utc": value["finished_at_utc"],
+        "passed": value["passed"],
+        "attempt_count": value["attempt_count"],
+        "model_call_count": value["model_call_count"],
+        "return_code": value["return_code"],
+        "failure_stage": value["failure_stage"],
+        "failure_code": value["failure_code"],
+        "failure_retryable": value["failure_retryable"],
+        "failure_diagnostic_status": value["failure_diagnostic_status"],
+        "failure_diagnostic_closure": value["failure_diagnostic_closure"],
+        "failure_summary_digest": value["failure_summary_digest"],
+        "output_digest": value["output_digest"],
+        "prompt_digest": value["prompt_digest"],
+        "model": value["model"],
+        "reasoning_effort": value["reasoning_effort"],
+        "manifest_digest": value["manifest_digest"],
+        "boundary_digest": value["boundary_digest"],
+        "stage_d_source_digest": value["stage_d_source_digest"],
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +257,7 @@ def validate_persisted_transport_canary_report(
     *,
     expected_source_digest: str | None = None,
     expected_verification_source_digest: str | None = None,
+    expected_source_record_digest: str | None = _HISTORICAL_SOURCE_RECORD_DIGEST,
 ) -> dict[str, object]:
     """Validate a canonical report without trusting a producer status field."""
 
@@ -344,6 +399,13 @@ def validate_persisted_transport_canary_report(
                 raise ValueError("not-retained failure diagnostic closure is invalid")
             if value["failure_diagnostic"] is not None:
                 raise ValueError("not-retained failure diagnostic must be null")
+        if (value["failure_stage"], value["failure_code"]) not in _FAILURE_CLASSIFICATIONS:
+            raise ValueError("transport canary failure classification is not registered")
+    if value["evidence_mode"] == "historical-normalized-projection":
+        if expected_source_record_digest is not None and value["source_report_digest"] != expected_source_record_digest:
+            raise ValueError("historical transport canary source record digest drifted")
+        if _json_digest(_historical_source_record_projection(value)) != value["source_report_digest"]:
+            raise ValueError("historical source record preimage is not reproducible")
     body = dict(value)
     supplied = body.pop("report_digest")
     if _json_digest(body) != supplied:
@@ -356,6 +418,7 @@ def validate_historical_canary_evidence(
     termination: Mapping[str, object],
     *,
     expected_verification_source_digest: str,
+    expected_source_record_digest: str = _HISTORICAL_SOURCE_RECORD_DIGEST,
 ) -> None:
     """Rebuild the normalized report-to-termination provenance chain."""
 
@@ -363,6 +426,7 @@ def validate_historical_canary_evidence(
         report,
         expected_source_digest=str(report["stage_d_source_digest"]),
         expected_verification_source_digest=expected_verification_source_digest,
+        expected_source_record_digest=expected_source_record_digest,
     )
     validate_generation_termination_record(termination)
     if report["evidence_mode"] != "historical-normalized-projection":

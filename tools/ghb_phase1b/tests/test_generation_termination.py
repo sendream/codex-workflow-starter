@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,9 @@ from tools.ghb_phase1b.generation_termination import (
     assert_generation_open,
     complete_generation_lease,
     generation_termination_path,
+    generation_state_root_from_boundary,
     record_generation_termination,
+    validate_generation_termination_record,
 )
 
 
@@ -117,6 +120,53 @@ class GenerationTerminationTests(unittest.TestCase):
                     source_digest="sha256:" + "b" * 64,
                     root=root,
                 )
+
+    def test_generation_state_root_is_authority_owned_not_packet_owned(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            authority_root = Path(raw) / "authority"
+            previous = os.environ.get("GHB_STAGE_D_TERMINATION_ROOT")
+            os.environ["GHB_STAGE_D_TERMINATION_ROOT"] = str(authority_root)
+            try:
+                left = generation_state_root_from_boundary(
+                    {"replay_registry_path": str(Path(raw) / "packet-a" / "nonce")}
+                )
+                right = generation_state_root_from_boundary(
+                    {"replay_registry_path": str(Path(raw) / "packet-b" / "nonce")}
+                )
+                self.assertEqual(left, authority_root)
+                self.assertEqual(right, authority_root)
+                self.assertNotEqual(left, Path(raw) / "packet-a")
+            finally:
+                if previous is None:
+                    os.environ.pop("GHB_STAGE_D_TERMINATION_ROOT", None)
+                else:
+                    os.environ["GHB_STAGE_D_TERMINATION_ROOT"] = previous
+
+    def test_termination_timestamps_are_typed_and_ordered(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            record_generation_termination(
+                GENERATION,
+                authorization_id="canary-a",
+                failure_event_digest="sha256:" + "a" * 64,
+                source_digest="sha256:" + "b" * 64,
+                failure_stage="provider",
+                failure_code="unknown_nonzero_exit",
+                failure_retryable=False,
+                started_at_utc="2026-08-04T14:33:59.000Z",
+                finished_at_utc="2026-08-04T14:34:04.000Z",
+                root=root,
+            )
+            path = generation_termination_path(GENERATION, root=root)
+            value = json.loads(path.read_text(encoding="utf-8"))
+            value["terminated_at_utc"] = {"not": "a timestamp"}
+            body = dict(value)
+            body.pop("record_digest")
+            value["record_digest"] = "sha256:" + __import__("hashlib").sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            with self.assertRaises(GenerationTerminationError):
+                validate_generation_termination_record(value)
 
 
 if __name__ == "__main__":

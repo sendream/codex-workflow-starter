@@ -27,6 +27,30 @@ class GenerationTerminatedError(GenerationTerminationError):
     """The generation has already consumed its terminal failure budget."""
 
 
+def _authority_root() -> Path:
+    """Return the one process-authority-owned root for all generations."""
+
+    configured_root = os.environ.get("GHB_STAGE_D_TERMINATION_ROOT")
+    base = Path(configured_root) if configured_root else _DEFAULT_ROOT
+    if not base.is_absolute():
+        raise GenerationTerminationError("generation termination root must be absolute")
+    if base.exists() and base.is_symlink():
+        raise GenerationTerminationError("generation termination root cannot be a symlink")
+    return base
+
+
+def _parse_utc_timestamp(value: object, label: str) -> datetime:
+    if not isinstance(value, str) or not value.endswith("Z"):
+        raise GenerationTerminationError(f"{label} must be an RFC3339 UTC timestamp")
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError as error:
+        raise GenerationTerminationError(f"{label} must be an RFC3339 UTC timestamp") from error
+    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(None):
+        raise GenerationTerminationError(f"{label} must be an RFC3339 UTC timestamp")
+    return parsed
+
+
 def _canonical_digest(value: object) -> str:
     payload = json.dumps(
         value,
@@ -47,11 +71,7 @@ def generation_termination_path(
         validate_generation_name(generation)
     except (TypeError, ValueError) as error:
         raise GenerationTerminationError(str(error)) from error
-    if root is None:
-        configured_root = os.environ.get("GHB_STAGE_D_TERMINATION_ROOT")
-        base = Path(configured_root) if configured_root else _DEFAULT_ROOT
-    else:
-        base = Path(root)
+    base = _authority_root() if root is None else Path(root)
     if not base.is_absolute():
         raise GenerationTerminationError("generation termination root must be absolute")
     generation_digest = hashlib.sha256(generation.encode("utf-8")).hexdigest()
@@ -59,7 +79,7 @@ def generation_termination_path(
 
 
 def generation_state_root_from_boundary(boundary: Mapping[str, object]) -> Path:
-    """Derive the generation state root from the sealed permit registry path."""
+    """Return the authority-owned root, never a packet-selected root."""
 
     registry_value = boundary.get("replay_registry_path")
     if not isinstance(registry_value, str) or not Path(registry_value).is_absolute():
@@ -67,7 +87,7 @@ def generation_state_root_from_boundary(boundary: Mapping[str, object]) -> Path:
     registry = Path(registry_value)
     if registry.is_symlink() or registry.parent.is_symlink():
         raise GenerationTerminationError("permit replay registry path is unsafe")
-    return registry.parent
+    return _authority_root()
 
 
 def _generation_marker_path(generation: str, *, root: Path | None, suffix: str) -> Path:
@@ -219,8 +239,11 @@ def record_generation_termination(
         ("started_at_utc", started_at_utc),
         ("finished_at_utc", finished_at_utc),
     ):
-        if not isinstance(value, str) or not value.endswith("Z"):
-            raise GenerationTerminationError(f"{label} must be an RFC3339 UTC timestamp")
+        _parse_utc_timestamp(value, label)
+    started = _parse_utc_timestamp(started_at_utc, "started_at_utc")
+    finished = _parse_utc_timestamp(finished_at_utc, "finished_at_utc")
+    if finished < started:
+        raise GenerationTerminationError("finished_at_utc precedes started_at_utc")
 
     target = generation_termination_path(generation, root=root)
     _ensure_private_root(target.parent)
@@ -235,7 +258,7 @@ def record_generation_termination(
         "failure_retryable": failure_retryable,
         "started_at_utc": started_at_utc,
         "finished_at_utc": finished_at_utc,
-        "terminated_at_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "terminated_at_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "evidence_mode": "runtime",
         "projection_version": None,
         "source_report_digest": None,
@@ -316,6 +339,11 @@ def validate_generation_termination_record(value: object) -> dict[str, object]:
             raise GenerationTerminationError(f"generation termination {field} is invalid")
     if type(value["failure_retryable"]) is not bool:
         raise GenerationTerminationError("generation termination retryable flag is invalid")
+    started = _parse_utc_timestamp(value["started_at_utc"], "started_at_utc")
+    finished = _parse_utc_timestamp(value["finished_at_utc"], "finished_at_utc")
+    terminated = _parse_utc_timestamp(value["terminated_at_utc"], "terminated_at_utc")
+    if finished < started or terminated < finished:
+        raise GenerationTerminationError("generation termination timestamps are out of order")
     if value["evidence_mode"] not in {"runtime", "historical-normalized-projection"}:
         raise GenerationTerminationError("generation termination evidence mode is invalid")
     if value["evidence_mode"] == "runtime":

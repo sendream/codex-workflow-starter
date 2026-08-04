@@ -263,6 +263,81 @@ class TransportCanaryTests(unittest.TestCase):
             expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
         )
 
+    def test_historical_source_record_preimage_is_publicly_recomputable(self) -> None:
+        source = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-source-record.json"
+            ).read_text(encoding="utf-8")
+        )
+        report = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        from tools.ghb_phase1b.transport_canary import _HISTORICAL_SOURCE_RECORD_DIGEST
+
+        self.assertEqual(_json_digest(source), _HISTORICAL_SOURCE_RECORD_DIGEST)
+        self.assertEqual(_json_digest(source), report["source_report_digest"])
+
+    def test_historical_source_anchor_rejects_rewritten_failure_classification(self) -> None:
+        report = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        termination = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
+            ).read_text(encoding="utf-8")
+        )
+        report["failure_code"] = "provider_rate_limited"
+        report["report_digest"] = _json_digest(
+            {key: value for key, value in report.items() if key != "report_digest"}
+        )
+        termination["failure_code"] = report["failure_code"]
+        termination["failure_event_digest"] = _json_digest(
+            {key: value for key, value in report.items() if key != "report_digest"}
+        )
+        termination_body = dict(termination)
+        termination_body.pop("record_digest")
+        termination["record_digest"] = _json_digest(termination_body)
+        report["generation_termination_digest"] = termination["record_digest"]
+        report["report_digest"] = _json_digest(
+            {key: value for key, value in report.items() if key != "report_digest"}
+        )
+        with self.assertRaises(ValueError):
+            from tools.ghb_phase1b.transport_canary import validate_historical_canary_evidence
+
+            validate_historical_canary_evidence(
+                report,
+                termination,
+                expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+            )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_report_rejects_unregistered_failure_code_even_with_recomputed_digest(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            report["failure_code"] = "invented_failure_code"
+            report["report_digest"] = _json_digest(
+                {key: value for key, value in report.items() if key != "report_digest"}
+            )
+            with self.assertRaises(ValueError):
+                validate_persisted_transport_canary_report(report)
+
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_report_rejects_wrong_field_types_even_with_recomputed_digest(
         self, run: mock.Mock
