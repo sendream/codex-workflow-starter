@@ -16,7 +16,7 @@ reasoning_effort: high
 Stage-D runtime source digest（代码完成后的本地值）：
 
 ```text
-sha256:d23bbb79c78de355081a89f5f57dbb32ac4ea5f36d8d06836bcf58079d35836f
+sha256:e16681c835a57bec0e771e7972132ae791f379776a7137ae0ba3ea9dd3d82b17
 ```
 
 ## 已完成的本地硬化
