@@ -68,9 +68,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`pending-current-hardening-commit`
+- Current runtime implementation commit：`0177a52361783419223778a9498b24dddf55bcb7`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，因本轮运行时修订已标为历史参考，不能替代新 reviewer。
-- Current implementation source digest：`pending-current-hardening-source-digest`
+- Current implementation source digest：`sha256:0bca781c0aefd1931615f3516a645c934b851e4c9f44902c6b17faab1b676e09`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
