@@ -11,7 +11,7 @@
 - Current Stage-D source digest:
   `sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
 - Preparation implementation head: `7a90b60b98a42e4a29eba46034daa365dbd00ca9`
-- Review checkout head: `f843d219180134ebd07e230dfadd866fa37be60d`
+- Review checkout head: `bab625806784b58b5dab68a1b15488c36ff8f38e`
 
 本记录只表示当前非授权 Generation 准备状态；任何 source-bound review 只覆盖其明确
 绑定的 runtime/source digest，旧 review 不得复用。

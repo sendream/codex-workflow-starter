@@ -28,7 +28,7 @@
 - Provider Epoch/Catalog 现在是带 availability/source 的条件证据；Canary 可记录 unavailable，
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
-- 当前 fresh source-bound review 已绑定 `f843d219` / `7a90b60` / `sha256:008de19…`：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
+- 当前 fresh source-bound review 已绑定 handoff `bab6258` / runtime `7a90b60` / `sha256:008de19…`：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
@@ -42,7 +42,7 @@
 | benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
-| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `f843d219` / `7a90b60` / `sha256:008de19…` |
+| source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `bab6258` / `7a90b60` / `sha256:008de19…` |
 
 ## Current gate state
 
@@ -56,7 +56,7 @@
 - Current runtime implementation commit：`7a90b60b98a42e4a29eba46034daa365dbd00ca9`
 - 文档状态随当前提交更新；源绑定仍以 runtime `7a90b60` 和 source digest 为准。
 - Current implementation source digest：`sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
-- Fresh source-bound review record（non-authorizing）canonical digest：`sha256:9226c2c0c22b9d16b808663fed17a63da26e97cc4284635f464622f6bef794ad`
+- Fresh source-bound review record（non-authorizing）canonical digest：`sha256:2730cb2dd30086096727d495c211ff945de5890bedb2bec9348b2d7b45f85873`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
