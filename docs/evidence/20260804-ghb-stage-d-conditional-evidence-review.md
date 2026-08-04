@@ -4,8 +4,8 @@
 
 ## 当前绑定
 
-- Implementation commit：e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b
-- Stage-D source digest：sha256:753333cb8f62cee524253404a3e443eed956acba7831fa010172e5a3a71cf1bd
+- Implementation commit：7a90b60b98a42e4a29eba46034daa365dbd00ca9
+- Stage-D source digest：sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb
 - Generation：ghb-stage-d-g10-gpt-5p6-sol-high-e1
 - Model route：gpt-5.6-sol / high
 - Protocol：stage-d-bridge-v1

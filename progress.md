@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：修复独立复核发现的 live-gate fail-open 负例
-- Next Action：对当前 runtime `e6d6d3c` / HEAD `f5ed616` 和新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
+- Next Action：对当前 runtime `7a90b60` / 新 HEAD 和新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
 - Blocked By：旧实现复核发现 B1–B8；当前没有 permit、没有模型调用
 
 ## Completed
@@ -35,7 +35,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`191/191`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`193/193`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -53,9 +53,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b`
-- Current HEAD (tests/docs)：`f5ed61641aa370dfd714d9e9c2513558167cb33e`
-- Current implementation source digest：`sha256:753333cb8f62cee524253404a3e443eed956acba7831fa010172e5a3a71cf1bd`
+- Current runtime implementation commit：`7a90b60b98a42e4a29eba46034daa365dbd00ca9`
+- Current HEAD (tests/docs)：待本轮文档提交后更新
+- Current implementation source digest：`sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`

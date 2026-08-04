@@ -47,5 +47,5 @@ scope 单独批准后，才可以考虑最多一次 Transport Canary。
 - Production：`forbidden`
 - Model calls：`0`
 - Authorization packet：未生成
-- 当前修复提交：`e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b`（runtime），测试补充提交：
+- 当前修复提交：`7a90b60b98a42e4a29eba46034daa365dbd00ca9`（runtime），测试补充提交：
   `f5ed61641aa370dfd714d9e9c2513558167cb33e`；fresh source-bound review 仍必需
