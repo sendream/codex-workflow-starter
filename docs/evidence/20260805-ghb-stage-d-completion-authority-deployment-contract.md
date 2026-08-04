@@ -16,7 +16,7 @@ peer GID: /etc/ghb-stage-d/completion-authority.gid
 ledger:   service-owned private directory, append-only JSONL
 ```
 
-`peer UID` 和 `peer GID` 是十进制整数文本，不是用户名；它们不得等于 Adapter 的 UID/GID pin。Key、UID、GID pin 文件不得是 symlink，且不得被当前运行用户或 group/other 写入。
+`peer UID` 和 `peer GID` 是十进制整数文本，不是用户名；它们不得等于 Adapter 的 UID/GID pin。Key、UID、GID pin 文件必须由不同于 Adapter 的 operator/service UID 持有，必须是单 inode 普通文件、不可写（包括 owner/group/other），且不能是 symlink。推荐由 root/operator 持有、使用 `0440`（按受控 client group 只读；若部署策略允许也可使用 `0444`）供 Adapter 读取，但禁止 `0600` 这类会让 Adapter 无法读取的权限。其直接父目录及祖先目录也不得由 Adapter 持有或被 group/other 写入。Adapter 读取 pin 时必须使用 no-follow descriptor、打开前后 inode/size/owner/mode 复核，不能信任可由自身替换的路径内容。
 
 ## Socket 与目录权限
 

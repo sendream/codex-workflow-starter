@@ -308,28 +308,18 @@ def clear_completion_authority() -> None:
 
 def get_completion_authority() -> CompletionAuthority:
     """Return the externally installed authority or fail closed."""
-    key_path = _DEFAULT_AUTHORITY_KEY_ID
-    if key_path.is_symlink() or not key_path.is_file():
-        raise GenerationTerminationError("external completion authority key pin is missing")
-    info = key_path.stat()
-    if stat.S_IMODE(info.st_mode) & 0o022:
-        raise GenerationTerminationError("external completion authority key pin is writable")
-    key_id = key_path.read_text(encoding="ascii").strip()
+    key_id = _read_authority_pin(_DEFAULT_AUTHORITY_KEY_ID, "key")
     if _DIGEST.fullmatch(key_id) is None:
         raise GenerationTerminationError("external completion authority key pin is invalid")
-    def read_identity_pin(path: Path, label: str) -> int:
-        if path.is_symlink() or not path.is_file():
-            raise GenerationTerminationError(f"external completion authority {label} pin is missing")
-        pin = path.read_text(encoding="ascii").strip()
-        if not pin.isdigit():
-            raise GenerationTerminationError(f"external completion authority {label} pin is invalid")
-        value = int(pin, 10)
-        if value < 0:
-            raise GenerationTerminationError(f"external completion authority {label} pin is invalid")
-        return value
 
-    peer_uid = read_identity_pin(_DEFAULT_AUTHORITY_PEER_UID, "peer UID")
-    peer_gid = read_identity_pin(_DEFAULT_AUTHORITY_PEER_GID, "peer GID")
+    peer_uid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_UID, "peer UID")
+    peer_gid_text = _read_authority_pin(_DEFAULT_AUTHORITY_PEER_GID, "peer GID")
+    if not peer_uid_text.isdigit() or not peer_gid_text.isdigit():
+        raise GenerationTerminationError("external completion authority identity pin is invalid")
+    peer_uid = int(peer_uid_text, 10)
+    peer_gid = int(peer_gid_text, 10)
+    if peer_uid < 0 or peer_gid < 0:
+        raise GenerationTerminationError("external completion authority identity pin is invalid")
     if peer_uid == os.getuid():
         raise GenerationTerminationError("external completion authority peer UID must be different")
     return ExternalCompletionAuthority(
@@ -337,6 +327,89 @@ def get_completion_authority() -> CompletionAuthority:
         expected_peer_uid=peer_uid,
         expected_peer_gid=peer_gid,
     )
+
+
+def _validate_authority_pin_parent_chain(path: Path) -> None:
+    cursor = path.parent
+    while True:
+        try:
+            info = os.lstat(cursor)
+        except OSError as error:
+            raise GenerationTerminationError("external completion authority pin parent is unavailable") from error
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise GenerationTerminationError("external completion authority pin parent is unsafe")
+        if info.st_uid == os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
+            raise GenerationTerminationError("external completion authority pin parent is replaceable")
+        if cursor == cursor.parent:
+            return
+        cursor = cursor.parent
+
+
+def _read_authority_pin(path: Path, label: str) -> str:
+    """Read an operator-owned pin without trusting a replaceable pathname."""
+
+    path = Path(path)
+    if not path.is_absolute():
+        raise GenerationTerminationError(f"external completion authority {label} pin path is not absolute")
+    _validate_authority_pin_parent_chain(path)
+    try:
+        before = os.lstat(path)
+    except OSError as error:
+        raise GenerationTerminationError(f"external completion authority {label} pin is missing") from error
+    if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
+        raise GenerationTerminationError(f"external completion authority {label} pin is not a regular file")
+    if before.st_nlink != 1:
+        raise GenerationTerminationError(f"external completion authority {label} pin has unsafe link count")
+    if before.st_uid == os.getuid():
+        raise GenerationTerminationError(f"external completion authority {label} pin is adapter-owned")
+    if stat.S_IMODE(before.st_mode) & 0o222:
+        raise GenerationTerminationError(f"external completion authority {label} pin is writable")
+    if before.st_size > 4096:
+        raise GenerationTerminationError(f"external completion authority {label} pin is oversized")
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_CLOEXEC"):
+        raise GenerationTerminationError("safe authority pin open flags are unavailable")
+    fd = -1
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        held = os.fstat(fd)
+        if (
+            held.st_dev,
+            held.st_ino,
+            held.st_mode,
+            held.st_uid,
+            held.st_gid,
+            held.st_nlink,
+            held.st_size,
+        ) != (
+            before.st_dev,
+            before.st_ino,
+            before.st_mode,
+            before.st_uid,
+            before.st_gid,
+            before.st_nlink,
+            before.st_size,
+        ):
+            raise GenerationTerminationError(f"external completion authority {label} pin changed during open")
+        raw = os.read(fd, 4097)
+        after = os.fstat(fd)
+        if (after.st_dev, after.st_ino, after.st_nlink, after.st_size) != (
+            before.st_dev,
+            before.st_ino,
+            before.st_nlink,
+            before.st_size,
+        ):
+            raise GenerationTerminationError(f"external completion authority {label} pin changed during read")
+        if len(raw) > 4096:
+            raise GenerationTerminationError(f"external completion authority {label} pin is oversized")
+        try:
+            return raw.decode("ascii").strip()
+        except UnicodeDecodeError as error:
+            raise GenerationTerminationError(f"external completion authority {label} pin is not ASCII") from error
+    except OSError as error:
+        raise GenerationTerminationError(f"external completion authority {label} pin cannot be read safely") from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def ensure_completion_authority_ready(*, authority: CompletionAuthority | None = None) -> None:

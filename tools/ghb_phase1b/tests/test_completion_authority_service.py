@@ -202,7 +202,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 _validate_connected_peer(client, expected_uid=4242, expected_gid=4344)
 
     def test_default_authority_loads_key_uid_and_gid_pins(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             key = root / "key-id"
             uid = root / "peer.uid"
@@ -211,20 +211,61 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             uid.write_text("4242\n", encoding="ascii")
             gid.write_text("4343\n", encoding="ascii")
             for path in (key, uid, gid):
-                path.chmod(0o600)
+                path.chmod(0o400)
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
             ), mock.patch.object(
                 generation_termination, "ExternalCompletionAuthority", return_value="authority"
-            ) as authority:
+            ) as external_authority, mock.patch.object(
+                generation_termination.os, "getuid", return_value=2000
+            ):
                 self.assertEqual(get_completion_authority(), "authority")
-                authority.assert_called_once_with(
+                external_authority.assert_called_once_with(
                     expected_key_id="sha256:" + "a" * 64,
                     expected_peer_uid=4242,
                     expected_peer_gid=4343,
                 )
+
+    def test_default_authority_rejects_adapter_owned_pin(self) -> None:
+        with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
+            root = Path(raw)
+            key = root / "key-id"
+            uid = root / "peer.uid"
+            gid = root / "peer.gid"
+            key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
+            uid.write_text("4242\n", encoding="ascii")
+            gid.write_text("4343\n", encoding="ascii")
+            for path in (key, uid, gid):
+                path.chmod(0o400)
+            with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ):
+                with self.assertRaises(GenerationTerminationError):
+                    get_completion_authority()
+
+    def test_default_authority_rejects_writable_operator_pin(self) -> None:
+        with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
+            root = Path(raw)
+            key = root / "key-id"
+            uid = root / "peer.uid"
+            gid = root / "peer.gid"
+            key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
+            uid.write_text("4242\n", encoding="ascii")
+            gid.write_text("4343\n", encoding="ascii")
+            key.chmod(0o460)
+            uid.chmod(0o400)
+            gid.chmod(0o400)
+            with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_UID", uid
+            ), mock.patch.object(
+                generation_termination, "_DEFAULT_AUTHORITY_PEER_GID", gid
+            ), mock.patch.object(generation_termination.os, "getuid", return_value=2000):
+                with self.assertRaises(GenerationTerminationError):
+                    get_completion_authority()
 
 
 if __name__ == "__main__":
