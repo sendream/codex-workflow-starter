@@ -3,7 +3,7 @@
 这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
 
 - Runtime implementation commit: `d7905d8b48fcfae6c798d0ee3087f13928b2a2de`
-- Current docs/materials commit: `24606a1`（仅更新材料绑定）
+- Current docs/materials commit: `12567f7`（状态与非授权证据收口）
 - Stage-D source digest: `sha256:081688aee8dad6b30f5c9d999676239a62d65d44561ff41094bb26f700898aff`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Local test result: `239/239 PASS`
