@@ -96,13 +96,14 @@ def build_sandbox_argv(
     workspace = _require_directory(workspace, "workspace")
 
     inner = list(command)
+    live_bridge = len(inner) >= 2 and Path(inner[1]).name == "codex_bridge.py"
     argv: list[str] = [
         bwrap_executable,
         "--unshare-all",
         "--unshare-user",
         "--disable-userns",
         "--assert-userns-disabled",
-        "--share-net",
+        "--share-net" if live_bridge else "--unshare-net",
         "--die-with-parent",
         "--new-session",
         "--clearenv",
@@ -117,7 +118,7 @@ def build_sandbox_argv(
     argv.extend(("--setenv", "PYTHONNOUSERSITE", "1"))
     argv.extend(("--setenv", "NO_COLOR", "1", "--setenv", "TERM", "dumb"))
 
-    if len(inner) >= 2 and Path(inner[1]).name == "codex_bridge.py":
+    if live_bridge:
         bridge = Path(inner[1])
         if not bridge.is_absolute() or bridge.is_symlink() or not bridge.is_file():
             raise SandboxError("Stage-D bridge entrypoint is not a regular file")

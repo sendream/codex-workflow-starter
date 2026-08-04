@@ -21,6 +21,10 @@ from .provider_evidence import (
     validate_profile_validity,
     validate_provider_observation,
 )
+from .network_policy import (
+    network_policy_digest,
+    validate_network_policy_record,
+)
 
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
@@ -107,6 +111,8 @@ _CONFIGURATION_ARTIFACT_FIELDS = frozenset(
         "outer_sandbox",
         "environment_allowlist",
         "provider_home_policy",
+        "network_policy",
+        "network_policy_digest",
     }
 )
 _CODEX_EXEC_FIELDS = frozenset(
@@ -388,6 +394,12 @@ def _validate_configuration_artifact(value: object, endpoint_contract: Mapping[s
     _closed(home_policy, _PROVIDER_HOME_POLICY_FIELDS, "configuration.provider_home_policy")
     if home_policy != {"allowed_files": ["auth.json", "config.toml"], "content_status": "excluded"}:
         raise MaterialsError("configuration Provider Home policy drifted")
+    try:
+        validate_network_policy_record(artifact["network_policy"])
+    except (TypeError, ValueError) as error:
+        raise MaterialsError(str(error)) from error
+    if artifact["network_policy_digest"] != network_policy_digest(artifact["network_policy"]):
+        raise MaterialsError("configuration network policy digest drifted")
 
 
 def _validate_resource_artifact(value: object) -> None:

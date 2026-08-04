@@ -20,6 +20,7 @@ from tools.ghb_phase1b.live_boundary import (
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
 from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
 from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 
 
 def _digest(letter: str) -> str:
@@ -110,6 +111,8 @@ def _packet() -> dict[str, object]:
             "allowed_files": ["auth.json", "config.toml"],
             "content_status": "excluded",
         },
+        "network_policy": network_policy_record(),
+        "network_policy_digest": network_policy_digest(),
     }
     resource_artifact = {
         "record_type": "stage_d_resource_contract_v1",
@@ -225,6 +228,8 @@ def _runtime_artifacts() -> dict[str, object]:
                 "allowed_files": ["auth.json", "config.toml"],
                 "content_status": "excluded",
             },
+            "network_policy": network_policy_record(),
+            "network_policy_digest": network_policy_digest(),
         },
         "resource": {
             "record_type": "stage_d_resource_contract_v1",

@@ -20,6 +20,10 @@ from .provider_evidence import (
     validate_profile_validity,
     validate_provider_observation,
 )
+from .network_policy import (
+    network_policy_digest,
+    validate_network_policy_record,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -125,7 +129,8 @@ def _validate_configuration_runtime_artifact(
     expected = {
         "record_type", "experiment_generation", "model", "reasoning_effort",
         "endpoint_contract_digest", "argv_mode", "codex_exec", "outer_sandbox",
-        "environment_allowlist", "provider_home_policy",
+        "environment_allowlist", "provider_home_policy", "network_policy",
+        "network_policy_digest",
     }
     _closed(value, expected, "runtime.configuration")
     if value["record_type"] != "stage_d_configuration_contract_v1":
@@ -153,6 +158,12 @@ def _validate_configuration_runtime_artifact(
         "content_status": "excluded",
     }:
         raise ManifestError("runtime Provider Home policy drifted")
+    try:
+        validate_network_policy_record(value["network_policy"])
+    except (TypeError, ValueError) as error:
+        raise ManifestError(str(error)) from error
+    if value["network_policy_digest"] != network_policy_digest(value["network_policy"]):
+        raise ManifestError("runtime network policy digest drifted")
 
 
 def _validate_resource_runtime_artifact(value: object) -> None:

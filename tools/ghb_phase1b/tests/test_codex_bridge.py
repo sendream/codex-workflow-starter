@@ -23,6 +23,7 @@ from tools.ghb_phase1b.codex_bridge import (
     run_codex_bridge,
     _terminate_child_group,
     validate_live_bridge_argv,
+    validate_codex_exec_argv,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
 
@@ -161,6 +162,54 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn("gpt-5.6-sol", argv)
         self.assertIn('model_reasoning_effort="high"', argv)
         self.assertNotIn("gpt-5.6-terra", argv)
+
+    def test_argv_binds_closed_openai_network_policy(self) -> None:
+        argv = build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+        )
+        joined = "\x00".join(argv)
+        expected = (
+            'features.network_proxy.enabled=true',
+            'features.network_proxy.domains."api.openai.com"="allow"',
+            'features.network_proxy.allow_upstream_proxy=false',
+            'features.network_proxy.enable_socks5=false',
+            'features.network_proxy.enable_socks5_udp=false',
+            'features.network_proxy.allow_local_binding=false',
+            'features.network_proxy.dangerously_allow_non_loopback_proxy=false',
+            'features.network_proxy.dangerously_allow_all_unix_sockets=false',
+            'default_permissions="stage_d_canary"',
+            'permissions.stage_d_canary.network.enabled=true',
+            'permissions.stage_d_canary.network.domains."api.openai.com"="allow"',
+            'permissions.stage_d_canary.network.allow_upstream_proxy=false',
+        )
+        for fragment in expected:
+            self.assertIn(fragment, joined)
+
+    def test_codex_exec_argv_without_closed_network_policy_is_rejected(self) -> None:
+        argv = list(build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+        ))
+        argv = [item for item in argv if "network_proxy" not in item and "stage_d_canary" not in item]
+        with self.assertRaises(BridgeError):
+            validate_codex_exec_argv(tuple(argv))
+
+    def test_codex_exec_argv_with_widened_network_domain_is_rejected(self) -> None:
+        argv = list(build_codex_argv(
+            codex_executable="/opt/codex",
+            codex_home="/opt/codex-home",
+            schema_path="/tmp/schema.json",
+            output_path="/tmp/result.json",
+        ))
+        index = argv.index('features.network_proxy.domains."api.openai.com"="allow"')
+        argv[index] = 'features.network_proxy.domains."example.com"="allow"'
+        with self.assertRaises(BridgeError):
+            validate_codex_exec_argv(tuple(argv))
 
     def test_argv_can_bind_a_new_sol_high_route_explicitly(self) -> None:
         argv = build_codex_argv(

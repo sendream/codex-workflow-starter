@@ -83,6 +83,18 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             validate_runtime_artifacts(packet=value, runtime_artifacts=artifacts)
 
+    def test_runtime_artifact_rejects_network_policy_widening(self) -> None:
+        value = _packet()
+        artifacts = _runtime_artifacts()
+        policy = dict(artifacts["configuration"]["network_policy"])
+        policy["allowed_domains"] = ["api.openai.com", "example.com"]
+        artifacts["configuration"]["network_policy"] = policy
+        value["configuration_digest"] = canonical_runtime_artifact_digest(
+            artifacts["configuration"]
+        )
+        with self.assertRaises(ManifestError):
+            validate_runtime_artifacts(packet=value, runtime_artifacts=artifacts)
+
     def test_live_nonce_replay_is_rejected_after_in_process_state_is_lost(self) -> None:
         import tools.ghb_phase1b.live_boundary as live_boundary
         import tools.ghb_phase1b.generation_termination as generation_termination

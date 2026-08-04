@@ -30,6 +30,11 @@ try:  # Direct-file execution is the authorized Stage-D argv shape.
     from .case_contract import CaseContractError, parse_candidate_trial_output
     from .failure_taxonomy import classify_process_failure, diagnostic_bytes
     from .generation_contract import SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT
+    from .network_policy import (
+        NetworkPolicyError,
+        network_policy_cli_overrides,
+        validate_codex_exec_argv as _validate_closed_network_argv,
+    )
 except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
     if str(_PACKAGE_ROOT) not in sys.path:
@@ -45,6 +50,11 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     from tools.ghb_phase1b.generation_contract import (  # type: ignore[no-redef]
         SOL_HIGH_MODEL,
         SOL_HIGH_REASONING_EFFORT,
+    )
+    from tools.ghb_phase1b.network_policy import (  # type: ignore[no-redef]
+        NetworkPolicyError,
+        network_policy_cli_overrides,
+        validate_codex_exec_argv as _validate_closed_network_argv,
     )
 
 
@@ -395,6 +405,7 @@ def build_codex_argv(
             f'model_reasoning_effort="{reasoning_effort}"',
             "-c",
             'approval_policy="never"',
+            *network_policy_cli_overrides(),
             "--output-schema",
             str(schema),
             "--output-last-message",
@@ -402,7 +413,20 @@ def build_codex_argv(
             "-",
         ]
     )
+    try:
+        _validate_closed_network_argv(tuple(argv))
+    except NetworkPolicyError as error:
+        raise BridgeError(str(error)) from error
     return tuple(argv)
+
+
+def validate_codex_exec_argv(argv: list[str] | tuple[str, ...]) -> None:
+    """Expose the closed network-policy validator at the bridge boundary."""
+
+    try:
+        _validate_closed_network_argv(argv)
+    except NetworkPolicyError as error:
+        raise BridgeError(str(error)) from error
 
 
 def validate_live_bridge_argv(
@@ -781,6 +805,7 @@ def run_codex_bridge(
             reasoning_effort=reasoning_effort,
             codex_script=codex_script,
         )
+        validate_codex_exec_argv(argv)
         environment = {
             "CODEX_HOME": str(codex_home),
             "HOME": str(codex_home),
@@ -868,4 +893,5 @@ __all__ = [
     "prepare_codex_home_snapshot",
     "run_codex_bridge",
     "validate_live_bridge_argv",
+    "validate_codex_exec_argv",
 ]

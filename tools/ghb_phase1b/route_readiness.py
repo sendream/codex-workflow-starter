@@ -20,11 +20,13 @@ from typing import Mapping, Sequence
 
 from .codex_bridge import (
     BridgeError,
+    build_codex_argv,
     digest_codex_binary,
     digest_codex_home,
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
+from .network_policy import NetworkPolicyError, validate_codex_exec_argv
 from .generation_contract import (
     LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
@@ -106,6 +108,7 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("argv_shape", "argv_invalid"),
         ("argv_runtime", "argv_runtime_mismatch"),
         ("argv_route", "argv_route_mismatch"),
+        ("network_policy", "network_policy_invalid"),
         ("binary_digest", "binary_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
     )
@@ -143,6 +146,7 @@ def check_route_readiness(
         "argv_route": False,
         "argv_shape": False,
         "argv_runtime": False,
+        "network_policy": False,
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
@@ -230,6 +234,20 @@ def check_route_readiness(
         checks["home_digest"] = checks["home_digest"] and (
             argv_runtime[3] == actual_home_digest
         )
+    if checks["argv_shape"]:
+        try:
+            inner_argv = build_codex_argv(
+                codex_executable=str(executable),
+                codex_home=codex_home,
+                schema_path=Path("/tmp/ghb-stage-d-readiness-schema.json"),
+                output_path=Path("/tmp/ghb-stage-d-readiness-output.json"),
+                model=model,
+                reasoning_effort=reasoning_effort,
+            )
+            validate_codex_exec_argv(inner_argv)
+            checks["network_policy"] = True
+        except (BridgeError, NetworkPolicyError, OSError, ValueError):
+            checks["network_policy"] = False
     # Codex Home is the bound configuration root for the zero-model gate.  A
     # Node shebang additionally requires a visible executable Node runtime;
     # non-Node test executables intentionally do not invent that dependency.

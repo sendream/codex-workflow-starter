@@ -205,6 +205,20 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("/opt/ghb-stage-d/tools/ghb_phase1b/codex_bridge.py", sandboxed)
         self.assertNotIn(str(root / "repo"), sandboxed)
 
+    def test_non_live_sandbox_unshares_network_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            script = workspace / "probe.py"
+            script.write_text("print('ok')\n", encoding="utf-8")
+            sandboxed = build_sandbox_argv(
+                (sys.executable, str(script)),
+                workspace=workspace,
+            )
+        self.assertIn("--unshare-net", sandboxed)
+        self.assertNotIn("--share-net", sandboxed)
+
     def test_live_sandbox_exposes_bound_node_bin_for_codex_shebang(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
