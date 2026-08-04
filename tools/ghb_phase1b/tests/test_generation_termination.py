@@ -4,6 +4,7 @@ import json
 import hashlib
 import os
 import pwd
+import socket
 import tempfile
 import unittest
 from unittest import mock
@@ -15,6 +16,9 @@ from tools.ghb_phase1b.generation_termination import (
     acquire_generation_lease,
     assert_generation_open,
     complete_generation_lease,
+    prepare_completion_authority,
+    commit_completion_authority,
+    abort_completion_authority,
     generation_termination_path,
     generation_state_root_from_boundary,
     record_generation_termination,
@@ -43,6 +47,20 @@ class _TestCompletionAuthority:
     def probe(self) -> None:
         return None
 
+    def prepare(self, payload: bytes) -> str:
+        if payload != b"binding":
+            raise AssertionError("unexpected reservation binding")
+        return "reservation-token"
+
+    def commit(self, token: str, payload: bytes) -> str:
+        if token != "reservation-token":
+            raise AssertionError("unexpected reservation token")
+        return self.sign(payload)
+
+    def abort(self, token: str, reason: bytes) -> None:
+        if token != "reservation-token" or not reason:
+            raise AssertionError("unexpected abort")
+
 
 class _ForgedExternalCompletionAuthority(generation_termination.ExternalCompletionAuthority):
     _test_only = True
@@ -70,9 +88,27 @@ class GenerationTerminationTests(unittest.TestCase):
             generation_termination.install_completion_authority(_ForgedExternalCompletionAuthority())
 
     def test_completion_authority_probe_fails_closed_when_unconfigured(self) -> None:
-        with mock.patch.object(generation_termination, "_COMPLETION_AUTHORITY", None):
-            with self.assertRaises(GenerationTerminationError):
-                generation_termination.ensure_completion_authority_ready()
+        with self.assertRaises(GenerationTerminationError):
+            generation_termination.ensure_completion_authority_ready()
+
+    def test_external_completion_authority_reservation_is_explicit(self) -> None:
+        authority = _TestCompletionAuthority()
+        token = prepare_completion_authority(b"binding", authority=authority)
+        self.assertEqual(token, "reservation-token")
+        signature = commit_completion_authority(token, b"completion", authority=authority)
+        self.assertTrue(signature)
+        abort_completion_authority(token, b"already committed", authority=authority)
+
+    def test_external_socket_parent_owned_by_current_user_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "authority.sock"
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(str(path))
+            try:
+                with self.assertRaises(GenerationTerminationError):
+                    generation_termination.ExternalCompletionAuthority(path)
+            finally:
+                server.close()
 
     def test_live_authority_root_is_durable_and_not_environment_overridable(self) -> None:
         expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
@@ -186,18 +222,15 @@ class GenerationTerminationTests(unittest.TestCase):
                     source_digest="sha256:" + "b" * 64,
                     root=root,
                 )
-            with mock.patch.object(
-                generation_termination,
-                "_COMPLETION_AUTHORITY",
-                _TestCompletionAuthority(),
-            ):
-                complete_generation_lease(
-                    GENERATION,
-                    report_digest="sha256:" + "c" * 64,
-                    report_bytes_digest="sha256:" + "d" * 64,
-                    egress_receipt_digest="sha256:" + "e" * 64,
-                    root=root,
-                )
+            complete_generation_lease(
+                GENERATION,
+                report_digest="sha256:" + "c" * 64,
+                report_bytes_digest="sha256:" + "d" * 64,
+                egress_receipt_digest="sha256:" + "e" * 64,
+                reservation_token="reservation-token",
+                authority=_TestCompletionAuthority(),
+                root=root,
+            )
             with self.assertRaises(GenerationTerminatedError):
                 acquire_generation_lease(
                     GENERATION,
@@ -221,6 +254,7 @@ class GenerationTerminationTests(unittest.TestCase):
                     report_digest="sha256:" + "c" * 64,
                     report_bytes_digest="sha256:" + "d" * 64,
                     egress_receipt_digest="sha256:" + "e" * 64,
+                    reservation_token="reservation-token",
                     root=root,
                 )
 

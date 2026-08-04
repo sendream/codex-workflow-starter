@@ -65,6 +65,23 @@ class _TestCompletionAuthority:
     def probe(self) -> None:
         return None
 
+    def prepare(self, payload: bytes) -> str:
+        return "transport-reservation-token"
+
+    def commit(self, token: str, payload: bytes) -> str:
+        if token != "transport-reservation-token":
+            raise ValueError("reservation token drifted")
+        return self.sign(payload)
+
+    def abort(self, token: str, reason: bytes) -> None:
+        if token != "transport-reservation-token" or not reason:
+            raise ValueError("abort input drifted")
+
+
+class _CommitFailCompletionAuthority(_TestCompletionAuthority):
+    def commit(self, token: str, payload: bytes) -> str:
+        raise ValueError("authority service restarted during commit")
+
 
 def _candidate() -> bytes:
     return json.dumps(
@@ -199,8 +216,8 @@ class TransportCanaryTests(unittest.TestCase):
         self.addCleanup(self._authority_patch.stop)
         self._completion_authority_patch = mock.patch.object(
             generation_termination,
-            "_COMPLETION_AUTHORITY",
-            _TestCompletionAuthority(),
+            "get_completion_authority",
+            return_value=_TestCompletionAuthority(),
         )
         self._completion_authority_patch.start()
         self.addCleanup(self._completion_authority_patch.stop)
@@ -257,6 +274,24 @@ class TransportCanaryTests(unittest.TestCase):
         run.assert_not_called()
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_reservation_failure_blocks_before_adapter_run(self, run: mock.Mock) -> None:
+        permit = _permit()
+        with mock.patch(
+            "tools.ghb_phase1b.transport_canary.prepare_completion_authority",
+            side_effect=ValueError("reservation unavailable"),
+        ):
+            with tempfile.TemporaryDirectory() as raw:
+                with self.assertRaises(ValueError):
+                    run_transport_canary(
+                        adapter=_adapter(permit),
+                        permit=permit,
+                        root=Path(raw) / "canary",
+                        experiment_generation=GENERATION,
+                        source_root=Path.cwd(),
+                    )
+        run.assert_not_called()
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_success_requires_a_closed_policy_bound_egress_receipt(self, run: mock.Mock) -> None:
         run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
         permit = _permit()
@@ -266,6 +301,22 @@ class TransportCanaryTests(unittest.TestCase):
                 experiment_generation=GENERATION, source_root=Path.cwd(),
             )
         self.assertFalse(result.passed)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_commit_failure_is_a_failed_canary_not_an_uncaught_success_path(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = _successful_run()
+        authority = _CommitFailCompletionAuthority()
+        with mock.patch.object(generation_termination, "get_completion_authority", return_value=authority):
+            permit = _permit()
+            with tempfile.TemporaryDirectory() as raw:
+                result = run_transport_canary(
+                    adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                    experiment_generation=GENERATION, source_root=Path.cwd(),
+                )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "completion_authority_commit_failed")
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_guard_failure_after_invocation_cannot_publish_success(self, run: mock.Mock) -> None:

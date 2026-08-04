@@ -42,6 +42,9 @@ _FIELDS = frozenset(
         "exit_code",
         "status",
         "test_count",
+        "executed_count",
+        "skip_count",
+        "skip_reasons",
         "runner_path",
         "runner_digest",
         "test_tree_digest",
@@ -89,7 +92,7 @@ def validate_test_receipt(
         raise TestReceiptError("test receipt must be an object")
     if set(value) != _FIELDS:
         raise TestReceiptError("test receipt fields are not closed")
-    if value["record_type"] != "stage-d-test-receipt-v1" or value["schema_version"] != 1:
+    if value["record_type"] != "stage-d-test-receipt-v2" or value["schema_version"] != 2:
         raise TestReceiptError("test receipt type or version is invalid")
     if not isinstance(value["implementation_head"], str) or not _COMMIT.fullmatch(value["implementation_head"]):
         raise TestReceiptError("test receipt implementation head is invalid")
@@ -111,6 +114,19 @@ def validate_test_receipt(
         raise TestReceiptError("test receipt does not record a passing command")
     if type(value["test_count"]) is not int or value["test_count"] < 1:
         raise TestReceiptError("test receipt test_count is invalid")
+    if type(value["executed_count"]) is not int or value["executed_count"] < 0:
+        raise TestReceiptError("test receipt executed_count is invalid")
+    if type(value["skip_count"]) is not int or value["skip_count"] < 0:
+        raise TestReceiptError("test receipt skip_count is invalid")
+    if value["executed_count"] + value["skip_count"] != value["test_count"]:
+        raise TestReceiptError("test receipt execution counts are inconsistent")
+    if (
+        not isinstance(value["skip_reasons"], list)
+        or any(type(item) is not str or not item for item in value["skip_reasons"])
+        or len(value["skip_reasons"]) != value["skip_count"]
+        or value["skip_reasons"] != sorted(value["skip_reasons"])
+    ):
+        raise TestReceiptError("test receipt skip reasons are invalid")
     if expected_test_count is not None and value["test_count"] != expected_test_count:
         raise TestReceiptError("test receipt test_count drifted")
     body = {key: item for key, item in value.items() if key != "digest"}
@@ -168,7 +184,9 @@ def _environment_digest(root: Path) -> str:
     return canonical_test_receipt_digest({"environment": _test_environment(root)})
 
 
-def _run_frozen_tests(root: Path) -> tuple[subprocess.CompletedProcess[bytes], int]:
+def _run_frozen_tests(
+    root: Path,
+) -> tuple[subprocess.CompletedProcess[bytes], int, int, list[str]]:
     environment = {
         "PATH": "/usr/bin:/bin",
         "HOME": str((Path(root) / ".test-home").resolve()),
@@ -190,10 +208,20 @@ def _run_frozen_tests(root: Path) -> tuple[subprocess.CompletedProcess[bytes], i
         )
     except OSError as error:
         raise TestReceiptError("cannot run Stage-D test command") from error
-    match = re.search(rb"Ran (\d+) tests? in", process.stdout + process.stderr)
+    output = process.stdout + process.stderr
+    match = re.search(rb"Ran (\d+) tests? in", output)
     if match is None:
         raise TestReceiptError("Stage-D test command did not produce a test count")
-    return process, int(match.group(1))
+    discovered = int(match.group(1))
+    reasons = sorted(
+        item.decode("utf-8", "replace")
+        for item in re.findall(rb"\.\.\. skipped '([^']+)'", output)
+    )
+    skip_count = len(reasons)
+    executed = discovered - skip_count
+    if executed < 0:
+        raise TestReceiptError("Stage-D test command reported invalid skip count")
+    return process, discovered, executed, reasons
 
 
 def _source_closure_is_unchanged(root: Path, implementation_head: str, current_head: str) -> bool:
@@ -256,11 +284,15 @@ def validate_test_receipt_against_root(value: object, root: Path) -> dict[str, o
         raise TestReceiptError("test receipt test tree drifted")
     if checked["environment_digest"] != _environment_digest(root):
         raise TestReceiptError("test receipt environment drifted")
-    process, count = _run_frozen_tests(root)
+    process, count, executed_count, skip_reasons = _run_frozen_tests(root)
     if process.returncode != 0 or checked["exit_code"] != 0 or checked["status"] != "passed":
         raise TestReceiptError("replayed Stage-D test command did not pass")
     if checked["test_count"] != count:
         raise TestReceiptError("replayed Stage-D test count drifted")
+    if checked["executed_count"] != executed_count:
+        raise TestReceiptError("replayed Stage-D executed count drifted")
+    if checked["skip_count"] != len(skip_reasons) or checked["skip_reasons"] != skip_reasons:
+        raise TestReceiptError("replayed Stage-D skip evidence drifted")
     if checked["stdout_digest"] != _stable_stream_digest(process.stdout):
         raise TestReceiptError("replayed Stage-D stdout drifted")
     if checked["stderr_digest"] != _stable_stream_digest(process.stderr):
@@ -280,20 +312,23 @@ def emit_test_receipt(root: Path, output: Path) -> dict[str, object]:
         from .frozen_inputs import stage_d_source_digest
 
         source_digest = stage_d_source_digest(root)
-        process, count = _run_frozen_tests(root)
+        process, count, executed_count, skip_reasons = _run_frozen_tests(root)
     except (OSError, subprocess.CalledProcessError, ValueError, TestReceiptError) as error:
         raise TestReceiptError("cannot generate test receipt") from error
     if process.returncode != 0:
         raise TestReceiptError("Stage-D test command did not produce a passing count")
     body: dict[str, object] = {
-        "record_type": "stage-d-test-receipt-v1",
-        "schema_version": 1,
+        "record_type": "stage-d-test-receipt-v2",
+        "schema_version": 2,
         "implementation_head": commit,
         "source_digest": source_digest,
         "command": list(TEST_COMMAND),
         "exit_code": process.returncode,
         "status": "passed",
         "test_count": count,
+        "executed_count": executed_count,
+        "skip_count": len(skip_reasons),
+        "skip_reasons": skip_reasons,
         "runner_path": str(Path(sys.executable).resolve()),
         "runner_digest": _runner_digest(),
         "test_tree_digest": _test_tree_digest(root),

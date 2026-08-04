@@ -32,6 +32,8 @@ READINESS_MANIFEST_FIELDS = frozenset(
         "runtime_commit",
         "source_digest",
         "test_count",
+        "executed_count",
+        "skip_count",
         "test_command",
         "test_receipt_path",
         "test_receipt_digest",
@@ -181,6 +183,12 @@ def validate_readiness_manifest(
     _digest(value["test_receipt_digest"], "test_receipt_digest")
     if type(value["test_count"]) is not int or value["test_count"] < 1:
         raise ReadinessManifestError("readiness manifest test_count is invalid")
+    if type(value["executed_count"]) is not int or value["executed_count"] < 0:
+        raise ReadinessManifestError("readiness manifest executed_count is invalid")
+    if type(value["skip_count"]) is not int or value["skip_count"] < 0:
+        raise ReadinessManifestError("readiness manifest skip_count is invalid")
+    if value["executed_count"] + value["skip_count"] != value["test_count"]:
+        raise ReadinessManifestError("readiness manifest test counts are inconsistent")
     if not isinstance(value["test_command"], str) or not value["test_command"]:
         raise ReadinessManifestError("readiness manifest test_command is invalid")
     if value["status"] != "prepared-not-authorized":
@@ -232,6 +240,10 @@ def validate_readiness_manifest(
                 expected_source_digest=str(value["source_digest"]),
                 expected_test_count=int(value["test_count"]),
             )
+            if test_receipt["executed_count"] != value["executed_count"]:
+                raise ReadinessManifestError("readiness manifest executed count drifted")
+            if test_receipt["skip_count"] != value["skip_count"]:
+                raise ReadinessManifestError("readiness manifest skip count drifted")
             # The tracked readiness assertion is part of the frozen test
             # command.  That test invokes this function with the explicit
             # private flag below so the replay does not recurse.  We do not

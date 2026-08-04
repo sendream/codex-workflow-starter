@@ -18,14 +18,17 @@ from tools.ghb_phase1b.test_receipt import (
 
 def _receipt() -> dict[str, object]:
     body: dict[str, object] = {
-        "record_type": "stage-d-test-receipt-v1",
-        "schema_version": 1,
+        "record_type": "stage-d-test-receipt-v2",
+        "schema_version": 2,
         "implementation_head": "a" * 40,
         "source_digest": "sha256:" + "1" * 64,
         "command": list(TEST_COMMAND),
         "exit_code": 0,
         "status": "passed",
         "test_count": 282,
+        "executed_count": 282,
+        "skip_count": 0,
+        "skip_reasons": [],
         "runner_path": "/usr/bin/python3",
         "runner_digest": "sha256:" + "4" * 64,
         "test_tree_digest": "sha256:" + "5" * 64,
@@ -78,6 +81,28 @@ class TestReceiptTests(unittest.TestCase):
         value = _receipt()
         with self.assertRaises(TestReceiptError):
             validate_test_receipt_against_root(value, Path.cwd())
+
+    def test_receipt_distinguishes_discovered_executed_and_skipped_tests(self) -> None:
+        value = _receipt()
+        value["test_count"] = 3
+        value["executed_count"] = 2
+        value["skip_count"] = 1
+        value["skip_reasons"] = ["installed Codex and bubblewrap are required"]
+        value["digest"] = canonical_test_receipt_digest(
+            {key: item for key, item in value.items() if key != "digest"}
+        )
+        validate_test_receipt(value, expected_implementation_head="a" * 40)
+
+    def test_receipt_rejects_inconsistent_execution_counts(self) -> None:
+        value = _receipt()
+        value["test_count"] = 2
+        value["executed_count"] = 2
+        value["skip_count"] = 1
+        value["digest"] = canonical_test_receipt_digest(
+            {key: item for key, item in value.items() if key != "digest"}
+        )
+        with self.assertRaises(TestReceiptError):
+            validate_test_receipt(value)
 
 
 if __name__ == "__main__":

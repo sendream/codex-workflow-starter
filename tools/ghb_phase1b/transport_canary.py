@@ -20,9 +20,11 @@ from .failure_taxonomy import (
     summary_digest,
 )
 from .generation_termination import (
+    abort_completion_authority,
     complete_generation_lease,
     ensure_completion_authority_ready,
     generation_state_root_from_boundary,
+    prepare_completion_authority,
     receipt_consumption_path,
     record_generation_termination,
     validate_generation_completion_record,
@@ -54,6 +56,7 @@ _FAILURE_CLASSIFICATIONS = frozenset(
         ("provider", "provider_rate_limited"),
         ("output_schema", "output_schema_rejected"),
         ("candidate_output", "candidate_output_invalid"),
+        ("authority", "completion_authority_commit_failed"),
         ("provider", "unknown_nonzero_exit"),
     }
 )
@@ -67,6 +70,7 @@ _FAILURE_RETRYABILITY = {
     "provider_rate_limited": True,
     "output_schema_rejected": False,
     "candidate_output_invalid": False,
+    "completion_authority_commit_failed": False,
     "unknown_nonzero_exit": False,
 }
 # The only historical canary currently admitted is bound to a public,
@@ -85,6 +89,33 @@ def _json_digest(value: object) -> str:
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return _digest(payload)
+
+
+def _completion_reservation_binding(
+    *,
+    generation: str,
+    authorization_id: str,
+    scope_digest: object,
+    boundary_digest: str,
+    source_digest: object,
+    manifest_digest: str,
+    nonce_digest: str,
+) -> bytes:
+    """Canonical facts the external authority reserves before execution."""
+
+    body = {
+        "record_type": "stage-d-canary-completion-reservation-v1",
+        "experiment_generation": generation,
+        "authorization_id": authorization_id,
+        "authorization_scope_digest": scope_digest,
+        "boundary_digest": boundary_digest,
+        "stage_d_source_digest": source_digest,
+        "manifest_digest": manifest_digest,
+        "single_use_nonce_digest": nonce_digest,
+    }
+    return json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")
 
 
 def _historical_source_record_projection(value: Mapping[str, object]) -> dict[str, object]:
@@ -889,8 +920,8 @@ def run_transport_canary(
     if root.exists():
         raise FileExistsError("transport canary root must be new")
     # Reserve the external completion authority before any adapter/provider
-    # execution.  A missing authority must imply zero live calls, not a
-    # post-hoc receipt failure after the Provider has already run.
+    # execution.  The reservation binds the exact generation and boundary;
+    # liveness probing alone is not an authorization transaction.
     ensure_completion_authority_ready()
     started_at_utc = _utc_now()
     prompt = build_transport_canary_prompt(generation=experiment_generation)
@@ -904,6 +935,18 @@ def run_transport_canary(
         prompt=prompt,
         timeout_seconds=120,
         environment={},
+    )
+    nonce_digest = _digest(single_use_nonce.encode("utf-8"))
+    reservation_token = prepare_completion_authority(
+        _completion_reservation_binding(
+            generation=experiment_generation,
+            authorization_id=authorization_id,
+            scope_digest=boundary.get("authorization_scope_digest"),
+            boundary_digest=permit.boundary_digest,
+            source_digest=boundary.get("stage_d_source_digest"),
+            manifest_digest=permit.manifest_digest,
+            nonce_digest=nonce_digest,
+        )
     )
     try:
         run = adapter.run(request)
@@ -989,7 +1032,6 @@ def run_transport_canary(
         )
     model_call_count = int(bool(run.invocation_started))
     finished_at_utc = _utc_now()
-    nonce_digest = _digest(single_use_nonce.encode("utf-8"))
     body = {
         "record_type": "stage-d-transport-canary-v1",
         "experiment_generation": experiment_generation,
@@ -1035,6 +1077,23 @@ def run_transport_canary(
         "generation_termination_digest": None,
     }
     if not passed:
+        try:
+            abort_completion_authority(
+                reservation_token,
+                json.dumps(
+                    {
+                        "failure_stage": failure_stage,
+                        "failure_code": failure_code,
+                        "report_digest": _json_digest(body),
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8"),
+            )
+        except Exception:
+            # The terminal failure remains authoritative locally; an abort
+            # failure is retained only as a redacted failure diagnostic.
+            pass
         failure_event_digest = _json_digest(body)
         body["generation_termination_digest"] = record_generation_termination(
             experiment_generation,
@@ -1049,6 +1108,78 @@ def run_transport_canary(
             root=generation_state_root_from_boundary(boundary),
         )
     report_digest = _json_digest(body)
+    body["report_digest"] = report_digest
+    if passed:
+        # Commit the authority transaction before publishing a success report
+        # or receipt.  A probe/reservation followed by a failed commit must be
+        # represented as a terminal failed Canary, never as an uncaught or
+        # persisted success.
+        report_bytes_digest = _digest(
+            json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        )
+        try:
+            complete_generation_lease(
+                experiment_generation,
+                report_digest=report_digest,
+                report_bytes_digest=report_bytes_digest,
+                egress_receipt_digest=str(egress_receipt_digest_value),
+                reservation_token=reservation_token,
+                root=generation_state_root_from_boundary(boundary),
+            )
+        except Exception:
+            passed = False
+            failure_stage = "authority"
+            failure_code = "completion_authority_commit_failed"
+            failure_diagnostic = {
+                "stage": "authority",
+                "code": "completion_authority_commit_failed",
+                "retryable": False,
+            }
+            failure_summary = _digest(
+                json.dumps(
+                    failure_diagnostic,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            )
+            failure_retryable = False
+            body.pop("report_digest", None)
+            body.update(
+                {
+                    "passed": False,
+                    "failure_stage": failure_stage,
+                    "failure_code": failure_code,
+                    "failure_retryable": failure_retryable,
+                    "failure_diagnostic": failure_diagnostic,
+                    "failure_diagnostic_status": "available",
+                    "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
+                    "failure_summary_digest": failure_summary,
+                    "generation_termination_digest": None,
+                }
+            )
+            try:
+                abort_completion_authority(
+                    reservation_token,
+                    b"completion authority commit failed",
+                )
+            except Exception:
+                pass
+            body["generation_termination_digest"] = record_generation_termination(
+                experiment_generation,
+                authorization_id=authorization_id,
+                failure_event_digest=_json_digest(body),
+                source_digest=str(boundary["stage_d_source_digest"]),
+                failure_stage=str(failure_stage),
+                failure_code=str(failure_code),
+                failure_retryable=False,
+                started_at_utc=started_at_utc,
+                finished_at_utc=finished_at_utc,
+                root=generation_state_root_from_boundary(boundary),
+            )
+            report_digest = _json_digest(body)
+            body["report_digest"] = report_digest
+
     result = TransportCanaryResult(
         experiment_generation=experiment_generation,
         authorization_id=authorization_id,
@@ -1091,7 +1222,6 @@ def run_transport_canary(
     )
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[report_digest] = result
-    body["report_digest"] = report_digest
     validate_persisted_transport_canary_report(
         body, expected_source_digest=str(boundary["stage_d_source_digest"])
     )
@@ -1102,14 +1232,6 @@ def run_transport_canary(
         report_path=root / "canary-report.json",
         receipt_root=root,
     )
-    if passed:
-        complete_generation_lease(
-            experiment_generation,
-            report_digest=report_digest,
-            report_bytes_digest=report_bytes_digest,
-            egress_receipt_digest=str(egress_receipt_digest_value),
-            root=generation_state_root_from_boundary(boundary),
-        )
     return result
 
 
