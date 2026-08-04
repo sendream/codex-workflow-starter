@@ -196,6 +196,38 @@ def _run_frozen_tests(root: Path) -> tuple[subprocess.CompletedProcess[bytes], i
     return process, int(match.group(1))
 
 
+def _source_closure_is_unchanged(root: Path, implementation_head: str, current_head: str) -> bool:
+    """Allow unrelated root-document commits after the runtime snapshot.
+
+    The receipt remains bound to the recorded Stage-D implementation commit;
+    the current checkout may add documentation/state files, but it may not
+    change the implementation path.  The working-tree source digest is checked
+    separately by the caller.
+    """
+
+    ancestor = subprocess.run(
+        [
+            "git", "-C", str(root), "merge-base", "--is-ancestor",
+            implementation_head, current_head,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if ancestor.returncode != 0:
+        return False
+    source_diff = subprocess.run(
+        [
+            "git", "-C", str(root), "diff", "--quiet",
+            f"{implementation_head}..{current_head}", "--", "tools/ghb_phase1b",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    return source_diff.returncode == 0
+
+
 def validate_test_receipt_against_root(value: object, root: Path) -> dict[str, object]:
     """Re-run the frozen command and compare machine-observed facts."""
 
@@ -210,7 +242,9 @@ def validate_test_receipt_against_root(value: object, root: Path) -> dict[str, o
         source_digest = stage_d_source_digest(root)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         raise TestReceiptError("cannot resolve source-bound test facts") from error
-    if checked["implementation_head"] != commit:
+    if checked["implementation_head"] != commit and not _source_closure_is_unchanged(
+        root, str(checked["implementation_head"]), commit
+    ):
         raise TestReceiptError("test receipt implementation head drifted")
     if checked["source_digest"] != source_digest:
         raise TestReceiptError("test receipt source digest drifted")
