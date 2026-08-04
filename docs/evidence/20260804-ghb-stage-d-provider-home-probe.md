@@ -29,6 +29,11 @@ The authorized executable must be the resolved regular file:
 
 The original `.../bin/codex` symlink remains rejected by design.
 
+With the disposable snapshot, a host-only `node codex.js --version` probe
+returned exit code `0` (`codex-cli 0.146.0`), with `model_call_count=0`. Only
+the bounded stderr byte count was retained; raw provider/CLI stderr was not
+written to the ledger or this evidence file.
+
 ## Probe result
 
 A host-only Route Readiness probe using the resolved executable and disposable
