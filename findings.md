@@ -48,7 +48,7 @@
 | F35 | 尚无完整零模型 `bwrap --unshare-net → loopback proxy → Unix socket → Host Guard → fake upstream` 集成测试 | S1 | fixed-locally-review-pending | fake-upstream relay, wrong-SNI, IPv4/IPv6/UDP direct-bypass tests; fresh review required |
 | F36 | bounded Provider Home 中认证材料对 Candidate 工具子进程的可读性尚未被零模型探针证明 | S1 | fixed-locally-review-pending | local Codex sandbox credential-boundary probe; no Provider call |
 | F37 | 根状态自检仍显示 `task_id=null`、`risk_tier=null`、`strict_required=false` 且无当前 run manifest，真实外部调用门禁存在 fail-open 风险 | S1 | fixed-locally-review-pending | current run manifest + strict root-state self-check pass |
-| F38 | 最终实现尚未推送到 origin，外部审核者无法取得精确远端 checkout | S1 | pending-current-push | current branch ahead origin; push is next gate |
+| F38 | 最终实现尚未推送到 origin，外部审核者无法取得精确远端 checkout | S1 | fixed-locally-review-pending | `9477b2253701cbcce0dfede6acba5f812a1457cf` is on `origin/main`; fresh source-bound review required |
 
 ## Errors / Failed Attempts
 
