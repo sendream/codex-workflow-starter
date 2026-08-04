@@ -191,11 +191,13 @@ Stage D manifest 只能在以下资料齐全后生成：
 ## Current Codex CLI route (generation-local)
 
 The current adapter implementation is a narrow Codex CLI bridge, not a
-floating model selector. The intended route for the next explicitly authorized
-Screen is `gpt-5.6-terra` with `model_reasoning_effort="xhigh"`; this is the
-normalized model identifier for the user-requested `gpt-5.6-treea-xhigh`
-spelling. `gpt-5.6-sol` with `max` is reserved for an independent route advisor
-and is not the fixed-model runner for this generation.
+floating model selector. The successor route currently prepared for exactly
+one Transport Canary is `gpt-5.6-sol` with `model_reasoning_effort="high"`.
+The historical `gpt-5.6-terra`/`xhigh` Screen is immutable failure evidence and
+must not be reused, repaired in place, or treated as the next Screen. A future
+Screen requires a separately frozen SAP and authorization after a successful
+Sol/high Canary and independent review; the current route-contract evidence is
+Canary-only because Provider Epoch is unavailable.
 
 The bridge is part of the Stage-D source digest and the exact approved argv. It
 invokes the locally approved Codex binary with `--ignore-user-config`,

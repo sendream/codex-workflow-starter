@@ -8,8 +8,8 @@ canonical JSON report in
 - Generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - Model/effort: `gpt-5.6-sol` / `high`
 - Runtime source digest:
-  `sha256:f8b08c6e690102df1c56ea43851e68b4537420a2db074efb915fea4d234ade79`
-- Runtime implementation head: `5a993ad2eccdb7c9ed3044909ff1fe0df69da6c9`
+  `sha256:960e998da96450df92e682a387d1d59f388473011291636d0fe56a3be5917864`
+- Runtime/evidence binding head: `f01b574068b957a5a33e6c3920fe0fcf60232c46`
 - Credential boundary check: `true`
 - Readiness report digest:
   `sha256:1b8a107b63b4fdd40fe06d4b2e620631f3206636bb61b2a8a86890c9802b691c`
