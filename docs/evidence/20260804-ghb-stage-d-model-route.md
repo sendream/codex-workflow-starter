@@ -4,7 +4,7 @@
 
 本文件记录的是已废止的 Terra/xhigh 路线，保留用于解释旧 Screen，不是当前活动路由。
 当前活动路线由
-[`20260804-ghb-stage-d-sol-high-generation.md`](20260804-ghb-stage-d-sol-high-generation.md)
+[`20260804-ghb-stage-d-sol-high-generation-e2.md`](20260804-ghb-stage-d-sol-high-generation-e2.md)
 和 live-gate hardening evidence 维护。
 
 ## Historical route

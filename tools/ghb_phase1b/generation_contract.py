@@ -31,6 +31,15 @@ class GenerationContract:
 
 
 SOL_HIGH_CONTRACT = GenerationContract(
+    experiment_generation=LIVE_SOL_HIGH_GENERATION,
+    model=SOL_HIGH_MODEL,
+    reasoning_effort=SOL_HIGH_REASONING_EFFORT,
+)
+
+# Keep the consumed e1 contract available only for historical evidence and
+# migration checks.  New runtime callers must use SOL_HIGH_CONTRACT, which is
+# bound to the successor generation above.
+HISTORICAL_SOL_HIGH_CONTRACT = GenerationContract(
     experiment_generation=SOL_HIGH_GENERATION,
     model=SOL_HIGH_MODEL,
     reasoning_effort=SOL_HIGH_REASONING_EFFORT,
@@ -61,6 +70,7 @@ def validate_live_generation_name(value: str) -> str:
 
 __all__ = [
     "GenerationContract",
+    "HISTORICAL_SOL_HIGH_CONTRACT",
     "LEGACY_TERRA_GENERATION",
     "SOL_HIGH_CONTRACT",
     "SOL_HIGH_GENERATION",

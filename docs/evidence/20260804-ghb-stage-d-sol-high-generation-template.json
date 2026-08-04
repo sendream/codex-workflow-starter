@@ -1,6 +1,7 @@
 {
   "record_type": "stage-d-generation-template",
-  "status": "prepared-not-authorized",
+  "status": "historical-terminal",
+  "terminal_reason": "e1-canary-consumed-and-failed-no-retry",
   "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
   "requested_model": "gpt-5.6-sol",
   "accepted_model": "gpt-5.6-sol",

@@ -23,7 +23,9 @@ A subsequent host-only probe used the real Node Codex entrypoint resolved to
 the regular file
 `/home/lsy/.nvm/versions/node/v22.22.2/lib/node_modules/@openai/codex/bin/codex.js`
 and a disposable Provider Home snapshot containing only `auth.json` and the
-optional `config.toml`. It passed all readiness checks with
+optional `config.toml`. The current e2 host-only record is bound to
+`sha256:9c9f743fc14e67675d7fb01e23e7307217c2237674cd3c887949a9b45df58f1e`.
+It passed all readiness checks with
 `model_call_count=0`; it did not invoke `codex exec` or contact a provider.
 The original `bin/codex` symlink and the 41-GB full home remain deliberately
 unusable as live bindings. The staging helper is

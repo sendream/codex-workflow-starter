@@ -1,0 +1,35 @@
+{
+  "record_type": "stage-d-generation-template",
+  "status": "prepared-not-authorized",
+  "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+  "requested_model": "gpt-5.6-sol",
+  "accepted_model": "gpt-5.6-sol",
+  "reasoning_effort": "high",
+  "screen_trial_cap": 40,
+  "formal_trial_cap": 120,
+  "manifest": {
+    "manifest_digest": null,
+    "model_digest": null,
+    "endpoint_digest": null,
+    "configuration_digest": null,
+    "provider_epoch": null,
+    "resource_contract_digest": null,
+    "codex_binary_digest": null,
+    "codex_home_digest": null,
+    "stage_d_source_digest": "sha256:9c9f743fc14e67675d7fb01e23e7307217c2237674cd3c887949a9b45df58f1e",
+    "stage_d_prelive_review_digest": null
+  },
+  "authorization": {
+    "authorization_id": null,
+    "approved_executable": null,
+    "approved_argv": null,
+    "token_accounting": null,
+    "user_authorized": false
+  },
+  "execution": {
+    "real_canary_run": false,
+    "screen_run": false,
+    "formal_run": false,
+    "m1_established": false
+  }
+}

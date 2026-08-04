@@ -1,47 +1,22 @@
-# Stage-D Sol/high Generation Preparation
+# Stage-D Sol/high e1 Historical Terminal Record
 
 ## Current boundary
 
 - Generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e1`
-- Model: `gpt-5.6-sol`
-- Reasoning effort: `high`
-- Screen cap: `40`
-- Formal cap: `120`
-- Status: `prepared-not-authorized`
-- Current Stage-D source digest:
-  `sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb`
-- Preparation implementation head: `7a90b60b98a42e4a29eba46034daa365dbd00ca9`
-- Review checkout head: `bab625806784b58b5dab68a1b15488c36ff8f38e`
+- Status: `historical-terminal`
+- Terminal reason: the one authorized e1 Canary was consumed and failed; e1
+  cannot be retried or used as a predecessor for a new live call.
 
-本记录只表示当前非授权 Generation 准备状态；任何 source-bound review 只覆盖其明确
-绑定的 runtime/source digest，旧 review 不得复用。
+This file is retained as historical evidence only. It is not an active
+generation template, authorization packet, route-readiness result, or source-
+bound review. The active successor is documented in
+[`20260804-ghb-stage-d-sol-high-generation-e2.md`](20260804-ghb-stage-d-sol-high-generation-e2.md)
+and the non-authorizing e2 template is
+[`20260804-ghb-stage-d-sol-high-generation-e2-template.json`](20260804-ghb-stage-d-sol-high-generation-e2-template.json).
 
-## What is intentionally not present
+## What cannot be inferred
 
-This record is a generation contract, not an authorization packet. It contains
-no provider credential, endpoint secret, fabricated pass status, manifest
-digest, pre-live review digest, or live-boundary permit. A real transport
-canary and the 40-trial Screen require a new source-bound review and an
-explicit authorization packet for this exact generation.
-
-The previous Terra/xhigh Screen remains immutable at
-`.agent-state/experiments/ghb-calibration-v2-g10-task80-screen-r2` and in
-[`20260804-ghb-stage-d-screen-r2.md`](20260804-ghb-stage-d-screen-r2.md). Its
-`0/40` result is a candidate failure record, not a reason to patch or reuse the
-generation.
-
-## Gate order
-
-1. Zero-model Route Readiness: resolved regular executable, bounded Provider
-   Home snapshot, exact route, Sandbox command construction, and no Trial/model
-   call.
-2. Fresh source-bound pre-live review and explicit authorization for this
-   generation.
-3. A separately authorized transport canary in its own root; it is not part of
-   Screen/Formal statistics and cannot establish M1.
-4. New 40-trial Screen. A failed Screen blocks Formal.
-5. Only a passed Screen and another valid gate can permit at most 120 Formal
-   trials.
-
-No step above authorizes production, Probation, M2, B0–B3, Evolver or
-WorkBuddyBench transfer.
+The historical e1 record does not establish a Provider root cause for the
+non-zero exit. It does not authorize e2, Screen, Formal, M0, Attestation, M1,
+or production use. Old e1 receipts, permits, leases and reports must not be
+copied into the e2 evidence chain.
