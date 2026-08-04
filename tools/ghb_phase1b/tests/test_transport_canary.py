@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
@@ -12,6 +13,7 @@ from tools.ghb_phase1b.coordinator import _json_digest
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.transport_canary import (
     build_transport_canary_prompt,
+    is_issued_transport_canary_receipt,
     run_transport_canary,
 )
 
@@ -38,6 +40,11 @@ def _permit(generation: str = GENERATION) -> LiveRunPermit:
         {
             "approved_argv": ("/usr/bin/true",),
             "authorization_id": "canary-approval",
+            "authorization_phase": "canary",
+            "authorization_scope_digest": "sha256:" + "e" * 64,
+            "single_use_nonce": "nonce-stage-d-canary-" + uuid.uuid4().hex,
+            "predecessor_receipt_digest": None,
+            "predecessor_review_digest": None,
             "experiment_generation": generation,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
@@ -93,6 +100,13 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertFalse((root / "screen").exists())
             report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["record_type"], "stage-d-transport-canary-v1")
+            self.assertEqual(
+                result.report_digest,
+                _json_digest({key: value for key, value in report.items() if key != "report_digest"}),
+            )
+            self.assertTrue(is_issued_transport_canary_receipt(result))
+            forged = dict(report)
+            self.assertFalse(is_issued_transport_canary_receipt(forged))
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_malformed_output_is_a_redacted_candidate_failure(self, run: mock.Mock) -> None:
@@ -123,6 +137,33 @@ class TransportCanaryTests(unittest.TestCase):
                     adapter=adapter, permit=other, root=root, experiment_generation=GENERATION
                 )
             self.assertFalse(root.exists())
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_one_canary_permit_cannot_be_consumed_twice(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            first = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "first",
+                experiment_generation=GENERATION,
+            )
+            self.assertTrue(first.passed)
+            with self.assertRaises(ValueError):
+                run_transport_canary(
+                    adapter=_adapter(permit), permit=permit, root=Path(raw) / "second",
+                    experiment_generation=GENERATION,
+                )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run", side_effect=RuntimeError("startup"))
+    def test_startup_failure_is_not_counted_as_provider_model_call(self, _run: mock.Mock) -> None:
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION,
+            )
+        self.assertEqual(result.attempt_count, 1)
+        self.assertEqual(result.model_call_count, 0)
 
 
 if __name__ == "__main__":

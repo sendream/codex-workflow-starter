@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -15,6 +16,7 @@ from .codex_bridge import (
     BridgeError,
     digest_codex_binary,
     digest_codex_home,
+    validate_provider_home_shape,
     validate_live_bridge_argv,
 )
 from .frozen_inputs import (
@@ -23,7 +25,7 @@ from .frozen_inputs import (
     assert_benchmark_tree_unchanged,
     stage_d_source_digest,
 )
-from .manifest import ManifestError, validate_manifest
+from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
 from .preflight import PreflightError, run_read_only_preflight
 from .sandbox_runtime import ReadScopeProbeResult, SandboxError, run_read_scope_probe
 
@@ -67,6 +69,8 @@ _PREFLIGHT_MANIFEST_FIELDS = frozenset(
         "trial_cap",
     }
 )
+_CONSUMED_NONCES: set[str] = set()
+_CONSUMED_NONCES_LOCK = threading.Lock()
 
 
 def _preflight_review(review: Mapping[str, object], *, stage_digest: str) -> dict[str, object]:
@@ -235,6 +239,11 @@ def validate_live_boundary(
         "record_type": "stage-d-live-boundary-v1",
         "suite_generation": packet["suite_generation"],
         "authorization_id": packet["authorization_id"],
+        "authorization_phase": packet["authorization_phase"],
+        "authorization_scope_digest": packet["authorization_scope_digest"],
+        "single_use_nonce": packet["single_use_nonce"],
+        "predecessor_receipt_digest": packet["predecessor_receipt_digest"],
+        "predecessor_review_digest": packet["predecessor_review_digest"],
         "approved_executable": packet["approved_executable"],
         "approved_argv": list(approved_argv),
         "requested_model": packet["requested_model"],
@@ -265,6 +274,7 @@ def authorize_live_run(
     frozen: FrozenInputs,
     source_root: Path,
     adapter_argv: Sequence[str],
+    runtime_artifacts: Mapping[str, object] | None = None,
 ) -> LiveRunPermit:
     """Perform every admission check before a real adapter can be created.
 
@@ -286,6 +296,7 @@ def authorize_live_run(
         if authorization_packet is None:
             raise LiveBoundaryError("explicit live authorization packet is required")
         packet = validate_authorization_packet(authorization_packet)
+        validate_runtime_artifacts(packet=packet, runtime_artifacts=runtime_artifacts)
         if packet["stage_d_source_digest"] != stage_digest:
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
         expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
@@ -310,6 +321,7 @@ def authorize_live_run(
             raise LiveBoundaryError("bridge argv route binding drifted")
         if digest_codex_binary(Path(inner_executable)) != binary_digest:
             raise LiveBoundaryError("approved Codex executable digest drifted")
+        validate_provider_home_shape(Path(inner_home))
         if digest_codex_home(Path(inner_home)) != home_digest:
             raise LiveBoundaryError("approved Codex home digest drifted")
         read_scope_probe: ReadScopeProbeResult = run_read_scope_probe(Path(source_root))
@@ -323,6 +335,7 @@ def authorize_live_run(
         LiveBoundaryError,
         FrozenInputError,
         PreflightError,
+        ManifestError,
         SandboxError,
         OSError,
         TypeError,
@@ -356,9 +369,27 @@ def authorize_live_run(
     )
 
 
+def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
+    """Consume one phase-scoped permit exactly once in this process."""
+
+    if type(permit) is not LiveRunPermit:
+        raise LiveBoundaryError("a sealed LiveRunPermit is required")
+    permit._validate()
+    if permit.boundary.get("authorization_phase") != phase:
+        raise LiveBoundaryError("live permit phase does not match the requested operation")
+    nonce = permit.boundary.get("single_use_nonce")
+    if not isinstance(nonce, str) or not nonce:
+        raise LiveBoundaryError("live permit single-use nonce is missing")
+    with _CONSUMED_NONCES_LOCK:
+        if nonce in _CONSUMED_NONCES:
+            raise LiveBoundaryError("live permit has already been consumed")
+        _CONSUMED_NONCES.add(nonce)
+
+
 __all__ = [
     "LiveBoundaryError",
     "LiveRunPermit",
     "authorize_live_run",
+    "consume_live_permit",
     "validate_live_boundary",
 ]

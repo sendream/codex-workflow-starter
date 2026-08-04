@@ -180,6 +180,9 @@ class AdapterTests(unittest.TestCase):
             bridge.write_text("# probe", encoding="utf-8")
             home = root / "codex-home"
             home.mkdir()
+            auth = home / "auth.json"
+            auth.write_text("auth", encoding="utf-8")
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             executable = root / "codex"
             executable.write_text("#!/bin/sh\n", encoding="utf-8")
             executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
@@ -211,6 +214,9 @@ class AdapterTests(unittest.TestCase):
             bridge.write_text("# probe", encoding="utf-8")
             home = root / "codex-home"
             home.mkdir()
+            auth = home / "auth.json"
+            auth.write_text("auth", encoding="utf-8")
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             node_root = root / "node"
             (node_root / "bin").mkdir(parents=True)
             (node_root / "bin" / "node").write_text("# node", encoding="utf-8")

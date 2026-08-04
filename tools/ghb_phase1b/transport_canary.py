@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -13,7 +14,7 @@ from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
 from .case_contract import CaseContractError, parse_candidate_trial_output
 from .failure_taxonomy import classify_process_failure, summary_digest
 from .generation_contract import validate_generation_name
-from .live_boundary import LiveRunPermit
+from .live_boundary import LiveRunPermit, consume_live_permit
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
@@ -34,7 +35,13 @@ def _json_digest(value: object) -> str:
 class TransportCanaryResult:
     experiment_generation: str
     authorization_id: str
+    model: str
+    reasoning_effort: str
+    manifest_digest: str
+    boundary_digest: str
+    prompt_digest: str
     passed: bool
+    attempt_count: int
     model_call_count: int
     return_code: int | None
     failure_stage: str | None
@@ -42,6 +49,34 @@ class TransportCanaryResult:
     output_digest: str
     report_digest: str
     failure_summary_digest: str | None = None
+    authorization_phase: str = "canary"
+    single_use_nonce: str = ""
+
+
+_ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
+_CONSUMED_RECEIPTS: set[str] = set()
+_RECEIPT_LOCK = threading.Lock()
+
+
+def is_issued_transport_canary_receipt(value: object) -> bool:
+    """Return true only for the exact object issued by this process."""
+
+    if type(value) is not TransportCanaryResult:
+        return False
+    with _RECEIPT_LOCK:
+        return _ISSUED_RECEIPTS.get(value.report_digest) is value
+
+
+def consume_transport_canary_receipt(value: object) -> None:
+    """Consume a runner-issued receipt exactly once."""
+
+    if not is_issued_transport_canary_receipt(value):
+        raise ValueError("transport canary receipt was not issued by the runner")
+    assert isinstance(value, TransportCanaryResult)
+    with _RECEIPT_LOCK:
+        if value.report_digest in _CONSUMED_RECEIPTS:
+            raise ValueError("transport canary receipt has already been consumed")
+        _CONSUMED_RECEIPTS.add(value.report_digest)
 
 
 def build_transport_canary_prompt(*, generation: str) -> bytes:
@@ -101,7 +136,10 @@ def _write_report(
         "record_type": "stage-d-transport-canary-v1",
         "experiment_generation": result.experiment_generation,
         "authorization_id": result.authorization_id,
+        "authorization_phase": result.authorization_phase,
+        "single_use_nonce": result.single_use_nonce,
         "passed": result.passed,
+        "attempt_count": result.attempt_count,
         "model_call_count": result.model_call_count,
         "return_code": result.return_code,
         "failure_stage": result.failure_stage,
@@ -142,6 +180,11 @@ def run_transport_canary(
     authorization_id = boundary.get("authorization_id")
     if not isinstance(authorization_id, str) or not authorization_id:
         raise ValueError("transport canary authorization identity is missing")
+    if boundary.get("authorization_phase") != "canary":
+        raise ValueError("transport canary requires a canary-scoped permit")
+    single_use_nonce = boundary.get("single_use_nonce")
+    if not isinstance(single_use_nonce, str) or not single_use_nonce:
+        raise ValueError("transport canary single-use nonce is missing")
     root = Path(root)
     if root.exists():
         raise FileExistsError("transport canary root must be new")
@@ -149,6 +192,7 @@ def run_transport_canary(
     root.mkdir(parents=True)
     workspace = root / "workspace"
     workspace.mkdir()
+    consume_live_permit(permit, phase="canary")
     request = AgentRequest(
         trial_id="stage-d-transport-canary",
         workspace=workspace,
@@ -185,15 +229,20 @@ def run_transport_canary(
             )
     else:
         failure_stage, failure_code, failure_summary = _failure_from_result(run)
+    model_call_count = 0 if run.failure_domain == "infra" else 1
     body = {
         "record_type": "stage-d-transport-canary-v1",
         "experiment_generation": experiment_generation,
         "authorization_id": authorization_id,
+        "authorization_phase": "canary",
+        "single_use_nonce": single_use_nonce,
         "passed": passed,
-        "model_call_count": 1,
+        "attempt_count": 1,
+        "model_call_count": model_call_count,
         "return_code": run.return_code,
         "failure_stage": failure_stage,
         "failure_code": failure_code,
+        "failure_summary_digest": failure_summary,
         "output_digest": _digest(run.stdout),
         "prompt_digest": _digest(prompt),
         "model": boundary["model"],
@@ -205,15 +254,25 @@ def run_transport_canary(
     result = TransportCanaryResult(
         experiment_generation=experiment_generation,
         authorization_id=authorization_id,
+        model=str(boundary["model"]),
+        reasoning_effort=str(boundary["reasoning_effort"]),
+        manifest_digest=permit.manifest_digest,
+        boundary_digest=permit.boundary_digest,
+        prompt_digest=_digest(prompt),
         passed=passed,
-        model_call_count=1,
+        attempt_count=1,
+        model_call_count=model_call_count,
         return_code=run.return_code,
         failure_stage=failure_stage,
         failure_code=failure_code,
         output_digest=_digest(run.stdout),
         report_digest=report_digest,
         failure_summary_digest=failure_summary,
+        authorization_phase="canary",
+        single_use_nonce=single_use_nonce,
     )
+    with _RECEIPT_LOCK:
+        _ISSUED_RECEIPTS[report_digest] = result
     _write_report(root, result, prompt_digest=_digest(prompt), permit=permit)
     return result
 
@@ -221,5 +280,7 @@ def run_transport_canary(
 __all__ = [
     "TransportCanaryResult",
     "build_transport_canary_prompt",
+    "consume_transport_canary_receipt",
+    "is_issued_transport_canary_receipt",
     "run_transport_canary",
 ]

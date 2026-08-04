@@ -18,7 +18,7 @@ from .adapter import (
     ZeroModelFakeAdapter,
 )
 from .evidence import append_record, write_report
-from .live_boundary import LiveRunPermit, authorize_live_run
+from .live_boundary import LiveRunPermit, authorize_live_run, consume_live_permit
 from .frozen_inputs import (
     FrozenInputError,
     FrozenInputs,
@@ -26,6 +26,12 @@ from .frozen_inputs import (
     stage_d_source_digest,
 )
 from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_formal_schedule, build_screen_schedule
+from .transport_canary import (
+    TransportCanaryResult,
+    consume_transport_canary_receipt,
+    is_issued_transport_canary_receipt,
+)
+from .manifest import ManifestError, validate_manifest
 
 
 class CoordinatorError(ValueError):
@@ -103,72 +109,45 @@ def _validate_manifest(manifest: Mapping[str, object]) -> None:
 
 
 def _validate_transport_canary_report(
-    report: Mapping[str, object] | None,
+    report: object,
     *,
     manifest: Mapping[str, object],
     permit: LiveRunPermit,
 ) -> None:
     """Require one passed, route- and permit-bound canary before live Screen."""
 
-    if not isinstance(report, Mapping):
-        raise CoordinatorError("live Screen requires a passed transport canary")
-    expected_fields = {
-        "record_type",
-        "experiment_generation",
-        "authorization_id",
-        "model",
-        "reasoning_effort",
-        "passed",
-        "model_call_count",
-        "return_code",
-        "failure_stage",
-        "failure_code",
-        "failure_summary_digest",
-        "output_digest",
-        "prompt_digest",
-        "manifest_digest",
-        "boundary_digest",
-        "report_digest",
-    }
-    if set(report) != expected_fields:
-        raise CoordinatorError("transport canary report fields are not closed")
+    if type(report) is not TransportCanaryResult or not is_issued_transport_canary_receipt(report):
+        raise CoordinatorError("live Screen requires a runner-issued transport canary receipt")
+    assert isinstance(report, TransportCanaryResult)
     if (
-        report["record_type"] != "stage-d-transport-canary-v1"
-        or report["passed"] is not True
-        or report["model_call_count"] != 1
-        or report["return_code"] != 0
-        or report["failure_stage"] is not None
-        or report["failure_code"] is not None
-        or report["failure_summary_digest"] is not None
+        report.authorization_phase != "canary"
+        or report.passed is not True
+        or report.model_call_count != 1
+        or report.return_code != 0
+        or report.failure_stage is not None
+        or report.failure_code is not None
+        or report.failure_summary_digest is not None
     ):
         raise CoordinatorError("transport canary did not pass")
-    if report["experiment_generation"] != manifest.get("experiment_generation"):
+    if report.experiment_generation != manifest.get("experiment_generation"):
         raise CoordinatorError("transport canary generation drifted")
-    if report["experiment_generation"] != permit.boundary.get("experiment_generation"):
+    if report.experiment_generation != permit.boundary.get("experiment_generation"):
         raise CoordinatorError("transport canary permit generation drifted")
-    if report["authorization_id"] != permit.boundary.get("authorization_id"):
-        raise CoordinatorError("transport canary authorization drifted")
-    if report["model"] != manifest.get("model") or report["model"] != permit.boundary.get("model"):
+    if report.report_digest != permit.boundary.get("predecessor_receipt_digest"):
+        raise CoordinatorError("transport canary receipt is not bound to this Screen authorization")
+    if report.model != manifest.get("model") or report.model != permit.boundary.get("model"):
         raise CoordinatorError("transport canary model route drifted")
-    if report["reasoning_effort"] != manifest.get("reasoning_effort") or report["reasoning_effort"] != permit.boundary.get("reasoning_effort"):
+    if report.reasoning_effort != manifest.get("reasoning_effort") or report.reasoning_effort != permit.boundary.get("reasoning_effort"):
         raise CoordinatorError("transport canary reasoning route drifted")
-    if report["manifest_digest"] != permit.manifest_digest or report["manifest_digest"] != _json_digest(dict(manifest)):
+    if report.manifest_digest != permit.manifest_digest or report.manifest_digest != _json_digest(dict(manifest)):
         raise CoordinatorError("transport canary manifest binding drifted")
-    if report["boundary_digest"] != permit.boundary_digest:
+    if not isinstance(report.boundary_digest, str) or report.boundary_digest != permit.boundary_digest:
         raise CoordinatorError("transport canary boundary binding drifted")
-    for field in ("output_digest", "prompt_digest", "manifest_digest", "boundary_digest"):
-        value = report[field]
+    for field in ("output_digest", "report_digest", "manifest_digest", "boundary_digest"):
+        value = getattr(report, field)
         if not isinstance(value, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
             raise CoordinatorError(f"transport canary {field} is invalid")
-    if report["failure_summary_digest"] is not None:
-        if (
-            not isinstance(report["failure_summary_digest"], str)
-            or re.fullmatch(r"sha256:[0-9a-f]{64}", report["failure_summary_digest"]) is None
-        ):
-            raise CoordinatorError("transport canary failure summary digest is invalid")
-    body = {key: value for key, value in report.items() if key != "report_digest"}
-    if report["report_digest"] != _json_digest(body):
-        raise CoordinatorError("transport canary report digest drifted")
+    consume_transport_canary_receipt(report)
 
 
 def _request(
@@ -301,6 +280,11 @@ def _adapter_boundary(
             raise CoordinatorError("live permit integrity drifted") from error
         if source_root is None:
             raise CoordinatorError("authorized adapter requires Stage-D source root")
+        if manifest is not None:
+            try:
+                validate_manifest(manifest)
+            except (ManifestError, TypeError, AttributeError) as error:
+                raise CoordinatorError("authorized adapter requires a complete active manifest") from error
         try:
             assert_benchmark_tree_unchanged(source_root, live_permit.source_commit)
             current_stage_digest = stage_d_source_digest(source_root)
@@ -352,6 +336,11 @@ def _validate_screen_binding(
         raise CoordinatorError("Screen ledger is incomplete")
     if screen.get("records_digest") != _digest(ledger_path.read_bytes()):
         raise CoordinatorError("Screen ledger digest drifted")
+    report_digest = screen.get("report_digest")
+    if not isinstance(report_digest, str) or report_digest != _json_digest(
+        {key: value for key, value in screen.items() if key != "report_digest"}
+    ):
+        raise CoordinatorError("Screen report digest drifted")
     expected_ids = {trial.trial_id for trial in expected_schedule}
     seen_ids: set[str] = set()
     record_values: list[Mapping[str, object]] = []
@@ -380,10 +369,13 @@ def _validate_screen_binding(
     ):
         raise CoordinatorError("Screen report status is not derived from its ledger")
     expected_boundary = binding.get("boundary_digest") if binding else None
-    if screen.get("boundary_digest") != expected_boundary:
+    if binding and binding.get("authorization_phase") == "formal":
+        if screen.get("report_digest") != binding.get("predecessor_receipt_digest"):
+            raise CoordinatorError("Formal authorization is not bound to this Screen report")
+    elif screen.get("boundary_digest") != expected_boundary:
         raise CoordinatorError("Screen live-boundary binding drifted")
     expected_authorization = binding.get("authorization_id") if binding else None
-    if screen.get("authorization_id") != expected_authorization:
+    if binding and binding.get("authorization_phase") != "formal" and screen.get("authorization_id") != expected_authorization:
         raise CoordinatorError("Screen authorization binding drifted")
     expected_source = binding.get("source_commit") if binding else None
     if screen.get("source_commit") != expected_source:
@@ -448,6 +440,7 @@ def _run_schedule(
         "schedule_digest": schedule[0].schedule_digest if schedule else None,
         "records_digest": _digest(ledger.read_bytes()),
     }
+    report["report_digest"] = _json_digest(report)
     write_report(channel_root / "report.json", report)
     return report
 
@@ -461,7 +454,7 @@ def run_screen(
     evaluation_factory: _EvaluationFactory | None = None,
     live_permit: LiveRunPermit | None = None,
     source_root: Path | None = None,
-    transport_canary_report: Mapping[str, object] | None = None,
+    transport_canary_report: object = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     if type(adapter) is AuthorizedCommandAdapter:
@@ -470,6 +463,7 @@ def run_screen(
         _validate_transport_canary_report(
             transport_canary_report, manifest=manifest, permit=live_permit
         )
+        consume_live_permit(live_permit, phase="screen")
     _adapter_boundary(adapter, live_permit, manifest, source_root)
     return _run_schedule(
         schedule=build_screen_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
@@ -493,6 +487,7 @@ def run_formal(
     evaluation_factory: _EvaluationFactory | None = None,
     live_permit: LiveRunPermit | None = None,
     source_root: Path | None = None,
+    screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
@@ -508,6 +503,8 @@ def run_formal(
         {
             "boundary_digest": live_permit.boundary_digest,
             "authorization_id": live_permit.boundary["authorization_id"],
+            "authorization_phase": live_permit.boundary.get("authorization_phase"),
+            "predecessor_receipt_digest": live_permit.boundary.get("predecessor_receipt_digest"),
             "source_commit": live_permit.source_commit,
             "stage_d_source_digest": live_permit.stage_d_source_digest,
         }
@@ -520,6 +517,12 @@ def run_formal(
         expected_schedule=screen_schedule,
         binding=binding,
     )
+    if type(adapter) is AuthorizedCommandAdapter:
+        if type(live_permit) is not LiveRunPermit:
+            raise CoordinatorError("authorized Formal requires a sealed permit")
+        if live_permit.boundary.get("predecessor_review_digest") != screen_review_digest:
+            raise CoordinatorError("Formal requires an independent Screen review digest")
+        consume_live_permit(live_permit, phase="formal")
     return _run_schedule(
         schedule=build_formal_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
         adapter=adapter,
@@ -544,10 +547,11 @@ def run_authorized_screen(
     output_root: Path,
     projection_factory: _ProjectionFactory,
     evaluation_factory: _EvaluationFactory,
-    transport_canary_report: Mapping[str, object] | None = None,
+    transport_canary_report: object = None,
     allowed_environment: frozenset[str] = frozenset(),
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
+    runtime_artifacts: Mapping[str, object] | None = None,
 ) -> Mapping[str, object]:
     if allowed_environment:
         raise CoordinatorError(
@@ -560,6 +564,7 @@ def run_authorized_screen(
         frozen=frozen,
         source_root=source_root,
         adapter_argv=adapter_argv,
+        runtime_artifacts=runtime_artifacts,
     )
     adapter = AuthorizedCommandAdapter(
         CommandAdapter(
@@ -597,6 +602,8 @@ def run_authorized_formal(
     allowed_environment: frozenset[str] = frozenset(),
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
+    runtime_artifacts: Mapping[str, object] | None = None,
+    screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
     if allowed_environment:
         raise CoordinatorError(
@@ -609,6 +616,7 @@ def run_authorized_formal(
         frozen=frozen,
         source_root=source_root,
         adapter_argv=adapter_argv,
+        runtime_artifacts=runtime_artifacts,
     )
     adapter = AuthorizedCommandAdapter(
         CommandAdapter(
@@ -628,6 +636,7 @@ def run_authorized_formal(
         evaluation_factory=evaluation_factory,
         live_permit=permit,
         source_root=source_root,
+        screen_review_digest=screen_review_digest,
     )
 
 

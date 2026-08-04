@@ -64,15 +64,15 @@ if prompt == b"bad":
     output.write_text("not-json", encoding="utf-8")
 else:
     output.write_bytes(
-        (pathlib.Path(os.environ["CODEX_HOME"]) / "fake-response.json").read_bytes()
+        (pathlib.Path(os.environ["CODEX_HOME"]) / "auth.json").read_bytes()
     )
 '''
 
 
 class CodexBridgeTests(unittest.TestCase):
     def test_model_route_is_explicit_and_not_latest_floating(self) -> None:
-        self.assertEqual(BRIDGE_MODEL, "gpt-5.6-terra")
-        self.assertEqual(BRIDGE_REASONING_EFFORT, "xhigh")
+        self.assertEqual(BRIDGE_MODEL, "gpt-5.6-sol")
+        self.assertEqual(BRIDGE_REASONING_EFFORT, "high")
 
     def test_codex_home_digest_is_stable_across_sandbox_mount_paths(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -81,8 +81,10 @@ class CodexBridgeTests(unittest.TestCase):
             second = root / "second"
             first.mkdir()
             second.mkdir()
-            (first / "auth.json").write_text("auth", encoding="utf-8")
-            (second / "auth.json").write_text("auth", encoding="utf-8")
+            for home in (first, second):
+                auth = home / "auth.json"
+                auth.write_text("auth", encoding="utf-8")
+                auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             self.assertEqual(digest_codex_home(first), digest_codex_home(second))
 
     def test_provider_home_snapshot_ignores_unbounded_history_and_copies_allowlist(self) -> None:
@@ -140,9 +142,9 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn("read-only", argv)
         self.assertIn("--output-schema", argv)
         self.assertIn("--output-last-message", argv)
-        self.assertIn("gpt-5.6-terra", argv)
-        self.assertIn('model_reasoning_effort="xhigh"', argv)
-        self.assertNotIn("gpt-5.6-sol", argv)
+        self.assertIn("gpt-5.6-sol", argv)
+        self.assertIn('model_reasoning_effort="high"', argv)
+        self.assertNotIn("gpt-5.6-terra", argv)
 
     def test_argv_can_bind_a_new_sol_high_route_explicitly(self) -> None:
         argv = build_codex_argv(
@@ -175,14 +177,18 @@ class CodexBridgeTests(unittest.TestCase):
     def test_bridge_uses_output_file_and_emits_only_canonical_candidate(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
+            home = root / "home"
+            home.mkdir()
             fake = root / "fake-codex.py"
             fake.write_text(FAKE_CODEX, encoding="utf-8")
             fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
-            (root / "fake-response.json").write_bytes(_candidate())
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             result = run_codex_bridge(
                 _bundle(),
                 codex_executable=sys.executable,
-                codex_home=root,
+                codex_home=home,
                 codex_script=fake,
                 allow_test_seam=True,
                 timeout_seconds=2,
@@ -192,6 +198,8 @@ class CodexBridgeTests(unittest.TestCase):
     def test_bridge_rejects_bad_model_result(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
+            home = root / "home"
+            home.mkdir()
             fake = root / "fake-codex.py"
             fake.write_text(FAKE_CODEX, encoding="utf-8")
             fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
@@ -199,28 +207,61 @@ class CodexBridgeTests(unittest.TestCase):
                 run_codex_bridge(
                     b"bad",
                     codex_executable=sys.executable,
-                    codex_home=root,
+                    codex_home=home,
                     codex_script=fake,
                     allow_test_seam=True,
                     timeout_seconds=2,
                 )
 
+    def test_bridge_rejects_unbounded_provider_stderr(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            fake = root / "noisy-codex.py"
+            fake.write_text(
+                "import pathlib, sys\n"
+                "sys.stderr.write('x' * 200000)\n"
+                "sys.stderr.flush()\n"
+                "out = pathlib.Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
+                "out.write_bytes((pathlib.Path(sys.argv[0]).parent / 'response.json').read_bytes())\n",
+                encoding="utf-8",
+            )
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            (home / "auth.json").write_bytes(_candidate())
+            (home / "auth.json").chmod(stat.S_IRUSR | stat.S_IWUSR)
+            (root / "response.json").write_bytes(_candidate())
+            with self.assertRaises(BridgeError) as context:
+                run_codex_bridge(
+                    _bundle(),
+                    codex_executable=sys.executable,
+                    codex_home=home,
+                    codex_script=fake,
+                    allow_test_seam=True,
+                    timeout_seconds=2,
+                )
+            self.assertIn("stderr", str(context.exception).lower())
+
     def test_direct_bridge_cli_works_through_empty_environment_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
+            home = root / "home"
+            home.mkdir()
             fake = root / "fake-codex"
             fake.write_text(
                 "#!/usr/bin/env python3\n"
                 "import os, pathlib, sys\n"
                 "out = pathlib.Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
                 "if sys.stdin.buffer.read():\n"
-                "    out.write_bytes((pathlib.Path(os.environ['CODEX_HOME']) / 'fake-response.json').read_bytes())\n",
+                "    out.write_bytes((pathlib.Path(os.environ['CODEX_HOME']) / 'auth.json').read_bytes())\n",
                 encoding="utf-8",
             )
             fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
-            (root / "fake-response.json").write_bytes(_candidate())
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             binary_digest = digest_codex_binary(fake)
-            home_digest = digest_codex_home(root)
+            home_digest = digest_codex_home(home)
             bridge = Path(__file__).parents[1] / "codex_bridge.py"
             adapter = CommandAdapter(
                 (
@@ -229,7 +270,7 @@ class CodexBridgeTests(unittest.TestCase):
                     "--codex-executable",
                     str(fake),
                     "--codex-home",
-                    str(root),
+                    str(home),
                     "--codex-binary-digest",
                     binary_digest,
                     "--codex-home-digest",

@@ -3,10 +3,10 @@
 ## Current Status
 
 - 当前阶段：验证中（授权前）
-- Active task id：`20260804-ghb-stage-d-route-readiness`
+- Active task id：`20260804-ghb-stage-d-live-gate-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：Sol/high Generation 的 source-bound review 和授权前收口
+- Current focus：Sol/high Generation 的 live gate hardening、source-bound review 和授权前收口
 - Next Action：取得 fresh pre-live review 与明确 Transport Canary 授权
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
@@ -14,15 +14,18 @@
 
 - 脱敏失败 taxonomy 和 Adapter/Coordinator Ledger 字段。
 - `gpt-5.6-sol/high`、Generation、Manifest、Authorization、Bridge、Permit 精确绑定。
+- 相位化一次性授权：Canary → Screen → Formal，带 scope digest、nonce 和 predecessor 证据。
+- endpoint/configuration/resource 运行时合同重新计算，拒绝内容漂移。
 - 零模型 Route Readiness（resolved CLI/Node、bounded Provider Home/config/model/effort/Sandbox）。
-- 独立 Transport Canary、报告 Digest 和 Screen admission gate。
+- 独立 Transport Canary、报告自洽 Digest 和 Screen admission gate。
+- Provider stderr 上限、process-group 清理和旧 Terra 默认路由移除。
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`143/143`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`155/155`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
@@ -38,10 +41,10 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:76b9fc64e3961de69f72869fb3cca4be7db7d58ba627e99e1c72a57ad255ca20`
-- Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-route-readiness-review.md`
+- Current implementation source digest：`sha256:cb14d0e513450c4cf95e88be3efcf5da3ef1a29dd72b8a8e98085984911cd0eb`
+- Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：fresh review → explicit canary authorization → Canary → Screen → independent review → Formal authorization。
+- Remaining：fresh source-bound review → explicit canary authorization → Canary → Screen → independent review → Formal authorization。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

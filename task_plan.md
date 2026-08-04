@@ -3,15 +3,16 @@
 ## Current phase
 
 - 阶段：验证中（真实模型实验授权前）
-- Active task id：`20260804-ghb-stage-d-route-readiness`
+- Active task id：`20260804-ghb-stage-d-live-gate-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e1`
 
 ## 当前结论
 
-Stage-D 本地合同、失败证据、精确路由绑定、零模型 Route Readiness 和独立
-Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live review 和
-真实授权，因此不得调用真实模型、运行 Screen 或生成 M1。
+Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
+授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
+已实现。新 Generation 尚未获得 source-bound pre-live review 和真实授权，因此不得
+调用真实模型、运行 Screen 或生成 M1。
 
 ## Requirement Contract
 
@@ -37,6 +38,10 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 | E3 | technical | `route_readiness.py`, `codex_bridge.py` | zero-model checks and bounded Provider Home | synthetic + host-only probe pass, 0 calls | done |
 | E4 | technical | `transport_canary.py`, coordinator | isolated canary and Screen gate | fake canary tests pass | done |
 | E5 | docs | root state/evidence/handoff | compact active state and history links | diff/self-check pass | done |
+| H1 | technical | authorization/live boundary | phase/nonce/predecessor and scope digest | tests pass | done |
+| H2 | technical | manifest | endpoint/config/resource digest re-computation | tests pass | done |
+| H3 | technical | bridge/readiness | bounded Provider Home, exact argv, bounded stderr | tests pass | done |
+| H4 | technical | transport/coordinator | one-time receipt and report self-digest | tests pass | done |
 | E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |
 
 ## Gate order
@@ -52,7 +57,7 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 143 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 155 tests, compile, diff-check | latest command output |
 | benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
@@ -63,6 +68,9 @@ Transport Canary 已实现。新 Generation 尚未获得 source-bound pre-live r
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
+- Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
+- Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
+  endpoint secret is stored in this repository.
 - M1/M2, WorkBuddyBench transfer, B0–B3, Evolver, Probation and Production remain unsupported.
 
 ## Historical record

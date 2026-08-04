@@ -21,12 +21,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Mapping
 
 try:  # Direct-file execution is the authorized Stage-D argv shape.
     from .case_contract import CaseContractError, parse_candidate_trial_output
     from .failure_taxonomy import classify_process_failure, diagnostic_bytes
+    from .generation_contract import SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT
 except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
     if str(_PACKAGE_ROOT) not in sys.path:
@@ -39,18 +41,24 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
         classify_process_failure,
         diagnostic_bytes,
     )
+    from tools.ghb_phase1b.generation_contract import (  # type: ignore[no-redef]
+        SOL_HIGH_MODEL,
+        SOL_HIGH_REASONING_EFFORT,
+    )
 
 
-BRIDGE_MODEL = "gpt-5.6-terra"
-BRIDGE_REASONING_EFFORT = "xhigh"
+BRIDGE_MODEL = SOL_HIGH_MODEL
+BRIDGE_REASONING_EFFORT = SOL_HIGH_REASONING_EFFORT
 _MODEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _REASONING_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 _TASK_PROTOCOL = "stage-d-task-bundle-v1"
 _MAX_PROMPT_BYTES = 4 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 256 * 1024
+_MAX_PROVIDER_STDERR_BYTES = 64 * 1024
 _MAX_TIMEOUT_SECONDS = 900.0
 _MAX_DIGEST_FILE_BYTES = 512 * 1024 * 1024
 _MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
+_MAX_HOME_TOTAL_BYTES = 128 * 1024 * 1024
 PROVIDER_HOME_ALLOWLIST = ("auth.json", "config.toml")
 
 
@@ -110,6 +118,54 @@ def digest_codex_binary(path: Path) -> str:
     return _digest_regular_file(path, max_bytes=_MAX_DIGEST_FILE_BYTES)
 
 
+def _provider_home_records(path: Path) -> list[tuple[str, str, int]]:
+    """Validate and digest the bounded Provider Home shape."""
+
+    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
+        raise BridgeError("Codex home must be a non-symlink directory")
+    records: list[tuple[str, str, int]] = []
+    total_bytes = 0
+    entries = sorted(path.iterdir(), key=lambda item: item.name)
+    allowed = set(PROVIDER_HOME_ALLOWLIST)
+    for entry in entries:
+        if entry.name not in allowed:
+            raise BridgeError("Codex home contains an entry outside the bounded allowlist")
+        if entry.is_symlink() or not entry.is_file():
+            raise BridgeError("Codex home entries must be regular non-symlink files")
+        mode = stat.S_IMODE(entry.stat().st_mode)
+        if mode & 0o077:
+            raise BridgeError("Codex home entries must have private permissions")
+        file_digest = _digest_regular_file(entry, max_bytes=_MAX_HOME_FILE_BYTES)
+        size = entry.stat().st_size
+        total_bytes += size
+        if total_bytes > _MAX_HOME_TOTAL_BYTES:
+            raise BridgeError("Codex home exceeds the frozen total size limit")
+        records.append((entry.name, file_digest, size))
+    if "auth.json" not in {name for name, _, _ in records}:
+        raise BridgeError("Codex home auth.json is required")
+    return records
+
+
+def validate_provider_home_shape(path: Path) -> dict[str, object]:
+    """Return a machine-readable proof of the exact bounded Provider Home shape."""
+
+    records = _provider_home_records(Path(path))
+    digest = hashlib.sha256()
+    for name, file_digest, size in records:
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(file_digest.encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(size).encode("ascii"))
+        digest.update(b"\0")
+    return {
+        "allowed_files": tuple(name for name, _, _ in records),
+        "file_count": len(records),
+        "total_bytes": sum(size for _, _, size in records),
+        "digest": "sha256:" + digest.hexdigest(),
+    }
+
+
 def digest_codex_home(path: Path) -> str:
     """Digest Codex-home contents without returning credential contents.
 
@@ -118,25 +174,14 @@ def digest_codex_home(path: Path) -> str:
     The source path remains bound separately in the approved argv.
     """
 
-    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
-        raise BridgeError("Codex home must be a non-symlink directory")
-    records: list[tuple[str, str]] = []
-    for entry in sorted(path.rglob("*")):
-        relative = entry.relative_to(path).as_posix()
-        if entry.is_symlink():
-            raise BridgeError("Codex home contains a symlink")
-        if entry.is_dir():
-            continue
-        if not entry.is_file():
-            raise BridgeError("Codex home contains a non-regular entry")
-        records.append(
-            (relative, _digest_regular_file(entry, max_bytes=_MAX_HOME_FILE_BYTES))
-        )
+    records = _provider_home_records(Path(path))
     digest = hashlib.sha256()
-    for relative, file_digest in records:
+    for relative, file_digest, size in records:
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         digest.update(file_digest.encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(size).encode("ascii"))
         digest.update(b"\0")
     return "sha256:" + digest.hexdigest()
 
@@ -245,6 +290,7 @@ def prepare_codex_home_snapshot(source: Path, destination: Path) -> Path:
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
+        validate_provider_home_shape(destination)
     except (OSError, BridgeError):
         shutil.rmtree(destination, ignore_errors=True)
         raise
@@ -537,6 +583,62 @@ def _terminate_child_group(process: subprocess.Popen[bytes]) -> None:
         process.wait(timeout=1)
 
 
+def _run_bounded_process(
+    process: subprocess.Popen[bytes],
+    prompt: bytes,
+    *,
+    timeout_seconds: float,
+) -> tuple[int | None, bytes, bool, bool]:
+    """Feed one prompt and drain provider stderr without unbounded buffering."""
+
+    if process.stdin is None or process.stderr is None:
+        raise BridgeError("Codex process pipes are unavailable")
+    chunks: list[bytes] = []
+    total = 0
+    overflow = threading.Event()
+
+    def drain_stderr() -> None:
+        nonlocal total
+        while True:
+            chunk = process.stderr.read(16 * 1024)
+            if not chunk:
+                return
+            total += len(chunk)
+            if total > _MAX_PROVIDER_STDERR_BYTES:
+                overflow.set()
+                return
+            chunks.append(chunk)
+
+    reader = threading.Thread(target=drain_stderr, name="ghb-codex-stderr", daemon=True)
+    reader.start()
+    try:
+        try:
+            process.stdin.write(_model_instruction(prompt))
+            process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+        finally:
+            process.stdin.close()
+        try:
+            return_code = process.wait(timeout=float(timeout_seconds))
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return_code = None
+            _terminate_child_group(process)
+    finally:
+        if overflow.is_set():
+            _terminate_child_group(process)
+        reader.join(timeout=1)
+        if reader.is_alive():
+            overflow.set()
+        try:
+            process.stderr.close()
+        except OSError:
+            pass
+    return return_code, b"".join(chunks), timed_out, overflow.is_set()
+
+
 def canonical_candidate_output(raw: bytes, *, channel_mode: str) -> bytes:
     """Reparse and canonicalize one final Codex response."""
 
@@ -644,20 +746,21 @@ def run_codex_bridge(
             close_fds=True,
             start_new_session=True,
         )
-        try:
-            _, stderr = process.communicate(_model_instruction(prompt), timeout=float(timeout_seconds))
-        except subprocess.TimeoutExpired as error:
-            _terminate_child_group(process)
-            raise BridgeError("Codex execution timed out") from error
-        finally:
-            # The leader can exit while a descendant remains in its process
-            # group.  A direct bridge invocation must not leave that group
-            # alive to observe later Oracle loading or output files.
-            _terminate_child_group(process)
-        if process.returncode != 0:
+        return_code, stderr, timed_out, stderr_overflow = _run_bounded_process(
+            process, prompt, timeout_seconds=float(timeout_seconds)
+        )
+        # The leader can exit while a descendant remains in its process group.
+        # A direct bridge invocation must not leave that group alive to observe
+        # later Oracle loading or output files.
+        _terminate_child_group(process)
+        if stderr_overflow:
+            raise BridgeError("Codex provider stderr exceeded the frozen bound")
+        if timed_out:
+            raise BridgeError("Codex execution timed out")
+        if return_code != 0:
             evidence = classify_process_failure(
                 stderr=stderr or b"",
-                return_code=process.returncode,
+                return_code=return_code,
                 timed_out=False,
             )
             raise BridgeError(diagnostic_bytes(evidence).decode("utf-8"))
@@ -708,6 +811,7 @@ __all__ = [
     "derive_channel_mode",
     "digest_codex_binary",
     "digest_codex_home",
+    "validate_provider_home_shape",
     "main",
     "prepare_codex_home_snapshot",
     "run_codex_bridge",

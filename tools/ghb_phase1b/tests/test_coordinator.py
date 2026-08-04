@@ -18,6 +18,7 @@ from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
     TrialEvaluation,
     _adapter_boundary,
+    _validate_transport_canary_report,
     _json_digest,
     run_formal,
     run_screen,
@@ -130,6 +131,15 @@ class CoordinatorTests(unittest.TestCase):
                     evaluation_factory=evaluate,
                 )
             self.assertFalse((root / "screen").exists())
+
+    def test_forged_passed_canary_mapping_is_rejected(self) -> None:
+        adapter, permit = authorized_adapter()
+        with self.assertRaises(CoordinatorError):
+            _validate_transport_canary_report(
+                {"passed": True, "model_call_count": 1},
+                manifest=manifest(),
+                permit=permit,
+            )
 
     def test_missing_evaluator_is_rejected_before_any_call(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

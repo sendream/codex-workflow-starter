@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import unittest
 
-from tools.ghb_phase1b.authorization import AuthorizationError, validate_authorization_packet
+from tools.ghb_phase1b.authorization import (
+    AuthorizationError,
+    authorization_scope_digest,
+    validate_authorization_packet,
+)
 from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 
 
 def _packet() -> dict[str, object]:
     digest = "sha256:" + "c" * 64
-    return {
+    value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "experiment_generation": "ghb-stage-d-g10-terra-xhigh-legacy",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
         "approved_executable": "/usr/bin/python3",
         "approved_argv": [
             "/usr/bin/python3",
@@ -25,15 +29,15 @@ def _packet() -> dict[str, object]:
             "--codex-home-digest",
             digest,
             "--model",
-            BRIDGE_MODEL,
+            "gpt-5.6-sol",
             "--reasoning-effort",
-            BRIDGE_REASONING_EFFORT,
+            "high",
             "--timeout-seconds",
             "600",
         ],
-        "requested_model": BRIDGE_MODEL,
-        "accepted_model": BRIDGE_MODEL,
-        "reasoning_effort": BRIDGE_REASONING_EFFORT,
+        "requested_model": "gpt-5.6-sol",
+        "accepted_model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
         "endpoint": "approved-endpoint",
         "provider_epoch": "approved-provider-epoch",
         "model_digest": digest,
@@ -48,11 +52,74 @@ def _packet() -> dict[str, object]:
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,
         "authorization_id": "user-approval-1",
+        "authorization_phase": "canary",
+        "authorization_scope_digest": digest,
+        "single_use_nonce": "nonce-stage-d-base",
+        "predecessor_receipt_digest": None,
+        "predecessor_review_digest": None,
         "user_authorized": True,
     }
+    value["authorization_scope_digest"] = authorization_scope_digest(value)
+    return value
 
 
 class AuthorizationPacketTests(unittest.TestCase):
+    def _phase_packet(self, phase: str) -> dict[str, object]:
+        value = _packet()
+        value.update(
+            {
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+                "authorization_phase": phase,
+                "authorization_scope_digest": "sha256:" + "a" * 64,
+                "single_use_nonce": f"nonce-stage-d-{phase}",
+                "predecessor_receipt_digest": None,
+                "predecessor_review_digest": None,
+            }
+        )
+        argv = list(value["approved_argv"])
+        argv[argv.index("--model") + 1] = "gpt-5.6-sol"
+        argv[argv.index("--reasoning-effort") + 1] = "high"
+        value["approved_argv"] = argv
+        value["requested_model"] = "gpt-5.6-sol"
+        value["accepted_model"] = "gpt-5.6-sol"
+        value["reasoning_effort"] = "high"
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        return value
+
+    def test_phase_scope_is_required_and_closed(self) -> None:
+        value = self._phase_packet("canary")
+        self.assertEqual(validate_authorization_packet(value)["authorization_phase"], "canary")
+        missing = dict(value)
+        missing.pop("authorization_phase")
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(missing)
+
+    def test_screen_and_formal_require_distinct_predecessor_evidence(self) -> None:
+        screen = self._phase_packet("screen")
+        screen["predecessor_receipt_digest"] = "sha256:" + "b" * 64
+        screen["authorization_scope_digest"] = authorization_scope_digest(screen)
+        self.assertEqual(validate_authorization_packet(screen)["authorization_phase"], "screen")
+        formal = self._phase_packet("formal")
+        formal["predecessor_receipt_digest"] = "sha256:" + "c" * 64
+        formal["predecessor_review_digest"] = "sha256:" + "d" * 64
+        formal["authorization_scope_digest"] = authorization_scope_digest(formal)
+        self.assertEqual(validate_authorization_packet(formal)["authorization_phase"], "formal")
+        invalid = self._phase_packet("screen")
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(invalid)
+
+    def test_unknown_phase_is_rejected(self) -> None:
+        value = self._phase_packet("canary")
+        value["authorization_phase"] = "all"
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_scope_digest_binds_command_and_authorization_identity(self) -> None:
+        value = _packet()
+        value["authorization_id"] = "different-approval"
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
     def test_valid_packet_is_closed(self) -> None:
         result = validate_authorization_packet(_packet())
         self.assertEqual(result["formal_trial_cap"], 120)

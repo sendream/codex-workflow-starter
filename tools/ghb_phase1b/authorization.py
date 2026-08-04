@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import re
+import hashlib
+import json
 from pathlib import Path
 from typing import Mapping
 
 from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
+from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -37,6 +40,11 @@ _FIELDS = frozenset(
         "screen_trial_cap",
         "formal_trial_cap",
         "authorization_id",
+        "authorization_phase",
+        "authorization_scope_digest",
+        "single_use_nonce",
+        "predecessor_receipt_digest",
+        "predecessor_review_digest",
         "user_authorized",
     }
 )
@@ -44,6 +52,49 @@ _FIELDS = frozenset(
 
 class AuthorizationError(ValueError):
     """An explicit Stage D live-run packet is absent or unsafe."""
+
+
+_SCOPE_FIELDS = (
+    "suite_generation",
+    "experiment_generation",
+    "approved_executable",
+    "approved_argv",
+    "requested_model",
+    "accepted_model",
+    "reasoning_effort",
+    "endpoint",
+    "provider_epoch",
+    "model_digest",
+    "endpoint_digest",
+    "configuration_digest",
+    "resource_contract_digest",
+    "codex_binary_digest",
+    "codex_home_digest",
+    "stage_d_source_digest",
+    "authorization_phase",
+    "single_use_nonce",
+    "predecessor_receipt_digest",
+    "predecessor_review_digest",
+    "screen_trial_cap",
+    "formal_trial_cap",
+    "authorization_id",
+    "token_accounting",
+    "user_authorized",
+)
+
+
+def authorization_scope_digest(value: Mapping[str, object]) -> str:
+    """Compute the canonical digest of the exact phase-scoped authorization."""
+
+    body = {field: value.get(field) for field in _SCOPE_FIELDS}
+    try:
+        payload = json.dumps(
+            body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as error:
+        raise AuthorizationError("authorization scope is not canonical JSON") from error
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
 def validate_authorization_packet(value: object) -> dict[str, object]:
@@ -55,6 +106,12 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         raise AuthorizationError("authorization packet type is invalid")
     if value["suite_generation"] != "ghb-calibration-v2-g10":
         raise AuthorizationError("authorization packet generation is invalid")
+    try:
+        validate_generation_name(str(value["experiment_generation"]))
+    except (TypeError, ValueError) as error:
+        raise AuthorizationError(str(error)) from error
+    if value["experiment_generation"] != SOL_HIGH_GENERATION:
+        raise AuthorizationError("authorization packet must target the active Sol/high generation")
     executable = value["approved_executable"]
     if not isinstance(executable, str) or not Path(executable).is_absolute():
         raise AuthorizationError("approved executable must be an absolute path")
@@ -85,10 +142,13 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         or "latest" in str(value["requested_model"]).lower()
         or "latest" in str(value["accepted_model"]).lower()
         or value["requested_model"] != value["accepted_model"]
+        or value["requested_model"] != SOL_HIGH_MODEL
     ):
         raise AuthorizationError("model route is not an exact non-floating binding")
     if value["reasoning_effort"] not in _EFFORTS:
         raise AuthorizationError("reasoning effort is invalid")
+    if value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:
+        raise AuthorizationError("authorization packet must target the active high reasoning route")
     for field in (
         "model_digest",
         "endpoint_digest",
@@ -101,6 +161,40 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     ):
         if not isinstance(value[field], str) or _DIGEST.fullmatch(value[field]) is None:
             raise AuthorizationError(f"{field} must be a sha256 digest")
+    phase = value["authorization_phase"]
+    if phase not in {"canary", "screen", "formal"}:
+        raise AuthorizationError("authorization_phase is invalid")
+    if (
+        not isinstance(value["authorization_scope_digest"], str)
+        or _DIGEST.fullmatch(value["authorization_scope_digest"]) is None
+    ):
+        raise AuthorizationError("authorization_scope_digest must be a sha256 digest")
+    nonce = value["single_use_nonce"]
+    if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{16,256}", nonce):
+        raise AuthorizationError("single_use_nonce is invalid")
+    for field in ("predecessor_receipt_digest", "predecessor_review_digest"):
+        predecessor = value[field]
+        if predecessor is not None and (
+            not isinstance(predecessor, str) or _DIGEST.fullmatch(predecessor) is None
+        ):
+            raise AuthorizationError(f"{field} must be null or a sha256 digest")
+    if phase == "canary" and (
+        value["predecessor_receipt_digest"] is not None
+        or value["predecessor_review_digest"] is not None
+    ):
+        raise AuthorizationError("Canary authorization cannot have predecessor evidence")
+    if phase == "screen" and (
+        value["predecessor_receipt_digest"] is None
+        or value["predecessor_review_digest"] is not None
+    ):
+        raise AuthorizationError("Screen authorization must bind one Canary receipt")
+    if phase == "formal" and (
+        value["predecessor_receipt_digest"] is None
+        or value["predecessor_review_digest"] is None
+    ):
+        raise AuthorizationError("Formal authorization must bind Screen and independent review evidence")
+    if value["authorization_scope_digest"] != authorization_scope_digest(value):
+        raise AuthorizationError("authorization scope digest drifted")
     if value["token_accounting"] not in {"measured", "unavailable"}:
         raise AuthorizationError("token_accounting must be measured or unavailable")
     argv_text = "\x00".join(argv)
@@ -135,4 +229,4 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     return dict(value)
 
 
-__all__ = ["AuthorizationError", "validate_authorization_packet"]
+__all__ = ["AuthorizationError", "authorization_scope_digest", "validate_authorization_packet"]

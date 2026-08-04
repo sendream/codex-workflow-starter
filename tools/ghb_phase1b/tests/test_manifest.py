@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
-from tools.ghb_phase1b.manifest import ManifestError, build_stage_d_manifest
+from tools.ghb_phase1b.manifest import ManifestError, build_stage_d_manifest, validate_manifest
 
 
 class ManifestTests(unittest.TestCase):
@@ -63,6 +63,25 @@ class ManifestTests(unittest.TestCase):
                 reasoning_effort="high", codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest, trial_cap=121,
+            )
+
+    def test_legacy_generation_is_rejected_at_manifest_boundary(self) -> None:
+        digest = "sha256:" + "b" * 64
+        with self.assertRaises(ManifestError):
+            build_stage_d_manifest(
+                frozen=self._frozen(),
+                experiment_generation="ghb-stage-d-g10-terra-xhigh-legacy",
+                model="gpt-5.6-terra",
+                model_digest=digest,
+                endpoint_digest=digest,
+                configuration_digest=digest,
+                provider_epoch="provider-epoch-legacy",
+                resource_contract_digest=digest,
+                reasoning_effort="xhigh",
+                codex_binary_digest=digest,
+                codex_home_digest=digest,
+                stage_d_source_digest=digest,
+                stage_d_prelive_review_digest=digest,
             )
 
 

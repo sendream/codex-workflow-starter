@@ -18,8 +18,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from .codex_bridge import digest_codex_binary, digest_codex_home
-from .generation_contract import validate_generation_name
+from .codex_bridge import (
+    BridgeError,
+    digest_codex_binary,
+    digest_codex_home,
+    validate_live_bridge_argv,
+    validate_provider_home_shape,
+)
+from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
 from .sandbox_runtime import SandboxError, build_sandbox_argv, sandbox_available
 
 
@@ -87,12 +93,14 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("effort_shape", "route_invalid"),
         ("executable", "executable_missing"),
         ("codex_home", "codex_home_missing"),
+        ("home_shape", "codex_home_shape_invalid"),
+        ("home_digest", "home_digest_unavailable"),
         ("configuration", "configuration_unavailable"),
         ("node_runtime", "node_runtime_unavailable"),
         ("workspace", "workspace_missing"),
+        ("argv_shape", "argv_invalid"),
         ("argv_route", "argv_route_mismatch"),
         ("binary_digest", "binary_digest_unavailable"),
-        ("home_digest", "home_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
     )
     for key, code in priorities:
@@ -119,12 +127,15 @@ def check_route_readiness(
             isinstance(model, str)
             and _MODEL.fullmatch(model) is not None
             and "latest" not in model.lower()
+            and model == SOL_HIGH_MODEL
         ),
-        "effort_shape": reasoning_effort in _EFFORTS,
+        "effort_shape": reasoning_effort in _EFFORTS and reasoning_effort == SOL_HIGH_REASONING_EFFORT,
         "executable": False,
         "codex_home": False,
+        "home_shape": False,
         "workspace": False,
         "argv_route": False,
+        "argv_shape": False,
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
@@ -136,7 +147,7 @@ def check_route_readiness(
     workspace = Path(workspace)
     try:
         validate_generation_name(experiment_generation)
-        checks["generation_shape"] = True
+        checks["generation_shape"] = experiment_generation == SOL_HIGH_GENERATION
     except ValueError:
         checks["generation_shape"] = False
     if (
@@ -163,9 +174,19 @@ def check_route_readiness(
     if isinstance(approved_argv, (list, tuple)) and all(
         type(item) is str and bool(item) for item in approved_argv
     ):
+        try:
+            expected_entrypoint = Path(__file__).resolve().parent / "codex_bridge.py"
+            validate_live_bridge_argv(
+                approved_argv,
+                approved_executable=str(approved_argv[0]),
+                expected_entrypoint=expected_entrypoint,
+            )
+            checks["argv_shape"] = True
+        except (BridgeError, IndexError):
+            checks["argv_shape"] = False
         argv_model = _route_value(approved_argv, "--model")
         argv_effort = _route_value(approved_argv, "--reasoning-effort")
-        checks["argv_route"] = (
+        checks["argv_route"] = checks["argv_shape"] and (
             argv_model == model
             and argv_effort == reasoning_effort
             and "latest" not in str(argv_model).lower()
@@ -177,6 +198,8 @@ def check_route_readiness(
             checks["binary_digest"] = False
     if checks["codex_home"]:
         try:
+            validate_provider_home_shape(codex_home)
+            checks["home_shape"] = True
             checks["home_digest"] = bool(digest_codex_home(codex_home))
         except (OSError, ValueError):
             checks["home_digest"] = False
@@ -207,7 +230,7 @@ def check_route_readiness(
         try:
             # Construct only; do not execute.  This validates the same bounded
             # command shape used by the live adapter without a provider call.
-            build_sandbox_argv((str(executable), "--version"), workspace=workspace)
+            build_sandbox_argv(tuple(approved_argv), workspace=workspace)
             checks["sandbox_contract"] = True
         except (SandboxError, OSError):
             checks["sandbox_contract"] = False

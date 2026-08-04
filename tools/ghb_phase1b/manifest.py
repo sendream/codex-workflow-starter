@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from typing import Mapping
 
 from .frozen_inputs import FrozenInputs
+from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -16,6 +19,54 @@ _EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 class ManifestError(ValueError):
     """Stage D manifest input is invalid."""
+
+
+def canonical_runtime_artifact_digest(value: object) -> str:
+    """Digest one JSON-safe runtime contract from its actual canonical bytes."""
+
+    try:
+        payload = json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as error:
+        raise ManifestError("runtime contract is not canonical JSON") from error
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def validate_runtime_artifacts(
+    *,
+    packet: Mapping[str, object],
+    runtime_artifacts: Mapping[str, object] | None,
+) -> dict[str, object]:
+    """Recompute endpoint/config/resource digests from supplied artifacts."""
+
+    if not isinstance(runtime_artifacts, Mapping):
+        raise ManifestError("runtime artifacts are required for live authorization")
+    if set(runtime_artifacts) != {"endpoint", "configuration", "resource"}:
+        raise ManifestError("runtime artifact fields are not closed")
+    for name in ("endpoint", "configuration", "resource"):
+        value = runtime_artifacts[name]
+        if not isinstance(value, Mapping) or not value:
+            raise ManifestError(f"runtime {name} contract must be a non-empty object")
+    endpoint = runtime_artifacts["endpoint"]
+    if endpoint.get("endpoint") != packet.get("endpoint"):
+        raise ManifestError("endpoint runtime artifact does not match authorization")
+    fields = {
+        "endpoint": "endpoint_digest",
+        "configuration": "configuration_digest",
+        "resource": "resource_contract_digest",
+    }
+    result: dict[str, object] = {}
+    for name, field in fields.items():
+        digest = canonical_runtime_artifact_digest(runtime_artifacts[name])
+        if digest != packet.get(field):
+            raise ManifestError(f"{name} runtime artifact digest drifted")
+        result[f"{name}_digest"] = digest
+    return result
 
 
 def _require_digest(value: object, label: str) -> str:
@@ -43,13 +94,17 @@ def build_stage_d_manifest(
 ) -> dict[str, object]:
     if trial_cap != 120:
         raise ManifestError("Stage D trial_cap is fixed at 120")
-    if _GENERATION.fullmatch(experiment_generation) is None:
-        raise ManifestError("experiment_generation is invalid")
-    if _MODEL.fullmatch(model) is None or "latest" in model.lower():
+    try:
+        validate_generation_name(experiment_generation)
+    except (TypeError, ValueError) as error:
+        raise ManifestError(str(error)) from error
+    if experiment_generation != SOL_HIGH_GENERATION:
+        raise ManifestError("manifest must target the active Sol/high generation")
+    if _MODEL.fullmatch(model) is None or "latest" in model.lower() or model != SOL_HIGH_MODEL:
         raise ManifestError("model route is invalid")
     if not isinstance(provider_epoch, str) or not provider_epoch:
         raise ManifestError("provider_epoch is required")
-    if reasoning_effort not in _EFFORTS:
+    if reasoning_effort not in _EFFORTS or reasoning_effort != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("reasoning_effort is invalid")
     for label, value in (
         ("model_digest", model_digest),
@@ -102,11 +157,15 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         raise ManifestError("Stage D manifest generation is invalid")
     if value["trial_cap"] != 120:
         raise ManifestError("Stage D trial_cap is invalid")
-    if _GENERATION.fullmatch(str(value["experiment_generation"])) is None:
-        raise ManifestError("manifest.experiment_generation is invalid")
-    if _MODEL.fullmatch(str(value["model"])) is None or "latest" in str(value["model"]).lower():
+    try:
+        validate_generation_name(str(value["experiment_generation"]))
+    except (TypeError, ValueError) as error:
+        raise ManifestError(str(error)) from error
+    if value["experiment_generation"] != SOL_HIGH_GENERATION:
+        raise ManifestError("manifest.experiment_generation is not the active Sol/high generation")
+    if _MODEL.fullmatch(str(value["model"])) is None or "latest" in str(value["model"]).lower() or value["model"] != SOL_HIGH_MODEL:
         raise ManifestError("manifest.model is invalid")
-    if value["reasoning_effort"] not in _EFFORTS:
+    if value["reasoning_effort"] not in _EFFORTS or value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("Stage D reasoning effort is invalid")
     for field in (
         "review_digest", "attestation_digest", "verified_result_digest",
@@ -120,4 +179,10 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         raise ManifestError("manifest.provider_epoch is invalid")
 
 
-__all__ = ["ManifestError", "build_stage_d_manifest", "validate_manifest"]
+__all__ = [
+    "ManifestError",
+    "build_stage_d_manifest",
+    "canonical_runtime_artifact_digest",
+    "validate_manifest",
+    "validate_runtime_artifacts",
+]

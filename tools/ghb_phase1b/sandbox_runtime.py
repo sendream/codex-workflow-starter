@@ -134,6 +134,12 @@ def build_sandbox_argv(
             executable = Path(inner[executable_index + 1])
         except (ValueError, IndexError) as error:
             raise SandboxError("live bridge argv is missing Codex runtime paths") from error
+        try:
+            from .codex_bridge import validate_provider_home_shape
+
+            validate_provider_home_shape(home)
+        except (ImportError, OSError, ValueError) as error:
+            raise SandboxError("Codex home does not satisfy the bounded shape") from error
         if not executable.is_absolute() or not executable.is_file():
             raise SandboxError("Codex executable is not a regular file or symlink")
         argv.extend(("--ro-bind", str(home), str(_CODEX_HOME_DEST)))

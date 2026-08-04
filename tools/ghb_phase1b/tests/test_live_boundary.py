@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from tools.ghb_phase1b.authorization import AuthorizationError
+from tools.ghb_phase1b.authorization import AuthorizationError, authorization_scope_digest
 from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
@@ -15,7 +15,7 @@ from tools.ghb_phase1b.live_boundary import (
     authorize_live_run,
     validate_live_boundary,
 )
-from tools.ghb_phase1b.manifest import build_stage_d_manifest
+from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
 
 
 def _digest(letter: str) -> str:
@@ -58,10 +58,13 @@ def _packet() -> dict[str, object]:
     digest = _digest("e")
     source_digest = stage_d_source_digest(Path.cwd())
     bridge = str(Path.cwd() / "tools" / "ghb_phase1b" / "codex_bridge.py")
-    return {
+    endpoint_artifact = {"endpoint": "approved-endpoint", "protocol": "stage-d-bridge-v1"}
+    configuration_artifact = {"model": "gpt-5.6-sol", "reasoning_effort": "high", "argv_mode": "closed"}
+    resource_artifact = {"screen_trial_cap": 40, "formal_trial_cap": 120, "timeout_seconds": 900}
+    value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "experiment_generation": "ghb-stage-d-g10-terra-xhigh-legacy",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
         "approved_executable": "/usr/bin/python3",
         "approved_argv": [
             "/usr/bin/python3",
@@ -75,21 +78,21 @@ def _packet() -> dict[str, object]:
             "--codex-home-digest",
             _digest("f"),
             "--model",
-            BRIDGE_MODEL,
+            "gpt-5.6-sol",
             "--reasoning-effort",
-            BRIDGE_REASONING_EFFORT,
+            "high",
             "--timeout-seconds",
             "600",
         ],
-        "requested_model": BRIDGE_MODEL,
-        "accepted_model": BRIDGE_MODEL,
-        "reasoning_effort": BRIDGE_REASONING_EFFORT,
+        "requested_model": "gpt-5.6-sol",
+        "accepted_model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
         "endpoint": "approved-endpoint",
         "provider_epoch": "provider-epoch",
         "model_digest": digest,
-        "endpoint_digest": _digest("f"),
-        "configuration_digest": _digest("0"),
-        "resource_contract_digest": _digest("1"),
+        "endpoint_digest": canonical_runtime_artifact_digest(endpoint_artifact),
+        "configuration_digest": canonical_runtime_artifact_digest(configuration_artifact),
+        "resource_contract_digest": canonical_runtime_artifact_digest(resource_artifact),
         "codex_binary_digest": digest,
         "codex_home_digest": _digest("f"),
         "stage_d_source_digest": source_digest,
@@ -98,7 +101,22 @@ def _packet() -> dict[str, object]:
         "screen_trial_cap": 40,
         "formal_trial_cap": 120,
         "authorization_id": "approval-1",
+        "authorization_phase": "canary",
+        "authorization_scope_digest": _digest("9"),
+        "single_use_nonce": "nonce-stage-d-live-boundary-1",
+        "predecessor_receipt_digest": None,
+        "predecessor_review_digest": None,
         "user_authorized": True,
+    }
+    value["authorization_scope_digest"] = authorization_scope_digest(value)
+    return value
+
+
+def _runtime_artifacts() -> dict[str, object]:
+    return {
+        "endpoint": {"endpoint": "approved-endpoint", "protocol": "stage-d-bridge-v1"},
+        "configuration": {"model": "gpt-5.6-sol", "reasoning_effort": "high", "argv_mode": "closed"},
+        "resource": {"screen_trial_cap": 40, "formal_trial_cap": 120, "timeout_seconds": 900},
     }
 
 
@@ -155,7 +173,7 @@ class LiveBoundaryTests(unittest.TestCase):
     def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
         packet = _packet()
         manifest = _manifest(packet)
-        manifest["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e1"
+        manifest["experiment_generation"] = "ghb-stage-d-g10-other-e1"
         with self.assertRaises(LiveBoundaryError):
             validate_live_boundary(
                 manifest=manifest,
@@ -163,7 +181,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 adapter_argv=tuple(packet["approved_argv"]),
             )
         manifest = _manifest(packet)
-        manifest["model"] = "gpt-5.6-sol"
+        manifest["model"] = "gpt-5.6-other"
         with self.assertRaises(LiveBoundaryError):
             validate_live_boundary(
                 manifest=manifest,
@@ -200,6 +218,37 @@ class LiveBoundaryTests(unittest.TestCase):
                 adapter_argv=tuple(packet["approved_argv"]),
             )
 
+    def test_runtime_artifacts_are_required_for_live_authorization(self) -> None:
+        packet = _packet()
+        with self.assertRaises(LiveBoundaryError):
+            authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
+
+    def test_runtime_artifact_content_drift_is_rejected(self) -> None:
+        packet = _packet()
+        artifacts = _runtime_artifacts()
+        artifacts["configuration"] = {
+            **artifacts["configuration"],
+            "argv_mode": "unbounded",
+        }
+        with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
+            with self.assertRaises(LiveBoundaryError):
+                authorize_live_run(
+                    manifest=_manifest(packet),
+                    authorization_packet=packet,
+                    review=_review(),
+                    frozen=_frozen(),
+                    source_root=Path.cwd(),
+                    adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_artifacts=artifacts,
+                )
+
     def test_authorize_rejects_stale_prelive_review_digest(self) -> None:
         packet = _packet()
         review = _review()
@@ -213,6 +262,7 @@ class LiveBoundaryTests(unittest.TestCase):
                     frozen=_frozen(),
                     source_root=Path.cwd(),
                     adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_artifacts=_runtime_artifacts(),
                 )
 
     def test_authorize_rejects_bridge_entrypoint_outside_source_root(self) -> None:
@@ -228,6 +278,7 @@ class LiveBoundaryTests(unittest.TestCase):
                     frozen=_frozen(),
                     source_root=Path.cwd(),
                     adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_artifacts=_runtime_artifacts(),
                 )
 
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
@@ -245,6 +296,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.digest_codex_home",
             return_value=packet["codex_home_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
+            return_value={"digest": packet["codex_home_digest"]},
         ):
             permit = authorize_live_run(
                 manifest=_manifest(packet),
@@ -253,6 +307,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_artifacts=_runtime_artifacts(),
             )
         self.assertEqual(permit.boundary["authorization_id"], "approval-1")
         self.assertRegex(
@@ -278,6 +333,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.digest_codex_home",
             return_value=packet["codex_home_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
+            return_value={"digest": packet["codex_home_digest"]},
         ):
             permit = authorize_live_run(
                 manifest=_manifest(packet),
@@ -286,6 +344,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_artifacts=_runtime_artifacts(),
             )
         self.assertIsInstance(permit.boundary["approved_argv"], tuple)
         with self.assertRaises(TypeError):
@@ -311,6 +370,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=("/usr/bin/false", "--fixed"),
+                runtime_artifacts=_runtime_artifacts(),
             )
 
 

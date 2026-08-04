@@ -14,14 +14,21 @@ from tools.ghb_phase1b.route_readiness import (
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
 
 
-def _argv(model: str = "gpt-5.6-sol", effort: str = "high") -> list[str]:
+def _argv(
+    model: str = "gpt-5.6-sol",
+    effort: str = "high",
+    *,
+    codex_executable: str = "/opt/codex",
+    codex_home: str = "/opt/codex-home",
+) -> list[str]:
+    bridge = str(Path(__file__).parents[1] / "codex_bridge.py")
     return [
         "/usr/bin/python3",
-        "/repo/tools/ghb_phase1b/codex_bridge.py",
+        bridge,
         "--codex-executable",
-        "/opt/codex",
+        codex_executable,
         "--codex-home",
-        "/opt/codex-home",
+        codex_home,
         "--codex-binary-digest",
         "sha256:" + "a" * 64,
         "--codex-home-digest",
@@ -43,9 +50,29 @@ class RouteReadinessTests(unittest.TestCase):
         executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
         home = root / "codex-home"
         home.mkdir()
+        auth = home / "auth.json"
+        auth.write_text("auth", encoding="utf-8")
+        auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
         workspace = root / "workspace"
         workspace.mkdir()
         return executable, home, workspace
+
+    def test_provider_home_extra_history_is_rejected_before_readiness_pass(self) -> None:
+        executable, home, workspace = self._runtime()
+        history = home / "session-history.jsonl"
+        history.write_text("must not be mounted", encoding="utf-8")
+        history.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
+            workspace=workspace,
+        )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "codex_home_shape_invalid")
 
     @unittest.skipUnless(sandbox_available(), "bubblewrap is required")
     def test_valid_sol_high_route_passes_without_model_call(self) -> None:
@@ -56,7 +83,7 @@ class RouteReadinessTests(unittest.TestCase):
             model="gpt-5.6-sol",
             reasoning_effort="high",
             experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-            approved_argv=_argv(),
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         self.assertTrue(result.passed)
@@ -74,7 +101,7 @@ class RouteReadinessTests(unittest.TestCase):
             model="gpt-5.6-sol",
             reasoning_effort="high",
             experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-            approved_argv=_argv(),
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         self.assertFalse(result.passed)
@@ -86,7 +113,7 @@ class RouteReadinessTests(unittest.TestCase):
             model="latest",
             reasoning_effort="xhigh",
             experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-            approved_argv=_argv(model="latest", effort="xhigh"),
+            approved_argv=_argv(model="latest", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         self.assertFalse(invalid.passed)
@@ -97,7 +124,7 @@ class RouteReadinessTests(unittest.TestCase):
             model="gpt-5.6-terra",
             reasoning_effort="xhigh",
             experiment_generation="ghb-stage-d-g10-terra-xhigh-legacy",
-            approved_argv=_argv(model="gpt-5.6-terra", effort="xhigh"),
+            approved_argv=_argv(model="gpt-5.6-terra", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         self.assertFalse(legacy.passed)
@@ -111,11 +138,26 @@ class RouteReadinessTests(unittest.TestCase):
             model="gpt-5.6-sol",
             reasoning_effort="high",
             experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-            approved_argv=_argv(model="gpt-5.6-sol", effort="xhigh"),
+            approved_argv=_argv(model="gpt-5.6-sol", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         self.assertFalse(drift.passed)
         self.assertEqual(drift.failure_code, "argv_route_mismatch")
+
+    def test_non_closed_approved_argv_is_rejected(self) -> None:
+        executable, home, workspace = self._runtime()
+        argv = _argv(codex_executable=str(executable), codex_home=str(home)) + ["--unexpected", "value"]
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            approved_argv=argv,
+            workspace=workspace,
+        )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "argv_invalid")
 
     def test_digest_failure_has_a_closed_failure_code(self) -> None:
         executable, home, workspace = self._runtime()
@@ -129,7 +171,7 @@ class RouteReadinessTests(unittest.TestCase):
                 model="gpt-5.6-sol",
                 reasoning_effort="high",
                 experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-                approved_argv=_argv(),
+                approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
                 workspace=workspace,
             )
         self.assertFalse(result.passed)
@@ -143,7 +185,7 @@ class RouteReadinessTests(unittest.TestCase):
             model="gpt-5.6-sol",
             reasoning_effort="high",
             experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
-            approved_argv=_argv(),
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
         report_path = write_readiness_report(workspace / "readiness", result)
