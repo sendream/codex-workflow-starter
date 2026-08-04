@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import socket
+import stat
 import struct
 import tempfile
 import threading
@@ -21,7 +22,7 @@ from tools.ghb_phase1b.generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
     _validate_connected_peer,
-    _validate_external_authority_socket,
+    _validate_external_authority_socket_metadata,
 )
 import tools.ghb_phase1b.generation_termination as generation_termination
 
@@ -158,45 +159,33 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 server._validate_peer(connection)
 
     def test_external_socket_contract_requires_shared_group_mode_and_pins_identity(self) -> None:
-        with tempfile.TemporaryDirectory(dir=str(Path.home())) as raw:
-            root = Path(raw)
-            socket_path = root / "authority.sock"
-            server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            try:
-                server_socket.bind(str(socket_path))
-                os.chmod(socket_path, 0o660)
-                info = socket_path.stat()
-                # The production caller is a different UID from the service
-                # owner; use a patched operator UID for this local contract
-                # test so no ownership mutation is required.
-                with mock.patch(
-                    "tools.ghb_phase1b.generation_termination.os.getuid",
-                    return_value=info.st_uid - 1,
-                ):
-                    self.assertEqual(
-                        _validate_external_authority_socket(
-                            socket_path,
-                            expected_uid=info.st_uid,
-                            expected_gid=info.st_gid,
-                        ),
-                        socket_path,
-                    )
-                    os.chmod(socket_path, 0o600)
-                    with self.assertRaises(GenerationTerminationError):
-                        _validate_external_authority_socket(
-                            socket_path,
-                            expected_uid=info.st_uid,
-                            expected_gid=info.st_gid,
-                        )
-                    os.chmod(socket_path, 0o666)
-                    with self.assertRaises(GenerationTerminationError):
-                        _validate_external_authority_socket(
-                            socket_path,
-                            expected_uid=info.st_uid,
-                            expected_gid=info.st_gid,
-                        )
-            finally:
-                server_socket.close()
+        info = mock.Mock(st_uid=4242, st_gid=4343, st_mode=stat.S_IFSOCK | 0o660)
+        with mock.patch(
+            "tools.ghb_phase1b.generation_termination.os.getuid",
+            return_value=1000,
+        ):
+            self.assertEqual(
+                _validate_external_authority_socket_metadata(
+                    info,
+                    expected_uid=4242,
+                    expected_gid=4343,
+                ),
+                (4242, 4343),
+            )
+            info.st_mode = stat.S_IFSOCK | 0o600
+            with self.assertRaises(GenerationTerminationError):
+                _validate_external_authority_socket_metadata(
+                    info,
+                    expected_uid=4242,
+                    expected_gid=4343,
+                )
+            info.st_mode = stat.S_IFSOCK | 0o666
+            with self.assertRaises(GenerationTerminationError):
+                _validate_external_authority_socket_metadata(
+                    info,
+                    expected_uid=4242,
+                    expected_gid=4343,
+                )
 
     def test_connected_peer_must_match_pinned_uid_and_gid(self) -> None:
         client = mock.Mock()

@@ -229,16 +229,11 @@ def _validate_external_authority_socket(
         raise GenerationTerminationError("cannot inspect external completion authority socket") from error
     if not stat.S_ISSOCK(info.st_mode):
         raise GenerationTerminationError("external completion authority endpoint is not a Unix socket")
-    if info.st_uid == os.getuid():
-        raise GenerationTerminationError("external completion authority must be owned by a different UID")
-    if expected_uid is not None and info.st_uid != expected_uid:
-        raise GenerationTerminationError("external completion authority socket UID pin drifted")
-    if expected_gid is not None and info.st_gid != expected_gid:
-        raise GenerationTerminationError("external completion authority socket GID pin drifted")
-    if stat.S_IMODE(info.st_mode) != 0o660:
-        raise GenerationTerminationError("external completion authority socket must be service-owned 0660")
-    service_uid = info.st_uid
-    service_gid = info.st_gid
+    service_uid, service_gid = _validate_external_authority_socket_metadata(
+        info,
+        expected_uid=expected_uid,
+        expected_gid=expected_gid,
+    )
     cursor = path.parent
     first_parent = True
     while cursor != cursor.parent:
@@ -252,6 +247,25 @@ def _validate_external_authority_socket(
         first_parent = False
         cursor = cursor.parent
     return path
+
+
+def _validate_external_authority_socket_metadata(
+    info: os.stat_result | object,
+    *,
+    expected_uid: int | None = None,
+    expected_gid: int | None = None,
+) -> tuple[int, int]:
+    """Validate the non-path identity contract for one Authority socket."""
+
+    if info.st_uid == os.getuid():
+        raise GenerationTerminationError("external completion authority must be owned by a different UID")
+    if expected_uid is not None and info.st_uid != expected_uid:
+        raise GenerationTerminationError("external completion authority socket UID pin drifted")
+    if expected_gid is not None and info.st_gid != expected_gid:
+        raise GenerationTerminationError("external completion authority socket GID pin drifted")
+    if stat.S_IMODE(info.st_mode) != 0o660:
+        raise GenerationTerminationError("external completion authority socket must be service-owned 0660")
+    return int(info.st_uid), int(info.st_gid)
 
 
 def _validate_connected_peer(
