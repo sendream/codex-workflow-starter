@@ -16,7 +16,7 @@ reasoning_effort: high
 Stage-D runtime source digest（代码完成后的本地值）：
 
 ```text
-sha256:0074f4d2b0c0ac9d9abcc71e95677f94066b4678257669a53d28cc5c1a425386
+sha256:d23bbb79c78de355081a89f5f57dbb32ac4ea5f36d8d06836bcf58079d35836f
 ```
 
 ## 已完成的本地硬化
@@ -29,6 +29,7 @@ sha256:0074f4d2b0c0ac9d9abcc71e95677f94066b4678257669a53d28cc5c1a425386
 - 一次性 nonce；
 - Screen 对 Canary receipt 的前置绑定；
 - Formal 对 Screen receipt 和独立复核摘要的前置绑定。
+- pre-live review digest 也属于不可变 scope；变更它必须重新计算 scope digest。
 
 `LiveRunPermit` 和 Canary receipt 均只接受本进程实际签发的对象，序列化 Mapping
 或伪造报告不能进入后续相位；同一 nonce/receipt 重用会 fail-closed。
@@ -44,21 +45,22 @@ live admission 不再只比较元数据 digest。调用方必须提供 endpoint�
 - Provider Home 只允许绝对、非 symlink 目录；直接文件仅为私有权限的
   `auth.json` 和可选 `config.toml`；单文件上限 64 MiB、总量上限 128 MiB；
 - 完整历史、session、cache 和日志目录不能作为 live Home；
-- bridge argv 为封闭集合，拒绝测试 seam、危险 flag、重复 flag 和浮动 `latest`；
+- bridge argv 为封闭集合，拒绝测试 seam、危险 flag、重复 flag、浮动 `latest` 和非当前
+  `gpt-5.6-sol/high` route；
 - bridge 默认路由与当前授权一致，为 `gpt-5.6-sol/high`；旧 Terra/xhigh generation
   仍不可复用。
 
 ### 4. 输出和进程边界
 
-Provider stderr 由独立读取线程限制为 64 KiB；超限、超时或残留后代进程会终止整个
-process group。Canary report 的 digest 覆盖其全部字段（包括失败摘要），避免报告
+Provider stderr 由独立读取线程限制为 64 KiB；超限会立即终止整个 process group，
+超时或残留后代进程也会清理。Canary report 的 digest 覆盖其全部字段（包括失败摘要），避免报告
 文件自身的内容与 receipt 摘要不一致。
 
 ## 验证结果
 
 ```text
 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -q
-Ran 156 tests ... OK
+Ran 162 tests ... OK
 
 python3 -m compileall -q tools/ghb_phase1b
 PASS

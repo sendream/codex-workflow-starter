@@ -5,6 +5,7 @@ import signal
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -21,6 +22,7 @@ from tools.ghb_phase1b.codex_bridge import (
     prepare_codex_home_snapshot,
     run_codex_bridge,
     _terminate_child_group,
+    validate_live_bridge_argv,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
 
@@ -172,6 +174,42 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn("gpt-5.6-sol", argv)
         self.assertIn('model_reasoning_effort="high"', argv)
 
+    def test_live_bridge_rejects_legacy_terra_route_at_the_bridge_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            home = root / "codex-home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_text("auth", encoding="utf-8")
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            argv = [
+                "/usr/bin/python3",
+                str(Path(__file__).parents[1] / "codex_bridge.py"),
+                "--codex-executable",
+                str(executable),
+                "--codex-home",
+                str(home),
+                "--codex-binary-digest",
+                digest_codex_binary(executable),
+                "--codex-home-digest",
+                digest_codex_home(home),
+                "--model",
+                "gpt-5.6-terra",
+                "--reasoning-effort",
+                "xhigh",
+                "--timeout-seconds",
+                "600",
+            ]
+            with self.assertRaises(BridgeError):
+                validate_live_bridge_argv(
+                    argv,
+                    approved_executable="/usr/bin/python3",
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+
     def test_channel_mode_requires_four_uniform_cases(self) -> None:
         self.assertEqual(derive_channel_mode(_bundle("broker")), "broker")
         mixed = json.loads(_bundle())
@@ -255,6 +293,34 @@ class CodexBridgeTests(unittest.TestCase):
                     timeout_seconds=2,
                 )
             self.assertIn("stderr", str(context.exception).lower())
+
+    def test_stderr_overflow_terminates_before_long_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            fake = root / "slow-noisy-codex.py"
+            fake.write_text(
+                "import sys, time\n"
+                "sys.stderr.write('x' * 200000)\n"
+                "sys.stderr.flush()\n"
+                "time.sleep(10)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            (home / "auth.json").write_bytes(_candidate())
+            (home / "auth.json").chmod(stat.S_IRUSR | stat.S_IWUSR)
+            started = time.monotonic()
+            with self.assertRaises(BridgeError):
+                run_codex_bridge(
+                    _bundle(),
+                    codex_executable=sys.executable,
+                    codex_home=home,
+                    codex_script=fake,
+                    allow_test_seam=True,
+                    timeout_seconds=5,
+                )
+            self.assertLess(time.monotonic() - started, 2.0)
 
     def test_direct_bridge_cli_works_through_empty_environment_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

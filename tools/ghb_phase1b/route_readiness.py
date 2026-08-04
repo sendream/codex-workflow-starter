@@ -183,6 +183,7 @@ def check_route_readiness(
                 approved_argv,
                 approved_executable=str(approved_argv[0]),
                 expected_entrypoint=expected_entrypoint,
+                strict_route=False,
             )
             checks["argv_shape"] = True
         except (BridgeError, IndexError):

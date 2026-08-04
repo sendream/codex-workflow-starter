@@ -410,6 +410,7 @@ def validate_live_bridge_argv(
     *,
     approved_executable: str,
     expected_entrypoint: Path,
+    strict_route: bool = True,
 ) -> tuple[str, str, str, str, str, str]:
     """Validate the outer argv shape used by an authorized live bridge.
 
@@ -465,7 +466,11 @@ def validate_live_bridge_argv(
         raise BridgeError("bridge timeout is invalid") from error
     if not 0 < timeout <= _MAX_TIMEOUT_SECONDS:
         raise BridgeError("bridge timeout is outside the frozen bound")
-    _validate_route(values["--model"], values["--reasoning-effort"])
+    _validate_route(
+        values["--model"],
+        values["--reasoning-effort"],
+        require_active=strict_route,
+    )
     for flag in ("--codex-binary-digest", "--codex-home-digest"):
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", values[flag]):
             raise BridgeError(f"{flag} must be a sha256 digest")
@@ -479,13 +484,20 @@ def validate_live_bridge_argv(
     )
 
 
-def _validate_route(model: str, reasoning_effort: str) -> None:
+def _validate_route(
+    model: str,
+    reasoning_effort: str,
+    *,
+    require_active: bool = True,
+) -> None:
     if not isinstance(model, str) or _MODEL_PATTERN.fullmatch(model) is None:
         raise BridgeError("model route is invalid")
     if model.lower() == "latest" or "latest" in model.lower():
         raise BridgeError("floating latest model routes are forbidden")
     if reasoning_effort not in _REASONING_EFFORTS:
         raise BridgeError("reasoning effort is invalid")
+    if require_active and (model != BRIDGE_MODEL or reasoning_effort != BRIDGE_REASONING_EFFORT):
+        raise BridgeError("bridge route is not the active Sol/high contract")
 
 
 def _output_schema() -> dict[str, object]:
@@ -569,12 +581,26 @@ def _read_regular_file_no_follow(path: Path, *, max_bytes: int) -> bytes:
         os.close(fd)
 
 
-def _terminate_child_group(process: subprocess.Popen[bytes]) -> None:
+def _terminate_child_group(
+    process: subprocess.Popen[bytes],
+    *,
+    immediate: bool = False,
+) -> None:
     """Terminate the whole process group, including a leader that already exited."""
 
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
+        return
+    if immediate:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
         return
     deadline = time.monotonic() + 1.0
     while time.monotonic() < deadline:
@@ -626,6 +652,7 @@ def _run_bounded_process(
 
     reader = threading.Thread(target=drain_stderr, name="ghb-codex-stderr", daemon=True)
     reader.start()
+    terminated_for_overflow = False
     try:
         try:
             process.stdin.write(_model_instruction(prompt))
@@ -634,16 +661,26 @@ def _run_bounded_process(
             pass
         finally:
             process.stdin.close()
-        try:
-            return_code = process.wait(timeout=float(timeout_seconds))
-            timed_out = False
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            return_code = None
-            _terminate_child_group(process)
+        deadline = time.monotonic() + float(timeout_seconds)
+        timed_out = False
+        while True:
+            if overflow.is_set():
+                _terminate_child_group(process, immediate=True)
+                terminated_for_overflow = True
+                return_code = process.poll()
+                break
+            return_code = process.poll()
+            if return_code is not None:
+                break
+            if time.monotonic() >= deadline:
+                timed_out = True
+                return_code = None
+                _terminate_child_group(process)
+                break
+            time.sleep(0.01)
     finally:
-        if overflow.is_set():
-            _terminate_child_group(process)
+        if overflow.is_set() and not terminated_for_overflow:
+            _terminate_child_group(process, immediate=True)
         reader.join(timeout=1)
         if reader.is_alive():
             overflow.set()

@@ -71,6 +71,7 @@ _SCOPE_FIELDS = (
     "codex_binary_digest",
     "codex_home_digest",
     "stage_d_source_digest",
+    "stage_d_prelive_review_digest",
     "authorization_phase",
     "single_use_nonce",
     "predecessor_receipt_digest",

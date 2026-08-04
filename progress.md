@@ -15,17 +15,18 @@
 - 脱敏失败 taxonomy 和 Adapter/Coordinator Ledger 字段。
 - `gpt-5.6-sol/high`、Generation、Manifest、Authorization、Bridge、Permit 精确绑定。
 - 相位化一次性授权：Canary → Screen → Formal，带 scope digest、nonce 和 predecessor 证据。
+- 授权 scope digest 覆盖 pre-live review 证据；bridge 底层拒绝非当前 Sol/high route。
 - endpoint/configuration/resource 运行时合同重新计算，拒绝内容漂移。
 - 零模型 Route Readiness（resolved CLI/Node、bounded Provider Home/config/model/effort/Sandbox）。
 - 独立 Transport Canary、报告自洽 Digest 和 Screen admission gate。
-- Provider stderr 上限、process-group 清理和旧 Terra 默认路由移除。
+- Provider stderr 超限立即终止 process group；旧 Terra route 在 bridge 边界也被拒绝。
 - 新 Generation 模板、根状态压缩、历史文件归档和第三方审核交接。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`156/156`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`162/162`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |
@@ -41,7 +42,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:0074f4d2b0c0ac9d9abcc71e95677f94066b4678257669a53d28cc5c1a425386`
+- Current implementation source digest：`sha256:d23bbb79c78de355081a89f5f57dbb32ac4ea5f36d8d06836bcf58079d35836f`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`

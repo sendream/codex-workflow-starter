@@ -120,6 +120,12 @@ class AuthorizationPacketTests(unittest.TestCase):
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
 
+    def test_scope_digest_binds_prelive_review_evidence(self) -> None:
+        value = _packet()
+        value["stage_d_prelive_review_digest"] = "sha256:" + "d" * 64
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
     def test_valid_packet_is_closed(self) -> None:
         result = validate_authorization_packet(_packet())
         self.assertEqual(result["formal_trial_cap"], 120)
