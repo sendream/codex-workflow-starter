@@ -179,6 +179,24 @@ class TransportCanaryTests(unittest.TestCase):
                 )
             self.assertFalse(root.exists())
 
+    @mock.patch(
+        "tools.ghb_phase1b.adapter.stage_d_source_digest",
+        return_value="sha256:" + "f" * 64,
+    )
+    def test_source_drift_fails_before_canary_root_creation(self, _stage_digest: mock.Mock) -> None:
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "drifted"
+            with self.assertRaises(ValueError):
+                run_transport_canary(
+                    adapter=_adapter(permit),
+                    permit=permit,
+                    root=root,
+                    experiment_generation=GENERATION,
+                    source_root=Path.cwd(),
+                )
+            self.assertFalse(root.exists())
+
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_one_canary_permit_cannot_be_consumed_twice(self, run: mock.Mock) -> None:
         run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
