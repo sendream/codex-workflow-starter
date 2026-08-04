@@ -75,7 +75,7 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`eef3c2f72a43761c1023dee3e867080a2c709e00`
+- Current runtime implementation commit：`1c4c332c1e76f5cff39a2bf49199659e334191e1`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `eef3c2f` reviewer。
 - Current implementation source digest：`sha256:dc3099df51e1230ffb054dc02eed35578257f9b9d2fee7c6dc4a7889941f2a76`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -90,6 +90,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：完成 `eef3c2f` 后的完整验证并由 `gpt-5.6-sol + max` 对新精确提交做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：完成 `1c4c332` 后的完整验证并由 `gpt-5.6-sol + max` 对新精确提交做 fresh source-bound review；只有 review 明确通过且有精确 e2 一次性授权，才可讨论 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

@@ -11,7 +11,7 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `eef3c2f` 已补齐失败报告闭合、
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `1c4c332` 已补齐失败报告闭合、
 permit-bound Generation lease、终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
 route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
 `130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
@@ -22,7 +22,7 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 Generation 已写入终止锁，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `eef3c2f` 修复，等待该精确提交的独立 source-bound review。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复，等待该精确提交的独立 source-bound review。
 
 ## Requirement Contract
 
@@ -80,7 +80,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 234 tests, compile, diff-check | latest command output after `cde369e` |
+| local Stage-D contracts | S-local | 234 tests, compile, diff-check | latest command output after `1c4c332` |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | e2 host artifact, Sandbox, 0 calls | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |
