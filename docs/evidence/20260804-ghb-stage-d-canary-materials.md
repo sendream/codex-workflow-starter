@@ -6,9 +6,9 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: 3f685be47f5aef190978f3751cb9ae044518b5b0
+Runtime implementation commit: e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3
+Stage-D source digest: sha256:753333cb8f62cee524253404a3e443eed956acba7831fa010172e5a3a71cf1bd
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e

@@ -30,6 +30,7 @@
 | F17 | 根状态曾把整个 benchmark subtree 写成 unchanged，但实际有 test-only harness 变化 | S2 | resolved-locally | progress wording now separates runtime/Authority closure from test harness |
 | F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-in-new-commit-pending-review | `docs/evidence/20260804-ghb-stage-d-live-gate-remediation.md` |
 | F19 | 当前 OpenAI 公共面仍无可验证 Provider Epoch；Screen/Formal 不应靠自报 available 状态放行 | S1 | hard-blocked | authorization/provider evidence negative tests |
+| F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算 | S1 | fixed-in-new-commit-pending-review | `e6d6d3c` phase-start gate + `f5ed616` startup drift regression |
 
 ## Errors / Failed Attempts
 

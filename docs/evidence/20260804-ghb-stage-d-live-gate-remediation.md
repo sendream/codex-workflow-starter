@@ -16,6 +16,8 @@
 6. Formal 的独立 Screen review 仍可能退化为任意 digest 相等；
 7. Canary 使用 unavailable Provider Epoch 后，不能直接把 receipt 迁移到具备不同 Provider
    observation 的 Screen manifest。
+8. `AuthorizedCommandAdapter.run()` 可在未经过 phase-start/nonce 消费时直接启动 delegate，且
+   Canary 启动前缺少 source/outer-executable 重算。
 
 ## 已实施的最小修复边界
 
@@ -27,6 +29,8 @@
   保持 fail-closed，直到出现独立可验证的 provider drift evidence；
 - outer executable digest 加入 packet、scope、manifest 和 live boundary；
 - nonce registry 使用私有目录中的原子文件和 `O_EXCL` 持久消费，防止重启后 replay；
+- Authorized adapter 现在必须经过 phase-start；启动和每次调用都会重检时间窗口、源闭包和
+  outer executable digest，并按 phase 限制调用次数；Canary root 在启动校验前不会创建；
 - materials/template 保持非授权，Canary/Screen/Formal/Production 不自动放行。
 
 ## 证据边界
@@ -43,3 +47,5 @@ scope 单独批准后，才可以考虑最多一次 Transport Canary。
 - Production：`forbidden`
 - Model calls：`0`
 - Authorization packet：未生成
+- 当前修复提交：`e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b`（runtime），测试补充提交：
+  `f5ed61641aa370dfd714d9e9c2513558167cb33e`；fresh source-bound review 仍必需

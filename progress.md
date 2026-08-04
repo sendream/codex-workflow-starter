@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：修复独立复核发现的 live-gate fail-open 负例
-- Next Action：对当前 3f685be / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
+- Next Action：对当前 runtime `e6d6d3c` / HEAD `f5ed616` 和新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
 - Blocked By：旧实现复核发现 B1–B8；当前没有 permit、没有模型调用
 
 ## Completed
@@ -29,13 +29,13 @@
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
 - 当前 `2da820d`/`2878a5c` 的 source-bound I2 review 已完成：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
-- 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要和持久 nonce registry；Screen/Formal 暂时继续硬阻断。
+- 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`189/189`，修复后待复跑) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`191/191`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -53,8 +53,9 @@
 
 ## Handoff
 
-- Current implementation commit：`3f685be47f5aef190978f3751cb9ae044518b5b0`
-- Current implementation source digest：`sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3`
+- Current runtime implementation commit：`e6d6d3c7cffdc5bd79f97ef45655b6a001d2676b`
+- Current HEAD (tests/docs)：`f5ed61641aa370dfd714d9e9c2513558167cb33e`
+- Current implementation source digest：`sha256:753333cb8f62cee524253404a3e443eed956acba7831fa010172e5a3a71cf1bd`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`

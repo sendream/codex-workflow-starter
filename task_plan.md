@@ -54,7 +54,8 @@ nonce registry；新 Generation 尚未获得
 | MAT3 | technical/runtime | close materials semantic fail-open paths | 172 tests, closed artifacts/token/generation/gates | done |
 | MAT4 | technical/runtime | conditional Provider evidence and short phase window | 180 tests, explicit unavailable semantics, Screen/Formal fail-closed | done |
 | LG1 | technical/runtime | close independent-review fail-open findings B1–B6 | TDD negative cases, new source digest | done |
-| LG2 | docs/review | refresh non-authorizing materials and source-bound handoff | new HEAD/digest, no permit/model call | in_progress |
+| LG2 | docs/review | refresh non-authorizing materials and source-bound handoff | new HEAD/digest, no permit/model call | done |
+| LG3 | technical/review | gate Authorized Adapter phase-start and startup source/outer recheck | 191 tests, no direct delegate bypass | done |
 
 ## Gate order
 
