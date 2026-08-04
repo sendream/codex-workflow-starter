@@ -236,7 +236,7 @@ def _validate_digest(value: object, label: str, *, nullable: bool = False) -> No
         raise MaterialsError(f"{label} must be a sha256 digest")
 
 
-def _validate_runtime_implementation_head(value: object) -> None:
+def _validate_runtime_implementation_head(value: object) -> str:
     if not isinstance(value, str) or _HEAD.fullmatch(value) is None:
         raise MaterialsError("identity.runtime_implementation_head must be a full git SHA")
     try:
@@ -256,6 +256,51 @@ def _validate_runtime_implementation_head(value: object) -> None:
         raise MaterialsError("cannot verify runtime implementation head") from error
     if not exists or not ancestor:
         raise MaterialsError("runtime implementation head is not a current repository ancestor")
+    return value
+
+
+def _stage_d_source_digest_at_commit(commit: str) -> str:
+    """Recompute the Stage-D closure digest from a committed tree, not the worktree."""
+
+    try:
+        listing = subprocess.run(
+            ["git", "-C", str(_REPOSITORY_ROOT), "ls-tree", "-r", "--name-only", commit, "tools/ghb_phase1b"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError as error:
+        raise MaterialsError("cannot list runtime implementation tree") from error
+    if listing.returncode != 0:
+        raise MaterialsError("cannot list runtime implementation tree")
+    entries: list[tuple[str, bytes]] = []
+    for raw in listing.stdout.splitlines():
+        relative = raw.decode("utf-8")
+        if "/tests/" in f"/{relative}/" or "/__pycache__/" in f"/{relative}/":
+            continue
+        if not relative.endswith((".py", ".json")):
+            continue
+        try:
+            payload = subprocess.run(
+                ["git", "-C", str(_REPOSITORY_ROOT), "show", f"{commit}:{relative}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+        except OSError as error:
+            raise MaterialsError("cannot read runtime implementation file") from error
+        if payload.returncode != 0:
+            raise MaterialsError("cannot read runtime implementation file")
+        entries.append((relative, payload.stdout))
+    if not entries:
+        raise MaterialsError("runtime implementation tree is empty")
+    digest = hashlib.sha256()
+    for relative, payload in entries:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
 
 
 def _current_stage_d_source_digest() -> str:
@@ -386,10 +431,12 @@ def _validate_contracts(value: object) -> None:
 def _validate_identity(value: object) -> None:
     identity = _require_mapping(value, "identity")
     _closed(identity, _IDENTITY_FIELDS, "identity")
-    _validate_runtime_implementation_head(identity["runtime_implementation_head"])
+    runtime_head = _validate_runtime_implementation_head(identity["runtime_implementation_head"])
     _validate_digest(identity["stage_d_source_digest"], "identity.stage_d_source_digest")
     if identity["stage_d_source_digest"] != _current_stage_d_source_digest():
         raise MaterialsError("identity.stage_d_source_digest is not bound to this checkout")
+    if identity["stage_d_source_digest"] != _stage_d_source_digest_at_commit(runtime_head):
+        raise MaterialsError("runtime implementation head does not match the declared source digest")
     if identity["reasoning_effort"] != _EXPECTED_REASONING_EFFORT or identity["model"] != _EXPECTED_MODEL:
         raise MaterialsError("identity must target gpt-5.6-sol/high")
     if identity["suite_generation"] != _EXPECTED_SUITE_GENERATION:

@@ -114,6 +114,11 @@ class MaterialsTests(unittest.TestCase):
             validate_materials_draft(value)
 
         value = load_materials_template(TEMPLATE)
+        value["identity"]["runtime_implementation_head"] = "31b4e9cdaf368c38615dc8a818350b59ac6ea64b"
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
         value["identity"]["stage_d_source_digest"] = "sha256:" + "0" * 64
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
