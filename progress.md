@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：非机密 Canary 材料模板、canonical digest 校验和授权前硬停止
-- Next Action：Canary scope 已获用户确认；等待当前 source-bound I2 review 完成，并由外部系统提供 endpoint/Provider Epoch/runtime contracts 后再生成待确认 phase packet
+- Next Action：source-bound I2 本地边界已 PASS；等待外部 endpoint/Provider Epoch/runtime contracts 和唯一 Canary phase authorization，随后才可生成待确认 packet
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -25,6 +25,7 @@
 - 当前提交对应的外部 pre-live intake 与独立 reviewer 交接要求。
 - 用户已确认 Transport Canary scope；该决定不等于可执行 permit。
 - 独立审查发现的材料校验 fail-open 已修复，并增加合同语义、token accounting、generation、schedule、hard-stop 和空 authorization 回归。
+- 当前 `2da820d`/`2878a5c` 的 source-bound I2 review 已完成：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
 
 ## Validation
 
@@ -36,10 +37,11 @@
 | benchmark subtree comparison | PASS / unchanged | local git diff |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
+| source-bound I2 pre-live review | PASS（仅本地边界；真实 Canary 仍 NO-GO） | `docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md` |
 
 ## Current gate state
 
-- 新真实 Canary：未运行。
+- 新真实 Canary：未运行；source-bound I2 本地边界 PASS，但外部 readiness 仍 NO-GO。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
@@ -51,9 +53,10 @@
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`
 - Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
+- Source-bound I2 review：`docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：fresh source-bound review → explicit canary authorization → Canary → Screen → independent review → Formal authorization。
+- Remaining：外部 contracts/Provider Epoch → exact Canary phase packet → 用户授权 → Canary → Screen → independent review → Formal authorization。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
