@@ -60,6 +60,7 @@ class TransportCanaryResult:
     failure_retryable: bool | None = None
     failure_diagnostic: Mapping[str, object] | None = None
     failure_diagnostic_status: str = "not-retained"
+    failure_diagnostic_closure: str = "summary-digest-only"
     authorization_scope_digest: str = ""
     single_use_nonce_digest: str = ""
     started_at_utc: str = ""
@@ -172,6 +173,7 @@ _REPORT_FIELDS = frozenset(
         "failure_retryable",
         "failure_diagnostic",
         "failure_diagnostic_status",
+        "failure_diagnostic_closure",
         "failure_summary_digest",
         "output_digest",
         "prompt_digest",
@@ -190,7 +192,10 @@ _REPORT_FIELDS = frozenset(
 
 
 def validate_persisted_transport_canary_report(
-    value: object, *, expected_source_digest: str | None = None
+    value: object,
+    *,
+    expected_source_digest: str | None = None,
+    expected_verification_source_digest: str | None = None,
 ) -> dict[str, object]:
     """Validate a canonical report without trusting a producer status field."""
 
@@ -215,7 +220,15 @@ def validate_persisted_transport_canary_report(
             raise ValueError(f"transport canary report {field} is invalid")
     if expected_source_digest is not None and value["stage_d_source_digest"] != expected_source_digest:
         raise ValueError("transport canary report source digest drifted")
-    if value["evidence_mode"] not in {"runtime", "historical-normalized-projection"}:
+    if (
+        expected_verification_source_digest is not None
+        and value["verification_source_digest"] != expected_verification_source_digest
+    ):
+        raise ValueError("transport canary report verification source digest drifted")
+    if not isinstance(value["evidence_mode"], str) or value["evidence_mode"] not in {
+        "runtime",
+        "historical-normalized-projection",
+    }:
         raise ValueError("transport canary report evidence mode is invalid")
     source_report_digest = value["source_report_digest"]
     if source_report_digest is not None and (
@@ -227,13 +240,30 @@ def validate_persisted_transport_canary_report(
         raise ValueError("runtime transport canary report cannot cite a source report")
     if value["evidence_mode"] == "historical-normalized-projection" and source_report_digest is None:
         raise ValueError("historical transport canary report needs a source report digest")
+    timestamps: dict[str, datetime] = {}
     for field in ("started_at_utc", "finished_at_utc"):
         if not isinstance(value[field], str) or not value[field].endswith("Z"):
             raise ValueError(f"transport canary report {field} is invalid")
+        try:
+            parsed = datetime.fromisoformat(value[field][:-1] + "+00:00")
+        except ValueError as error:
+            raise ValueError(f"transport canary report {field} is invalid") from error
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"transport canary report {field} is invalid")
+        timestamps[field] = parsed
+    if timestamps["finished_at_utc"] < timestamps["started_at_utc"]:
+        raise ValueError("transport canary report finished before it started")
     if value["authorization_phase"] != "canary":
         raise ValueError("transport canary report phase is invalid")
+    if type(value["passed"]) is not bool:
+        raise ValueError("transport canary report passed flag is invalid")
+    if type(value["attempt_count"]) is not int or type(value["model_call_count"]) is not int:
+        raise ValueError("transport canary report call counts are invalid")
     if value["attempt_count"] != 1 or value["model_call_count"] not in {0, 1}:
         raise ValueError("transport canary report call counts are invalid")
+    closure = value["failure_diagnostic_closure"]
+    if not isinstance(closure, str):
+        raise ValueError("transport canary diagnostic closure is invalid")
     if value["passed"] is True:
         if (
             value["return_code"] != 0
@@ -242,6 +272,7 @@ def validate_persisted_transport_canary_report(
             or value["failure_retryable"] is not None
             or value["failure_diagnostic"] is not None
             or value["failure_diagnostic_status"] != "none"
+            or closure != "not-applicable"
             or value["failure_summary_digest"] is not None
             or value["generation_termination_digest"] is not None
         ):
@@ -251,12 +282,15 @@ def validate_persisted_transport_canary_report(
             not isinstance(value["failure_stage"], str)
             or not isinstance(value["failure_code"], str)
             or type(value["failure_retryable"]) is not bool
+            or not isinstance(value["failure_diagnostic_status"], str)
             or value["failure_diagnostic_status"] not in {"available", "not-retained"}
             or not isinstance(value["failure_summary_digest"], str)
             or not isinstance(value["generation_termination_digest"], str)
         ):
             raise ValueError("failed transport canary lacks closed failure evidence")
         if value["failure_diagnostic_status"] == "available":
+            if closure != "redacted-diagnostic-digest-bound":
+                raise ValueError("available failure diagnostic closure is invalid")
             if not isinstance(value["failure_diagnostic"], Mapping):
                 raise ValueError("available failure diagnostic is missing")
             diagnostic = dict(value["failure_diagnostic"])
@@ -273,8 +307,11 @@ def validate_persisted_transport_canary_report(
                 raise ValueError("failure diagnostic classification drifted")
             if diagnostic.get("retryable") is not value["failure_retryable"]:
                 raise ValueError("failure retryable classification drifted")
-        elif value["failure_diagnostic"] is not None:
-            raise ValueError("not-retained failure diagnostic must be null")
+        else:
+            if closure != "summary-digest-only":
+                raise ValueError("not-retained failure diagnostic closure is invalid")
+            if value["failure_diagnostic"] is not None:
+                raise ValueError("not-retained failure diagnostic must be null")
     body = dict(value)
     supplied = body.pop("report_digest")
     if _json_digest(body) != supplied:
@@ -409,6 +446,15 @@ def run_transport_canary(
         "failure_diagnostic_status": (
             "none" if passed else ("available" if failure_diagnostic is not None else "not-retained")
         ),
+        "failure_diagnostic_closure": (
+            "not-applicable"
+            if passed
+            else (
+                "redacted-diagnostic-digest-bound"
+                if failure_diagnostic is not None
+                else "summary-digest-only"
+            )
+        ),
         "failure_summary_digest": failure_summary,
         "output_digest": _digest(run.stdout),
         "prompt_digest": _digest(prompt),
@@ -459,6 +505,15 @@ def run_transport_canary(
         failure_diagnostic=failure_diagnostic,
         failure_diagnostic_status=(
             "none" if passed else ("available" if failure_diagnostic is not None else "not-retained")
+        ),
+        failure_diagnostic_closure=(
+            "not-applicable"
+            if passed
+            else (
+                "redacted-diagnostic-digest-bound"
+                if failure_diagnostic is not None
+                else "summary-digest-only"
+            )
         ),
         authorization_scope_digest=str(boundary.get("authorization_scope_digest", "")),
         single_use_nonce_digest=nonce_digest,

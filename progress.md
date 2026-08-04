@@ -6,9 +6,9 @@
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：记录一次性 Sol/high Transport Canary 的失败证据并等待独立复核
-- Next Action：独立审查本次 Canary 的脱敏结果；在没有新的用户授权前不重试、不运行 Screen/Formal
-- Blocked By：Canary 返回 provider/unknown_nonzero_exit；route-contract 只允许 Canary，Screen/Formal 仍硬阻断
+- Current focus：校验一次性 Sol/high Transport Canary 的规范化失败证据，并等待当前源码绑定的独立复核
+- Next Action：推送本轮失败证据闭合与 Generation 终止锁修订，交独立 reviewer；不重试、不运行 Screen/Formal
+- Blocked By：bridge/CLI 返回 nonzero（`provider/unknown_nonzero_exit` 分类，未保留 provider 原始回执）；当前 Generation 已终止，Screen/Formal 仍硬阻断
 
 ## Completed
 
@@ -41,6 +41,9 @@
 - 用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；授权包绑定 endpoint/config/resource digest、精确 argv、Codex/Home digest、当前 source/review digest，未授权 Screen/Formal。
 - 唯一一次 Canary 已执行：`attempt_count=1`、`model_call_count=1`、`passed=false`，结果为 `provider/unknown_nonzero_exit`、return code `2`；没有重试，也没有生成 M0/Attestation。
 - Canary 结果仅保留脱敏字段和摘要：`docs/evidence/20260804-ghb-stage-d-transport-canary-result.json`；原始 provider stdout/stderr 未进入仓库。
+- 失败报告已补齐执行时间、授权 scope digest、nonce digest、不可重试标记、诊断闭合状态、验证源码 digest 和历史投影来源 digest；原始报告只作为摘要来源，不被重新解释为 provider 证明。
+- 同一 Experiment Generation 的失败现在写入私有原子终止记录；即使更换 nonce、permit 或 root，也不能在同代再次调用。
+- 终止记录的脱敏副本已纳入 `docs/evidence/20260804-ghb-stage-d-generation-termination.json`。
 
 ## Validation
 
@@ -54,20 +57,20 @@
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0` | `docs/evidence/20260804-ghb-stage-d-route-readiness.md` |
 | source-bound pre-live review | PASS（仅本地运行边界；不授权 Provider） | `docs/evidence/20260804-ghb-stage-d-route-contract-review.json` |
-| single Sol/high Transport Canary | FAIL（一次、不可重试；provider/unknown_nonzero_exit，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
+| single Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 
 ## Current gate state
 
-- 新真实 Canary：已运行一次并失败；不重试，等待独立复核。
+- 新真实 Canary：已运行一次并失败；同代已终止，不重试，等待独立复核。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 
 ## Handoff
 
-- Current runtime implementation commit：`f985ddc6d913011134e712aa47559bedca4b2d60`
-- 文档状态随当前提交更新；当前 route-contract review 绑定 runtime `f985ddc` 和 source digest `sha256:11524dfa…`。
-- Current implementation source digest：`sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5`
+- Current runtime implementation commit：`pending-current-hardening-commit`
+- 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，因本轮运行时修订已标为历史参考，不能替代新 reviewer。
+- Current implementation source digest：`pending-current-hardening-source-digest`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
@@ -80,6 +83,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：独立复核本次 Canary 失败 → 明确 provider failure 的后续处理和新的用户授权窗口；在此之前不重试。Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
+- Remaining：对当前 hardening commit 进行独立 source-bound review；只有 reviewer 明确通过且另有新授权，才可讨论新 Generation。当前失败 Generation 不重试，Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

@@ -198,6 +198,41 @@ class TransportCanaryTests(unittest.TestCase):
             with self.assertRaises(GenerationTerminatedError):
                 assert_generation_open(GENERATION)
 
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_failed_report_requires_machine_readable_diagnostic_closure(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            report["failure_diagnostic_closure"] = "wrong"
+            report["report_digest"] = _json_digest(
+                {key: value for key, value in report.items() if key != "report_digest"}
+            )
+            with self.assertRaises(ValueError):
+                validate_persisted_transport_canary_report(report)
+
+    def test_historical_projection_requires_verification_source_binding(self) -> None:
+        report = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        with self.assertRaises(ValueError):
+            validate_persisted_transport_canary_report(
+                report,
+                expected_source_digest=report["stage_d_source_digest"],
+                expected_verification_source_digest="sha256:" + "0" * 64,
+            )
+
     def test_stale_generation_or_wrong_permit_fails_before_root_creation(self) -> None:
         permit = _permit()
         adapter = _adapter(permit)

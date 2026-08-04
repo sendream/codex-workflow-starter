@@ -19,7 +19,9 @@ route-contract 与 review scope 逻辑；Provider Epoch/Catalog
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate
 fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同语义、外层摘要和持久
 nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
-`provider/unknown_nonzero_exit`（return code 2），不进行重试，不运行 Screen/Formal，不生成 M0/Attestation。
+`provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 Generation 已写入终止锁，不运行 Screen/Formal，不生成 M0/Attestation。
+本轮新增 canonical failure report、diagnostic closure、verification source digest、历史投影来源 digest
+和脱敏 Generation termination record；等待新 hardening commit 的独立 source-bound review。
 
 ## Requirement Contract
 
@@ -76,7 +78,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 | local Stage-D contracts | S-local | 172 tests, compile, diff-check | latest command output |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
-| real endpoint | S-canary | fresh auth + independent review | not run |
+| real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |
 | Harness sensitivity | S-screen/S-formal | Screen then Formal gates | not run |
 
 ## Risks and stop conditions
@@ -84,7 +86,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- The single authorized Sol/high Canary returned provider/unknown_nonzero_exit (return code 2); do not retry without a new explicit user authorization.
+- The single authorized Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal generation.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.
