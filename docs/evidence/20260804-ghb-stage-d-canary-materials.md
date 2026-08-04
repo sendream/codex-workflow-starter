@@ -6,7 +6,8 @@
 Provider。当前固定基线：
 
 ```text
-Implementation commit: 295f3b59d0309f1c01930b9dc3ac678563dc6875
+Current checkout head: 0851456b5e135e7284899d666968c46470755ec3
+Runtime implementation commit: 295f3b59d0309f1c01930b9dc3ac678563dc6875
 Stage-D source digest: sha256:06cc851e83fac57b43a4deac54183c0e415756403313b9c9577c2b2f990c3a18
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 Route: gpt-5.6-sol / high
