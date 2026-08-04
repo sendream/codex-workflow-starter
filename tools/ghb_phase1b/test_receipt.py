@@ -18,6 +18,7 @@ TEST_COMMAND = (
     "-m",
     "unittest",
     "discover",
+    "-v",
     "-s",
     "tools/ghb_phase1b/tests",
     "-t",
