@@ -1,0 +1,55 @@
+# Stage-D Completion Authority 部署合同
+
+状态：`implementation-ready / deployment-pending`
+
+这份合同只描述 Canary 前必须存在的外部 Completion Authority，不包含凭据、Secret、Provider 调用或授权 permit。当前仓库没有部署该服务，因此不能把本文件当作部署证明。
+
+## 身份与文件
+
+服务必须以独立于 Candidate/Adapter 的 OS UID 运行；Adapter 只允许连接被固定 pin 的服务 UID/GID。
+
+```text
+socket:   /run/ghb-stage-d/completion-authority.sock
+key pin:  /etc/ghb-stage-d/completion-authority.key-id
+peer UID: /etc/ghb-stage-d/completion-authority.uid
+peer GID: /etc/ghb-stage-d/completion-authority.gid
+ledger:   service-owned private directory, append-only JSONL
+```
+
+`peer UID` 和 `peer GID` 是十进制整数文本，不是用户名；它们不得等于 Adapter 的 UID/GID pin。Key、UID、GID pin 文件不得是 symlink，且不得被当前运行用户或 group/other 写入。
+
+## Socket 与目录权限
+
+* socket owner 是 Authority service UID；group 是 pinned client GID；权限必须恰为 `0660`。
+* socket 的直接父目录 owner 是 Authority service UID、group 是 pinned client GID、权限为 `0750`，且不能被 group/other 写入。
+* 更上层目录不得是 symlink、mount escape 或 group/other 可写目录。
+* Authority 服务端通过 `SO_PEERCRED` 同时精确匹配 client UID 与 primary GID；无法取得 peer credentials 时 fail closed。
+* Adapter 在连接前后重查 socket inode、owner、group、mode，并在连接后再次匹配 pinned peer UID/GID。
+
+## 服务启动合同
+
+以下只是参数形状；实际 Secret 路径和 UID/GID 由运维在受控主机上配置，不提交到仓库：
+
+```text
+python3 -m tools.ghb_phase1b.completion_authority_service \
+  --socket /run/ghb-stage-d/completion-authority.sock \
+  --ledger /var/lib/ghb-stage-d/authority/ledger.jsonl \
+  --secret-file <service-private-secret-file> \
+  --client-uid <adapter-uid> \
+  --client-gid <adapter-gid>
+```
+
+## 跨进程验收证据
+
+部署完成后，必须保存脱敏、只读的机器工件，至少包含：
+
+1. service UID/GID、client UID/GID、socket mode/owner/group；
+2. key/UID/GID pin 的 digest（不含文件内容中的 Secret）；
+3. Authority `probe` 返回的 authority id、algorithm、key id；
+4. 独立进程执行 `prepare → commit → verify` 的成功记录；
+5. 独立进程执行 `prepare → abort` 的成功记录；
+6. 重启服务后 ledger replay、重复 commit/abort 的幂等验证；
+7. 未 allowlisted UID/GID、同 UID、错误 key pin、socket mode `0600`、world/group writable socket 的拒绝记录；
+8. 0 Provider call、0 Canary、0 Screen/Formal 的边界声明。
+
+只有上述工件与当前 source/runtime/receipt digest 完全绑定，且新的独立 `gpt-5.6-sol + max` reviewer 明确 PASS，才可请求一次性 e2 Transport Canary authorization。

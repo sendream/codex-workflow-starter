@@ -27,7 +27,7 @@
 
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
-已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `85accf2` 已补齐失败报告闭合、
+已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 `5a993ad` 已补齐失败报告闭合、
 permit-bound Generation lease、终止锁和历史证据投影。针对 `f985ddc` 的新 source-bound
 route-contract review 已通过（仅本地运行边界，非授权），绑定 review checkout
 `130abea`、runtime `f985ddc` 和 source digest `sha256:11524dfa…`；`f985ddc` 新增 Canary-only
@@ -38,7 +38,7 @@ fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同
 nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 授权；该调用返回
 `provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 e2 未授权、未调用 Provider，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
-和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动。针对 `eda1e30` 的 max review 发现的配额、零模型 fake-upstream、credential boundary 和严格根状态问题已在本地以 TDD 修复；随后 E2H17–E2H19 继续收口为外部 Authority 前置探测、receipt machine replay、当前 source closure 和非授权 readiness。最新 runtime baseline 为 `85accf2`，Stage-D source closure 为 `sha256:fc157fdde77d2ee4a614832686abc065a1b8fb2aae2cf37eae9c62fe6194c5ed`，当前全量 `308 discovered / 308 executed / 0 skipped`；精确远端已推送并完成 clean checkout，e2 Canary 继续硬阻断，等待新的独立复核。
+和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复。当前新增闭合 Codex network policy、Host-owned egress guard、runtime artifact digest 和统一 `--unshare-net` live boundary。Guard 只接受 `CONNECT api.openai.com:443`，缺失 guard 即拒绝启动。针对 `eda1e30` 的 max review 发现的配额、零模型 fake-upstream、credential boundary 和严格根状态问题已在本地以 TDD 修复；随后 E2H17–E2H21 继续收口为外部 Authority 前置探测、allowlisted UID/GID、socket `0660`、receipt machine replay、当前 source closure 和非授权 readiness。最新 runtime baseline 为 `5a993ad`，Stage-D source closure 为 `sha256:f8b08c6e690102df1c56ea43851e68b4537420a2db074efb915fea4d234ade79`，当前冻结测试为 `313 discovered / 312 executed / 1 skipped`；runtime 已推送，e2 Canary 继续硬阻断，等待外部 Authority 部署证据、clean checkout 和新的独立复核。
 
 ## Requirement Contract
 
@@ -93,26 +93,28 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H13 | technical/TDD | consume Canary Egress Receipt fail-closed and record explicit invocation fact | invalid/closing/infra receipt cannot produce success; model call count is adapter fact | done-locally |
 | E2H14 | technical/TDD | bind every Receipt limit to current Egress Policy | all limit mutation vectors rejected after recomputed receipt digest | done-locally |
 | E2H15 | docs/validation | refresh readiness, e2 templates, manifest and root state to current runtime | current source/runtime/credential-boundary/test digest; no authorization | done |
-| E2H16 | independent review | source-bound max review of new pushed runtime | exact remote HEAD; no Provider/API; e2 remains blocked until PASS | in_progress |
+| E2H16 | independent review | source-bound max review of new pushed runtime | exact remote HEAD; no Provider/API; e2 remains blocked until PASS | no-go / rework |
 | E2H17 | technical/TDD | bind persisted PASS Receipt to external Authority completion proof | process-local Authority rejected; reservation before Adapter; signed completion marker contract; external service deployment evidence still required | done-locally / deployment-pending |
 | E2H18 | technical/TDD | remove ignored `.agent-state` dependency from source-bound tests | clean checkout runs the historical Generation contract without external state | done |
 | E2H19 | technical/docs | canonical readiness/manifest closure | tracked manifest binds current runtime/source/test receipt/run manifest and non-authorizing state | done-local / clean-remote-pending |
 | E2H20 | independent review | fresh source-bound max review after E2H17–E2H19 | exact remote HEAD; clean checkout; no Provider/API; e2 remains blocked until PASS | in-progress |
+| E2H21 | technical/TDD | close Completion Authority cross-UID deployment contract | allowlisted client UID/GID, socket 0660, peer UID/GID pin, fail-closed credential probe | in-progress |
 
 ## Gate order
 
-1. 对已推送的 `f8fa4ef` 在 clean checkout 重跑完整测试和 canonical manifest，并完成 fresh source-bound max review（`c4205eb` 的 NO-GO review 不可复用）。
-2. Explicit authorization packet for the exact Sol/high Generation.
-3. Real Transport Canary in its own root; independent review. Canary 失败时停止且不得重试。
-4. New 40-trial Screen. Failure stops the campaign.
-5. Independent Screen review, then separate user authorization for at most 120 Formal trials.
-6. Only successful Formal can support a bounded M1 claim.
+1. 完成 E2H21：部署合同、allowlisted UID/GID、socket 0660、peer pin 和跨进程 probe/prepare/commit/abort/verify 证据。
+2. 在 clean checkout 重跑完整测试和 canonical manifest，绑定当前 source/runtime/receipt，并完成新的 source-bound `gpt-5.6-sol + max` review；旧 NO-GO 不可复用。
+3. 只有新 review 明确 PASS 后，才生成 exact Sol/high Generation 的一次性 authorization packet。
+4. Real Transport Canary 在独立 root 中运行；失败即停止且不得重试。
+5. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。
+6. Screen 成功并经独立复核后，再单独授权最多 120 次 Formal。
+7. 只有成功 Formal 才能支持受限 M1 claim。
 
 ## Verification Matrix
 
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | command | 308 tests, compile, diff-check, tracked readiness-manifest check | contract-schema | none | none | block | local command output |
+| local-stage-d-contracts | S-local | contract | command | 313 tests, 312 executed, 1 recorded skip, compile, diff-check, tracked readiness-manifest check | contract-schema | none | none | block | local command output |
 | runtime-immutability | S-scope | boundary | artifact | runtime/Authority closure diff is empty; test-only harness changes are separately reported | independent digest comparison | secret-scan | none | block | source closure report |
 | route-readiness | S-zero-model | permission-deny | artifact | e2 host artifact, Sandbox, 0 calls | host-only readiness oracle | none | none | block | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | e2-pre-canary-hardening | S-hardening | failure-path | command / artifact | quotas, fake-upstream relay, wrong authority, SNI, direct-bypass and credential visibility probes | independent fake upstream and host observer | sast | none | block | E2H9-E2H11 artifacts |
@@ -124,7 +126,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；`308/308` 仅是当前本地证据，必须在 clean checkout 和推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前冻结测试为 `313/312/1`，仅是本地证据，必须在 clean checkout 和推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

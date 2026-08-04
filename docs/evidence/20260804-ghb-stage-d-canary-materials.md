@@ -6,14 +6,14 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: 85accf25ae10246b7af3f874ccb5b587643be47b
+Runtime implementation commit: 5a993ad2eccdb7c9ed3044909ff1fe0df69da6c9
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:fc157fdde77d2ee4a614832686abc065a1b8fb2aae2cf37eae9c62fe6194c5ed
+Stage-D source digest: sha256:f8b08c6e690102df1c56ea43851e68b4537420a2db074efb915fea4d234ade79
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e2
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 Screen/Formal caps: 40 / 120
-Local Stage-D tests: 308 discovered / 308 executed / 0 skipped
+Local Stage-D tests: 313 discovered / 312 executed / 1 skipped (`installed Codex and bubblewrap are required` under the frozen minimal PATH)
 Model calls so far: 0
 Status: prepared-not-authorized / successor-generation-preflight / phase1b-blocked
 
@@ -167,3 +167,7 @@ receipt 现在同时写入无明文 nonce 的持久化 receipt 和 source-record
 7. Formal 需要新的用户批准和独立 Screen review。
 
 任何阶段都不能据此自动推出 M0、M1、M2、生产安全或跨项目泛化结论。
+## 外部 Completion Authority
+
+真实 Canary 仍需要独立服务进程和跨 UID/GID 运行合同；当前仅完成代码合同，尚未部署。详细要求见
+[`20260805-ghb-stage-d-completion-authority-deployment-contract.md`](20260805-ghb-stage-d-completion-authority-deployment-contract.md)。
