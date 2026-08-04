@@ -44,10 +44,30 @@ class _TestCompletionAuthority:
         return None
 
 
+class _ForgedExternalCompletionAuthority(generation_termination.ExternalCompletionAuthority):
+    _test_only = True
+
+    def __init__(self) -> None:
+        pass
+
+    def probe(self) -> None:
+        return None
+
+    def sign(self, payload: bytes) -> str:
+        return "forged"
+
+    def verify(self, payload: bytes, signature: str) -> None:
+        return None
+
+
 class GenerationTerminationTests(unittest.TestCase):
     def test_install_rejects_process_local_authority(self) -> None:
         with self.assertRaises(GenerationTerminationError):
             generation_termination.install_completion_authority(_TestCompletionAuthority())
+
+    def test_install_rejects_external_authority_subclass(self) -> None:
+        with self.assertRaises(GenerationTerminationError):
+            generation_termination.install_completion_authority(_ForgedExternalCompletionAuthority())
 
     def test_completion_authority_probe_fails_closed_when_unconfigured(self) -> None:
         with mock.patch.object(generation_termination, "_COMPLETION_AUTHORITY", None):

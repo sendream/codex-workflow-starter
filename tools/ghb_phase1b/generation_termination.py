@@ -166,7 +166,10 @@ def install_completion_authority(authority: CompletionAuthority) -> None:
     authority; the JSON markers are never trusted as their own authority.
     """
 
-    if not isinstance(authority, ExternalCompletionAuthority):
+    # Do not accept subclasses: a same-process object can otherwise override
+    # probe/sign/verify while satisfying the nominal client type.  Tests patch
+    # the private module seam directly; the public installation API is exact.
+    if type(authority) is not ExternalCompletionAuthority:
         raise GenerationTerminationError(
             "process-local completion authorities cannot be installed; use the fixed external authority socket"
         )
