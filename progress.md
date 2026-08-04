@@ -25,7 +25,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`155/155`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`156/156`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | benchmark subtree comparison | PASS / unchanged | local git diff |

@@ -58,7 +58,7 @@ process group。Canary report 的 digest 覆盖其全部字段（包括失败摘
 
 ```text
 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -q
-Ran 155 tests ... OK
+Ran 156 tests ... OK
 
 python3 -m compileall -q tools/ghb_phase1b
 PASS

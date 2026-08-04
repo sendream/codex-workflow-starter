@@ -57,7 +57,7 @@ Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route R
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 155 tests, compile, diff-check | latest command output |
+| local Stage-D contracts | S-local | 156 tests, compile, diff-check | latest command output |
 | benchmark immutability | S-scope | benchmark subtree diff is empty | git diff check |
 | route readiness | S-zero-model | synthetic executable, Sandbox, 0 calls | route readiness evidence |
 | real endpoint | S-canary | fresh auth + independent review | not run |
