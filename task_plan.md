@@ -12,7 +12,7 @@
 Stage-D 本地合同、失败证据、精确 Sol/high 路由、零模型 Route Readiness、相位化一次性
 授权、运行时合同重算、bounded Provider Home、受限 stderr 和独立 Transport Canary
 已实现；非机密 Canary 材料草案和 canonical 校验已落地。当前 fresh source-bound review 已绑定旧
-runtime `7a90b60` / `sha256:008de19…`，仅确认本地运行边界；`d38ce11` 新增 Canary-only
+runtime `7a90b60` / `sha256:008de19…`，仅确认本地运行边界；`f985ddc` 新增 Canary-only
 route-contract 与 review scope 逻辑，正等待新的 source-bound review；Provider Epoch/Catalog
 现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate

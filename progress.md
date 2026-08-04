@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：source-bound Canary packet 非执行准备与外部合同闭合
-- Next Action：完成 `d38ce11` 的新隔离 source-bound review；随后绑定 route-contract 与 Canary-only
+- Next Action：完成 `f985ddc` 的新隔离 source-bound review；随后绑定 route-contract 与 Canary-only
   review，仍保持 `prepared-not-authorized`。不创建 Permit、不调用 Provider
 - Blocked By：缺精确 live packet 的 model/review/auth 字段；当前没有 permit、没有模型调用
 
@@ -30,9 +30,9 @@
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
 - 当前 fresh source-bound review 已绑定 handoff `bab6258` / runtime `7a90b60` / `sha256:008de19…`：本地边界 PASS；
-  `d38ce11` 的 route-contract/Canary-only review 正等待新复核；真实 Canary readiness 仍 NO-GO。
-- `d38ce11` 已加入 `model_digest_kind`：`route-contract` 仅允许 Canary；manifest、authorization scope 和 live boundary 同步绑定。
-- `d38ce11` 已加入 runtime-only/composite Canary review validator；该路径显式返回 `global_m0=false`、`attestation=false`，不调用旧 Stage-C M0 preflight。
+  `f985ddc` 的 route-contract/Canary-only review 正等待新复核；真实 Canary readiness 仍 NO-GO。
+- `f985ddc` 已加入 `model_digest_kind`：`route-contract` 仅允许 Canary；manifest、authorization scope 和 live boundary 同步绑定。
+- `f985ddc` 已加入 runtime-only/composite Canary review validator；该路径显式返回 `global_m0=false`、`attestation=false`，不调用旧 Stage-C M0 preflight；composite 必须嵌入完整 runtime review record。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
@@ -57,9 +57,9 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`d38ce11cf8b633be4cc66b0d32825046bf520c46`
+- Current runtime implementation commit：`f985ddc6d913011134e712aa47559bedca4b2d60`
 - 文档状态随当前提交更新；源绑定仍以 runtime `7a90b60` 和 source digest 为准。
-- Current implementation source digest：`sha256:75732d0375cd385039835387eeb8b499c55d9088d7192a5a8dfefbd2fccd6f8a`
+- Current implementation source digest：`sha256:11524dfa0916f3916db08da9c6810ed966ab2ea99140ba84ad3812797d8ec2c5`
 - Fresh source-bound review record（non-authorizing）canonical digest：`sha256:2730cb2dd30086096727d495c211ff945de5890bedb2bec9348b2d7b45f85873`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
