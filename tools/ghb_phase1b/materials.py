@@ -15,6 +15,12 @@ import subprocess
 from pathlib import Path
 from typing import Mapping
 
+from .provider_evidence import (
+    ProviderEvidenceError,
+    validate_profile_validity,
+    validate_provider_observation,
+)
+
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
 MATERIALS_SCHEMA_VERSION = "stage-d-canary-materials-v1"
@@ -82,11 +88,8 @@ _ENDPOINT_ARTIFACT_FIELDS = frozenset(
         "endpoint",
         "protocol",
         "provider_id",
-        "provider_epoch",
-        "provider_epoch_source",
-        "catalog_snapshot_id",
-        "valid_from_utc",
-        "expires_at_utc",
+        "provider_observation",
+        "profile_validity",
         "credential_material",
     }
 )
@@ -321,22 +324,23 @@ def _require_text(value: object, label: str) -> str:
 def _validate_endpoint_artifact(value: object) -> None:
     artifact = _require_mapping(value, "contracts.endpoint.artifact")
     _closed(artifact, _ENDPOINT_ARTIFACT_FIELDS, "contracts.endpoint.artifact")
-    if artifact["record_type"] != "stage_d_endpoint_contract_v1":
+    if artifact["record_type"] != "stage_d_endpoint_contract_v2":
         raise MaterialsError("endpoint artifact record_type is invalid")
-    for field in (
-        "endpoint",
-        "protocol",
-        "provider_id",
-        "provider_epoch",
-        "provider_epoch_source",
-        "catalog_snapshot_id",
-        "valid_from_utc",
-    ):
+    for field in ("endpoint", "protocol", "provider_id"):
         _require_text(artifact[field], f"contracts.endpoint.artifact.{field}")
     if any(char in artifact["endpoint"] for char in ("://", "?", "&")):
         raise MaterialsError("endpoint must be a logical non-URL identifier")
-    if artifact["expires_at_utc"] is not None:
-        _require_text(artifact["expires_at_utc"], "contracts.endpoint.artifact.expires_at_utc")
+    try:
+        validate_provider_observation(
+            artifact["provider_observation"],
+            "contracts.endpoint.artifact.provider_observation",
+        )
+        validate_profile_validity(
+            artifact["profile_validity"],
+            "contracts.endpoint.artifact.profile_validity",
+        )
+    except ProviderEvidenceError as error:
+        raise MaterialsError(str(error)) from error
     if artifact["credential_material"] != "excluded":
         raise MaterialsError("endpoint credential_material must be excluded")
 

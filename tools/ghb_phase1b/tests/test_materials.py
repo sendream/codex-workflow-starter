@@ -53,6 +53,70 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
+    def test_conditional_provider_observation_is_explicit(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        endpoint = {
+            "record_type": "stage_d_endpoint_contract_v2",
+            "endpoint": "openai-public-api-v1",
+            "protocol": "stage-d-bridge-v1",
+            "provider_id": "openai",
+            "provider_observation": {
+                "provider_epoch": {
+                    "availability": "unavailable",
+                    "value": None,
+                    "source": "openai-public-surface-does-not-expose-immutable-epoch",
+                },
+                "catalog_snapshot": {
+                    "availability": "operator_observed",
+                    "id": None,
+                    "digest": "sha256:" + "0" * 64,
+                    "observed_at_utc": "2026-08-04T09:26:57.138116Z",
+                    "source": "operator-observed",
+                },
+            },
+            "profile_validity": {
+                "valid_from_utc": "2026-08-04T14:00:00Z",
+                "expires_at_utc": "2027-08-04T14:00:00Z",
+                "semantics": "local-profile-administrative-window",
+            },
+            "credential_material": "excluded",
+        }
+        value["contracts"]["endpoint"]["artifact"] = endpoint
+        value["contracts"]["endpoint"]["digest"] = canonical_material_digest(endpoint)
+        result = validate_materials_draft(value)
+        self.assertEqual(
+            result["contracts"]["endpoint"]["artifact"]["provider_observation"]["provider_epoch"]["availability"],
+            "unavailable",
+        )
+
+    def test_provider_epoch_literal_placeholder_is_rejected(self) -> None:
+        value = load_materials_template(TEMPLATE)
+        endpoint = {
+            "record_type": "stage_d_endpoint_contract_v2",
+            "endpoint": "openai-public-api-v1",
+            "protocol": "stage-d-bridge-v1",
+            "provider_id": "openai",
+            "provider_observation": {
+                "provider_epoch": "unavailable",
+                "catalog_snapshot": {
+                    "availability": "unavailable",
+                    "id": None,
+                    "digest": None,
+                    "observed_at_utc": None,
+                },
+            },
+            "profile_validity": {
+                "valid_from_utc": "2026-08-04T14:00:00Z",
+                "expires_at_utc": "2027-08-04T14:00:00Z",
+                "semantics": "local-profile-administrative-window",
+            },
+            "credential_material": "excluded",
+        }
+        value["contracts"]["endpoint"]["artifact"] = endpoint
+        value["contracts"]["endpoint"]["digest"] = canonical_material_digest(endpoint)
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
         value = load_materials_template(TEMPLATE)
         value["contracts"]["endpoint"]["artifact"] = {
             "record_type": "unexpected",

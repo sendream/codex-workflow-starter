@@ -9,6 +9,7 @@ from typing import Mapping
 
 from .frozen_inputs import FrozenInputs
 from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
+from .provider_evidence import ProviderEvidenceError, validate_provider_observation
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -83,7 +84,7 @@ def build_stage_d_manifest(
     model_digest: str,
     endpoint_digest: str,
     configuration_digest: str,
-    provider_epoch: str,
+    provider_observation: Mapping[str, object],
     resource_contract_digest: str,
     reasoning_effort: str,
     codex_binary_digest: str,
@@ -102,8 +103,13 @@ def build_stage_d_manifest(
         raise ManifestError("manifest must target the active Sol/high generation")
     if _MODEL.fullmatch(model) is None or "latest" in model.lower() or model != SOL_HIGH_MODEL:
         raise ManifestError("model route is invalid")
-    if not isinstance(provider_epoch, str) or not provider_epoch:
-        raise ManifestError("provider_epoch is required")
+    try:
+        provider_observation = validate_provider_observation(
+            provider_observation,
+            "manifest.provider_observation",
+        )
+    except ProviderEvidenceError as error:
+        raise ManifestError(str(error)) from error
     if reasoning_effort not in _EFFORTS or reasoning_effort != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("reasoning_effort is invalid")
     for label, value in (
@@ -129,7 +135,7 @@ def build_stage_d_manifest(
         "model_digest": model_digest,
         "endpoint_digest": endpoint_digest,
         "configuration_digest": configuration_digest,
-        "provider_epoch": provider_epoch,
+        "provider_observation": provider_observation,
         "resource_contract_digest": resource_contract_digest,
         "reasoning_effort": reasoning_effort,
         "codex_binary_digest": codex_binary_digest,
@@ -144,7 +150,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     expected = {
         "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
         "attestation_digest", "verified_result_digest", "model", "model_digest",
-        "endpoint_digest", "configuration_digest", "provider_epoch",
+        "endpoint_digest", "configuration_digest", "provider_observation",
         "resource_contract_digest", "trial_cap",
         "reasoning_effort", "codex_binary_digest", "codex_home_digest",
         "stage_d_source_digest", "stage_d_prelive_review_digest",
@@ -175,8 +181,13 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "stage_d_prelive_review_digest",
     ):
         _require_digest(value[field], f"manifest.{field}")
-    if not isinstance(value["provider_epoch"], str) or not value["provider_epoch"]:
-        raise ManifestError("manifest.provider_epoch is invalid")
+    try:
+        validate_provider_observation(
+            value["provider_observation"],
+            "manifest.provider_observation",
+        )
+    except ProviderEvidenceError as error:
+        raise ManifestError(str(error)) from error
 
 
 __all__ = [

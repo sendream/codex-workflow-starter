@@ -115,8 +115,22 @@ def _preflight_manifest(manifest: Mapping[str, object]) -> dict[str, object]:
     """Project the extended Stage-D manifest into the frozen Stage-C schema."""
 
     if not _PREFLIGHT_MANIFEST_FIELDS.issubset(manifest):
-        raise LiveBoundaryError("Stage-D manifest cannot be projected to preflight")
-    return {field: manifest[field] for field in _PREFLIGHT_MANIFEST_FIELDS}
+        required_without_legacy_epoch = _PREFLIGHT_MANIFEST_FIELDS - {"provider_epoch"}
+        if not required_without_legacy_epoch.issubset(manifest):
+            raise LiveBoundaryError("Stage-D manifest cannot be projected to preflight")
+    projected = {
+        field: manifest[field]
+        for field in _PREFLIGHT_MANIFEST_FIELDS
+        if field != "provider_epoch"
+    }
+    observation = manifest["provider_observation"]
+    epoch = observation["provider_epoch"]
+    projected["provider_epoch"] = (
+        epoch["value"]
+        if epoch["availability"] == "available"
+        else f"unavailable:{epoch['source']}"
+    )
+    return projected
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -173,8 +187,15 @@ class LiveRunPermit:
 
 
 def _canonical_digest(value: object) -> str:
+    def jsonable(item: object) -> object:
+        if isinstance(item, Mapping):
+            return {key: jsonable(child) for key, child in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [jsonable(child) for child in item]
+        return item
+
     payload = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        jsonable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
@@ -222,7 +243,7 @@ def validate_live_boundary(
         "model_digest",
         "endpoint_digest",
         "configuration_digest",
-        "provider_epoch",
+        "provider_observation",
         "resource_contract_digest",
         "reasoning_effort",
         "codex_binary_digest",
@@ -251,7 +272,7 @@ def validate_live_boundary(
         "experiment_generation": packet["experiment_generation"],
         "model": packet["accepted_model"],
         "endpoint": packet["endpoint"],
-        "provider_epoch": packet["provider_epoch"],
+        "provider_observation": packet["provider_observation"],
         "model_digest": packet["model_digest"],
         "endpoint_digest": packet["endpoint_digest"],
         "configuration_digest": packet["configuration_digest"],

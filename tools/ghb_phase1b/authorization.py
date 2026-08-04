@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Mapping
 
 from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from .generation_contract import SOL_HIGH_GENERATION, SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT, validate_generation_name
+from .provider_evidence import ProviderEvidenceError, validate_provider_observation
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -27,7 +29,7 @@ _FIELDS = frozenset(
         "accepted_model",
         "reasoning_effort",
         "endpoint",
-        "provider_epoch",
+        "provider_observation",
         "model_digest",
         "endpoint_digest",
         "configuration_digest",
@@ -41,6 +43,8 @@ _FIELDS = frozenset(
         "formal_trial_cap",
         "authorization_id",
         "authorization_phase",
+        "authorization_valid_from_utc",
+        "authorization_expires_at_utc",
         "authorization_scope_digest",
         "single_use_nonce",
         "predecessor_receipt_digest",
@@ -63,7 +67,7 @@ _SCOPE_FIELDS = (
     "accepted_model",
     "reasoning_effort",
     "endpoint",
-    "provider_epoch",
+    "provider_observation",
     "model_digest",
     "endpoint_digest",
     "configuration_digest",
@@ -73,6 +77,8 @@ _SCOPE_FIELDS = (
     "stage_d_source_digest",
     "stage_d_prelive_review_digest",
     "authorization_phase",
+    "authorization_valid_from_utc",
+    "authorization_expires_at_utc",
     "single_use_nonce",
     "predecessor_receipt_digest",
     "predecessor_review_digest",
@@ -96,6 +102,28 @@ def authorization_scope_digest(value: Mapping[str, object]) -> str:
     except (TypeError, ValueError, UnicodeError) as error:
         raise AuthorizationError("authorization scope is not canonical JSON") from error
     return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _validate_authorization_window(value: Mapping[str, object], phase: str) -> None:
+    start_text = value["authorization_valid_from_utc"]
+    end_text = value["authorization_expires_at_utc"]
+    timestamp = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
+    if (
+        not isinstance(start_text, str)
+        or not isinstance(end_text, str)
+        or timestamp.fullmatch(start_text) is None
+        or timestamp.fullmatch(end_text) is None
+    ):
+        raise AuthorizationError("authorization validity window must use RFC3339 UTC timestamps")
+    try:
+        start = datetime.fromisoformat(start_text.replace("Z", "+00:00"))
+        end = datetime.fromisoformat(end_text.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise AuthorizationError("authorization validity window is invalid") from error
+    if start.tzinfo != timezone.utc or end.tzinfo != timezone.utc or end <= start:
+        raise AuthorizationError("authorization validity window must be an increasing UTC interval")
+    if phase == "canary" and end - start > timedelta(hours=24):
+        raise AuthorizationError("Canary authorization window cannot exceed 24 hours")
 
 
 def validate_authorization_packet(value: object) -> dict[str, object]:
@@ -130,7 +158,6 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         "accepted_model",
         "reasoning_effort",
         "endpoint",
-        "provider_epoch",
         "authorization_id",
     ):
         if not isinstance(value[field], str) or not value[field]:
@@ -170,6 +197,20 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         or _DIGEST.fullmatch(value["authorization_scope_digest"]) is None
     ):
         raise AuthorizationError("authorization_scope_digest must be a sha256 digest")
+    try:
+        provider_observation = validate_provider_observation(
+            value["provider_observation"],
+            "authorization.provider_observation",
+        )
+    except ProviderEvidenceError as error:
+        raise AuthorizationError(str(error)) from error
+    _validate_authorization_window(value, phase)
+    if phase != "canary" and (
+        provider_observation["provider_epoch"]["availability"] != "available"
+    ):
+        raise AuthorizationError(
+            "Screen/Formal authorization needs an available provider epoch or replacement drift evidence"
+        )
     nonce = value["single_use_nonce"]
     if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{16,256}", nonce):
         raise AuthorizationError("single_use_nonce is invalid")

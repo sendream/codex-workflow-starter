@@ -39,7 +39,20 @@ def _packet() -> dict[str, object]:
         "accepted_model": "gpt-5.6-sol",
         "reasoning_effort": "high",
         "endpoint": "approved-endpoint",
-        "provider_epoch": "approved-provider-epoch",
+        "provider_observation": {
+            "provider_epoch": {
+                "availability": "available",
+                "value": "approved-provider-epoch",
+                "source": "operator-observed-provider-response",
+            },
+            "catalog_snapshot": {
+                "availability": "operator_observed",
+                "id": None,
+                "digest": digest,
+                "observed_at_utc": "2026-08-04T09:26:57Z",
+                "source": "operator-observed",
+            },
+        },
         "model_digest": digest,
         "endpoint_digest": digest,
         "configuration_digest": digest,
@@ -53,6 +66,8 @@ def _packet() -> dict[str, object]:
         "formal_trial_cap": 120,
         "authorization_id": "user-approval-1",
         "authorization_phase": "canary",
+        "authorization_valid_from_utc": "2026-08-04T14:00:00Z",
+        "authorization_expires_at_utc": "2026-08-05T14:00:00Z",
         "authorization_scope_digest": digest,
         "single_use_nonce": "nonce-stage-d-base",
         "predecessor_receipt_digest": None,
@@ -76,6 +91,21 @@ class AuthorizationPacketTests(unittest.TestCase):
                 "predecessor_review_digest": None,
             }
         )
+        if phase in {"screen", "formal"}:
+            value["provider_observation"] = {
+                "provider_epoch": {
+                    "availability": "available",
+                    "value": "approved-provider-epoch",
+                    "source": "operator-observed-provider-response",
+                },
+                "catalog_snapshot": {
+                    "availability": "operator_observed",
+                    "id": None,
+                    "digest": "sha256:" + "c" * 64,
+                    "observed_at_utc": "2026-08-04T09:26:57Z",
+                    "source": "operator-observed",
+                },
+            }
         argv = list(value["approved_argv"])
         argv[argv.index("--model") + 1] = "gpt-5.6-sol"
         argv[argv.index("--reasoning-effort") + 1] = "high"
@@ -138,7 +168,43 @@ class AuthorizationPacketTests(unittest.TestCase):
 
     def test_missing_provider_or_digest_is_rejected(self) -> None:
         value = _packet()
-        value.pop("provider_epoch")
+        value.pop("provider_observation")
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_canary_accepts_explicitly_unavailable_provider_epoch(self) -> None:
+        value = _packet()
+        value.pop("provider_observation")
+        value["provider_observation"] = {
+            "provider_epoch": {
+                "availability": "unavailable",
+                "value": None,
+                "source": "openai-public-surface-does-not-expose-immutable-epoch",
+            },
+            "catalog_snapshot": {
+                "availability": "operator_observed",
+                "id": None,
+                "digest": "sha256:" + "0" * 64,
+                "observed_at_utc": "2026-08-04T09:26:57.138116Z",
+                "source": "operator-observed",
+            },
+        }
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        self.assertEqual(validate_authorization_packet(value)["authorization_phase"], "canary")
+
+    def test_literal_unavailable_provider_epoch_is_rejected(self) -> None:
+        value = _packet()
+        value.pop("provider_observation")
+        value["provider_observation"] = {
+            "provider_epoch": "unavailable",
+            "catalog_snapshot": {
+                "availability": "unavailable",
+                "id": None,
+                "digest": None,
+                "observed_at_utc": None,
+            },
+        }
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
 

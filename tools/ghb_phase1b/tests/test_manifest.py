@@ -18,6 +18,22 @@ class ManifestTests(unittest.TestCase):
             attestation_digest=digest,
         )
 
+    def _provider_observation(self, digest: str) -> dict[str, object]:
+        return {
+            "provider_epoch": {
+                "availability": "available",
+                "value": "provider-epoch-1",
+                "source": "operator-observed-provider-response",
+            },
+            "catalog_snapshot": {
+                "availability": "operator_observed",
+                "id": None,
+                "digest": digest,
+                "observed_at_utc": "2026-08-04T09:26:57Z",
+                "source": "operator-observed",
+            },
+        }
+
     def test_builds_exact_manifest_for_authorization_boundary(self) -> None:
         digest = "sha256:" + "b" * 64
         manifest = build_stage_d_manifest(
@@ -27,7 +43,7 @@ class ManifestTests(unittest.TestCase):
             model_digest=digest,
             endpoint_digest=digest,
             configuration_digest=digest,
-            provider_epoch="provider-epoch-1",
+            provider_observation=self._provider_observation(digest),
             resource_contract_digest=digest,
             reasoning_effort="high",
             codex_binary_digest=digest,
@@ -40,7 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(set(manifest), {
             "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
             "attestation_digest", "verified_result_digest", "model_digest",
-            "endpoint_digest", "configuration_digest", "provider_epoch",
+            "endpoint_digest", "configuration_digest", "provider_observation",
             "resource_contract_digest", "reasoning_effort", "codex_binary_digest",
             "codex_home_digest", "stage_d_source_digest", "model",
             "stage_d_prelive_review_digest", "trial_cap",
@@ -51,7 +67,7 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             build_stage_d_manifest(
                 frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest="bad", endpoint_digest=digest,
-                configuration_digest=digest, provider_epoch="p", resource_contract_digest=digest,
+                configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
                 reasoning_effort="high", codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest,
@@ -59,7 +75,7 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             build_stage_d_manifest(
                 frozen=self._frozen(), experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1", model="gpt-5.6-sol", model_digest=digest, endpoint_digest=digest,
-                configuration_digest=digest, provider_epoch="p", resource_contract_digest=digest,
+                configuration_digest=digest, provider_observation=self._provider_observation(digest), resource_contract_digest=digest,
                 reasoning_effort="high", codex_binary_digest=digest,
                 codex_home_digest=digest, stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest, trial_cap=121,
@@ -75,7 +91,7 @@ class ManifestTests(unittest.TestCase):
                 model_digest=digest,
                 endpoint_digest=digest,
                 configuration_digest=digest,
-                provider_epoch="provider-epoch-legacy",
+                provider_observation=self._provider_observation(digest),
                 resource_contract_digest=digest,
                 reasoning_effort="xhigh",
                 codex_binary_digest=digest,
@@ -83,6 +99,42 @@ class ManifestTests(unittest.TestCase):
                 stage_d_source_digest=digest,
                 stage_d_prelive_review_digest=digest,
             )
+
+    def test_manifest_can_bind_unavailable_provider_epoch_observation(self) -> None:
+        digest = "sha256:" + "b" * 64
+        provider_observation = {
+            "provider_epoch": {
+                "availability": "unavailable",
+                "value": None,
+                "source": "openai-public-surface-does-not-expose-immutable-epoch",
+            },
+            "catalog_snapshot": {
+                "availability": "operator_observed",
+                "id": None,
+                "digest": digest,
+                "observed_at_utc": "2026-08-04T09:26:57.138116Z",
+                "source": "operator-observed",
+            },
+        }
+        manifest = build_stage_d_manifest(
+            frozen=self._frozen(),
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            model="gpt-5.6-sol",
+            model_digest=digest,
+            endpoint_digest=digest,
+            configuration_digest=digest,
+            provider_observation=provider_observation,
+            resource_contract_digest=digest,
+            reasoning_effort="high",
+            codex_binary_digest=digest,
+            codex_home_digest=digest,
+            stage_d_source_digest=digest,
+            stage_d_prelive_review_digest=digest,
+        )
+        self.assertEqual(
+            manifest["provider_observation"]["provider_epoch"]["availability"],
+            "unavailable",
+        )
 
 
 if __name__ == "__main__":
