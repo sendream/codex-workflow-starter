@@ -6,9 +6,9 @@
 Provider。当前固定基线：
 
 ```text
-Runtime implementation commit: 903290c3af75302c5e6758bdb186211bf1b5f607
+Runtime implementation commit: 3f685be47f5aef190978f3751cb9ae044518b5b0
 Review checkout HEAD is supplied separately by the source-bound handoff.
-Stage-D source digest: sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595
+Stage-D source digest: sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3
 Generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 Route: gpt-5.6-sol / high
 Frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
@@ -123,7 +123,7 @@ UTF-8(json.dumps(value, sort_keys=true, separators=(",", ":"),
 
 ## 仍需在真实执行前决定的编排问题
 
-当前 nonce/receipt replay registry 是进程内状态。真实 Canary→Screen 必须二选一：
+phase permit nonce 已使用私有 artifact root 的原子 registry 文件；真实 Canary→Screen 仍必须二选一：
 
 - 使用同一长驻 supervisor 完成 Canary、复核和 Screen admission；或
 - 先实现一个持久化、最小权限、可审计的 nonce/receipt registry。

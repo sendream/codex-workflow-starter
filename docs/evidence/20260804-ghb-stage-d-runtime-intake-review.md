@@ -8,9 +8,9 @@
 ## Source binding
 
 ```text
-review checkout: pending fresh review for 903290c3af75302c5e6758bdb186211bf1b5f607
-runtime implementation: 903290c3af75302c5e6758bdb186211bf1b5f607
-stage-d source digest: sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595
+review checkout: pending fresh review for 3f685be47f5aef190978f3751cb9ae044518b5b0
+runtime implementation: 3f685be47f5aef190978f3751cb9ae044518b5b0
+stage-d source digest: sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3
 ```
 
 ## Locally verified executable identities

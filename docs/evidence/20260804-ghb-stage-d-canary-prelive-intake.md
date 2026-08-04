@@ -7,10 +7,10 @@
 当前边界：
 
 ```text
-runtime implementation head: 903290c3af75302c5e6758bdb186211bf1b5f607
+runtime implementation head: 3f685be47f5aef190978f3751cb9ae044518b5b0
 generation: ghb-stage-d-g10-gpt-5p6-sol-high-e1
 model / effort: gpt-5.6-sol / high
-stage-d source digest: sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595
+stage-d source digest: sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3
 frozen benchmark: 021ed4e0196d7149084f905453fae443510cf14e
 screen / formal cap: 40 / 120
 status: prepared-not-authorized / phase1b-blocked

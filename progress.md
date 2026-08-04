@@ -2,13 +2,13 @@
 
 ## Current Status
 
-- 当前阶段：验证中（授权前）
+- 当前阶段：修复中（授权前）
 - Active task id：`20260804-ghb-stage-d-canary-materials`
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
-- Current focus：条件式 Provider evidence、非机密 Canary 材料模板和短期 phase authorization
-- Next Action：对当前 903290c / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
-- Blocked By：缺少该 Generation 的真实 endpoint/授权包
+- Current focus：修复独立复核发现的 live-gate fail-open 负例
+- Next Action：对当前 3f685be / 新 source digest 取得 fresh source-bound review；随后才可生成一次性 Canary packet
+- Blocked By：旧实现复核发现 B1–B8；当前没有 permit、没有模型调用
 
 ## Completed
 
@@ -29,12 +29,13 @@
   Screen/Formal 仍要求 available Epoch 或未来的等价 drift bundle。
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
 - 当前 `2da820d`/`2878a5c` 的 source-bound I2 review 已完成：本地边界 PASS；真实 Canary readiness 仍 INCONCLUSIVE/NO-GO。
+- 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要和持久 nonce registry；Screen/Formal 暂时继续硬阻断。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`180/180`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`189/189`，修复后待复跑) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -52,7 +53,8 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595`
+- Current implementation commit：`3f685be47f5aef190978f3751cb9ae044518b5b0`
+- Current implementation source digest：`sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
@@ -64,6 +66,6 @@
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Remaining：fresh source-bound review → exact one-time Canary phase packet → 用户授权 → Canary → independent review → Screen → Formal authorization。
+- Remaining：fresh source-bound review → 非机密合同闭合 → exact one-time Canary phase packet → 用户授权 → Canary → independent review；Screen/Formal 因 provider drift evidence 尚未实现继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

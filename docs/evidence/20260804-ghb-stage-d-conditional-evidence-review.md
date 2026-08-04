@@ -1,11 +1,11 @@
 # Stage-D Conditional Provider Evidence Review
 
-状态：实现完成，等待新的 source-bound review；不构成 live authorization。
+状态：旧实现复核已被独立负例拒绝；当前修复提交等待新的 source-bound review；不构成 live authorization。
 
 ## 当前绑定
 
-- Implementation commit：903290c3af75302c5e6758bdb186211bf1b5f607
-- Stage-D source digest：sha256:34e1bda63fd062ee84f2296f1b068e80cc45ba080937af785800b7b62f5b9595
+- Implementation commit：3f685be47f5aef190978f3751cb9ae044518b5b0
+- Stage-D source digest：sha256:d7b73f6bdf73eb5a3d0d27a8658e8c0c0167b70b03f16dc08d97e5eac3069cf3
 - Generation：ghb-stage-d-g10-gpt-5p6-sol-high-e1
 - Model route：gpt-5.6-sol / high
 - Protocol：stage-d-bridge-v1
@@ -28,7 +28,7 @@
 ## 验证结果
 
 ~~~text
-Stage-D unittest discovery: 180/180 PASS
+Stage-D unittest discovery: 189/189 PASS（修复后待重新执行）
 git diff --check: PASS
 model calls: 0
 ~~~
@@ -60,6 +60,9 @@ model calls: 0
 - Canary unavailable 分支只放宽不可观察字段，不放宽 argv、模型、Sandbox、Home、源码、配置、资源和凭据边界；
 - Screen/Formal 仍无法在 unavailable Epoch 下授权；
 - 兼容性 preflight projection 不会反向成为 Provider evidence；
-- 180 项本地测试和运行时闭包与提交绑定一致。
+- 189 项本地测试和运行时闭包与提交绑定一致（修复后待重新执行）。
 
 在新的 source-bound review 通过、用户生成一次性 phase authorization、且未发生其他代码漂移前，不得调用真实模型。
+
+旧 review 已确认并触发修复：授权窗口当前时刻、Endpoint/Runtime 合同语义、外层可执行
+摘要和持久 nonce registry。修复后必须使用新的 digest，不能复用旧结论。

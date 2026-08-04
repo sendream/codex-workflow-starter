@@ -1,4 +1,7 @@
-# Stage-D Live Gate Hardening Evidence
+# Stage-D Live Gate Hardening Evidence（历史基线）
+
+本记录对应旧的 hardening 提交；其中的 source digest 和测试计数不代表当前修复提交。
+当前状态以 `20260804-ghb-stage-d-live-gate-remediation.md` 及新的 source-bound review 为准。
 
 ## Scope
 
