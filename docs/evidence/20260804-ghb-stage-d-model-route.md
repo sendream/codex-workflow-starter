@@ -1,6 +1,13 @@
 # Stage-D model route and upgrade policy
 
-## Frozen route for the current campaign
+## Historical route record
+
+本文件记录的是已废止的 Terra/xhigh 路线，保留用于解释旧 Screen，不是当前活动路由。
+当前活动路线由
+[`20260804-ghb-stage-d-sol-high-generation.md`](20260804-ghb-stage-d-sol-high-generation.md)
+和 live-gate hardening evidence 维护。
+
+## Historical route
 
 The Stage-D fixed-model adapter uses the explicit route:
 
@@ -12,15 +19,15 @@ codex CLI: 0.146.0 (the locally approved binary is bound by digest in the live p
 token accounting: unavailable until the provider usage channel is independently captured
 ```
 
-The user-facing `gpt-5.6-treea-xhigh` spelling is normalized to the available
-`gpt-5.6-terra` model identifier. The route is not a floating `latest` alias:
+The historical user-facing spelling was normalized to the available
+`gpt-5.6-terra` model identifier. That route is not a floating `latest` alias,
+but it is no longer eligible for new live runs:
 the exact model, CLI binary, configuration, auth-home path, provider epoch and
 resource contract must be frozen in the Stage-D authorization packet before a
 Screen campaign.
 
-`gpt-5.6-sol` with `max` reasoning is reserved for the independent route advisor
-and review context. It is not the fixed-model runner for this generation and it
-must not be substituted into an in-progress Screen/Formal campaign.
+The active replacement is a new generation using `gpt-5.6-sol/high`; it must not
+reuse any Terra Screen/Formal trial or authorization.
 
 ## Upgrade rule
 
