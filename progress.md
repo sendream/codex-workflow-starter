@@ -55,7 +55,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`233/233`，修复后需重跑) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`234/234`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -77,7 +77,7 @@
 
 - Current runtime implementation commit：`eef3c2f72a43761c1023dee3e867080a2c709e00`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `eef3c2f` reviewer。
-- Current implementation source digest：`sha256:9c9f743fc14e67675d7fb01e23e7307217c2237674cd3c887949a9b45df58f1e`
+- Current implementation source digest：`sha256:dc3099df51e1230ffb054dc02eed35578257f9b9d2fee7c6dc4a7889941f2a76`
 - Current route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`

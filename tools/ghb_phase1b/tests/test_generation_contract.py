@@ -26,6 +26,7 @@ class GenerationContractTests(unittest.TestCase):
         self.assertEqual((SOL_HIGH_CONTRACT.screen_trial_cap, SOL_HIGH_CONTRACT.formal_trial_cap), (40, 120))
         self.assertEqual(SOL_HIGH_CONTRACT.status, "prepared-not-authorized")
         self.assertEqual(HISTORICAL_SOL_HIGH_CONTRACT.experiment_generation, SOL_HIGH_GENERATION)
+        self.assertEqual(HISTORICAL_SOL_HIGH_CONTRACT.status, "historical-terminal")
 
     def test_active_generation_template_is_successor_and_e1_template_is_terminal(self) -> None:
         root = Path(__file__).parents[3] / "docs" / "evidence"

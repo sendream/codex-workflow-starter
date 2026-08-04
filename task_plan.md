@@ -80,7 +80,7 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 
 | acceptance / risk | scenario_id | required checks | evidence |
 |---|---|---|---|
-| local Stage-D contracts | S-local | 233 tests, compile, diff-check | latest command output after `eef3c2f` |
+| local Stage-D contracts | S-local | 234 tests, compile, diff-check | latest command output after `cde369e` |
 | runtime immutability | S-scope | runtime/Authority closure diff is empty; test-only harness changes are separately reported | git diff check |
 | route readiness | S-zero-model | e2 host artifact, Sandbox, 0 calls | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | real endpoint | S-canary | fresh auth + independent review | ran once; failed; generation terminally closed |

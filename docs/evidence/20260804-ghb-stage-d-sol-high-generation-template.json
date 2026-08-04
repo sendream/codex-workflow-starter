@@ -28,7 +28,10 @@
     "user_authorized": false
   },
   "execution": {
-    "real_canary_run": false,
+    "real_canary_run": true,
+    "canary_passed": false,
+    "canary_return_code": 2,
+    "canary_retryable": false,
     "screen_run": false,
     "formal_run": false,
     "m1_established": false

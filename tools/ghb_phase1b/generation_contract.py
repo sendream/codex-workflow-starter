@@ -43,6 +43,7 @@ HISTORICAL_SOL_HIGH_CONTRACT = GenerationContract(
     experiment_generation=SOL_HIGH_GENERATION,
     model=SOL_HIGH_MODEL,
     reasoning_effort=SOL_HIGH_REASONING_EFFORT,
+    status="historical-terminal",
 )
 
 
