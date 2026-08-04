@@ -1,0 +1,236 @@
+"""Zero-model checks for a frozen Stage-D model route.
+
+Route readiness is deliberately weaker than authorization: it proves that a
+candidate route can be described and that the host can construct the expected
+sandbox command.  It never starts Codex, creates a Trial, or contacts a
+provider.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping, Sequence
+
+from .codex_bridge import digest_codex_binary, digest_codex_home
+from .sandbox_runtime import SandboxError, build_sandbox_argv, sandbox_available
+
+
+_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
+_GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
+_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+
+
+def _digest(value: object) -> str:
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class RouteReadiness:
+    experiment_generation: str
+    model: str
+    reasoning_effort: str
+    passed: bool
+    checks: Mapping[str, bool]
+    failure_code: str | None
+    digest: str
+    model_call_count: int = 0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.experiment_generation, str) or not self.experiment_generation:
+            raise ValueError("readiness generation must be non-empty")
+        if not isinstance(self.model, str) or not self.model:
+            raise ValueError("readiness model must be non-empty")
+        if self.reasoning_effort not in _EFFORTS:
+            raise ValueError("readiness effort is invalid")
+        if type(self.passed) is not bool:
+            raise ValueError("readiness passed must be boolean")
+        if not isinstance(self.checks, Mapping) or not self.checks:
+            raise ValueError("readiness checks must be a non-empty mapping")
+        if any(type(value) is not bool for value in self.checks.values()):
+            raise ValueError("readiness checks must be boolean")
+        if self.passed and self.failure_code is not None:
+            raise ValueError("passed readiness cannot have a failure code")
+        if not self.passed and (not isinstance(self.failure_code, str) or not self.failure_code):
+            raise ValueError("failed readiness requires a failure code")
+        if type(self.model_call_count) is not int or self.model_call_count != 0:
+            raise ValueError("route readiness must be zero-model")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.digest):
+            raise ValueError("readiness digest is invalid")
+
+
+def _route_value(argv: Sequence[str], flag: str) -> str | None:
+    positions = [index for index, value in enumerate(argv) if value == flag]
+    if len(positions) != 1:
+        return None
+    position = positions[0]
+    if position + 1 >= len(argv):
+        return None
+    value = argv[position + 1]
+    return value if isinstance(value, str) and value else None
+
+
+def _failure_code(checks: Mapping[str, bool]) -> str | None:
+    priorities = (
+        ("generation_shape", "generation_invalid"),
+        ("model_shape", "route_invalid"),
+        ("effort_shape", "route_invalid"),
+        ("executable", "executable_missing"),
+        ("codex_home", "codex_home_missing"),
+        ("workspace", "workspace_missing"),
+        ("argv_route", "argv_route_mismatch"),
+        ("sandbox_contract", "sandbox_unavailable"),
+    )
+    for key, code in priorities:
+        if checks.get(key) is False:
+            return code
+    return None
+
+
+def check_route_readiness(
+    *,
+    executable: Path,
+    codex_home: Path,
+    model: str,
+    reasoning_effort: str,
+    experiment_generation: str,
+    approved_argv: Sequence[str],
+    workspace: Path,
+) -> RouteReadiness:
+    """Check a route without starting a model or creating Trial state."""
+
+    checks: dict[str, bool] = {
+        "generation_shape": bool(
+            isinstance(experiment_generation, str)
+            and _GENERATION.fullmatch(experiment_generation) is not None
+        ),
+        "model_shape": bool(
+            isinstance(model, str)
+            and _MODEL.fullmatch(model) is not None
+            and "latest" not in model.lower()
+        ),
+        "effort_shape": reasoning_effort in _EFFORTS,
+        "executable": False,
+        "codex_home": False,
+        "workspace": False,
+        "argv_route": False,
+        "sandbox_contract": False,
+        "binary_digest": False,
+        "home_digest": False,
+    }
+    executable = Path(executable)
+    codex_home = Path(codex_home)
+    workspace = Path(workspace)
+    if (
+        executable.is_absolute()
+        and not executable.is_symlink()
+        and executable.is_file()
+        and os.access(executable, os.X_OK)
+    ):
+        try:
+            stat_result = executable.stat()
+            checks["executable"] = stat.S_ISREG(stat_result.st_mode) and stat_result.st_nlink == 1
+        except OSError:
+            checks["executable"] = False
+    checks["codex_home"] = bool(
+        codex_home.is_absolute()
+        and not codex_home.is_symlink()
+        and codex_home.is_dir()
+    )
+    checks["workspace"] = bool(
+        workspace.is_absolute()
+        and not workspace.is_symlink()
+        and workspace.is_dir()
+    )
+    if isinstance(approved_argv, (list, tuple)) and all(
+        type(item) is str and bool(item) for item in approved_argv
+    ):
+        argv_model = _route_value(approved_argv, "--model")
+        argv_effort = _route_value(approved_argv, "--reasoning-effort")
+        checks["argv_route"] = (
+            argv_model == model
+            and argv_effort == reasoning_effort
+            and "latest" not in str(argv_model).lower()
+        )
+    if checks["executable"]:
+        try:
+            checks["binary_digest"] = bool(digest_codex_binary(executable))
+        except (OSError, ValueError):
+            checks["binary_digest"] = False
+    if checks["codex_home"]:
+        try:
+            checks["home_digest"] = bool(digest_codex_home(codex_home))
+        except (OSError, ValueError):
+            checks["home_digest"] = False
+    if (
+        checks["executable"]
+        and checks["codex_home"]
+        and checks["workspace"]
+        and sandbox_available()
+    ):
+        try:
+            # Construct only; do not execute.  This validates the same bounded
+            # command shape used by the live adapter without a provider call.
+            build_sandbox_argv((str(executable), "--version"), workspace=workspace)
+            checks["sandbox_contract"] = True
+        except (SandboxError, OSError):
+            checks["sandbox_contract"] = False
+    failure_code = _failure_code(checks)
+    passed = failure_code is None and all(checks.values())
+    body = {
+        "record_type": "stage-d-route-readiness-v1",
+        "experiment_generation": experiment_generation,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+        "passed": passed,
+        "checks": dict(sorted(checks.items())),
+        "failure_code": failure_code,
+        "model_call_count": 0,
+    }
+    return RouteReadiness(
+        experiment_generation=experiment_generation,
+        model=model,
+        reasoning_effort=reasoning_effort,
+        passed=passed,
+        checks=body["checks"],  # type: ignore[arg-type]
+        failure_code=failure_code,
+        digest=_digest(body),
+        model_call_count=0,
+    )
+
+
+def write_readiness_report(root: Path, readiness: RouteReadiness) -> Path:
+    """Write one canonical report in a dedicated non-Trial directory."""
+
+    root = Path(root)
+    if root.exists():
+        raise FileExistsError("readiness root must be new")
+    root.mkdir(parents=True)
+    body = {
+        "record_type": "stage-d-route-readiness-v1",
+        "experiment_generation": readiness.experiment_generation,
+        "model": readiness.model,
+        "reasoning_effort": readiness.reasoning_effort,
+        "passed": readiness.passed,
+        "checks": dict(sorted(readiness.checks.items())),
+        "failure_code": readiness.failure_code,
+        "model_call_count": readiness.model_call_count,
+        "digest": readiness.digest,
+    }
+    path = root / "readiness-report.json"
+    path.write_text(
+        json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return path
+
+
+__all__ = ["RouteReadiness", "check_route_readiness", "write_readiness_report"]
