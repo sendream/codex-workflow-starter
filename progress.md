@@ -56,7 +56,7 @@
 
 | command | result | evidence |
 |---|---|---|
-| Stage-D unittest discovery | PASS (`244/244`) | `tools/ghb_phase1b/tests/` |
+| Stage-D unittest discovery | PASS (`245/245`) | `tools/ghb_phase1b/tests/` |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
 | runtime/Authority closure comparison | PASS / unchanged | `tools/ghb_phase1b` closure |
@@ -77,11 +77,11 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`69188902d52ba339e08680120dd8fd752f00dc8f`
+- Current runtime implementation commit：`8d9b2cf9d408aa8ef504f17dff390e42f10dc992`
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current implementation source digest：`sha256:15292ddae93e472077f0f7c851fdfd77ed065461edf9cd8807ab3d532f50e5a0`
+- Current implementation source digest：`sha256:7bba962afa85201f55ff681703530c3ba16c1a4c55213d7213d3c0c567668c6b`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
-- Egress guard digest：`sha256:cda3d7c397f435218d2d6958be1d72a969668fa5708cdbad40a71799641a707c`
+- Egress guard digest：`sha256:3a05ae8be4daf7a6a6bd1381e0b328141e60867feffd414ef2cf9ab58cb93778`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
