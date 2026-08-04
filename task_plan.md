@@ -19,8 +19,8 @@ route-contract 与 review scope 逻辑；Provider Epoch/Catalog
 现使用带状态和来源的条件证据合同：Canary 可明确记录不可获得，Screen/Formal
 仍需可用 Epoch 或未来的等价 drift bundle。独立 reviewer 对旧实现发现 live-gate
 fail-open，当前已在新提交中修复授权窗口、Endpoint/Runtime 合同语义、外层摘要和持久
-nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Transport Canary；该调用返回
-`provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 Generation 已写入终止锁，不运行 Screen/Formal，不生成 M0/Attestation。
+nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 授权；该调用返回
+`provider/unknown_nonzero_exit`（return code 2），不进行重试；当前 e2 未授权、未调用 Provider，不运行 Screen/Formal，不生成 M0/Attestation。
 本轮新增 canonical failure report、diagnostic closure、verification source digest、公开 source-record 锚点、历史投影来源 digest
 和脱敏 Generation termination record；e2 运行链、receipt 逐字段重建、authority-owned consumption registry 已完成。上一轮 max review 发现的活动 contract、e1 terminal 文档和 e2 readiness 证据漂移已在 `1c4c332` 修复，等待该精确提交的独立 source-bound review。
 
@@ -31,14 +31,14 @@ nonce registry；用户已明确授权一次、且仅一次当前窗口内的 Tr
 | R1 | 失败信息脱敏且可分类 | Ledger 只含 stage/code/digest/重试属性 | `tools/ghb_phase1b/failure_taxonomy.py` |
 | R2 | Route Readiness 零模型 | resolved CLI/Node + bounded Provider Home/config/model/effort/Sandbox 检查，model calls=0 | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | R3 | 独立 Transport Canary | 独立 root、严格四 Case、绑定 permit，不进入 Screen ledger | `tools/ghb_phase1b/transport_canary.py` |
-| R4 | 新 Generation 隔离 | Sol/high 不复用 Terra/xhigh；旧 `0/40` immutable | `docs/evidence/20260804-ghb-stage-d-sol-high-generation.md` |
+| R4 | 新 Generation 隔离 | Sol/high e2 不复用 Terra/xhigh；e1 historical-terminal | `docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md` |
 | R5 | Screen/Formal 门控 | Canary→Screen→独立复核→再次授权→Formal | `tools/ghb_phase1b/coordinator.py` |
 | R6 | 非机密材料包 | 草案拒绝授权/凭据，合同 digest 可重算，硬停止可追踪 | `tools/ghb_phase1b/materials.py` |
 
 ## Scope
 
 - In scope：Stage-D runtime、bounded Provider Home staging、route readiness、canary contract、generation docs、根状态。
-- Out of scope：修改 G10/R21 benchmark、Screen/Formal、WorkBuddyBench、M2、Evolver、生产发布；本轮仅执行已授权的一次 Transport Canary。
+- Out of scope：修改 G10/R21 benchmark、Screen/Formal、WorkBuddyBench、M2、Evolver、生产发布；历史 e1 Canary 已执行，本轮 e2 不调用 Provider。
 
 ## Execution Table
 
