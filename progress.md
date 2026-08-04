@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked`
 - Template scale：compact
 - Current focus：非机密 Canary 材料模板、canonical digest 校验和授权前硬停止
-- Next Action：执行 Canary scope 已获用户确认；等待子代理整理外部 contracts 和 fresh pre-live review，随后生成待确认 phase packet
+- Next Action：Canary scope 已获用户确认；等待当前 source-bound I2 review 完成，并由外部系统提供 endpoint/Provider Epoch/runtime contracts 后再生成待确认 phase packet
 - Blocked By：缺少该 Generation 的真实 endpoint/授权包
 
 ## Completed
@@ -46,7 +46,7 @@
 
 ## Handoff
 
-- Current implementation source digest：`sha256:01d713daf15bf57ace013b65c84c3bdf831a33e2e1345b8fc42b5325d2bd89cd`
+- Current implementation source digest：`sha256:f83bdbb7c2a5ee30e33c5070d1326fbd9e1ac9161686f41c149bb6cbd10d3577`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`

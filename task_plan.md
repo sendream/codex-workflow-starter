@@ -47,7 +47,7 @@ source-bound pre-live review 和真实授权，因此不得
 | E6 | external-system | fresh authorization + real canary | independent review and explicit auth | pending | pending |
 | MAT1 | technical/docs | materials template + canonical validator + hard-stop checklist | 5 TDD tests, docs/template validation | done |
 | MAT2 | technical/docs | external pre-live intake and reviewer handoff | non-authorizing intake, current source binding, no live call | done |
-| MAT3 | technical/runtime | close materials semantic fail-open paths | 171 tests, closed artifacts/token/generation/gates | done |
+| MAT3 | technical/runtime | close materials semantic fail-open paths | 172 tests, closed artifacts/token/generation/gates | done |
 
 ## Gate order
 
