@@ -2,12 +2,12 @@
 
 这是当前 e2 运行链的本地实现证据，不是 Canary 授权，也不是 Provider 调用证明。
 
-- Runtime implementation commit: `d58fce074bf04f8e25490c375406d426c9e1335e`
+- Runtime implementation commit: `b37e310be54fc841ff12ba6d658cd31e1cc6a981`
 - Documentation/state binding: this record is committed separately and must be checked against the exact remote HEAD by the next source-bound reviewer.
-- Stage-D source digest: `sha256:ca67e95acb713a496327c6cc8f754ff1292ecd97a9b1bafe7ff19031c5850bea`
+- Stage-D source digest: `sha256:dcc80d3e4c0e77fdb3225ba118c695cef45552db4653d5ebd6d4a18efc74af70`
 - Network policy digest: `sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest: `sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
-- Local test result: `295/295 PASS`
+- Local test result: `297/297 PASS`
 - Provider/API calls: `0`
 - Credentials read: `false`
 
