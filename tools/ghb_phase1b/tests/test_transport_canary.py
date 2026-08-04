@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,10 +18,15 @@ from tools.ghb_phase1b.codex_bridge import digest_codex_binary
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.generation_termination import (
+    GenerationTerminatedError,
+    assert_generation_open,
+)
 from tools.ghb_phase1b.transport_canary import (
     build_transport_canary_prompt,
     is_issued_transport_canary_receipt,
     run_transport_canary,
+    validate_persisted_transport_canary_report,
 )
 
 
@@ -96,6 +102,14 @@ def _adapter(permit: LiveRunPermit) -> AuthorizedCommandAdapter:
 
 class TransportCanaryTests(unittest.TestCase):
     def setUp(self) -> None:
+        self._termination_root = tempfile.TemporaryDirectory()
+        self._termination_env = mock.patch.dict(
+            os.environ,
+            {"GHB_STAGE_D_TERMINATION_ROOT": self._termination_root.name},
+        )
+        self._termination_env.start()
+        self.addCleanup(self._termination_env.stop)
+        self.addCleanup(self._termination_root.cleanup)
         self._tree_patch = mock.patch(
             "tools.ghb_phase1b.adapter.assert_benchmark_tree_unchanged"
         )
@@ -160,6 +174,29 @@ class TransportCanaryTests(unittest.TestCase):
         self.assertFalse(result.passed)
         self.assertEqual(result.failure_stage, "candidate_output")
         self.assertNotEqual(result.failure_code, None)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_failed_report_is_canonical_and_closes_generation(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            validate_persisted_transport_canary_report(
+                report, expected_source_digest=stage_d_source_digest(Path.cwd())
+            )
+            self.assertFalse(result.passed)
+            self.assertFalse(result.failure_retryable)
+            self.assertIsNotNone(result.generation_termination_digest)
+            with self.assertRaises(GenerationTerminatedError):
+                assert_generation_open(GENERATION)
 
     def test_stale_generation_or_wrong_permit_fails_before_root_creation(self) -> None:
         permit = _permit()

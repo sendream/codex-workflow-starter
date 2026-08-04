@@ -31,6 +31,7 @@ from .frozen_inputs import (
 from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
 from .preflight import PreflightError, run_read_only_preflight
 from .sandbox_runtime import ReadScopeProbeResult, SandboxError, run_read_scope_probe
+from .generation_termination import GenerationTerminationError, assert_generation_open
 
 
 class LiveBoundaryError(ValueError):
@@ -696,6 +697,13 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
     assert_live_permit_active(permit)
     if permit.boundary.get("authorization_phase") != phase:
         raise LiveBoundaryError("live permit phase does not match the requested operation")
+    generation = permit.boundary.get("experiment_generation")
+    if not isinstance(generation, str) or not generation:
+        raise LiveBoundaryError("live permit experiment generation is missing")
+    try:
+        assert_generation_open(generation)
+    except GenerationTerminationError as error:
+        raise LiveBoundaryError(str(error)) from error
     nonce = permit.boundary.get("single_use_nonce")
     if not isinstance(nonce, str) or not nonce:
         raise LiveBoundaryError("live permit single-use nonce is missing")

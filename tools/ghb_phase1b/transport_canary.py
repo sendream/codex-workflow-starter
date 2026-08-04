@@ -7,12 +7,18 @@ import json
 import re
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping
 
 from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
 from .case_contract import CaseContractError, parse_candidate_trial_output
-from .failure_taxonomy import classify_process_failure, summary_digest
+from .failure_taxonomy import (
+    classify_process_failure,
+    diagnostic_bytes,
+    summary_digest,
+)
+from .generation_termination import record_generation_termination
 from .generation_contract import validate_generation_name
 from .live_boundary import LiveRunPermit
 
@@ -51,6 +57,13 @@ class TransportCanaryResult:
     failure_summary_digest: str | None = None
     authorization_phase: str = "canary"
     single_use_nonce: str = ""
+    failure_retryable: bool | None = None
+    failure_diagnostic: Mapping[str, object] | None = None
+    authorization_scope_digest: str = ""
+    single_use_nonce_digest: str = ""
+    started_at_utc: str = ""
+    finished_at_utc: str = ""
+    generation_termination_digest: str | None = None
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
@@ -106,7 +119,9 @@ def build_transport_canary_prompt(*, generation: str) -> bytes:
     ).encode("utf-8")
 
 
-def _failure_from_result(result: AgentRun) -> tuple[str | None, str | None, str | None]:
+def _failure_from_result(
+    result: AgentRun,
+) -> tuple[str | None, str | None, str | None, bool | None, dict[str, object] | None]:
     if result.timed_out:
         evidence = classify_process_failure(
             stderr=result.stderr, return_code=result.return_code, timed_out=True
@@ -121,38 +136,132 @@ def _failure_from_result(result: AgentRun) -> tuple[str | None, str | None, str 
             return_code=2,
             timed_out=False,
         )
-    return evidence.stage, evidence.code, summary_digest(evidence)
+    diagnostic = json.loads(diagnostic_bytes(evidence))
+    return (
+        evidence.stage,
+        evidence.code,
+        summary_digest(evidence),
+        evidence.retryable,
+        diagnostic,
+    )
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
+        "+00:00", "Z"
+    )
+
+
+_REPORT_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_phase",
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "started_at_utc",
+        "finished_at_utc",
+        "passed",
+        "attempt_count",
+        "model_call_count",
+        "return_code",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+        "failure_diagnostic",
+        "failure_summary_digest",
+        "output_digest",
+        "prompt_digest",
+        "model",
+        "reasoning_effort",
+        "manifest_digest",
+        "boundary_digest",
+        "stage_d_source_digest",
+        "generation_termination_digest",
+        "report_digest",
+    }
+)
+
+
+def validate_persisted_transport_canary_report(
+    value: object, *, expected_source_digest: str | None = None
+) -> dict[str, object]:
+    """Validate a canonical report without trusting a producer status field."""
+
+    if not isinstance(value, Mapping) or set(value) != _REPORT_FIELDS:
+        raise ValueError("transport canary report fields are not closed")
+    if value["record_type"] != "stage-d-transport-canary-v1":
+        raise ValueError("transport canary report type is invalid")
+    for field in (
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "output_digest",
+        "prompt_digest",
+        "manifest_digest",
+        "boundary_digest",
+        "stage_d_source_digest",
+        "report_digest",
+    ):
+        if not isinstance(value[field], str) or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", value[field]
+        ):
+            raise ValueError(f"transport canary report {field} is invalid")
+    if expected_source_digest is not None and value["stage_d_source_digest"] != expected_source_digest:
+        raise ValueError("transport canary report source digest drifted")
+    for field in ("started_at_utc", "finished_at_utc"):
+        if not isinstance(value[field], str) or not value[field].endswith("Z"):
+            raise ValueError(f"transport canary report {field} is invalid")
+    if value["authorization_phase"] != "canary":
+        raise ValueError("transport canary report phase is invalid")
+    if value["attempt_count"] != 1 or value["model_call_count"] not in {0, 1}:
+        raise ValueError("transport canary report call counts are invalid")
+    if value["passed"] is True:
+        if (
+            value["return_code"] != 0
+            or value["failure_stage"] is not None
+            or value["failure_code"] is not None
+            or value["failure_retryable"] is not None
+            or value["failure_diagnostic"] is not None
+            or value["failure_summary_digest"] is not None
+            or value["generation_termination_digest"] is not None
+        ):
+            raise ValueError("passed transport canary contains failure evidence")
+    else:
+        if (
+            not isinstance(value["failure_stage"], str)
+            or not isinstance(value["failure_code"], str)
+            or type(value["failure_retryable"]) is not bool
+            or not isinstance(value["failure_diagnostic"], Mapping)
+            or not isinstance(value["failure_summary_digest"], str)
+            or not isinstance(value["generation_termination_digest"], str)
+        ):
+            raise ValueError("failed transport canary lacks closed failure evidence")
+        diagnostic = dict(value["failure_diagnostic"])
+        if _digest(
+            json.dumps(
+                diagnostic,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ) != value["failure_summary_digest"]:
+            raise ValueError("failure diagnostic digest drifted")
+        if diagnostic.get("stage") != value["failure_stage"] or diagnostic.get("code") != value["failure_code"]:
+            raise ValueError("failure diagnostic classification drifted")
+        if diagnostic.get("retryable") is not value["failure_retryable"]:
+            raise ValueError("failure retryable classification drifted")
+    body = dict(value)
+    supplied = body.pop("report_digest")
+    if _json_digest(body) != supplied:
+        raise ValueError("transport canary report digest is not self-consistent")
+    return dict(value)
 
 
 def _write_report(
     root: Path,
-    result: TransportCanaryResult,
-    *,
-    prompt_digest: str,
-    permit: LiveRunPermit,
+    body: Mapping[str, object],
 ) -> None:
-    boundary = permit.boundary
-    body = {
-        "record_type": "stage-d-transport-canary-v1",
-        "experiment_generation": result.experiment_generation,
-        "authorization_id": result.authorization_id,
-        "authorization_phase": result.authorization_phase,
-        "single_use_nonce": result.single_use_nonce,
-        "passed": result.passed,
-        "attempt_count": result.attempt_count,
-        "model_call_count": result.model_call_count,
-        "return_code": result.return_code,
-        "failure_stage": result.failure_stage,
-        "failure_code": result.failure_code,
-        "failure_summary_digest": result.failure_summary_digest,
-        "output_digest": result.output_digest,
-        "prompt_digest": prompt_digest,
-        "model": boundary["model"],
-        "reasoning_effort": boundary["reasoning_effort"],
-        "manifest_digest": permit.manifest_digest,
-        "boundary_digest": permit.boundary_digest,
-        "report_digest": result.report_digest,
-    }
     (root / "canary-report.json").write_text(
         json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
         encoding="utf-8",
@@ -189,6 +298,7 @@ def run_transport_canary(
     root = Path(root)
     if root.exists():
         raise FileExistsError("transport canary root must be new")
+    started_at_utc = _utc_now()
     prompt = build_transport_canary_prompt(generation=experiment_generation)
     adapter._begin_live_execution(phase="canary", source_root=source_root)
     root.mkdir(parents=True)
@@ -206,43 +316,72 @@ def run_transport_canary(
     except Exception:
         # Do not expose exception text across the canary boundary.  A thrown
         # adapter error is a failed canary, not a reason to create Screen data.
-        run = AgentRun(None, False, b"", b"adapter exception", 0, None, "infra")
+        run = AgentRun(None, False, b"", b"adapter exception", 0, None, "infra", failure_retryable=False)
     passed = False
     failure_stage: str | None = None
     failure_code: str | None = None
     failure_summary: str | None = None
+    failure_retryable: bool | None = None
+    failure_diagnostic: dict[str, object] | None = None
     if run.stdout and not run.timed_out:
         try:
             parse_candidate_trial_output(run.stdout, channel_mode="rpc")
             passed = run.return_code == 0
             if not passed:
-                failure_stage, failure_code, failure_summary = _failure_from_result(run)
+                (
+                    failure_stage,
+                    failure_code,
+                    failure_summary,
+                    failure_retryable,
+                    failure_diagnostic,
+                ) = _failure_from_result(run)
         except (CaseContractError, TypeError, ValueError):
             evidence = classify_process_failure(
                 stderr=b"candidate output contract invalid",
                 return_code=2,
                 timed_out=False,
             )
-            failure_stage, failure_code, failure_summary = (
+            (
+                failure_stage,
+                failure_code,
+                failure_summary,
+                failure_retryable,
+                failure_diagnostic,
+            ) = (
                 evidence.stage,
                 evidence.code,
                 summary_digest(evidence),
+                evidence.retryable,
+                json.loads(diagnostic_bytes(evidence)),
             )
     else:
-        failure_stage, failure_code, failure_summary = _failure_from_result(run)
+        (
+            failure_stage,
+            failure_code,
+            failure_summary,
+            failure_retryable,
+            failure_diagnostic,
+        ) = _failure_from_result(run)
     model_call_count = 0 if run.failure_domain == "infra" else 1
+    finished_at_utc = _utc_now()
+    nonce_digest = _digest(single_use_nonce.encode("utf-8"))
     body = {
         "record_type": "stage-d-transport-canary-v1",
         "experiment_generation": experiment_generation,
         "authorization_id": authorization_id,
         "authorization_phase": "canary",
-        "single_use_nonce": single_use_nonce,
+        "authorization_scope_digest": boundary.get("authorization_scope_digest"),
+        "single_use_nonce_digest": nonce_digest,
+        "started_at_utc": started_at_utc,
+        "finished_at_utc": finished_at_utc,
         "passed": passed,
         "attempt_count": 1,
         "model_call_count": model_call_count,
         "return_code": run.return_code,
         "failure_stage": failure_stage,
         "failure_code": failure_code,
+        "failure_retryable": failure_retryable,
+        "failure_diagnostic": failure_diagnostic,
         "failure_summary_digest": failure_summary,
         "output_digest": _digest(run.stdout),
         "prompt_digest": _digest(prompt),
@@ -250,7 +389,22 @@ def run_transport_canary(
         "reasoning_effort": boundary["reasoning_effort"],
         "manifest_digest": permit.manifest_digest,
         "boundary_digest": permit.boundary_digest,
+        "stage_d_source_digest": boundary.get("stage_d_source_digest"),
+        "generation_termination_digest": None,
     }
+    if not passed:
+        failure_event_digest = _json_digest(body)
+        body["generation_termination_digest"] = record_generation_termination(
+            experiment_generation,
+            authorization_id=authorization_id,
+            failure_event_digest=failure_event_digest,
+            source_digest=str(boundary["stage_d_source_digest"]),
+            failure_stage=str(failure_stage),
+            failure_code=str(failure_code),
+            failure_retryable=bool(failure_retryable),
+            started_at_utc=started_at_utc,
+            finished_at_utc=finished_at_utc,
+        )
     report_digest = _json_digest(body)
     result = TransportCanaryResult(
         experiment_generation=experiment_generation,
@@ -271,10 +425,21 @@ def run_transport_canary(
         failure_summary_digest=failure_summary,
         authorization_phase="canary",
         single_use_nonce=single_use_nonce,
+        failure_retryable=failure_retryable,
+        failure_diagnostic=failure_diagnostic,
+        authorization_scope_digest=str(boundary.get("authorization_scope_digest", "")),
+        single_use_nonce_digest=nonce_digest,
+        started_at_utc=started_at_utc,
+        finished_at_utc=finished_at_utc,
+        generation_termination_digest=body["generation_termination_digest"],
     )
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[report_digest] = result
-    _write_report(root, result, prompt_digest=_digest(prompt), permit=permit)
+    body["report_digest"] = report_digest
+    validate_persisted_transport_canary_report(
+        body, expected_source_digest=str(boundary["stage_d_source_digest"])
+    )
+    _write_report(root, body)
     return result
 
 
@@ -284,4 +449,5 @@ __all__ = [
     "consume_transport_canary_receipt",
     "is_issued_transport_canary_receipt",
     "run_transport_canary",
+    "validate_persisted_transport_canary_report",
 ]

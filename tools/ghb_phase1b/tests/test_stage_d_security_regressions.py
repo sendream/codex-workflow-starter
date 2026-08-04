@@ -88,6 +88,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             boundary = MappingProxyType({
                 "implementation_commit": "0" * 40,
                 "stage_d_source_digest": "sha256:" + "a" * 64,
+                "experiment_generation": "ghb-stage-d-g10-test-security-e1",
                 "authorization_phase": "canary",
                 "authorization_valid_from_utc": "2020-01-01T00:00:00Z",
                 "authorization_expires_at_utc": "2099-01-01T00:00:00Z",
@@ -116,6 +117,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             boundary = MappingProxyType({
                 "implementation_commit": "0" * 40,
                 "stage_d_source_digest": "sha256:" + "a" * 64,
+                "experiment_generation": "ghb-stage-d-g10-test-security-e1",
                 "authorization_phase": "canary",
                 "authorization_valid_from_utc": "2020-01-01T00:00:00Z",
                 "authorization_expires_at_utc": "2020-01-02T00:00:00Z",
