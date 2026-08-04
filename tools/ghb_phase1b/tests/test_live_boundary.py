@@ -14,6 +14,7 @@ from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.live_boundary import (
     LiveBoundaryError,
     authorize_live_run,
+    validate_canary_prelive_review,
     validate_live_boundary,
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
@@ -161,6 +162,7 @@ def _packet() -> dict[str, object]:
         "endpoint": "approved-endpoint",
         "provider_observation": provider_observation,
         "model_digest": digest,
+        "model_digest_kind": "immutable-artifact",
         "endpoint_digest": endpoint_digest,
         "configuration_digest": canonical_runtime_artifact_digest(configuration_artifact),
         "resource_contract_digest": canonical_runtime_artifact_digest(resource_artifact),
@@ -266,6 +268,7 @@ def _manifest(packet: dict[str, object]) -> dict[str, object]:
         codex_home_digest=str(packet["codex_home_digest"]),
         stage_d_source_digest=str(packet["stage_d_source_digest"]),
         stage_d_prelive_review_digest=str(packet["stage_d_prelive_review_digest"]),
+        model_digest_kind=str(packet["model_digest_kind"]),
     )
 
 
@@ -288,7 +291,99 @@ def _review() -> dict[str, object]:
     }
 
 
+def _composite_review() -> dict[str, object]:
+    digest = _digest("d")
+    return {
+        "record_type": "stage_d_canary_composite_handoff_v1",
+        "status": "draft-non-authorizing",
+        "suite_generation": "ghb-calibration-v2-g10",
+        "handoff_head": "e" * 40,
+        "legacy_g10_evidence": {
+            "scope": "frozen-g10-task79-only",
+            "implementation_commit": "f" * 40,
+            "handoff_archive_digest": digest,
+            "global_m0_review_digest": digest,
+            "verified_result_digest": digest,
+            "local_unsigned_attestation_digest": digest,
+            "attestation_rebuild_review_file_digest": digest,
+            "rebuild_review_verdict": "PASS",
+            "phase1b_ready": False,
+        },
+        "runtime_safety_review": {
+            "reviewed_handoff_head": "a" * 40,
+            "runtime_head": "b" * 40,
+            "source_digest": _digest("a"),
+            "review_record_digest": digest,
+            "verdict": "PASS",
+            "scope": "local-runtime-boundary-only",
+        },
+        "claims": {
+            "legacy_g10_m0_inherited": True,
+            "new_global_m0_established": False,
+            "new_attestation_issued_or_allowed": False,
+            "canary_packet_preparation_only": True,
+            "canary_authorized": False,
+            "screen_authorized": False,
+            "formal_authorized": False,
+            "production_authorized": False,
+        },
+        "model_calls": 0,
+        "credentials_read": False,
+        "permit_generated": False,
+        "limitations": ["predecessor evidence is not current M0"],
+    }
+
+
 class LiveBoundaryTests(unittest.TestCase):
+    def test_canary_prelive_review_accepts_runtime_only_pass_without_m0_claim(self) -> None:
+        review = {
+            "record_type": "stage_d_source_bound_prelive_review_v1",
+            "reviewer_id": "independent-reviewer",
+            "reviewed_head": "e" * 40,
+            "runtime_head": "f" * 40,
+            "source_digest": _digest("a"),
+            "verdict": "PASS",
+            "scope": ["stage-d-runtime-closure"],
+            "model_calls": 0,
+            "credentials_read": False,
+            "permit_generated": False,
+            "authorization_generated": False,
+            "attestation_generated": False,
+            "non_authorizing": True,
+            "phase1b_readiness": {
+                "status": "canary-packet-preparation-only",
+                "can_prepare_single_use_canary_packet": True,
+                "can_authorize_or_run_canary": False,
+                "screen_formal": "hard-blocked",
+            },
+            "evidence": {
+                "worktree_clean": True,
+                "runtime_diff_from_runtime_head": False,
+                "template_status": "prepared-not-authorized",
+                "template_source_digest_matches": True,
+                "zero_model_tests": {"passed": 193, "failed": 0},
+            },
+            "limitations": [],
+        }
+        result = validate_canary_prelive_review(review, stage_digest=_digest("a"))
+        self.assertEqual(result["record_type"], "stage_d_source_bound_prelive_review_v1")
+        self.assertTrue(result["canary_only"])
+        self.assertFalse(result["attestation_allowed"])
+
+    def test_canary_composite_handoff_inherits_no_new_m0_or_attestation(self) -> None:
+        review = _composite_review()
+        result = validate_canary_prelive_review(review, stage_digest=_digest("a"))
+        self.assertEqual(result["record_type"], "stage_d_canary_composite_handoff_v1")
+        self.assertTrue(result["canary_only"])
+        self.assertFalse(result["global_m0_independent_established"])
+        self.assertFalse(result["attestation_allowed"])
+
+    def test_canary_composite_claim_drift_is_rejected(self) -> None:
+        review = _composite_review()
+        review["claims"] = {**review["claims"], "canary_authorized": True}
+        with self.assertRaises(LiveBoundaryError):
+            validate_canary_prelive_review(review, stage_digest=_digest("a"))
+
     def test_valid_packet_manifest_and_argv_are_bound(self) -> None:
         packet = _packet()
         result = validate_live_boundary(
@@ -300,6 +395,7 @@ class LiveBoundaryTests(unittest.TestCase):
         self.assertEqual(result["trial_cap"], 120)
         self.assertEqual(result["experiment_generation"], packet["experiment_generation"])
         self.assertEqual(result["model"], packet["accepted_model"])
+        self.assertEqual(result["model_digest_kind"], "immutable-artifact")
 
     def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
         packet = _packet()

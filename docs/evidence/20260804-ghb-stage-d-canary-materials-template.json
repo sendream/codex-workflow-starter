@@ -4,10 +4,11 @@
   "status": "prepared-not-authorized",
   "identity": {
     "runtime_implementation_head": "7a90b60b98a42e4a29eba46034daa365dbd00ca9",
-    "stage_d_source_digest": "sha256:008de19aedf16d031e253aec65de61c11820699459e1b790aa844878a939abfb",
+    "stage_d_source_digest": "sha256:75732d0375cd385039835387eeb8b499c55d9088d7192a5a8dfefbd2fccd6f8a",
     "suite_generation": "ghb-calibration-v2-g10",
     "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
     "model": "gpt-5.6-sol",
+    "model_digest_kind": "route-contract",
     "reasoning_effort": "high",
     "frozen_benchmark_commit": "021ed4e0196d7149084f905453fae443510cf14e"
   },

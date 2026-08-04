@@ -49,6 +49,7 @@ _IDENTITY_FIELDS = frozenset(
         "suite_generation",
         "experiment_generation",
         "model",
+        "model_digest_kind",
         "reasoning_effort",
         "frozen_benchmark_commit",
     }
@@ -452,6 +453,8 @@ def _validate_identity(value: object) -> None:
         raise MaterialsError("runtime implementation head does not match the declared source digest")
     if identity["reasoning_effort"] != _EXPECTED_REASONING_EFFORT or identity["model"] != _EXPECTED_MODEL:
         raise MaterialsError("identity must target gpt-5.6-sol/high")
+    if identity["model_digest_kind"] not in {"immutable-artifact", "route-contract"}:
+        raise MaterialsError("identity.model_digest_kind is invalid")
     if identity["suite_generation"] != _EXPECTED_SUITE_GENERATION:
         raise MaterialsError("identity.suite_generation drifted")
     if identity["experiment_generation"] != _EXPECTED_EXPERIMENT_GENERATION:

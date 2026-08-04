@@ -55,7 +55,79 @@ _STAGE_D_REVIEW_FIELDS = frozenset(
         "stage_d_source_digest",
     }
 )
+_CANARY_SOURCE_REVIEW_REQUIRED = frozenset(
+    {
+        "record_type",
+        "reviewer_id",
+        "reviewed_head",
+        "runtime_head",
+        "source_digest",
+        "verdict",
+        "scope",
+        "model_calls",
+        "credentials_read",
+        "permit_generated",
+        "authorization_generated",
+        "attestation_generated",
+        "non_authorizing",
+        "phase1b_readiness",
+        "evidence",
+        "limitations",
+    }
+)
+_CANARY_SOURCE_REVIEW_OPTIONAL = frozenset(
+    {"runtime_re_review", "binding_recommendation", "review_record_digest"}
+)
+_CANARY_COMPOSITE_REVIEW_FIELDS = frozenset(
+    {
+        "record_type",
+        "status",
+        "suite_generation",
+        "handoff_head",
+        "legacy_g10_evidence",
+        "runtime_safety_review",
+        "claims",
+        "model_calls",
+        "credentials_read",
+        "permit_generated",
+        "limitations",
+    }
+)
+_CANARY_COMPOSITE_CLAIMS = {
+    "legacy_g10_m0_inherited": True,
+    "new_global_m0_established": False,
+    "new_attestation_issued_or_allowed": False,
+    "canary_packet_preparation_only": True,
+    "canary_authorized": False,
+    "screen_authorized": False,
+    "formal_authorized": False,
+    "production_authorized": False,
+}
+_CANARY_COMPOSITE_LEGACY_FIELDS = frozenset(
+    {
+        "scope",
+        "implementation_commit",
+        "handoff_archive_digest",
+        "global_m0_review_digest",
+        "verified_result_digest",
+        "local_unsigned_attestation_digest",
+        "attestation_rebuild_review_file_digest",
+        "rebuild_review_verdict",
+        "phase1b_ready",
+    }
+)
+_CANARY_COMPOSITE_RUNTIME_FIELDS = frozenset(
+    {
+        "reviewed_handoff_head",
+        "runtime_head",
+        "source_digest",
+        "review_record_digest",
+        "verdict",
+        "scope",
+    }
+)
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
 _PREFLIGHT_MANIFEST_FIELDS = frozenset(
     {
         "record_type",
@@ -112,6 +184,169 @@ def _preflight_review(review: Mapping[str, object], *, stage_digest: str) -> dic
     projected.pop("review_record_digest")
     projected.pop("stage_d_source_digest")
     return projected
+
+
+def _validate_canary_readiness(value: object) -> None:
+    if not isinstance(value, Mapping):
+        raise LiveBoundaryError("Canary review readiness must be an object")
+    expected = {
+        "status": "canary-packet-preparation-only",
+        "can_prepare_single_use_canary_packet": True,
+        "can_authorize_or_run_canary": False,
+        "screen_formal": "hard-blocked",
+    }
+    if dict(value) != expected:
+        raise LiveBoundaryError("Canary review readiness is not fail-closed")
+
+
+def _validate_canary_source_review(
+    review: Mapping[str, object], *, stage_digest: str
+) -> dict[str, object]:
+    allowed = _CANARY_SOURCE_REVIEW_REQUIRED | _CANARY_SOURCE_REVIEW_OPTIONAL
+    if not _CANARY_SOURCE_REVIEW_REQUIRED.issubset(review) or not set(review) <= allowed:
+        raise LiveBoundaryError("Canary source review fields are not closed")
+    if review["record_type"] != "stage_d_source_bound_prelive_review_v1":
+        raise LiveBoundaryError("Canary source review type is invalid")
+    for field in ("reviewer_id", "reviewed_head", "runtime_head"):
+        if not isinstance(review[field], str) or not review[field]:
+            raise LiveBoundaryError(f"Canary source review {field} is invalid")
+    for field in ("reviewed_head", "runtime_head"):
+        if _SHA.fullmatch(str(review[field])) is None:
+            raise LiveBoundaryError(f"Canary source review {field} is not a commit")
+    if (
+        review["source_digest"] != stage_digest
+        or review["verdict"] != "PASS"
+        or not isinstance(review["scope"], list)
+        or not review["scope"]
+        or review["model_calls"] != 0
+        or review["credentials_read"] is not False
+        or review["permit_generated"] is not False
+        or review["authorization_generated"] is not False
+        or review["attestation_generated"] is not False
+        or review["non_authorizing"] is not True
+    ):
+        raise LiveBoundaryError("Canary source review is not a non-authorizing zero-model PASS")
+    _validate_canary_readiness(review["phase1b_readiness"])
+    evidence = review["evidence"]
+    if not isinstance(evidence, Mapping):
+        raise LiveBoundaryError("Canary source review evidence must be an object")
+    if evidence.get("template_status") != "prepared-not-authorized":
+        raise LiveBoundaryError("Canary source review template is not non-authorizing")
+    if evidence.get("template_source_digest_matches") is not True:
+        raise LiveBoundaryError("Canary source review template source binding is invalid")
+    zero_model_tests = evidence.get("zero_model_tests")
+    if (
+        not isinstance(zero_model_tests, Mapping)
+        or not isinstance(zero_model_tests.get("passed"), int)
+        or zero_model_tests.get("passed", 0) < 1
+        or zero_model_tests.get("failed") != 0
+    ):
+        raise LiveBoundaryError("Canary source review zero-model evidence is invalid")
+    if not isinstance(review["limitations"], list):
+        raise LiveBoundaryError("Canary source review limitations must be a list")
+    body = dict(review)
+    supplied_digest = body.pop("review_record_digest", None)
+    digest = _canonical_digest(body)
+    if supplied_digest is not None and supplied_digest != digest:
+        raise LiveBoundaryError("Canary source review digest is not self-consistent")
+    return {
+        "record_type": review["record_type"],
+        "review_digest": digest,
+        "canary_only": True,
+        "global_m0_independent_established": False,
+        "attestation_allowed": False,
+        "phase1b_ready": False,
+    }
+
+
+def _validate_canary_composite_review(
+    review: Mapping[str, object], *, stage_digest: str
+) -> dict[str, object]:
+    if set(review) != _CANARY_COMPOSITE_REVIEW_FIELDS:
+        raise LiveBoundaryError("Canary composite review fields are not closed")
+    if (
+        review["record_type"] != "stage_d_canary_composite_handoff_v1"
+        or review["status"] != "draft-non-authorizing"
+        or review["suite_generation"] != "ghb-calibration-v2-g10"
+        or review["model_calls"] != 0
+        or review["credentials_read"] is not False
+        or review["permit_generated"] is not False
+        or not isinstance(review["handoff_head"], str)
+        or _SHA.fullmatch(review["handoff_head"]) is None
+        or not isinstance(review["limitations"], list)
+        or not review["limitations"]
+    ):
+        raise LiveBoundaryError("Canary composite review is not a non-authorizing handoff")
+    legacy = review["legacy_g10_evidence"]
+    if not isinstance(legacy, Mapping) or set(legacy) != _CANARY_COMPOSITE_LEGACY_FIELDS:
+        raise LiveBoundaryError("Canary composite legacy evidence is invalid")
+    if (
+        legacy.get("scope") != "frozen-g10-task79-only"
+        or legacy.get("rebuild_review_verdict") != "PASS"
+        or legacy.get("phase1b_ready") is not False
+    ):
+        raise LiveBoundaryError("Canary composite legacy evidence is not a frozen predecessor only")
+    if _SHA.fullmatch(str(legacy["implementation_commit"])) is None:
+        raise LiveBoundaryError("Canary composite legacy implementation commit is invalid")
+    for field in (
+        "handoff_archive_digest",
+        "global_m0_review_digest",
+        "verified_result_digest",
+        "local_unsigned_attestation_digest",
+        "attestation_rebuild_review_file_digest",
+    ):
+        if not isinstance(legacy[field], str) or _DIGEST.fullmatch(legacy[field]) is None:
+            raise LiveBoundaryError(f"Canary composite legacy evidence {field} is invalid")
+    runtime = review["runtime_safety_review"]
+    if not isinstance(runtime, Mapping) or set(runtime) != _CANARY_COMPOSITE_RUNTIME_FIELDS:
+        raise LiveBoundaryError("Canary composite runtime review is invalid")
+    if (
+        runtime.get("verdict") != "PASS"
+        or runtime.get("scope") != "local-runtime-boundary-only"
+        or runtime.get("source_digest") != stage_digest
+        or not isinstance(runtime.get("reviewed_handoff_head"), str)
+        or _SHA.fullmatch(str(runtime["reviewed_handoff_head"])) is None
+        or not isinstance(runtime.get("runtime_head"), str)
+        or _SHA.fullmatch(str(runtime["runtime_head"])) is None
+    ):
+        raise LiveBoundaryError("Canary composite runtime review is not source-bound")
+    for field in ("source_digest", "review_record_digest"):
+        if not isinstance(runtime[field], str) or _DIGEST.fullmatch(runtime[field]) is None:
+            raise LiveBoundaryError(f"Canary composite runtime review {field} is invalid")
+    claims = review["claims"]
+    if not isinstance(claims, Mapping) or dict(claims) != _CANARY_COMPOSITE_CLAIMS:
+        raise LiveBoundaryError("Canary composite claims are invalid")
+    body = dict(review)
+    digest = _canonical_digest(body)
+    return {
+        "record_type": review["record_type"],
+        "review_digest": digest,
+        "canary_only": True,
+        "global_m0_independent_established": False,
+        "attestation_allowed": False,
+        "phase1b_ready": False,
+        "runtime_review_digest": runtime["review_record_digest"],
+    }
+
+
+def validate_canary_prelive_review(
+    review: Mapping[str, object], *, stage_digest: str
+) -> dict[str, object]:
+    """Validate the non-authorizing review allowed to prepare one Canary.
+
+    This path intentionally does not inherit the old Stage-C M0/Attestation
+    preflight.  A composite may mention predecessor evidence, but it cannot
+    turn that evidence into a new M0 or Attestation claim.
+    """
+
+    if not isinstance(review, Mapping):
+        raise LiveBoundaryError("Canary prelive review must be an object")
+    record_type = review.get("record_type")
+    if record_type == "stage_d_source_bound_prelive_review_v1":
+        return _validate_canary_source_review(review, stage_digest=stage_digest)
+    if record_type == "stage_d_canary_composite_handoff_v1":
+        return _validate_canary_composite_review(review, stage_digest=stage_digest)
+    raise LiveBoundaryError("Canary prelive review type is invalid")
 
 
 def _preflight_manifest(manifest: Mapping[str, object]) -> dict[str, object]:
@@ -244,6 +479,7 @@ def validate_live_boundary(
         "suite_generation",
         "experiment_generation",
         "model_digest",
+        "model_digest_kind",
         "endpoint_digest",
         "configuration_digest",
         "provider_observation",
@@ -281,6 +517,7 @@ def validate_live_boundary(
         "endpoint": packet["endpoint"],
         "provider_observation": packet["provider_observation"],
         "model_digest": packet["model_digest"],
+        "model_digest_kind": packet["model_digest_kind"],
         "endpoint_digest": packet["endpoint_digest"],
         "configuration_digest": packet["configuration_digest"],
         "resource_contract_digest": packet["resource_contract_digest"],
@@ -356,12 +593,34 @@ def authorize_live_run(
         if digest_codex_home(Path(inner_home)) != home_digest:
             raise LiveBoundaryError("approved Codex home digest drifted")
         read_scope_probe: ReadScopeProbeResult = run_read_scope_probe(Path(source_root))
-        if review.get("review_record_digest") != packet["stage_d_prelive_review_digest"]:
-            raise LiveBoundaryError("prelive review digest does not match authorization")
-        preflight = run_read_only_preflight(
-            _preflight_review(review, stage_digest=stage_digest),
-            _preflight_manifest(manifest),
-        )
+        if review.get("record_type") in {
+            "stage_d_source_bound_prelive_review_v1",
+            "stage_d_canary_composite_handoff_v1",
+        }:
+            if packet["authorization_phase"] != "canary":
+                raise LiveBoundaryError("Canary-only prelive review cannot authorize another phase")
+            canary_review = validate_canary_prelive_review(
+                review, stage_digest=stage_digest
+            )
+            if canary_review["review_digest"] != packet["stage_d_prelive_review_digest"]:
+                raise LiveBoundaryError("Canary prelive review digest does not match authorization")
+            preflight = {
+                "record_type": "stage-d-canary-packet-preflight-v1",
+                "authorized": True,
+                "decision": "authorized",
+                "canary_only": True,
+                "global_m0_independent_established": False,
+                "attestation_allowed": False,
+                "phase1b_ready": False,
+                "review_digest": canary_review["review_digest"],
+            }
+        else:
+            if review.get("review_record_digest") != packet["stage_d_prelive_review_digest"]:
+                raise LiveBoundaryError("prelive review digest does not match authorization")
+            preflight = run_read_only_preflight(
+                _preflight_review(review, stage_digest=stage_digest),
+                _preflight_manifest(manifest),
+            )
     except (
         LiveBoundaryError,
         FrozenInputError,
@@ -472,5 +731,6 @@ __all__ = [
     "assert_live_permit_active",
     "authorize_live_run",
     "consume_live_permit",
+    "validate_canary_prelive_review",
     "validate_live_boundary",
 ]

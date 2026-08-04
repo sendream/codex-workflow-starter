@@ -96,6 +96,21 @@ UTF-8(json.dumps(value, sort_keys=true, separators=(",", ":"),
 若要声明 `measured`，必须先有独立、可复核的 usage channel；不能从 wall time、日志或
 模型自述推算。
 
+### Model digest 的可选语义
+
+Canary 材料可以记录两种互斥的模型绑定：
+
+```text
+immutable-artifact  → 有可独立验证的不可变模型/Provider artifact
+route-contract      → Provider 不提供该 artifact 时，仅绑定一次 Canary 的精确路由合同
+```
+
+当前 OpenAI 公共接口只能使用第二种语义：`provider_epoch` 保持明确的
+`unavailable`，并由 `route_contract_digest` 绑定 provider、endpoint、精确 model、
+reasoning effort 和观察记录。它不是模型文件摘要，也不能支持 Screen、Formal 或
+Production。任何把 `unavailable` 改成猜测的 epoch、`latest` 或模型名哈希的做法都应
+被拒绝。
+
 ## Phase 草案边界
 
 | Phase | 前置证据 | 本材料包中的状态 |

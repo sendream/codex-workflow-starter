@@ -60,3 +60,25 @@ evidence-boundary properties; they do not imply that a model trial has run.
 This route document is a routing contract, not evidence of a model run. It does
 not establish M1, authorize Phase 1B, or make a local-unsigned Attestation a
 third-party certification.
+
+## Canary-only model binding when the Provider has no immutable model artifact
+
+OpenAI's public surface does not expose a verifiable immutable backend model
+artifact or provider epoch for this route. That fact is represented explicitly;
+it is never filled with `latest`, a guessed hash, or a digest of the model name.
+
+The authorization and manifest contracts therefore support two distinct binding
+kinds:
+
+```text
+immutable-artifact  → eligible for a future phase only when independently verified
+route-contract      → one Canary only; never Screen, Formal, or Production
+```
+
+`route-contract` is the canonical digest of the exact provider id, logical
+endpoint, exact model id, reasoning effort, provider observation and the explicit
+`provider-immutable-artifact-unavailable` status. It is a route contract, not a
+model binary digest and not evidence that the backend stayed unchanged. The
+live validator rejects this kind for Screen/Formal before any process is
+launched. The Canary pre-live review path also remains non-authorizing and must
+not establish a new M0 or Attestation claim.

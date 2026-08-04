@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -56,6 +58,7 @@ def _packet() -> dict[str, object]:
             },
         },
         "model_digest": digest,
+        "model_digest_kind": "immutable-artifact",
         "endpoint_digest": digest,
         "configuration_digest": digest,
         "resource_contract_digest": digest,
@@ -266,6 +269,34 @@ class AuthorizationPacketTests(unittest.TestCase):
         self.assertEqual(validate_authorization_packet(value)["accepted_model"], "gpt-5.6-sol")
         value = _packet()
         value["approved_argv"] = list(value["approved_argv"]) + ["--codex-script", "/tmp/fake"]
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_canary_can_bind_route_contract_when_provider_model_artifact_is_unavailable(self) -> None:
+        value = _packet()
+        value["model_digest_kind"] = "route-contract"
+        route_contract = {
+            "record_type": "stage_d_model_route_contract_v1",
+            "provider_id": "openai",
+            "endpoint": value["endpoint"],
+            "model": value["accepted_model"],
+            "reasoning_effort": value["reasoning_effort"],
+            "provider_observation": value["provider_observation"],
+            "artifact_status": "provider-immutable-artifact-unavailable",
+        }
+        value["model_digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(route_contract, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        ).hexdigest()
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        self.assertEqual(
+            validate_authorization_packet(value)["model_digest_kind"],
+            "route-contract",
+        )
+
+    def test_route_contract_model_binding_is_rejected_for_screen(self) -> None:
+        value = self._phase_packet("screen")
+        value["model_digest_kind"] = "route-contract"
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
 

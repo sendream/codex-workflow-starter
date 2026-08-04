@@ -56,7 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(manifest["trial_cap"], 120)
         self.assertEqual(set(manifest), {
             "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
-            "attestation_digest", "verified_result_digest", "model_digest",
+            "attestation_digest", "verified_result_digest", "model_digest", "model_digest_kind",
             "endpoint_digest", "configuration_digest", "provider_observation",
             "resource_contract_digest", "reasoning_effort", "outer_executable_digest", "codex_binary_digest",
             "codex_home_digest", "stage_d_source_digest", "model",
@@ -138,6 +138,28 @@ class ManifestTests(unittest.TestCase):
             manifest["provider_observation"]["provider_epoch"]["availability"],
             "unavailable",
         )
+
+    def test_manifest_records_route_contract_kind_for_canary_only_binding(self) -> None:
+        digest = "sha256:" + "b" * 64
+        manifest = build_stage_d_manifest(
+            frozen=self._frozen(),
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            model="gpt-5.6-sol",
+            model_digest=digest,
+            model_digest_kind="route-contract",
+            endpoint_digest=digest,
+            configuration_digest=digest,
+            provider_observation=self._provider_observation(digest),
+            resource_contract_digest=digest,
+            reasoning_effort="high",
+            outer_executable_digest=digest,
+            codex_binary_digest=digest,
+            codex_home_digest=digest,
+            stage_d_source_digest=digest,
+            stage_d_prelive_review_digest=digest,
+        )
+        self.assertEqual(manifest["model_digest_kind"], "route-contract")
+        validate_manifest(manifest)
 
 
 if __name__ == "__main__":

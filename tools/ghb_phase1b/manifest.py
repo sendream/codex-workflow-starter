@@ -21,6 +21,7 @@ _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+_MODEL_DIGEST_KINDS = frozenset({"immutable-artifact", "route-contract"})
 
 
 class ManifestError(ValueError):
@@ -213,6 +214,7 @@ def build_stage_d_manifest(
     stage_d_source_digest: str,
     stage_d_prelive_review_digest: str,
     trial_cap: int = 120,
+    model_digest_kind: str = "immutable-artifact",
 ) -> dict[str, object]:
     if trial_cap != 120:
         raise ManifestError("Stage D trial_cap is fixed at 120")
@@ -233,6 +235,8 @@ def build_stage_d_manifest(
         raise ManifestError(str(error)) from error
     if reasoning_effort not in _EFFORTS or reasoning_effort != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("reasoning_effort is invalid")
+    if model_digest_kind not in _MODEL_DIGEST_KINDS:
+        raise ManifestError("model_digest_kind is invalid")
     for label, value in (
         ("model_digest", model_digest),
         ("endpoint_digest", endpoint_digest),
@@ -255,6 +259,7 @@ def build_stage_d_manifest(
         "verified_result_digest": frozen.result_digest,
         "model": model,
         "model_digest": model_digest,
+        "model_digest_kind": model_digest_kind,
         "endpoint_digest": endpoint_digest,
         "configuration_digest": configuration_digest,
         "provider_observation": provider_observation,
@@ -272,7 +277,7 @@ def build_stage_d_manifest(
 def validate_manifest(value: Mapping[str, object]) -> None:
     expected = {
         "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
-        "attestation_digest", "verified_result_digest", "model", "model_digest",
+        "attestation_digest", "verified_result_digest", "model", "model_digest", "model_digest_kind",
         "endpoint_digest", "configuration_digest", "provider_observation",
         "resource_contract_digest", "trial_cap",
         "reasoning_effort", "outer_executable_digest", "codex_binary_digest", "codex_home_digest",
@@ -296,6 +301,8 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         raise ManifestError("manifest.model is invalid")
     if value["reasoning_effort"] not in _EFFORTS or value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("Stage D reasoning effort is invalid")
+    if value["model_digest_kind"] not in _MODEL_DIGEST_KINDS:
+        raise ManifestError("manifest.model_digest_kind is invalid")
     for field in (
         "review_digest", "attestation_digest", "verified_result_digest",
         "model_digest", "endpoint_digest", "configuration_digest",

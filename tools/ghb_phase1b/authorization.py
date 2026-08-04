@@ -22,6 +22,7 @@ _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+_MODEL_DIGEST_KINDS = frozenset({"immutable-artifact", "route-contract"})
 _FIELDS = frozenset(
     {
         "record_type",
@@ -36,6 +37,7 @@ _FIELDS = frozenset(
         "endpoint",
         "provider_observation",
         "model_digest",
+        "model_digest_kind",
         "endpoint_digest",
         "configuration_digest",
         "resource_contract_digest",
@@ -64,6 +66,36 @@ class AuthorizationError(ValueError):
     """An explicit Stage D live-run packet is absent or unsafe."""
 
 
+def route_contract_digest(
+    *,
+    provider_id: str,
+    endpoint: str,
+    model: str,
+    reasoning_effort: str,
+    provider_observation: Mapping[str, object],
+) -> str:
+    """Digest the exact route contract when no provider model artifact exists.
+
+    This is deliberately not a model binary digest. It binds the observed
+    provider route, model identifier and effort for a single Canary only.
+    Screen/Formal require an immutable-artifact model binding.
+    """
+
+    body = {
+        "record_type": "stage_d_model_route_contract_v1",
+        "provider_id": provider_id,
+        "endpoint": endpoint,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+        "provider_observation": provider_observation,
+        "artifact_status": "provider-immutable-artifact-unavailable",
+    }
+    payload = json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
 _SCOPE_FIELDS = (
     "suite_generation",
     "experiment_generation",
@@ -76,6 +108,7 @@ _SCOPE_FIELDS = (
     "endpoint",
     "provider_observation",
     "model_digest",
+    "model_digest_kind",
     "endpoint_digest",
     "configuration_digest",
     "resource_contract_digest",
@@ -212,6 +245,23 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     phase = value["authorization_phase"]
     if phase not in {"canary", "screen", "formal"}:
         raise AuthorizationError("authorization_phase is invalid")
+    model_digest_kind = value["model_digest_kind"]
+    if model_digest_kind not in _MODEL_DIGEST_KINDS:
+        raise AuthorizationError("model_digest_kind is invalid")
+    if model_digest_kind == "route-contract":
+        if phase != "canary":
+            raise AuthorizationError(
+                "route-contract model binding is restricted to the one-time Canary"
+            )
+        expected_route_digest = route_contract_digest(
+            provider_id="openai",
+            endpoint=str(value["endpoint"]),
+            model=str(value["accepted_model"]),
+            reasoning_effort=str(value["reasoning_effort"]),
+            provider_observation=value["provider_observation"],
+        )
+        if value["model_digest"] != expected_route_digest:
+            raise AuthorizationError("route-contract model digest does not match its contract")
     if (
         not isinstance(value["authorization_scope_digest"], str)
         or _DIGEST.fullmatch(value["authorization_scope_digest"]) is None
@@ -297,4 +347,9 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     return dict(value)
 
 
-__all__ = ["AuthorizationError", "authorization_scope_digest", "validate_authorization_packet"]
+__all__ = [
+    "AuthorizationError",
+    "authorization_scope_digest",
+    "route_contract_digest",
+    "validate_authorization_packet",
+]
