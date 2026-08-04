@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Mapping
 
@@ -569,10 +570,24 @@ def _read_regular_file_no_follow(path: Path, *, max_bytes: int) -> bytes:
 
 
 def _terminate_child_group(process: subprocess.Popen[bytes]) -> None:
+    """Terminate the whole process group, including a leader that already exited."""
+
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
         return
+    deadline = time.monotonic() + 1.0
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
     try:
         process.wait(timeout=1)
     except subprocess.TimeoutExpired:

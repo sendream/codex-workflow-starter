@@ -9,7 +9,7 @@
 - Formal cap: `120`
 - Status: `prepared-not-authorized`
 - Current Stage-D source digest:
-  `sha256:cb14d0e513450c4cf95e88be3efcf5da3ef1a29dd72b8a8e98085984911cd0eb`
+  `sha256:3b439dfff8f42dd5c83776f8804187be008d1fde1c0ed18a3a95ae9161df7edd`
 - Preparation implementation head: `4d9f83ae22f829a4d05f5c8440ac52a3ce0f22fe`
 
 ## What is intentionally not present

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+import signal
 import stat
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.ghb_phase1b.codex_bridge import (
     BRIDGE_MODEL,
@@ -18,6 +20,7 @@ from tools.ghb_phase1b.codex_bridge import (
     digest_codex_home,
     prepare_codex_home_snapshot,
     run_codex_bridge,
+    _terminate_child_group,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
 
@@ -125,6 +128,17 @@ class CodexBridgeTests(unittest.TestCase):
             (source / "auth.json").symlink_to(target)
             with self.assertRaises(BridgeError):
                 prepare_codex_home_snapshot(source, root / "symlink-out")
+
+    def test_terminated_leader_still_forces_sigkill_for_live_process_group(self) -> None:
+        process = mock.Mock()
+        process.pid = 12345
+        process.wait.return_value = 0
+        with mock.patch("tools.ghb_phase1b.codex_bridge.time.monotonic", side_effect=[0.0, 0.5, 1.1]), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.time.sleep"
+        ), mock.patch("tools.ghb_phase1b.codex_bridge.os.killpg") as killpg:
+            _terminate_child_group(process)
+        self.assertEqual(killpg.call_args_list[0].args, (12345, signal.SIGTERM))
+        self.assertIn(mock.call(12345, signal.SIGKILL), killpg.call_args_list)
 
     def test_argv_freezes_model_effort_and_safe_cli_flags(self) -> None:
         argv = build_codex_argv(

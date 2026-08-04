@@ -141,8 +141,11 @@ def _validate_transport_canary_report(
         raise CoordinatorError("transport canary reasoning route drifted")
     if report.manifest_digest != permit.manifest_digest or report.manifest_digest != _json_digest(dict(manifest)):
         raise CoordinatorError("transport canary manifest binding drifted")
-    if not isinstance(report.boundary_digest, str) or report.boundary_digest != permit.boundary_digest:
-        raise CoordinatorError("transport canary boundary binding drifted")
+    # Canary and Screen are deliberately different phase-scoped permits.  The
+    # Screen packet binds the exact Canary receipt digest; it must not require
+    # the Canary's boundary digest to equal the new Screen permit boundary.
+    if not isinstance(report.boundary_digest, str):
+        raise CoordinatorError("transport canary boundary binding is missing")
     for field in ("output_digest", "report_digest", "manifest_digest", "boundary_digest"):
         value = getattr(report, field)
         if not isinstance(value, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:

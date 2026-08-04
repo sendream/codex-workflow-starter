@@ -24,6 +24,7 @@ from tools.ghb_phase1b.coordinator import (
     run_screen,
 )
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.transport_canary import TransportCanaryResult
 
 
 class FakeRun:
@@ -138,6 +139,58 @@ class CoordinatorTests(unittest.TestCase):
             _validate_transport_canary_report(
                 {"passed": True, "model_call_count": 1},
                 manifest=manifest(),
+                permit=permit,
+            )
+
+    def test_screen_canary_receipt_boundary_is_not_screen_permit_boundary(self) -> None:
+        manifest_value = {
+            "suite_generation": "ghb-calibration-v2-g10",
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            "model": "gpt-5.6-sol",
+            "reasoning_effort": "high",
+        }
+        _adapter, permit = authorized_adapter()
+        boundary = dict(permit.boundary)
+        boundary.update(
+            {
+                "authorization_phase": "screen",
+                "experiment_generation": manifest_value["experiment_generation"],
+                "model": manifest_value["model"],
+                "reasoning_effort": manifest_value["reasoning_effort"],
+            }
+        )
+        canary_boundary_digest = "sha256:" + "d" * 64
+        report = TransportCanaryResult(
+            experiment_generation=str(manifest_value["experiment_generation"]),
+            authorization_id="canary-approval",
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            manifest_digest=_json_digest(manifest_value),
+            boundary_digest=canary_boundary_digest,
+            prompt_digest="sha256:" + "1" * 64,
+            passed=True,
+            attempt_count=1,
+            model_call_count=1,
+            return_code=0,
+            failure_stage=None,
+            failure_code=None,
+            output_digest="sha256:" + "2" * 64,
+            report_digest="sha256:" + "3" * 64,
+            failure_summary_digest=None,
+            authorization_phase="canary",
+            single_use_nonce="nonce-stage-d-canary-1234",
+        )
+        boundary["predecessor_receipt_digest"] = report.report_digest
+        object.__setattr__(permit, "boundary", MappingProxyType(boundary))
+        object.__setattr__(permit, "manifest_digest", report.manifest_digest)
+        object.__setattr__(permit, "boundary_digest", _json_digest(boundary))
+        with mock.patch(
+            "tools.ghb_phase1b.coordinator.is_issued_transport_canary_receipt",
+            return_value=True,
+        ), mock.patch("tools.ghb_phase1b.coordinator.consume_transport_canary_receipt"):
+            _validate_transport_canary_report(
+                report,
+                manifest=manifest_value,
                 permit=permit,
             )
 
