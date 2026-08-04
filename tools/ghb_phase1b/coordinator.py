@@ -30,6 +30,7 @@ from .transport_canary import (
     TransportCanaryResult,
     consume_transport_canary_receipt,
     is_issued_transport_canary_receipt,
+    load_transport_canary_receipt,
 )
 from .manifest import ManifestError, validate_manifest
 
@@ -116,6 +117,11 @@ def _validate_transport_canary_report(
 ) -> None:
     """Require one passed, route- and permit-bound canary before live Screen."""
 
+    if isinstance(report, (str, Path)):
+        try:
+            report = load_transport_canary_receipt(Path(report))
+        except (OSError, TypeError, ValueError) as error:
+            raise CoordinatorError("persisted transport canary receipt is invalid") from error
     if type(report) is not TransportCanaryResult or not is_issued_transport_canary_receipt(report):
         raise CoordinatorError("live Screen requires a runner-issued transport canary receipt")
     assert isinstance(report, TransportCanaryResult)

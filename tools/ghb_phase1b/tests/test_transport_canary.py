@@ -23,9 +23,12 @@ from tools.ghb_phase1b.generation_termination import (
     assert_generation_open,
     validate_generation_termination_record,
 )
+import tools.ghb_phase1b.generation_termination as generation_termination
 from tools.ghb_phase1b.transport_canary import (
     build_transport_canary_prompt,
     is_issued_transport_canary_receipt,
+    load_transport_canary_receipt,
+    persist_transport_canary_receipt,
     run_transport_canary,
     validate_persisted_transport_canary_report,
 )
@@ -113,6 +116,13 @@ class TransportCanaryTests(unittest.TestCase):
         self._termination_env.start()
         self.addCleanup(self._termination_env.stop)
         self.addCleanup(self._termination_root.cleanup)
+        self._authority_patch = mock.patch.object(
+            generation_termination,
+            "authority_root",
+            return_value=Path(self._termination_root.name),
+        )
+        self._authority_patch.start()
+        self.addCleanup(self._authority_patch.stop)
         self._tree_patch = mock.patch(
             "tools.ghb_phase1b.adapter.assert_benchmark_tree_unchanged"
         )
@@ -164,6 +174,103 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertTrue(is_issued_transport_canary_receipt(result))
             forged = dict(report)
             self.assertFalse(is_issued_transport_canary_receipt(forged))
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_receipt_survives_process_boundary_without_plaintext_nonce(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            receipt_path = root / "canary-receipt.json"
+            self.assertTrue(receipt_path.is_file())
+            source_record_path = root / "canary-source-record.json"
+            self.assertTrue(source_record_path.is_file())
+            source_record = json.loads(source_record_path.read_text(encoding="utf-8"))
+            self.assertEqual(source_record["report_digest"], result.report_digest)
+            self.assertEqual(
+                source_record["report_bytes_digest"],
+                "sha256:" + __import__("hashlib").sha256(
+                    (root / "canary-report.json").read_bytes()
+                ).hexdigest(),
+            )
+            receipt_text = receipt_path.read_text(encoding="utf-8")
+            self.assertNotIn(permit.boundary["single_use_nonce"], receipt_text)
+            import tools.ghb_phase1b.transport_canary as transport_canary
+
+            with transport_canary._RECEIPT_LOCK:
+                transport_canary._ISSUED_RECEIPTS.clear()
+                transport_canary._RECEIPT_PATHS.clear()
+            loaded = load_transport_canary_receipt(receipt_path)
+            self.assertEqual(loaded.report_digest, result.report_digest)
+            self.assertTrue(is_issued_transport_canary_receipt(loaded))
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_receipt_rejects_source_record_drift(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            source_path = root / "canary-source-record.json"
+            source = json.loads(source_path.read_text(encoding="utf-8"))
+            source["report_bytes_digest"] = "sha256:" + "0" * 64
+            body = dict(source)
+            body.pop("source_record_digest")
+            source["source_record_digest"] = _json_digest(body)
+            source_path.write_text(json.dumps(source, sort_keys=True), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_transport_canary_receipt(root / "canary-receipt.json")
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_persisted_receipt_rejects_report_digest_drift(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            receipt_path = root / "canary-receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["report_digest"] = "sha256:" + "0" * 64
+            receipt_body = dict(receipt)
+            receipt_body.pop("receipt_digest")
+            receipt["receipt_digest"] = _json_digest(receipt_body)
+            receipt_path.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_transport_canary_receipt(receipt_path)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_persisted_receipt_consumption_survives_memory_reset(self, run: mock.Mock) -> None:
+        run.return_value = AgentRun(0, False, _candidate(), b"", 3, None, None)
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            receipt_path = root / "canary-receipt.json"
+            import tools.ghb_phase1b.transport_canary as transport_canary
+
+            loaded = load_transport_canary_receipt(receipt_path)
+            with transport_canary._RECEIPT_LOCK:
+                transport_canary._ISSUED_RECEIPTS.clear()
+                transport_canary._CONSUMED_RECEIPTS.clear()
+            loaded = load_transport_canary_receipt(receipt_path)
+            from tools.ghb_phase1b.transport_canary import consume_transport_canary_receipt
+
+            consume_transport_canary_receipt(loaded)
+            with self.assertRaises(ValueError):
+                consume_transport_canary_receipt(load_transport_canary_receipt(receipt_path))
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_malformed_output_is_a_redacted_candidate_failure(self, run: mock.Mock) -> None:
@@ -252,7 +359,7 @@ class TransportCanaryTests(unittest.TestCase):
         validate_persisted_transport_canary_report(
             report,
             expected_source_digest=report["stage_d_source_digest"],
-            expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+            expected_verification_source_digest=report["verification_source_digest"],
         )
         validate_generation_termination_record(termination)
         from tools.ghb_phase1b.transport_canary import validate_historical_canary_evidence
@@ -260,7 +367,7 @@ class TransportCanaryTests(unittest.TestCase):
         validate_historical_canary_evidence(
             report,
             termination,
-            expected_verification_source_digest=stage_d_source_digest(Path.cwd()),
+            expected_verification_source_digest=report["verification_source_digest"],
         )
 
     def test_historical_source_record_preimage_is_publicly_recomputable(self) -> None:

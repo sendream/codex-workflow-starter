@@ -85,9 +85,10 @@ class StageDSecurityRegressionTests(unittest.TestCase):
 
     def test_live_nonce_replay_is_rejected_after_in_process_state_is_lost(self) -> None:
         import tools.ghb_phase1b.live_boundary as live_boundary
+        import tools.ghb_phase1b.generation_termination as generation_termination
 
         with tempfile.TemporaryDirectory() as raw:
-            with mock.patch.dict(os.environ, {"GHB_STAGE_D_TERMINATION_ROOT": raw}):
+            with mock.patch.object(generation_termination, "authority_root", return_value=Path(raw)):
                 boundary = MappingProxyType({
                 "implementation_commit": "0" * 40,
                 "stage_d_source_digest": "sha256:" + "a" * 64,

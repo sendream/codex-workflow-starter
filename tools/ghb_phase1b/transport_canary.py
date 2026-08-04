@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -142,8 +143,59 @@ class TransportCanaryResult:
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
+_RECEIPT_PATHS: dict[str, Path] = {}
 _CONSUMED_RECEIPTS: set[str] = set()
 _RECEIPT_LOCK = threading.Lock()
+
+_RECEIPT_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_phase",
+        "model",
+        "reasoning_effort",
+        "manifest_digest",
+        "boundary_digest",
+        "prompt_digest",
+        "passed",
+        "attempt_count",
+        "model_call_count",
+        "return_code",
+        "failure_stage",
+        "failure_code",
+        "output_digest",
+        "report_digest",
+        "failure_summary_digest",
+        "failure_retryable",
+        "failure_diagnostic",
+        "failure_diagnostic_status",
+        "failure_diagnostic_closure",
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "started_at_utc",
+        "finished_at_utc",
+        "generation_termination_digest",
+        "report_relative_path",
+        "report_bytes_digest",
+        "source_record_relative_path",
+        "source_record_digest",
+        "receipt_digest",
+    }
+)
+
+_SOURCE_RECORD_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "report_digest",
+        "report_bytes_digest",
+        "report_storage_status",
+        "provider_output_status",
+        "normalized_report_status",
+        "source_record_digest",
+    }
+)
 
 
 def is_issued_transport_canary_receipt(value: object) -> bool:
@@ -164,7 +216,232 @@ def consume_transport_canary_receipt(value: object) -> None:
     with _RECEIPT_LOCK:
         if value.report_digest in _CONSUMED_RECEIPTS:
             raise ValueError("transport canary receipt has already been consumed")
+        receipt_path = _RECEIPT_PATHS.get(value.report_digest)
+        if receipt_path is not None:
+            marker = receipt_path.with_name(receipt_path.name + ".consumed")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            try:
+                fd = os.open(marker, flags, 0o600)
+            except FileExistsError as error:
+                raise ValueError("transport canary receipt has already been consumed") from error
+            except OSError as error:
+                raise ValueError("transport canary receipt consumption cannot be persisted") from error
+            try:
+                os.write(fd, value.report_digest.encode("ascii"))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         _CONSUMED_RECEIPTS.add(value.report_digest)
+
+
+def _receipt_projection(
+    value: TransportCanaryResult,
+    *,
+    report_relative_path: str,
+    report_bytes_digest: str,
+) -> dict[str, object]:
+    return {
+        "record_type": "stage-d-transport-canary-receipt-v1",
+        "experiment_generation": value.experiment_generation,
+        "authorization_id": value.authorization_id,
+        "authorization_phase": value.authorization_phase,
+        "model": value.model,
+        "reasoning_effort": value.reasoning_effort,
+        "manifest_digest": value.manifest_digest,
+        "boundary_digest": value.boundary_digest,
+        "prompt_digest": value.prompt_digest,
+        "passed": value.passed,
+        "attempt_count": value.attempt_count,
+        "model_call_count": value.model_call_count,
+        "return_code": value.return_code,
+        "failure_stage": value.failure_stage,
+        "failure_code": value.failure_code,
+        "output_digest": value.output_digest,
+        "report_digest": value.report_digest,
+        "failure_summary_digest": value.failure_summary_digest,
+        "failure_retryable": value.failure_retryable,
+        "failure_diagnostic": (
+            dict(value.failure_diagnostic)
+            if value.failure_diagnostic is not None
+            else None
+        ),
+        "failure_diagnostic_status": value.failure_diagnostic_status,
+        "failure_diagnostic_closure": value.failure_diagnostic_closure,
+        "authorization_scope_digest": value.authorization_scope_digest,
+        "single_use_nonce_digest": value.single_use_nonce_digest,
+        "started_at_utc": value.started_at_utc,
+        "finished_at_utc": value.finished_at_utc,
+        "generation_termination_digest": value.generation_termination_digest,
+        "report_relative_path": report_relative_path,
+        "report_bytes_digest": report_bytes_digest,
+    }
+
+
+def persist_transport_canary_receipt(
+    value: TransportCanaryResult,
+    *,
+    report_path: Path,
+    receipt_root: Path,
+) -> Path:
+    """Persist a nonce-free receipt for a later independent process."""
+
+    if type(value) is not TransportCanaryResult:
+        raise ValueError("transport canary receipt value is invalid")
+    report_path = Path(report_path)
+    receipt_root = Path(receipt_root)
+    if report_path.is_symlink() or not report_path.is_file():
+        raise ValueError("transport canary report path is unsafe or missing")
+    if receipt_root.is_symlink() or not receipt_root.is_dir():
+        raise ValueError("transport canary receipt root is unsafe or missing")
+    try:
+        relative = report_path.resolve().relative_to(receipt_root.resolve())
+    except ValueError as error:
+        raise ValueError("transport canary report is outside receipt root") from error
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("transport canary report path is not relative")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    validate_persisted_transport_canary_report(report)
+    if report.get("report_digest") != value.report_digest:
+        raise ValueError("transport canary receipt report digest drifted")
+    report_bytes_digest = _digest(report_path.read_bytes())
+    source_body = {
+        "record_type": "stage-d-transport-canary-source-record-v2",
+        "experiment_generation": value.experiment_generation,
+        "report_digest": value.report_digest,
+        "report_bytes_digest": report_bytes_digest,
+        "report_storage_status": "retained-in-receipt-root",
+        "provider_output_status": "redacted-only",
+        "normalized_report_status": "validated-canonical-report",
+    }
+    source_record = dict(source_body)
+    source_record["source_record_digest"] = _json_digest(source_body)
+    source_path = receipt_root / "canary-source-record.json"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(source_path, flags, 0o600)
+    except FileExistsError as error:
+        raise ValueError("transport canary source record already exists") from error
+    try:
+        os.write(fd, json.dumps(source_record, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    body = _receipt_projection(
+        value,
+        report_relative_path=relative.as_posix(),
+        report_bytes_digest=report_bytes_digest,
+    )
+    body["source_record_relative_path"] = source_path.relative_to(receipt_root).as_posix()
+    body["source_record_digest"] = source_record["source_record_digest"]
+    receipt = dict(body)
+    receipt["receipt_digest"] = _json_digest(body)
+    path = receipt_root / "canary-receipt.json"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError as error:
+        raise ValueError("transport canary receipt already exists") from error
+    try:
+        os.write(fd, json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    with _RECEIPT_LOCK:
+        _RECEIPT_PATHS[value.report_digest] = path
+    return path
+
+
+def load_transport_canary_receipt(path: Path) -> TransportCanaryResult:
+    """Load and validate a persisted receipt in a fresh process."""
+
+    path = Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("transport canary receipt path is unsafe or missing")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, Mapping) or set(value) != _RECEIPT_FIELDS:
+        raise ValueError("transport canary receipt fields are not closed")
+    if value["record_type"] != "stage-d-transport-canary-receipt-v1":
+        raise ValueError("transport canary receipt type is invalid")
+    body = dict(value)
+    supplied_digest = body.pop("receipt_digest")
+    if not isinstance(supplied_digest, str) or _json_digest(body) != supplied_digest:
+        raise ValueError("transport canary receipt digest is invalid")
+    report_path = path.parent / str(value["report_relative_path"])
+    try:
+        report_path.resolve().relative_to(path.parent.resolve())
+    except ValueError as error:
+        raise ValueError("transport canary receipt report escapes receipt root") from error
+    if report_path.is_symlink() or not report_path.is_file():
+        raise ValueError("transport canary receipt report is unsafe or missing")
+    source_path = path.parent / str(value["source_record_relative_path"])
+    try:
+        source_path.resolve().relative_to(path.parent.resolve())
+    except ValueError as error:
+        raise ValueError("transport canary receipt source record escapes receipt root") from error
+    if source_path.is_symlink() or not source_path.is_file():
+        raise ValueError("transport canary receipt source record is unsafe or missing")
+    source = json.loads(source_path.read_text(encoding="utf-8"))
+    if not isinstance(source, Mapping) or set(source) != _SOURCE_RECORD_FIELDS:
+        raise ValueError("transport canary source record fields are not closed")
+    source_body = dict(source)
+    source_digest = source_body.pop("source_record_digest")
+    if not isinstance(source_digest, str) or _json_digest(source_body) != source_digest:
+        raise ValueError("transport canary source record digest is invalid")
+    if source_digest != value["source_record_digest"]:
+        raise ValueError("transport canary source record digest drifted")
+    if source["record_type"] != "stage-d-transport-canary-source-record-v2":
+        raise ValueError("transport canary source record type is invalid")
+    if source["report_digest"] != value["report_digest"]:
+        raise ValueError("transport canary source record report digest drifted")
+    if source["report_bytes_digest"] != value["report_bytes_digest"]:
+        raise ValueError("transport canary source record bytes digest drifted")
+    if source["report_storage_status"] != "retained-in-receipt-root":
+        raise ValueError("transport canary source record storage status is invalid")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    validate_persisted_transport_canary_report(report)
+    if report.get("report_digest") != value["report_digest"]:
+        raise ValueError("transport canary receipt report digest drifted")
+    if _digest(report_path.read_bytes()) != value["report_bytes_digest"]:
+        raise ValueError("transport canary receipt report bytes drifted")
+    result = TransportCanaryResult(
+        experiment_generation=str(value["experiment_generation"]),
+        authorization_id=str(value["authorization_id"]),
+        model=str(value["model"]),
+        reasoning_effort=str(value["reasoning_effort"]),
+        manifest_digest=str(value["manifest_digest"]),
+        boundary_digest=str(value["boundary_digest"]),
+        prompt_digest=str(value["prompt_digest"]),
+        passed=bool(value["passed"]),
+        attempt_count=int(value["attempt_count"]),
+        model_call_count=int(value["model_call_count"]),
+        return_code=value["return_code"],
+        failure_stage=value["failure_stage"],
+        failure_code=value["failure_code"],
+        output_digest=str(value["output_digest"]),
+        report_digest=str(value["report_digest"]),
+        failure_summary_digest=value["failure_summary_digest"],
+        authorization_phase=str(value["authorization_phase"]),
+        single_use_nonce="",
+        failure_retryable=value["failure_retryable"],
+        failure_diagnostic=value["failure_diagnostic"],
+        failure_diagnostic_status=str(value["failure_diagnostic_status"]),
+        failure_diagnostic_closure=str(value["failure_diagnostic_closure"]),
+        authorization_scope_digest=str(value["authorization_scope_digest"]),
+        single_use_nonce_digest=str(value["single_use_nonce_digest"]),
+        started_at_utc=str(value["started_at_utc"]),
+        finished_at_utc=str(value["finished_at_utc"]),
+        generation_termination_digest=value["generation_termination_digest"],
+    )
+    with _RECEIPT_LOCK:
+        _ISSUED_RECEIPTS[result.report_digest] = result
+        _RECEIPT_PATHS[result.report_digest] = path
+    return result
 
 
 def build_transport_canary_prompt(*, generation: str) -> bytes:
@@ -688,6 +965,11 @@ def run_transport_canary(
         body, expected_source_digest=str(boundary["stage_d_source_digest"])
     )
     _write_report(root, body)
+    persist_transport_canary_receipt(
+        result,
+        report_path=root / "canary-report.json",
+        receipt_root=root,
+    )
     if passed:
         complete_generation_lease(
             experiment_generation,
@@ -701,6 +983,8 @@ __all__ = [
     "build_transport_canary_prompt",
     "consume_transport_canary_receipt",
     "is_issued_transport_canary_receipt",
+    "load_transport_canary_receipt",
+    "persist_transport_canary_receipt",
     "run_transport_canary",
     "validate_persisted_transport_canary_report",
 ]

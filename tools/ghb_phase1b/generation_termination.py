@@ -16,7 +16,18 @@ from .generation_contract import validate_generation_name
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _UTC_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$")
-_DEFAULT_ROOT = Path("/tmp/ghb-stage-d-generation-termination-v1")
+# Live generation state must survive process restarts and /tmp cleanup.  The
+# root is deliberately not packet- or environment-selected; tests inject an
+# explicit root into the pure functions below instead of weakening live
+# authority with an environment override.
+_DEFAULT_ROOT = (
+    Path.home()
+    / ".local"
+    / "state"
+    / "codex-workflow"
+    / "ghb-stage-d"
+    / "termination"
+)
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
 
@@ -28,11 +39,10 @@ class GenerationTerminatedError(GenerationTerminationError):
     """The generation has already consumed its terminal failure budget."""
 
 
-def _authority_root() -> Path:
+def authority_root() -> Path:
     """Return the one process-authority-owned root for all generations."""
 
-    configured_root = os.environ.get("GHB_STAGE_D_TERMINATION_ROOT")
-    base = Path(configured_root) if configured_root else _DEFAULT_ROOT
+    base = _DEFAULT_ROOT
     if not base.is_absolute():
         raise GenerationTerminationError("generation termination root must be absolute")
     if base.exists() and base.is_symlink():
@@ -72,7 +82,7 @@ def generation_termination_path(
         validate_generation_name(generation)
     except (TypeError, ValueError) as error:
         raise GenerationTerminationError(str(error)) from error
-    base = _authority_root() if root is None else Path(root)
+    base = authority_root() if root is None else Path(root)
     if not base.is_absolute():
         raise GenerationTerminationError("generation termination root must be absolute")
     generation_digest = hashlib.sha256(generation.encode("utf-8")).hexdigest()
@@ -88,7 +98,7 @@ def generation_state_root_from_boundary(boundary: Mapping[str, object]) -> Path:
     registry = Path(registry_value)
     if registry.is_symlink() or registry.parent.is_symlink():
         raise GenerationTerminationError("permit replay registry path is unsafe")
-    return _authority_root()
+    return authority_root()
 
 
 def _generation_marker_path(generation: str, *, root: Path | None, suffix: str) -> Path:
@@ -365,6 +375,7 @@ __all__ = [
     "GenerationTerminatedError",
     "acquire_generation_lease",
     "assert_generation_open",
+    "authority_root",
     "complete_generation_lease",
     "generation_completion_path",
     "generation_lease_path",

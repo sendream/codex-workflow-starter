@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tools.ghb_phase1b.generation_termination import (
@@ -17,12 +18,35 @@ from tools.ghb_phase1b.generation_termination import (
     record_generation_termination,
     validate_generation_termination_record,
 )
+import tools.ghb_phase1b.generation_termination as generation_termination
 
 
 GENERATION = "ghb-stage-d-g10-test-terminal-lock-e1"
 
 
 class GenerationTerminationTests(unittest.TestCase):
+    def test_live_authority_root_is_durable_and_not_environment_overridable(self) -> None:
+        expected = Path.home() / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
+        with tempfile.TemporaryDirectory() as raw:
+            with mock.patch.dict(
+                os.environ,
+                {"GHB_STAGE_D_TERMINATION_ROOT": str(Path(raw) / "attacker-controlled")},
+            ):
+                self.assertEqual(generation_termination.authority_root(), expected)
+                self.assertNotEqual(generation_termination.authority_root(), Path(raw) / "attacker-controlled")
+
+    def test_boundary_state_root_uses_fixed_durable_authority(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            with mock.patch.dict(
+                os.environ,
+                {"GHB_STAGE_D_TERMINATION_ROOT": str(Path(raw) / "packet-root")},
+            ):
+                state_root = generation_state_root_from_boundary(
+                    {"replay_registry_path": str(Path(raw) / "packet-root" / "nonce")}
+                )
+                self.assertEqual(state_root, generation_termination.authority_root())
+                self.assertNotEqual(state_root, Path(raw) / "packet-root")
+
     def test_path_is_stable_for_a_generation(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -124,9 +148,9 @@ class GenerationTerminationTests(unittest.TestCase):
     def test_generation_state_root_is_authority_owned_not_packet_owned(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             authority_root = Path(raw) / "authority"
-            previous = os.environ.get("GHB_STAGE_D_TERMINATION_ROOT")
-            os.environ["GHB_STAGE_D_TERMINATION_ROOT"] = str(authority_root)
-            try:
+            with mock.patch.object(
+                generation_termination, "authority_root", return_value=authority_root
+            ):
                 left = generation_state_root_from_boundary(
                     {"replay_registry_path": str(Path(raw) / "packet-a" / "nonce")}
                 )
@@ -136,11 +160,6 @@ class GenerationTerminationTests(unittest.TestCase):
                 self.assertEqual(left, authority_root)
                 self.assertEqual(right, authority_root)
                 self.assertNotEqual(left, Path(raw) / "packet-a")
-            finally:
-                if previous is None:
-                    os.environ.pop("GHB_STAGE_D_TERMINATION_ROOT", None)
-                else:
-                    os.environ["GHB_STAGE_D_TERMINATION_ROOT"] = previous
 
     def test_termination_timestamps_are_typed_and_ordered(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
