@@ -1,6 +1,6 @@
 # Progress
 
-## Current Status — Task 5A bridge hardening reviewed; pre-live blocked
+## Current Status — Task 5A outer read-scope hardening committed; fresh pre-live review required
 
 - The explicit route remains `gpt-5.6-terra + xhigh`; `gpt-5.6-sol + max` is
   reserved for independent route advice/review. The bridge does not float a
@@ -15,21 +15,24 @@
 - The coordinator now rechecks the benchmark and Stage-D source closure before
   every live Trial, not only at Screen/Formal admission. Local focused tests
   cover source drift between two Trial invocations.
-- A separate security review item remains open: local Codex help describes
-  `--sandbox read-only` as a policy for model-generated shell commands, not a
-  host read-isolation guarantee. We therefore require an OS-level read-scope
-  probe or an outer namespace contract before any real Screen; no model call is
-  used for that probe.
-- Current post-commit verification is complete: Stage-D tests `112/112`, Python
+- Commit `6995991` now wraps every authorized live command in an outer
+  Bubblewrap namespace with explicit user-namespace disable/assert flags,
+  `cap-drop ALL`, clean environment, workspace-only writable mount, synthetic
+  provider-only Codex Home, and source/runtime mounts that exclude the
+  repository and `.agent-state`.
+- `run_read_scope_probe()` is a zero-model authorization prerequisite. It runs
+  the same namespace shape and records only boolean visibility facts; the
+  resulting digest is sealed into the immutable live boundary. A real probe
+  confirmed workspace visibility and non-visibility of repository root,
+  benchmark, `.agent-state`, and host Codex credentials.
+- Post-hardening verification is complete: Stage-D tests `116/116`, Python
   compile, `git diff --check`, frozen benchmark-scope check and repository
-  self-check all pass. This remains zero-model pre-live evidence: `M1=unsupported`,
-  `Phase1B=blocked`, and the prior permit/review cannot be reused because the
-  Stage-D source digest changed.
-- Independent pre-live review of commit `13821712` returned
-  `CONDITIONAL / PRE-LIVE BLOCKED`. The remaining gate is an OS-level read-scope
-  probe or outer namespace contract for the Codex child, followed by a fresh
-  source-bound review/authorization packet and explicit user authorization.
-  Do not run Screen/Formal before those gates.
+  self-check pass. Current Stage-D source digest is
+  `sha256:8b34aed6038cf5f4e5f90c97c31e44df95a67029bf4582eb843a17aa0edfd1f3`.
+- The previous review/permit is invalid because the source digest changed. The
+  next gate is a fresh source-bound independent pre-live review of `6995991`,
+  then a new manifest/authorization packet. No model call has been made and
+  Screen/Formal remain blocked until that review and explicit authorization.
 
 ## Current Status — Task70 Attestation Closed; Phase 1B Still Blocked
 

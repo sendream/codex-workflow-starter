@@ -1,6 +1,6 @@
 # Findings
 
-## Task 5A Hardening — route and live-boundary review findings addressed
+## Task 5A Hardening — outer read-scope blocker addressed; fresh review pending
 
 - The prior pre-live reviewer found route/effort ambiguity, missing Codex
   executable and `CODEX_HOME` binding, stale-review reuse risk, a direct test
@@ -23,13 +23,34 @@
   Trial invocations fails closed and is covered by a focused regression test.
 - The local Codex help describes `--sandbox read-only` as a policy for
   model-generated shell commands, not as proof of arbitrary host read
-  isolation. Until an OS-level read-scope probe or outer namespace contract
-  proves that Hidden/Oracle material is not readable, this remains a live
-  Screen blocker. No model call is made to answer it.
+  isolation. This former blocker is now addressed by the outer namespace and
+  zero-model probe recorded below; it still requires fresh independent review
+  because the Stage-D source digest changed.
 - The follow-up independent pre-live review of commit `13821712` confirmed the
   route, digest and per-Trial source recheck, but returned
   `CONDITIONAL / PRE-LIVE BLOCKED`. A new source-bound review/permit and explicit
   user authorization are still required; M1 and Phase 1B remain unsupported.
+
+## Task 5A Finding — OS-level read-scope contract and probe
+
+- Commit `6995991` adds `tools/ghb_phase1b/sandbox_runtime.py` and makes every
+  `AuthorizedCommandAdapter` require `sandboxed=True`. The outer command uses
+  Bubblewrap with explicit user namespace disable/assert, `cap-drop ALL`,
+  `clearenv`, a workspace-only writable mount, a synthetic `/codex-home`
+  provider mount, and no repository or `.agent-state` mount.
+- `run_read_scope_probe()` is executed during every live authorization before
+  preflight. It launches no model, emits only boolean visibility observations,
+  and fails closed if repository root, benchmark, `.agent-state`, or host
+  Codex credentials are visible. Its canonical digest is included in the
+  immutable live boundary.
+- `digest_codex_home()` is content-based so the approved host home can be
+  mapped to `/codex-home`; the original host path remains bound in the exact
+  authorization argv and is re-digested before admission.
+- Local evidence: Stage-D `116/116` tests, compile, diff-check, benchmark-scope
+  check, repository self-check and a real zero-model probe all pass. This is
+  still pre-live evidence only; the new source digest requires a fresh
+  independent review and permit. No M1, Attestation promotion or Phase 1B
+  authorization is claimed.
 
 ## Task 5A Finding — Codex route is explicit, generation-bound, and not live yet
 

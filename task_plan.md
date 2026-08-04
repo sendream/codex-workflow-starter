@@ -1,6 +1,6 @@
 # Task Plan
 
-## Task 5A — Explicit Codex CLI bridge and authorization hardening (reviewed; pre-live blocked)
+## Task 5A — Explicit Codex CLI bridge and outer read-scope hardening (fresh pre-live review pending)
 
 - Formal route is frozen per generation as `gpt-5.6-terra + xhigh`; the user
   spelling `gpt-5.6-treea-xhigh` is normalized to the available model id.
@@ -16,16 +16,22 @@
   source-bound prelive review digest. The frozen Stage-C preflight receives only
   a sanitized compatibility projection; it cannot silently authorize a stale
   Stage-D review. No model call has been made.
-- The bridge changes the Stage-D runtime digest. The prior pre-live permit and
-  review are invalid until a new source-bound pre-live review and authorization
-  packet are issued. Full Screen/Formal remains blocked pending the next
-  independent pre-live review and explicit live authorization.
-- Post-commit verification is complete: Stage-D tests `112/112`, compile,
-  diff-check, frozen benchmark-scope check and repository self-check pass. The
-  independent reviewer returned `CONDITIONAL / PRE-LIVE BLOCKED`; the remaining
-  gate is an OS-level read-scope probe or outer namespace contract, then a fresh
-  source-bound review/authorization packet and explicit user authorization. Do
-  not run a model during this hardening cycle.
+- Commit `6995991` adds the outer read-scope contract in
+  `tools/ghb_phase1b/sandbox_runtime.py`: explicit user-namespace disable/assert,
+  `cap-drop ALL`, clean environment, workspace-only writable scope, synthetic
+  `/codex-home`, and no repository/`.agent-state` mount. Authorized adapters
+  require this wrapper.
+- The zero-model `run_read_scope_probe()` runs during every authorization and
+  seals its observation digest into the immutable live boundary. It passed
+  against the current repository: workspace visible; repository root,
+  benchmark, `.agent-state`, and host Codex credentials not visible.
+- Post-commit verification: Stage-D `116/116`, compile, diff-check,
+  frozen benchmark-scope check and repository self-check pass. Current Stage-D
+  source digest is
+  `sha256:8b34aed6038cf5f4e5f90c97c31e44df95a67029bf4582eb843a17aa0edfd1f3`.
+- The previous review/permit is stale. Next: fresh source-bound independent
+  pre-live review of `6995991`, then a new manifest/authorization packet.
+  Screen/Formal remain blocked and no model call is allowed before both gates.
 
 ## Task70 Attestation — Issued and Independently Rebuilt
 
