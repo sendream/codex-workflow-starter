@@ -95,6 +95,22 @@ _EVIDENCE_FIELDS = frozenset(
         "facts", "fact_digest", "raw_fact_path", "raw_fact_digest",
     }
 )
+_DEPLOYMENT_EVIDENCE_FIELDS = frozenset(
+    {
+        "record_type",
+        "status",
+        "observed_external_process",
+        "contract_digest",
+        "steps",
+        "rejection_matrix",
+        "provider_calls",
+        "credentials_read",
+        "redaction_status",
+        "operator_observation_digest",
+        "operator_attestation",
+        "digest",
+    }
+)
 _CAPTURED_BY = frozenset({"authority-probe-host", "operator-verifier"})
 _FACT_KEYS = {
     "probe": frozenset(
@@ -673,6 +689,10 @@ def verify_authority_deployment_evidence(
         raise AuthorityDeploymentError("authority deployment evidence must be an object")
     if value.get("record_type") != "stage-d-authority-deployment-evidence-v1":
         raise AuthorityDeploymentError("authority deployment evidence record type is invalid")
+    if set(value) != _DEPLOYMENT_EVIDENCE_FIELDS:
+        raise AuthorityDeploymentError(
+            "authority deployment evidence fields are not closed"
+        )
     body = dict(value)
     supplied = body.pop("digest", None)
     if not isinstance(supplied, str) or supplied != _digest(_canonical(body)):

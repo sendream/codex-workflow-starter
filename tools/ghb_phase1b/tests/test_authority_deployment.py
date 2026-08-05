@@ -310,6 +310,27 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
         value = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(verify_authority_deployment_evidence(value), value)
 
+    def test_verifier_rejects_missing_optional_attestation_field(self) -> None:
+        path = (
+            Path(__file__).parents[2]
+            / ".."
+            / "docs"
+            / "evidence"
+            / "20260805-ghb-stage-d-authority-deployment-evidence.json"
+        ).resolve()
+        value = json.loads(path.read_text(encoding="utf-8"))
+        forged = dict(value)
+        forged.pop("operator_attestation", None)
+        forged["digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(
+                {key: item for key, item in forged.items() if key != "digest"},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        with self.assertRaises(AuthorityDeploymentError):
+            verify_authority_deployment_evidence(forged)
+
     def test_binding_rejects_blocked_bundle_when_pass_is_required(self) -> None:
         contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
         evidence = run_authority_deployment_probe(contract)
