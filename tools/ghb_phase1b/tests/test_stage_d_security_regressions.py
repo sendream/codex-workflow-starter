@@ -111,6 +111,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
                 "authorization_expires_at_utc": "2099-01-01T00:00:00Z",
                 "single_use_nonce": "nonce-persistent-regression-1234",
                 "replay_registry_path": str(Path(raw) / "nonce.used"),
+                "runtime_commit": "0" * 40,
             })
                 permit = LiveRunPermit(
                     boundary=boundary,
@@ -141,6 +142,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
                 "authorization_expires_at_utc": "2020-01-02T00:00:00Z",
                 "single_use_nonce": "nonce-expiry-regression-1234",
                 "replay_registry_path": str(Path(raw) / "nonce.used"),
+                "runtime_commit": "0" * 40,
             })
             permit = LiveRunPermit(
                 boundary=boundary,

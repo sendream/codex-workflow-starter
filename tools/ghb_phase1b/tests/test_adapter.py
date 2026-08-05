@@ -86,6 +86,7 @@ class AdapterTests(unittest.TestCase):
             "approved_argv": argv,
             "authorization_id": "approval",
             "implementation_commit": "0" * 40,
+            "runtime_commit": "0" * 40,
             "stage_d_source_digest": "sha256:" + "c" * 64,
         }
         immutable = MappingProxyType(boundary)

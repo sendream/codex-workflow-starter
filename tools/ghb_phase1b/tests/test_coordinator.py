@@ -86,6 +86,7 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
         "single_use_nonce": "nonce-coordinator-" + uuid.uuid4().hex,
         "replay_registry_path": str(registry_dir / ("coord-" + uuid.uuid4().hex + ".used")),
         "implementation_commit": "0" * 40,
+        "runtime_commit": "0" * 40,
         "stage_d_source_digest": "sha256:" + "c" * 64,
     }
     immutable = MappingProxyType(boundary)

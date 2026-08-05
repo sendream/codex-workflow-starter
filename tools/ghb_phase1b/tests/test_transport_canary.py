@@ -172,6 +172,7 @@ def _permit(generation: str = GENERATION) -> LiveRunPermit:
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "implementation_commit": implementation_commit,
+            "runtime_commit": implementation_commit,
             "stage_d_source_digest": stage_d_source_digest(Path.cwd()),
         }
     )
