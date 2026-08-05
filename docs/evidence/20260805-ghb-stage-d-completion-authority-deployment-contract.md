@@ -57,7 +57,7 @@ python3 -m tools.ghb_phase1b.completion_authority_service \
 
 ```text
 python3 -m tools.ghb_phase1b.authority_deployment_cli \
-  --contract docs/evidence/20260805-ghb-stage-d-completion-authority-deployment-contract.json \
+  --contract docs/evidence/20260805-ghb-stage-d-authority-deployment-contract.json \
   --raw-fact-root <operator-owned-redacted-fact-root> \
   --operator-observation <operator-owned-restart-and-rejection.json> \
   --output <redacted-evidence.json>

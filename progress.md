@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
-- Current focus：完成 E2H23/E2H24 本地结构闭合后的证据收口，推送 `2832d12` 后进行精确 source-bound max 复核
-- Next Action: 当前证据已绑定 `2832d12` / `sha256:03ed3025…` / `337/336/1`；提交并推送后让新的 `gpt-5.6-sol + max` 只读复核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Current focus：E2H25 真实 Completion Authority 部署证据准备；E2H26 max 复核已完成并为 `INCONCLUSIVE / NO-GO`
+- Next Action: 由 operator 提供真实跨 UID/GID Authority 的原始部署证据，完成可信 bundle 后再重新 source-bound 复核；不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
@@ -84,7 +84,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：推送 `2832d12` 及文档/证据提交，完成新的 source-bound max 复核；随后仍需 operator 提供真实不同 UID/GID Authority 部署、fresh raw fact/ledger/restart/rejection 工件并将其绑定到 live authorization boundary。在此之前不得进入 e2 Canary。
+- 当前主要剩余项：operator 提供真实不同 UID/GID Authority 部署、fresh raw fact/ledger/restart/rejection 工件，并将可信 bundle 绑定到 live authorization boundary；在此之前不得进入 e2 Canary。
 
 ## Review / Audit Boundary
 
@@ -157,16 +157,16 @@
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
 | local-stage-d-contracts | S-local | contract | PASS-local | `334/333/1` local test receipt; compile; diff-check; tracked readiness manifest | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | 本地合同通过，但独立审核仍阻断外部 Endpoint/Canary 主张 |
-| runtime-immutability | S-scope | boundary | PASS-local / review-pending | `git diff --check`; runtime/Authority closure; local binding `2832d12` | BLOCKED | `findings.md` | F49/F50/F51 及 fresh remote review 仍需完成 |
+| runtime-immutability | S-scope | boundary | PASS-local / reviewed-NO-GO | `git diff --check`; runtime/Authority closure; local binding `2832d12` | BLOCKED | `findings.md` | F50/F51 及真实 E2H25 证据仍需完成 |
 | route-readiness | S-zero-model | permission-deny | PASS | zero-model readiness artifact; model_call_count=0 | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权，凭证可见性仍待 E2H11 |
-| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / review-pending | `337/336/1`; fake-upstream; credential probe; canonical readiness/manifest + machine test receipt | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | F49/F50/F51、真实部署证据和 fresh remote review 前禁止 Canary |
+| e2-pre-canary-hardening | S-hardening | failure-path | PASS-local / reviewed-NO-GO | `337/336/1`; fake-upstream; credential probe; canonical readiness/manifest + machine test receipt | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json` | F50/F51、真实部署证据和下一轮复核前禁止 Canary |
 | e2-transport-canary | S-canary | permission-deny | MISSING | `report: current gate state` | BLOCKED | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | e2 未授权、未运行；不得读取凭据或调用 Provider |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current tracked runtime implementation commit：`2832d120303b80cdb332a4e7ba2cf36301e17b15`（已完成本地验证，待推送）
-- Current pushed implementation commit：`cca0292c064644bbb19315f010ccc63d067eaa31`（上一版 evidence binding；新提交尚未推送）
+- Current runtime implementation commit：`2832d120303b80cdb332a4e7ba2cf36301e17b15`（已包含在远端 HEAD 的祖先提交）
+- Current pushed HEAD：`f11a61a2853924ec7ea1942e4d779a7cec5ce504`（证据/根状态收口）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:03ed3025f37f7cdd381017d72ad513e44afa285e5ec7069fb525c58c31ccb95b`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`

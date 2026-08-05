@@ -1,5 +1,18 @@
 # Stage-D max independent progress review
 
+## Latest review: `f11a61a` (2026-08-05)
+
+这是当前远端精确 SHA 的只读、非授权独立审查摘要，不是 Canary 许可，也不是 Provider 调用证明。
+
+- Reviewer: isolated `gpt-5.6-sol`, reasoning `max`
+- Reviewed HEAD: `f11a61a2853924ec7ea1942e4d779a7cec5ce504`
+- Runtime implementation: `2832d120303b80cdb332a4e7ba2cf36301e17b15`
+- Verdict: `INCONCLUSIVE / NO-GO`
+- Provider/API calls: `0`; credentials read: `false`; Canary/Screen/Formal: not run
+- Local closure: source `sha256:03ed3025…`; tests `337/336/1`; readiness `prepared-not-authorized`; Authority evidence `blocked`
+
+源码层确认本轮修复已闭合：CLI 透传 `--raw-fact-root`、restart observation 合并路径、`attempted=true` rejection gate，以及证据/根状态绑定。仍未提供或无法验证：真实不同 UID/GID Authority、socket/key/ledger、probe/prepare/commit/verify/abort、restart/replay、完整 rejection matrix、freshness/provenance 和 operator-owned 原始工件。因此 F50/F51 继续开放；F49 的结构绑定已完成，但外部资格仍未建立。下一步必须先完成 E2H25，再进行新 generation 的 source-bound max 复核；不得生成 e2 authorization 或运行 Canary。
+
 这是只读、非授权的独立审查摘要，不是 Canary 许可，也不是 Provider 调用证明。
 
 ## Review identity

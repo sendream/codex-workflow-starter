@@ -103,13 +103,13 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H23 | technical/TDD | make Authority evidence independently verifiable | derive status from immutable observed leaves; reject caller-supplied pass strings; add verifier and forged-pass mutations | done-locally / review-pending |
 | E2H24 | docs/runtime | bind deployment evidence to live authorization boundary | e2 scope digest includes verified Authority deployment evidence; live admission re-verifies it | done-locally / review-pending |
 | E2H25 | external-system | obtain operator-owned cross-UID/GID deployment evidence | real service/client identities, restart, rejection matrix and immutable evidence bundle | blocked-on-operator |
-| E2H26 | independent review | review current pushed E2H22–E2H24 implementation | exact remote HEAD; no Provider/API; verify local closure and retain F49/F50/F51 gates | pending-after-push |
+| E2H26 | independent review | review current pushed E2H22–E2H24 implementation | exact remote HEAD; no Provider/API; verify local closure and retain F49/F50/F51 gates | done-with-no-go |
 
 ## Gate order
 
-1. 推送 `2832d12` 及当前证据/根状态提交，并让新的 source-bound `gpt-5.6-sol + max` reviewer 只读复核；旧 NO-GO 不可复用。
-2. 保持 E2H24 的 bundle binding；审查者必须区分结构校验与可信外部事实，不得把本地 raw fact 文件当作 E2H25。
-3. 由 operator 提供 E2H25 的真实跨 UID/GID probe/prepare/commit/abort/verify/restart/rejection matrix 工件；本地 blocked 记录不能替代它。
+1. 保持 E2H24 的 bundle binding；不得把本地 raw fact 文件当作 E2H25。
+2. 由 operator 提供 E2H25 的真实跨 UID/GID probe/prepare/commit/abort/verify/restart/rejection matrix 工件，并提供可信实例、freshness、ledger head 和 source/runtime 绑定。
+3. 重新冻结 E2H25 evidence bundle 后，再让新的 source-bound `gpt-5.6-sol + max` reviewer 只读复核；当前 `f11a61a` 的复核结论不能被重述为 PASS。
 4. 只有新 review 明确 PASS 且 E2H25 工件闭合后，才生成 exact Sol/high Generation 的一次性 authorization packet。
 5. Real Transport Canary 在独立 root 中运行；失败即停止且不得重试。
 6. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。
