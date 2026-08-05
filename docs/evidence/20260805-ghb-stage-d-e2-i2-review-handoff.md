@@ -1,10 +1,10 @@
-# Stage-D e2 / E2H22–E2H24 I2 review handoff
+# Stage-D e2 / E2H27 I2 review handoff
 
 ## Frozen target
 
-- implementation commit: `2832d120303b80cdb332a4e7ba2cf36301e17b15`
-- Stage-D source digest: `sha256:03ed3025f37f7cdd381017d72ad513e44afa285e5ec7069fb525c58c31ccb95b`
-- local test receipt: `337 discovered / 336 executed / 1 skipped`
+- implementation commit: `40fe079001dbf8ca3bdff0dda37aeddb9d225fdf`
+- Stage-D source digest: `sha256:4a231e34d2af1c534bec3829f7df8a4fd90cb132df742ee65e23dad27bd27d4c`
+- local test receipt: `344 discovered / 343 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -27,8 +27,11 @@ tree or a prior generation.
    - `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json`
    - `docs/evidence/20260805-ghb-stage-d-test-receipt.json`
    - `docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json`
-3. Inspect `authority_deployment.py` and verify that no caller-provided status,
+3. Inspect `authority_deployment.py` and `completion_authority_service.py` and verify that no caller-provided status,
    `instrument-pass`, or boolean-only observation can create a positive result.
+   Verify that Completion Authority Attestation uses its own domain/key, a
+   one-time challenge, and the current ledger head; generic completion
+   signatures must not verify as attestations.
 4. Verify `verify_authority_deployment_binding()` is the single runtime bundle
    validation entry and that contract/evidence digests are compared in manifest,
    authorization scope, and live admission.
