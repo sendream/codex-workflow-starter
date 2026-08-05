@@ -12,7 +12,6 @@ from tools.ghb_phase1b.materials import (
     canonical_material_digest,
     load_materials_template,
     validate_materials_draft,
-    validate_materials_runtime,
 )
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 
@@ -182,10 +181,10 @@ class MaterialsTests(unittest.TestCase):
         )
         for index, replacement in mutations:
             value = load_materials_template(TEMPLATE)
-            value["runtime"]["approved_argv"][index] = replacement
+                value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
-                    validate_materials_runtime(value)
+                    validate_materials_draft(value)
 
         value = load_materials_template(TEMPLATE)
         value["runtime"]["provider_home"]["digest"] = "sha256:" + "0" * 64
@@ -236,7 +235,7 @@ class MaterialsTests(unittest.TestCase):
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
-                    validate_materials_runtime(value)
+                    validate_materials_draft(value)
 
     def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
         value = load_materials_template(TEMPLATE)
