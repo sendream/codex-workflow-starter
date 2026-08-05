@@ -4,6 +4,7 @@ import json
 import math
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.ghb_phase1b.materials import (
     MaterialsError,
@@ -11,6 +12,7 @@ from tools.ghb_phase1b.materials import (
     canonical_material_digest,
     load_materials_template,
     validate_materials_draft,
+    validate_materials_runtime,
 )
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 
@@ -19,6 +21,14 @@ TEMPLATE = Path(__file__).parents[3] / "docs/evidence/20260804-ghb-stage-d-canar
 
 
 class MaterialsTests(unittest.TestCase):
+    def test_draft_validation_is_credential_free(self) -> None:
+        with mock.patch(
+            "tools.ghb_phase1b.materials.digest_codex_home",
+            side_effect=AssertionError("draft validation must not read Home bytes"),
+        ):
+            value = load_materials_template(TEMPLATE)
+            self.assertEqual(value["status"], "prepared-not-authorized")
+
     def test_canonical_material_digest_is_deterministic_and_rejects_nan(self) -> None:
         first = {"b": 2, "a": ["x", 1]}
         second = {"a": ["x", 1], "b": 2}
@@ -175,7 +185,7 @@ class MaterialsTests(unittest.TestCase):
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
-                    validate_materials_draft(value)
+                    validate_materials_runtime(value)
 
         value = load_materials_template(TEMPLATE)
         value["runtime"]["provider_home"]["digest"] = "sha256:" + "0" * 64
@@ -226,7 +236,7 @@ class MaterialsTests(unittest.TestCase):
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
-                    validate_materials_draft(value)
+                    validate_materials_runtime(value)
 
     def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
         value = load_materials_template(TEMPLATE)
