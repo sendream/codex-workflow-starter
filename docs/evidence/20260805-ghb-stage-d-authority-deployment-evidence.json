@@ -1,9 +1,10 @@
 {
   "contract_digest": "sha256:a878f3f0bc9707f731bbbc4f4a60a460820fb61d224f1711591afea12bfe7ccf",
   "credentials_read": false,
-  "digest": "sha256:524491d53f8590af190eabcd779df5338ca9ae5c54d098adac998e0a9554ffed",
+  "digest": "sha256:62a0035bfc6f0b874a064c442b69bb2fb3d8247aeacfbc074f801e8400f63111",
   "observed_external_process": false,
   "operator_observation_digest": null,
+  "operator_attestation": null,
   "provider_calls": 0,
   "record_type": "stage-d-authority-deployment-evidence-v1",
   "redaction_status": "pass",

@@ -1,10 +1,10 @@
-# Stage-D e2 / E2H28 I2 review handoff
+# Stage-D e2 / E2H29 I2 review handoff
 
 ## Frozen target
 
-- implementation commit: `f6996eb0386f451e30ff9eb3b1f6974d434807dd`
-- Stage-D source digest: `sha256:18e71ea1d0f213c7f25afb5b1447bae88374e71aa1e2345962a64738f12779bb`
-- local test receipt: `347 discovered / 346 executed / 1 skipped`
+- implementation commit: `675e898cc341173b0f68e69b2cc3568a2838ceb2`
+- Stage-D source digest: `sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
+- local test receipt: `348 discovered / 347 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`

@@ -11,9 +11,9 @@
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
-- 最新本地实现：`f6996eb0386f451e30ff9eb3b1f6974d434807dd`
-- 最新 Stage-D source closure：`sha256:18e71ea1d0f213c7f25afb5b1447bae88374e71aa1e2345962a64738f12779bb`
-- 最新冻结测试：`347 discovered / 346 executed / 1 skipped`
+- 最新本地实现：`675e898cc341173b0f68e69b2cc3568a2838ceb2`
+- 最新 Stage-D source closure：`sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
+- 最新冻结测试：`348 discovered / 347 executed / 1 skipped`
 
 ## Behavior Scenarios
 
@@ -108,7 +108,9 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H25 | external-system | obtain operator-owned cross-UID/GID deployment evidence | real service/client identities, restart, rejection matrix and immutable evidence bundle | blocked-on-operator |
 | E2H26 | independent review | review current pushed E2H22–E2H24 implementation | exact remote HEAD; no Provider/API; verify local closure and retain F49/F50/F51 gates | done-with-no-go |
 | E2H27 | technical/TDD | domain-separate external Authority Attestation and bind live admission | challenge-bound attestation key, ledger-head replay protection, source/runtime binding, full regression and refreshed readiness evidence | done-locally / push-and-review-pending |
-| E2H28 | test/docs | bind synthetic permits and active e2 evidence to final runtime commit | 347/346/1 receipt, clean-clone source/test-tree binding, updated e2 handoff and stale-generation references | done-locally / push-and-review-pending |
+| E2H28 | test/docs | bind synthetic permits and active e2 evidence to final runtime commit | 347/346/1 receipt, clean-clone source/test-tree binding, updated e2 handoff and stale-generation references | superseded-by-E2H29 |
+| E2H29 | technical/TDD | close Authority evidence top-level field contract | missing/extra evidence fields fail closed; tracked blocked evidence includes explicit null attestation; all receipt/readiness/run bindings refreshed | done-locally / push-and-review-pending |
+| E2H30 | independent review | review exact pushed E2H29 runtime and evidence closure | source-bound `gpt-5.6-sol + max`, no Provider/API, no Canary; E2H25 remains a separate external gate | pending |
 
 ## Gate order
 
@@ -138,7 +140,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前冻结测试为 `347/346/1`，仅是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前冻结测试为 `348/347/1`，仅是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

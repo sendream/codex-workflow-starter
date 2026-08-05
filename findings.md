@@ -68,6 +68,7 @@
 | F55 | Completion Authority Attestation 若复用通用 completion HMAC 或接受任意 payload，会被离线伪造或跨用途重放 | S1 | resolved-locally / review-pending | `40fe079` + `550537c`：独立 attestation 域与派生密钥、closed body、challenge 一次性消费、ledger-head/source/runtime 绑定、live gate 外部 verify |
 | F56 | runtime 修复后 readiness、test receipt 和 run manifest 若仍绑定旧 HEAD/source，会造成当前证据自相矛盾 | S1 | resolved-locally | 当前回执 `sha256:781aae9e…`、readiness `sha256:37024664…`、run manifest `895da77b…` 均已绑定 `f6996eb` 与 `347/346/1` |
 | F57 | runtime commit 强化后旧测试夹具缺少 runtime_commit，导致 Live Permit 组合回归；若收据先于测试提交生成，test tree 会出现 dirty-tree 绑定 | S1 | resolved-locally | `f6996eb`：四处 synthetic permit fixture 补齐 runtime_commit；receipt/test-tree 已在最终 commit 后重算 |
+| F58 | Authority deployment evidence 缺少显式 `operator_attestation` 字段时，旧 verifier 仍接受重算 digest，导致 evidence top-level contract 非闭合 | S1 | resolved-locally / review-pending | `675e898`：closed field-set verifier、missing-field regression、tracked blocked evidence `operator_attestation=null`；receipt/readiness/run bindings refreshed |
 
 ## Current independent-review synthesis
 
