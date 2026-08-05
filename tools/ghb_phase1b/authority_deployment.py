@@ -921,13 +921,6 @@ def _blocked_evidence(*, name: str, execution_id: str = "blocked-local-probe") -
     }
 
 
-def _file_digest(path: Path) -> str:
-    try:
-        return _digest(path.read_bytes())
-    except OSError:
-        return _digest(b"<unavailable>")
-
-
 def _live_fact_evidence(
     *,
     name: str,
@@ -995,7 +988,7 @@ def run_authority_deployment_probe(
             expected_client_gid=contract.client_gid,
             expected_socket_gid=contract.socket_access_gid,
         )
-        authority.probe()
+        probe_details = authority.probe_details()
         socket_info = contract.socket_path.stat()
         steps["probe"] = build_observation_leaf(
             name="probe", outcome="pass", source="live-authority",
@@ -1020,11 +1013,11 @@ def run_authority_deployment_probe(
             ),
         )
         commit_payload = b"ghb-authority-deployment-probe-v1\0commit"
-        ledger_before = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
+        ledger_before = str(probe_details["ledger_head"])
         token = authority.prepare(commit_payload)
         signature = authority.commit(token, commit_payload)
         authority.verify(commit_payload, signature)
-        ledger_after = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
+        ledger_after = str(authority.probe_details()["ledger_head"])
         steps["prepare_commit_verify"] = build_observation_leaf(
             name="prepare_commit_verify", outcome="pass", source="live-authority",
             evidence=_live_fact_evidence(
@@ -1044,10 +1037,10 @@ def run_authority_deployment_probe(
             ),
         )
         abort_payload = b"ghb-authority-deployment-probe-v1\0abort"
-        ledger_before_abort = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
+        ledger_before_abort = str(authority.probe_details()["ledger_head"])
         abort_token = authority.prepare(abort_payload)
         authority.abort(abort_token, abort_payload)
-        ledger_after_abort = _file_digest(Path(str(contract.as_mapping()["ledger_path"])))
+        ledger_after_abort = str(authority.probe_details()["ledger_head"])
         steps["prepare_abort"] = build_observation_leaf(
             name="prepare_abort", outcome="pass", source="live-authority",
             evidence=_live_fact_evidence(

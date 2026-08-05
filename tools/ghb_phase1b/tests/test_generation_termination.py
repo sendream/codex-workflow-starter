@@ -91,6 +91,30 @@ class GenerationTerminationTests(unittest.TestCase):
         with self.assertRaises(GenerationTerminationError):
             generation_termination.ensure_completion_authority_ready()
 
+    def test_external_probe_details_returns_socket_ledger_head(self) -> None:
+        authority = object.__new__(generation_termination.ExternalCompletionAuthority)
+        with mock.patch.object(
+            authority,
+            "_request",
+            return_value={
+                "ready": True,
+                "append_only": True,
+                "ledger_head": "sha256:" + "f" * 64,
+            },
+        ):
+            details = authority.probe_details()
+        self.assertEqual(details["ledger_head"], "sha256:" + "f" * 64)
+
+    def test_external_probe_details_rejects_missing_ledger_head(self) -> None:
+        authority = object.__new__(generation_termination.ExternalCompletionAuthority)
+        with mock.patch.object(
+            authority,
+            "_request",
+            return_value={"ready": True, "append_only": True},
+        ):
+            with self.assertRaises(GenerationTerminationError):
+                authority.probe_details()
+
     def test_external_completion_authority_reservation_is_explicit(self) -> None:
         authority = _TestCompletionAuthority()
         token = prepare_completion_authority(b"binding", authority=authority)

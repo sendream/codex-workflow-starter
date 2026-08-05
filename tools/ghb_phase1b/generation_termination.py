@@ -199,9 +199,16 @@ class ExternalCompletionAuthority:
         return value
 
     def probe(self) -> None:
+        self.probe_details()
+
+    def probe_details(self) -> Mapping[str, object]:
         value = self._request("probe")
         if value.get("append_only") is not True or value.get("ready") is not True:
             raise GenerationTerminationError("external completion authority is not ready")
+        ledger_head = value.get("ledger_head")
+        if not isinstance(ledger_head, str) or _DIGEST.fullmatch(ledger_head) is None:
+            raise GenerationTerminationError("external completion authority ledger head is invalid")
+        return value
 
     def attestation_challenge(self) -> Mapping[str, object]:
         value = self._request("attestation_challenge")

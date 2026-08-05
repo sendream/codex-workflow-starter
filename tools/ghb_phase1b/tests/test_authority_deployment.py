@@ -243,6 +243,12 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
     def test_live_probe_separates_service_and_client_identity_pins(self) -> None:
         contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
         fake = mock.Mock()
+        fake.probe_details.side_effect = [
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "1" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "2" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "2" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "3" * 64},
+        ]
         fake.prepare.side_effect = ["commit-token", "abort-token"]
         fake.commit.return_value = "signature"
         with mock.patch(
@@ -260,6 +266,56 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
             expected_socket_gid=contract.socket_access_gid,
         )
         self.assertEqual(result["status"], "blocked")
+
+    def test_live_probe_uses_socket_ledger_heads_not_private_ledger_file(self) -> None:
+        fake = mock.Mock()
+        fake.probe_details.side_effect = [
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "1" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "2" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "2" * 64},
+            {"ready": True, "append_only": True, "ledger_head": "sha256:" + "3" * 64},
+        ]
+        fake.prepare.side_effect = ["commit-token", "abort-token"]
+        fake.commit.return_value = "signature"
+        with tempfile.TemporaryDirectory() as raw:
+            socket_path = Path(raw) / "authority.sock"
+            import socket
+
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(str(socket_path))
+            mapping = _contract_mapping()
+            mapping["socket_path"] = str(socket_path)
+            contract = AuthorityDeploymentContract.from_mapping(mapping)
+            with mock.patch(
+                "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority",
+                return_value=fake,
+            ), mock.patch(
+                "tools.ghb_phase1b.authority_deployment._file_digest",
+                side_effect=AssertionError("private ledger file must not be read"),
+                create=True,
+            ):
+                result = run_authority_deployment_probe(
+                    contract, raw_fact_root=Path(raw)
+                )
+            server.close()
+
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(
+            result["steps"]["prepare_commit_verify"]["evidence"]["facts"]["ledger_before_digest"],
+            "sha256:" + "1" * 64,
+        )
+        self.assertEqual(
+            result["steps"]["prepare_commit_verify"]["evidence"]["facts"]["ledger_after_digest"],
+            "sha256:" + "2" * 64,
+        )
+        self.assertEqual(
+            result["steps"]["prepare_abort"]["evidence"]["facts"]["ledger_before_digest"],
+            "sha256:" + "2" * 64,
+        )
+        self.assertEqual(
+            result["steps"]["prepare_abort"]["evidence"]["facts"]["ledger_after_digest"],
+            "sha256:" + "3" * 64,
+        )
 
     def test_probe_result_rejects_bare_status_strings(self) -> None:
         with self.assertRaises(AuthorityDeploymentError):
