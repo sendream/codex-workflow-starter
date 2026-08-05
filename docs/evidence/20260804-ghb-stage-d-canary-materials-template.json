@@ -31,8 +31,33 @@
       "digest": null
     },
     "endpoint": {
-      "artifact": null,
-      "digest": null
+      "artifact": {
+        "credential_material": "excluded",
+        "endpoint": "openai-public-api-v1",
+        "profile_validity": {
+          "valid_from_utc": "2026-08-05T02:35:00Z",
+          "expires_at_utc": "2026-08-06T02:35:00Z",
+          "semantics": "local-profile-administrative-window"
+        },
+        "protocol": "stage-d-bridge-v1",
+        "provider_id": "openai",
+        "provider_observation": {
+          "provider_epoch": {
+            "availability": "unavailable",
+            "value": null,
+            "source": "openai-public-surface-does-not-expose-immutable-epoch"
+          },
+          "catalog_snapshot": {
+            "availability": "unavailable",
+            "id": null,
+            "digest": null,
+            "observed_at_utc": null,
+            "source": "openai-public-surface-does-not-expose-catalog-id"
+          }
+        },
+        "record_type": "stage_d_endpoint_contract_v2"
+      },
+      "digest": "sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044"
     },
     "resource": {
       "artifact": null,
