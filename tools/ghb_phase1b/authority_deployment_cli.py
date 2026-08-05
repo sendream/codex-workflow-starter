@@ -34,13 +34,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="non-secret restart/rejection observation collected outside this process",
     )
+    parser.add_argument(
+        "--raw-fact-root",
+        type=Path,
+        help="operator-owned directory for raw non-secret probe facts",
+    )
     parser.add_argument("--provider", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.provider:
         parser.error("Provider execution is forbidden")
     try:
         contract = AuthorityDeploymentContract.from_mapping(_load(args.contract))
-        result = run_authority_deployment_probe(contract)
+        result = run_authority_deployment_probe(contract, raw_fact_root=args.raw_fact_root)
         if args.operator_observation is not None:
             result = merge_operator_observation(
                 result, _load(args.operator_observation), contract=contract

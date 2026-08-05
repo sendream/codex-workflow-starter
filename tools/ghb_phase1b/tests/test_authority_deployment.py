@@ -18,6 +18,7 @@ from tools.ghb_phase1b.authority_deployment import (
     verify_authority_deployment_binding,
     verify_authority_deployment_evidence,
 )
+from tools.ghb_phase1b.tests.test_live_boundary import _authority_bundle
 
 
 def _contract_mapping() -> dict[str, object]:
@@ -233,6 +234,115 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
         }
         with self.assertRaises(AuthorityDeploymentError):
             merge_operator_observation(base, observation)
+
+    def test_rejection_matrix_with_unattempted_cases_cannot_pass(self) -> None:
+        contract = AuthorityDeploymentContract.from_mapping(_contract_mapping())
+        base = run_authority_deployment_probe(contract)
+        with tempfile.TemporaryDirectory() as raw:
+            raw_root = Path(raw)
+            matrix = {}
+            for case in (
+                "wrong_service_uid", "wrong_socket_access_gid", "wrong_client_uid",
+                "wrong_client_gid", "wrong_key_pin", "writable_pin",
+                "socket_mode_not_0660", "replaceable_parent", "ledger_chain_drift",
+                "restart_replay",
+            ):
+                facts = {
+                    "case": case,
+                    "request_digest": "sha256:" + "b" * 64,
+                    "reason_code": "rejected",
+                    "attempted": False,
+                    "accepted": False,
+                }
+                evidence = {
+                    "kind": f"test-{case}",
+                    "observed": True,
+                    "execution_id": "operator-test-0001",
+                    "captured_by": "operator-verifier",
+                    "fact_record_type": "stage-d-authority-raw-fact-v1",
+                    "facts": facts,
+                    "fact_digest": "sha256:" + hashlib.sha256(
+                        json.dumps(facts, sort_keys=True, separators=(",", ":")).encode()
+                    ).hexdigest(),
+                }
+                raw_body = {
+                    "record_type": "stage-d-authority-raw-fact-v1",
+                    "name": case,
+                    "execution_id": "operator-test-0001",
+                    "captured_by": "operator-verifier",
+                    "facts": facts,
+                }
+                raw_digest = "sha256:" + hashlib.sha256(
+                    json.dumps(raw_body, sort_keys=True, separators=(",", ":")).encode()
+                ).hexdigest()
+                path = raw_root / f"{case}.json"
+                path.write_text(
+                    json.dumps({**raw_body, "digest": raw_digest}, sort_keys=True, separators=(",", ":")),
+                    encoding="utf-8",
+                )
+                evidence["raw_fact_path"] = str(path)
+                evidence["raw_fact_digest"] = raw_digest
+                matrix[case] = build_observation_leaf(
+                    name=case,
+                    outcome="pass",
+                    source="operator-observed",
+                    evidence=evidence,
+                    rejection=True,
+                )
+            result = evaluate_rejection_matrix(matrix)
+        self.assertEqual(result["status"], "blocked")
+
+    def test_operator_restart_observation_can_close_a_passing_probe(self) -> None:
+        contract_mapping, evidence = _authority_bundle()
+        contract = AuthorityDeploymentContract.from_mapping(contract_mapping)
+        original = evidence["steps"]["restart_replay"]
+        facts = dict(original["evidence"]["facts"])
+        execution_id = str(original["evidence"]["execution_id"])
+        with tempfile.TemporaryDirectory() as raw:
+            raw_path = Path(raw) / "restart-replay.json"
+            raw_body = {
+                "record_type": "stage-d-authority-raw-fact-v1",
+                "name": "restart_replay",
+                "execution_id": execution_id,
+                "captured_by": "operator-verifier",
+                "facts": facts,
+            }
+            raw_digest = "sha256:" + hashlib.sha256(
+                json.dumps(raw_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            raw_path.write_text(
+                json.dumps({**raw_body, "digest": raw_digest}, sort_keys=True, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            operator_evidence = {
+                "kind": "operator-restart-replay",
+                "observed": True,
+                "execution_id": execution_id,
+                "captured_by": "operator-verifier",
+                "fact_record_type": "stage-d-authority-raw-fact-v1",
+                "facts": facts,
+                "fact_digest": "sha256:" + hashlib.sha256(
+                    json.dumps(facts, sort_keys=True, separators=(",", ":")).encode()
+                ).hexdigest(),
+                "raw_fact_path": str(raw_path),
+                "raw_fact_digest": raw_digest,
+            }
+            operator_leaf = build_observation_leaf(
+                name="restart_replay",
+                outcome="pass",
+                source="operator-observed",
+                evidence=operator_evidence,
+            )
+            observation = {
+                "restart_replay": operator_leaf,
+                "rejection_matrix": evidence["rejection_matrix"]["observed"],
+            }
+            merged = merge_operator_observation(
+                evidence,
+                observation,
+                contract=contract,
+            )
+        self.assertEqual(merged["status"], "pass")
 
 
 if __name__ == "__main__":

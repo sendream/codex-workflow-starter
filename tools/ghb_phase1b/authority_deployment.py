@@ -488,7 +488,12 @@ def evaluate_rejection_matrix(observed: Mapping[str, object]) -> dict[str, objec
         except AuthorityDeploymentError:
             invalid.append(case)
     missing = [case for case in _REJECTION_CASES if case not in leaves]
-    status = "pass" if not missing and not unknown and not invalid and all(
+    unattempted = sorted(
+        case for case, leaf in leaves.items()
+        if leaf["outcome"] == "pass"
+        and leaf["evidence"]["facts"].get("attempted") is not True
+    )
+    status = "pass" if not missing and not unknown and not invalid and not unattempted and all(
         leaf["outcome"] == "pass" for leaf in leaves.values()
     ) else "blocked"
     return {
@@ -497,6 +502,7 @@ def evaluate_rejection_matrix(observed: Mapping[str, object]) -> dict[str, objec
         "missing": missing,
         "invalid": sorted(invalid),
         "unknown": unknown,
+        "unattempted": unattempted,
         "observed": leaves,
     }
 
@@ -531,8 +537,20 @@ def build_authority_probe_result(
         _validate_contract_bound_facts(contract=contract, steps=step_values)
         if operator_observation_digest is None or _DIGEST.fullmatch(operator_observation_digest) is None:
             raise AuthorityDeploymentError("passing authority evidence requires operator observation provenance")
-        if any(step["source"] != "live-authority" for step in step_values.values()):
-            raise AuthorityDeploymentError("passing authority steps must be live-authority observations")
+        for name, step in step_values.items():
+            if name == "restart_replay":
+                if step["source"] not in {"live-authority", "operator-observed"}:
+                    raise AuthorityDeploymentError(
+                        "restart replay must be a live or operator observation"
+                    )
+                if step["source"] == "operator-observed" and operator_observation_digest is None:
+                    raise AuthorityDeploymentError(
+                        "operator restart replay requires observation provenance"
+                    )
+            elif step["source"] != "live-authority":
+                raise AuthorityDeploymentError(
+                    "transaction steps must be live-authority observations"
+                )
         step_execution_ids = {
             str(step["evidence"]["execution_id"]) for step in step_values.values()
         }

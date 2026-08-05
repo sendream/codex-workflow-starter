@@ -160,7 +160,7 @@ def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
     matrix = {
         case: leaf(case, {
             "case": case, "request_digest": digest, "reason_code": "rejected",
-            "attempted": False, "accepted": False,
+            "attempted": True, "accepted": False,
         }, rejection=True, source="operator-observed", captured_by="operator-verifier") for case in cases
     }
     evidence = build_authority_probe_result(

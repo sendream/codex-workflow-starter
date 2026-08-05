@@ -11,8 +11,8 @@
 ```text
 socket:   /run/ghb-stage-d/completion-authority.sock
 key pin:  /etc/ghb-stage-d/completion-authority.key-id
-service UID: /etc/ghb-stage-d/completion-authority.uid
-service GID: /etc/ghb-stage-d/completion-authority.gid
+service UID: /etc/ghb-stage-d/completion-authority.service.uid
+service GID: /etc/ghb-stage-d/completion-authority.service.gid
 socket access GID: /etc/ghb-stage-d/completion-authority.socket-gid
 ledger:   service-owned private directory, append-only JSONL
 ```
@@ -34,7 +34,7 @@ ledger:   service-owned private directory, append-only JSONL
 ```text
 python3 -m tools.ghb_phase1b.completion_authority_service \
   --socket /run/ghb-stage-d/completion-authority.sock \
-  --ledger /var/lib/ghb-stage-d/authority/ledger.jsonl \
+  --ledger /var/lib/ghb-stage-d/completion-authority/ledger.jsonl \
   --secret-file <service-private-secret-file> \
   --client-uid <adapter-uid> \
   --client-gid <adapter-gid>
@@ -50,7 +50,17 @@ python3 -m tools.ghb_phase1b.completion_authority_service \
 4. 独立进程执行 `prepare → commit → verify` 的成功记录；
 5. 独立进程执行 `prepare → abort` 的成功记录；
 6. 重启服务后 ledger replay、重复 commit/abort 的幂等验证；
-7. 未 allowlisted UID/GID、同 UID、错误 key pin、socket mode `0600`、world/group writable socket 的拒绝记录；
+7. 未 allowlisted UID/GID、同 UID、错误 key pin、socket mode `0600`、world/group writable socket 的拒绝记录；每个 rejection 必须记录真实 `attempted=true`、固定 reason code 和请求摘要；
 8. 0 Provider call、0 Canary、0 Screen/Formal 的边界声明。
 
-只有上述工件与当前 source/runtime/receipt digest 完全绑定，且新的独立 `gpt-5.6-sol + max` reviewer 明确 PASS，才可请求一次性 e2 Transport Canary authorization。
+探测命令必须显式提供由 operator 持有的 raw-fact 根目录，例如：
+
+```text
+python3 -m tools.ghb_phase1b.authority_deployment_cli \
+  --contract docs/evidence/20260805-ghb-stage-d-completion-authority-deployment-contract.json \
+  --raw-fact-root <operator-owned-redacted-fact-root> \
+  --operator-observation <operator-owned-restart-and-rejection.json> \
+  --output <redacted-evidence.json>
+```
+
+这里的 digest 只能证明证据内容没有漂移；raw-fact 根目录、Authority 实例、freshness、ledger head 和来源签名仍必须由 operator 的独立部署流程提供，不能由 Candidate 或本地调用方自造。只有上述工件与当前 source/runtime/receipt digest 完全绑定，且新的独立 `gpt-5.6-sol + max` reviewer 明确 PASS，才可请求一次性 e2 Transport Canary authorization。
