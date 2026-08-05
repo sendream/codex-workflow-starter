@@ -181,7 +181,7 @@ class MaterialsTests(unittest.TestCase):
         )
         for index, replacement in mutations:
             value = load_materials_template(TEMPLATE)
-                value["runtime"]["approved_argv"][index] = replacement
+            value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
                     validate_materials_draft(value)
