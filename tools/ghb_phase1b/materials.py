@@ -603,7 +603,9 @@ def _validate_approved_argv(runtime: Mapping[str, object]) -> None:
         if digest_codex_binary(Path(argv[3])) != runtime["codex_binary_digest"]:
             raise MaterialsError("runtime Codex executable content digest drifted")
         home_shape = validate_provider_home_shape(codex_home)
-        if tuple(home_shape["allowed_files"]) != tuple(provider_home["allowed_files"]):
+        actual_home_files = tuple(home_shape["allowed_files"])
+        declared_home_files = tuple(provider_home["allowed_files"])
+        if not actual_home_files or any(name not in declared_home_files for name in actual_home_files):
             raise MaterialsError("runtime Provider Home allowlist is not bound to argv")
         if digest_codex_home(codex_home) != runtime["codex_home_digest"]:
             raise MaterialsError("runtime Provider Home content digest drifted")
