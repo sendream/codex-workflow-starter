@@ -8,9 +8,9 @@
 - Screen cap: `40`
 - Formal cap: `120`
 - Status: `prepared-not-authorized`
-- Runtime/evidence binding head: `f01b574068b957a5a33e6c3920fe0fcf60232c46`
+- Runtime/evidence binding head: `f6996eb0386f451e30ff9eb3b1f6974d434807dd`
 - Current runtime source digest:
-  `sha256:960e998da96450df92e682a387d1d59f388473011291636d0fe56a3be5917864`
+  `sha256:18e71ea1d0f213c7f25afb5b1447bae88374e71aa1e2345962a64738f12779bb`
 
 This is a successor-generation preparation record, not an authorization
 packet. It contains no provider credential, endpoint secret, permit, nonce,

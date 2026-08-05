@@ -56,12 +56,12 @@
     "model": "gpt-5.6-sol",
     "model_digest_kind": "route-contract",
     "reasoning_effort": "high",
-    "runtime_implementation_head": "40fe079001dbf8ca3bdff0dda37aeddb9d225fdf",
-    "stage_d_source_digest": "sha256:4a231e34d2af1c534bec3829f7df8a4fd90cb132df742ee65e23dad27bd27d4c",
+    "runtime_implementation_head": "550537c78c1038dd93c0db635dc7b4453b8998ed",
+    "stage_d_source_digest": "sha256:18e71ea1d0f213c7f25afb5b1447bae88374e71aa1e2345962a64738f12779bb",
     "suite_generation": "ghb-calibration-v2-g10"
   },
   "preflight": {
-    "stage_d_tests": 344,
+    "stage_d_tests": 347,
     "status": "local-only",
     "zero_model_calls": 0
   },
