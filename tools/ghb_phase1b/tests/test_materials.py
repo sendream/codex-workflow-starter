@@ -228,7 +228,7 @@ class MaterialsTests(unittest.TestCase):
             (1, "relative/codex_bridge.py"),
             (1, str(Path.cwd() / "tools/ghb_phase1b" / ".." / "codex_bridge.py")),
             (3, "relative/codex.js"),
-            (5, "/tmp"),
+            (5, "/"),
         )
         for index, replacement in mutations:
             value = load_materials_template(TEMPLATE)
