@@ -169,8 +169,8 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`a0e014389dc1a92c628c3683ecdd9e63d7219784`（本地，待最终文档提交后推送）
-- Current pushed HEAD：`08252ab`（E2H32 已推送；E2H33–E2H36 修复与证据重绑待推送）
+- Current runtime implementation commit：`a0e014389dc1a92c628c3683ecdd9e63d7219784`（已包含于最终远端提交链）
+- Current pushed HEAD：`3c506f67473d0e15e21ed8354c96030196b6f43e`（E2H33–E2H36 修复与证据重绑已推送，fresh source-bound review 待完成）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:6e741e99c355d2760b983f7e9c0db119e43ecc26a31426df964a7071e57c0cf1`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
