@@ -1,10 +1,10 @@
-# Stage-D e2 / E2H29 I2 review handoff
+# Stage-D e2 / E2H36 I2 review handoff
 
 ## Frozen target
 
-- implementation commit: `2729d6ae7405016467a1585474445715d045d76b`
-- Stage-D source digest: `sha256:aec1ff994617a0c4204fc0d73cc6951284365d94d3448337e389e62ec7c9558b`
-- local test receipt: `350 discovered / 349 executed / 1 skipped`
+- implementation commit: `a0e014389dc1a92c628c3683ecdd9e63d7219784`
+- Stage-D source digest: `sha256:6e741e99c355d2760b983f7e9c0db119e43ecc26a31426df964a7071e57c0cf1`
+- local test receipt: `352 discovered / 351 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -16,7 +16,7 @@ Use an isolated `gpt-5.6-sol` reviewer with reasoning effort `max`.
 
 The review is read-only. Do not call OpenAI or any Provider, do not read or copy
 credentials, do not execute Transport Canary/Screen/Formal, and do not create an
-authorization packet or Attestation. Review the exact pushed SHA, not the working
+authorization packet or Attestation. Review the exact final pushed SHA, not the working
 tree or a prior generation.
 
 ## Required checks
