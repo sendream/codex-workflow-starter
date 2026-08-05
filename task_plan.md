@@ -120,7 +120,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H34 | docs/evidence | rebind materials, test receipt, readiness and run manifest to E2H33 | current runtime/source/test-tree digests are canonical; non-authorizing state remains closed | done-locally / pushed-review-pending |
 | E2H35 | technical/TDD | reject unpopulated or non-existent materials runtime paths | argv and all executable/Home paths are mandatory, resolved, existing, non-symlink, digest-bound; negative tests cover null/escape/missing paths | done-locally / pushed-review-pending |
 | E2H36 | docs/evidence | refresh materials and Stage-D receipts after E2H35 | template, receipt, readiness and run manifest bind `a0e0143`, current source, `352/351/1`, and canonical digests | superseded-by-E2H37 |
-| E2H37 | technical/TDD + docs/evidence | separate credential-free draft validation from live host validation and rebind all evidence | `validate_materials_draft()` never reads Home; explicit runtime validator remains fail-closed; `353/352/1` receipt and canonical bindings | done-locally / push-and-review-pending |
+| E2H37 | technical/TDD + docs/evidence | separate credential-free draft validation from live host validation and rebind all evidence | `validate_materials_draft()` never reads Home; explicit runtime validator remains fail-closed; `353/352/1` receipt and canonical bindings | done-locally / code-review-local-pass / external-evidence-blocked |
 
 ## Gate order
 

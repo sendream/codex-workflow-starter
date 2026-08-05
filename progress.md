@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
 - Current focus：E2H37 已将材料草稿校验与 live host 校验分离；E2H25 真实 Completion Authority 部署证据仍未提供
-- Next Action: 推送 E2H37 的代码和重新绑定证据，再对最终精确远端 HEAD 做一次 code-only `gpt-5.6-sol + max` 只读复核；该复核不能授权执行。随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再对“代码 + 外部证据”做最终 source-bound 复核；两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Next Action: 保持 e2 Canary blocked；由 operator 提供真实跨 UID/GID Authority 原始部署证据，再进行“代码 + 外部证据”的最终 source-bound 复核。两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
@@ -64,6 +64,7 @@
 - E2H32 已由独立 `gpt-5.6-sol + max` 子代理只读核验本地 Codex CLI：版本 `0.146.0`、Python/CLI/bridge 摘要、network/egress policy 摘要和受控 Home 摘要均已写入材料；原始 Home 的额外 `tmp` 目录未被绑定，材料改用仅含允许文件的临时受控快照，凭据内容仍排除。
 - E2H27 已完成本地修复：Completion Authority Attestation 使用独立签名域和派生密钥，challenge 一次性消费并绑定 ledger head；Attestation body 绑定 contract/evidence/source/runtime，live admission 通过外部服务重新验证，不接受任意 payload 或通用 completion 签名。
 - 最新本地 runtime 提交为 `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`，Stage-D source closure 为 `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`；测试回执绑定 test-only descendant `45ba7ff6552c26c7c7e01399a56a524cf50558d3`，冻结测试为 `353 discovered / 352 executed / 1 skipped`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
+- 最新隔离 `gpt-5.6-sol + max` code-only review 已针对远端 `0bbc1901…` 完成：本地材料/回执绑定 `PASS`，总体 `NO-GO`；E2H25/F50/F51 仍因真实外部 Authority 工件缺失而阻断。
 
 ## Validation
 
@@ -76,7 +77,7 @@
 | benchmark test harness comparison | changed (test-only, 2 files) | `experiments/generic-harness-benchmark/tests/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-final-self-check.log` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0`, network policy string/contract check only | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
-| source-bound pre-live review | 上一轮 max review 为 NO-GO；E2H21 已修复本地权限模型，当前 source-bound clean checkout 与 fresh 复审待完成 | `docs/evidence/20260805-ghb-stage-d-max-progress-review.md` |
+| source-bound pre-live review | 最新 code-only max review：本地修复通过、总体 NO-GO；E2H25/F50/F51 外部工件缺失 | `docs/evidence/20260805-ghb-stage-d-e2-i2-review-handoff.md` |
 | historical e1 Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 | Local Codex materials canonical validation | PASS（configuration/resource/runtime 摘要与 closed materials 校验；Provider calls=0） | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md` |
 
@@ -190,6 +191,6 @@
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
 - Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `353/352/1`，receipt `sha256:23b18986…`；readiness `sha256:71b2d620…`、run `sha256:bc3b53a5…`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
-- Remaining：先推送并完成 fresh `gpt-5.6-sol + max` source-bound review；即使该 review 通过，仍须获得 operator 的真实 Authority 部署证据并把它绑定到 live authorization boundary，才可讨论 e2 Canary。Screen/Formal/M0/Attestation 继续阻断。
+- Remaining：必须先获得 operator 的真实 Authority 部署证据并把它绑定到 live authorization boundary，再进行“代码 + 外部工件”复核；即使代码 review 局部通过，也不能授权 e2 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

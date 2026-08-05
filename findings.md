@@ -76,7 +76,7 @@
 | F63 | E2H32 修复后材料模板、测试回执、readiness 和 run manifest 必须同步提升 runtime/source/test-tree 绑定，否则当前证据会自相矛盾 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + refreshed `353/352/1` artifacts；Provider calls=0、authorization=false |
 | F64 | materials validator 必须拒绝空 argv/digest、缺失或伪造 bridge/CLI/Home 路径，并将解析实体与运行时摘要闭合绑定 | S1 | resolved-locally / review-pending | `a0e0143` + `9f98ebc`：live host validator 保留 strict resolved path/entity checks；draft validator 只做 clone-portable static checks |
 | F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + official receipt regeneration：`353/352/1`、receipt `sha256:c5848901…`、run `sha256:e47655f0…`、readiness `sha256:dcbeec06…` |
-| F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved-locally / push-and-review-pending | `9f98ebc`：`validate_materials_draft()` 仅做结构/摘要/安全路径语法校验；`validate_materials_runtime()` 才显式读取主机 CLI/Home；新增无凭据回归测试；receipt/readiness/run/template 已重绑 `353/352/1` |
+| F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved-locally / code-review-local-pass / external-evidence-blocked | `9f98ebc`：`validate_materials_draft()` 仅做结构/摘要/安全路径语法校验；`validate_materials_runtime()` 才显式读取主机 CLI/Home；新增无凭据回归测试；receipt/readiness/run/template 已重绑 `353/352/1`；最新独立 max review 确认本地边界通过，但 E2H25/F50/F51 仍未闭合 |
 
 ## Current independent-review synthesis
 
