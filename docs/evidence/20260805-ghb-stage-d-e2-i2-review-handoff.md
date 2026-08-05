@@ -2,9 +2,9 @@
 
 ## Frozen target
 
-- implementation commit: `e2e5d2ca4a9f0df8776eaf98231d45c2e788009b`
-- Stage-D source digest: `sha256:7b33b743faeb166efd002db41ddc8a82b90bc7bc90fb86234760b7bb6db9b73b`
-- local test receipt: `334 discovered / 333 executed / 1 skipped`
+- implementation commit: `2832d120303b80cdb332a4e7ba2cf36301e17b15`
+- Stage-D source digest: `sha256:03ed3025f37f7cdd381017d72ad513e44afa285e5ec7069fb525c58c31ccb95b`
+- local test receipt: `337 discovered / 336 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -40,6 +40,11 @@ tree or a prior generation.
    socket/key/ledger identity, restart/replay, rejection matrix, freshness and
    source provenance. If these are absent, retain `F49/F50/F51` and return
    `INCONCLUSIVE` or `NO-GO`.
+8. Verify the operator CLI passes an explicit raw-fact root and that the
+   restart observation merge can reach a passing result without weakening the
+   live-authority transaction leaves. Rejection rows with `attempted=false`
+   must not satisfy the deployment gate. These are local structural checks;
+   they do not replace E2H25 operator-owned evidence.
 
 ## Claims that must remain unsupported
 

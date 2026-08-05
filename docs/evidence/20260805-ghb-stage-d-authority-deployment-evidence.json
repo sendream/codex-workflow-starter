@@ -1,7 +1,7 @@
 {
   "contract_digest": "sha256:a878f3f0bc9707f731bbbc4f4a60a460820fb61d224f1711591afea12bfe7ccf",
   "credentials_read": false,
-  "digest": "sha256:4dd002c1708c3f5a012fa4918a73c162fceb70e48282f4176c57df7fdef59e49",
+  "digest": "sha256:524491d53f8590af190eabcd779df5338ca9ae5c54d098adac998e0a9554ffed",
   "observed_external_process": false,
   "operator_observation_digest": null,
   "provider_calls": 0,
@@ -35,6 +35,7 @@
       "restart_replay"
     ],
     "status": "blocked",
+    "unattempted": [],
     "unknown": []
   },
   "status": "blocked",

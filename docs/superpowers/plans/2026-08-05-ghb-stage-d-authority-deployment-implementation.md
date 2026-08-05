@@ -14,7 +14,7 @@
 - Do not call the Provider, Transport Canary, Screen, or Formal from this plan.
 - Do not install a process-local completion authority or use a fake authority in a live-readiness artifact.
 - A deployment PASS requires a real separate process and pinned UID/GID/key/socket/ledger facts.
-- The current runtime binding is `e2e5d2ca4a9f0df8776eaf98231d45c2e788009b`; source digest is `sha256:7b33b743faeb166efd002db41ddc8a82b90bc7bc90fb86234760b7bb6db9b73b` and the frozen local receipt is `334/333/1`.
+- The current runtime binding is `2832d120303b80cdb332a4e7ba2cf36301e17b15`; source digest is `sha256:03ed3025f37f7cdd381017d72ad513e44afa285e5ec7069fb525c58c31ccb95b` and the frozen local receipt is `337/336/1`.
 - Every implementation change follows a red test, minimal implementation, green test, then source-bound receipt refresh.
 
 ---
