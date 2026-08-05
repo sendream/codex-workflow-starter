@@ -72,10 +72,12 @@
 | F59 | Endpoint 合同已由用户提供并通过 canonical/materials 校验，但 Provider Epoch/Catalog 仍 unavailable，不能升级为 Screen/Formal 或 Provider 健康证明 | S1 | accepted-conditional / external-review-pending | `ddc13c0` 与 `docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`；Canary-only 条件证据，E2H25/F50/F51 仍硬阻断 |
 | F60 | 本地 Codex CLI 元数据已可安全绑定，但原始 Home 含额外 `tmp` 目录，不能直接作为 bounded Home | S1 | resolved-locally / snapshot-recheck-required | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；临时受控快照摘要已绑定，实际 Canary 前必须重新检查快照 |
 | F61 | Provider Epoch/Catalog 在 OpenAI 公共面不可观察；本地 CLI 摘要、network/egress digest 和 route contract 不能证明 Provider freshness 或健康 | S1 | hard-blocked | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；Canary-only，Screen/Formal/E2H25 继续阻断 |
+| F62 | 独立复核发现 materials validator 对 approved argv、CLI/Home 路径和运行时摘要交叉绑定不足，可接受替换 argv 或独立 digest | S1 | resolved-locally / push-and-review-pending | `2729d6a`：closed argv shape、resolved path、runtime/argv/provider-home digest cross-bind，以及 2 个回归测试 |
+| F63 | E2H32 修复后材料模板、测试回执、readiness 和 run manifest 必须同步提升 runtime/source/test-tree 绑定，否则当前证据会自相矛盾 | S1 | resolved-locally / push-and-review-pending | `2729d6a` + refreshed `350/349/1` artifacts；Provider calls=0、authorization=false |
 
 ## Current independent-review synthesis
 
-- 最新 `gpt-5.6-sol + max` 审查对当前实现的结论仍是 `INCONCLUSIVE`：正式 Suite 原始工件不可复核，且审查者指出 E2H23 的 raw fact 文件仍属于本地结构证据，不能自动升级为可信外部事实。
+- 最新 `gpt-5.6-sol + max` 审查对当前实现的结论仍是 `INCONCLUSIVE`：正式 Suite 原始工件不可复核，且审查者指出 E2H23 的 raw fact 文件仍属于本地结构证据，不能自动升级为可信外部事实；另发现 E2H32 materials validator 的 argv/runtime 绑定可被独立替换，本地已由 `2729d6a` 修复，待推送后复核。
 - 本轮本地修复只解决可在仓库内证明的部分：typed raw facts、source/provenance 字段闭合、叶子状态重算、统一 Authority bundle verifier，以及 manifest/authorization/live admission 的 contract/evidence digest 绑定。
 - 不把 `operator_observation_digest`、本地 raw fact path、合成 PASS fixture 或 digest 自洽当作 E2H25；可信部署仍需要 operator-owned 真实服务、不同 UID/GID、socket/key/ledger 身份、prepare/commit/verify/abort/restart/replay/rejection matrix 和可复核的原始工件。
 - 因此当前允许进入的是“推送 → 精确 source-bound max review”，不允许生成 e2 permit、调用 Provider、运行 Transport Canary、Screen 或 Formal。

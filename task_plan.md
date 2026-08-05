@@ -11,9 +11,9 @@
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
-- 最新本地实现：`675e898cc341173b0f68e69b2cc3568a2838ceb2`
-- 最新 Stage-D source closure：`sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
-- 最新冻结测试：`348 discovered / 347 executed / 1 skipped`
+- 最新本地实现：`2729d6ae7405016467a1585474445715d045d76b`
+- 最新 Stage-D source closure：`sha256:aec1ff994617a0c4204fc0d73cc6951284365d94d3448337e389e62ec7c9558b`
+- 最新冻结测试：`350 discovered / 349 executed / 1 skipped`
 
 ## Behavior Scenarios
 
@@ -113,6 +113,8 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H30 | independent review | review exact pushed E2H29 runtime and evidence closure | source-bound `gpt-5.6-sol + max`, no Provider/API, no Canary; E2H25 remains a separate external gate | pending |
 | E2H31 | docs/intake | bind supplied non-secret endpoint contract into materials draft | canonical endpoint digest `sha256:0206942b…`; Provider Epoch/Catalog unavailable remains Canary-only; no authorization | done-locally / E2H25 still blocked |
 | E2H32 | docs/intake/tests | bind locally verified Codex CLI, bridge, bounded Home, configuration and resource metadata | closed canonical artifacts; exact non-authorizing argv; no credential content; Provider calls=0 | done-locally / push-and-review pending |
+| E2H33 | technical/TDD | close materials approved-argv and runtime/home digest binding | exact closed argv, resolved bridge/CLI/Home paths, cross-bound runtime digests, regression coverage | done-locally / push-and-review pending |
+| E2H34 | docs/evidence | rebind materials, test receipt, readiness and run manifest to E2H33 | current runtime/source/test-tree digests are canonical; non-authorizing state remains closed | done-locally / push-and-review pending |
 
 ## Gate order
 
@@ -142,7 +144,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前冻结测试为 `348/347/1`，仅是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前冻结测试为 `350/349/1`，仅是本地证据，必须在推送后完成 fresh source-bound review；任何 guard/policy/runtime drift 都应在启动前 fail closed。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 is unrequested and unexecuted.
 - Phase-scoped authorization is local fail-closed evidence, not user approval by itself.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

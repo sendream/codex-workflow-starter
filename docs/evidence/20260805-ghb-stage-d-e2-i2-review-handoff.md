@@ -2,9 +2,9 @@
 
 ## Frozen target
 
-- implementation commit: `675e898cc341173b0f68e69b2cc3568a2838ceb2`
-- Stage-D source digest: `sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
-- local test receipt: `348 discovered / 347 executed / 1 skipped`
+- implementation commit: `2729d6ae7405016467a1585474445715d045d76b`
+- Stage-D source digest: `sha256:aec1ff994617a0c4204fc0d73cc6951284365d94d3448337e389e62ec7c9558b`
+- local test receipt: `350 discovered / 349 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
