@@ -121,12 +121,12 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H35 | technical/TDD | reject unpopulated or non-existent materials runtime paths | argv and all executable/Home paths are mandatory, resolved, existing, non-symlink, digest-bound; negative tests cover null/escape/missing paths | done-locally / pushed-review-pending |
 | E2H36 | docs/evidence | refresh materials and Stage-D receipts after E2H35 | template, receipt, readiness and run manifest bind `a0e0143`, current source, `352/351/1`, and canonical digests | superseded-by-E2H37 |
 | E2H37 | technical/TDD + docs/evidence | separate credential-free draft validation from live host validation and rebind all evidence | `validate_materials_draft()` never reads Home; explicit runtime validator remains fail-closed; `353/352/1` receipt and canonical bindings | done-locally / code-review-local-pass / external-evidence-blocked |
-| E2H38 | technical/TDD + docs/evidence | source Ledger heads from Authority Socket probe instead of private service Ledger path | remove `<unavailable>` fallback; socket-reported heads bind commit/abort evidence; `356/355/1` receipt and canonical bindings | done-locally / fresh source-bound review required |
+| E2H38 | technical/TDD + docs/evidence | source Ledger heads from Authority Socket probe instead of private service Ledger path | remove `<unavailable>` fallback; socket-reported heads bind commit/abort evidence; `356/355/1` receipt and canonical bindings | pushed / fresh source-bound review required |
 
 ## Gate order
 
 1. 保持 E2H24 的 bundle binding；不得把本地 raw fact 文件当作 E2H25。
-2. 推送后可先做一次 code-only source-bound `gpt-5.6-sol + max` 复核；它只检查代码/本地证据闭包，不能授权 Canary，也不能替代 E2H25 最终复核。
+2. 已推送 `32493b15b9279ce345c7ee29e12bb454f42f4b7d`；下一步做一次 code-only source-bound `gpt-5.6-sol + max` 复核；它只检查代码/本地证据闭包，不能授权 Canary，也不能替代 E2H25 最终复核。
 3. 由 operator 提供 E2H25 的真实跨 UID/GID probe/prepare/commit/abort/verify/restart/rejection matrix 工件，并提供可信实例、freshness、ledger head 和 source/runtime 绑定。
 4. 重新冻结 E2H25 evidence bundle 后，再让新的 source-bound `gpt-5.6-sol + max` reviewer 复核“代码 + 外部工件”；当前历史复核结论不能被重述为 PASS。
 5. 只有最终 review 明确 PASS 且 E2H25 工件闭合后，才生成 exact Sol/high Generation 的一次性 authorization packet。

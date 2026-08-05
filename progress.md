@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
 - Current focus：E2H38 已修复 Authority 探针把私有 Ledger 不可读误编码为 `<unavailable>` 的问题；E2H25 真实 Completion Authority 部署证据仍未提供
-- Next Action: 保持 e2 Canary blocked；先推送当前代码与 `356/355/1` 证据并做 fresh source-bound 复核，再由 operator 提供真实跨 UID/GID Authority 原始部署证据，随后进行“代码 + 外部证据”的最终复核。两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Next Action: 保持 e2 Canary blocked；当前代码与 `356/355/1` 证据已推送到 `32493b15b9279ce345c7ee29e12bb454f42f4b7d`，下一步做 fresh source-bound 复核；随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再进行“代码 + 外部证据”的最终复核。两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
@@ -170,8 +170,8 @@
 
 ## Handoff
 
-- Current runtime implementation commit：`c7b7562dee370dd5e947a290416fa795d79da878`（待本轮文档与证据提交后推送）
-- Current pushed HEAD：本轮提交完成后以 `origin/main` 精确 SHA 为准；此处不预填自引用 SHA。
+- Current runtime implementation commit：`c7b7562dee370dd5e947a290416fa795d79da878`
+- Current pushed HEAD：`32493b15b9279ce345c7ee29e12bb454f42f4b7d`（本地与 `origin/main` 一致）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:fb03662c0241437b27178e12ebe12ab9b0f2573472d5c10fc46b1da778c61528`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
