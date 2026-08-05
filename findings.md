@@ -73,17 +73,19 @@
 | F60 | 本地 Codex CLI 元数据已可安全绑定，但原始 Home 含额外 `tmp` 目录，不能直接作为 bounded Home | S1 | resolved-locally / snapshot-recheck-required | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；临时受控快照摘要已绑定，实际 Canary 前必须重新检查快照 |
 | F61 | Provider Epoch/Catalog 在 OpenAI 公共面不可观察；本地 CLI 摘要、network/egress digest 和 route contract 不能证明 Provider freshness 或健康 | S1 | hard-blocked | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；Canary-only，Screen/Formal/E2H25 继续阻断 |
 | F62 | 独立复核发现 materials validator 对 approved argv、CLI/Home 路径和运行时摘要交叉绑定不足，可接受替换 argv 或独立 digest | S1 | resolved-locally / pushed-review-pending | `2729d6a` + `c0f505f`/`a0e0143`：closed argv shape、resolved bridge/CLI/Home paths、runtime/argv/provider-home digest cross-bind，以及回归测试 |
-| F63 | E2H32 修复后材料模板、测试回执、readiness 和 run manifest 必须同步提升 runtime/source/test-tree 绑定，否则当前证据会自相矛盾 | S1 | resolved-locally / pushed-review-pending | `a0e0143` + refreshed `352/351/1` artifacts；Provider calls=0、authorization=false |
-| F64 | materials validator 必须拒绝空 argv/digest、缺失或伪造 bridge/CLI/Home 路径，并将解析实体与运行时摘要闭合绑定 | S1 | resolved-locally / pushed-review-pending | `a0e0143`：mandatory runtime route/digest fields、strict resolved path/entity checks，以及负向场景与 focused materials tests |
-| F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / pushed-review-pending | `a0e0143` + official receipt regeneration：`352/351/1`、receipt `sha256:03c9de…`、run `sha256:604df0…`、readiness `sha256:0c458c…` |
+| F63 | E2H32 修复后材料模板、测试回执、readiness 和 run manifest 必须同步提升 runtime/source/test-tree 绑定，否则当前证据会自相矛盾 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + refreshed `353/352/1` artifacts；Provider calls=0、authorization=false |
+| F64 | materials validator 必须拒绝空 argv/digest、缺失或伪造 bridge/CLI/Home 路径，并将解析实体与运行时摘要闭合绑定 | S1 | resolved-locally / review-pending | `a0e0143` + `9f98ebc`：live host validator 保留 strict resolved path/entity checks；draft validator 只做 clone-portable static checks |
+| F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + official receipt regeneration：`353/352/1`、receipt `sha256:c5848901…`、run `sha256:e47655f0…`、readiness `sha256:dcbeec06…` |
+| F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved-locally / push-and-review-pending | `9f98ebc`：`validate_materials_draft()` 仅做结构/摘要/安全路径语法校验；`validate_materials_runtime()` 才显式读取主机 CLI/Home；新增无凭据回归测试；receipt/readiness/run/template 已重绑 `353/352/1` |
 
 ## Current independent-review synthesis
 
-- 最新 `gpt-5.6-sol + max` 审查对 `08252ab` 的结论为 `NO-GO`：正式 Suite 原始工件不可复核，且指出 materials validator 存在空值/伪造路径 fail-open；本地已由 `c0f505f`/`a0e0143` 修复并重新生成证据，待最终推送后 fresh source-bound 复核。
+- 最新 `gpt-5.6-sol + max` 审查对 `2cdd5d4` 的结论为 `NO-GO`：正式 Suite 原始工件不可复核，且指出测试回执路径可能读取 Codex Home；本地已由 `9f98ebc` 将 draft/runtime 校验分离并重新生成 `353/352/1` 证据，待最终推送后 fresh source-bound 复核。
 - 本轮本地修复只解决可在仓库内证明的部分：typed raw facts、source/provenance 字段闭合、叶子状态重算、统一 Authority bundle verifier，以及 manifest/authorization/live admission 的 contract/evidence digest 绑定。
 - 不把 `operator_observation_digest`、本地 raw fact path、合成 PASS fixture 或 digest 自洽当作 E2H25；可信部署仍需要 operator-owned 真实服务、不同 UID/GID、socket/key/ledger 身份、prepare/commit/verify/abort/restart/replay/rejection matrix 和可复核的原始工件。
 - 因此当前允许进入的是“推送 → 精确 source-bound max review”，不允许生成 e2 permit、调用 Provider、运行 Transport Canary、Screen 或 Formal。
 - E2H27 后仍保持同一边界：本地 Attestation 验证闭合不等于 operator-owned Authority 已部署；必须先推送并完成新的精确 source-bound max review，再由 operator 提供真实跨 UID/GID、重启、拒绝矩阵和可信 ledger/签名证据。
+- E2H37 修复后，草稿材料验证与 live host 验证已分离；测试回执和独立 source review 不应调用 `validate_materials_runtime()`，也不应读取 Provider Home。该修复不改变 E2H25/F50/F51 的外部阻断。
 
 ## Errors / Failed Attempts
 

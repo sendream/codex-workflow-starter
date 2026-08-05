@@ -66,6 +66,10 @@ print("local_materials_preflight=pass")
 PY
 ```
 
+该只读预检使用 `validate_materials_draft()`，不会读取 Codex Home。只有真正进入
+live boundary、且仍满足外部 Authority 和一次性授权门槛时，才允许显式调用
+`validate_materials_runtime()`；当前 e2 未授权，不能调用后者或任何 Provider。
+
 ## 给独立 reviewer 的要求
 
 reviewer 应返回 `PASS`、`FAIL` 或 `INCONCLUSIVE`，并至少说明：

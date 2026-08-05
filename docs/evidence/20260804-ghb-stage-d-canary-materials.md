@@ -88,8 +88,12 @@ UTF-8(json.dumps(value, sort_keys=true, separators=(",", ":"),
 ```
 
 `tools.ghb_phase1b.materials` 提供 `canonical_material_bytes`、
-`canonical_material_digest` 和 `validate_materials_draft`。其职责是验证非机密草案，
-不是替代 `validate_authorization_packet`。
+`canonical_material_digest`、`validate_materials_draft` 和显式的
+`validate_materials_runtime`。前者只验证非机密草案的结构、摘要绑定和安全路径语法，
+不得打开 Codex Home 或读取凭据，因而可在 clean clone 中重放；后者只允许由 live
+boundary 显式调用，用于重新检查当前主机上的 bridge、CLI 和 bounded Home 实体及内容摘要。
+测试回执、独立 source review 和普通材料预检只能调用 draft validator；二者都不是
+`validate_authorization_packet` 的替代品。
 
 `token_accounting` 当前只能选择：
 

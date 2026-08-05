@@ -1,10 +1,10 @@
-# Stage-D e2 / E2H36 I2 review handoff
+# Stage-D e2 / E2H37 I2 review handoff
 
 ## Frozen target
 
-- implementation commit: `a0e014389dc1a92c628c3683ecdd9e63d7219784`
-- Stage-D source digest: `sha256:6e741e99c355d2760b983f7e9c0db119e43ecc26a31426df964a7071e57c0cf1`
-- local test receipt: `352 discovered / 351 executed / 1 skipped`
+- implementation commit: `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`
+- Stage-D source digest: `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`
+- local test receipt: `353 discovered / 352 executed / 1 skipped`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -27,6 +27,10 @@ tree or a prior generation.
    - `docs/evidence/20260805-ghb-stage-d-e2-readiness-manifest.json`
    - `docs/evidence/20260805-ghb-stage-d-test-receipt.json`
    - `docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json`
+   - Receipt replay must use the frozen credential-free test environment and must
+     not call `validate_materials_runtime()` or read Provider Home bytes. The
+     tracked materials draft is clone-portable; only an explicit live boundary
+     may invoke host-artifact validation.
 3. Inspect `authority_deployment.py` and `completion_authority_service.py` and verify that no caller-provided status,
    `instrument-pass`, or boolean-only observation can create a positive result.
    Verify that Completion Authority Attestation uses its own domain/key, a
