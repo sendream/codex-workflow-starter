@@ -195,6 +195,39 @@ class MaterialsTests(unittest.TestCase):
                 with self.assertRaises(MaterialsError):
                     validate_materials_draft(value)
 
+    def test_runtime_route_cannot_be_unpopulated(self) -> None:
+        mutations = {
+            "approved_argv": None,
+            "outer_executable_digest": None,
+            "codex_binary_digest": None,
+            "codex_home_digest": None,
+        }
+        for field, replacement in mutations.items():
+            value = load_materials_template(TEMPLATE)
+            value["runtime"][field] = replacement
+            with self.subTest(field=field):
+                with self.assertRaises(MaterialsError):
+                    validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["provider_home"]["digest"] = None
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+    def test_runtime_route_paths_must_be_existing_source_bound_files(self) -> None:
+        mutations = (
+            (1, str(Path.cwd() / "tools/ghb_phase1b" / "missing-bridge.py")),
+            (1, str(Path.cwd() / "tools/ghb_phase1b" / ".." / "codex_bridge.py")),
+            (3, "/tmp/not-installed/lib/node_modules/@openai/codex/bin/codex.js"),
+            (5, "/tmp"),
+        )
+        for index, replacement in mutations:
+            value = load_materials_template(TEMPLATE)
+            value["runtime"]["approved_argv"][index] = replacement
+            with self.subTest(index=index):
+                with self.assertRaises(MaterialsError):
+                    validate_materials_draft(value)
+
     def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
         value = load_materials_template(TEMPLATE)
         self.assertIn(

@@ -29,6 +29,13 @@ from .egress_guard import (
     egress_guard_digest,
     validate_egress_guard_record,
 )
+from .codex_bridge import (
+    BridgeError,
+    digest_codex_binary,
+    digest_codex_home,
+    validate_live_bridge_argv,
+    validate_provider_home_shape,
+)
 
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
@@ -535,28 +542,43 @@ def _validate_approved_argv(runtime: Mapping[str, object]) -> None:
     """
 
     argv = runtime["approved_argv"]
-    if argv is None:
-        return
     if not isinstance(argv, list) or len(argv) != 16:
         raise MaterialsError("runtime.approved_argv must use the closed bridge shape")
     if any(type(item) is not str or not item for item in argv):
         raise MaterialsError("runtime.approved_argv contains an invalid item")
+    try:
+        validate_live_bridge_argv(
+            argv,
+            approved_executable=_EXPECTED_OUTER_EXECUTABLE,
+            expected_entrypoint=_REPOSITORY_ROOT / "tools" / "ghb_phase1b" / "codex_bridge.py",
+            strict_route=True,
+        )
+    except BridgeError as error:
+        raise MaterialsError(str(error)) from error
     if argv[0] != _EXPECTED_OUTER_EXECUTABLE:
         raise MaterialsError("runtime.approved_argv outer executable drifted")
     bridge = Path(argv[1])
-    if not bridge.is_absolute() or bridge.name != "codex_bridge.py":
-        raise MaterialsError("runtime.approved_argv bridge path is not absolute")
     try:
-        bridge.relative_to(_REPOSITORY_ROOT)
-    except ValueError as error:
-        raise MaterialsError("runtime.approved_argv bridge escapes the repository") from error
+        bridge_resolved = bridge.resolve(strict=True)
+    except OSError as error:
+        raise MaterialsError("runtime.approved_argv bridge path cannot be resolved") from error
+    if bridge.is_symlink() or bridge_resolved != (
+        _REPOSITORY_ROOT / "tools" / "ghb_phase1b" / "codex_bridge.py"
+    ).resolve():
+        raise MaterialsError("runtime.approved_argv bridge path is not source-bound")
     if argv[2] != "--codex-executable" or not Path(argv[3]).is_absolute():
         raise MaterialsError("runtime.approved_argv Codex executable binding is invalid")
     if not argv[3].endswith(_EXPECTED_CODEX_EXECUTABLE_SUFFIX):
         raise MaterialsError("runtime.approved_argv Codex executable is not the resolved CLI")
+    codex_executable = Path(argv[3])
+    if codex_executable.is_symlink() or not codex_executable.is_file():
+        raise MaterialsError("runtime.approved_argv Codex executable is not a regular file")
     if argv[4] != "--codex-home" or not Path(argv[5]).is_absolute():
         raise MaterialsError("runtime.approved_argv Codex Home binding is invalid")
-    if argv[5] in {"/", str(_REPOSITORY_ROOT)}:
+    codex_home = Path(argv[5])
+    if codex_home.is_symlink() or not codex_home.is_dir():
+        raise MaterialsError("runtime.approved_argv Codex Home is not a regular directory")
+    if codex_home.resolve() in {Path("/"), _REPOSITORY_ROOT.resolve()}:
         raise MaterialsError("runtime.approved_argv Codex Home is unbounded")
     if argv[6] != "--codex-binary-digest" or argv[7] != runtime["codex_binary_digest"]:
         raise MaterialsError("runtime.approved_argv binary digest is not bound")
@@ -577,6 +599,22 @@ def _validate_approved_argv(runtime: Mapping[str, object]) -> None:
     provider_home = _require_mapping(runtime["provider_home"], "runtime.provider_home")
     if provider_home["digest"] != runtime["codex_home_digest"]:
         raise MaterialsError("runtime Provider Home digest is not bound to argv")
+    try:
+        if digest_codex_binary(Path(argv[3])) != runtime["codex_binary_digest"]:
+            raise MaterialsError("runtime Codex executable content digest drifted")
+        home_shape = validate_provider_home_shape(codex_home)
+        if tuple(home_shape["allowed_files"]) != tuple(provider_home["allowed_files"]):
+            raise MaterialsError("runtime Provider Home allowlist is not bound to argv")
+        if digest_codex_home(codex_home) != runtime["codex_home_digest"]:
+            raise MaterialsError("runtime Provider Home content digest drifted")
+    except BridgeError as error:
+        raise MaterialsError(str(error)) from error
+    try:
+        digest = digest_codex_binary(Path(argv[0]))
+    except BridgeError as error:
+        raise MaterialsError(str(error)) from error
+    if digest != runtime["outer_executable_digest"]:
+        raise MaterialsError("runtime outer executable content digest drifted")
 
 
 def _validate_runtime(value: object) -> None:
@@ -593,14 +631,14 @@ def _validate_runtime(value: object) -> None:
         if runtime["schedule_digests"][name] != _EXPECTED_SCHEDULE_DIGESTS[name]:
             raise MaterialsError(f"runtime.schedule_digests.{name} is not bound to the frozen schedule")
     for name in ("outer_executable_digest", "codex_binary_digest", "codex_home_digest"):
-        _validate_digest(runtime[name], f"runtime.{name}", nullable=True)
+        _validate_digest(runtime[name], f"runtime.{name}")
     home = _require_mapping(runtime["provider_home"], "runtime.provider_home")
     _closed(home, _PROVIDER_HOME_FIELDS, "runtime.provider_home")
     if home["allowed_files"] != ["auth.json", "config.toml"]:
         raise MaterialsError("runtime.provider_home.allowed_files drifted")
     if home["content_status"] != "excluded":
         raise MaterialsError("Provider Home content must remain excluded")
-    _validate_digest(home["digest"], "runtime.provider_home.digest", nullable=True)
+    _validate_digest(home["digest"], "runtime.provider_home.digest")
     _validate_approved_argv(runtime)
     _validate_token_accounting(runtime["token_accounting"], "runtime.token_accounting")
 
