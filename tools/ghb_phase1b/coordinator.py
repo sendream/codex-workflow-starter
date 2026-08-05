@@ -560,6 +560,7 @@ def run_authorized_screen(
     allowed_environment: frozenset[str] = frozenset(),
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
+    runtime_commit: str | None = None,
     runtime_artifacts: Mapping[str, object] | None = None,
 ) -> Mapping[str, object]:
     if allowed_environment:
@@ -573,6 +574,7 @@ def run_authorized_screen(
         frozen=frozen,
         source_root=source_root,
         adapter_argv=adapter_argv,
+        runtime_commit=runtime_commit,
         runtime_artifacts=runtime_artifacts,
     )
     adapter = AuthorizedCommandAdapter(
@@ -611,6 +613,7 @@ def run_authorized_formal(
     allowed_environment: frozenset[str] = frozenset(),
     max_stdout_bytes: int = 1_048_576,
     max_stderr_bytes: int = 1_048_576,
+    runtime_commit: str | None = None,
     runtime_artifacts: Mapping[str, object] | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
@@ -625,6 +628,7 @@ def run_authorized_formal(
         frozen=frozen,
         source_root=source_root,
         adapter_argv=adapter_argv,
+        runtime_commit=runtime_commit,
         runtime_artifacts=runtime_artifacts,
     )
     adapter = AuthorizedCommandAdapter(

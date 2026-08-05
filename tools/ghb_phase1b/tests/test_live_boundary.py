@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import tempfile
 from functools import lru_cache
 import unittest
@@ -33,6 +34,10 @@ from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_rec
 
 def _digest(letter: str) -> str:
     return "sha256:" + letter * 64
+
+
+def _runtime_commit() -> str:
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
 
 def _review_record_digest() -> str:
@@ -186,7 +191,7 @@ def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
             json.dumps(evidence_body, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest(),
         "source_digest": stage_d_source_digest(Path.cwd()),
-        "runtime_commit": "0" * 40,
+        "runtime_commit": _runtime_commit(),
         "issued_at_utc": "2026-08-05T00:00:00Z",
         "expires_at_utc": "2026-08-05T23:00:00Z",
         "ledger_head": digest,
@@ -656,6 +661,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
         self.assertTrue(permit.boundary["preflight_digest"].startswith("sha256:"))
@@ -734,6 +740,26 @@ class LiveBoundaryTests(unittest.TestCase):
                 adapter_argv=tuple(packet["approved_argv"]),
             )
 
+    @mock.patch("tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit")
+    @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
+    def test_runtime_commit_must_bind_current_stage_source(
+        self, _tree_check: mock.Mock, committed_digest: mock.Mock
+    ) -> None:
+        committed_digest.return_value = _digest("9")
+        packet = _packet()
+        with self.assertRaises(LiveBoundaryError):
+            authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
+                runtime_artifacts=_runtime_artifacts(),
+            )
+        committed_digest.assert_called_once_with(Path.cwd(), _runtime_commit())
+
     def test_live_authorization_requires_external_attestation(self) -> None:
         packet = _packet()
         artifacts = _runtime_artifacts()
@@ -758,6 +784,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
                 runtime_artifacts=artifacts,
             )
 
@@ -777,6 +804,7 @@ class LiveBoundaryTests(unittest.TestCase):
                     frozen=_frozen(),
                     source_root=Path.cwd(),
                     adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_commit=_runtime_commit(),
                     runtime_artifacts=artifacts,
                 )
 
@@ -793,6 +821,7 @@ class LiveBoundaryTests(unittest.TestCase):
                     frozen=_frozen(),
                     source_root=Path.cwd(),
                     adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_commit=_runtime_commit(),
                     runtime_artifacts=_runtime_artifacts(),
                 )
 
@@ -809,6 +838,7 @@ class LiveBoundaryTests(unittest.TestCase):
                     frozen=_frozen(),
                     source_root=Path.cwd(),
                     adapter_argv=tuple(packet["approved_argv"]),
+                    runtime_commit=_runtime_commit(),
                     runtime_artifacts=_runtime_artifacts(),
                 )
 
@@ -843,6 +873,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
         self.assertEqual(permit.boundary["authorization_id"], "approval-1")
@@ -885,6 +916,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
         self.assertIsInstance(permit.boundary["approved_argv"], tuple)
@@ -911,6 +943,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=("/usr/bin/false", "--fixed"),
+                runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
 

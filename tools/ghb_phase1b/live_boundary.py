@@ -27,6 +27,7 @@ from .frozen_inputs import (
     FrozenInputs,
     assert_benchmark_tree_unchanged,
     stage_d_source_digest,
+    stage_d_source_digest_at_commit,
 )
 from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
 from .preflight import PreflightError, run_read_only_preflight
@@ -434,6 +435,9 @@ class LiveRunPermit:
             raise LiveBoundaryError("live permit source commit is invalid")
         if self.boundary.get("implementation_commit") != self.source_commit:
             raise LiveBoundaryError("live permit source commit binding is invalid")
+        runtime_commit = self.boundary.get("runtime_commit")
+        if not isinstance(runtime_commit, str) or re.fullmatch(r"[0-9a-f]{40}", runtime_commit) is None:
+            raise LiveBoundaryError("live permit runtime commit binding is invalid")
         if self.boundary.get("stage_d_source_digest") != self.stage_d_source_digest:
             raise LiveBoundaryError("live permit Stage-D source binding is invalid")
         if _canonical_digest(dict(self.boundary)) != self.boundary_digest:
@@ -564,6 +568,7 @@ def authorize_live_run(
     frozen: FrozenInputs,
     source_root: Path,
     adapter_argv: Sequence[str],
+    runtime_commit: str | None = None,
     runtime_artifacts: Mapping[str, object] | None = None,
 ) -> LiveRunPermit:
     """Perform every admission check before a real adapter can be created.
@@ -585,12 +590,22 @@ def authorize_live_run(
         stage_digest = stage_d_source_digest(Path(source_root))
         if authorization_packet is None:
             raise LiveBoundaryError("explicit live authorization packet is required")
+        if not isinstance(runtime_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
+            raise LiveBoundaryError("explicit Stage-D runtime commit is required")
         packet = validate_authorization_packet(authorization_packet)
+        try:
+            committed_runtime_digest = stage_d_source_digest_at_commit(
+                Path(source_root), runtime_commit
+            )
+        except FrozenInputError as error:
+            raise LiveBoundaryError(str(error)) from error
+        if committed_runtime_digest != stage_digest:
+            raise LiveBoundaryError("Stage-D runtime commit is not bound to current source closure")
         validate_runtime_artifacts(
             packet=packet,
             runtime_artifacts=runtime_artifacts,
             require_external_attestation=True,
-            runtime_commit=frozen.implementation_commit,
+            runtime_commit=runtime_commit,
         )
         if packet["stage_d_source_digest"] != stage_digest:
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
@@ -670,6 +685,7 @@ def authorize_live_run(
     boundary.update(
         {
             "implementation_commit": frozen.implementation_commit,
+            "runtime_commit": runtime_commit,
             "source_root": str(Path(source_root).resolve()),
             "stage_d_source_digest": stage_digest,
             "manifest_digest": manifest_digest,

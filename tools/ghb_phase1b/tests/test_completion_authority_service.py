@@ -18,6 +18,7 @@ from tools.ghb_phase1b.completion_authority_service import (
     CompletionAuthorityLedger,
     CompletionAuthorityServer,
 )
+from tools.ghb_phase1b.authority_deployment import _attestation_payload
 from tools.ghb_phase1b.generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
@@ -29,6 +30,61 @@ import tools.ghb_phase1b.generation_termination as generation_termination
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_attestation_payload_projection_matches_service_closed_body(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            body = {
+                "record_type": "stage-d-authority-attestation-v1",
+                "schema_version": 1,
+                "authority_id": ledger.authority_id,
+                "algorithm": ledger.algorithm,
+                "key_id": ledger.key_id,
+                "contract_digest": "sha256:" + "a" * 64,
+                "evidence_body_digest": "sha256:" + "b" * 64,
+                "source_digest": "sha256:" + "c" * 64,
+                "runtime_commit": "d" * 40,
+                "issued_at_utc": "2026-08-05T00:00:00Z",
+                "expires_at_utc": "2026-08-05T01:00:00Z",
+                "ledger_head": ledger.head_digest,
+                "challenge": "e" * 64,
+                "signature": "f" * 64,
+            }
+            challenge = ledger.issue_attestation_challenge()
+            projected = _attestation_payload(body)
+            result = ledger.attest(projected, challenge=str(challenge["challenge"]))
+            self.assertEqual(result["challenge"], challenge["challenge"])
+
+    def test_attestation_with_stale_ledger_head_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            payload = json.dumps(
+                {
+                    "record_type": "stage-d-authority-attestation-v1",
+                    "schema_version": 1,
+                    "authority_id": ledger.authority_id,
+                    "algorithm": ledger.algorithm,
+                    "key_id": ledger.key_id,
+                    "contract_digest": "sha256:" + "a" * 64,
+                    "evidence_body_digest": "sha256:" + "b" * 64,
+                    "source_digest": "sha256:" + "c" * 64,
+                    "runtime_commit": "d" * 40,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+            challenge = ledger.issue_attestation_challenge()
+            attestation = ledger.attest(payload, challenge=str(challenge["challenge"]))
+            ledger.prepare(b"advance-ledger")
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_attestation(
+                    payload,
+                    challenge=str(attestation["challenge"]),
+                    issued_at_utc=str(attestation["issued_at_utc"]),
+                    expires_at_utc=str(attestation["expires_at_utc"]),
+                    ledger_head=str(attestation["ledger_head"]),
+                    signature=str(attestation["signature"]),
+                )
+
     def test_prepare_is_idempotent_but_binding_is_single_use(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger_path = Path(raw) / "ledger.jsonl"

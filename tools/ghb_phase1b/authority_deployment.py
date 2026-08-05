@@ -83,6 +83,12 @@ _ATTESTATION_FIELDS = frozenset(
         "issued_at_utc", "expires_at_utc", "ledger_head", "challenge", "signature",
     }
 )
+_ATTESTATION_BODY_FIELDS = frozenset(
+    {
+        "record_type", "schema_version", "authority_id", "algorithm", "key_id",
+        "contract_digest", "evidence_body_digest", "source_digest", "runtime_commit",
+    }
+)
 _EVIDENCE_FIELDS = frozenset(
     {
         "kind", "observed", "execution_id", "captured_by", "fact_record_type",
@@ -162,8 +168,7 @@ def _parse_attestation_timestamp(value: object, label: str) -> datetime:
 
 
 def _attestation_payload(attestation: Mapping[str, object]) -> bytes:
-    body = dict(attestation)
-    body.pop("signature", None)
+    body = {key: attestation[key] for key in _ATTESTATION_BODY_FIELDS if key in attestation}
     return _canonical(body)
 
 

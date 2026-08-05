@@ -224,10 +224,54 @@ def stage_d_source_digest(source_root: Path) -> str:
     return "sha256:" + digest.hexdigest()
 
 
+def stage_d_source_digest_at_commit(source_root: Path, commit: str) -> str:
+    """Digest the committed Stage-D closure for an explicit runtime commit."""
+
+    if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
+        raise FrozenInputError("Stage-D runtime commit is invalid")
+    root = Path(source_root).resolve()
+    try:
+        listing = subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-r", "--name-only", commit, _STAGE_D_RUNTIME_ROOT],
+            check=False, capture_output=True,
+        )
+    except OSError as error:
+        raise FrozenInputError("cannot inspect committed Stage-D runtime") from error
+    if listing.returncode != 0:
+        raise FrozenInputError("Stage-D runtime commit is not readable")
+    entries: list[tuple[str, bytes]] = []
+    for raw in listing.stdout.splitlines():
+        relative = raw.decode("utf-8")
+        if "/tests/" in f"/{relative}/" or "/__pycache__/" in f"/{relative}/":
+            continue
+        if not relative.endswith((".py", ".json")):
+            continue
+        try:
+            payload = subprocess.run(
+                ["git", "-C", str(root), "show", f"{commit}:{relative}"],
+                check=False, capture_output=True,
+            )
+        except OSError as error:
+            raise FrozenInputError("cannot read committed Stage-D runtime") from error
+        if payload.returncode != 0:
+            raise FrozenInputError("committed Stage-D runtime file is unreadable")
+        entries.append((relative, payload.stdout))
+    if not entries:
+        raise FrozenInputError("committed Stage-D runtime closure is empty")
+    digest = hashlib.sha256()
+    for relative, payload in entries:
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
 __all__ = [
     "FrozenInputError",
     "FrozenInputs",
     "assert_benchmark_tree_unchanged",
     "stage_d_source_digest",
+    "stage_d_source_digest_at_commit",
     "load_frozen_inputs",
 ]

@@ -399,6 +399,9 @@ class CompletionAuthorityLedger:
             raise AuthorityProtocolError("attestation timestamps are invalid")
         if not isinstance(ledger_head, str) or _DIGEST.fullmatch(ledger_head) is None:
             raise AuthorityProtocolError("attestation ledger head is invalid")
+        with self._lock:
+            if ledger_head != self.head_digest:
+                raise AuthorityProtocolError("attestation ledger head is stale")
         if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{64}", signature):
             raise AuthorityProtocolError("attestation signature is invalid")
         body = _attestation_body(
