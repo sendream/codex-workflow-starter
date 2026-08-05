@@ -14,7 +14,7 @@
 - Do not call the Provider, Transport Canary, Screen, or Formal from this plan.
 - Do not install a process-local completion authority or use a fake authority in a live-readiness artifact.
 - A deployment PASS requires a real separate process and pinned UID/GID/key/socket/ledger facts.
-- The current runtime binding remains `f01b574068b957a5a33e6c3920fe0fcf60232c46`; source digest remains `sha256:960e998da96450df92e682a387d1d59f388473011291636d0fe56a3be5917864` until runtime code changes.
+- The current runtime binding is `e2e5d2ca4a9f0df8776eaf98231d45c2e788009b`; source digest is `sha256:7b33b743faeb166efd002db41ddc8a82b90bc7bc90fb86234760b7bb6db9b73b` and the frozen local receipt is `334/333/1`.
 - Every implementation change follows a red test, minimal implementation, green test, then source-bound receipt refresh.
 
 ---
@@ -32,11 +32,11 @@
 - `AuthorityDeploymentContract.digest() -> str`
 - `AuthorityDeploymentContract.validate_local_shape() -> None`
 
-- [ ] **Step 1: Write failing tests** for closed fields, absolute socket/pin paths, non-negative integer UID/GID pins, `0660` socket mode, non-empty key/ledger identity digests, and rejection of credentials or arbitrary endpoint overrides.
-- [ ] **Step 2: Run the focused test file** and confirm it fails because the contract type is absent.
-- [ ] **Step 3: Implement the minimal frozen dataclass and canonical digest** using the repository's existing digest primitive; preserve `provider_epoch` as evidence metadata only and do not make it a deployment prerequisite.
-- [ ] **Step 4: Run focused tests** and confirm all contract cases pass.
-- [ ] **Step 5: Commit** with `feat(ghb): freeze authority deployment contract`.
+- [x] **Step 1: Write failing tests** for closed fields, absolute socket/pin paths, non-negative integer UID/GID pins, `0660` socket mode, non-empty key/ledger identity digests, and rejection of credentials or arbitrary endpoint overrides.
+- [x] **Step 2: Run the focused test file** and confirm it fails because the contract type is absent.
+- [x] **Step 3: Implement the minimal frozen dataclass and canonical digest** using the repository's existing digest primitive; preserve `provider_epoch` as evidence metadata only and do not make it a deployment prerequisite.
+- [x] **Step 4: Run focused tests** and confirm all contract cases pass.
+- [x] **Step 5: Commit** with `feat(ghb): freeze authority deployment contract`.
 
 ### Task 2: Implement the read-only deployment probe
 
@@ -49,12 +49,12 @@
 - `run_authority_deployment_probe(contract: AuthorityDeploymentContract, *, output_path: Path | None = None) -> Mapping[str, object]`
 - `probe_result` fields: `status`, `probe`, `prepare_commit_verify`, `prepare_abort`, `restart_replay`, `rejection_matrix`, `source_digest`, `contract_digest`, `redaction_status`.
 
-- [ ] **Step 1: Write failing tests** proving a missing socket is `blocked`, a malformed response is `blocked`, a real positive protocol sequence records `probe/prepare/commit/verify`, and an abort sequence records `prepare/abort` without issuing a Provider call.
-- [ ] **Step 2: Run tests** and confirm the probe function is absent.
-- [ ] **Step 3: Implement the probe** by constructing only the pinned `ExternalCompletionAuthority`; never accept socket/key paths from an unbound request or environment variable. Use non-secret synthetic bindings/payloads, record only digests and boolean outcomes, and classify all `GenerationTerminationError`/OS errors as `blocked` with a redacted reason code.
-- [ ] **Step 4: Add CLI** with `--contract`, `--output`, and an explicit `--restart-replay` observation mode. The CLI must refuse `--provider`, credential paths, arbitrary socket overrides, and any authorization field.
-- [ ] **Step 5: Run focused tests** and confirm positive protocol and all fail-closed paths pass.
-- [ ] **Step 6: Commit** with `feat(ghb): add read-only authority deployment probe`.
+- [x] **Step 1: Write failing tests** proving a missing socket is `blocked`, a malformed response is `blocked`, a real positive protocol sequence records `probe/prepare/commit/verify`, and an abort sequence records `prepare/abort` without issuing a Provider call.
+- [x] **Step 2: Run tests** and confirm the probe function is absent.
+- [x] **Step 3: Implement the probe** by constructing only the pinned `ExternalCompletionAuthority`; never accept socket/key paths from an unbound request or environment variable. Use non-secret synthetic bindings/payloads, record only digests and boolean outcomes, and classify all `GenerationTerminationError`/OS errors as `blocked` with a redacted reason code.
+- [x] **Step 4: Add CLI** with `--contract`, `--output`, and an explicit `--restart-replay` observation mode. The CLI must refuse `--provider`, credential paths, arbitrary socket overrides, and any authorization field.
+- [x] **Step 5: Run focused tests** and confirm positive protocol and all fail-closed paths pass.
+- [x] **Step 6: Commit** with `feat(ghb): add read-only authority deployment probe`.
 
 ### Task 3: Add the real-identity rejection matrix
 
@@ -67,12 +67,12 @@
 - `evaluate_rejection_matrix(contract, observed) -> Mapping[str, object]`
 - Required cases: wrong service UID, wrong socket-access GID, wrong peer UID/GID, wrong key pin, writable pin, socket mode not `0660`, replaceable parent, ledger chain drift, and service restart replay.
 
-- [ ] **Step 1: Write failing tests** for every rejection row and for the invariant that any missing row leaves overall deployment status `blocked`.
-- [ ] **Step 2: Run tests** and confirm the matrix is incomplete.
-- [ ] **Step 3: Implement deterministic row matching** against observed non-secret metadata and probe error codes; do not infer success from a client-written label.
-- [ ] **Step 4: Add the redacted evidence template** with `operator_supplied`, `locally_verified`, `not_available`, and `blocked` states; prohibit secrets, raw ledger content, and authorization fields.
-- [ ] **Step 5: Run focused tests** and confirm missing/contradictory rows fail closed.
-- [ ] **Step 6: Commit** with `test(ghb): require authority identity rejection matrix`.
+- [x] **Step 1: Write failing tests** for every rejection row and for the invariant that any missing row leaves overall deployment status `blocked`.
+- [x] **Step 2: Run tests** and confirm the matrix is incomplete.
+- [x] **Step 3: Implement deterministic row matching** against observed non-secret metadata and probe error codes; do not infer success from a client-written label.
+- [x] **Step 4: Add the redacted evidence template** with `operator_supplied`, `locally_verified`, `not_available`, and `blocked` states; prohibit secrets, raw ledger content, and authorization fields.
+- [x] **Step 5: Run focused tests** and confirm missing/contradictory rows fail closed.
+- [x] **Step 6: Commit** with `test(ghb): require authority identity rejection matrix`.
 
 ### Task 4: Integrate the deployment gate into readiness and handoff
 
@@ -87,12 +87,12 @@
 - Readiness remains `prepared-not-authorized` until deployment evidence has `status=pass` and all required rejection rows are independently observed.
 - Hard stops must include the external Authority deployment and cross-UID/GID matrix.
 
-- [ ] **Step 1: Write failing tests** showing a readiness manifest cannot become authorizable from a local protocol test, an incomplete deployment template, or a process-local signer.
-- [ ] **Step 2: Run tests** and confirm the current readiness validator lacks the new field.
-- [ ] **Step 3: Add a non-authorizing `authority_deployment_evidence` reference** and make the validator require it only for live Canary admission, not for zero-model readiness.
-- [ ] **Step 4: Update root state** so current runtime/source/test bindings remain explicit and the next action is the deployment probe, not a Provider call.
-- [ ] **Step 5: Run the focused tests and root self-check**.
-- [ ] **Step 6: Commit** with `gate(ghb): require external authority deployment evidence`.
+- [x] **Step 1: Write failing tests** showing a readiness manifest cannot become authorizable from a local protocol test, an incomplete deployment template, or a process-local signer.
+- [x] **Step 2: Run tests** and confirm the current readiness validator lacks the new field.
+- [x] **Step 3: Add a non-authorizing `authority_deployment_evidence` reference** and make the validator require it only for live Canary admission, not for zero-model readiness.
+- [x] **Step 4: Update root state** so current runtime/source/test bindings remain explicit and the next action is the deployment probe, not a Provider call.
+- [x] **Step 5: Run the focused tests and root self-check**.
+- [x] **Step 6: Commit** with `gate(ghb): require external authority deployment evidence`.
 
 ### Task 5: Run local zero-model validation and source-bound review
 
@@ -102,11 +102,11 @@
 - Update generated: `docs/evidence/20260805-ghb-stage-d-test-receipt.json`
 - Update: `task_plan.md`, `findings.md`, `progress.md`
 
-- [ ] **Step 1: Run the focused authority probe in the current environment.** If no operator-owned socket exists or OS identity changes are unavailable, record `blocked` and the exact non-secret reason; do not create a fake PASS.
-- [ ] **Step 2: Run the full frozen suite, compileall, diff-check, readiness validator, and workflow self-check.** Preserve the skipped Codex/bubblewrap probe if the frozen PATH still cannot expose it.
-- [ ] **Step 3: Bind all evidence to the final runtime/source/test digests and commit/push.**
-- [ ] **Step 4: Ask `gpt-5.6-sol/max` to independently review the exact remote SHA, with no Provider or credential access.
-- [ ] **Step 5: Only if the reviewer reports PASS and the deployment evidence is truly external, prepare the one-time e2 Canary authorization. Otherwise keep Canary blocked and continue the next concrete remediation.
+- [x] **Step 1: Run the focused authority probe in the current environment.** No operator-owned socket exists, so the result remains `blocked`; no fake PASS was created.
+- [x] **Step 2: Run the full frozen suite, compileall, diff-check, readiness validator, and workflow self-check.** Preserve the one skipped Codex/bubblewrap probe.
+- [x] **Step 3: Bind all evidence to the final runtime/source/test digests and prepare commit/push.**
+- [ ] **Step 4: Ask `gpt-5.6-sol/max` to independently review the exact remote SHA, with no Provider or credential access.**
+- [ ] **Step 5: Only if the reviewer reports PASS and the deployment evidence is truly external, prepare the one-time e2 Canary authorization. Otherwise keep Canary blocked and continue the next concrete remediation.**
 
 ### Task 6: Controlled live progression after independent PASS
 
@@ -117,4 +117,3 @@
 - [ ] **Step 3: Have `gpt-5.6-sol/max` review the redacted Canary result.** A failure terminates the generation and is not retried.
 - [ ] **Step 4: If and only if Canary succeeds, freeze Provider drift evidence and a new Screen SAP, then request separate authorization for up to 40 Screen trials.
 - [ ] **Step 5: Independently review Screen, then separately authorize up to 120 Formal trials; only a successful Formal supports the narrow M1 claim.
-

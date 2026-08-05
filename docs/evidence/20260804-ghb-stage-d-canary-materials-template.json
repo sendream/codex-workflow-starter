@@ -1,23 +1,36 @@
 {
-  "record_type": "stage_d_canary_materials_v1",
-  "schema_version": "stage-d-canary-materials-v1",
-  "status": "prepared-not-authorized",
-  "identity": {
-    "runtime_implementation_head": "7caa0afcbf7606d50978cbafc408c59723c4cdb0",
-    "stage_d_source_digest": "sha256:d3c4eaa40661f6638de9885d75fea596805f56687196d6ca809b6d4961e9f1ce",
-    "suite_generation": "ghb-calibration-v2-g10",
-    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
-    "model": "gpt-5.6-sol",
-    "model_digest_kind": "route-contract",
-    "reasoning_effort": "high",
-    "frozen_benchmark_commit": "021ed4e0196d7149084f905453fae443510cf14e"
+  "authorization_drafts": {
+    "canary": {
+      "authorization_id": null,
+      "authorization_scope_digest": null,
+      "predecessor_receipt_digest": null,
+      "predecessor_review_digest": null,
+      "single_use_nonce": null,
+      "user_authorized": false
+    },
+    "formal": {
+      "authorization_id": null,
+      "authorization_scope_digest": null,
+      "predecessor_receipt_digest": "pending-screen-receipt",
+      "predecessor_review_digest": "pending-screen-review",
+      "single_use_nonce": null,
+      "user_authorized": false
+    },
+    "screen": {
+      "authorization_id": null,
+      "authorization_scope_digest": null,
+      "predecessor_receipt_digest": "pending-canary-receipt",
+      "predecessor_review_digest": null,
+      "single_use_nonce": null,
+      "user_authorized": false
+    }
   },
   "contracts": {
-    "endpoint": {
+    "configuration": {
       "artifact": null,
       "digest": null
     },
-    "configuration": {
+    "endpoint": {
       "artifact": null,
       "digest": null
     },
@@ -25,63 +38,6 @@
       "artifact": null,
       "digest": null
     }
-  },
-  "runtime": {
-    "screen_trial_cap": 40,
-    "formal_trial_cap": 120,
-    "schedule_digests": {
-      "screen": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22",
-      "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507"
-    },
-    "approved_argv": null,
-    "outer_executable_digest": null,
-    "codex_binary_digest": null,
-    "codex_home_digest": null,
-    "provider_home": {
-      "allowed_files": [
-        "auth.json",
-        "config.toml"
-      ],
-      "content_status": "excluded",
-      "digest": null
-    },
-    "token_accounting": {
-      "mode": "unavailable",
-      "source": "provider-explicit-only",
-      "estimation_allowed": false,
-      "missing_usage_action": "record-unavailable"
-    }
-  },
-  "authorization_drafts": {
-    "canary": {
-      "authorization_id": null,
-      "user_authorized": false,
-      "authorization_scope_digest": null,
-      "single_use_nonce": null,
-      "predecessor_receipt_digest": null,
-      "predecessor_review_digest": null
-    },
-    "screen": {
-      "authorization_id": null,
-      "user_authorized": false,
-      "authorization_scope_digest": null,
-      "single_use_nonce": null,
-      "predecessor_receipt_digest": "pending-canary-receipt",
-      "predecessor_review_digest": null
-    },
-    "formal": {
-      "authorization_id": null,
-      "user_authorized": false,
-      "authorization_scope_digest": null,
-      "single_use_nonce": null,
-      "predecessor_receipt_digest": "pending-screen-receipt",
-      "predecessor_review_digest": "pending-screen-review"
-    }
-  },
-  "preflight": {
-    "stage_d_tests": 326,
-    "zero_model_calls": 0,
-    "status": "local-only"
   },
   "hard_stops": [
     "missing external endpoint/provider evidence or runtime contract",
@@ -93,5 +49,49 @@
     "Canary failure, timeout, zero-call or receipt mismatch",
     "Screen is not exactly 40 passing unique trials",
     "Formal is not separately authorized after independent Screen review"
-  ]
+  ],
+  "identity": {
+    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+    "frozen_benchmark_commit": "021ed4e0196d7149084f905453fae443510cf14e",
+    "model": "gpt-5.6-sol",
+    "model_digest_kind": "route-contract",
+    "reasoning_effort": "high",
+    "runtime_implementation_head": "e2e5d2ca4a9f0df8776eaf98231d45c2e788009b",
+    "stage_d_source_digest": "sha256:7b33b743faeb166efd002db41ddc8a82b90bc7bc90fb86234760b7bb6db9b73b",
+    "suite_generation": "ghb-calibration-v2-g10"
+  },
+  "preflight": {
+    "stage_d_tests": 334,
+    "status": "local-only",
+    "zero_model_calls": 0
+  },
+  "record_type": "stage_d_canary_materials_v1",
+  "runtime": {
+    "approved_argv": null,
+    "codex_binary_digest": null,
+    "codex_home_digest": null,
+    "formal_trial_cap": 120,
+    "outer_executable_digest": null,
+    "provider_home": {
+      "allowed_files": [
+        "auth.json",
+        "config.toml"
+      ],
+      "content_status": "excluded",
+      "digest": null
+    },
+    "schedule_digests": {
+      "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507",
+      "screen": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22"
+    },
+    "screen_trial_cap": 40,
+    "token_accounting": {
+      "estimation_allowed": false,
+      "missing_usage_action": "record-unavailable",
+      "mode": "unavailable",
+      "source": "provider-explicit-only"
+    }
+  },
+  "schema_version": "stage-d-canary-materials-v1",
+  "status": "prepared-not-authorized"
 }

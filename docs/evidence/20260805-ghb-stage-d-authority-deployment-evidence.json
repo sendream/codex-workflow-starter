@@ -1,8 +1,9 @@
 {
   "contract_digest": "sha256:a878f3f0bc9707f731bbbc4f4a60a460820fb61d224f1711591afea12bfe7ccf",
   "credentials_read": false,
-  "digest": "sha256:ea76308bfc748703b016e912f6513b04d96b01ddadabaeab61f4f076414c455f",
+  "digest": "sha256:4dd002c1708c3f5a012fa4918a73c162fceb70e48282f4176c57df7fdef59e49",
   "observed_external_process": false,
+  "operator_observation_digest": null,
   "provider_calls": 0,
   "record_type": "stage-d-authority-deployment-evidence-v1",
   "redaction_status": "pass",
@@ -39,48 +40,84 @@
   "status": "blocked",
   "steps": {
     "prepare_abort": {
-      "digest": "sha256:9f7eb4fe0fdce7804761f3bbe3ad6f065d2d40b357740d176d04221b7216b77e",
+      "digest": "sha256:3b357fc1724774c9f940cb67caabb463c1c8c6fa626fd4e123347c7a1eb80752",
       "evidence": {
-        "kind": "authority-probe",
-        "observed": false
+        "captured_by": "authority-probe-host",
+        "execution_id": "blocked-local-probe",
+        "fact_digest": "sha256:aea87045343bf789a01ddaaa3b7e7c46b875fe2de95c3e434c3b645cf8ec1a3a",
+        "fact_record_type": "stage-d-authority-raw-fact-v1",
+        "facts": {
+          "reason_code": "authority-unavailable"
+        },
+        "kind": "authority-prepare_abort",
+        "observed": false,
+        "raw_fact_digest": null,
+        "raw_fact_path": null
       },
-      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "evidence_digest": "sha256:3c1c6bf40185ec53b0851dcdc3f7dc65a26fd335445abbec7addd78f783ff6f2",
       "name": "prepare_abort",
       "outcome": "blocked",
       "record_type": "stage-d-authority-observation-leaf-v1",
       "source": "live-authority"
     },
     "prepare_commit_verify": {
-      "digest": "sha256:5d178275cff5582fccdf0e8ed55cf99ef376518711aebaa22eefa9c47e3173db",
+      "digest": "sha256:74f11c47618102f3e3e2b02aaeb03cd2c55a9085f817c801b8da2acc64ceb10e",
       "evidence": {
-        "kind": "authority-probe",
-        "observed": false
+        "captured_by": "authority-probe-host",
+        "execution_id": "blocked-local-probe",
+        "fact_digest": "sha256:aea87045343bf789a01ddaaa3b7e7c46b875fe2de95c3e434c3b645cf8ec1a3a",
+        "fact_record_type": "stage-d-authority-raw-fact-v1",
+        "facts": {
+          "reason_code": "authority-unavailable"
+        },
+        "kind": "authority-prepare_commit_verify",
+        "observed": false,
+        "raw_fact_digest": null,
+        "raw_fact_path": null
       },
-      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "evidence_digest": "sha256:fa867101e9803974b8510b4fee5a60252c87f3568349428784a7a9ba36cfbcd9",
       "name": "prepare_commit_verify",
       "outcome": "blocked",
       "record_type": "stage-d-authority-observation-leaf-v1",
       "source": "live-authority"
     },
     "probe": {
-      "digest": "sha256:e68ae2378766624b18e95c0f1a716bf26a63b4a9f3132b629bc21a5b7b14f9e2",
+      "digest": "sha256:37545bd87609e194079e9a0f80b931785fccd47a221e018e13e66735b8b4578e",
       "evidence": {
+        "captured_by": "authority-probe-host",
+        "execution_id": "blocked-local-probe",
+        "fact_digest": "sha256:aea87045343bf789a01ddaaa3b7e7c46b875fe2de95c3e434c3b645cf8ec1a3a",
+        "fact_record_type": "stage-d-authority-raw-fact-v1",
+        "facts": {
+          "reason_code": "authority-unavailable"
+        },
         "kind": "authority-probe",
-        "observed": false
+        "observed": false,
+        "raw_fact_digest": null,
+        "raw_fact_path": null
       },
-      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "evidence_digest": "sha256:b545d3bb1cdcb0679cb38b42c1dcfddd7a3e288d5cb53eb50df6ad3e70e758f2",
       "name": "probe",
       "outcome": "blocked",
       "record_type": "stage-d-authority-observation-leaf-v1",
       "source": "live-authority"
     },
     "restart_replay": {
-      "digest": "sha256:882c1bcbb8fd65259db4ff7ebc69216d65de3f4897dba46f49b2b10a832c0825",
+      "digest": "sha256:b0fe40a4a4ca677368b43d0afd8658a5e34636a71fe394a90241b6a3871cc589",
       "evidence": {
-        "kind": "authority-probe",
-        "observed": false
+        "captured_by": "authority-probe-host",
+        "execution_id": "blocked-local-probe",
+        "fact_digest": "sha256:aea87045343bf789a01ddaaa3b7e7c46b875fe2de95c3e434c3b645cf8ec1a3a",
+        "fact_record_type": "stage-d-authority-raw-fact-v1",
+        "facts": {
+          "reason_code": "authority-unavailable"
+        },
+        "kind": "authority-restart_replay",
+        "observed": false,
+        "raw_fact_digest": null,
+        "raw_fact_path": null
       },
-      "evidence_digest": "sha256:1d0d25b95389bf72dde9359f9acf14cedb635577d8960d4916277806beb7847b",
+      "evidence_digest": "sha256:c165858fe3ca3e6a32269378151763997341a11d23e5908d2276316668854c3a",
       "name": "restart_replay",
       "outcome": "not_observed",
       "record_type": "stage-d-authority-observation-leaf-v1",

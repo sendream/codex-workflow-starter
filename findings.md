@@ -54,13 +54,22 @@
 | F41 | e2 readiness/template/manifest 绑定旧 runtime/source 或缺少 credential boundary | S1 | fixed-locally-review-pending | 当前材料已重绑 `f7977d9`、source `sha256:b65cc1…`、credential boundary 和 274 tests；待推送复审 |
 | F42 | `c4205eb` max review 发现持久化 PASS receipt 只靠三份自摘要材料，跨进程可离线伪造 | S1 | fixed-locally / deployment-review-pending | `5a993ad`：外部 append-only ledger、prepare/commit/abort、key pin、peer UID/GID pin 和 allowlisted client 校验已实现；不同 UID 服务部署证据仍缺 |
 | F43 | clean clone 的 Generation contract 测试读取 ignored `.agent-state`，本地通过不能证明 source-bound 可复现 | S1 | resolved-locally / current-source-review-pending | tracked fixture 已进入 `tools/ghb_phase1b/tests/fixtures/`；当前 source 变更需新的 clean checkout 复核 |
-| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally / current-source-review-pending | `7caa0af` + current artifacts：Receipt v2、readiness manifest、run manifest 已绑定 `331/330/1`、当前 source closure 和非授权状态 |
+| F44 | readiness、run manifest、runtime/source/HEAD、测试数和 credential boundary 分散且缺少闭合校验 | S1 | fixed-locally / current-source-review-pending | `e2e5d2c` + current artifacts：Receipt v2、readiness manifest、run manifest 已绑定 `334/333/1`、当前 source closure 和非授权状态 |
 | F45 | Completion Authority 若在 Adapter 运行后才发现不可用，可能产生未被签发的 Provider 调用 | S1 | fixed-locally / external-service-review-pending | `f01b574`：reservation 在 Adapter 前执行，commit/abort 失败路径有回归测试；需要不同 UID 服务部署和 source-bound 复核 |
 | F46 | 外部 Authority socket 若保持 `0600`，不同 UID 客户端无法连接；仅拒绝同 UID 不能形成可部署的访问模型 | S1 | fixed-locally / deployment-review-pending | `f01b574`：socket `0660`、服务 UID/GID 与 socket access GID 分离、allowlisted client UID/GID、服务端 SO_PEERCRED 和客户端 pin；待真实跨进程部署证据 |
-| F47 | 新 Authority probe 将 `peer_uid/gid` 同时当作 socket/service owner 和 SO_PEERCRED peer，实际合同中的 1000 客户端身份会与 2000 服务身份冲突，真实部署会被拒绝 | S1 | fixed-locally / current-source-review-pending | `7caa0af`：拆分 service UID/GID、client UID/GID 与 socket access GID，并增加构造参数和身份复用负向测试；仍需 fresh source-bound review |
-| F48 | Authority probe 的 PASS 结果可由调用方直接传入 `pass` 字符串构造，readiness 只校验 digest/status，不能独立证明 probe/rejection/restart 事实 | S1 | fixed-locally / current-source-review-pending | `7caa0af`：immutable observed leaves、状态重算 verifier、readiness 接线和 forged-pass tests；仍需 fresh source-bound review |
+| F47 | 新 Authority probe 将 `peer_uid/gid` 同时当作 socket/service owner 和 SO_PEERCRED peer，实际合同中的 1000 客户端身份会与 2000 服务身份冲突，真实部署会被拒绝 | S1 | fixed-locally / current-source-review-pending | `e2e5d2c`：拆分 service UID/GID、client UID/GID 与 socket access GID，并增加构造参数和身份复用负向测试；仍需 fresh source-bound review |
+| F48 | Authority probe 的 PASS 结果可由调用方直接传入 `pass` 字符串构造，readiness 只校验 digest/status，不能独立证明 probe/rejection/restart 事实 | S1 | fixed-locally / current-source-review-pending | `e2e5d2c`：typed raw facts、状态重算 verifier、统一 bundle binding 和 forged-pass tests；仍需 fresh source-bound review |
 | F49 | Authority deployment evidence 尚未绑定到 live authorization boundary；可达服务不能替代完整 rejection/restart matrix 的资格证明 | S1 | open / blocks-review | independent max audit：需要 completion-authority deployment digest/ledger/rejection evidence 进入 e2 authorization scope，并在 live admission 重新校验 |
 | F50 | 尚无不同 service/client UID/GID 的真实跨进程 probe/prepare/commit/abort/verify/restart e2e 工件 | S1 | open / blocks-review | independent max audit：本地 Mock/contract tests 不能替代 operator-owned service deployment and restart evidence |
+| F51 | typed raw fact 文件和 operator observation digest 目前仍由本地 probe/调用方提供，未绑定可信 Authority instance、freshness、ledger head、签名或独立采集通道 | S1 | open / blocks-review | `e2e5d2c` 只完成结构化来源与 digest 校验；不能把自提交 raw fact 解释为外部部署证明，需 E2H25 operator evidence |
+| F52 | E2H24 已将 Authority contract/evidence digest 纳入 authorization scope、manifest 和 live admission，但 admission 仍只能验证提供的 bundle，不能替代 E2H25 的真实跨 UID/GID、重启和拒绝矩阵 | S1 | fixed-locally / external-evidence-pending | `manifest.py` 的统一 `verify_authority_deployment_binding()`；无合格 external bundle 时仍 fail-closed |
+
+## Current independent-review synthesis
+
+- 最新 `gpt-5.6-sol + max` 审查对当前实现的结论仍是 `INCONCLUSIVE`：正式 Suite 原始工件不可复核，且审查者指出 E2H23 的 raw fact 文件仍属于本地结构证据，不能自动升级为可信外部事实。
+- 本轮本地修复只解决可在仓库内证明的部分：typed raw facts、source/provenance 字段闭合、叶子状态重算、统一 Authority bundle verifier，以及 manifest/authorization/live admission 的 contract/evidence digest 绑定。
+- 不把 `operator_observation_digest`、本地 raw fact path、合成 PASS fixture 或 digest 自洽当作 E2H25；可信部署仍需要 operator-owned 真实服务、不同 UID/GID、socket/key/ledger 身份、prepare/commit/verify/abort/restart/replay/rejection matrix 和可复核的原始工件。
+- 因此当前允许进入的是“推送 → 精确 source-bound max review”，不允许生成 e2 permit、调用 Provider、运行 Transport Canary、Screen 或 Formal。
 
 ## Errors / Failed Attempts
 
@@ -83,7 +92,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：绑定最终远端提交，重跑 `317/316/1` 和 canonical readiness manifest，再让新的 max reviewer 绑定远端精确 HEAD；未 review、未精确授权前不调用 Provider。
+- Next safe action：推送 `e2e5d2c` 及证据/根状态提交，重跑 `334/333/1` 和 canonical readiness manifest，再让新的 max reviewer 绑定远端精确 HEAD；未 review、未精确授权前不调用 Provider。
 
 ## Knowledge Promotion
 
