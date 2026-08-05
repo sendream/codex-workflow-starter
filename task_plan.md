@@ -112,6 +112,7 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 | E2H29 | technical/TDD | close Authority evidence top-level field contract | missing/extra evidence fields fail closed; tracked blocked evidence includes explicit null attestation; all receipt/readiness/run bindings refreshed | done-locally / push-and-review-pending |
 | E2H30 | independent review | review exact pushed E2H29 runtime and evidence closure | source-bound `gpt-5.6-sol + max`, no Provider/API, no Canary; E2H25 remains a separate external gate | pending |
 | E2H31 | docs/intake | bind supplied non-secret endpoint contract into materials draft | canonical endpoint digest `sha256:0206942b…`; Provider Epoch/Catalog unavailable remains Canary-only; no authorization | done-locally / E2H25 still blocked |
+| E2H32 | docs/intake/tests | bind locally verified Codex CLI, bridge, bounded Home, configuration and resource metadata | closed canonical artifacts; exact non-authorizing argv; no credential content; Provider calls=0 | done-locally / push-and-review pending |
 
 ## Gate order
 

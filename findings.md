@@ -70,6 +70,8 @@
 | F57 | runtime commit 强化后旧测试夹具缺少 runtime_commit，导致 Live Permit 组合回归；若收据先于测试提交生成，test tree 会出现 dirty-tree 绑定 | S1 | resolved-locally | `f6996eb`：四处 synthetic permit fixture 补齐 runtime_commit；receipt/test-tree 已在最终 commit 后重算 |
 | F58 | Authority deployment evidence 缺少显式 `operator_attestation` 字段时，旧 verifier 仍接受重算 digest，导致 evidence top-level contract 非闭合 | S1 | resolved-locally / review-pending | `675e898`：closed field-set verifier、missing-field regression、tracked blocked evidence `operator_attestation=null`；receipt/readiness/run bindings refreshed |
 | F59 | Endpoint 合同已由用户提供并通过 canonical/materials 校验，但 Provider Epoch/Catalog 仍 unavailable，不能升级为 Screen/Formal 或 Provider 健康证明 | S1 | accepted-conditional / external-review-pending | `ddc13c0` 与 `docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`；Canary-only 条件证据，E2H25/F50/F51 仍硬阻断 |
+| F60 | 本地 Codex CLI 元数据已可安全绑定，但原始 Home 含额外 `tmp` 目录，不能直接作为 bounded Home | S1 | resolved-locally / snapshot-recheck-required | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；临时受控快照摘要已绑定，实际 Canary 前必须重新检查快照 |
+| F61 | Provider Epoch/Catalog 在 OpenAI 公共面不可观察；本地 CLI 摘要、network/egress digest 和 route contract 不能证明 Provider freshness 或健康 | S1 | hard-blocked | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；Canary-only，Screen/Formal/E2H25 继续阻断 |
 
 ## Current independent-review synthesis
 

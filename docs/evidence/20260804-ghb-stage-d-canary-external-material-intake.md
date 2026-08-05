@@ -6,6 +6,11 @@ conditional provider observation contract supersede。Canary 可以显式记录 
 
 状态：`FOR-USER-REVIEW / NOT-AUTHORIZED / NO-PERMIT`
 
+说明：本文是早期外部事实收集模板；本地 Codex CLI、configuration/resource 和受控 Home
+字段已在 [`20260805-ghb-stage-d-local-codex-cli-intake.md`](20260805-ghb-stage-d-local-codex-cli-intake.md)
+中重新核验。本文保留的 `null`/`pending` 只表示当时尚未收到材料，不能覆盖后续记录；
+Provider Epoch/Catalog 仍按条件合同保持 unavailable/null。
+
 该文件只收集待外部确认的非机密事实，不是授权包，不含凭据，不触发 Provider
 调用。绑定基线：
 

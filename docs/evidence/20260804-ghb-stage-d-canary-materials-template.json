@@ -27,8 +27,102 @@
   },
   "contracts": {
     "configuration": {
-      "artifact": null,
-      "digest": null
+      "artifact": {
+        "argv_mode": "closed",
+        "codex_exec": {
+          "approval_policy": "never",
+          "ephemeral": true,
+          "ignore_user_config": true,
+          "sandbox": "read-only",
+          "skip_git_repo_check": true
+        },
+        "egress_guard": {
+          "allowed_targets": [
+            {
+              "host": "api.openai.com",
+              "port": 443,
+              "scheme": "https"
+            }
+          ],
+          "candidate_proxy": {
+            "listen_host": "127.0.0.1",
+            "listen_port": 18080,
+            "max_concurrent_connections": 4,
+            "max_connections": 8,
+            "shutdown_grace_seconds": 1,
+            "socket_destination": "/run/ghb-egress/guard.sock"
+          },
+          "deny_default": true,
+          "direct_network": "candidate_namespace_unshare_net",
+          "dns_mode": "host_guard_resolves_once_per_connection",
+          "guard_id": "stage-d-openai-connect-guard-v1",
+          "host_socket": {
+            "max_bytes_per_connection": 16777216,
+            "max_concurrent_connections": 4,
+            "max_connection_seconds": 900,
+            "max_connections": 8,
+            "max_header_bytes": 16384,
+            "max_total_bytes": 67108864,
+            "mode": "0600",
+            "shutdown_grace_seconds": 1
+          },
+          "protocol": "http-connect-over-host-unix-socket-v1",
+          "proxy_bypass": "no_route_and_no_proxy_environment",
+          "record_type": "stage_d_egress_guard_v1",
+          "self_digest": "sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d",
+          "upstream": {
+            "proxy_auth": "rejected",
+            "public_ip_only": true,
+            "redirects": "not_followed_by_guard",
+            "sni_required": "api.openai.com",
+            "tls_passthrough": true
+          }
+        },
+        "egress_guard_digest": "sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d",
+        "endpoint_contract_digest": "sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044",
+        "environment_allowlist": [],
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+        "model": "gpt-5.6-sol",
+        "network_policy": {
+          "allowed_domains": [
+            "api.openai.com"
+          ],
+          "features_network_proxy": {
+            "allow_local_binding": false,
+            "allow_upstream_proxy": false,
+            "dangerously_allow_all_unix_sockets": false,
+            "dangerously_allow_non_loopback_proxy": false,
+            "enable_socks5": false,
+            "enable_socks5_udp": false,
+            "enabled": true
+          },
+          "mode": "allowlist",
+          "permission_network": {
+            "allow_local_binding": false,
+            "allow_upstream_proxy": false,
+            "dangerously_allow_all_unix_sockets": false,
+            "dangerously_allow_non_loopback_proxy": false,
+            "enable_socks5": false,
+            "enable_socks5_udp": false,
+            "enabled": true
+          },
+          "permission_profile": "stage_d_canary",
+          "policy_id": "stage-d-canary-openai-endpoint-only-v1",
+          "record_type": "stage_d_openai_network_policy_v1"
+        },
+        "network_policy_digest": "sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe",
+        "outer_sandbox": "bubblewrap-read-scope-v1",
+        "provider_home_policy": {
+          "allowed_files": [
+            "auth.json",
+            "config.toml"
+          ],
+          "content_status": "excluded"
+        },
+        "reasoning_effort": "high",
+        "record_type": "stage_d_configuration_contract_v1"
+      },
+      "digest": "sha256:e592e555b3fa8906cec2c5b7c14a4f4e7c79e04114009b602efcdf1f96e59733"
     },
     "endpoint": {
       "artifact": {
@@ -60,8 +154,30 @@
       "digest": "sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044"
     },
     "resource": {
-      "artifact": null,
-      "digest": null
+      "artifact": {
+        "adapter_stderr_max_bytes": 1048576,
+        "adapter_stdout_max_bytes": 1048576,
+        "canary_attempt_cap": 1,
+        "canary_model_call_cap": 1,
+        "canary_timeout_seconds": 120,
+        "formal_trial_cap": 120,
+        "prompt_max_bytes": 4194304,
+        "provider_home_file_max_bytes": 67108864,
+        "provider_home_total_max_bytes": 134217728,
+        "provider_stderr_max_bytes": 65536,
+        "record_type": "stage_d_resource_contract_v1",
+        "response_max_bytes": 262144,
+        "retry_same_permit": false,
+        "screen_trial_cap": 40,
+        "token_accounting": {
+          "estimation_allowed": false,
+          "missing_usage_action": "record-unavailable",
+          "mode": "unavailable",
+          "source": "provider-explicit-only"
+        },
+        "trial_timeout_seconds": 900
+      },
+      "digest": "sha256:320c67871e0dd378951bd2a7a0b26a728f643f7a4e58f928ae646d1c0317edd3"
     }
   },
   "hard_stops": [
@@ -92,18 +208,35 @@
   },
   "record_type": "stage_d_canary_materials_v1",
   "runtime": {
-    "approved_argv": null,
-    "codex_binary_digest": null,
-    "codex_home_digest": null,
+    "approved_argv": [
+      "/usr/bin/python3.12",
+      "/home/lsy/code/codex-workflow/tools/ghb_phase1b/codex_bridge.py",
+      "--codex-executable",
+      "/home/lsy/.nvm/versions/node/v22.22.2/lib/node_modules/@openai/codex/bin/codex.js",
+      "--codex-home",
+      "/tmp/ghb-stage-d-g10-codex-home-r1",
+      "--codex-binary-digest",
+      "sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477",
+      "--codex-home-digest",
+      "sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23",
+      "--timeout-seconds",
+      "120",
+      "--model",
+      "gpt-5.6-sol",
+      "--reasoning-effort",
+      "high"
+    ],
+    "codex_binary_digest": "sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477",
+    "codex_home_digest": "sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23",
     "formal_trial_cap": 120,
-    "outer_executable_digest": null,
+    "outer_executable_digest": "sha256:1643dacd9feaedc58f3cc581e4d22577dfe25c09b10282936186ccf0f2e61118",
     "provider_home": {
       "allowed_files": [
         "auth.json",
         "config.toml"
       ],
       "content_status": "excluded",
-      "digest": null
+      "digest": "sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23"
     },
     "schedule_digests": {
       "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507",

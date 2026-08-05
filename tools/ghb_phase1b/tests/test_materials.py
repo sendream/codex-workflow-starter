@@ -83,6 +83,12 @@ class MaterialsTests(unittest.TestCase):
         }
         value["contracts"]["endpoint"]["artifact"] = endpoint
         value["contracts"]["endpoint"]["digest"] = canonical_material_digest(endpoint)
+        value["contracts"]["configuration"]["artifact"]["endpoint_contract_digest"] = value[
+            "contracts"
+        ]["endpoint"]["digest"]
+        value["contracts"]["configuration"]["digest"] = canonical_material_digest(
+            value["contracts"]["configuration"]["artifact"]
+        )
         result = validate_materials_draft(value)
         self.assertEqual(
             result["contracts"]["endpoint"]["artifact"]["provider_observation"]["provider_epoch"]["availability"],

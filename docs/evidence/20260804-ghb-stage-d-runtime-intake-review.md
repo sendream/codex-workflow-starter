@@ -1,6 +1,10 @@
 # Stage-D Runtime Intake Review
 
-状态：`PARTIAL-PASS / INCOMPLETE / NOT-AUTHORIZED`
+状态：`HISTORICAL-SUPERSEDED / NOT-AUTHORIZED`
+
+本记录保留早期“未读取 bounded Home”的审查快照；后续本地 CLI 元数据已由
+[`20260805-ghb-stage-d-local-codex-cli-intake.md`](20260805-ghb-stage-d-local-codex-cli-intake.md)
+重新核验。当前材料模板以后一份记录为准，旧记录中的 `null` 仅表示当时的待补状态。
 
 本记录只包含本地非机密 runtime 元数据；未读取、未哈希或提交 Provider Home 中的
 `auth.json`/`config.toml` 内容，未访问 Provider，未生成 permit。

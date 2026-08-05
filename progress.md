@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
-- Current focus：E2H29 Authority evidence 字段闭合后的远端 source-bound max 复核；E2H25 真实 Completion Authority 部署证据仍未提供
-- Next Action: 对已推送的 `ddc13c0` 做一次 code-only `gpt-5.6-sol + max` 只读复核；该复核不能授权执行。随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再对“代码 + 外部证据”做最终 source-bound 复核；两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Current focus：E2H32 本地 Codex CLI/受控 Home/配置与资源材料已补齐；E2H25 真实 Completion Authority 部署证据仍未提供
+- Next Action: 先验证并提交 E2H32 材料，再对当前精确 HEAD 做一次 code-only `gpt-5.6-sol + max` 只读复核；该复核不能授权执行。随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再对“代码 + 外部证据”做最终 source-bound 复核；两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
@@ -61,6 +61,7 @@
 - E2H23 已完成本地修复：Authority probe 只接受带 digest 的 typed raw fact leaf；状态由叶子重算，拒绝裸 `pass`、状态伪造和不完整 rejection matrix；readiness 现在重新执行 Authority evidence verifier。该证据仍是本地结构证明，不等于可信 operator 部署。
 - E2H24 已完成本地修复：`verify_authority_deployment_binding()` 作为单一 bundle 校验入口，contract/evidence digest 同时进入 manifest、authorization scope 和 live admission；无 passing external bundle 时 admission 继续 fail-closed。
 - E2H31 已接收并校验用户提供的非机密 endpoint 合同，canonical digest 为 `sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044`；Provider Epoch/Catalog 明确为 unavailable，仍只允许作为 Canary 条件证据，不能支持 Screen/Formal。
+- E2H32 已由独立 `gpt-5.6-sol + max` 子代理只读核验本地 Codex CLI：版本 `0.146.0`、Python/CLI/bridge 摘要、network/egress policy 摘要和受控 Home 摘要均已写入材料；原始 Home 的额外 `tmp` 目录未被绑定，材料改用仅含允许文件的临时受控快照，凭据内容仍排除。
 - E2H27 已完成本地修复：Completion Authority Attestation 使用独立签名域和派生密钥，challenge 一次性消费并绑定 ledger head；Attestation body 绑定 contract/evidence/source/runtime，live admission 通过外部服务重新验证，不接受任意 payload 或通用 completion 签名。
 - 最新本地 runtime 提交为 `675e898cc341173b0f68e69b2cc3568a2838ceb2`，Stage-D source closure 为 `sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`；冻结测试为 `348 discovered / 347 executed / 1 skipped`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
 
@@ -77,6 +78,7 @@
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0`, network policy string/contract check only | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | source-bound pre-live review | 上一轮 max review 为 NO-GO；E2H21 已修复本地权限模型，当前 source-bound clean checkout 与 fresh 复审待完成 | `docs/evidence/20260805-ghb-stage-d-max-progress-review.md` |
 | historical e1 Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
+| Local Codex materials canonical validation | PASS（configuration/resource/runtime 摘要与 closed materials 校验；Provider calls=0） | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md` |
 
 ## Current gate state
 
@@ -168,7 +170,7 @@
 ## Handoff
 
 - Current runtime implementation commit：`675e898cc341173b0f68e69b2cc3568a2838ceb2`（本地，待推送）
-- Current pushed HEAD：`ddc13c0`（E2H29 runtime/evidence closure 与 E2H31 endpoint contract 已推送）
+- Current pushed HEAD：`5ab74b8`（E2H29 runtime/evidence closure 与 E2H31 endpoint contract 已推送；E2H32 本地材料待提交）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
@@ -181,6 +183,7 @@
 - Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
 - Previous Source-bound I2 review：`docs/evidence/20260804-ghb-stage-d-prelive-review-g10.md`（因实现变更已 stale）
 - External material intake：`docs/evidence/20260804-ghb-stage-d-canary-external-material-intake.md`
+- Local Codex CLI intake：`docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`
 - Runtime intake review：`docs/evidence/20260804-ghb-stage-d-runtime-intake-review.md`
 - Review handoff：`.superpowers/sdd/20260804-ghb-stage-d-live-gate-hardening-review.md`
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
