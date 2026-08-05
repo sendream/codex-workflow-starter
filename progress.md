@@ -7,7 +7,7 @@
 - Lifecycle state：`in_progress / phase1b-blocked / e2-not-authorized`
 - Template scale：compact
 - Current focus：E2H29 Authority evidence 字段闭合后的远端 source-bound max 复核；E2H25 真实 Completion Authority 部署证据仍未提供
-- Next Action: 先推送当前冻结提交并做一次 code-only `gpt-5.6-sol + max` 只读复核；该复核不能授权执行。随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再对“代码 + 外部证据”做最终 source-bound 复核；两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
+- Next Action: 对已推送的 `9785687` 做一次 code-only `gpt-5.6-sol + max` 只读复核；该复核不能授权执行。随后由 operator 提供真实跨 UID/GID Authority 原始部署证据，再对“代码 + 外部证据”做最终 source-bound 复核；两步完成前不调用 Provider、不重试历史 e1、不运行 Screen/Formal
 - Blocked By：e1 已 terminal；Provider Epoch 不可验证；e2 仍 `prepared-not-authorized`；真实外部 Authority 尚未部署，且部署证据尚未绑定到 live authorization boundary
 
 ## Completed
@@ -167,7 +167,7 @@
 ## Handoff
 
 - Current runtime implementation commit：`675e898cc341173b0f68e69b2cc3568a2838ceb2`（本地，待推送）
-- Current pushed HEAD：`7273ee9`（待推送 E2H29 runtime/evidence closure）
+- Current pushed HEAD：`9785687`（E2H29 runtime/evidence closure 已推送）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current implementation source digest：`sha256:9e23f6cc41c178c62c28a2a55708ab996ccfa054ed26032f209eafd0c0096887`
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
