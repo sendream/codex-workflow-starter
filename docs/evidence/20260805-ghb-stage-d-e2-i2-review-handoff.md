@@ -1,13 +1,13 @@
-# Stage-D e2 / E2H37 I2 review handoff
+# Stage-D e2 / E2H38 I2 review handoff
 
 ## Frozen target
 
-- implementation commit: `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`
-- Stage-D source digest: `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`
-- local test receipt: `353 discovered / 352 executed / 1 skipped`
-- test-only receipt head: `45ba7ff6552c26c7c7e01399a56a524cf50558d3` (source closure unchanged)
-- receipt digest: `sha256:23b1898609234b8ee1d4fc3875a98144b13d391e202b8a46f81e370a6c349b24`
-- run/readiness digests: `sha256:bc3b53a5627e41c7a19fd0ec45018502706ad78c82a0876cafa586b6b0ea2b50` / `sha256:71b2d620b4668ab2f7eec878edbb206f8fe0f09d87262947dc22d3006e73ea41`
+- implementation commit: `c7b7562dee370dd5e947a290416fa795d79da878`
+- Stage-D source digest: `sha256:fb03662c0241437b27178e12ebe12ab9b0f2573472d5c10fc46b1da778c61528`
+- local test receipt: `356 discovered / 355 executed / 1 skipped`
+- test-only receipt head: same as implementation commit (source closure unchanged)
+- receipt digest: `sha256:5f70b97ffd7cd2d8eb7a304003a2110db8249df0259afe478330884b93eb5cc0`
+- run/readiness digests: `sha256:59a2faf28e8396e58d32b67fd7d4e2b2b9858163a428190d7f5a17bc4c49a219` / `sha256:847bebf62f629d2352c80910cf32b01586fc8afa5cd318acd8ca3df22570ab72`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -55,6 +55,9 @@ tree or a prior generation.
    live-authority transaction leaves. Rejection rows with `attempted=false`
    must not satisfy the deployment gate. These are local structural checks;
    they do not replace E2H25 operator-owned evidence.
+9. Verify E2H38: the deployment probe obtains `ledger_head` from the Authority
+   Socket before and after commit/abort; it must not read the service-private
+   Ledger path or encode an unreadable path as `sha256("<unavailable>")`.
 
 ## Claims that must remain unsupported
 

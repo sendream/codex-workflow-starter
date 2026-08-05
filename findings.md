@@ -77,6 +77,7 @@
 | F64 | materials validator 必须拒绝空 argv/digest、缺失或伪造 bridge/CLI/Home 路径，并将解析实体与运行时摘要闭合绑定 | S1 | resolved-locally / review-pending | `a0e0143` + `9f98ebc`：live host validator 保留 strict resolved path/entity checks；draft validator 只做 clone-portable static checks |
 | F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + official receipt regeneration：`353/352/1`、receipt `sha256:c5848901…`、run `sha256:e47655f0…`、readiness `sha256:dcbeec06…` |
 | F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved-locally / code-review-local-pass / external-evidence-blocked | `9f98ebc`：`validate_materials_draft()` 仅做结构/摘要/安全路径语法校验；`validate_materials_runtime()` 才显式读取主机 CLI/Home；新增无凭据回归测试；receipt/readiness/run/template 已重绑 `353/352/1`；最新独立 max review 确认本地边界通过，但 E2H25/F50/F51 仍未闭合 |
+| F67 | Authority 部署探针曾直接读取服务私有 Ledger；因服务目录权限不可读而将 Ledger Head 编码为 `sha256("<unavailable>")`，造成交易事实的假证据 | S1 | resolved-locally / fresh-source-review-pending | `c7b7562`：删除私有文件 digest fallback，commit/abort 前后统一使用 Authority Socket `probe.ledger_head`，并加入禁止 `_file_digest` 的回归测试；E2H25/F50/F51 仍未闭合 |
 
 ## Current independent-review synthesis
 
@@ -86,6 +87,7 @@
 - 因此当前允许进入的是“推送 → 精确 source-bound max review”，不允许生成 e2 permit、调用 Provider、运行 Transport Canary、Screen 或 Formal。
 - E2H27 后仍保持同一边界：本地 Attestation 验证闭合不等于 operator-owned Authority 已部署；必须先推送并完成新的精确 source-bound max review，再由 operator 提供真实跨 UID/GID、重启、拒绝矩阵和可信 ledger/签名证据。
 - E2H37 修复后，草稿材料验证与 live host 验证已分离；测试回执和独立 source review 不应调用 `validate_materials_runtime()`，也不应读取 Provider Home。该修复不改变 E2H25/F50/F51 的外部阻断。
+- E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当前本地回归为 `356/355/1`，fresh source-bound review 仍待推送后执行；E2H25/F50/F51 继续阻断。
 
 ## Errors / Failed Attempts
 
