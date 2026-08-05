@@ -63,7 +63,7 @@
 - E2H31 已接收并校验用户提供的非机密 endpoint 合同，canonical digest 为 `sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044`；Provider Epoch/Catalog 明确为 unavailable，仍只允许作为 Canary 条件证据，不能支持 Screen/Formal。
 - E2H32 已由独立 `gpt-5.6-sol + max` 子代理只读核验本地 Codex CLI：版本 `0.146.0`、Python/CLI/bridge 摘要、network/egress policy 摘要和受控 Home 摘要均已写入材料；原始 Home 的额外 `tmp` 目录未被绑定，材料改用仅含允许文件的临时受控快照，凭据内容仍排除。
 - E2H27 已完成本地修复：Completion Authority Attestation 使用独立签名域和派生密钥，challenge 一次性消费并绑定 ledger head；Attestation body 绑定 contract/evidence/source/runtime，live admission 通过外部服务重新验证，不接受任意 payload 或通用 completion 签名。
-- 最新本地 runtime 提交为 `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`，Stage-D source closure 为 `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`；冻结测试为 `353 discovered / 352 executed / 1 skipped`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
+- 最新本地 runtime 提交为 `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`，Stage-D source closure 为 `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`；测试回执绑定 test-only descendant `45ba7ff6552c26c7c7e01399a56a524cf50558d3`，冻结测试为 `353 discovered / 352 executed / 1 skipped`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
 
 ## Validation
 
@@ -189,7 +189,7 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `353/352/1`，receipt `sha256:c5848901…`；readiness `sha256:dcbeec06…`、run `sha256:e47655f0…`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
+- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `353/352/1`，receipt `sha256:23b18986…`；readiness `sha256:71b2d620…`、run `sha256:bc3b53a5…`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
 - Remaining：先推送并完成 fresh `gpt-5.6-sol + max` source-bound review；即使该 review 通过，仍须获得 operator 的真实 Authority 部署证据并把它绑定到 live authorization boundary，才可讨论 e2 Canary。Screen/Formal/M0/Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

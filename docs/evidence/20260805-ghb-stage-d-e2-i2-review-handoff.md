@@ -5,6 +5,9 @@
 - implementation commit: `9f98ebca84c9fcdfca2ea4d2f208b9ad5ac46f42`
 - Stage-D source digest: `sha256:19aaa7b90fe3dab415d3988ab381849042f2a5ab1284ed8b69982ce58b4289fe`
 - local test receipt: `353 discovered / 352 executed / 1 skipped`
+- test-only receipt head: `45ba7ff6552c26c7c7e01399a56a524cf50558d3` (source closure unchanged)
+- receipt digest: `sha256:23b1898609234b8ee1d4fc3875a98144b13d391e202b8a46f81e370a6c349b24`
+- run/readiness digests: `sha256:bc3b53a5627e41c7a19fd0ec45018502706ad78c82a0876cafa586b6b0ea2b50` / `sha256:71b2d620b4668ab2f7eec878edbb206f8fe0f09d87262947dc22d3006e73ea41`
 - generation: `ghb-stage-d-g10-gpt-5p6-sol-high-e2`
 - provider/API calls: `0`
 - credentials read: `false`
@@ -28,7 +31,7 @@ tree or a prior generation.
    - `docs/evidence/20260805-ghb-stage-d-test-receipt.json`
    - `docs/evidence/20260805-ghb-stage-d-pre-canary-hardening-run-manifest.json`
    - Receipt replay must use the frozen credential-free test environment and must
-     not call `validate_materials_runtime()` or read Provider Home bytes. The
+     not read Provider Home bytes. The
      tracked materials draft is clone-portable; only an explicit live boundary
      may invoke host-artifact validation.
 3. Inspect `authority_deployment.py` and `completion_authority_service.py` and verify that no caller-provided status,
