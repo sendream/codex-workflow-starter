@@ -223,11 +223,11 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-    def test_runtime_route_paths_must_be_existing_source_bound_files(self) -> None:
+    def test_draft_route_paths_must_be_structurally_safe(self) -> None:
         mutations = (
-            (1, str(Path.cwd() / "tools/ghb_phase1b" / "missing-bridge.py")),
+            (1, "relative/codex_bridge.py"),
             (1, str(Path.cwd() / "tools/ghb_phase1b" / ".." / "codex_bridge.py")),
-            (3, "/tmp/not-installed/lib/node_modules/@openai/codex/bin/codex.js"),
+            (3, "relative/codex.js"),
             (5, "/tmp"),
         )
         for index, replacement in mutations:
