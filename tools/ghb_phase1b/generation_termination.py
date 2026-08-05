@@ -66,6 +66,21 @@ class CompletionAuthority(Protocol):
     def verify(self, payload: bytes, signature: str) -> None:
         """Raise when ``signature`` is not valid for ``payload``."""
 
+    def attest(self, payload: bytes, *, challenge: str) -> Mapping[str, object]:
+        """Ask the external authority to sign a challenge-bound attestation payload."""
+
+    def verify_attestation(
+        self,
+        payload: bytes,
+        signature: str,
+        *,
+        challenge: str,
+        issued_at_utc: str,
+        expires_at_utc: str,
+        expected_ledger_head: str,
+    ) -> Mapping[str, object]:
+        """Verify an attestation and return the service's current ledger head."""
+
     def probe(self) -> None:
         """Verify the external authority is live and append-only."""
 
@@ -188,6 +203,13 @@ class ExternalCompletionAuthority:
         if value.get("append_only") is not True or value.get("ready") is not True:
             raise GenerationTerminationError("external completion authority is not ready")
 
+    def attestation_challenge(self) -> Mapping[str, object]:
+        value = self._request("attestation_challenge")
+        for field in ("challenge", "issued_at_utc", "expires_at_utc", "ledger_head"):
+            if not isinstance(value.get(field), str) or not value[field]:
+                raise GenerationTerminationError("external completion authority challenge is invalid")
+        return value
+
     def prepare(self, payload: bytes) -> str:
         if not isinstance(payload, bytes) or not payload:
             raise GenerationTerminationError("completion authority reservation payload is invalid")
@@ -231,6 +253,51 @@ class ExternalCompletionAuthority:
             payload=base64.b64encode(payload).decode("ascii"),
             signature=signature,
         )
+
+    def attest(self, payload: bytes, *, challenge: str) -> Mapping[str, object]:
+        if not isinstance(payload, bytes) or not payload:
+            raise GenerationTerminationError("completion authority attestation payload is invalid")
+        if not isinstance(challenge, str) or not re.fullmatch(r"[0-9a-f]{64}", challenge):
+            raise GenerationTerminationError("completion authority attestation challenge is invalid")
+        value = self._request(
+            "attest",
+            payload=base64.b64encode(payload).decode("ascii"),
+            challenge=challenge,
+        )
+        for field in ("challenge", "issued_at_utc", "expires_at_utc", "ledger_head", "signature"):
+            if not isinstance(value.get(field), str) or not value[field]:
+                raise GenerationTerminationError("completion authority attestation response is invalid")
+        if value["challenge"] != challenge:
+            raise GenerationTerminationError("completion authority attestation challenge drifted")
+        signature = value.get("signature")
+        if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{64}", signature):
+            raise GenerationTerminationError("completion authority attestation signature is invalid")
+        return value
+
+    def verify_attestation(
+        self,
+        payload: bytes,
+        signature: str,
+        *,
+        challenge: str,
+        issued_at_utc: str,
+        expires_at_utc: str,
+        expected_ledger_head: str,
+    ) -> Mapping[str, object]:
+        if not isinstance(expected_ledger_head, str) or not _DIGEST.fullmatch(expected_ledger_head):
+            raise GenerationTerminationError("completion authority ledger head is invalid")
+        value = self._request(
+            "verify_attestation",
+            payload=base64.b64encode(payload).decode("ascii"),
+            signature=signature,
+            challenge=challenge,
+            issued_at_utc=issued_at_utc,
+            expires_at_utc=expires_at_utc,
+            attestation_ledger_head=expected_ledger_head,
+        )
+        if value.get("attestation_ledger_head") != expected_ledger_head:
+            raise GenerationTerminationError("completion authority attestation ledger head drifted")
+        return value
 
 
 def _validate_external_authority_socket(

@@ -73,6 +73,56 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             self.assertEqual(ledger.authority_id, "ghb-completion-authority-v1")
             self.assertEqual(ledger.algorithm, "external-hmac-sha256-v1")
 
+    def test_ledger_exposes_a_stable_head_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            initial = ledger.head_digest
+            ledger.prepare(b"binding")
+            self.assertNotEqual(initial, ledger.head_digest)
+
+    def test_attestation_is_domain_separated_and_challenge_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            payload = json.dumps(
+                {
+                    "record_type": "stage-d-authority-attestation-v1",
+                    "schema_version": 1,
+                    "authority_id": ledger.authority_id,
+                    "algorithm": ledger.algorithm,
+                    "key_id": ledger.key_id,
+                    "contract_digest": "sha256:" + "a" * 64,
+                    "evidence_body_digest": "sha256:" + "b" * 64,
+                    "source_digest": "sha256:" + "c" * 64,
+                    "runtime_commit": "1" * 40,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+            completion_token = ledger.prepare(b"binding")
+            completion_signature = ledger.commit(completion_token, payload)
+            challenge = ledger.issue_attestation_challenge()
+            attestation = ledger.attest(payload, challenge=challenge["challenge"])
+            self.assertNotEqual(attestation["signature"], completion_signature)
+            self.assertEqual(attestation["ledger_head"], challenge["ledger_head"])
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_attestation(
+                    payload,
+                    challenge=attestation["challenge"],
+                    issued_at_utc=attestation["issued_at_utc"],
+                    expires_at_utc=attestation["expires_at_utc"],
+                    ledger_head=attestation["ledger_head"],
+                    signature=completion_signature,
+                )
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.attest(payload, challenge=challenge["challenge"])
+
+    def test_attestation_rejects_arbitrary_payload_shape(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            challenge = ledger.issue_attestation_challenge()
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.attest(b"arbitrary", challenge=challenge["challenge"])
+
     def test_socket_server_exposes_prepare_commit_and_abort_protocol(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -113,6 +163,32 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                     token = client.prepare(b"binding")
                     signature = client.commit(token, b"completion")
                     client.verify(b"completion", signature)
+                    challenge = client.attestation_challenge()
+                    attestation_body = {
+                        "record_type": "stage-d-authority-attestation-v1",
+                        "schema_version": 1,
+                        "authority_id": client.authority_id,
+                        "algorithm": client.algorithm,
+                        "key_id": client._observed_key_id,
+                        "contract_digest": "sha256:" + "a" * 64,
+                        "evidence_body_digest": "sha256:" + "b" * 64,
+                        "source_digest": "sha256:" + "c" * 64,
+                        "runtime_commit": "1" * 40,
+                    }
+                    attestation = client.attest(
+                        json.dumps(attestation_body, sort_keys=True, separators=(",", ":")).encode(),
+                        challenge=challenge["challenge"],
+                    )
+                    self.assertEqual(attestation["key_id"], client._observed_key_id)
+                    self.assertEqual(attestation["ledger_head"], ledger.head_digest)
+                    client.verify_attestation(
+                        json.dumps(attestation_body, sort_keys=True, separators=(",", ":")).encode(),
+                        attestation["signature"],
+                        challenge=attestation["challenge"],
+                        issued_at_utc=attestation["issued_at_utc"],
+                        expires_at_utc=attestation["expires_at_utc"],
+                        expected_ledger_head=ledger.head_digest,
+                    )
                     self.assertTrue(signature)
             finally:
                 server.shutdown()

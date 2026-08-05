@@ -12,6 +12,7 @@ from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     build_authority_probe_result,
     build_observation_leaf,
+    attach_external_attestation,
     evaluate_rejection_matrix,
     merge_operator_observation,
     run_authority_deployment_probe,
@@ -84,6 +85,103 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
 
 
 class AuthorityDeploymentEvidenceTests(unittest.TestCase):
+    def test_attach_external_attestation_uses_challenge_bound_service(self) -> None:
+        contract_mapping, evidence = _authority_bundle()
+        contract = AuthorityDeploymentContract.from_mapping(contract_mapping)
+        challenge = {
+            "challenge": "1" * 64,
+            "issued_at_utc": "2026-08-05T00:00:00Z",
+            "expires_at_utc": "2026-08-05T23:00:00Z",
+            "ledger_head": "sha256:" + "e" * 64,
+        }
+        response = {
+            **challenge,
+            "signature": "f" * 64,
+            "key_id": contract.key_id,
+        }
+        with mock.patch(
+            "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority"
+        ) as authority_cls:
+            authority_cls.return_value.attestation_challenge.return_value = challenge
+            authority_cls.return_value.attest.return_value = response
+            authority_cls.return_value.verify_attestation.return_value = {
+                "attestation_ledger_head": challenge["ledger_head"]
+            }
+            result = attach_external_attestation(
+                evidence,
+                contract=contract,
+                source_digest="sha256:" + "c" * 64,
+                runtime_commit="1" * 40,
+            )
+        self.assertEqual(result["operator_attestation"]["challenge"], "1" * 64)
+        authority_cls.return_value.attestation_challenge.assert_called_once()
+        authority_cls.return_value.attest.assert_called_once()
+        authority_cls.return_value.verify_attestation.assert_called_once()
+
+    def test_trusted_binding_requires_external_attestation(self) -> None:
+        contract_mapping, evidence = _authority_bundle()
+        with self.assertRaises(AuthorityDeploymentError):
+            verify_authority_deployment_binding(
+                {"contract": contract_mapping, "evidence": evidence},
+                require_pass=True,
+                require_external_attestation=True,
+                source_digest="sha256:" + "c" * 64,
+                runtime_commit="1" * 40,
+            )
+
+    def test_attestation_payload_is_bound_to_source_and_runtime(self) -> None:
+        contract_mapping, evidence = _authority_bundle()
+        evidence = dict(evidence)
+        evidence["operator_attestation"] = {
+            "record_type": "stage-d-authority-attestation-v1",
+            "schema_version": 1,
+            "authority_id": contract_mapping["authority_id"],
+            "algorithm": contract_mapping["algorithm"],
+            "key_id": contract_mapping["key_id"],
+            "contract_digest": contract_mapping["digest"],
+            "evidence_body_digest": "sha256:" + "d" * 64,
+            "source_digest": "sha256:" + "c" * 64,
+            "runtime_commit": "1" * 40,
+            "issued_at_utc": "2026-08-05T00:00:00Z",
+            "expires_at_utc": "2026-08-05T23:00:00Z",
+            "ledger_head": "sha256:" + "e" * 64,
+            "challenge": "1" * 64,
+            "signature": "f" * 64,
+        }
+        evidence_body = {
+            key: value for key, value in evidence.items()
+            if key not in {"digest", "operator_attestation"}
+        }
+        evidence["operator_attestation"]["evidence_body_digest"] = (
+            "sha256:" + hashlib.sha256(
+                json.dumps(evidence_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+        )
+        evidence["digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(
+                {key: value for key, value in evidence.items() if key != "digest"},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+        with mock.patch(
+            "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority"
+        ) as authority_cls:
+            authority_cls.return_value.verify_attestation.return_value = {
+                "ledger_head": "sha256:" + "e" * 64,
+                "key_id": contract_mapping["key_id"],
+            }
+            result = verify_authority_deployment_binding(
+                {"contract": contract_mapping, "evidence": evidence},
+                require_pass=True,
+                require_external_attestation=True,
+                source_digest="sha256:" + "c" * 64,
+                runtime_commit="1" * 40,
+            )
+        self.assertEqual(result["status"], "pass")
+        authority_cls.assert_called_once()
+        authority_cls.return_value.verify_attestation.assert_called_once()
+
     def test_observation_leaf_rejects_boolean_only_evidence(self) -> None:
         with self.assertRaises(AuthorityDeploymentError):
             build_observation_leaf(

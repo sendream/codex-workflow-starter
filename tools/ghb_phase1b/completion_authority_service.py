@@ -15,10 +15,12 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import socket
 import stat
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Mapping
 
@@ -36,6 +38,46 @@ def _canonical(value: Mapping[str, object]) -> bytes:
         dict(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
+
+
+_ATTESTATION_RECORD_TYPE = "stage-d-authority-attestation-v1"
+_ATTESTATION_DOMAIN = b"ghb-stage-d-attestation-v1\0"
+_ATTESTATION_BODY_FIELDS = frozenset(
+    {
+        "record_type", "schema_version", "authority_id", "algorithm", "key_id",
+        "contract_digest", "evidence_body_digest", "source_digest", "runtime_commit",
+    }
+)
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_ATTESTATION_TTL = timedelta(minutes=10)
+
+
+def _utc_timestamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _attestation_body(payload: bytes, *, key_id: str, authority_id: str, algorithm: str) -> dict[str, object]:
+    if not isinstance(payload, bytes) or not payload or len(payload) > 64 * 1024:
+        raise AuthorityProtocolError("attestation payload is invalid")
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise AuthorityProtocolError("attestation payload is not canonical JSON") from error
+    if not isinstance(value, Mapping) or set(value) != _ATTESTATION_BODY_FIELDS:
+        raise AuthorityProtocolError("attestation payload fields are not closed")
+    body = dict(value)
+    if body["record_type"] != _ATTESTATION_RECORD_TYPE or body["schema_version"] != 1:
+        raise AuthorityProtocolError("attestation payload identity is invalid")
+    if body["authority_id"] != authority_id or body["algorithm"] != algorithm:
+        raise AuthorityProtocolError("attestation payload authority identity drifted")
+    if body["key_id"] != key_id:
+        raise AuthorityProtocolError("attestation payload key identity drifted")
+    for field in ("contract_digest", "evidence_body_digest", "source_digest"):
+        if not isinstance(body[field], str) or _DIGEST.fullmatch(body[field]) is None:
+            raise AuthorityProtocolError(f"attestation payload {field} is invalid")
+    if not isinstance(body["runtime_commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", body["runtime_commit"]):
+        raise AuthorityProtocolError("attestation payload runtime commit is invalid")
+    return body
 
 
 class CompletionAuthorityLedger:
@@ -56,12 +98,19 @@ class CompletionAuthorityLedger:
         self._lock = threading.RLock()
         self._last_digest: str | None = None
         self._reservations: dict[str, dict[str, object]] = {}
+        self._attestation_challenges: dict[str, dict[str, str]] = {}
         self._ensure_parent()
         self._load()
 
     @property
     def key_id(self) -> str:
         return _digest(self._secret)
+
+    @property
+    def head_digest(self) -> str:
+        """Return the current append-only ledger head (or a stable empty head)."""
+
+        return self._last_digest or _digest(b"ghb-authority-ledger-empty-v1")
 
     def _ensure_parent(self) -> None:
         parent = self.path.parent
@@ -244,6 +293,134 @@ class CompletionAuthorityLedger:
             raise AuthorityProtocolError("sign input is invalid")
         return hmac.new(self._secret, payload, hashlib.sha256).hexdigest()
 
+    def _attestation_key(self) -> bytes:
+        return hmac.new(
+            self._secret, b"ghb-stage-d-attestation-key-v1\0", hashlib.sha256
+        ).digest()
+
+    def _attestation_message(
+        self,
+        body: Mapping[str, object],
+        *,
+        challenge: str,
+        issued_at_utc: str,
+        expires_at_utc: str,
+        ledger_head: str,
+    ) -> bytes:
+        return _ATTESTATION_DOMAIN + _canonical(
+            {
+                "body": dict(body),
+                "challenge": challenge,
+                "issued_at_utc": issued_at_utc,
+                "expires_at_utc": expires_at_utc,
+                "ledger_head": ledger_head,
+            }
+        )
+
+    def issue_attestation_challenge(self) -> Mapping[str, str]:
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        challenge = secrets.token_hex(32)
+        issued_at = _utc_timestamp(now)
+        expires_at = _utc_timestamp(now + _ATTESTATION_TTL)
+        with self._lock:
+            self._attestation_challenges = {
+                key: value
+                for key, value in self._attestation_challenges.items()
+                if datetime.strptime(value["expires_at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) > now
+            }
+            if len(self._attestation_challenges) >= 64:
+                oldest = next(iter(self._attestation_challenges))
+                self._attestation_challenges.pop(oldest, None)
+            ledger_head = self.head_digest
+            self._attestation_challenges[challenge] = {
+                "issued_at_utc": issued_at,
+                "expires_at_utc": expires_at,
+                "ledger_head": ledger_head,
+            }
+        return {
+            "challenge": challenge,
+            "issued_at_utc": issued_at,
+            "expires_at_utc": expires_at,
+            "ledger_head": ledger_head,
+        }
+
+    def attest(self, payload: bytes, *, challenge: str) -> Mapping[str, str]:
+        if not isinstance(challenge, str) or not re.fullmatch(r"[0-9a-f]{64}", challenge):
+            raise AuthorityProtocolError("attestation challenge is invalid")
+        with self._lock:
+            record = self._attestation_challenges.pop(challenge, None)
+            if record is None:
+                raise AuthorityProtocolError("attestation challenge is unknown or already used")
+            now = datetime.now(timezone.utc)
+            expires = datetime.strptime(record["expires_at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if now >= expires:
+                raise AuthorityProtocolError("attestation challenge has expired")
+            if record["ledger_head"] != self.head_digest:
+                raise AuthorityProtocolError("attestation ledger advanced after challenge")
+            body = _attestation_body(
+                payload,
+                key_id=self.key_id,
+                authority_id=self.authority_id,
+                algorithm=self.algorithm,
+            )
+            signature = hmac.new(
+                self._attestation_key(),
+                self._attestation_message(
+                    body,
+                    challenge=challenge,
+                    issued_at_utc=record["issued_at_utc"],
+                    expires_at_utc=record["expires_at_utc"],
+                    ledger_head=record["ledger_head"],
+                ),
+                hashlib.sha256,
+            ).hexdigest()
+            return {
+                "challenge": challenge,
+                "issued_at_utc": record["issued_at_utc"],
+                "expires_at_utc": record["expires_at_utc"],
+                "ledger_head": record["ledger_head"],
+                "signature": signature,
+                "key_id": self.key_id,
+            }
+
+    def verify_attestation(
+        self,
+        payload: bytes,
+        *,
+        challenge: str,
+        issued_at_utc: str,
+        expires_at_utc: str,
+        ledger_head: str,
+        signature: str,
+    ) -> None:
+        if not isinstance(challenge, str) or not re.fullmatch(r"[0-9a-f]{64}", challenge):
+            raise AuthorityProtocolError("attestation challenge is invalid")
+        if not isinstance(issued_at_utc, str) or not isinstance(expires_at_utc, str):
+            raise AuthorityProtocolError("attestation timestamps are invalid")
+        if not isinstance(ledger_head, str) or _DIGEST.fullmatch(ledger_head) is None:
+            raise AuthorityProtocolError("attestation ledger head is invalid")
+        if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{64}", signature):
+            raise AuthorityProtocolError("attestation signature is invalid")
+        body = _attestation_body(
+            payload,
+            key_id=self.key_id,
+            authority_id=self.authority_id,
+            algorithm=self.algorithm,
+        )
+        expected = hmac.new(
+            self._attestation_key(),
+            self._attestation_message(
+                body,
+                challenge=challenge,
+                issued_at_utc=issued_at_utc,
+                expires_at_utc=expires_at_utc,
+                ledger_head=ledger_head,
+            ),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            raise AuthorityProtocolError("attestation signature is invalid")
+
     def verify(self, payload: bytes, signature: str) -> None:
         expected = self.sign(payload)
         if not isinstance(signature, str) or not hmac.compare_digest(expected, signature):
@@ -256,6 +433,7 @@ class CompletionAuthorityLedger:
             "authority_id": self.authority_id,
             "algorithm": self.algorithm,
             "key_id": self.key_id,
+            "ledger_head": self.head_digest,
         }
 
 
@@ -305,6 +483,7 @@ class CompletionAuthorityServer:
             "authority_id": self.ledger.authority_id,
             "algorithm": self.ledger.algorithm,
             "key_id": self.ledger.key_id,
+            "ledger_head": self.ledger.head_digest,
             **body,
         }
         return _canonical(value) + b"\n"
@@ -325,6 +504,8 @@ class CompletionAuthorityServer:
         operation = request.get("operation")
         if operation == "probe":
             result = self.ledger.probe()
+        elif operation == "attestation_challenge":
+            result = self.ledger.issue_attestation_challenge()
         elif operation == "prepare":
             result = {"reservation_token": self.ledger.prepare(base64.b64decode(request["binding"]))}
         elif operation == "commit":
@@ -335,6 +516,21 @@ class CompletionAuthorityServer:
         elif operation == "verify":
             self.ledger.verify(base64.b64decode(request["payload"]), request["signature"])
             result = {}
+        elif operation == "attest":
+            payload = base64.b64decode(request["payload"])
+            result = dict(
+                self.ledger.attest(payload, challenge=request["challenge"])
+            )
+        elif operation == "verify_attestation":
+            self.ledger.verify_attestation(
+                base64.b64decode(request["payload"]),
+                challenge=request["challenge"],
+                issued_at_utc=request["issued_at_utc"],
+                expires_at_utc=request["expires_at_utc"],
+                ledger_head=request["attestation_ledger_head"],
+                signature=request["signature"],
+            )
+            result = {"attestation_ledger_head": request["attestation_ledger_head"]}
         else:
             raise AuthorityProtocolError("authority operation is invalid")
         connection.sendall(self._response(**dict(result)))

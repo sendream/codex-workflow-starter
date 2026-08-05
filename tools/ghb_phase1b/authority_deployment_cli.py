@@ -10,6 +10,7 @@ from typing import Mapping
 from .authority_deployment import (
     AuthorityDeploymentContract,
     AuthorityDeploymentError,
+    attach_external_attestation,
     merge_operator_observation,
     run_authority_deployment_probe,
 )
@@ -39,6 +40,14 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="operator-owned directory for raw non-secret probe facts",
     )
+    parser.add_argument(
+        "--source-digest",
+        help="current Stage-D source digest required when a passing result is attested",
+    )
+    parser.add_argument(
+        "--runtime-commit",
+        help="current runtime commit required when a passing result is attested",
+    )
     parser.add_argument("--provider", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.provider:
@@ -49,6 +58,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.operator_observation is not None:
             result = merge_operator_observation(
                 result, _load(args.operator_observation), contract=contract
+            )
+        if result.get("status") == "pass":
+            if args.source_digest is None or args.runtime_commit is None:
+                raise AuthorityDeploymentError(
+                    "passing authority evidence requires source and runtime binding"
+                )
+            result = attach_external_attestation(
+                result,
+                contract=contract,
+                source_digest=args.source_digest,
+                runtime_commit=args.runtime_commit,
             )
         args.output.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
         args.output.write_text(

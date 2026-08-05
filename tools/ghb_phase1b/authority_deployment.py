@@ -14,6 +14,7 @@ import os
 import re
 import stat
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Mapping
 
@@ -74,6 +75,14 @@ _LEAF_RECORD_TYPE = "stage-d-authority-observation-leaf-v1"
 _LEAF_OUTCOMES = frozenset({"pass", "blocked", "not_observed"})
 _LEAF_SOURCES = frozenset({"live-authority", "operator-observed"})
 _RAW_FACT_RECORD_TYPE = "stage-d-authority-raw-fact-v1"
+_ATTESTATION_RECORD_TYPE = "stage-d-authority-attestation-v1"
+_ATTESTATION_FIELDS = frozenset(
+    {
+        "record_type", "schema_version", "authority_id", "algorithm", "key_id",
+        "contract_digest", "evidence_body_digest", "source_digest", "runtime_commit",
+        "issued_at_utc", "expires_at_utc", "ledger_head", "challenge", "signature",
+    }
+)
 _EVIDENCE_FIELDS = frozenset(
     {
         "kind", "observed", "execution_id", "captured_by", "fact_record_type",
@@ -138,6 +147,80 @@ def _validate_fact_digest(value: object, label: str) -> str:
     if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
         raise AuthorityDeploymentError(f"{label} must be a sha256 digest")
     return value
+
+
+def _parse_attestation_timestamp(value: object, label: str) -> datetime:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value
+    ):
+        raise AuthorityDeploymentError(f"{label} is not a UTC timestamp")
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as error:
+        raise AuthorityDeploymentError(f"{label} is not a valid UTC timestamp") from error
+    return parsed
+
+
+def _attestation_payload(attestation: Mapping[str, object]) -> bytes:
+    body = dict(attestation)
+    body.pop("signature", None)
+    return _canonical(body)
+
+
+def _evidence_body_digest(value: Mapping[str, object]) -> str:
+    body = {
+        key: item for key, item in value.items()
+        if key not in {"digest", "operator_attestation"}
+    }
+    return _digest(_canonical(body))
+
+
+def _validate_attestation(
+    value: object,
+    *,
+    contract: AuthorityDeploymentContract,
+    evidence: Mapping[str, object],
+    source_digest: str | None = None,
+    runtime_commit: str | None = None,
+) -> dict[str, object]:
+    if not isinstance(value, Mapping) or set(value) != _ATTESTATION_FIELDS:
+        raise AuthorityDeploymentError("authority attestation fields are not closed")
+    attestation = dict(value)
+    if attestation["record_type"] != _ATTESTATION_RECORD_TYPE or attestation["schema_version"] != 1:
+        raise AuthorityDeploymentError("authority attestation identity is invalid")
+    if attestation["authority_id"] != contract.as_mapping()["authority_id"]:
+        raise AuthorityDeploymentError("authority attestation authority identity drifted")
+    if attestation["algorithm"] != contract.as_mapping()["algorithm"]:
+        raise AuthorityDeploymentError("authority attestation algorithm drifted")
+    if attestation["key_id"] != contract.key_id:
+        raise AuthorityDeploymentError("authority attestation key identity drifted")
+    if attestation["contract_digest"] != contract.digest():
+        raise AuthorityDeploymentError("authority attestation contract binding drifted")
+    _validate_fact_digest(attestation["evidence_body_digest"], "authority attestation evidence body digest")
+    if attestation["evidence_body_digest"] != _evidence_body_digest(evidence):
+        raise AuthorityDeploymentError("authority attestation evidence body binding drifted")
+    _validate_fact_digest(attestation["source_digest"], "authority attestation source digest")
+    if source_digest is not None and attestation["source_digest"] != source_digest:
+        raise AuthorityDeploymentError("authority attestation source binding drifted")
+    if not isinstance(attestation["runtime_commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", attestation["runtime_commit"]):
+        raise AuthorityDeploymentError("authority attestation runtime commit is invalid")
+    if runtime_commit is not None and attestation["runtime_commit"] != runtime_commit:
+        raise AuthorityDeploymentError("authority attestation runtime binding drifted")
+    issued = _parse_attestation_timestamp(attestation["issued_at_utc"], "authority attestation issued_at_utc")
+    expires = _parse_attestation_timestamp(attestation["expires_at_utc"], "authority attestation expires_at_utc")
+    if expires <= issued:
+        raise AuthorityDeploymentError("authority attestation expiry is not after issue time")
+    if expires - issued > timedelta(hours=24):
+        raise AuthorityDeploymentError("authority attestation validity window is too long")
+    now = datetime.now(timezone.utc)
+    if issued > now or expires <= now:
+        raise AuthorityDeploymentError("authority attestation is outside its validity window")
+    _validate_fact_digest(attestation["ledger_head"], "authority attestation ledger head")
+    if not isinstance(attestation["challenge"], str) or not re.fullmatch(r"[0-9a-f]{64}", attestation["challenge"]):
+        raise AuthorityDeploymentError("authority attestation challenge is invalid")
+    if not isinstance(attestation["signature"], str) or not re.fullmatch(r"[0-9a-f]{64}", attestation["signature"]):
+        raise AuthorityDeploymentError("authority attestation signature is invalid")
+    return attestation
 
 
 def _validate_raw_facts(
@@ -515,6 +598,7 @@ def build_authority_probe_result(
     rejection_matrix: Mapping[str, object],
     contract: AuthorityDeploymentContract | None = None,
     operator_observation_digest: str | None = None,
+    operator_attestation: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     if _DIGEST.fullmatch(contract_digest) is None:
         raise AuthorityDeploymentError("contract digest is invalid")
@@ -569,6 +653,7 @@ def build_authority_probe_result(
         "credentials_read": False,
         "redaction_status": "pass",
         "operator_observation_digest": operator_observation_digest,
+        "operator_attestation": dict(operator_attestation) if operator_attestation is not None else None,
     }
     result["digest"] = _digest(_canonical(result))
     return result
@@ -600,11 +685,22 @@ def verify_authority_deployment_evidence(
         rejection_matrix=matrix.get("observed", {}),
         contract=contract,
         operator_observation_digest=body.get("operator_observation_digest"),
+        operator_attestation=body.get("operator_attestation"),
     )
     if rebuilt["status"] != body.get("status"):
         raise AuthorityDeploymentError("authority deployment status is not derived from leaves")
     if rebuilt["observed_external_process"] != body.get("observed_external_process"):
         raise AuthorityDeploymentError("authority deployment process fact drifted")
+    if rebuilt.get("operator_attestation") != body.get("operator_attestation"):
+        raise AuthorityDeploymentError("authority deployment attestation drifted")
+    if body.get("operator_attestation") is not None:
+        if contract is None:
+            raise AuthorityDeploymentError("authority attestation requires a deployment contract")
+        _validate_attestation(
+            body["operator_attestation"],
+            contract=contract,
+            evidence=body,
+        )
     if rebuilt["status"] == "pass":
         for leaf in rebuilt["steps"].values():
             _verify_raw_fact_source(leaf)
@@ -614,7 +710,10 @@ def verify_authority_deployment_evidence(
 
 
 def verify_authority_deployment_binding(
-    value: Mapping[str, object], *, require_pass: bool = True
+    value: Mapping[str, object], *, require_pass: bool = True,
+    require_external_attestation: bool = False,
+    source_digest: str | None = None,
+    runtime_commit: str | None = None,
 ) -> dict[str, object]:
     """Verify one runtime authority bundle and return its bound digests.
 
@@ -637,13 +736,115 @@ def verify_authority_deployment_binding(
         raise AuthorityDeploymentError("authority deployment evidence digest is invalid")
     if evidence.get("contract_digest") != contract.digest():
         raise AuthorityDeploymentError("authority deployment evidence contract binding drifted")
+    attestation = evidence.get("operator_attestation")
+    if require_external_attestation:
+        if status != "pass":
+            raise AuthorityDeploymentError("trusted authority binding requires passing evidence")
+        normalized = _validate_attestation(
+            attestation,
+            contract=contract,
+            evidence=evidence,
+            source_digest=source_digest,
+            runtime_commit=runtime_commit,
+        )
+        authority = ExternalCompletionAuthority(
+            contract.socket_path,
+            expected_key_id=contract.key_id,
+            expected_service_uid=contract.service_uid,
+            expected_service_gid=contract.service_gid,
+            expected_client_uid=contract.client_uid,
+            expected_client_gid=contract.client_gid,
+            expected_socket_gid=contract.socket_access_gid,
+        )
+        authority.verify_attestation(
+            _attestation_payload(normalized),
+            str(normalized["signature"]),
+            challenge=str(normalized["challenge"]),
+            issued_at_utc=str(normalized["issued_at_utc"]),
+            expires_at_utc=str(normalized["expires_at_utc"]),
+            expected_ledger_head=str(normalized["ledger_head"]),
+        )
     return {
         "contract": contract.as_mapping(),
         "evidence": dict(evidence),
         "contract_digest": contract.digest(),
         "evidence_digest": evidence_digest,
         "status": status,
+        "operator_attestation": dict(attestation) if isinstance(attestation, Mapping) else None,
     }
+
+
+def attach_external_attestation(
+    evidence: Mapping[str, object],
+    *,
+    contract: AuthorityDeploymentContract,
+    source_digest: str,
+    runtime_commit: str,
+) -> dict[str, object]:
+    """Obtain a challenge-bound attestation from the operator-owned service.
+
+    The service signs only a closed, source-bound attestation body.  It does
+    not expose the completion-signing primitive or accept arbitrary bytes.
+    """
+
+    if not isinstance(contract, AuthorityDeploymentContract):
+        raise AuthorityDeploymentError("authority deployment contract is required")
+    if not isinstance(source_digest, str) or _DIGEST.fullmatch(source_digest) is None:
+        raise AuthorityDeploymentError("authority attestation source digest is invalid")
+    if not isinstance(runtime_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
+        raise AuthorityDeploymentError("authority attestation runtime commit is invalid")
+    verified = verify_authority_deployment_evidence(evidence, contract=contract)
+    if verified.get("status") != "pass":
+        raise AuthorityDeploymentError("only passing authority evidence can be attested")
+    body = {
+        "record_type": _ATTESTATION_RECORD_TYPE,
+        "schema_version": 1,
+        "authority_id": contract.as_mapping()["authority_id"],
+        "algorithm": contract.as_mapping()["algorithm"],
+        "key_id": contract.key_id,
+        "contract_digest": contract.digest(),
+        "evidence_body_digest": _evidence_body_digest(evidence),
+        "source_digest": source_digest,
+        "runtime_commit": runtime_commit,
+    }
+    authority = ExternalCompletionAuthority(
+        contract.socket_path,
+        expected_key_id=contract.key_id,
+        expected_service_uid=contract.service_uid,
+        expected_service_gid=contract.service_gid,
+        expected_client_uid=contract.client_uid,
+        expected_client_gid=contract.client_gid,
+        expected_socket_gid=contract.socket_access_gid,
+    )
+    challenge = authority.attestation_challenge()
+    response = authority.attest(_canonical(body), challenge=str(challenge["challenge"]))
+    attestation = {
+        **body,
+        "issued_at_utc": str(response["issued_at_utc"]),
+        "expires_at_utc": str(response["expires_at_utc"]),
+        "ledger_head": str(response["ledger_head"]),
+        "challenge": str(response["challenge"]),
+        "signature": str(response["signature"]),
+    }
+    normalized = _validate_attestation(
+        attestation,
+        contract=contract,
+        evidence=evidence,
+        source_digest=source_digest,
+        runtime_commit=runtime_commit,
+    )
+    authority.verify_attestation(
+        _attestation_payload(normalized),
+        str(normalized["signature"]),
+        challenge=str(normalized["challenge"]),
+        issued_at_utc=str(normalized["issued_at_utc"]),
+        expires_at_utc=str(normalized["expires_at_utc"]),
+        expected_ledger_head=str(normalized["ledger_head"]),
+    )
+    result = dict(evidence)
+    result["operator_attestation"] = normalized
+    result["digest"] = _digest(_canonical({key: value for key, value in result.items() if key != "digest"}))
+    return result
 
 
 def merge_operator_observation(
@@ -853,6 +1054,7 @@ def run_authority_deployment_probe(
 __all__ = [
     "AuthorityDeploymentContract",
     "AuthorityDeploymentError",
+    "attach_external_attestation",
     "build_observation_leaf",
     "build_authority_probe_result",
     "evaluate_rejection_matrix",

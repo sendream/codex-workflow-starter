@@ -171,6 +171,34 @@ def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
         contract=contract,
         operator_observation_digest=digest,
     )
+    evidence_body = {
+        key: value for key, value in evidence.items()
+        if key not in {"digest", "operator_attestation"}
+    }
+    evidence["operator_attestation"] = {
+        "record_type": "stage-d-authority-attestation-v1",
+        "schema_version": 1,
+        "authority_id": contract.as_mapping()["authority_id"],
+        "algorithm": contract.as_mapping()["algorithm"],
+        "key_id": contract.key_id,
+        "contract_digest": contract.digest(),
+        "evidence_body_digest": "sha256:" + hashlib.sha256(
+            json.dumps(evidence_body, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "source_digest": stage_d_source_digest(Path.cwd()),
+        "runtime_commit": "0" * 40,
+        "issued_at_utc": "2026-08-05T00:00:00Z",
+        "expires_at_utc": "2026-08-05T23:00:00Z",
+        "ledger_head": digest,
+        "challenge": "1" * 64,
+        "signature": "f" * 64,
+    }
+    evidence["digest"] = "sha256:" + hashlib.sha256(
+        json.dumps(
+            {key: value for key, value in evidence.items() if key != "digest"},
+            sort_keys=True, separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
     return contract.as_mapping(), evidence
 
 
@@ -562,6 +590,7 @@ class LiveBoundaryTests(unittest.TestCase):
         with self.assertRaises(LiveBoundaryError):
             validate_canary_prelive_review(review, stage_digest=_digest("a"))
 
+    @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_scope_probe")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
@@ -570,7 +599,11 @@ class LiveBoundaryTests(unittest.TestCase):
         _tree_check: mock.Mock,
         scope_probe: mock.Mock,
         old_preflight: mock.Mock,
+        authority_cls: mock.Mock,
     ) -> None:
+        authority_cls.return_value.verify_attestation.return_value = {
+            "attestation_ledger_head": _digest("a")
+        }
         packet = _packet()
         review = {
             "record_type": "stage_d_source_bound_prelive_review_v1",
@@ -701,6 +734,33 @@ class LiveBoundaryTests(unittest.TestCase):
                 adapter_argv=tuple(packet["approved_argv"]),
             )
 
+    def test_live_authorization_requires_external_attestation(self) -> None:
+        packet = _packet()
+        artifacts = _runtime_artifacts()
+        evidence = dict(artifacts["authority"]["evidence"])
+        evidence["operator_attestation"] = None
+        evidence["digest"] = _digest("a")
+        evidence["digest"] = "sha256:" + hashlib.sha256(
+            json.dumps(
+                {key: value for key, value in evidence.items() if key != "digest"},
+                sort_keys=True, separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+        artifacts["authority"] = {
+            "contract": artifacts["authority"]["contract"],
+            "evidence": evidence,
+        }
+        with self.assertRaises(LiveBoundaryError):
+            authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+                runtime_artifacts=artifacts,
+            )
+
     def test_runtime_artifact_content_drift_is_rejected(self) -> None:
         packet = _packet()
         artifacts = _runtime_artifacts()
@@ -752,13 +812,18 @@ class LiveBoundaryTests(unittest.TestCase):
                     runtime_artifacts=_runtime_artifacts(),
                 )
 
+    @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
     def test_authorize_live_run_requires_preflight_and_source_closure(
         self,
         tree_check: mock.Mock,
         preflight: mock.Mock,
+        authority_cls: mock.Mock,
     ) -> None:
+        authority_cls.return_value.verify_attestation.return_value = {
+            "attestation_ledger_head": _digest("a")
+        }
         preflight.return_value = {"authorized": True, "decision": "authorized"}
         packet = _packet()
         with mock.patch(
@@ -789,13 +854,18 @@ class LiveBoundaryTests(unittest.TestCase):
         tree_check.assert_called_once()
         preflight.assert_called_once()
 
+    @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
     def test_authorized_boundary_is_deeply_immutable(
         self,
         _tree_check: mock.Mock,
         preflight: mock.Mock,
+        authority_cls: mock.Mock,
     ) -> None:
+        authority_cls.return_value.verify_attestation.return_value = {
+            "attestation_ledger_head": _digest("a")
+        }
         preflight.return_value = {"authorized": True, "decision": "authorized"}
         packet = _packet()
         with mock.patch(

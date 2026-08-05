@@ -65,11 +65,18 @@ def validate_runtime_artifacts(
     *,
     packet: Mapping[str, object],
     runtime_artifacts: Mapping[str, object] | None,
+    require_external_attestation: bool = False,
+    runtime_commit: str | None = None,
 ) -> dict[str, object]:
     """Recompute endpoint/config/resource digests from supplied artifacts."""
 
     if not isinstance(runtime_artifacts, Mapping):
         raise ManifestError("runtime artifacts are required for live authorization")
+    if require_external_attestation:
+        if not isinstance(runtime_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
+            raise ManifestError("external authority attestation requires a pinned runtime commit")
+        if not isinstance(packet.get("stage_d_source_digest"), str):
+            raise ManifestError("external authority attestation requires a pinned source digest")
     if set(runtime_artifacts) != {"endpoint", "configuration", "resource", "authority"}:
         raise ManifestError("runtime artifact fields are not closed")
     for name in ("endpoint", "configuration", "resource"):
@@ -87,6 +94,9 @@ def validate_runtime_artifacts(
         binding = verify_authority_deployment_binding(
             authority,
             require_pass=True,
+            require_external_attestation=require_external_attestation,
+            source_digest=packet.get("stage_d_source_digest") if require_external_attestation else None,
+            runtime_commit=runtime_commit if require_external_attestation else None,
         )
     except (AuthorityDeploymentError, TypeError, ValueError) as error:
         raise ManifestError("runtime authority evidence is invalid") from error

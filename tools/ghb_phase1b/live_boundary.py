@@ -586,7 +586,12 @@ def authorize_live_run(
         if authorization_packet is None:
             raise LiveBoundaryError("explicit live authorization packet is required")
         packet = validate_authorization_packet(authorization_packet)
-        validate_runtime_artifacts(packet=packet, runtime_artifacts=runtime_artifacts)
+        validate_runtime_artifacts(
+            packet=packet,
+            runtime_artifacts=runtime_artifacts,
+            require_external_attestation=True,
+            runtime_commit=frozen.implementation_commit,
+        )
         if packet["stage_d_source_digest"] != stage_digest:
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
         expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
