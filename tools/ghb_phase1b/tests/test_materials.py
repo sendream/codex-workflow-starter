@@ -161,6 +161,40 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
+    def test_populated_argv_is_closed_and_bound_to_runtime_digests(self) -> None:
+        mutations = (
+            (0, "/bin/sh"),
+            (7, "sha256:" + "0" * 64),
+            (9, "sha256:" + "0" * 64),
+            (11, "900"),
+            (13, "latest"),
+            (15, "max"),
+        )
+        for index, replacement in mutations:
+            value = load_materials_template(TEMPLATE)
+            value["runtime"]["approved_argv"][index] = replacement
+            with self.subTest(index=index):
+                with self.assertRaises(MaterialsError):
+                    validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["provider_home"]["digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+        value = load_materials_template(TEMPLATE)
+        value["runtime"]["outer_executable_digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(MaterialsError):
+            validate_materials_draft(value)
+
+    def test_populated_argv_rejects_unresolved_cli_or_home_paths(self) -> None:
+        for index, replacement in ((3, "/bin/sh"), (5, "/")):
+            value = load_materials_template(TEMPLATE)
+            value["runtime"]["approved_argv"][index] = replacement
+            with self.subTest(index=index):
+                with self.assertRaises(MaterialsError):
+                    validate_materials_draft(value)
+
     def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
         value = load_materials_template(TEMPLATE)
         self.assertIn(

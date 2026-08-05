@@ -151,6 +151,18 @@ _EXPECTED_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
 _EXPECTED_MODEL = "gpt-5.6-sol"
 _EXPECTED_REASONING_EFFORT = "high"
 _EXPECTED_FROZEN_BENCHMARK = "021ed4e0196d7149084f905453fae443510cf14e"
+_EXPECTED_OUTER_EXECUTABLE = "/usr/bin/python3.12"
+_EXPECTED_OUTER_EXECUTABLE_DIGEST = (
+    "sha256:1643dacd9feaedc58f3cc581e4d22577dfe25c09b10282936186ccf0f2e61118"
+)
+_EXPECTED_CODEX_EXECUTABLE_SUFFIX = "/lib/node_modules/@openai/codex/bin/codex.js"
+_EXPECTED_CODEX_BINARY_DIGEST = (
+    "sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477"
+)
+_EXPECTED_CODEX_HOME_DIGEST = (
+    "sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23"
+)
+_EXPECTED_CANARY_TIMEOUT = "120"
 _EXPECTED_SCHEDULE_DIGESTS = {
     "screen": "sha256:7738e201044f9462be848e3ef64aeb432d3c37134077ba0eab0d08521b226b22",
     "formal": "sha256:79d648ac1c837f0e6c784f0771d48b1aae9b497b22c19f35ceba4f8ec68a9507",
@@ -513,6 +525,60 @@ def _validate_token_accounting(value: object, label: str) -> None:
     raise MaterialsError("token accounting mode is invalid")
 
 
+def _validate_approved_argv(runtime: Mapping[str, object]) -> None:
+    """Validate the closed, non-authorizing Sol/high bridge route.
+
+    A materials draft is not a permit, but a populated argv must still be a
+    real route contract.  Accepting an arbitrary executable or independently
+    substituted digests would make the draft misleading and could let a later
+    caller mistake metadata for a bound runtime.
+    """
+
+    argv = runtime["approved_argv"]
+    if argv is None:
+        return
+    if not isinstance(argv, list) or len(argv) != 16:
+        raise MaterialsError("runtime.approved_argv must use the closed bridge shape")
+    if any(type(item) is not str or not item for item in argv):
+        raise MaterialsError("runtime.approved_argv contains an invalid item")
+    if argv[0] != _EXPECTED_OUTER_EXECUTABLE:
+        raise MaterialsError("runtime.approved_argv outer executable drifted")
+    bridge = Path(argv[1])
+    if not bridge.is_absolute() or bridge.name != "codex_bridge.py":
+        raise MaterialsError("runtime.approved_argv bridge path is not absolute")
+    try:
+        bridge.relative_to(_REPOSITORY_ROOT)
+    except ValueError as error:
+        raise MaterialsError("runtime.approved_argv bridge escapes the repository") from error
+    if argv[2] != "--codex-executable" or not Path(argv[3]).is_absolute():
+        raise MaterialsError("runtime.approved_argv Codex executable binding is invalid")
+    if not argv[3].endswith(_EXPECTED_CODEX_EXECUTABLE_SUFFIX):
+        raise MaterialsError("runtime.approved_argv Codex executable is not the resolved CLI")
+    if argv[4] != "--codex-home" or not Path(argv[5]).is_absolute():
+        raise MaterialsError("runtime.approved_argv Codex Home binding is invalid")
+    if argv[5] in {"/", str(_REPOSITORY_ROOT)}:
+        raise MaterialsError("runtime.approved_argv Codex Home is unbounded")
+    if argv[6] != "--codex-binary-digest" or argv[7] != runtime["codex_binary_digest"]:
+        raise MaterialsError("runtime.approved_argv binary digest is not bound")
+    if argv[8] != "--codex-home-digest" or argv[9] != runtime["codex_home_digest"]:
+        raise MaterialsError("runtime.approved_argv Home digest is not bound")
+    if argv[10] != "--timeout-seconds" or argv[11] != _EXPECTED_CANARY_TIMEOUT:
+        raise MaterialsError("runtime.approved_argv timeout is not the Canary cap")
+    if argv[12] != "--model" or argv[13] != _EXPECTED_MODEL:
+        raise MaterialsError("runtime.approved_argv model route drifted")
+    if argv[14] != "--reasoning-effort" or argv[15] != _EXPECTED_REASONING_EFFORT:
+        raise MaterialsError("runtime.approved_argv reasoning route drifted")
+    if runtime["outer_executable_digest"] != _EXPECTED_OUTER_EXECUTABLE_DIGEST:
+        raise MaterialsError("runtime outer executable digest drifted")
+    if runtime["codex_binary_digest"] != _EXPECTED_CODEX_BINARY_DIGEST:
+        raise MaterialsError("runtime Codex binary digest drifted")
+    if runtime["codex_home_digest"] != _EXPECTED_CODEX_HOME_DIGEST:
+        raise MaterialsError("runtime bounded Home digest drifted")
+    provider_home = _require_mapping(runtime["provider_home"], "runtime.provider_home")
+    if provider_home["digest"] != runtime["codex_home_digest"]:
+        raise MaterialsError("runtime Provider Home digest is not bound to argv")
+
+
 def _validate_runtime(value: object) -> None:
     runtime = _require_mapping(value, "runtime")
     _closed(runtime, _RUNTIME_FIELDS, "runtime")
@@ -526,11 +592,6 @@ def _validate_runtime(value: object) -> None:
         _validate_digest(runtime["schedule_digests"].get(name), f"runtime.schedule_digests.{name}")
         if runtime["schedule_digests"][name] != _EXPECTED_SCHEDULE_DIGESTS[name]:
             raise MaterialsError(f"runtime.schedule_digests.{name} is not bound to the frozen schedule")
-    if runtime["approved_argv"] is not None:
-        if not isinstance(runtime["approved_argv"], list) or not runtime["approved_argv"]:
-            raise MaterialsError("runtime.approved_argv must be null or a non-empty list")
-        if any(type(item) is not str or not item for item in runtime["approved_argv"]):
-            raise MaterialsError("runtime.approved_argv contains an invalid item")
     for name in ("outer_executable_digest", "codex_binary_digest", "codex_home_digest"):
         _validate_digest(runtime[name], f"runtime.{name}", nullable=True)
     home = _require_mapping(runtime["provider_home"], "runtime.provider_home")
@@ -540,6 +601,7 @@ def _validate_runtime(value: object) -> None:
     if home["content_status"] != "excluded":
         raise MaterialsError("Provider Home content must remain excluded")
     _validate_digest(home["digest"], "runtime.provider_home.digest", nullable=True)
+    _validate_approved_argv(runtime)
     _validate_token_accounting(runtime["token_accounting"], "runtime.token_accounting")
 
 
