@@ -84,7 +84,7 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | implementation-in-progress / Tasks 0–1 implementer-observed-local-pass / source-review-pending | E2H49 implementer 在本地观察 RED→GREEN，建立 canonical JSON、bounded FD input、closed binding 和真实嵌套 Deployment Record parser，`37/37 PASS`；该序列尚未独立复核，进程/路径/Authority/runner 等后续任务、独立 source review 和 root execution 仍未完成 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / local-tdd-pass / Tasks 0–7 implementation-complete / independent-source-review-pending / root-host-execution-blocked | E2H49 本地 suite 两次串行 `195/195 PASS`、`0 skips`；16 行 adversarial matrix、transcript disagreement、credential stdout/stderr 和 global claim mutation 均有真实 reject path。Task 6 transcript fixes=`74f2e9776d7d45d66317979cda31af285db09dd2` + `c7cc284396417668493a212239fe0285543ab568`；尚未进行 Task 8 source review、root execution 或 execution review |
 
 ## Current independent-review synthesis
 
@@ -97,7 +97,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H48 首轮隔离设计审查结论为 `CHANGES_REQUIRED`，无 Runtime/Test Receipt 漂移；四项 S1 已吸收并经用户确认。E2H49 Tasks 0–1 已创建 verifier 与相邻测试，并把公开 Deployment Record 的真实嵌套结构逐层闭合；runner 尚未创建，独立源码预审、root 主机执行和执行后复核仍是未来硬门。
+- E2H48 首轮隔离设计审查结论为 `CHANGES_REQUIRED`，无 Runtime/Test Receipt 漂移；四项 S1 已吸收并经用户确认。E2H49 Tasks 0–7 已完成 Runtime 外 runner/verifier/test 的本地零模型实现：Task 7 RED 揭示 transcript envelope 缺陷并由 Task 6 owner 在 `74f2e97…`、`c7cc284…` 单独修复，最终两次串行 `195/195 PASS`、零 skip；Task 8 独立源码预审、root 主机执行和执行后复核仍是未来硬门。
 
 ## Errors / Failed Attempts
 
@@ -122,7 +122,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：继续 E2H49 Task 2 起的本地零模型 TDD；全部本地实现完成后停在独立 source review。只有 source review PASS 才允许生成 UID 997 root-owned 证据包；当前不得以 root 执行、调用 Provider 或进入 Canary。
+- Next safe action：只进入 E2H49 Task 8 independent source-bound review。只有 exact commit/digest 的 source review PASS 才允许生成 UID 997 root-owned 证据包；当前不得以 root 执行、访问真实私有路径、调用 Authority/Provider/Canary/Codex，或进入 M0/Attestation/Screen/Formal/Phase 1B/生产。
 
 ## Knowledge Promotion
 

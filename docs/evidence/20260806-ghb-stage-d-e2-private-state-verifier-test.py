@@ -61,6 +61,178 @@ REPLAY_REGISTRY_PATH = f"{REPLAY_ROOT}/ghb-stage-d-g10-gpt-5p6-sol-high-e2-bd619
 CANARY_ROOT = f"{CANARY_PARENT}/ghb-stage-d-g10-gpt-5p6-sol-high-e2-bd619065-20260806T071045Z"
 
 
+# Navigation only: every row points to executable behavior tests and concrete
+# closed rejection families.  The table never substitutes for those tests.
+ADVERSARIAL_MATRIX_COVERAGE = (
+    (
+        "wrong real/effective/saved/filesystem UID or GID",
+        ("ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection",),
+        (
+            "uid-real-mismatch", "uid-effective-mismatch", "uid-saved-mismatch",
+            "uid-filesystem-mismatch", "gid-real-mismatch", "gid-effective-mismatch",
+            "gid-saved-mismatch", "gid-filesystem-mismatch",
+        ),
+    ),
+    (
+        "non-empty supplementary groups",
+        ("ProcessContractTests.test_status_groups_and_runtime_groups_are_independently_empty",),
+        ("groups-not-empty",),
+    ),
+    (
+        "any non-zero capability set or NoNewPrivs=0",
+        (
+            "ProcessContractTests.test_each_capability_set_is_independently_zero",
+            "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed",
+        ),
+        (
+            "capinh-not-zero", "capprm-not-zero", "capeff-not-zero",
+            "capbnd-not-zero", "capamb-not-zero", "no-new-privs-not-one",
+        ),
+    ),
+    (
+        "cwd/umask/environment drift",
+        (
+            "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed",
+            "ProcessContractTests.test_each_expected_environment_value_has_a_distinct_rejection",
+            "ProcessContractTests.test_environment_is_exact_and_rejects_unknown_keys",
+        ),
+        (
+            "cwd-mismatch", "umask-mismatch", "environment-lc-all-mismatch",
+            "environment-pythondontwritebytecode-mismatch",
+            "environment-pythonpath-mismatch", "environment-keys-mismatch",
+        ),
+    ),
+    (
+        "parent/child network namespace reuse or external route",
+        (
+            "NetworkNamespaceTests.test_network_contract_rejects_frozen_parent_namespace_reuse",
+            "NetworkNamespaceTests.test_ipv4_default_route_is_rejected",
+            "NetworkNamespaceTests.test_ipv6_default_route_is_rejected",
+        ),
+        (
+            "network-namespace-not-isolated",
+            "ipv4-external-routes-present",
+            "ipv6-external-routes-present",
+        ),
+    ),
+    (
+        "AF_INET/AF_INET6 socket creation",
+        ("SocketAuditHookTests.test_inet_socket_creation_terminates_before_connect",),
+        ("network-family-forbidden",),
+    ),
+    (
+        "runner/verifier source replacement or digest drift",
+        (
+            "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources",
+            "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed",
+        ),
+        ("runner-digest-mismatch", "verifier-digest-mismatch", "reviewed-source-drift"),
+    ),
+    (
+        "existing run directory/artifact overwrite attempt",
+        (
+            "RootRunnerTests.test_create_run_directory_is_fresh_and_rejects_reuse",
+            "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution",
+        ),
+        ("run-directory-exists", "artifact-exists"),
+    ),
+    (
+        "Deployment Record field/digest/path drift",
+        (
+            "DeploymentRecordTests.test_every_mapping_boundary_rejects_missing_and_unknown_fields",
+            "DeploymentRecordTests.test_top_level_metadata_is_strict",
+            "DeploymentRecordTests.test_fixed_runtime_digests_paths_and_validation_states_reject_drift",
+            "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution",
+        ),
+        (
+            "deployment-record-fields-invalid", "deployment-record-type-invalid",
+            "source-path-mismatch", "exact-argv-digest-mismatch",
+            "binding-set-digest-mismatch", "deployment-record-digest-mismatch",
+        ),
+    ),
+    (
+        "Source HEAD/dirty/remote/source-digest drift",
+        (
+            "DeployedSourceVerificationTests.test_wrong_head_is_rejected_before_deployed_imports",
+            "DeployedSourceVerificationTests.test_dirty_tracked_or_untracked_source_is_rejected",
+            "DeployedSourceVerificationTests.test_any_configured_remote_is_rejected",
+            "DeployedSourceVerificationTests.test_runtime_source_digest_drift_is_rejected",
+        ),
+        (
+            "source-git-head-mismatch",
+            "source-git-dirty",
+            "source-git-remotes-present",
+            "source-digest-mismatch",
+        ),
+    ),
+    (
+        "Provider Home symlink/hardlink/special-file/rename/content drift",
+        (
+            "DescriptorRelativePathTests.test_symlink_at_each_controlled_parent_level_and_leaf_is_rejected",
+            "DescriptorRelativePathTests.test_hardlinked_file_leaf_is_rejected",
+            "DescriptorRelativePathTests.test_fifo_and_socket_file_leaves_are_rejected",
+            "DescriptorRelativePathContinuationTests.test_parent_rename_to_directory_or_symlink_swap_fails_closed_in_a_loop",
+            "DescriptorRelativePathContinuationTests.test_byte_change_between_hash_read_and_final_stat_fails_closed",
+        ),
+        (
+            "symlink-forbidden",
+            "hardlink-forbidden",
+            "special-file-forbidden",
+            "directory-binding-changed",
+            "file-changed-while-read",
+        ),
+    ),
+    (
+        "Termination/Replay/Canary owner/mode/path drift",
+        (
+            "TerminationRootVerificationTests.test_descriptor_scan_returns_only_closed_directory_facts",
+            "DescriptorRelativePathContinuationTests.test_wrong_directory_owner_is_rejected",
+            "DescriptorRelativePathTests.test_permissive_directory_and_file_modes_are_rejected",
+            "DeploymentRecordTests.test_state_roots_are_fixed_and_future_targets_are_record_derived_absent_children",
+        ),
+        (
+            "directory-owner-mismatch", "directory-mode-mismatch",
+            "termination-root-path-mismatch", "replay-registry-path-invalid",
+            "canary-root-invalid",
+        ),
+    ),
+    (
+        "Authority extra/missing/unready/stale projection",
+        (
+            "AuthorityVerificationTests.test_raw_probe_projection_rejects_missing_extra_and_natural_language_fields",
+            "AuthorityVerificationTests.test_raw_probe_projection_rejects_identity_digest_and_readiness_drift",
+        ),
+        (
+            "authority-probe-fields-invalid",
+            "authority-probe-not-ready",
+            "authority-probe-ledger-head-invalid",
+        ),
+    ),
+    (
+        "replay or Canary exact target exists",
+        ("DescriptorRelativePathContinuationTests.test_absent_target_rejects_an_existing_exact_file_or_symlink",),
+        ("target-present",),
+    ),
+    (
+        "credential bytes appear in stdout/stderr",
+        (
+            "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished",
+            "RootRunnerTests.test_credential_bytes_in_either_child_stream_fail_closed_without_republication",
+        ),
+        ("verifier-transcript-invalid",),
+    ),
+    (
+        "global Provider/Canary/M0/Attestation claim appears",
+        (
+            "PrivateDeploymentAggregationTests.test_global_claim_mutations_are_rejected_by_the_final_claim_boundary",
+            "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished",
+            "RootRunnerTests.test_credential_flags_and_category_keys_are_value_and_path_closed",
+        ),
+        ("claim-boundary-invalid", "verifier-transcript-invalid"),
+    ),
+)
+
+
 @contextlib.contextmanager
 def fd_containing(data: bytes):
     read_fd, write_fd = os.pipe()
@@ -3535,6 +3707,32 @@ class PrivateDeploymentAggregationTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, encoded)
 
+    def test_global_claim_mutations_are_rejected_by_the_final_claim_boundary(self):
+        binding, record = task5_binding_and_record()
+        real_check_result = verifier._check_result
+        for forbidden_key in (
+            "provider_calls",
+            "canary_executed",
+            "canary_authorized",
+            "m0",
+            "attestation",
+            "phase1b",
+        ):
+            def inject_forbidden_claim(check_id, source_kind, source_digest, result):
+                check = real_check_result(check_id, source_kind, source_digest, result)
+                if check_id == "claim-boundary":
+                    check["result"][forbidden_key] = False
+                return check
+
+            with self.subTest(forbidden_key=forbidden_key), mock.patch.object(
+                verifier, "_check_result", side_effect=inject_forbidden_claim
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "claim-boundary-invalid"
+            ):
+                verifier.verify_private_deployment(
+                    binding, record, dependencies=task5_dependencies()
+                )
+
     def test_input_and_verifier_digest_mismatch_fail_before_private_gates(self):
         binding, record = task5_binding_and_record()
         for field in ("observed_deployment_record_digest", "verifier_file_fact"):
@@ -4989,6 +5187,51 @@ class RootRunnerTests(unittest.TestCase):
                         self.assertNotIn(raw_sentinel, execution_bytes)
                     self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
 
+    def test_credential_bytes_in_either_child_stream_fail_closed_without_republication(self):
+        sentinel = b"CREDENTIAL-BYTES-SENTINEL"
+        for stream_name in ("stdout", "stderr"):
+            with self.subTest(stream=stream_name), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+                if stream_name == "stdout":
+                    result = json.loads(fixture.success_stdout)
+                    result["checks"][5]["result"]["credential_bytes"] = sentinel.decode("ascii")
+                    stdout_bytes = verifier.canonical_json_bytes(result) + b"\n"
+                    stderr_bytes = b""
+                    returncode = 0
+                else:
+                    stdout_bytes = b""
+                    stderr_bytes = verifier.canonical_json_bytes(
+                        {
+                            "credential_bytes": sentinel.decode("ascii"),
+                            "error": "verifier-rejected",
+                        }
+                    ) + b"\n"
+                    returncode = 23
+
+                def executor(argv, **kwargs):
+                    kwargs["stdout"].write(stdout_bytes)
+                    kwargs["stdout"].flush()
+                    kwargs["stderr"].write(stderr_bytes)
+                    kwargs["stderr"].flush()
+                    return types.SimpleNamespace(returncode=returncode)
+
+                with self.assertRaisesRegex(
+                    runner.RunnerError, "verifier-transcript-invalid"
+                ) as caught:
+                    runner.run_reviewed_verifier(fixture.config, executor=executor)
+                evidence = caught.exception.evidence_path
+                self.assertIsNotNone(evidence)
+                raw_stream = evidence / ("stdout.json" if stream_name == "stdout" else "stderr.txt")
+                self.assertIn(sentinel, raw_stream.read_bytes())
+                execution_bytes = (evidence / "execution-record.json").read_bytes()
+                self.assertNotIn(sentinel, execution_bytes)
+                execution = json.loads(execution_bytes)
+                self.assertEqual(
+                    execution["verifier_transcript"]["error_code"],
+                    "verifier-transcript-invalid",
+                )
+                self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
     def test_deep_success_result_fails_closed_without_unclosed_recursion_error(self):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = self.make_fixture(Path(temporary))
@@ -5178,6 +5421,7 @@ class RootRunnerTests(unittest.TestCase):
             ("extra", lambda record: record.__setitem__("summary", "PASS"), "review-fields-invalid"),
             ("findings", lambda record: record["unresolved_findings"].append({"severity": "S2"}), "review-findings-unresolved"),
             ("runner digest", lambda record: record["reviewed_sources"]["runner"].__setitem__("digest", "sha256:" + "0" * 64), "runner-digest-mismatch"),
+            ("verifier digest", lambda record: record["reviewed_sources"]["verifier"].__setitem__("digest", "sha256:" + "0" * 64), "verifier-digest-mismatch"),
             ("verifier path", lambda record: record["reviewed_sources"]["verifier"].__setitem__("tracked_path", "/tmp/verifier.py"), "review-source-path-invalid"),
             ("runtime diff", lambda record: record["frozen_boundary"].__setitem__("runtime_diff_status", "dirty"), "review-frozen-boundary-invalid"),
         )
