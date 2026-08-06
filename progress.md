@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`tasks-0-7-local-complete / independent-source-review-pending / task-8-pending-not-started / root-host-execution-blocked / f74-open / e2-canary-blocked`
+- Lifecycle state：`tasks-6-7-unified-final-fix-implemented / independent-scoped-re-review-pending / independent-source-review-pending / task-8-pending-not-started / root-host-execution-blocked / f74-open / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H49 Tasks 0–7 local complete；Task 7 round 4 scoped max review 与 controller serial verification 已通过，等待 fresh whole-branch review
-- Next Action: fresh whole-branch max review；完成后硬停在 Task 8 之前
-- Blocked By：`independent-source-review=pending`、`root-host-execution=blocked`、`F74=open`；Task 8 pending-not-started
+- Current focus：E2H49 Tasks 6–7 统一 final-review 修复已实现；等待独立 scoped re-review，不声称 Tasks 0–7 review clean
+- Next Action: 独立 scoped re-review `7273738…`；完成前硬停在 Task 8 之前
+- Blocked By：`independent-scoped-re-review=pending`、`independent-source-review=pending`、`root-host-execution=blocked`、`F74=open`；Task 8 pending-not-started
 
 ## Completed
 
@@ -76,11 +76,16 @@
 - E2H49 Tasks 0–1 的 implementer-observed 本地原子 TDD：implementer 先观察 verifier 不存在的 import RED，再实现 canonical JSON、SHA-256、bounded exact JSON FD reader、closed Input Binding 和逐层 field-set equality 的真实嵌套 Deployment Record parser；review 修复后为 `37/37 PASS`。该 RED→GREEN 序列尚未独立复核，也不是独立 source review、root host execution 或私有部署证据 PASS。
 - E2H49 Task 6 已由 `eed2916…`、`51b6755…`、`3be47c0…`、`d7bd240…` 完成本地返工：关闭 success transcript result semantics、总 child deadline、Git subprocess output/timeout、Provider Home early cardinality 与 supervisor cleanup；最终 scoped max review 0 Critical/Important/Minor，full suite `215/215`。
 - E2H49 Task 7 round 3 删除 generic unittest/stack/subprocess introspection oracle，改为 16 个显式代表性 row witnesses 和 fresh regressions；round 4 再闭合 wait-before-drain、worker 环境继承和 alternate-test-source 自证：parent 持有 source FD/bytes/digest，child 只从该 FD 执行，双流有界 drain、总 deadline、process-group kill/reap/gone 与精确三键 env。focused `14/14`、full `229/229`，隔离 max scoped review 0 Critical/Important/Minor、`READY_FOR_TASK7_CLOSE=YES`。claim 仍不外推为逐 code witness、Task 8、私有主机证据或 M0。
+- 后续 whole-branch review 推翻了上述 round-4 最终性：runner 未重算 dynamic success provenance，Task 7 顶层 module loader 仍可读取 forged timestamp `.pyc`。统一修复 commit `7273738…` 先取得 9 个真实 RED，再重算 checks `1/2/6/8/9/10`、Provider aggregate、Authority projection，并以 held source bytes 直接 compile/exec runner/verifier；source facts、parent/worker postflight 和 parent FD lifecycle 已闭合。当前本地 full `240/240`，独立 scoped re-review 待完成。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RootRunnerTests.test_process_check_source_digest_is_recomputed RootRunnerTests.test_network_check_source_digest_is_recomputed RootRunnerTests.test_termination_check_source_digest_is_recomputed RootRunnerTests.test_replay_check_source_digest_is_recomputed RootRunnerTests.test_canary_check_source_digest_is_recomputed RootRunnerTests.test_claim_check_source_digest_is_recomputed RootRunnerTests.test_provider_aggregate_is_recomputed_from_credential_fact RootRunnerTests.test_authority_projection_digest_is_recomputed -v` | PASS (`8/8`) | 统一 final-review dynamic provenance GREEN |
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RowWitnessArchitectureTests -v` | PASS (`8/8`) | source-only loader、held source facts、parent FD/drain/postflight 与 supervisor |
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py AdversarialMatrixCoverageTests -v` | PASS (`8/8`) | 16 row witnesses、fresh regressions、`task6-28` |
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS (`240/240`; `18.576s`; zero failures/errors/skips) | unified final-review fresh full suite；独立 scoped re-review pending |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RowWitnessArchitectureTests AdversarialMatrixCoverageTests -v` | PASS (`14/14`; `10.620s`) | Task 7 round 4：16 representative witnesses、fresh regressions、source/env/supervisor regressions；scoped max review PASS |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS twice (`229/229`; `0 failures/errors/skips`; `17.619s` / `17.328s`) | controller fresh serial repeats after Task 7 state closure |
 | `python3 -m py_compile docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | PASS | runner/verifier/test syntax check |
@@ -106,7 +111,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：fresh whole-branch max review；完成后硬停在 Task 8 之前。controller serial verification 已通过；Tasks 0–7 local complete，independent source review pending，Task 8 pending-not-started，root-host blocked，F74 open。
+- 当前主要剩余项：对统一修复 `7273738…` 做独立 scoped re-review；完成前硬停在 Task 8 之前。只声明统一修复已实现；independent source review pending，Task 8 pending-not-started，root-host blocked，F74 open。
 
 ## Review / Audit Boundary
 
@@ -155,7 +160,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：Tasks 0–7 local complete；F78 resolved-locally；independent source review pending；Task 8 pending-not-started；root-host execution blocked；F74 open
+- Transition：Tasks 6–7 unified final fix implemented；independent scoped re-review pending；independent source review pending；Task 8 pending-not-started；root-host execution blocked；F74 open
 
 ## Historical Isolated Reviewer
 
@@ -218,14 +223,14 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
-| e2-private-deployment-evidence | S-private-deployment | boundary | Tasks 0–7 LOCAL COMPLETE | round 4 focused `14/14`, full `229/229`; one representative witness/row, remaining codes fresh-regression-only; scoped max review 0 Critical/Important/Minor | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | independent-source-review pending；Task 8 pending-not-started；root-host blocked；F74 open |
+| e2-private-deployment-evidence | S-private-deployment | boundary | UNIFIED FINAL FIX IMPLEMENTED | dynamic provenance `8/8`; source-only/facts/FD `3/3`; architecture/matrix `8/8` each; full `240/240`; independent scoped re-review pending | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | no Tasks 0–7 review-clean claim；Task 8 pending-not-started；root-host blocked；F74 open |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
 - Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
-- E2H49 local boundary：Tasks 0–7 local complete；F78 resolved-locally；独立 source review pending，Task 8 pending-not-started，root-host blocked，F74 open。runner/verifier production summaries remain `ab122395…` / `1b4a897…`; Task 7 round-4 test summary is `ae7a8944…`。
+- E2H49 local boundary：Tasks 6–7 unified final fix implemented；独立 scoped re-review pending，Task 8 pending-not-started，root-host blocked，F74 open。runner/verifier/test summaries are `a4fa10bf…` / `1b4a897f…` / `e4a45007…`；implementation commit `7273738…`。
 - Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；私有状态 evidence 与 fresh deployment-bound review 待完成）
@@ -250,6 +255,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：等待独立 source review；Task 8 尚未开始。root-host execution 保持 blocked，F74 保持 open。
+- Remaining：先完成独立 scoped re-review；之后仍需独立 source review。Task 8 尚未开始，root-host execution 保持 blocked，F74 保持 open。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
