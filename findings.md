@@ -126,7 +126,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：完成 controller fresh serial verification 与 whole-branch max review，然后硬停在 Task 8 之前。即使均通过，也只支持 Tasks 0–7 local complete；Task 8 仍 pending-not-started，root-host execution blocked，F74 open。
+- Next safe action：完成 fresh whole-branch max review，然后硬停在 Task 8 之前。controller serial verification 已通过；即使 whole-branch review 通过，也只支持 Tasks 0–7 local complete，Task 8 仍 pending-not-started，root-host execution blocked，F74 open。
 
 ## Knowledge Promotion
 

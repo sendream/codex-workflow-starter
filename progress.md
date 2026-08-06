@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`tasks-0-7-local-complete / independent-source-review-pending / task-8-pending-not-started / root-host-execution-blocked / f74-open / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H49 Tasks 0–7 local complete；Task 7 round 4 scoped max review 已通过，等待 controller serial verification 与 fresh whole-branch review
-- Next Action: fresh serial full verification + whole-branch max review；完成后硬停在 Task 8 之前
+- Current focus：E2H49 Tasks 0–7 local complete；Task 7 round 4 scoped max review 与 controller serial verification 已通过，等待 fresh whole-branch review
+- Next Action: fresh whole-branch max review；完成后硬停在 Task 8 之前
 - Blocked By：`independent-source-review=pending`、`root-host-execution=blocked`、`F74=open`；Task 8 pending-not-started
 
 ## Completed
@@ -82,7 +82,7 @@
 | command | result | evidence |
 |---|---|---|
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RowWitnessArchitectureTests AdversarialMatrixCoverageTests -v` | PASS (`14/14`; `10.620s`) | Task 7 round 4：16 representative witnesses、fresh regressions、source/env/supervisor regressions；scoped max review PASS |
-| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -v` | PASS (`229/229`; `0 failures/errors/skips`; `17.401s`) | Task 7 round 4 full local suite；controller final serial repeats pending |
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS twice (`229/229`; `0 failures/errors/skips`; `17.619s` / `17.328s`) | controller fresh serial repeats after Task 7 state closure |
 | `python3 -m py_compile docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | PASS | runner/verifier/test syntax check |
 | `git diff --exit-code bd619065577d2d4d5c6d6fb2b0d54161f9146d50 -- tools/ghb_phase1b docs/evidence/20260805-ghb-stage-d-test-receipt.json` | PASS / zero diff | deployed Runtime closure 与冻结 Test Receipt 未改变 |
 | public Deployment Record `sha256sum` | PASS (`db9ba06a55591388676a454fc9b69ff79b4dd241076e3dadcab12044406fbbf8`) | 仅核对已批准的公开记录 schema/digest；测试仍为 synthetic |
@@ -92,7 +92,7 @@
 | `git diff --check` | PASS | Task 7 local command output |
 | runtime/Authority closure comparison | COMMITTED / local evidence rebound / old live binding stale | `698de2e` runtime、`f2c7fb6` test binding、`2a64782` evidence；新 deployment/review 前禁止 live |
 | benchmark implementation comparison | PASS / unchanged in this worktree | `experiments/generic-harness-benchmark/` |
-| `bash starter-pack/scripts/verify-workflow-self-check.sh` | PENDING | 本轮两个重叠进程的结果全部作废；等待 controller fresh serial self-check，不再由 implementer 启动 |
+| `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | controller 单次 fresh serial run；exit 0，末尾 `Workflow source self-check passed`；此前重叠进程仍全部作废 |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0`, network policy string/contract check only | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | source-bound pre-live review | PASS（E2H25 bounded；不授权 Screen/Formal/M0/生产） | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md` |
 | historical e1 Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
@@ -106,7 +106,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：controller fresh serial verification 与 whole-branch max review；完成后硬停在 Task 8 之前。Tasks 0–7 local complete，independent source review pending，Task 8 pending-not-started，root-host blocked，F74 open。
+- 当前主要剩余项：fresh whole-branch max review；完成后硬停在 Task 8 之前。controller serial verification 已通过；Tasks 0–7 local complete，independent source review pending，Task 8 pending-not-started，root-host blocked，F74 open。
 
 ## Review / Audit Boundary
 
