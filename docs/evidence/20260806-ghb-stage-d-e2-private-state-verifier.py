@@ -2,13 +2,17 @@
 
 import errno
 import hashlib
+import importlib
+import importlib.machinery
 import json
 import math
 import os
 import re
 import socket
 import stat
+import subprocess
 import sys
+import types
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -219,6 +223,14 @@ class DeploymentRecord:
 
 
 @dataclass(frozen=True)
+class DeployedRuntimeImports:
+    validate_provider_home_shape: Callable[[Path], object]
+    stage_d_source_digest: Callable[[Path], str]
+    authority_root: Callable[[], Path]
+    get_completion_authority: Callable[[], object]
+
+
+@dataclass(frozen=True)
 class FileFact:
     name: str
     device: int
@@ -270,6 +282,205 @@ class _HeldDirectoryChain:
 _PRIVATE_HOME_ENTRIES = ("auth.json",)
 _MAX_PRIVATE_FILE_BYTES = 64 * 1024 * 1024
 _MAX_PRIVATE_TOTAL_BYTES = 128 * 1024 * 1024
+_RUNTIME_COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
+_FORBIDDEN_DEPLOYED_MODULES = frozenset(
+    {"adapter", "authorization", "authority_deployment", "coordinator", "live_boundary", "transport_canary"}
+)
+_verified_deployed_imports: dict[tuple[Path, str, str], DeployedRuntimeImports] = {}
+
+
+def _deployed_import_key(record: DeploymentRecord) -> tuple[Path, str, str]:
+    return (record.source_root, record.runtime_commit, record.source_digest)
+
+
+def _make_namespace_package(name: str, path: Path) -> types.ModuleType:
+    package = types.ModuleType(name)
+    package.__package__ = name
+    package.__path__ = [str(path)]
+    package.__spec__ = importlib.machinery.ModuleSpec(name, loader=None, is_package=True)
+    package.__spec__.submodule_search_locations = [str(path)]
+    return package
+
+
+class _DeployedImportAllowlist:
+    def __init__(self, namespace: str):
+        self.namespace = namespace
+
+    def find_spec(self, fullname: str, _path: object = None, _target: object = None) -> None:
+        if (
+            fullname.startswith(self.namespace + ".")
+            and fullname.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES
+        ):
+            raise VerificationError("deployed-import-forbidden")
+        return None
+
+
+def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
+    source_root = Path(source_root)
+    namespace = "_stage_d_deployed_" + hashlib.sha256(
+        str(source_root).encode("utf-8")
+    ).hexdigest()[:24]
+    before_modules = frozenset(sys.modules)
+    import_allowlist = _DeployedImportAllowlist(namespace)
+    sys.modules[namespace] = _make_namespace_package(namespace, source_root)
+    sys.path.insert(0, str(source_root))
+    sys.meta_path.insert(0, import_allowlist)
+    completed = False
+    try:
+        bridge = importlib.import_module(f"{namespace}.tools.ghb_phase1b.codex_bridge")
+        frozen = importlib.import_module(f"{namespace}.tools.ghb_phase1b.frozen_inputs")
+        termination = importlib.import_module(
+            f"{namespace}.tools.ghb_phase1b.generation_termination"
+        )
+        requested = (
+            (bridge, "codex_bridge.py"),
+            (frozen, "frozen_inputs.py"),
+            (termination, "generation_termination.py"),
+        )
+        expected_parent = source_root / "tools" / "ghb_phase1b"
+        for module, filename in requested:
+            origin = getattr(module, "__file__", None)
+            if not isinstance(origin, str):
+                raise VerificationError("deployed-import-origin-invalid")
+            try:
+                resolved_origin = Path(origin).resolve(strict=True)
+            except OSError as error:
+                raise VerificationError("deployed-import-origin-invalid") from error
+            if resolved_origin != (expected_parent / filename).resolve(strict=True):
+                raise VerificationError("deployed-import-origin-invalid")
+        newly_loaded = frozenset(sys.modules) - before_modules
+        if any(
+            name.startswith(namespace + ".")
+            and name.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES
+            for name in newly_loaded
+        ):
+            raise VerificationError("deployed-import-forbidden")
+        exports = DeployedRuntimeImports(
+            validate_provider_home_shape=getattr(bridge, "validate_provider_home_shape", None),
+            stage_d_source_digest=getattr(frozen, "stage_d_source_digest", None),
+            authority_root=getattr(termination, "authority_root", None),
+            get_completion_authority=getattr(termination, "get_completion_authority", None),
+        )
+        if not all(
+            callable(item)
+            for item in (
+                exports.validate_provider_home_shape,
+                exports.stage_d_source_digest,
+                exports.authority_root,
+                exports.get_completion_authority,
+            )
+        ):
+            raise VerificationError("deployed-import-exports-invalid")
+        completed = True
+        return exports
+    except VerificationError:
+        raise
+    except (ImportError, OSError, RuntimeError) as error:
+        raise VerificationError("deployed-import-failed") from error
+    finally:
+        if sys.meta_path and sys.meta_path[0] is import_allowlist:
+            sys.meta_path.pop(0)
+        elif import_allowlist in sys.meta_path:
+            sys.meta_path.remove(import_allowlist)
+        if sys.path and sys.path[0] == str(source_root):
+            sys.path.pop(0)
+        if not completed:
+            for name in tuple(sys.modules):
+                if name == namespace or name.startswith(namespace + "."):
+                    sys.modules.pop(name, None)
+
+
+def _run_source_git(source_root: Path, *arguments: str) -> str:
+    command = [
+        "/usr/bin/git",
+        "-c",
+        f"safe.directory={source_root}",
+        "-C",
+        str(source_root),
+        *arguments,
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
+        )
+    except OSError as error:
+        raise VerificationError("source-git-unavailable") from error
+    if completed.returncode != 0:
+        raise VerificationError("source-git-command-failed")
+    return completed.stdout
+
+
+def verify_deployed_source(record: DeploymentRecord) -> dict[str, object]:
+    if not isinstance(record, DeploymentRecord):
+        raise VerificationError("deployment-record-required")
+    source_root = Path(record.source_root)
+    if not source_root.is_absolute():
+        raise VerificationError("source-path-mismatch")
+    try:
+        lexical = os.lstat(source_root)
+        resolved = source_root.resolve(strict=True)
+    except OSError as error:
+        raise VerificationError("source-root-unavailable") from error
+    if stat.S_ISLNK(lexical.st_mode) or resolved != source_root:
+        raise VerificationError("source-root-symlink")
+    if not stat.S_ISDIR(lexical.st_mode):
+        raise VerificationError("source-root-type-invalid")
+    if _RUNTIME_COMMIT_PATTERN.fullmatch(record.runtime_commit) is None:
+        raise VerificationError("source-runtime-commit-invalid")
+    if _SHA256_PATTERN.fullmatch(record.source_digest) is None:
+        raise VerificationError("source-digest-invalid")
+
+    top_level_text = _run_source_git(resolved, "rev-parse", "--show-toplevel")
+    top_level_lines = top_level_text.splitlines()
+    if len(top_level_lines) != 1:
+        raise VerificationError("source-path-mismatch")
+    try:
+        top_level = Path(top_level_lines[0]).resolve(strict=True)
+    except OSError as error:
+        raise VerificationError("source-path-mismatch") from error
+    if top_level != resolved:
+        raise VerificationError("source-path-mismatch")
+
+    head_lines = _run_source_git(resolved, "rev-parse", "HEAD").splitlines()
+    if head_lines != [record.runtime_commit]:
+        raise VerificationError("source-git-head-mismatch")
+    if _run_source_git(
+        resolved, "status", "--porcelain=v1", "--untracked-files=all"
+    ):
+        raise VerificationError("source-git-dirty")
+    remote_lines = _run_source_git(resolved, "remote").splitlines()
+    if remote_lines:
+        raise VerificationError("source-git-remotes-present")
+
+    deployed = _import_deployed_runtime(resolved)
+    try:
+        observed_digest = deployed.stage_d_source_digest(resolved)
+    except Exception as error:
+        raise VerificationError("source-digest-unavailable") from error
+    if type(observed_digest) is not str or observed_digest != record.source_digest:
+        raise VerificationError("source-digest-mismatch")
+    _verified_deployed_imports[_deployed_import_key(record)] = deployed
+    return {
+        "record_type": "stage-d-deployed-source-verification-v1",
+        "status": "pass",
+        "path": str(resolved),
+        "runtime_commit": record.runtime_commit,
+        "git_head": record.runtime_commit,
+        "git_status": "clean",
+        "git_remote_count": 0,
+        "stage_d_source_digest": observed_digest,
+    }
+
+
+def _require_verified_deployed_imports(record: DeploymentRecord) -> DeployedRuntimeImports:
+    try:
+        return _verified_deployed_imports[_deployed_import_key(record)]
+    except KeyError as error:
+        raise VerificationError("deployed-source-not-verified") from error
 
 
 def _stable_stat_fields(observed: os.stat_result) -> tuple[int, ...]:
@@ -514,13 +725,17 @@ def _scan_private_directory_once(
     )
 
 
-def _validate_deployed_provider_home_shape(path: Path) -> object:
+def _validate_deployed_provider_home_shape(
+    path: Path, deployed_validator: Callable[[Path], object] | None = None
+) -> object:
+    if deployed_validator is None:
+        try:
+            from tools.ghb_phase1b.codex_bridge import validate_provider_home_shape
+        except (ImportError, OSError) as error:
+            raise VerificationError("deployed-shape-validator-unavailable") from error
+        deployed_validator = validate_provider_home_shape
     try:
-        from tools.ghb_phase1b.codex_bridge import validate_provider_home_shape
-    except (ImportError, OSError) as error:
-        raise VerificationError("deployed-shape-validator-unavailable") from error
-    try:
-        return validate_provider_home_shape(path)
+        return deployed_validator(path)
     except Exception as error:
         raise VerificationError("deployed-shape-invalid") from error
 
@@ -543,7 +758,12 @@ def _require_deployed_shape_matches(scan: DirectoryScan, value: object) -> None:
 
 
 def scan_directory_twice(
-    path: Path, *, expected_uid: int, expected_gid: int, expected_mode: int
+    path: Path,
+    *,
+    expected_uid: int,
+    expected_gid: int,
+    expected_mode: int,
+    deployed_validator: Callable[[Path], object] | None = None,
 ) -> DirectoryScan:
     _validate_directory_expectations(
         expected_uid=expected_uid,
@@ -564,7 +784,12 @@ def scan_directory_twice(
         # This legacy pathname validator is a compatibility check only.  The
         # held-descriptor scans below remain the authority for every emitted
         # file fact; no claim is made that this call observed the same inode.
-        deployed_shape = _validate_deployed_provider_home_shape(Path(path))
+        if deployed_validator is None:
+            deployed_shape = _validate_deployed_provider_home_shape(Path(path))
+        else:
+            deployed_shape = _validate_deployed_provider_home_shape(
+                Path(path), deployed_validator
+            )
         _require_deployed_shape_matches(first, deployed_shape)
         second = _scan_private_directory_once(
             chain.final_fd,
@@ -583,6 +808,80 @@ def scan_directory_twice(
         return first
     finally:
         chain.close()
+
+
+def verify_provider_home(record: DeploymentRecord) -> dict[str, object]:
+    if not isinstance(record, DeploymentRecord):
+        raise VerificationError("deployment-record-required")
+    deployed = _require_verified_deployed_imports(record)
+    if (
+        record.client_uid != EXPECTED_UID
+        or record.client_gid != EXPECTED_GID
+        or record.supplementary_groups != ()
+        or record.provider_home_allowed_files != ("auth.json",)
+        or type(record.provider_home_file_count) is not int
+        or record.provider_home_file_count != 1
+        or type(record.provider_home_total_bytes) is not int
+        or record.provider_home_total_bytes < 0
+        or _SHA256_PATTERN.fullmatch(record.provider_home_digest) is None
+    ):
+        raise VerificationError("provider-home-record-mismatch")
+    observed = scan_directory_twice(
+        record.provider_home,
+        expected_uid=EXPECTED_UID,
+        expected_gid=EXPECTED_GID,
+        expected_mode=0o700,
+        deployed_validator=deployed.validate_provider_home_shape,
+    )
+    if (
+        type(observed) is not DirectoryScan
+        or observed.allowed_files != record.provider_home_allowed_files
+        or observed.file_count != record.provider_home_file_count
+        or observed.total_bytes != record.provider_home_total_bytes
+        or observed.digest != record.provider_home_digest
+        or len(observed.files) != 1
+    ):
+        raise VerificationError("provider-home-record-mismatch")
+    credential = observed.files[0]
+    if (
+        observed.uid != EXPECTED_UID
+        or observed.gid != EXPECTED_GID
+        or observed.mode != 0o700
+        or type(credential) is not FileFact
+        or credential.name != "auth.json"
+        or credential.uid != EXPECTED_UID
+        or credential.gid != EXPECTED_GID
+        or credential.mode != 0o600
+        or credential.link_count != 1
+        or type(credential.size) is not int
+        or credential.size != record.provider_home_total_bytes
+        or _SHA256_PATTERN.fullmatch(credential.digest) is None
+    ):
+        raise VerificationError("provider-home-observation-invalid")
+    return {
+        "record_type": "stage-d-provider-home-verification-v1",
+        "status": "pass",
+        "path": str(record.provider_home),
+        "uid": EXPECTED_UID,
+        "gid": EXPECTED_GID,
+        "mode": "0700",
+        "allowed_files": ["auth.json"],
+        "file_count": observed.file_count,
+        "total_bytes": observed.total_bytes,
+        "digest": observed.digest,
+        "credential_file": {
+            "name": credential.name,
+            "uid": credential.uid,
+            "gid": credential.gid,
+            "mode": "0600",
+            "link_count": credential.link_count,
+            "size": credential.size,
+            "digest": credential.digest,
+        },
+        "credential_file_hashed": True,
+        "credential_semantics_inspected": False,
+        "credential_content_emitted": False,
+    }
 
 
 def verify_absent_target(
@@ -941,6 +1240,101 @@ def canonical_json_bytes(value: object) -> bytes:
 
 def sha256_digest(data: bytes) -> str:
     return f"sha256:{hashlib.sha256(data).hexdigest()}"
+
+
+_AUTHORITY_RAW_PROBE_FIELDS = frozenset(
+    {"status", "authority_id", "algorithm", "key_id", "ledger_head", "ready", "append_only"}
+)
+
+
+def closed_authority_projection(value: object) -> dict[str, object]:
+    if not isinstance(value, dict) or frozenset(value) != _AUTHORITY_RAW_PROBE_FIELDS:
+        raise VerificationError("authority-probe-fields-invalid")
+    if type(value["status"]) is not str or value["status"] != "ok":
+        raise VerificationError("authority-probe-status-invalid")
+    if (
+        type(value["authority_id"]) is not str
+        or value["authority_id"] != "ghb-completion-authority-v1"
+    ):
+        raise VerificationError("authority-probe-identity-invalid")
+    if (
+        type(value["algorithm"]) is not str
+        or value["algorithm"] != "external-hmac-sha256-v1"
+    ):
+        raise VerificationError("authority-probe-algorithm-invalid")
+    if type(value["key_id"]) is not str or _SHA256_PATTERN.fullmatch(value["key_id"]) is None:
+        raise VerificationError("authority-probe-key-id-invalid")
+    if (
+        type(value["ledger_head"]) is not str
+        or _SHA256_PATTERN.fullmatch(value["ledger_head"]) is None
+    ):
+        raise VerificationError("authority-probe-ledger-head-invalid")
+    if value["ready"] is not True:
+        raise VerificationError("authority-probe-not-ready")
+    if value["append_only"] is not True:
+        raise VerificationError("authority-probe-not-append-only")
+    return {
+        "status": "ok",
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "key_id": value["key_id"],
+        "ledger_head": value["ledger_head"],
+        "ready": True,
+        "append_only": True,
+    }
+
+
+def verify_authority(record: DeploymentRecord) -> dict[str, object]:
+    if not isinstance(record, DeploymentRecord):
+        raise VerificationError("deployment-record-required")
+    deployed = _require_verified_deployed_imports(record)
+    if not _socket_audit_hook_installed:
+        raise VerificationError("socket-audit-hook-required")
+    if (
+        record.client_uid != EXPECTED_UID
+        or record.client_gid != EXPECTED_GID
+        or record.supplementary_groups != ()
+        or record.termination_root != TERMINATION_ROOT
+    ):
+        raise VerificationError("authority-record-mismatch")
+    try:
+        observed_root = deployed.authority_root()
+    except VerificationError:
+        raise
+    except Exception as error:
+        raise VerificationError("authority-root-unavailable") from error
+    if not isinstance(observed_root, Path) or observed_root != record.termination_root:
+        raise VerificationError("authority-root-mismatch")
+    try:
+        authority = deployed.get_completion_authority()
+        probe_details = getattr(authority, "probe_details", None)
+        if not callable(probe_details):
+            raise VerificationError("authority-probe-unavailable")
+        raw_probe = probe_details()
+    except VerificationError:
+        raise
+    except Exception as error:
+        raise VerificationError("authority-probe-failed") from error
+    raw = closed_authority_projection(raw_probe)
+    projection: dict[str, object] = {
+        "record_type": "stage-d-private-authority-probe-v1",
+        "status": "pass",
+        "authority_root": str(record.termination_root),
+        "authority_id": raw["authority_id"],
+        "algorithm": raw["algorithm"],
+        "key_id": raw["key_id"],
+        "ledger_head": raw["ledger_head"],
+        "ready": raw["ready"],
+        "append_only": raw["append_only"],
+        "client_uid": record.client_uid,
+        "client_gid": record.client_gid,
+        "supplementary_groups": list(record.supplementary_groups),
+        "provider_calls": 0,
+    }
+    return {
+        **projection,
+        "authority_probe_digest": sha256_digest(canonical_json_bytes(projection)),
+    }
 
 
 def _closed_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:

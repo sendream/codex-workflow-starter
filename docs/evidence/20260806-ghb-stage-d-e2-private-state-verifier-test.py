@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -333,6 +334,99 @@ def nested_value(value: dict[str, object], path: tuple[str, ...]):
     return current
 
 
+def run_temp_git(repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    resolved = repository.resolve()
+    return subprocess.run(
+        [
+            "/usr/bin/git",
+            "-c",
+            f"safe.directory={resolved}",
+            "-C",
+            str(resolved),
+            *arguments,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
+    )
+
+
+def initialize_temp_git(repository: Path) -> str:
+    repository.mkdir()
+    run_temp_git(repository, "init", "--quiet")
+    run_temp_git(repository, "config", "user.name", "Stage D Test")
+    run_temp_git(repository, "config", "user.email", "stage-d-test@example.invalid")
+    tracked = repository / "tracked.txt"
+    tracked.write_text("frozen source\n", encoding="utf-8")
+    run_temp_git(repository, "add", "tracked.txt")
+    run_temp_git(repository, "commit", "--quiet", "-m", "frozen source")
+    return run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+
+
+def install_fake_deployed_modules(
+    repository: Path,
+    *,
+    source_digest: str,
+    forbidden_adapter_body: str | None = None,
+) -> str:
+    package = repository / "tools/ghb_phase1b"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    bridge_import = "from . import adapter\n" if forbidden_adapter_body is not None else ""
+    (package / "codex_bridge.py").write_text(
+        bridge_import
+        + "def validate_provider_home_shape(path):\n"
+        + "    return {'allowed_files': ('auth.json',), 'file_count': 1, 'total_bytes': 0, 'digest': 'sha256:' + '0' * 64}\n",
+        encoding="utf-8",
+    )
+    (package / "frozen_inputs.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "if Path(sys.path[0]).resolve() != Path(__file__).resolve().parents[2]:\n"
+        "    raise RuntimeError('exact source root was not first on sys.path')\n"
+        f"SOURCE_DIGEST = {source_digest!r}\n"
+        "def stage_d_source_digest(path):\n"
+        "    if Path(path).resolve() != Path(__file__).resolve().parents[2]:\n"
+        "        raise RuntimeError('digest called for a different root')\n"
+        "    return SOURCE_DIGEST\n",
+        encoding="utf-8",
+    )
+    (package / "generation_termination.py").write_text(
+        "from pathlib import Path\n"
+        "def authority_root():\n"
+        f"    return Path({TERMINATION_ROOT!r})\n"
+        "def get_completion_authority():\n"
+        "    raise RuntimeError('probe seam not installed')\n",
+        encoding="utf-8",
+    )
+    if forbidden_adapter_body is not None:
+        (package / "adapter.py").write_text(forbidden_adapter_body, encoding="utf-8")
+    run_temp_git(repository, "add", "tools")
+    run_temp_git(repository, "commit", "--quiet", "-m", "fake deployed modules")
+    return run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+
+
+def temp_deployment_record(
+    *, source_root: Path, runtime_commit: str, source_digest: str
+) -> verifier.DeploymentRecord:
+    return dataclasses.replace(
+        verifier.parse_deployment_record(valid_deployment_record()),
+        runtime_commit=runtime_commit,
+        source_digest=source_digest,
+        source_root=source_root,
+    )
+
+
+def fake_deployed_imports(*, source_digest: str):
+    return types.SimpleNamespace(
+        validate_provider_home_shape=lambda _path: None,
+        stage_d_source_digest=lambda _path: source_digest,
+        authority_root=lambda: Path(TERMINATION_ROOT),
+        get_completion_authority=lambda: None,
+    )
+
+
 class CanonicalJsonTests(unittest.TestCase):
     def test_canonical_json_sorts_keys_and_preserves_utf8(self):
         self.assertEqual(
@@ -345,6 +439,562 @@ class CanonicalJsonTests(unittest.TestCase):
             verifier.sha256_digest(b"abc"),
             "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         )
+
+
+class DeployedSourceVerificationTests(unittest.TestCase):
+    SOURCE_DIGEST = "sha256:" + "a" * 64
+
+    def make_repository(self, root: Path) -> tuple[Path, str]:
+        repository = root / "deployed-source"
+        commit = initialize_temp_git(repository)
+        return repository, commit
+
+    def verify_with_fake_imports(
+        self,
+        record: verifier.DeploymentRecord,
+        *,
+        source_digest: str | None = None,
+    ) -> dict[str, object]:
+        imports = fake_deployed_imports(
+            source_digest=self.SOURCE_DIGEST if source_digest is None else source_digest
+        )
+        with mock.patch.object(
+            verifier,
+            "_import_deployed_runtime",
+            return_value=imports,
+            create=True,
+        ):
+            return verifier.verify_deployed_source(record)
+
+    def test_clean_exact_commit_without_remotes_accepts_and_every_git_call_is_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, commit = self.make_repository(Path(temporary))
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            real_run = subprocess.run
+            observed_commands: list[tuple[str, ...]] = []
+
+            def capture_run(command, **kwargs):
+                observed_commands.append(tuple(command))
+                return real_run(command, **kwargs)
+
+            with mock.patch.object(verifier.subprocess, "run", side_effect=capture_run):
+                result = self.verify_with_fake_imports(record)
+
+            self.assertEqual(
+                result,
+                {
+                    "record_type": "stage-d-deployed-source-verification-v1",
+                    "status": "pass",
+                    "path": str(repository),
+                    "runtime_commit": commit,
+                    "git_head": commit,
+                    "git_status": "clean",
+                    "git_remote_count": 0,
+                    "stage_d_source_digest": self.SOURCE_DIGEST,
+                },
+            )
+            self.assertGreaterEqual(len(observed_commands), 4)
+            for command in observed_commands:
+                self.assertEqual(command[0], "/usr/bin/git")
+                self.assertEqual(command[1:3], ("-c", f"safe.directory={repository}"))
+                self.assertEqual(command[3:5], ("-C", str(repository)))
+
+    def test_wrong_head_is_rejected_before_deployed_imports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, _commit = self.make_repository(Path(temporary))
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit="0" * 40,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            with mock.patch.object(
+                verifier,
+                "_import_deployed_runtime",
+                side_effect=AssertionError("imports ran before Git HEAD gate"),
+                create=True,
+            ), self.assertRaisesRegex(verifier.VerificationError, "source-git-head-mismatch"):
+                verifier.verify_deployed_source(record)
+
+    def test_dirty_tracked_or_untracked_source_is_rejected(self):
+        mutations = (
+            ("tracked", lambda repository: (repository / "tracked.txt").write_text("drift\n")),
+            ("untracked", lambda repository: (repository / "untracked.txt").write_text("drift\n")),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                repository, commit = self.make_repository(Path(temporary))
+                mutate(repository)
+                record = temp_deployment_record(
+                    source_root=repository,
+                    runtime_commit=commit,
+                    source_digest=self.SOURCE_DIGEST,
+                )
+                with self.assertRaisesRegex(verifier.VerificationError, "source-git-dirty"):
+                    self.verify_with_fake_imports(record)
+
+    def test_any_configured_remote_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, commit = self.make_repository(Path(temporary))
+            run_temp_git(repository, "remote", "add", "origin", "https://example.invalid/repo.git")
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            with self.assertRaisesRegex(verifier.VerificationError, "source-git-remotes-present"):
+                self.verify_with_fake_imports(record)
+
+    def test_runtime_source_digest_drift_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, commit = self.make_repository(Path(temporary))
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            with self.assertRaisesRegex(verifier.VerificationError, "source-digest-mismatch"):
+                self.verify_with_fake_imports(record, source_digest="sha256:" + "b" * 64)
+
+    def test_symlink_source_root_is_rejected_before_git_or_imports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, commit = self.make_repository(root)
+            link = root / "deployed-source-link"
+            link.symlink_to(repository, target_is_directory=True)
+            record = temp_deployment_record(
+                source_root=link,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            with mock.patch.object(
+                verifier,
+                "_import_deployed_runtime",
+                side_effect=AssertionError("imports ran for symlink source"),
+                create=True,
+            ), self.assertRaisesRegex(verifier.VerificationError, "source-root-symlink"):
+                verifier.verify_deployed_source(record)
+
+    def test_record_path_must_be_the_git_repository_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, commit = self.make_repository(Path(temporary))
+            nested = repository / "nested"
+            nested.mkdir()
+            record = temp_deployment_record(
+                source_root=nested,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            with self.assertRaisesRegex(verifier.VerificationError, "source-path-mismatch"):
+                self.verify_with_fake_imports(record)
+
+    def test_fake_deployed_modules_are_loaded_from_the_exact_verified_source_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, _commit = self.make_repository(Path(temporary))
+            commit = install_fake_deployed_modules(
+                repository, source_digest=self.SOURCE_DIGEST
+            )
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+
+            result = verifier.verify_deployed_source(record)
+
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["path"], str(repository))
+            self.assertEqual(result["stage_d_source_digest"], self.SOURCE_DIGEST)
+
+    def test_forbidden_deployed_module_is_blocked_before_its_body_executes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, _commit = self.make_repository(root)
+            sentinel = root / "forbidden-module-executed"
+            commit = install_fake_deployed_modules(
+                repository,
+                source_digest=self.SOURCE_DIGEST,
+                forbidden_adapter_body=(
+                    "from pathlib import Path\n"
+                    f"Path({str(sentinel)!r}).write_text('executed', encoding='utf-8')\n"
+                ),
+            )
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "deployed-import-forbidden"
+            ):
+                verifier.verify_deployed_source(record)
+            self.assertFalse(sentinel.exists(), "forbidden adapter module body executed")
+
+
+class ProviderHomeVerificationTests(unittest.TestCase):
+    SOURCE_DIGEST = "sha256:" + "c" * 64
+    CREDENTIAL_BYTES = b'{"token":"CREDENTIAL-SENTINEL","account":"private"}'
+    CREDENTIAL_DIGEST = "sha256:bdd31e0684530aeb24bb89c3fbda896b52306d7f1dcba364737b8f927a8a0c12"
+    HOME_DIGEST = "sha256:a793b543673d57f253e316f086f2dd33087027c7b756bbd45dc87096475a6b66"
+
+    def prepare_verified_home(
+        self, root: Path
+    ) -> tuple[verifier.DeploymentRecord, types.SimpleNamespace, Path]:
+        repository = root / "deployed-source"
+        commit = initialize_temp_git(repository)
+        home = root / "provider-home"
+        home.mkdir(mode=0o700)
+        credential = home / "auth.json"
+        credential.write_bytes(self.CREDENTIAL_BYTES)
+        credential.chmod(0o600)
+
+        def validate_shape(path: Path) -> dict[str, object]:
+            self.assertEqual(path, home)
+            return {
+                "allowed_files": ("auth.json",),
+                "file_count": 1,
+                "total_bytes": 51,
+                "digest": self.HOME_DIGEST,
+            }
+
+        imports = fake_deployed_imports(source_digest=self.SOURCE_DIGEST)
+        imports.validate_provider_home_shape = validate_shape
+        record = dataclasses.replace(
+            temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            ),
+            provider_home=home,
+            provider_home_digest=self.HOME_DIGEST,
+            provider_home_allowed_files=("auth.json",),
+            provider_home_file_count=1,
+            provider_home_total_bytes=51,
+        )
+        with mock.patch.object(
+            verifier, "_import_deployed_runtime", return_value=imports
+        ):
+            verifier.verify_deployed_source(record)
+        return record, imports, home
+
+    @contextlib.contextmanager
+    def simulated_deployed_identity(self):
+        real_scan = verifier.scan_directory_twice
+
+        def scan_as_deployed_identity(
+            path: Path,
+            *,
+            expected_uid: int,
+            expected_gid: int,
+            expected_mode: int,
+            deployed_validator,
+        ):
+            self.assertEqual(expected_uid, 997)
+            self.assertEqual(expected_gid, 988)
+            self.assertEqual(expected_mode, 0o700)
+            observed = real_scan(
+                path,
+                expected_uid=os.getuid(),
+                expected_gid=os.getgid(),
+                expected_mode=expected_mode,
+                deployed_validator=deployed_validator,
+            )
+            files = tuple(
+                dataclasses.replace(fact, uid=997, gid=988) for fact in observed.files
+            )
+            yield_value = dataclasses.replace(observed, uid=997, gid=988, files=files)
+            return yield_value
+
+        with mock.patch.object(
+            verifier, "scan_directory_twice", side_effect=scan_as_deployed_identity
+        ):
+            yield
+
+    def test_exact_home_shape_and_hashed_bytes_emit_only_closed_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record, _imports, home = self.prepare_verified_home(Path(temporary))
+            with self.simulated_deployed_identity():
+                result = verifier.verify_provider_home(record)
+
+            self.assertEqual(
+                result,
+                {
+                    "record_type": "stage-d-provider-home-verification-v1",
+                    "status": "pass",
+                    "path": str(home),
+                    "uid": 997,
+                    "gid": 988,
+                    "mode": "0700",
+                    "allowed_files": ["auth.json"],
+                    "file_count": 1,
+                    "total_bytes": 51,
+                    "digest": self.HOME_DIGEST,
+                    "credential_file": {
+                        "name": "auth.json",
+                        "uid": 997,
+                        "gid": 988,
+                        "mode": "0600",
+                        "link_count": 1,
+                        "size": 51,
+                        "digest": self.CREDENTIAL_DIGEST,
+                    },
+                    "credential_file_hashed": True,
+                    "credential_semantics_inspected": False,
+                    "credential_content_emitted": False,
+                },
+            )
+            serialized = verifier.canonical_json_bytes(result).decode("utf-8")
+            for forbidden in (
+                "CREDENTIAL-SENTINEL",
+                '"token"',
+                '"account"',
+                "authenticated",
+                "authentication_status",
+                self.CREDENTIAL_BYTES[:12].decode("ascii"),
+            ):
+                with self.subTest(forbidden=forbidden):
+                    self.assertNotIn(forbidden, serialized)
+
+    def test_home_record_size_digest_inventory_and_count_must_match_scans(self):
+        mutations = (
+            ("allowed", {"provider_home_allowed_files": ("auth.json", "config.toml")}),
+            ("count", {"provider_home_file_count": 2}),
+            ("size", {"provider_home_total_bytes": 52}),
+            ("digest", {"provider_home_digest": "sha256:" + "0" * 64}),
+        )
+        for label, changes in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                record, _imports, _home = self.prepare_verified_home(Path(temporary))
+                record = dataclasses.replace(record, **changes)
+                with self.simulated_deployed_identity(), self.assertRaisesRegex(
+                    verifier.VerificationError, "provider-home-record-mismatch"
+                ):
+                    verifier.verify_provider_home(record)
+
+    def test_home_requires_source_verified_deployed_imports(self):
+        record = verifier.parse_deployment_record(valid_deployment_record())
+        with self.assertRaisesRegex(
+            verifier.VerificationError, "deployed-source-not-verified"
+        ):
+            verifier.verify_provider_home(record)
+
+    def test_wrong_scanned_owner_is_rejected_even_if_scanner_seam_returns_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record, _imports, _home = self.prepare_verified_home(Path(temporary))
+            real_scan = verifier.scan_directory_twice
+
+            def wrong_owner(*args, **kwargs):
+                observed = real_scan(
+                    args[0],
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                    deployed_validator=kwargs["deployed_validator"],
+                )
+                files = tuple(
+                    dataclasses.replace(fact, uid=998, gid=988) for fact in observed.files
+                )
+                return dataclasses.replace(observed, uid=998, gid=988, files=files)
+
+            with mock.patch.object(
+                verifier, "scan_directory_twice", side_effect=wrong_owner
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "provider-home-observation-invalid"
+            ):
+                verifier.verify_provider_home(record)
+
+    def test_change_during_fake_deployed_validator_is_rejected_by_second_real_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record, imports, home = self.prepare_verified_home(Path(temporary))
+            credential = home / "auth.json"
+
+            def mutate_shape(_path: Path) -> dict[str, object]:
+                before = credential.stat()
+                credential.write_bytes(b"x" * 51)
+                credential.chmod(0o600)
+                os.utime(
+                    credential,
+                    ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000),
+                )
+                return {
+                    "allowed_files": ("auth.json",),
+                    "file_count": 1,
+                    "total_bytes": 51,
+                    "digest": self.HOME_DIGEST,
+                }
+
+            imports.validate_provider_home_shape = mutate_shape
+            with self.simulated_deployed_identity(), self.assertRaisesRegex(
+                verifier.VerificationError,
+                "deployed-shape-mismatch|directory-scan-changed|directory-changed-during-scan",
+            ):
+                verifier.verify_provider_home(record)
+
+
+class AuthorityVerificationTests(unittest.TestCase):
+    SOURCE_DIGEST = "sha256:" + "d" * 64
+    KEY_ID = "sha256:" + "a" * 64
+    LEDGER_HEAD = "sha256:" + "b" * 64
+
+    @classmethod
+    def setUpClass(cls):
+        verifier.install_socket_audit_hook()
+
+    def valid_raw_probe(self) -> dict[str, object]:
+        return {
+            "status": "ok",
+            "authority_id": "ghb-completion-authority-v1",
+            "algorithm": "external-hmac-sha256-v1",
+            "key_id": self.KEY_ID,
+            "ledger_head": self.LEDGER_HEAD,
+            "ready": True,
+            "append_only": True,
+        }
+
+    def prepare_verified_record(
+        self, root: Path, probe_details=None
+    ) -> tuple[verifier.DeploymentRecord, types.SimpleNamespace]:
+        repository = root / "deployed-source"
+        commit = initialize_temp_git(repository)
+        record = temp_deployment_record(
+            source_root=repository,
+            runtime_commit=commit,
+            source_digest=self.SOURCE_DIGEST,
+        )
+        imports = fake_deployed_imports(source_digest=self.SOURCE_DIGEST)
+        authority = types.SimpleNamespace(
+            probe_details=(
+                (lambda: self.valid_raw_probe())
+                if probe_details is None
+                else probe_details
+            )
+        )
+        imports.get_completion_authority = lambda: authority
+        imports.authority_root = lambda: record.termination_root
+        with mock.patch.object(
+            verifier, "_import_deployed_runtime", return_value=imports
+        ):
+            verifier.verify_deployed_source(record)
+        return record, imports
+
+    def test_raw_probe_projection_accepts_only_the_seven_typed_authority_fields(self):
+        self.assertEqual(
+            verifier.closed_authority_projection(self.valid_raw_probe()),
+            self.valid_raw_probe(),
+        )
+
+    def test_raw_probe_projection_rejects_missing_extra_and_natural_language_fields(self):
+        mutations = []
+        for field in self.valid_raw_probe():
+            value = self.valid_raw_probe()
+            value.pop(field)
+            mutations.append((f"missing-{field}", value))
+        extra = self.valid_raw_probe()
+        extra["summary"] = "Authority is healthy and ready"
+        mutations.append(("natural-language-summary", extra))
+        unknown = self.valid_raw_probe()
+        unknown["socket_response"] = {"raw": "private"}
+        mutations.append(("raw-extra", unknown))
+        for label, value in mutations:
+            with self.subTest(label=label), self.assertRaisesRegex(
+                verifier.VerificationError, "authority-probe-fields-invalid"
+            ):
+                verifier.closed_authority_projection(value)
+
+    def test_raw_probe_projection_rejects_identity_digest_and_readiness_drift(self):
+        mutations = (
+            ("status", "pass", "authority-probe-status-invalid"),
+            ("authority_id", "operator-summary", "authority-probe-identity-invalid"),
+            ("algorithm", "sha256", "authority-probe-algorithm-invalid"),
+            ("key_id", "sha256:ABC", "authority-probe-key-id-invalid"),
+            ("ledger_head", "sha256:" + "0" * 63, "authority-probe-ledger-head-invalid"),
+            ("ready", False, "authority-probe-not-ready"),
+            ("ready", 1, "authority-probe-not-ready"),
+            ("append_only", False, "authority-probe-not-append-only"),
+            ("append_only", 1, "authority-probe-not-append-only"),
+        )
+        for field, replacement, error in mutations:
+            value = self.valid_raw_probe()
+            value[field] = replacement
+            with self.subTest(field=field, replacement=replacement), self.assertRaisesRegex(
+                verifier.VerificationError, error
+            ):
+                verifier.closed_authority_projection(value)
+
+    def test_verified_authority_emits_only_closed_projection_and_canonical_digest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record, _imports = self.prepare_verified_record(Path(temporary))
+            result = verifier.verify_authority(record)
+
+        expected_projection = {
+            "record_type": "stage-d-private-authority-probe-v1",
+            "status": "pass",
+            "authority_root": TERMINATION_ROOT,
+            "authority_id": "ghb-completion-authority-v1",
+            "algorithm": "external-hmac-sha256-v1",
+            "key_id": self.KEY_ID,
+            "ledger_head": self.LEDGER_HEAD,
+            "ready": True,
+            "append_only": True,
+            "client_uid": 997,
+            "client_gid": 988,
+            "supplementary_groups": [],
+            "provider_calls": 0,
+        }
+        self.assertEqual(
+            result,
+            {
+                **expected_projection,
+                "authority_probe_digest": "sha256:8dab21855d6d225f3cece415c13a81014d05626e87a1673bd32afbe31c7abf54",
+            },
+        )
+        self.assertEqual(
+            result["authority_probe_digest"],
+            verifier.sha256_digest(verifier.canonical_json_bytes(expected_projection)),
+        )
+        serialized = verifier.canonical_json_bytes(result).decode("utf-8")
+        for forbidden in ("summary", "socket_response", "raw", "healthy"):
+            self.assertNotIn(forbidden, serialized)
+
+    def test_wrong_deployed_authority_root_is_rejected_before_probe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            probe = mock.Mock(return_value=self.valid_raw_probe())
+            record, imports = self.prepare_verified_record(Path(temporary), probe)
+            imports.authority_root = lambda: Path("/tmp/wrong-authority")
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "authority-root-mismatch"
+            ):
+                verifier.verify_authority(record)
+            probe.assert_not_called()
+
+    def test_authority_requires_preinstalled_socket_audit_hook(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            probe = mock.Mock(return_value=self.valid_raw_probe())
+            record, _imports = self.prepare_verified_record(Path(temporary), probe)
+            with mock.patch.object(verifier, "_socket_audit_hook_installed", False), self.assertRaisesRegex(
+                verifier.VerificationError, "socket-audit-hook-required"
+            ):
+                verifier.verify_authority(record)
+            probe.assert_not_called()
+
+    def test_fake_probe_attempting_af_inet_is_stopped_by_audit_hook(self):
+        def probe_over_inet():
+            opened = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            opened.close()
+            return self.valid_raw_probe()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            record, _imports = self.prepare_verified_record(
+                Path(temporary), probe_over_inet
+            )
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "network-family-forbidden"
+            ):
+                verifier.verify_authority(record)
 
 
 class ExactJsonFdTests(unittest.TestCase):
