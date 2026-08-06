@@ -4,10 +4,10 @@
 
 - 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-deployed / private-evidence-review-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-deployed / private-evidence-plan-ready / execution-choice-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H47 已部署 `bd619065…`；E2H48 首轮隔离设计审查为 `CHANGES_REQUIRED`，修订规格已闭合 verifier 自绑定、完整进程身份、安全路径和窄化主张
-- Next Action: 用户审阅修订后的 `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md`；确认后才进入 writing-plans
+- Current focus：E2H47 已部署 `bd619065…`；E2H48 修订规格已获用户确认，E2H49 详细 TDD 计划已就绪，尚未创建 runner/verifier
+- Next Action: 用户选择 subagent-driven（推荐）或 inline 执行；先完成本地零模型 TDD，再停在独立 source review，未获 PASS 不执行 root runner
 - Blocked By：reviewer 无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；Canary/Screen/Formal 继续阻塞
 
 ## Completed
@@ -98,20 +98,48 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：确认 E2H48 修订规格，编写 TDD plan，实现 Runtime 外 runner/verifier，生成 UID 997 私有状态证据包并完成 fresh deployment-bound review；之后才可重新生成同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
+- 当前主要剩余项：按 E2H49 计划实现 Runtime 外 runner/verifier，完成本地零模型 TDD 和独立 source review；只有 source review PASS 后才生成 UID 997 私有状态证据包并做 fresh deployment-bound review。之后才可准备新的同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | design-revision |
+| Mode | not-needed |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | user standing authorization for current active task and repository path |
-| Allowed write scope | design spec、design review record、`task_plan.md`、`progress.md`、`findings.md` |
-| Prohibited actions | implementation、Provider/API/Canary、credential interpretation/output、production、business-code-write |
-| Finding disposition policy | design-revision-approved |
-| Transition decision | written-spec-user-review-pending |
+| Write authorization | not-needed |
+| Authorization source | not-needed |
+| Allowed write scope | not-needed |
+| Prohibited actions | none |
+| Finding disposition policy | not-needed |
+| Transition decision | not-needed |
+
+## Isolated Reviewer
+
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | external-system planning; implementation source review is a later hard gate |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-checked |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | security |
+| Secret handling | metadata-only |
+| Verdict | not-needed |
+| Disposition | deferred |
+| Fallback | local S0/S1 red-team |
 
 ## Current Design Review
 
@@ -119,7 +147,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：implementation and writing-plans remain blocked pending user review
+- Transition：revised spec confirmed by user；E2H49 TDD plan ready；implementation not started
 
 ## Historical Isolated Reviewer
 
@@ -182,6 +210,7 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
+| e2-private-deployment-evidence | S-private-deployment | boundary | MISSING | E2H48 confirmed design plus E2H49 TDD implementation plan | BLOCKED | `docs/superpowers/plans/2026-08-06-stage-d-private-deployment-evidence-closure.md` | runner/verifier 尚未实现；source review、root run 和 evidence review 均未开始 |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
@@ -212,6 +241,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：修订规格确认 → TDD plan → Runtime 外 runner/verifier → UID 997 证据包 → fresh deployment-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
+- Remaining：执行 E2H49 TDD plan → independent source review → root-owned UID 997 证据包 → independent evidence review → 新短时授权申请 → 单独授权后唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
