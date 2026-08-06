@@ -44,6 +44,50 @@ def load_module(name: str, path: Path):
 verifier = load_module("stage_d_private_state_verifier", VERIFIER_PATH)
 runner = load_module("stage_d_private_state_runner", RUNNER_PATH)
 
+
+def module_owned_code_objects(module: types.ModuleType) -> frozenset[types.CodeType]:
+    code_objects: set[types.CodeType] = set()
+    visited: set[int] = set()
+
+    def visit_code(code: types.CodeType) -> None:
+        if code in code_objects:
+            return
+        code_objects.add(code)
+        for constant in code.co_consts:
+            if isinstance(constant, types.CodeType):
+                visit_code(constant)
+
+    def visit(value: object) -> None:
+        identity = id(value)
+        if identity in visited:
+            return
+        visited.add(identity)
+        if isinstance(value, types.FunctionType):
+            if value.__globals__ is module.__dict__:
+                visit_code(value.__code__)
+            return
+        if isinstance(value, (staticmethod, classmethod)):
+            visit(value.__func__)
+            return
+        if isinstance(value, property):
+            for accessor in (value.fget, value.fset, value.fdel):
+                if accessor is not None:
+                    visit(accessor)
+            return
+        if isinstance(value, type) and value.__module__ == module.__name__:
+            for member in vars(value).values():
+                visit(member)
+
+    for module_value in vars(module).values():
+        visit(module_value)
+    return frozenset(code_objects)
+
+
+PRODUCTION_REJECTION_CODE_OBJECTS = {
+    verifier: module_owned_code_objects(verifier),
+    runner: module_owned_code_objects(runner),
+}
+
 RUNTIME_COMMIT = "bd619065577d2d4d5c6d6fb2b0d54161f9146d50"
 SOURCE_ROOT = f"/opt/ghb-stage-d/live-source/{RUNTIME_COMMIT}"
 SOURCE_DIGEST = "sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a"
@@ -3003,9 +3047,10 @@ class NetworkNamespaceTests(unittest.TestCase):
             self.assertEqual(facts["ipv6_external_routes"], [])
 
 
-class SocketAuditHookTests(unittest.TestCase):
-    def run_isolated_socket_creation(self, family: str) -> subprocess.CompletedProcess[str]:
-        program = f"""
+def isolated_socket_probe_program(family: str) -> str:
+    if family not in {"AF_UNIX", "AF_INET", "AF_INET6"}:
+        raise AssertionError("unsupported isolated socket probe family")
+    return f"""
 import importlib.util
 import socket
 import sys
@@ -3022,8 +3067,17 @@ except module.VerificationError as error:
 else:
     sock.close()
 """
+
+
+ISOLATED_FORBIDDEN_SOCKET_PROBE_PROGRAMS = frozenset(
+    isolated_socket_probe_program(family) for family in ("AF_INET", "AF_INET6")
+)
+
+
+class SocketAuditHookTests(unittest.TestCase):
+    def run_isolated_socket_creation(self, family: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "-I", "-c", program],
+            [sys.executable, "-I", "-c", isolated_socket_probe_program(family)],
             check=False,
             capture_output=True,
             text=True,
@@ -3078,6 +3132,11 @@ except module.VerificationError as error:
         self.assertEqual(
             json.loads(result.stderr), {"error": "network-family-forbidden"}
         )
+
+
+ISOLATED_SOCKET_PROBE_HELPER_CODE = (
+    SocketAuditHookTests.run_isolated_socket_creation.__code__
+)
 
 
 class DeploymentRecordTests(unittest.TestCase):
@@ -7128,6 +7187,21 @@ class RootRunnerTests(unittest.TestCase):
         )
 
 
+def traceback_has_production_rejection_origin(
+    traceback: types.TracebackType | None,
+) -> bool:
+    if traceback is None:
+        return False
+    while traceback.tb_next is not None:
+        traceback = traceback.tb_next
+    origin_frame = traceback.tb_frame
+    return any(
+        origin_frame.f_globals is module.__dict__
+        and origin_frame.f_code in code_objects
+        for module, code_objects in PRODUCTION_REJECTION_CODE_OBJECTS.items()
+    )
+
+
 class AdversarialMatrixCoverageTests(unittest.TestCase):
     def assert_coverage_rows_execute(self, coverage_rows):
         original_assert_raises_regex = unittest.TestCase.assertRaisesRegex
@@ -7177,7 +7251,13 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
                             matched = self.context.__exit__(
                                 exc_type, exc_value, traceback
                             )
-                            if matched and exc_value is not None:
+                            if (
+                                matched
+                                and exc_value is not None
+                                and type(exc_value)
+                                in {verifier.VerificationError, runner.RunnerError}
+                                and traceback_has_production_rejection_origin(traceback)
+                            ):
                                 code = getattr(exc_value, "code", str(exc_value))
                                 if isinstance(code, str):
                                     observed_reject_codes.add(code)
@@ -7202,12 +7282,45 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
                         return context
 
                     def recording_subprocess_run(*args, **kwargs):
+                        caller = sys._getframe(1)
+                        called_from_socket_probe = False
+                        while caller is not None:
+                            if (
+                                caller.f_code
+                                is ISOLATED_SOCKET_PROBE_HELPER_CODE
+                            ):
+                                called_from_socket_probe = True
+                                break
+                            caller = caller.f_back
+
+                        argv = args[0] if len(args) == 1 else None
+                        socket_probe_invocation = (
+                            called_from_socket_probe
+                            and isinstance(argv, list)
+                            and len(argv) == 4
+                            and argv[:3] == [sys.executable, "-I", "-c"]
+                            and argv[3] in ISOLATED_FORBIDDEN_SOCKET_PROBE_PROGRAMS
+                            and kwargs
+                            == {
+                                "check": False,
+                                "capture_output": True,
+                                "text": True,
+                                "env": {"PYTHONDONTWRITEBYTECODE": "1"},
+                            }
+                        )
                         completed = original_subprocess_run(*args, **kwargs)
                         stderr_bytes = completed.stderr
                         if isinstance(stderr_bytes, str):
                             stderr_bytes = stderr_bytes.encode("utf-8")
-                        if completed.returncode != 0 and isinstance(
-                            stderr_bytes, bytes
+                        stdout_bytes = completed.stdout
+                        if isinstance(stdout_bytes, str):
+                            stdout_bytes = stdout_bytes.encode("utf-8")
+                        if (
+                            socket_probe_invocation
+                            and completed.args == argv
+                            and completed.returncode == 23
+                            and stdout_bytes == b""
+                            and isinstance(stderr_bytes, bytes)
                         ):
                             try:
                                 failure = json.loads(stderr_bytes.decode("utf-8"))
@@ -7361,6 +7474,63 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
             {(row_label, qualified_name): ("network-family-forbidden",)},
         ), self.assertRaisesRegex(
             AssertionError, "declared reject codes were not exercised by a matching rejection"
+        ):
+            self.assert_coverage_rows_execute(mutation_coverage)
+
+    def test_coverage_oracle_rejects_a_direct_self_raised_verification_error(self):
+        class DirectSelfRaiseTests(unittest.TestCase):
+            def test_direct_self_raise(self):
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "^network-family-forbidden$"
+                ):
+                    raise verifier.VerificationError("network-family-forbidden")
+
+        row_label = "test-owned direct raise is not production provenance"
+        qualified_name = "DirectSelfRaiseTests.test_direct_self_raise"
+        mutation_coverage = (
+            (row_label, (qualified_name,), ("network-family-forbidden",)),
+        )
+        with mock.patch.dict(
+            globals(), {"DirectSelfRaiseTests": DirectSelfRaiseTests}
+        ), mock.patch.dict(
+            COVERAGE_TEST_REJECT_BINDINGS,
+            {(row_label, qualified_name): ("network-family-forbidden",)},
+        ), self.assertRaisesRegex(
+            AssertionError,
+            "declared reject codes were not exercised by a matching rejection",
+        ):
+            self.assert_coverage_rows_execute(mutation_coverage)
+
+    def test_coverage_oracle_rejects_a_forged_canonical_child_failure(self):
+        class ForgedCanonicalChildTests(unittest.TestCase):
+            def test_forged_canonical_child(self):
+                completed = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; "
+                        "sys.stderr.write('{\"error\":\"network-family-forbidden\"}\\n'); "
+                        "raise SystemExit(23)",
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(completed.returncode, 23)
+
+        row_label = "forged canonical child is not socket-probe provenance"
+        qualified_name = "ForgedCanonicalChildTests.test_forged_canonical_child"
+        mutation_coverage = (
+            (row_label, (qualified_name,), ("network-family-forbidden",)),
+        )
+        with mock.patch.dict(
+            globals(), {"ForgedCanonicalChildTests": ForgedCanonicalChildTests}
+        ), mock.patch.dict(
+            COVERAGE_TEST_REJECT_BINDINGS,
+            {(row_label, qualified_name): ("network-family-forbidden",)},
+        ), self.assertRaisesRegex(
+            AssertionError,
+            "declared reject codes were not exercised by a matching rejection",
         ):
             self.assert_coverage_rows_execute(mutation_coverage)
 
