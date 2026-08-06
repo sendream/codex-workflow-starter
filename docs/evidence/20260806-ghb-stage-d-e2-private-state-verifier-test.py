@@ -5297,6 +5297,109 @@ class RootRunnerTests(unittest.TestCase):
                 ),
             )
 
+    def replace_frozen_bundle_with_forged_path(self, outcome):
+        original = outcome.evidence_path
+        held = original.with_name(original.name + "-held-real-bundle")
+        original.parent.chmod(0o755)
+        original.rename(held)
+        original.mkdir(mode=0o700)
+        forged_checksums = b"SECRET-FORGED-SHA256SUMS\n"
+        (original / "SHA256SUMS").write_bytes(forged_checksums)
+        (original / "exit-code.txt").write_text("99\n", encoding="ascii")
+        return held, verifier.sha256_digest(forged_checksums)
+
+    def test_main_success_uses_real_frozen_outcome_after_bundle_path_replacement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            real_outcome = runner._run_reviewed_verifier_outcome(
+                fixture.config, executor=fixture.executor
+            )
+            held, forged_digest = self.replace_frozen_bundle_with_forged_path(
+                real_outcome
+            )
+            self.assertTrue((held / "SHA256SUMS").is_file())
+            self.assertNotEqual(real_outcome.sha256sums_digest, forged_digest)
+            calls = 0
+
+            def return_real_outcome(config):
+                nonlocal calls
+                calls += 1
+                return real_outcome
+
+            stdout = __import__("io").StringIO()
+            stderr = __import__("io").StringIO()
+            with mock.patch.object(
+                runner,
+                "_run_reviewed_verifier_outcome",
+                side_effect=return_real_outcome,
+            ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                exit_code = runner.main([
+                    "--source-review", str(fixture.config.source_review_path),
+                    "--deployment-record", str(fixture.config.deployment_record_path),
+                ])
+            self.assertEqual(calls, 1)
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(stderr.getvalue(), "")
+            handoff = json.loads(stdout.getvalue())
+            self.assertEqual(
+                handoff["sha256sums_digest"], real_outcome.sha256sums_digest
+            )
+            self.assertNotEqual(handoff["sha256sums_digest"], forged_digest)
+            self.assertNotIn("SECRET", stdout.getvalue())
+
+    def test_main_frozen_failure_uses_real_outcome_after_bundle_path_replacement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def failing_executor(argv, **kwargs):
+                kwargs["stderr"].write(b'{"error":"verifier-launch-failed"}\n')
+                kwargs["stderr"].flush()
+                raise OSError("SECRET real executor detail")
+
+            real_outcome = runner._run_reviewed_verifier_outcome(
+                fixture.config, executor=failing_executor
+            )
+            self.assertEqual(
+                real_outcome.runner_error_code, "executor-invocation-failed"
+            )
+            self.assertIsNone(real_outcome.child_returncode)
+            held, forged_digest = self.replace_frozen_bundle_with_forged_path(
+                real_outcome
+            )
+            self.assertTrue((held / "execution-record.json").is_file())
+            self.assertNotEqual(real_outcome.sha256sums_digest, forged_digest)
+            calls = 0
+
+            def return_real_outcome(config):
+                nonlocal calls
+                calls += 1
+                return real_outcome
+
+            stdout = __import__("io").StringIO()
+            stderr = __import__("io").StringIO()
+            with mock.patch.object(
+                runner,
+                "_run_reviewed_verifier_outcome",
+                side_effect=return_real_outcome,
+            ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                exit_code = runner.main([
+                    "--source-review", str(fixture.config.source_review_path),
+                    "--deployment-record", str(fixture.config.deployment_record_path),
+                ])
+            self.assertEqual(calls, 1)
+            self.assertNotEqual(exit_code, 0)
+            self.assertEqual(
+                json.loads(stdout.getvalue())["sha256sums_digest"],
+                real_outcome.sha256sums_digest,
+            )
+            self.assertEqual(
+                json.loads(stderr.getvalue())["error_code"],
+                "executor-invocation-failed",
+            )
+            self.assertNotIn("SECRET", stdout.getvalue())
+            self.assertNotIn("SECRET", stderr.getvalue())
+            self.assertNotIn("traceback", stderr.getvalue().lower())
+
     def test_main_frozen_failure_handoff_never_reopens_or_leaks_traceback(self):
         outcome = runner.RunnerOutcome(
             evidence_path=Path("/frozen/evidence/failure"),
