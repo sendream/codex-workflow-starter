@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / runtime-and-local-evidence-pushed / deployment-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H41–E2H44 已提交并推送 Bridge 子进程 PATH/Proxy、UID-scoped 状态根、root-owned checkout/deployment 闭包及 `360/359/1` 本地证据重绑；远端 runtime/evidence anchor=`8528eb1`
-- Next Action: operator 以交互 `sudo` 按运维手册部署 `997:988` 可达路径，再对精确远端源码和部署事实做新 source-bound review；PASS 后才重新签发一次性 Canary permit
+- Current focus：E2H41–E2H44 已推送；E2H46 隔离 reviewer 已对远端 `8bb6bc30...` 给出仅限 operator deployment entry 的 PASS
+- Next Action: operator 固定 reviewed HEAD 后，以交互 `sudo` 按运维手册部署 `997:988` 可达路径，再对精确源码和部署事实做 source/deployment-bound review；PASS 后才重新签发一次性 Canary permit
 - Blocked By：当前代理会话无非交互 `sudo`，live client 新路径尚未部署；旧 E2H25 review/材料/permit 对新 source closure 均 stale；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
 
 ## Completed
@@ -70,6 +70,7 @@
 - E2H42 已在 `698de2e` 把 Generation 持久状态移到固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`，并以局部 `safe.directory=<resolved source>` 支持 `997:988` 读取 root-owned checkout；不写全局 Git 配置。
 - E2H43 已提交 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；尚未执行 root 部署，也未调用 Provider。
 - E2H44 已在 `f2c7fb6` / `2a64782` 将测试夹具、Test Receipt、run manifest 和 readiness 重绑当前源码：`360/359/1`，静态清单验证与完整 Test Receipt 重放均 PASS。
+- E2H46 隔离 `gpt-5.6-sol/max` reviewer 独立确认四方 HEAD、36 文件 source closure、canonical evidence 和 `360/359/1` 重放，结论为 `PASS` 进入 operator deployment；未执行 sudo、未调用 Provider，不能外推为 live PASS。
 
 ## Validation
 
@@ -168,7 +169,7 @@
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
 | local-stage-d-contracts | S-local | contract | PASS | full `360/359/1`；Test Receipt replay、compile、diff-check、self-check PASS | PASS | `docs/evidence/20260805-ghb-stage-d-test-receipt.json` | 仅支持本地合同；不授权 live |
-| runtime-immutability | S-scope | boundary | PASS / independently-reviewed | source/runtime closure、E2H25 live binding、journal provenance | PASS | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md` | 仅支持 Canary authorization preparation |
+| runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | HISTORICAL PASS / current source stale | E2H25 package 与 review 仅绑定旧 `c7b7562` runtime | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.json` | 当前 runtime 已本地提交，仍须推送、operator 部署和新 review；Provider 尚未调用 |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
@@ -200,6 +201,7 @@
 - E2H25 independent review：`docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`；record digest `sha256:5678a9f35c04b28c0eaf7b2698cf1493663ff749251a2fa6f47fbc15c846c043`。
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
+- Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
 - Remaining：operator 部署 → 刷新 live 材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

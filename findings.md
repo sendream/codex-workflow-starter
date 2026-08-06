@@ -83,6 +83,7 @@
 | F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | resolved-in-code / operator-deployment-pending | `698de2e`：固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`；root-owned source/Node 与私有 bounded Home/run roots 运维手册 |
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved-locally / deployment-review-pending | `698de2e`：三个只读 Git 路径使用局部 `-c safe.directory=<resolved source>`；真实 `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` 测试通过 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
+| F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | accepted / operator-gate | E2H46 source review 要求部署前固定 `8bb6bc30...` 并核对 local HEAD、`origin/main`、remote main；任一漂移停止 |
 
 ## Current independent-review synthesis
 
@@ -118,7 +119,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：远端已包含 `698de2e..8528eb1`；由 operator 按运维手册以交互 `sudo` 部署 `997:988` 可达的源码/Node/Home/state/run roots，再完成新 source-bound review。只有 review PASS 后才重新走短时 refresh/verify/issue；当前不得调用 Provider。
+- Next safe action：E2H46 已对 `8bb6bc30...` 给出 deployment-entry PASS；由 operator 以交互 `sudo` 部署 `997:988` 可达的源码/Node/Home/state/run roots，再完成 source/deployment-bound review。只有该复核 PASS 后才重新走短时 refresh/verify/issue；当前不得调用 Provider。
 
 ## Knowledge Promotion
 

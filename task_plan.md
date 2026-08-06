@@ -139,13 +139,14 @@ runtime 均为 stale；operator 部署与新 source-bound review 完成前不得
 | E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | committed / operator execution pending |
 | E2H44 | tests/evidence | refresh time-safe fixtures, test receipt, run manifest and readiness to the new source closure | `360/359/1`; receipt replay and canonical readiness validation pass; no Provider call | done / `f2c7fb6` + `2a64782` |
 | E2H45 | external-system/ops | deploy the pushed runtime under root-owned paths for client `997:988` | exact remote anchor, readonly source/Node, private Home/state/run roots, zero-model probes | blocked on interactive operator sudo |
+| E2H46 | independent review | review exact pushed source for entry into operator deployment | isolated `gpt-5.6-sol/max`; source/digests/tests independently replayed; no Provider call | PASS for deployment entry only |
 
 ## Gate order
 
 1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
 2. E2H41–E2H44 已提交、重绑并推送；远端 runtime/evidence anchor 为 `8528eb1`，部署以该远端祖先及当前 docs-only 状态提交为输入。
-3. 由 operator 按 `20260806-ghb-stage-d-e2-live-client-runtime-runbook.md` 部署 `997:988` 可达的只读源码/Node 和私有 Home/state/run roots。
-4. 对精确远端 HEAD 与部署记录重新做 source-bound review；PASS 只允许准备一次 Canary。
+3. E2H46 已允许精确 HEAD 进入部署；operator 必须固定 reviewed HEAD `8bb6bc3`，再按 `20260806-ghb-stage-d-e2-live-client-runtime-runbook.md` 部署 `997:988` 可达的只读源码/Node 和私有 Home/state/run roots。
+4. 对精确源码与真实部署记录重新做 source/deployment-bound review；PASS 只允许准备一次 Canary。
 5. 刷新 Authority Attestation 与 exact argv/Home 摘要，再请求新的短时、一次性 e2 Canary 授权。
 6. Real Transport Canary 在新 permit 有效期内于独立 root 中运行；失败即停止且不得重试。
 7. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。
