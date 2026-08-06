@@ -4,9 +4,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -47,6 +49,9 @@ _MAX_CHILD_STREAM_BYTES = 16 * 1024 * 1024
 _MAX_TRANSCRIPT_NODES = 100_000
 _MAX_TRANSCRIPT_DEPTH = 128
 _MAX_FD = 2_147_483_647
+_CHILD_TOTAL_DEADLINE_SECONDS = 120
+_CHILD_TERMINATION_CONFIRM_SECONDS = 5
+_CHILD_PROCESS_GROUP_POLL_SECONDS = 0.01
 
 _REVIEW_FIELDS = frozenset(
     {
@@ -190,6 +195,14 @@ class RunnerOutcome:
     runner_error_code: str | None
 
 
+@dataclass(frozen=True)
+class _ChildExecutionResult:
+    returncode: int | None
+    child_completion: str
+    child_process_group_termination: str
+    runner_error_code: str | None
+
+
 class RunnerError(ValueError):
     def __init__(self, code: str, *, outcome: RunnerOutcome | None = None):
         super().__init__(code)
@@ -216,6 +229,117 @@ class Executor(Protocol):
         umask: int,
         check: bool,
     ) -> object: ...
+
+
+def _process_group_exists(process_group: int) -> bool:
+    try:
+        os.killpg(process_group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _wait_for_process_group_exit(process_group: int, deadline: float) -> bool:
+    while _process_group_exists(process_group):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(_CHILD_PROCESS_GROUP_POLL_SECONDS, remaining))
+    return True
+
+
+def _execute_child_with_deadline(
+    argv: Sequence[str],
+    *,
+    close_fds: bool,
+    pass_fds: tuple[int, ...],
+    stdin: int,
+    stdout: BinaryIO,
+    stderr: BinaryIO,
+    cwd: str,
+    env: dict[str, str],
+    umask: int,
+    check: bool,
+) -> _ChildExecutionResult:
+    if check is not False:
+        raise ValueError("check-must-be-false")
+    total_deadline = time.monotonic() + _CHILD_TOTAL_DEADLINE_SECONDS
+    process = subprocess.Popen(
+        argv,
+        close_fds=close_fds,
+        pass_fds=pass_fds,
+        stdin=stdin,
+        stdout=stdout,
+        stderr=stderr,
+        cwd=cwd,
+        env=env,
+        umask=umask,
+        start_new_session=True,
+    )
+    process_group = process.pid
+    returncode: int | None = None
+    try:
+        returncode = process.wait(
+            timeout=max(0.0, total_deadline - time.monotonic())
+        )
+    except subprocess.TimeoutExpired:
+        pass
+    else:
+        if _wait_for_process_group_exit(process_group, total_deadline):
+            return _ChildExecutionResult(
+                returncode=returncode,
+                child_completion="exited",
+                child_process_group_termination="not-required",
+                runner_error_code=None,
+            )
+
+    termination_deadline = time.monotonic() + _CHILD_TERMINATION_CONFIRM_SECONDS
+    try:
+        os.killpg(process_group, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill()
+            returncode = process.wait(
+                timeout=max(0.0, termination_deadline - time.monotonic())
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            returncode = process.poll()
+        return _ChildExecutionResult(
+            returncode=returncode,
+            child_completion="deadline-exceeded",
+            child_process_group_termination="failed",
+            runner_error_code="child-process-group-termination-failed",
+        )
+
+    if returncode is None:
+        try:
+            returncode = process.wait(
+                timeout=max(0.0, termination_deadline - time.monotonic())
+            )
+        except subprocess.TimeoutExpired:
+            return _ChildExecutionResult(
+                returncode=process.poll(),
+                child_completion="deadline-exceeded",
+                child_process_group_termination="failed",
+                runner_error_code="child-process-group-termination-failed",
+            )
+    if not _wait_for_process_group_exit(process_group, termination_deadline):
+        return _ChildExecutionResult(
+            returncode=returncode,
+            child_completion="deadline-exceeded",
+            child_process_group_termination="failed",
+            runner_error_code="child-process-group-termination-failed",
+        )
+    return _ChildExecutionResult(
+        returncode=returncode,
+        child_completion="deadline-exceeded",
+        child_process_group_termination="confirmed",
+        runner_error_code="child-deadline-exceeded",
+    )
 
 
 @dataclass(frozen=True)
@@ -1164,7 +1288,7 @@ def _freeze_bundle(run_fd: int, digest_fd: int, parent_fd: int) -> str:
 
 
 def _run_reviewed_verifier_outcome(
-    config: RunnerConfig, *, executor: Executor = subprocess.run
+    config: RunnerConfig, *, executor: Executor | None = None
 ) -> RunnerOutcome:
     if (os.geteuid(), os.getegid()) != (_root_uid(), _root_gid()):
         raise RunnerError("runner-identity-invalid")
@@ -1289,13 +1413,16 @@ def _run_reviewed_verifier_outcome(
             binding_fd=binding_fd,
             deployment_record_fd=deployment.fd,
         )
+        selected_executor = _execute_child_with_deadline if executor is None else executor
         executor_error: RunnerError | None = None
         returncode: int | None = None
+        child_completion = "not-started"
+        child_process_group_termination = "not-required"
         try:
             with os.fdopen(os.dup(stdout_fd), "wb", buffering=0) as stdout_stream, os.fdopen(
                 os.dup(stderr_fd), "wb", buffering=0
             ) as stderr_stream:
-                completed = executor(
+                completed = selected_executor(
                     child_argv,
                     close_fds=True,
                     pass_fds=(verifier_source.fd, binding_fd, deployment.fd),
@@ -1308,10 +1435,33 @@ def _run_reviewed_verifier_outcome(
                     check=False,
                 )
             observed_returncode = getattr(completed, "returncode", None)
-            if type(observed_returncode) is not int or observed_returncode < -255 or observed_returncode > 255:
+            child_completion = getattr(completed, "child_completion", "exited")
+            child_process_group_termination = getattr(
+                completed, "child_process_group_termination", "not-required"
+            )
+            reported_error_code = getattr(completed, "runner_error_code", None)
+            if reported_error_code == "child-process-group-termination-failed":
+                raise RunnerError("child-process-group-termination-failed")
+            if (
+                child_completion not in ("exited", "deadline-exceeded")
+                or child_process_group_termination not in ("not-required", "confirmed")
+                or reported_error_code not in (None, "child-deadline-exceeded")
+            ):
+                child_completion = "executor-result-invalid"
+                child_process_group_termination = "not-required"
+                executor_error = RunnerError("executor-returncode-invalid")
+            elif type(observed_returncode) is not int or observed_returncode < -255 or observed_returncode > 255:
+                child_completion = "executor-result-invalid"
+                child_process_group_termination = "not-required"
                 executor_error = RunnerError("executor-returncode-invalid")
             else:
                 returncode = observed_returncode
+                if reported_error_code is not None:
+                    executor_error = RunnerError(reported_error_code)
+        except RunnerError as error:
+            if error.code == "child-process-group-termination-failed":
+                raise
+            executor_error = error
         except Exception:
             executor_error = RunnerError("executor-invocation-failed")
         os.fsync(stdout_fd)
@@ -1376,6 +1526,9 @@ def _run_reviewed_verifier_outcome(
             "finished_at_utc": _now_utc(),
             "child_argv": list(child_argv),
             "child_returncode": returncode,
+            "child_completion": child_completion,
+            "child_deadline_seconds": _CHILD_TOTAL_DEADLINE_SECONDS,
+            "child_process_group_termination": child_process_group_termination,
             "executor_error_code": None if executor_error is None else executor_error.code,
             "integrity_error_codes": sorted(set(integrity_errors)),
             "verifier_transcript": transcript_fact,
@@ -1428,7 +1581,7 @@ def _run_reviewed_verifier_outcome(
 
 
 def run_reviewed_verifier(
-    config: RunnerConfig, *, executor: Executor = subprocess.run
+    config: RunnerConfig, *, executor: Executor | None = None
 ) -> Path:
     outcome = _run_reviewed_verifier_outcome(config, executor=executor)
     if outcome.runner_error_code is not None:

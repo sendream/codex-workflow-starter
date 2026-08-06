@@ -10,6 +10,7 @@ import importlib._bootstrap_external
 import importlib.util
 import json
 import os
+import signal
 import socket
 import stat
 import subprocess
@@ -5233,6 +5234,184 @@ class RootRunnerTests(unittest.TestCase):
                 checksum_names,
                 {path.name for path in evidence.iterdir() if path.name != "SHA256SUMS"},
             )
+
+    def test_deadline_failure_freezes_partial_streams_with_real_killed_returncode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            partial_stdout = b"partial verifier stdout before deadline\n"
+            partial_stderr = b"partial verifier stderr before deadline\n"
+
+            def deadline_executor(argv, **kwargs):
+                kwargs["stdout"].write(partial_stdout)
+                kwargs["stdout"].flush()
+                kwargs["stderr"].write(partial_stderr)
+                kwargs["stderr"].flush()
+                return types.SimpleNamespace(
+                    returncode=-signal.SIGKILL,
+                    child_completion="deadline-exceeded",
+                    child_process_group_termination="confirmed",
+                    runner_error_code="child-deadline-exceeded",
+                )
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "^child-deadline-exceeded$"
+            ) as caught:
+                runner.run_reviewed_verifier(
+                    fixture.config, executor=deadline_executor
+                )
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            self.assertEqual((evidence / "stdout.json").read_bytes(), partial_stdout)
+            self.assertEqual((evidence / "stderr.txt").read_bytes(), partial_stderr)
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"-9\n")
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["child_returncode"], -signal.SIGKILL)
+            self.assertEqual(execution["executor_error_code"], "child-deadline-exceeded")
+            self.assertEqual(execution["child_completion"], "deadline-exceeded")
+            self.assertEqual(execution["child_deadline_seconds"], 120)
+            self.assertEqual(
+                execution["child_process_group_termination"], "confirmed"
+            )
+            self.assertEqual(
+                execution["verifier_transcript"]["envelope"],
+                "not-checked-executor-error",
+            )
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+            self.assertTrue((evidence / "SHA256SUMS").is_file())
+
+    def test_deadline_transcript_is_never_relabelled_as_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def deadline_after_success_shape(argv, **kwargs):
+                kwargs["stdout"].write(fixture.success_stdout)
+                kwargs["stdout"].flush()
+                return types.SimpleNamespace(
+                    returncode=-signal.SIGKILL,
+                    child_completion="deadline-exceeded",
+                    child_process_group_termination="confirmed",
+                    runner_error_code="child-deadline-exceeded",
+                )
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "^child-deadline-exceeded$"
+            ) as caught:
+                runner.run_reviewed_verifier(
+                    fixture.config, executor=deadline_after_success_shape
+                )
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            self.assertEqual(
+                (evidence / "stdout.json").read_bytes(), fixture.success_stdout
+            )
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["integrity_error_codes"], [])
+            self.assertEqual(
+                execution["verifier_transcript"],
+                {
+                    "envelope": "not-checked-executor-error",
+                    "error_code": None,
+                    "verifier_error_code": None,
+                    "stdout_size": len(fixture.success_stdout),
+                    "stdout_digest": verifier.sha256_digest(fixture.success_stdout),
+                    "stderr_size": 0,
+                    "stderr_digest": verifier.sha256_digest(b""),
+                },
+            )
+
+    def test_default_executor_kills_entire_process_group_before_returning(self):
+        supervisor = getattr(runner, "_execute_child_with_deadline", None)
+        self.assertIsNotNone(supervisor, "bounded default executor is missing")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state_path = root / "process-group.txt"
+            stdout_path = root / "stdout.bin"
+            stderr_path = root / "stderr.bin"
+            program = (
+                "import os, subprocess, sys, time\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(30)'])\n"
+                f"Path({str(state_path)!r}).write_text("
+                "f'{os.getpid()} {os.getsid(0)} {os.getpgrp()} {child.pid}', "
+                "encoding='ascii')\n"
+                "print('partial-parent-output', flush=True)\n"
+                "time.sleep(30)\n"
+            )
+
+            def cleanup_process_group():
+                if not state_path.exists():
+                    return
+                _parent_pid, _sid, process_group, _child_pid = (
+                    int(item) for item in state_path.read_text(encoding="ascii").split()
+                )
+                try:
+                    os.killpg(process_group, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+            self.addCleanup(cleanup_process_group)
+            with stdout_path.open("wb", buffering=0) as stdout_stream, stderr_path.open(
+                "wb", buffering=0
+            ) as stderr_stream, mock.patch.object(
+                runner, "_CHILD_TOTAL_DEADLINE_SECONDS", 0.5, create=True
+            ), mock.patch.object(
+                runner, "_CHILD_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
+            ):
+                outcome = supervisor(
+                    (sys.executable, "-c", program),
+                    close_fds=True,
+                    pass_fds=(),
+                    stdin=subprocess.DEVNULL,
+                    stdout=stdout_stream,
+                    stderr=stderr_stream,
+                    cwd=str(root),
+                    env={"LC_ALL": "C"},
+                    umask=0o077,
+                    check=False,
+                )
+
+            parent_pid, session_id, process_group, _child_pid = (
+                int(item) for item in state_path.read_text(encoding="ascii").split()
+            )
+            self.assertEqual((session_id, process_group), (parent_pid, parent_pid))
+            self.assertEqual(outcome.returncode, -signal.SIGKILL)
+            self.assertEqual(outcome.child_completion, "deadline-exceeded")
+            self.assertEqual(outcome.child_process_group_termination, "confirmed")
+            self.assertEqual(outcome.runner_error_code, "child-deadline-exceeded")
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
+            self.assertIn(b"partial-parent-output", stdout_path.read_bytes())
+
+    def test_process_group_termination_failure_never_emits_immutable_handoff(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def unconfirmed_termination(argv, **kwargs):
+                kwargs["stdout"].write(b"partial output from a live descendant\n")
+                kwargs["stdout"].flush()
+                return types.SimpleNamespace(
+                    returncode=-signal.SIGKILL,
+                    child_completion="deadline-exceeded",
+                    child_process_group_termination="failed",
+                    runner_error_code="child-process-group-termination-failed",
+                )
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "^child-process-group-termination-failed$"
+            ) as caught:
+                runner.run_reviewed_verifier(
+                    fixture.config, executor=unconfirmed_termination
+                )
+            self.assertIsNone(caught.exception.outcome)
+            unfinished = (
+                fixture.config.evidence_parent
+                / fixture.deployment_record_digest
+                / fixture.config.run_id
+            )
+            self.assertTrue(unfinished.is_dir())
+            self.assertFalse((unfinished / "SHA256SUMS").exists())
+            self.assertNotEqual(stat.S_IMODE(unfinished.stat().st_mode), 0o555)
 
     def test_verifier_transcript_disagreements_fail_closed_with_raw_evidence(self):
         success = verifier.canonical_json_bytes(
