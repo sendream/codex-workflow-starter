@@ -1223,14 +1223,99 @@ class DeployedImportReviewRegressionTests(unittest.TestCase):
                 verifier.importlib.machinery.PathFinder,
                 "find_spec",
                 side_effect=redirect_codex_bridge,
-            ), self.assertRaisesRegex(
-                verifier.VerificationError, "deployed-import-origin-invalid"
             ):
-                verifier.verify_deployed_source(record)
+                result = verifier.verify_deployed_source(record)
+            self.assertEqual(result["status"], "pass")
             self.assertFalse(sentinel.exists(), "wrong-origin module body executed")
             self.assertFalse(
                 any(name.startswith(self.NAMESPACE_PREFIX) for name in sys.modules)
             )
+
+    def test_same_root_alias_cannot_select_the_codex_bridge_body(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository = root / "deployed-source"
+            initialize_temp_git(repository)
+            install_fake_deployed_modules(
+                repository, source_digest=self.SOURCE_DIGEST
+            )
+            sentinel = root / "same-root-alias-executed"
+            alias = repository / "tools/ghb_phase1b/alias.py"
+            alias.write_text(
+                "from pathlib import Path\n"
+                f"Path({str(sentinel)!r}).write_text('executed', encoding='utf-8')\n"
+                "def validate_provider_home_shape(path): return {}\n",
+                encoding="utf-8",
+            )
+            run_temp_git(repository, "add", "tools/ghb_phase1b/alias.py")
+            run_temp_git(repository, "commit", "--quiet", "-m", "tracked alias fixture")
+            commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            real_find_spec = verifier.importlib.machinery.PathFinder.find_spec
+
+            def select_same_root_alias(fullname, path=None, target=None):
+                if fullname.endswith(".tools.ghb_phase1b.codex_bridge"):
+                    return importlib.util.spec_from_file_location(fullname, alias)
+                return real_find_spec(fullname, path, target)
+
+            with mock.patch.object(
+                verifier.importlib.machinery.PathFinder,
+                "find_spec",
+                side_effect=select_same_root_alias,
+            ):
+                result = verifier.verify_deployed_source(record)
+            self.assertEqual(result["status"], "pass")
+            self.assertFalse(sentinel.exists(), "same-root alias body executed")
+
+    def test_custom_loader_cannot_execute_despite_declaring_the_exact_origin(self):
+        class SentinelLoader:
+            def __init__(self, sentinel: Path):
+                self.sentinel = sentinel
+
+            def create_module(self, _spec):
+                return None
+
+            def exec_module(self, module):
+                self.sentinel.write_text("executed", encoding="utf-8")
+                module.validate_provider_home_shape = lambda _path: {}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository = root / "deployed-source"
+            initialize_temp_git(repository)
+            commit = install_fake_deployed_modules(
+                repository, source_digest=self.SOURCE_DIGEST
+            )
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+            sentinel = root / "custom-loader-executed"
+            exact_bridge = repository / "tools/ghb_phase1b/codex_bridge.py"
+            real_find_spec = verifier.importlib.machinery.PathFinder.find_spec
+
+            def select_custom_loader(fullname, path=None, target=None):
+                if fullname.endswith(".tools.ghb_phase1b.codex_bridge"):
+                    return importlib.util.spec_from_loader(
+                        fullname,
+                        SentinelLoader(sentinel),
+                        origin=str(exact_bridge),
+                    )
+                return real_find_spec(fullname, path, target)
+
+            with mock.patch.object(
+                verifier.importlib.machinery.PathFinder,
+                "find_spec",
+                side_effect=select_custom_loader,
+            ):
+                result = verifier.verify_deployed_source(record)
+            self.assertEqual(result["status"], "pass")
+            self.assertFalse(sentinel.exists(), "custom loader body executed")
 
     def test_consecutive_successes_use_unique_namespaces_and_leave_no_modules(self):
         with tempfile.TemporaryDirectory() as temporary:

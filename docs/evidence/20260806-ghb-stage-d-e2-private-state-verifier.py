@@ -4,6 +4,7 @@ import errno
 import hashlib
 import importlib
 import importlib.machinery
+import importlib.util
 import json
 import math
 import os
@@ -298,15 +299,45 @@ def _make_namespace_package(name: str, path: Path) -> types.ModuleType:
     return package
 
 
-def _resolved_within_source(path: object, source_root: Path) -> Path:
-    if not isinstance(path, str) or not path:
-        raise VerificationError("deployed-import-origin-invalid")
+def _strict_lexical_stat(path: Path, *, directory: bool) -> os.stat_result:
     try:
-        resolved = Path(path).resolve(strict=True)
-        resolved.relative_to(source_root)
-    except (OSError, ValueError) as error:
+        observed = os.lstat(path)
+        resolved = path.resolve(strict=True)
+    except OSError as error:
         raise VerificationError("deployed-import-origin-invalid") from error
-    return resolved
+    if stat.S_ISLNK(observed.st_mode) or resolved != path:
+        raise VerificationError("deployed-import-origin-invalid")
+    if directory and not stat.S_ISDIR(observed.st_mode):
+        raise VerificationError("deployed-import-origin-invalid")
+    if not directory and not stat.S_ISREG(observed.st_mode):
+        raise VerificationError("deployed-import-origin-invalid")
+    return observed
+
+
+def _validate_deployed_object(path: Path, *, directory: bool, source_root: Path) -> None:
+    try:
+        path.relative_to(source_root)
+    except ValueError as error:
+        raise VerificationError("deployed-import-origin-invalid") from error
+    _strict_lexical_stat(path, directory=directory)
+    parent = path.parent
+    while True:
+        _strict_lexical_stat(parent, directory=True)
+        if parent == source_root:
+            return
+        if parent == parent.parent:
+            raise VerificationError("deployed-import-origin-invalid")
+        parent = parent.parent
+
+
+def _lexical_exists(path: Path) -> bool:
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except OSError as error:
+        raise VerificationError("deployed-import-origin-invalid") from error
+    return True
 
 
 class _DeployedImportAllowlist:
@@ -315,27 +346,59 @@ class _DeployedImportAllowlist:
         self.source_root = source_root
 
     def find_spec(
-        self, fullname: str, path: object = None, target: object = None
+        self, fullname: str, _path: object = None, _target: object = None
     ) -> importlib.machinery.ModuleSpec | None:
         if not fullname.startswith(self.namespace + "."):
             return None
-        if fullname.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES:
-            raise VerificationError("deployed-import-forbidden")
-        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
-        if spec is None:
+        relative_name = fullname[len(self.namespace) + 1 :]
+        segments = relative_name.split(".")
+        if (
+            not segments
+            or any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", item) is None for item in segments)
+        ):
             raise VerificationError("deployed-import-origin-invalid")
-        search_locations = spec.submodule_search_locations
-        if spec.origin is None:
-            if search_locations is None:
+        if segments[-1] in _FORBIDDEN_DEPLOYED_MODULES:
+            raise VerificationError("deployed-import-forbidden")
+
+        module_path = self.source_root.joinpath(*segments[:-1], segments[-1] + ".py")
+        package_directory = self.source_root.joinpath(*segments)
+        package_init = package_directory / "__init__.py"
+        module_exists = _lexical_exists(module_path)
+        directory_exists = _lexical_exists(package_directory)
+        if module_exists == directory_exists:
+            raise VerificationError("deployed-import-origin-invalid")
+        if module_exists:
+            _validate_deployed_object(
+                module_path, directory=False, source_root=self.source_root
+            )
+            loader = importlib.machinery.SourceFileLoader(fullname, str(module_path))
+            spec = importlib.util.spec_from_file_location(
+                fullname, module_path, loader=loader
+            )
+            if spec is None:
                 raise VerificationError("deployed-import-origin-invalid")
-        else:
-            _resolved_within_source(spec.origin, self.source_root)
-        if search_locations is not None:
-            locations = tuple(search_locations)
-            if not locations:
+            return spec
+
+        _validate_deployed_object(
+            package_directory, directory=True, source_root=self.source_root
+        )
+        if _lexical_exists(package_init):
+            _validate_deployed_object(
+                package_init, directory=False, source_root=self.source_root
+            )
+            loader = importlib.machinery.SourceFileLoader(fullname, str(package_init))
+            spec = importlib.util.spec_from_file_location(
+                fullname,
+                package_init,
+                loader=loader,
+                submodule_search_locations=[str(package_directory)],
+            )
+            if spec is None:
                 raise VerificationError("deployed-import-origin-invalid")
-            for location in locations:
-                _resolved_within_source(location, self.source_root)
+            return spec
+
+        spec = importlib.machinery.ModuleSpec(fullname, loader=None, is_package=True)
+        spec.submodule_search_locations = [str(package_directory)]
         return spec
 
 
