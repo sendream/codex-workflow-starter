@@ -118,7 +118,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：推送 `698de2e..2a64782`，再按运维手册部署 `997:988` 可达的源码/Node/Home/state/run roots并完成新 source-bound review；只有 review PASS 后才重新走短时 refresh/verify/issue。当前不得调用 Provider。
+- Next safe action：远端已包含 `698de2e..8528eb1`；由 operator 按运维手册以交互 `sudo` 部署 `997:988` 可达的源码/Node/Home/state/run roots，再完成新 source-bound review。只有 review PASS 后才重新走短时 refresh/verify/issue；当前不得调用 Provider。
 
 ## Knowledge Promotion
 

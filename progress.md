@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 live-client runtime closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-and-local-evidence-committed / deployment-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-and-local-evidence-pushed / deployment-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H41–E2H44 已提交 Bridge 子进程 PATH/Proxy、UID-scoped 状态根、root-owned checkout/deployment 闭包及 `360/359/1` 本地证据重绑
-- Next Action: 推送当前提交后，按运维手册部署 `997:988` 可达路径并对精确远端 HEAD 做新 source-bound review；PASS 后才重新签发一次性 Canary permit
-- Blocked By：live client 新路径尚未由 operator 部署，旧 E2H25 review/材料/permit 对新 source closure 均 stale；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
+- Current focus：E2H41–E2H44 已提交并推送 Bridge 子进程 PATH/Proxy、UID-scoped 状态根、root-owned checkout/deployment 闭包及 `360/359/1` 本地证据重绑；远端 runtime/evidence anchor=`8528eb1`
+- Next Action: operator 以交互 `sudo` 按运维手册部署 `997:988` 可达路径，再对精确远端源码和部署事实做新 source-bound review；PASS 后才重新签发一次性 Canary permit
+- Blocked By：当前代理会话无非交互 `sudo`，live client 新路径尚未部署；旧 E2H25 review/材料/permit 对新 source closure 均 stale；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
 
 ## Completed
 
@@ -177,7 +177,7 @@
 ## Handoff
 
 - Current committed runtime implementation：`698de2eba2f7f6da1d4e91639b0148a10499bc9f`；current local evidence binding：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
-- Current pushed HEAD：`92a513285ef028da24830e4e037532ca0f3a5c65`（当前本地提交待推送）
+- Remote main runtime/evidence anchor：`8528eb19cc5585699757802d4ea5f97cf8fa24b8`（本状态收口只修改根三文件，不改变 Stage-D source closure）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已绑定本地 commit/evidence；尚待部署与独立 review）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
@@ -200,6 +200,6 @@
 - E2H25 independent review：`docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`；record digest `sha256:5678a9f35c04b28c0eaf7b2698cf1493663ff749251a2fa6f47fbc15c846c043`。
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
-- Remaining：推送 → operator 部署 → 刷新 live 材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
+- Remaining：operator 部署 → 刷新 live 材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

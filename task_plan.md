@@ -9,7 +9,7 @@
 
 - 阶段：Successor e2 live-client runtime closure（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-and-local-evidence-committed / deployment-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-and-local-evidence-pushed / deployment-pending / e2-canary-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
 - 最新 runtime 实现提交：`698de2eba2f7f6da1d4e91639b0148a10499bc9f`；测试夹具与绑定提交：`f2c7fb67be87251acb40d419d3ccf61879f157dd`
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
@@ -138,11 +138,12 @@ runtime 均为 stale；operator 部署与新 source-bound review 完成前不得
 | E2H42 | technical/TDD | move generation state to fixed UID-scoped `/var/lib` root and permit root-owned Git inspection without global config | UID-scoped root tests; `GIT_TEST_ASSUME_DIFFERENT_OWNER` real-repo test | done / `698de2e` |
 | E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | committed / operator execution pending |
 | E2H44 | tests/evidence | refresh time-safe fixtures, test receipt, run manifest and readiness to the new source closure | `360/359/1`; receipt replay and canonical readiness validation pass; no Provider call | done / `f2c7fb6` + `2a64782` |
+| E2H45 | external-system/ops | deploy the pushed runtime under root-owned paths for client `997:988` | exact remote anchor, readonly source/Node, private Home/state/run roots, zero-model probes | blocked on interactive operator sudo |
 
 ## Gate order
 
 1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
-2. E2H41–E2H44 已提交并完成本地证据重绑；推送后以远端精确 HEAD 作为部署与复核输入。
+2. E2H41–E2H44 已提交、重绑并推送；远端 runtime/evidence anchor 为 `8528eb1`，部署以该远端祖先及当前 docs-only 状态提交为输入。
 3. 由 operator 按 `20260806-ghb-stage-d-e2-live-client-runtime-runbook.md` 部署 `997:988` 可达的只读源码/Node 和私有 Home/state/run roots。
 4. 对精确远端 HEAD 与部署记录重新做 source-bound review；PASS 只允许准备一次 Canary。
 5. 刷新 Authority Attestation 与 exact argv/Home 摘要，再请求新的短时、一次性 e2 Canary 授权。
