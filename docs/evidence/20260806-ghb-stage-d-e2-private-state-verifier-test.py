@@ -3059,7 +3059,7 @@ def valid_task5_facts() -> dict[str, object]:
             "allowed_files": ["auth.json"],
             "file_count": 1,
             "total_bytes": 4344,
-            "digest": CODEX_HOME_DIGEST,
+            "digest": "sha256:42536faaa45e98e43648075486c7a7f31c4bfcc3d5c1e957613b2b7af765feeb",
             "credential_file": {
                 "name": "auth.json",
                 "uid": 997,
@@ -3108,6 +3108,75 @@ def valid_task5_facts() -> dict[str, object]:
     }
 
 
+def canonical_digest_for_test(value: object) -> str:
+    encoded = json.dumps(
+        value, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def provider_home_digest_for_test(credential: dict[str, object]) -> str:
+    digest = hashlib.sha256()
+    for value in (credential["name"], credential["digest"], str(credential["size"])):
+        digest.update(value.encode("ascii"))
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def synthetic_cli_materials(verifier_digest: str) -> dict[str, object]:
+    facts = valid_task5_facts()
+    home_digest = provider_home_digest_for_test(facts["provider_home"]["credential_file"])
+    facts["provider_home"]["digest"] = home_digest
+
+    record = valid_deployment_record()
+    record["provider_home"]["digest"] = home_digest
+    argv = record["exact_argv"]
+    home_digest_index = argv.index("--codex-home-digest") + 1
+    argv[home_digest_index] = home_digest
+    exact_argv_digest = canonical_digest_for_test(argv)
+    record["exact_argv_digest"] = exact_argv_digest
+    record["binding_set"]["codex_home_digest"] = home_digest
+    record["binding_set"]["exact_argv_digest"] = exact_argv_digest
+    binding_set_digest = canonical_digest_for_test(record["binding_set"])
+    record["binding_set_digest"] = binding_set_digest
+    record_bytes = json.dumps(
+        record, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    deployment_record_digest = "sha256:" + hashlib.sha256(record_bytes).hexdigest()
+
+    binding = valid_input_binding()
+    binding["verifier_digest"] = verifier_digest
+    binding["deployment_record_digest"] = deployment_record_digest
+    binding["binding_set_digest"] = binding_set_digest
+    binding["exact_argv_digest"] = exact_argv_digest
+    binding_bytes = json.dumps(
+        binding, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    return {
+        "facts": facts,
+        "binding_bytes": binding_bytes,
+        "record_bytes": record_bytes,
+        "deployment_record_digest": deployment_record_digest,
+        "home_digest": home_digest,
+        "binding_set_digest": binding_set_digest,
+        "exact_argv": tuple(argv),
+        "exact_argv_digest": exact_argv_digest,
+    }
+
+
+@contextlib.contextmanager
+def patched_synthetic_cli_constants(materials: dict[str, object]):
+    with mock.patch.multiple(
+        verifier,
+        CODEX_HOME_DIGEST=materials["home_digest"],
+        EXACT_ARGV=materials["exact_argv"],
+        EXACT_ARGV_DIGEST=materials["exact_argv_digest"],
+        BINDING_SET_DIGEST=materials["binding_set_digest"],
+        DEPLOYMENT_RECORD_DIGEST=materials["deployment_record_digest"],
+    ):
+        yield
+
+
 def task5_dependencies(
     *, facts: dict[str, object] | None = None, trace: list[str] | None = None
 ):
@@ -3148,19 +3217,40 @@ def task5_dependencies(
 
 
 def task5_binding_and_record():
-    return (
-        verifier.parse_input_binding(valid_input_binding()),
-        verifier.parse_deployment_record(valid_deployment_record()),
+    record = verifier.parse_deployment_record(valid_deployment_record())
+    record = dataclasses.replace(
+        record,
+        provider_home_digest=valid_task5_facts()["provider_home"]["digest"],
     )
+    return verifier.parse_input_binding(valid_input_binding()), record
 
 
 @contextlib.contextmanager
 def synthetic_task5_observations(
     *,
     facts: dict[str, object],
-    verifier_file_fact,
-    process_error: verifier.VerificationError | None = None,
+    verifier_fd: int,
+    process_error: Exception | None = None,
 ):
+    real_fstat = os.fstat
+    verifier_stat = real_fstat(verifier_fd)
+    synthetic_root_stat = types.SimpleNamespace(
+        st_dev=verifier_stat.st_dev,
+        st_ino=verifier_stat.st_ino,
+        st_mode=stat.S_IFREG | 0o444,
+        st_uid=0,
+        st_gid=0,
+        st_nlink=1,
+        st_size=verifier_stat.st_size,
+        st_mtime_ns=verifier_stat.st_mtime_ns,
+        st_ctime_ns=verifier_stat.st_ctime_ns,
+    )
+
+    def synthetic_fstat(fd: int):
+        if fd == verifier_fd:
+            return synthetic_root_stat
+        return real_fstat(fd)
+
     def process_observation(*_args, **_kwargs):
         if process_error is not None:
             raise process_error
@@ -3180,9 +3270,7 @@ def synthetic_task5_observations(
 
     with contextlib.ExitStack() as stack:
         stack.enter_context(
-            mock.patch.object(
-                verifier, "_read_verifier_file_fact", return_value=verifier_file_fact
-            )
+            mock.patch.object(verifier.os, "fstat", side_effect=synthetic_fstat)
         )
         stack.enter_context(
             mock.patch.object(
@@ -3410,7 +3498,10 @@ class PrivateDeploymentAggregationTests(unittest.TestCase):
         self.assertEqual(result["checks"][0]["source_digest"], DEPLOYMENT_RECORD_DIGEST)
         self.assertEqual(result["checks"][3]["source_digest"], f"sha256:{'3' * 64}")
         self.assertEqual(result["checks"][4]["source_digest"], SOURCE_DIGEST)
-        self.assertEqual(result["checks"][5]["source_digest"], CODEX_HOME_DIGEST)
+        self.assertEqual(
+            result["checks"][5]["source_digest"],
+            "sha256:42536faaa45e98e43648075486c7a7f31c4bfcc3d5c1e957613b2b7af765feeb",
+        )
         self.assertEqual(
             result["checks"][7]["source_digest"],
             "sha256:48860acab00f20bba1d5b33a15b5d7526d7f49b29ebef58629ad790005cb8344",
@@ -3511,33 +3602,21 @@ class VerifierCliTests(unittest.TestCase):
         verifier_fd = os.open(VERIFIER_PATH, os.O_RDONLY | os.O_CLOEXEC)
         verifier_bytes = os.pread(verifier_fd, os.fstat(verifier_fd).st_size, 0)
         verifier_digest = "sha256:" + hashlib.sha256(verifier_bytes).hexdigest()
-        record_bytes = verifier.canonical_json_bytes(valid_deployment_record())
-        record_digest = "sha256:" + hashlib.sha256(record_bytes).hexdigest()
-        binding_value = valid_input_binding()
-        binding_value["verifier_digest"] = verifier_digest
-        binding_value["deployment_record_digest"] = record_digest
-        binding_fd_context = fd_containing(verifier.canonical_json_bytes(binding_value))
-        record_fd_context = fd_containing(record_bytes)
+        materials = synthetic_cli_materials(verifier_digest)
+        binding_fd_context = fd_containing(materials["binding_bytes"])
+        record_fd_context = fd_containing(materials["record_bytes"])
         binding_fd = binding_fd_context.__enter__()
         record_fd = record_fd_context.__enter__()
         self.addCleanup(record_fd_context.__exit__, None, None, None)
         self.addCleanup(binding_fd_context.__exit__, None, None, None)
         self.addCleanup(os.close, verifier_fd)
-        return verifier_fd, binding_fd, record_fd, record_digest, verifier_digest
+        return verifier_fd, binding_fd, record_fd, materials
 
     def test_fd_only_cli_emits_one_canonical_success_line(self):
-        verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
-        dependencies = task5_dependencies()
-        dependencies.observed_deployment_record_digest = record_digest
-        dependencies.verifier_file_fact = dataclasses.replace(
-            dependencies.verifier_file_fact,
-            digest=verifier_digest,
-        )
-        with mock.patch.object(
-            verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
-        ), synthetic_task5_observations(
-            facts=valid_task5_facts(),
-            verifier_file_fact=dependencies.verifier_file_fact,
+        verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+        with patched_synthetic_cli_constants(materials), synthetic_task5_observations(
+            facts=materials["facts"],
+            verifier_fd=verifier_fd,
         ):
             code, stdout, stderr = self.invoke_main(
                 ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
@@ -3547,6 +3626,27 @@ class VerifierCliTests(unittest.TestCase):
         self.assertEqual(stderr, b"")
         self.assertEqual(stdout.count(b"\n"), 1)
         self.assertEqual(stdout, verifier.canonical_json_bytes(json.loads(stdout)) + b"\n")
+        output = json.loads(stdout)
+        provider_check = next(
+            item for item in output["checks"] if item["check_id"] == "provider-home"
+        )
+        self.assertEqual(provider_check["source_digest"], materials["home_digest"])
+        self.assertEqual(provider_check["result"]["digest"], materials["home_digest"])
+
+    def test_real_main_rejects_a_different_well_formed_credential_digest(self):
+        verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+        facts = copy.deepcopy(materials["facts"])
+        facts["provider_home"]["credential_file"]["digest"] = f"sha256:{'9' * 64}"
+        with patched_synthetic_cli_constants(materials), synthetic_task5_observations(
+            facts=facts, verifier_fd=verifier_fd
+        ):
+            code, stdout, stderr = self.invoke_main(
+                ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
+                argv0=f"/proc/self/fd/{verifier_fd}",
+            )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, b"")
+        self.assertEqual(stderr, b'{"error":"provider-home-facts-invalid"}\n')
 
     def test_cli_rejects_paths_unknown_options_and_duplicate_fds_with_closed_error(self):
         cases = (
@@ -3591,7 +3691,7 @@ class VerifierCliTests(unittest.TestCase):
                 )
 
     def test_cli_rejects_unexpected_inherited_descriptor_before_reading_inputs(self):
-        verifier_fd, binding_fd, record_fd, _record_digest, _verifier_digest = self.make_cli_fds()
+        verifier_fd, binding_fd, record_fd, _materials = self.make_cli_fds()
         extra_fd = os.open("/dev/null", os.O_RDONLY | os.O_CLOEXEC)
         self.addCleanup(os.close, extra_fd)
         code, stdout, stderr = self.invoke_main(
@@ -3603,15 +3703,10 @@ class VerifierCliTests(unittest.TestCase):
         self.assertEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
 
     def test_cli_failure_is_one_bounded_json_line_and_never_partial_success(self):
-        verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
-        verifier_fact = dataclasses.replace(
-            task5_dependencies().verifier_file_fact, digest=verifier_digest
-        )
-        with mock.patch.object(
-            verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
-        ), synthetic_task5_observations(
-            facts=valid_task5_facts(),
-            verifier_file_fact=verifier_fact,
+        verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+        with patched_synthetic_cli_constants(materials), synthetic_task5_observations(
+            facts=materials["facts"],
+            verifier_fd=verifier_fd,
             process_error=verifier.VerificationError("synthetic-private-gate-failed"),
         ):
             code, stdout, stderr = self.invoke_main(
@@ -3622,20 +3717,69 @@ class VerifierCliTests(unittest.TestCase):
         self.assertEqual(stdout, b"")
         self.assertEqual(stderr, b'{"error":"synthetic-private-gate-failed"}\n')
 
+    def test_non_verification_exceptions_are_always_fixed_internal_errors(self):
+        for exception in (
+            RuntimeError("PRIVATE-SENTINEL"),
+            KeyError("PRIVATE-SENTINEL"),
+            ValueError("private-sentinel"),
+        ):
+            verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+            with self.subTest(exception=type(exception).__name__), patched_synthetic_cli_constants(
+                materials
+            ), synthetic_task5_observations(
+                facts=materials["facts"],
+                verifier_fd=verifier_fd,
+                process_error=exception,
+            ):
+                code, stdout, stderr = self.invoke_main(
+                    [
+                        "--binding-fd",
+                        str(binding_fd),
+                        "--deployment-record-fd",
+                        str(record_fd),
+                    ],
+                    argv0=f"/proc/self/fd/{verifier_fd}",
+                )
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, b"")
+                self.assertEqual(stderr, b'{"error":"internal-error"}\n')
+                self.assertNotIn(b"PRIVATE-SENTINEL", stderr)
+                self.assertNotIn(b"private-sentinel", stderr)
+                self.assertNotIn(b"Traceback", stderr)
+            self.doCleanups()
+
+    def test_argv_materialization_exception_is_a_fixed_internal_error(self):
+        class ExplodingArguments:
+            def __len__(self):
+                return 1
+
+            def __getitem__(self, _index):
+                raise RuntimeError("PRIVATE-SENTINEL")
+
+        stdout = types.SimpleNamespace(buffer=types.SimpleNamespace(write=mock.Mock()))
+        stderr = types.SimpleNamespace(buffer=types.SimpleNamespace(write=mock.Mock()))
+        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(
+            sys, "stderr", stderr
+        ):
+            code = verifier.main(ExplodingArguments())
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout.buffer.write.call_args_list, [])
+        self.assertEqual(
+            stderr.buffer.write.call_args_list,
+            [mock.call(b'{"error":"internal-error"}\n')],
+        )
+
     def test_every_synthetic_observation_leaf_fails_through_real_main_pipeline(self):
-        baseline = valid_task5_facts()
+        baseline = synthetic_cli_materials(f"sha256:{'3' * 64}")["facts"]
         for fact_name, fact in baseline.items():
             for path in walk_leaf_paths(fact):
                 facts = copy.deepcopy(baseline)
                 replace_leaf(facts[fact_name], path)
-                verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
-                verifier_fact = dataclasses.replace(
-                    task5_dependencies().verifier_file_fact, digest=verifier_digest
-                )
-                with self.subTest(fact=fact_name, path=path), mock.patch.object(
-                    verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
+                verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+                with self.subTest(fact=fact_name, path=path), patched_synthetic_cli_constants(
+                    materials
                 ), synthetic_task5_observations(
-                    facts=facts, verifier_file_fact=verifier_fact
+                    facts=facts, verifier_fd=verifier_fd
                 ):
                     code, stdout, stderr = self.invoke_main(
                         [
@@ -3652,46 +3796,96 @@ class VerifierCliTests(unittest.TestCase):
                     self.assertNotEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
                 self.doCleanups()
 
-    def test_every_inherited_verifier_fact_leaf_fails_through_real_main_pipeline(self):
-        changes = (
-            {"device": "wrong"},
-            {"inode": "wrong"},
-            {"mode": "wrong"},
-            {"uid": "wrong"},
-            {"gid": "wrong"},
-            {"link_count": "wrong"},
-            {"size": "wrong"},
-            {"mtime_ns": "wrong"},
-            {"ctime_ns": "wrong"},
-            {"digest": f"sha256:{'0' * 64}"},
-            {"access_mode": "read-write"},
-        )
-        for mutation in changes:
-            verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
-            replacements = {"digest": verifier_digest, **mutation}
-            verifier_fact = dataclasses.replace(
-                task5_dependencies().verifier_file_fact,
-                **replacements,
+    def test_real_verifier_reader_hashes_stable_read_only_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "verifier.py"
+            source = b"synthetic reviewed verifier bytes\n"
+            path.write_bytes(source)
+            path.chmod(0o444)
+            fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+            self.addCleanup(os.close, fd)
+            observed = os.fstat(fd)
+            root_stat = types.SimpleNamespace(
+                st_dev=observed.st_dev,
+                st_ino=observed.st_ino,
+                st_mode=stat.S_IFREG | 0o444,
+                st_uid=0,
+                st_gid=0,
+                st_nlink=1,
+                st_size=observed.st_size,
+                st_mtime_ns=observed.st_mtime_ns,
+                st_ctime_ns=observed.st_ctime_ns,
             )
-            with self.subTest(mutation=mutation), mock.patch.object(
-                verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
-            ), synthetic_task5_observations(
-                facts=valid_task5_facts(), verifier_file_fact=verifier_fact
+            with mock.patch.object(verifier.os, "fstat", return_value=root_stat):
+                fact = verifier._read_verifier_file_fact(fd)
+        self.assertEqual(fact.digest, "sha256:" + hashlib.sha256(source).hexdigest())
+        self.assertEqual(fact.access_mode, "read-only")
+        self.assertEqual(fact.size, len(source))
+
+    def test_real_verifier_reader_rejects_each_inode_contract_leaf(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "verifier.py"
+            path.write_bytes(b"synthetic reviewed verifier bytes\n")
+            path.chmod(0o444)
+            fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+            self.addCleanup(os.close, fd)
+            observed = os.fstat(fd)
+            baseline = {
+                "st_dev": observed.st_dev,
+                "st_ino": observed.st_ino,
+                "st_mode": stat.S_IFREG | 0o444,
+                "st_uid": 0,
+                "st_gid": 0,
+                "st_nlink": 1,
+                "st_size": observed.st_size,
+                "st_mtime_ns": observed.st_mtime_ns,
+                "st_ctime_ns": observed.st_ctime_ns,
+            }
+            for mutation in (
+                {"st_uid": 997},
+                {"st_gid": 988},
+                {"st_mode": stat.S_IFDIR | 0o444},
+                {"st_nlink": 2},
+                {"st_mode": stat.S_IFREG | 0o644},
+                {"st_mode": stat.S_IFREG | 0o544},
             ):
-                code, stdout, stderr = self.invoke_main(
-                    [
-                        "--binding-fd",
-                        str(binding_fd),
-                        "--deployment-record-fd",
-                        str(record_fd),
-                    ],
-                    argv0=f"/proc/self/fd/{verifier_fd}",
-                )
-                self.assertNotEqual(code, 0)
-                self.assertEqual(stdout, b"")
-                self.assertRegex(stderr, rb'^\{"error":"[a-z0-9-]+"\}\n$')
-                self.assertNotEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
-            self.doCleanups()
+                bad_stat = types.SimpleNamespace(**{**baseline, **mutation})
+                with self.subTest(mutation=mutation), mock.patch.object(
+                    verifier.os, "fstat", return_value=bad_stat
+                ), self.assertRaisesRegex(verifier.VerificationError, "verifier-fd-invalid"):
+                    verifier._read_verifier_file_fact(fd)
+
+    def test_real_verifier_reader_rejects_pre_post_stat_or_byte_change(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "verifier.py"
+            source = b"synthetic reviewed verifier bytes\n"
+            path.write_bytes(source)
+            path.chmod(0o444)
+            fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+            self.addCleanup(os.close, fd)
+            observed = os.fstat(fd)
+            baseline = types.SimpleNamespace(
+                st_dev=observed.st_dev,
+                st_ino=observed.st_ino,
+                st_mode=stat.S_IFREG | 0o444,
+                st_uid=0,
+                st_gid=0,
+                st_nlink=1,
+                st_size=observed.st_size,
+                st_mtime_ns=observed.st_mtime_ns,
+                st_ctime_ns=observed.st_ctime_ns,
+            )
+            changed = types.SimpleNamespace(**{**vars(baseline), "st_ino": observed.st_ino + 1})
+            with mock.patch.object(
+                verifier.os, "fstat", side_effect=[baseline, changed, changed]
+            ), self.assertRaisesRegex(verifier.VerificationError, "verifier-file-changed"):
+                verifier._read_verifier_file_fact(fd)
+            with mock.patch.object(
+                verifier.os, "fstat", return_value=baseline
+            ), mock.patch.object(
+                verifier.os, "pread", side_effect=[source, b"x" * len(source)]
+            ), self.assertRaisesRegex(verifier.VerificationError, "verifier-file-changed"):
+                verifier._read_verifier_file_fact(fd)
 
     def test_large_bounded_json_bytes_parse_without_pipe_capacity_deadlock(self):
         script = f"""

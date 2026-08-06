@@ -2214,6 +2214,15 @@ def _sanitize_provider_home_fact(value: object, record: DeploymentRecord) -> dic
         "size": record.provider_home_total_bytes,
         "digest": credential["digest"],
     }
+    digest = hashlib.sha256()
+    for item in (
+        expected_credential["name"],
+        expected_credential["digest"],
+        str(expected_credential["size"]),
+    ):
+        digest.update(item.encode("ascii"))
+        digest.update(b"\0")
+    observed_home_digest = f"sha256:{digest.hexdigest()}"
     expected = {
         "record_type": "stage-d-provider-home-verification-v1",
         "path": str(record.provider_home),
@@ -2223,13 +2232,13 @@ def _sanitize_provider_home_fact(value: object, record: DeploymentRecord) -> dic
         "allowed_files": list(record.provider_home_allowed_files),
         "file_count": record.provider_home_file_count,
         "total_bytes": record.provider_home_total_bytes,
-        "digest": record.provider_home_digest,
+        "digest": observed_home_digest,
         "credential_file": expected_credential,
         "credential_file_hashed": True,
         "credential_semantics_inspected": False,
         "credential_content_emitted": False,
     }
-    if not _closed_equal(fact, expected):
+    if observed_home_digest != record.provider_home_digest or not _closed_equal(fact, expected):
         raise VerificationError("provider-home-facts-invalid")
     return expected
 
@@ -2421,7 +2430,7 @@ def verify_private_deployment(
         _check_result(
             "provider-home",
             "provider-home-descriptor-scan",
-            record.provider_home_digest,
+            provider_home["digest"],
             provider_home,
         )
     )
@@ -2736,7 +2745,7 @@ def _build_verification_dependencies(
     )
 
 
-def _closed_error_bytes(error: Exception) -> bytes:
+def _closed_error_bytes(error: VerificationError) -> bytes:
     code = str(error)
     if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,95}", code) is None:
         code = "internal-error"
@@ -2744,8 +2753,8 @@ def _closed_error_bytes(error: Exception) -> bytes:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    arguments = tuple(sys.argv[1:] if argv is None else argv)
     try:
+        arguments = tuple(sys.argv[1:] if argv is None else argv)
         verifier_fd, binding_fd, deployment_fd = _parse_cli_fds(arguments, sys.argv[0])
         _reject_unexpected_file_descriptors(
             frozenset({0, 1, 2, verifier_fd, binding_fd, deployment_fd})
@@ -2768,8 +2777,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = verify_private_deployment(binding, record, dependencies=dependencies)
         sys.stdout.buffer.write(canonical_json_bytes(result) + b"\n")
         return 0
-    except (VerificationError, OSError, ValueError, TypeError) as error:
+    except VerificationError as error:
         sys.stderr.buffer.write(_closed_error_bytes(error))
+        return 1
+    except Exception:
+        sys.stderr.buffer.write(canonical_json_bytes({"error": "internal-error"}) + b"\n")
         return 1
 
 
