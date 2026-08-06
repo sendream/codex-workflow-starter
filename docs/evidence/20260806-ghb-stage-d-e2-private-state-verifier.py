@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+
+import hashlib
+import json
+import os
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+
+RUNTIME_COMMIT = "bd619065577d2d4d5c6d6fb2b0d54161f9146d50"
+SOURCE_ROOT = Path(f"/opt/ghb-stage-d/live-source/{RUNTIME_COMMIT}")
+SOURCE_DIGEST = "sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a"
+DEPLOYMENT_RECORD_DIGEST = "sha256:db9ba06a55591388676a454fc9b69ff79b4dd241076e3dadcab12044406fbbf8"
+BINDING_SET_DIGEST = "sha256:df5c5551c27fdadc0f3a238aabe17329a7675f78502ed1f6250f3a982e4c464f"
+EXACT_ARGV_DIGEST = "sha256:5a7787e60e04f4faf0a66c675688a1dd7cb891e0f02c9da867496e2f13bcb67e"
+INPUT_BINDING_RECORD_TYPE = "stage-d-private-deployment-input-binding-v1"
+EXPECTED_UID = 997
+EXPECTED_GID = 988
+EXPECTED_ENVIRONMENT = (
+    ("LC_ALL", "C.UTF-8"),
+    ("PYTHONDONTWRITEBYTECODE", "1"),
+    ("PYTHONPATH", str(SOURCE_ROOT)),
+)
+DEPLOYMENT_RECORD_TYPE = "stage-d-e2-live-client-runtime-deployment-v1"
+GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
+RUNBOOK = "docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md"
+NODE_ROOT = Path("/opt/ghb-stage-d/codex-runtime/node-v22.22.2-codex-0.146.0")
+OUTER_EXECUTABLE = Path("/usr/bin/python3.12")
+CODEX_EXECUTABLE = NODE_ROOT / "lib/node_modules/@openai/codex/bin/codex.js"
+PROVIDER_HOME = Path(f"/var/lib/ghb-stage-d/adapter-home/{GENERATION}-bd619065")
+CLIENT_STATE_PARENT = Path("/var/lib/ghb-stage-d/client-state/997")
+TERMINATION_ROOT = CLIENT_STATE_PARENT / "termination"
+REPLAY_ROOT = Path("/var/lib/ghb-stage-d/replay/997")
+CANARY_PARENT = Path("/var/lib/ghb-stage-d/canary-runs/997")
+FUTURE_TARGET_STEM = f"{GENERATION}-bd619065-20260806T071045Z"
+REPLAY_REGISTRY_PATH = REPLAY_ROOT / f"{FUTURE_TARGET_STEM}.used"
+CANARY_ROOT = CANARY_PARENT / FUTURE_TARGET_STEM
+
+CODEX_BINARY_DIGEST = "sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477"
+CODEX_HOME_DIGEST = "sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23"
+OUTER_EXECUTABLE_DIGEST = "sha256:1643dacd9feaedc58f3cc581e4d22577dfe25c09b10282936186ccf0f2e61118"
+CONFIGURATION_CONTRACT_DIGEST = "sha256:e592e555b3fa8906cec2c5b7c14a4f4e7c79e04114009b602efcdf1f96e59733"
+MATERIALS_PREVIEW_DIGEST = "sha256:d38a68d774484c76b3e22b9285a6559357f98ea33c6e8aa5f30e3de1f4a5ca0c"
+EXACT_ARGV_DIGEST_ALGORITHM = "sha256(utf8(json.dumps(argv,ensure_ascii=false,separators=(',',':'))))"
+BINDING_SET_DIGEST_ALGORITHM = "sha256(canonical-json(binding_set))"
+
+EXACT_ARGV = (
+    str(OUTER_EXECUTABLE),
+    str(SOURCE_ROOT / "tools/ghb_phase1b/codex_bridge.py"),
+    "--codex-executable",
+    str(CODEX_EXECUTABLE),
+    "--codex-home",
+    str(PROVIDER_HOME),
+    "--codex-binary-digest",
+    CODEX_BINARY_DIGEST,
+    "--codex-home-digest",
+    CODEX_HOME_DIGEST,
+    "--timeout-seconds",
+    "120",
+    "--model",
+    "gpt-5.6-sol",
+    "--reasoning-effort",
+    "high",
+)
+
+_SHA256_PATTERN = re.compile(r"sha256:[0-9a-f]{64}\Z")
+_RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+_UTC_TIMESTAMP_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
+
+_INPUT_BINDING_FIELDS = frozenset(
+    {
+        "record_type",
+        "run_id",
+        "started_at_utc",
+        "review_record_digest",
+        "runner_digest",
+        "verifier_digest",
+        "deployment_record_digest",
+        "deployment_record_path",
+        "source_root",
+        "runtime_commit",
+        "source_digest",
+        "binding_set_digest",
+        "exact_argv_digest",
+        "parent_netns_inode",
+        "expected_uid",
+        "expected_gid",
+        "expected_environment",
+    }
+)
+
+_DEPLOYMENT_RECORD_FIELDS = frozenset(
+    {
+        "record_type", "schema_version", "status", "observed_at_utc", "generation", "runbook",
+        "client_identity", "source", "runtime", "provider_home", "exact_argv", "exact_argv_digest",
+        "exact_argv_digest_algorithm", "exact_argv_validation", "binding_set", "binding_set_digest",
+        "binding_set_digest_algorithm", "host_runtime_validation", "state_roots", "future_single_use_paths",
+        "completion_authority_probe", "gate_state",
+    }
+)
+_CLIENT_IDENTITY_FIELDS = frozenset({"uid", "gid", "supplementary_groups"})
+_SOURCE_FIELDS = frozenset(
+    {"runtime_commit", "stage_d_source_digest", "path", "uid", "gid", "mode", "recursive_write_bits",
+     "git_head", "git_status", "git_remote_count"}
+)
+_RUNTIME_FIELDS = frozenset({"node", "outer_executable", "codex_cli"})
+_RUNTIME_NODE_FIELDS = frozenset({"path", "version", "uid", "gid", "mode", "recursive_write_bits"})
+_RUNTIME_EXECUTABLE_FIELDS = frozenset({"path", "digest", "uid", "gid", "mode", "link_count", "file_type"})
+_PROVIDER_HOME_FIELDS = frozenset(
+    {"path", "uid", "gid", "mode", "allowed_files", "file_count", "total_bytes", "digest",
+     "credential_content_in_record", "credential_content_emitted"}
+)
+_BINDING_SET_FIELDS = frozenset(
+    {"codex_binary_digest", "codex_home_digest", "configuration_contract_digest", "exact_argv_digest",
+     "outer_executable_digest", "runtime_commit", "stage_d_source_digest"}
+)
+_HOST_RUNTIME_VALIDATION_FIELDS = frozenset(
+    {"status", "materials_preview_digest", "materials_status", "provider_calls"}
+)
+_STATE_ROOTS_FIELDS = frozenset({"client_state_parent", "termination_root", "replay_root", "canary_parent"})
+_STATE_ROOT_FIELDS = frozenset({"path", "uid", "gid", "mode"})
+_FUTURE_SINGLE_USE_PATH_FIELDS = frozenset(
+    {"replay_registry_path", "replay_registry_exists", "canary_root", "canary_root_exists"}
+)
+_COMPLETION_AUTHORITY_PROBE_FIELDS = frozenset(
+    {"status", "authority_root", "client_uid", "client_gid", "supplementary_groups", "provider_calls"}
+)
+_GATE_STATE_FIELDS = frozenset(
+    {"permit_issued", "user_authorized", "provider_calls", "canary", "screen", "formal",
+     "current_head_source_bound_review", "fresh_authority_attestation", "fresh_user_canary_approval"}
+)
+
+
+class VerificationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class InputBinding:
+    run_id: str
+    started_at_utc: str
+    review_record_digest: str
+    runner_digest: str
+    verifier_digest: str
+    deployment_record_path: Path
+    source_root: Path
+    parent_netns_inode: int
+    expected_uid: int
+    expected_gid: int
+    expected_environment: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeploymentRecord:
+    runtime_commit: str
+    source_digest: str
+    binding_set_digest: str
+    exact_argv_digest: str
+    client_uid: int
+    client_gid: int
+    supplementary_groups: tuple[int, ...]
+    source_root: Path
+    provider_home: Path
+    provider_home_digest: str
+    provider_home_allowed_files: tuple[str, ...]
+    provider_home_file_count: int
+    provider_home_total_bytes: int
+    termination_root: Path
+    replay_root: Path
+    replay_registry_path: Path
+    canary_parent: Path
+    canary_root: Path
+
+
+def canonical_json_bytes(value: object) -> bytes:
+    return json.dumps(
+        value,
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+
+
+def sha256_digest(data: bytes) -> str:
+    return f"sha256:{hashlib.sha256(data).hexdigest()}"
+
+
+def _closed_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    value: dict[str, object] = {}
+    for key, item in pairs:
+        if key in value:
+            raise VerificationError("duplicate-json-key")
+        value[key] = item
+    return value
+
+
+def read_exact_json_fd(fd: int, *, maximum_bytes: int) -> dict[str, object]:
+    if isinstance(maximum_bytes, bool) or not isinstance(maximum_bytes, int) or maximum_bytes <= 0:
+        raise VerificationError("maximum-bytes-invalid")
+
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = os.read(fd, min(65536, maximum_bytes - total + 1))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > maximum_bytes:
+            raise VerificationError("input-too-large")
+
+    try:
+        value = json.loads(b"".join(chunks).decode("utf-8"), object_pairs_hook=_closed_json_object)
+    except VerificationError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise VerificationError("json-invalid") from error
+    if not isinstance(value, dict):
+        raise VerificationError("json-object-required")
+    return value
+
+
+def _require_sha256(value: object, *, error_code: str) -> str:
+    if not isinstance(value, str) or _SHA256_PATTERN.fullmatch(value) is None:
+        raise VerificationError(error_code)
+    return value
+
+
+def _require_absolute_path(value: object, *, error_code: str) -> Path:
+    if not isinstance(value, str) or not value or "\x00" in value or value.startswith("//"):
+        raise VerificationError(error_code)
+    path = Path(value)
+    if not path.is_absolute() or path.as_posix() != value or ".." in path.parts:
+        raise VerificationError(error_code)
+    return path
+
+
+def parse_input_binding(value: object) -> InputBinding:
+    if not isinstance(value, dict):
+        raise VerificationError("binding-object-required")
+    if frozenset(value) != _INPUT_BINDING_FIELDS:
+        raise VerificationError("binding-fields-invalid")
+    if value["record_type"] != INPUT_BINDING_RECORD_TYPE:
+        raise VerificationError("binding-record-type-invalid")
+
+    run_id = value["run_id"]
+    if not isinstance(run_id, str) or _RUN_ID_PATTERN.fullmatch(run_id) is None:
+        raise VerificationError("run-id-invalid")
+
+    started_at_utc = value["started_at_utc"]
+    if not isinstance(started_at_utc, str) or _UTC_TIMESTAMP_PATTERN.fullmatch(started_at_utc) is None:
+        raise VerificationError("started-at-utc-invalid")
+    try:
+        datetime.strptime(started_at_utc, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError as error:
+        raise VerificationError("started-at-utc-invalid") from error
+
+    review_record_digest = _require_sha256(
+        value["review_record_digest"], error_code="review-record-digest-invalid"
+    )
+    runner_digest = _require_sha256(value["runner_digest"], error_code="runner-digest-invalid")
+    verifier_digest = _require_sha256(value["verifier_digest"], error_code="verifier-digest-invalid")
+
+    deployment_record_path = _require_absolute_path(
+        value["deployment_record_path"], error_code="deployment-record-path-invalid"
+    )
+    source_root = _require_absolute_path(value["source_root"], error_code="source-root-invalid")
+    if source_root != SOURCE_ROOT:
+        raise VerificationError("source-root-mismatch")
+
+    fixed_values = (
+        ("runtime_commit", RUNTIME_COMMIT),
+        ("source_digest", SOURCE_DIGEST),
+        ("deployment_record_digest", DEPLOYMENT_RECORD_DIGEST),
+        ("binding_set_digest", BINDING_SET_DIGEST),
+        ("exact_argv_digest", EXACT_ARGV_DIGEST),
+    )
+    for field, expected in fixed_values:
+        if value[field] != expected:
+            raise VerificationError(f"{field.replace('_', '-')}-mismatch")
+
+    parent_netns_inode = value["parent_netns_inode"]
+    if isinstance(parent_netns_inode, bool) or not isinstance(parent_netns_inode, int) or parent_netns_inode <= 0:
+        raise VerificationError("parent-netns-inode-invalid")
+    if value["expected_uid"] != EXPECTED_UID or isinstance(value["expected_uid"], bool):
+        raise VerificationError("expected-uid-mismatch")
+    if value["expected_gid"] != EXPECTED_GID or isinstance(value["expected_gid"], bool):
+        raise VerificationError("expected-gid-mismatch")
+
+    expected_environment = value["expected_environment"]
+    if not isinstance(expected_environment, dict):
+        raise VerificationError("expected-environment-invalid")
+    if any(not isinstance(key, str) or not isinstance(item, str) for key, item in expected_environment.items()):
+        raise VerificationError("expected-environment-invalid")
+    normalized_environment = tuple(sorted(expected_environment.items()))
+    if normalized_environment != EXPECTED_ENVIRONMENT:
+        raise VerificationError("expected-environment-invalid")
+
+    return InputBinding(
+        run_id=run_id,
+        started_at_utc=started_at_utc,
+        review_record_digest=review_record_digest,
+        runner_digest=runner_digest,
+        verifier_digest=verifier_digest,
+        deployment_record_path=deployment_record_path,
+        source_root=source_root,
+        parent_netns_inode=parent_netns_inode,
+        expected_uid=EXPECTED_UID,
+        expected_gid=EXPECTED_GID,
+        expected_environment=normalized_environment,
+    )
+
+
+def _require_mapping_fields(value: object, fields: frozenset[str], *, context: str) -> dict[str, object]:
+    if not isinstance(value, dict) or frozenset(value) != fields:
+        raise VerificationError(f"{context}-fields-invalid")
+    return value
+
+
+def _closed_equal(actual: object, expected: object) -> bool:
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return frozenset(actual) == frozenset(expected) and all(
+            _closed_equal(actual[key], item) for key, item in expected.items()
+        )
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            _closed_equal(actual_item, expected_item)
+            for actual_item, expected_item in zip(actual, expected)
+        )
+    return actual == expected
+
+
+def _require_value(actual: object, expected: object, *, error_code: str) -> None:
+    if not _closed_equal(actual, expected):
+        raise VerificationError(error_code)
+
+
+def _require_utc_timestamp(value: object, *, error_code: str) -> str:
+    if not isinstance(value, str) or _UTC_TIMESTAMP_PATTERN.fullmatch(value) is None:
+        raise VerificationError(error_code)
+    try:
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError as error:
+        raise VerificationError(error_code) from error
+    return value
+
+
+def _parse_state_root(value: object, *, context: str, expected_path: Path) -> Path:
+    root = _require_mapping_fields(value, _STATE_ROOT_FIELDS, context=context)
+    path = _require_absolute_path(root["path"], error_code=f"{context}-path-mismatch")
+    if path != expected_path:
+        raise VerificationError(f"{context}-path-mismatch")
+    if type(root["uid"]) is not int or root["uid"] != EXPECTED_UID:
+        raise VerificationError(f"{context}-uid-mismatch")
+    if type(root["gid"]) is not int or root["gid"] != EXPECTED_GID:
+        raise VerificationError(f"{context}-gid-mismatch")
+    if type(root["mode"]) is not str or root["mode"] != "0700":
+        raise VerificationError(f"{context}-mode-mismatch")
+    return path
+
+
+def parse_deployment_record(value: object) -> DeploymentRecord:
+    if not isinstance(value, dict):
+        raise VerificationError("deployment-record-object-required")
+    record = _require_mapping_fields(value, _DEPLOYMENT_RECORD_FIELDS, context="deployment-record")
+
+    if record["record_type"] != DEPLOYMENT_RECORD_TYPE:
+        raise VerificationError("deployment-record-type-invalid")
+    if type(record["schema_version"]) is not int or record["schema_version"] != 1:
+        raise VerificationError("deployment-schema-version-invalid")
+    if record["status"] != "prepared-not-authorized":
+        raise VerificationError("deployment-status-invalid")
+    _require_utc_timestamp(record["observed_at_utc"], error_code="deployment-observed-at-utc-invalid")
+    if record["generation"] != GENERATION:
+        raise VerificationError("deployment-generation-invalid")
+    if record["runbook"] != RUNBOOK:
+        raise VerificationError("deployment-runbook-invalid")
+
+    identity = _require_mapping_fields(
+        record["client_identity"], _CLIENT_IDENTITY_FIELDS, context="client-identity"
+    )
+    if type(identity["uid"]) is not int or identity["uid"] != EXPECTED_UID:
+        raise VerificationError("client-uid-mismatch")
+    if type(identity["gid"]) is not int or identity["gid"] != EXPECTED_GID:
+        raise VerificationError("client-gid-mismatch")
+    if type(identity["supplementary_groups"]) is not list or identity["supplementary_groups"]:
+        raise VerificationError("client-groups-mismatch")
+
+    source = _require_mapping_fields(record["source"], _SOURCE_FIELDS, context="source")
+    if source["runtime_commit"] != RUNTIME_COMMIT:
+        raise VerificationError("source-runtime-commit-mismatch")
+    if source["stage_d_source_digest"] != SOURCE_DIGEST:
+        raise VerificationError("source-digest-mismatch")
+    source_root = _require_absolute_path(source["path"], error_code="source-path-mismatch")
+    if source_root != SOURCE_ROOT:
+        raise VerificationError("source-path-mismatch")
+    if type(source["uid"]) is not int or source["uid"] != 0:
+        raise VerificationError("source-uid-invalid")
+    if type(source["gid"]) is not int or source["gid"] != 0:
+        raise VerificationError("source-gid-invalid")
+    if type(source["mode"]) is not str or source["mode"] != "0555":
+        raise VerificationError("source-mode-invalid")
+    _require_value(source["recursive_write_bits"], "none", error_code="deployment-record-value-invalid")
+    if source["git_head"] != RUNTIME_COMMIT:
+        raise VerificationError("source-git-head-mismatch")
+    if type(source["git_status"]) is not str or source["git_status"] != "clean":
+        raise VerificationError("source-git-status-invalid")
+    if type(source["git_remote_count"]) is not int or source["git_remote_count"] != 0:
+        raise VerificationError("source-git-remote-count-invalid")
+
+    runtime = _require_mapping_fields(record["runtime"], _RUNTIME_FIELDS, context="runtime")
+    node = _require_mapping_fields(runtime["node"], _RUNTIME_NODE_FIELDS, context="runtime-node")
+    outer = _require_mapping_fields(
+        runtime["outer_executable"], _RUNTIME_EXECUTABLE_FIELDS, context="runtime-outer-executable"
+    )
+    codex = _require_mapping_fields(
+        runtime["codex_cli"], _RUNTIME_EXECUTABLE_FIELDS | {"version"}, context="runtime-codex-cli"
+    )
+    expected_node = {
+        "path": str(NODE_ROOT), "version": "v22.22.2", "uid": 0, "gid": 0,
+        "mode": "0555", "recursive_write_bits": "none",
+    }
+    expected_outer = {
+        "path": str(OUTER_EXECUTABLE), "digest": OUTER_EXECUTABLE_DIGEST, "uid": 0, "gid": 0,
+        "mode": "0755", "link_count": 1, "file_type": "regular",
+    }
+    expected_codex = {
+        "path": str(CODEX_EXECUTABLE), "version": "0.146.0", "digest": CODEX_BINARY_DIGEST,
+        "uid": 0, "gid": 0, "mode": "0555", "link_count": 1, "file_type": "regular",
+    }
+    _require_value(node, expected_node, error_code="deployment-record-value-invalid")
+    _require_value(outer, expected_outer, error_code="deployment-record-value-invalid")
+    _require_value(codex, expected_codex, error_code="deployment-record-value-invalid")
+
+    home = _require_mapping_fields(record["provider_home"], _PROVIDER_HOME_FIELDS, context="provider-home")
+    provider_home = _require_absolute_path(home["path"], error_code="deployment-record-value-invalid")
+    if type(home["uid"]) is not int or home["uid"] != EXPECTED_UID:
+        raise VerificationError("provider-home-uid-mismatch")
+    if type(home["gid"]) is not int or home["gid"] != EXPECTED_GID:
+        raise VerificationError("provider-home-gid-mismatch")
+    if type(home["mode"]) is not str or home["mode"] != "0700":
+        raise VerificationError("provider-home-mode-mismatch")
+    expected_home_values = {
+        "path": str(PROVIDER_HOME),
+        "allowed_files": ["auth.json"],
+        "file_count": 1,
+        "total_bytes": 4344,
+        "digest": CODEX_HOME_DIGEST,
+        "credential_content_in_record": False,
+        "credential_content_emitted": False,
+    }
+    for field, expected in expected_home_values.items():
+        _require_value(home[field], expected, error_code="deployment-record-value-invalid")
+
+    if type(record["exact_argv"]) is not list or not _closed_equal(record["exact_argv"], list(EXACT_ARGV)):
+        raise VerificationError("exact-argv-mismatch")
+    if record["exact_argv_digest"] != EXACT_ARGV_DIGEST:
+        raise VerificationError("exact-argv-digest-mismatch")
+    if sha256_digest(canonical_json_bytes(record["exact_argv"])) != EXACT_ARGV_DIGEST:
+        raise VerificationError("exact-argv-digest-mismatch")
+    _require_value(
+        record["exact_argv_digest_algorithm"], EXACT_ARGV_DIGEST_ALGORITHM,
+        error_code="deployment-record-value-invalid",
+    )
+    _require_value(record["exact_argv_validation"], "pass-not-executed", error_code="deployment-record-value-invalid")
+
+    binding_set = _require_mapping_fields(record["binding_set"], _BINDING_SET_FIELDS, context="binding-set")
+    expected_binding_set = {
+        "codex_binary_digest": CODEX_BINARY_DIGEST,
+        "codex_home_digest": CODEX_HOME_DIGEST,
+        "configuration_contract_digest": CONFIGURATION_CONTRACT_DIGEST,
+        "exact_argv_digest": EXACT_ARGV_DIGEST,
+        "outer_executable_digest": OUTER_EXECUTABLE_DIGEST,
+        "runtime_commit": RUNTIME_COMMIT,
+        "stage_d_source_digest": SOURCE_DIGEST,
+    }
+    binding_error_names = {
+        "codex_binary_digest": "binding-set-codex-binary-digest-mismatch",
+        "codex_home_digest": "binding-set-codex-home-digest-mismatch",
+        "configuration_contract_digest": "binding-set-configuration-contract-digest-mismatch",
+        "exact_argv_digest": "binding-set-exact-argv-digest-mismatch",
+        "outer_executable_digest": "binding-set-outer-executable-digest-mismatch",
+        "runtime_commit": "binding-set-runtime-commit-mismatch",
+        "stage_d_source_digest": "binding-set-source-digest-mismatch",
+    }
+    for field, expected in expected_binding_set.items():
+        _require_value(binding_set[field], expected, error_code=binding_error_names[field])
+    if record["binding_set_digest"] != BINDING_SET_DIGEST:
+        raise VerificationError("binding-set-digest-mismatch")
+    if sha256_digest(canonical_json_bytes(binding_set)) != BINDING_SET_DIGEST:
+        raise VerificationError("binding-set-digest-mismatch")
+    _require_value(
+        record["binding_set_digest_algorithm"], BINDING_SET_DIGEST_ALGORITHM,
+        error_code="deployment-record-value-invalid",
+    )
+
+    host = _require_mapping_fields(
+        record["host_runtime_validation"], _HOST_RUNTIME_VALIDATION_FIELDS, context="host-runtime-validation"
+    )
+    if host["status"] != "pass":
+        raise VerificationError("host-runtime-status-invalid")
+    _require_value(host["materials_preview_digest"], MATERIALS_PREVIEW_DIGEST, error_code="deployment-record-value-invalid")
+    if host["materials_status"] != "prepared-not-authorized":
+        raise VerificationError("materials-status-invalid")
+    if type(host["provider_calls"]) is not int or host["provider_calls"] != 0:
+        raise VerificationError("host-provider-calls-invalid")
+
+    roots = _require_mapping_fields(record["state_roots"], _STATE_ROOTS_FIELDS, context="state-roots")
+    client_state_parent = _parse_state_root(
+        roots["client_state_parent"], context="client-state-parent", expected_path=CLIENT_STATE_PARENT
+    )
+    termination_root = _parse_state_root(
+        roots["termination_root"], context="termination-root", expected_path=TERMINATION_ROOT
+    )
+    replay_root = _parse_state_root(roots["replay_root"], context="replay-root", expected_path=REPLAY_ROOT)
+    canary_parent = _parse_state_root(
+        roots["canary_parent"], context="canary-parent", expected_path=CANARY_PARENT
+    )
+    if termination_root.parent != client_state_parent:
+        raise VerificationError("termination-root-path-mismatch")
+
+    future = _require_mapping_fields(
+        record["future_single_use_paths"], _FUTURE_SINGLE_USE_PATH_FIELDS, context="future-single-use-paths"
+    )
+    replay_registry_path = _require_absolute_path(
+        future["replay_registry_path"], error_code="replay-registry-path-invalid"
+    )
+    if replay_registry_path != REPLAY_REGISTRY_PATH or replay_registry_path.parent != replay_root:
+        raise VerificationError("replay-registry-path-invalid")
+    canary_root = _require_absolute_path(future["canary_root"], error_code="canary-root-invalid")
+    if canary_root != CANARY_ROOT or canary_root.parent != canary_parent:
+        raise VerificationError("canary-root-invalid")
+    if future["replay_registry_exists"] is not False:
+        raise VerificationError("replay-registry-exists")
+    if future["canary_root_exists"] is not False:
+        raise VerificationError("canary-root-exists")
+
+    authority = _require_mapping_fields(
+        record["completion_authority_probe"],
+        _COMPLETION_AUTHORITY_PROBE_FIELDS,
+        context="completion-authority-probe",
+    )
+    if authority["status"] != "pass":
+        raise VerificationError("authority-probe-status-invalid")
+    if authority["authority_root"] != str(termination_root):
+        raise VerificationError("authority-root-mismatch")
+    if type(authority["client_uid"]) is not int or authority["client_uid"] != EXPECTED_UID:
+        raise VerificationError("authority-client-uid-mismatch")
+    if type(authority["client_gid"]) is not int or authority["client_gid"] != EXPECTED_GID:
+        raise VerificationError("authority-client-gid-mismatch")
+    if type(authority["supplementary_groups"]) is not list or authority["supplementary_groups"]:
+        raise VerificationError("authority-groups-mismatch")
+    if type(authority["provider_calls"]) is not int or authority["provider_calls"] != 0:
+        raise VerificationError("authority-provider-calls-invalid")
+
+    gate = _require_mapping_fields(record["gate_state"], _GATE_STATE_FIELDS, context="gate-state")
+    if gate["permit_issued"] is not False:
+        raise VerificationError("gate-permit-issued")
+    if gate["user_authorized"] is not False:
+        raise VerificationError("gate-user-authorized")
+    if type(gate["provider_calls"]) is not int or gate["provider_calls"] != 0:
+        raise VerificationError("gate-provider-calls-invalid")
+    for field in ("canary", "screen", "formal"):
+        if gate[field] != "blocked":
+            raise VerificationError(f"gate-{field}-not-blocked")
+    if gate["current_head_source_bound_review"] != "required":
+        raise VerificationError("gate-source-review-not-required")
+    if gate["fresh_authority_attestation"] != "required":
+        raise VerificationError("gate-attestation-not-required")
+    if gate["fresh_user_canary_approval"] != "required":
+        raise VerificationError("gate-canary-approval-not-required")
+
+    return DeploymentRecord(
+        runtime_commit=RUNTIME_COMMIT,
+        source_digest=SOURCE_DIGEST,
+        binding_set_digest=BINDING_SET_DIGEST,
+        exact_argv_digest=EXACT_ARGV_DIGEST,
+        client_uid=EXPECTED_UID,
+        client_gid=EXPECTED_GID,
+        supplementary_groups=(),
+        source_root=source_root,
+        provider_home=provider_home,
+        provider_home_digest=CODEX_HOME_DIGEST,
+        provider_home_allowed_files=("auth.json",),
+        provider_home_file_count=1,
+        provider_home_total_bytes=4344,
+        termination_root=termination_root,
+        replay_root=replay_root,
+        replay_registry_path=replay_registry_path,
+        canary_parent=canary_parent,
+        canary_root=canary_root,
+    )

@@ -9,11 +9,12 @@
 
 - 阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-deployed / private-evidence-plan-ready / execution-choice-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-deployed / private-evidence-implementation-in-progress / task-0-1-local-tdd-pass / source-review-pending / e2-canary-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
 - 最新部署 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
+- E2H49 Tasks 0–1：独立 verifier canonical/FD/binding/deployment parser 本地 TDD `30/30 PASS`；尚未进入独立 source review 或 root host execution
 
 ## Behavior Scenarios
 
@@ -23,7 +24,7 @@
 | S-scope | host-owned release boundary | runtime/authority source closure is frozen | compare source, runtime, guard, and policy digests before execution | any drift blocks live startup and requires a new review generation | boundary | test-only and docs-only drift are reported separately | runtime-immutability | contract | digest comparison | verified |
 | S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
 | S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | bounded-review-pass |
-| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | design-confirmed / TDD-plan-ready / execution-not-started |
+| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | implementation-in-progress / Tasks 0–1 local-pass / source-review-pending |
 | S-canary | external-system boundary | exact e2 permit was issued, remained unconsumed, and expired | attempt to start the Transport Canary with the expired package | startup is denied; Provider calls remain zero; a fresh same-source package is required | permission-deny | no retry; Provider Epoch unavailable is Canary-only evidence | e2-transport-canary | manual-gate | authorization artifact | expired-unconsumed |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
@@ -144,14 +145,14 @@ runtime 均为 stale；E2H47 已完成新部署，但私有 UID 997 证据包和
 | E2H46 | independent review | review exact pushed source for entry into operator deployment | isolated `gpt-5.6-sol/max`; source/digests/tests independently replayed; no Provider call | PASS for deployment entry only |
 | E2H47 | external-system/ops | deploy exact `bd619065…` Runtime and create a public deployment record | 48 host checks; source/binding/argv/deployment digests closed; Provider calls=0; Canary unexecuted | done / operator-supplied and publicly rechecked |
 | E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external runner/verifier, exact Linux identity, isolated network, stable FD/path evidence, root-owned evidence pack | design-confirmed / complete |
-| E2H49 | plan | decompose E2H48 into TDD, source review, host execution and evidence review gates | 12 bounded tasks; no Runtime/Test Receipt drift; no Provider/Canary action | ready / execution-choice-pending |
+| E2H49 | implementation | execute E2H48 through TDD, source review, host execution and evidence review gates | Tasks 0–1 canonical/closed parsers `30/30`; no Runtime/Test Receipt drift; no Provider/Canary action | in-progress / Tasks 0–1 local-pass |
 
 ## Gate order
 
 1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
 2. E2H41–E2H46 已提交、重绑、推送并允许进入 operator deployment。
 3. E2H47 已部署精确 `bd619065…`：公开 Source/Node/Deployment Record 复核通过，私有 `997:988` 目录因 reviewer 无遍历权限仍缺独立可重建 stdout/stderr/exit evidence。
-4. E2H48 规格已确认；E2H49 计划 `2026-08-06-stage-d-private-deployment-evidence-closure.md` 先完成 Runtime 闭包外 runner/verifier 的本地 TDD，再停在独立 source review，PASS 后才允许 operator 生成 root-owned 证据包。
+4. E2H48 规格已确认；E2H49 Tasks 0–1 已以 RED→GREEN 建立 Runtime 闭包外 verifier 的 canonical/FD/closed parser 基础。其余本地 TDD 完成后必须停在独立 source review，PASS 后才允许 operator 生成 root-owned 证据包。
 5. 独立 reviewer 对 verifier bytes、证据包和精确部署绑定给出 PASS 后，才允许刷新 Authority Attestation，并重新请求短时、一次性 e2 Canary 授权。
 6. Real Transport Canary 在新 permit 有效期内于独立 root 中运行；失败即停止且不得重试。
 7. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。

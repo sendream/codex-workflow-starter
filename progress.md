@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-deployed / private-evidence-plan-ready / execution-choice-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-deployed / private-evidence-implementation-in-progress / task-0-1-local-tdd-pass / source-review-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H47 已部署 `bd619065…`；E2H48 修订规格已获用户确认，E2H49 详细 TDD 计划已就绪，尚未创建 runner/verifier
-- Next Action: 用户选择 subagent-driven（推荐）或 inline 执行；先完成本地零模型 TDD，再停在独立 source review，未获 PASS 不执行 root runner
-- Blocked By：reviewer 无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；Canary/Screen/Formal 继续阻塞
+- Current focus：E2H49 Tasks 0–1 已按真实 RED→GREEN 创建 verifier canonical/FD/binding/deployment parser，focused suite `30/30 PASS`；runner 尚未创建
+- Next Action: 从 E2H49 Task 2 继续本地零模型 TDD；全部本地实现完成后停在独立 source review，未获 PASS 不执行 root runner
+- Blocked By：Tasks 2+ 和独立 source review 尚未完成；reviewer 无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；root execution、Canary/Screen/Formal 继续阻塞
 
 ## Completed
 
@@ -73,11 +73,16 @@
 - E2H46 隔离 `gpt-5.6-sol/max` reviewer 独立确认四方 HEAD、36 文件 source closure、canonical evidence 和 `360/359/1` 重放，结论为 `PASS` 进入 operator deployment；未执行 sudo、未调用 Provider，不能外推为 live PASS。
 - E2H47 operator 部署已完成：Runtime Commit `bd619065…`、Source Digest `sha256:23831d1d…472a`、Binding Set `sha256:df5c5551…464f`、Exact Argv `sha256:5a7787e6…b67e`、Deployment Record file digest `sha256:db9ba06a…bbf8`；48 项 host checks 和 Authority probe 通过，凭据内容未输出，Provider calls=0，Canary 未执行。
 - 对 E2H47 的隔离 deployment-bound review 已复核公开 checkout、Node、record、摘要和 owner/mode；由于 reviewer UID 无法进入 UID 997 私有 roots，最终仅为 `INCONCLUSIVE`。方案 A 已获用户批准，书面规格规定以 Runtime 闭包外的零模型 verifier 闭合该证据缺口；该工作不授权 Canary。
+- E2H49 Tasks 0–1 已完成本地原子 TDD：先观察 verifier 不存在的 import RED，再实现 canonical JSON、SHA-256、bounded exact JSON FD reader、closed Input Binding 和逐层 field-set equality 的真实嵌套 Deployment Record parser；`30/30 PASS`。这不是独立 source review、root host execution 或私有部署证据 PASS。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -v` | PASS (`30/30`) | E2H49 Tasks 0–1 synthetic canonical/FD/binding/deployment parser suite；无 private path、Authority 或 Provider access |
+| `PYTHONPYCACHEPREFIX=/tmp/codex-e2h49-task01-pycache python3 -m py_compile docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | PASS | 两份新增 Python source syntax check |
+| `git diff --exit-code bd619065577d2d4d5c6d6fb2b0d54161f9146d50 -- tools/ghb_phase1b docs/evidence/20260805-ghb-stage-d-test-receipt.json` | PASS / zero diff | deployed Runtime closure 与冻结 Test Receipt 未改变 |
+| public Deployment Record `sha256sum` | PASS (`db9ba06a55591388676a454fc9b69ff79b4dd241076e3dadcab12044406fbbf8`) | 仅核对已批准的公开记录 schema/digest；测试仍为 synthetic |
 | Stage-D focused TDD suites | PASS (`131/131`; Bridge/environment、Sandbox/Guard、Generation state、foreign-owner Git、Canary boundary) | `tools/ghb_phase1b/tests/` |
 | Stage-D full discovery / Test Receipt replay | PASS (`360 total / 359 executed / 1 skipped`) | official Test Receipt replay；skip 仅为冻结 PATH 下未安装 Codex+bubblewrap 的组合探针 |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
@@ -147,7 +152,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：revised spec confirmed by user；E2H49 TDD plan ready；implementation not started
+- Transition：revised spec confirmed by user；E2H49 Tasks 0–1 local TDD complete；independent source review and root execution remain future gates
 
 ## Historical Isolated Reviewer
 
@@ -210,7 +215,7 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
-| e2-private-deployment-evidence | S-private-deployment | boundary | MISSING | E2H48 confirmed design plus E2H49 TDD implementation plan | BLOCKED | `docs/superpowers/plans/2026-08-06-stage-d-private-deployment-evidence-closure.md` | runner/verifier 尚未实现；source review、root run 和 evidence review 均未开始 |
+| e2-private-deployment-evidence | S-private-deployment | boundary | PARTIAL / Tasks 0–1 local-pass | verifier canonical/FD/closed parser TDD `30/30`; E2H48 design plus E2H49 plan | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | verifier 基础已实现；runner 与后续检查未实现，source review、root run 和 evidence review 均未开始 |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
