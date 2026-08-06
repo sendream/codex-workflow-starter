@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（permit expired unconsumed; Canary unexecuted）
+- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（deployed / prepared-not-authorized / Canary unexecuted）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -80,10 +80,11 @@
 | F67 | Authority 部署探针曾直接读取服务私有 Ledger；因权限不可读而把 Ledger Head 编码为伪摘要 | S1 | resolved / independently-reviewed | `c7b7562` 使用 Authority Socket ledger head；E2H25 reviewer 已复算 transaction/restart/rejection 证据链 |
 | F68 | e2 Canary permit 若未绑定新鲜 Authority package、独立 live verification、当前 Home/argv 和 I2 review，可能复用过期或漂移证据 | S1 | resolved / authorization-only / expired-unconsumed | E2H40 package canonical `sha256:134b2b99…4bc0`；1 attempt / 1 call / 120s；Provider calls=0、未执行；到期后不得复用 |
 | F69 | live Sandbox 已设置 bound Node PATH 和本地 Egress Proxy，但 Bridge 构造 Codex 子进程环境时全部丢弃，真实 `#!/usr/bin/env node` 入口在 Provider 前以 127 退出 | S1 | resolved-locally / deployment-review-pending | `698de2e`：实际零模型复现 + `test_live_bridge_forwards_only_the_closed_runtime_environment`；Bridge 只接受精确 PATH/proxy，host drift 在 Codex 启动前拒绝 |
-| F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | resolved-in-code / operator-deployment-pending | `698de2e`：固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`；root-owned source/Node 与私有 bounded Home/run roots 运维手册 |
-| F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved-locally / deployment-review-pending | `698de2e`：三个只读 Git 路径使用局部 `-c safe.directory=<resolved source>`；真实 `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` 测试通过 |
+| F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | resolved / deployed | `bd619065…` 已部署 root-owned Source/Node 与私有 bounded Home/state/run roots；公开部署摘要已复核 |
+| F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
-| F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | accepted / operator-gate | E2H46 source review 要求部署前固定 `8bb6bc30...` 并核对 local HEAD、`origin/main`、remote main；任一漂移停止 |
+| F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | design-approved / implementation-pending | `2026-08-06-stage-d-private-deployment-evidence-closure-design.md`：Runtime 闭包外 verifier、metadata-only 输出、root-owned 证据包和独立重算 |
 
 ## Current independent-review synthesis
 
@@ -95,6 +96,7 @@
 - E2H27 的历史边界仍有效：本地 Attestation 自测不等于 operator-owned Authority。该外部前置现已由 E2H25 bundle 与独立 source-bound reviewer bounded 关闭；旧 Attestation 过期后必须重新签发。
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
+- E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
 
 ## Errors / Failed Attempts
 

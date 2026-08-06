@@ -2,13 +2,13 @@
 
 ## Current Status
 
-- 当前阶段：Successor e2 live-client runtime closure（Canary/Screen/Formal 继续阻塞）
+- 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-and-local-evidence-pushed / deployment-pending / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-deployed / private-evidence-review-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H41–E2H44 已推送；E2H46 隔离 reviewer 已对远端 `8bb6bc30...` 给出仅限 operator deployment entry 的 PASS
-- Next Action: operator 固定 reviewed HEAD 后，以交互 `sudo` 按运维手册部署 `997:988` 可达路径，再对精确源码和部署事实做 source/deployment-bound review；PASS 后才重新签发一次性 Canary permit
-- Blocked By：当前代理会话无非交互 `sudo`，live client 新路径尚未部署；旧 E2H25 review/材料/permit 对新 source closure 均 stale；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
+- Current focus：E2H47 已部署 `bd619065…` 并通过 48 项 operator host checks；公开绑定复核通过，私有 UID 997 目录的独立可重建证据仍缺
+- Next Action: 审阅 `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md`；获批后编写 TDD plan，实现 Runtime 闭包外 verifier，再由 operator 生成 root-owned 证据包并送独立复核
+- Blocked By：reviewer 无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；Canary/Screen/Formal 继续阻塞
 
 ## Completed
 
@@ -68,9 +68,11 @@
 - E2H40 已在 client `997:988` 的新鲜 Authority package 和独立 live verification 上签发 exact e2 Canary authorization package；canonical digest=`sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`，file digest=`sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`。独立重算确认 Generation/model/review/source/runtime/Home/argv/contract/evidence 全部闭合，Provider calls=0、Canary executed=false；一次性 nonce 只保留在 `/tmp` 未跟踪包中。
 - E2H41 已在 `698de2e` 用真实 `#!/usr/bin/env node` 测试证明并修复 Bridge 环境断链：live 子进程只接受 bound Node + fixed system PATH 与 `127.0.0.1:18080` proxy；host/empty environment 在 Codex 启动前 fail-closed。
 - E2H42 已在 `698de2e` 把 Generation 持久状态移到固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`，并以局部 `safe.directory=<resolved source>` 支持 `997:988` 读取 root-owned checkout；不写全局 Git 配置。
-- E2H43 已提交 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；尚未执行 root 部署，也未调用 Provider。
+- E2H43 已提交 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；对应 operator 部署已在 E2H47 执行，未调用 Provider。
 - E2H44 已在 `f2c7fb6` / `2a64782` 将测试夹具、Test Receipt、run manifest 和 readiness 重绑当前源码：`360/359/1`，静态清单验证与完整 Test Receipt 重放均 PASS。
 - E2H46 隔离 `gpt-5.6-sol/max` reviewer 独立确认四方 HEAD、36 文件 source closure、canonical evidence 和 `360/359/1` 重放，结论为 `PASS` 进入 operator deployment；未执行 sudo、未调用 Provider，不能外推为 live PASS。
+- E2H47 operator 部署已完成：Runtime Commit `bd619065…`、Source Digest `sha256:23831d1d…472a`、Binding Set `sha256:df5c5551…464f`、Exact Argv `sha256:5a7787e6…b67e`、Deployment Record file digest `sha256:db9ba06a…bbf8`；48 项 host checks 和 Authority probe 通过，凭据内容未输出，Provider calls=0，Canary 未执行。
+- 对 E2H47 的隔离 deployment-bound review 已复核公开 checkout、Node、record、摘要和 owner/mode；由于 reviewer UID 无法进入 UID 997 私有 roots，最终仅为 `INCONCLUSIVE`。方案 A 已获用户批准，书面规格规定以 Runtime 闭包外的零模型 verifier 闭合该证据缺口；该工作不授权 Canary。
 
 ## Validation
 
