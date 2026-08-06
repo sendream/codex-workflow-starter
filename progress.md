@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 live-client runtime closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-remediation-uncommitted / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-and-local-evidence-committed / deployment-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H41–E2H43 已在工作树修复 Bridge 子进程 PATH/Proxy、UID-scoped 状态根和 root-owned checkout/deployment 闭包；尚未形成新 runtime commit
-- Next Action: 用户授权提交后，先提交 runtime 修复、刷新材料并按运维手册部署 `997:988` 可达路径；再做新 source-bound review，PASS 后才重新签发一次性 Canary permit
-- Blocked By：当前 runtime 未提交、旧 E2H25 review/材料/permit 对新 source closure 均 stale；live client 路径尚未由 operator 部署；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
+- Current focus：E2H41–E2H44 已提交 Bridge 子进程 PATH/Proxy、UID-scoped 状态根、root-owned checkout/deployment 闭包及 `360/359/1` 本地证据重绑
+- Next Action: 推送当前提交后，按运维手册部署 `997:988` 可达路径并对精确远端 HEAD 做新 source-bound review；PASS 后才重新签发一次性 Canary permit
+- Blocked By：live client 新路径尚未由 operator 部署，旧 E2H25 review/材料/permit 对新 source closure 均 stale；Provider Epoch/Catalog unavailable 继续阻断 Screen/Formal
 
 ## Completed
 
@@ -51,11 +51,11 @@
 - Authority root 由 OS operator home 解析，不受 `HOME` 或 packet 路径控制，并检查 root 权限与父链安全性。
 - 上一轮 max 独立进度审查结论为 `NO-GO`：本地实现验证通过，但根状态仍有 review 目标和活动 Generation 链接漂移；这些问题已在本轮状态修订中处理，等待对当前 checkout 的下一次精确复核。
 - 已新增闭合 OpenAI network policy：精确 `codex exec -c` allowlist、policy digest、configuration/materials/manifest drift 校验，以及 Host-owned egress guard。live bridge 缺少 guard 即 fail-closed，并统一使用 `--unshare-net`；Guard 只接受 `CONNECT api.openai.com:443`，本地合同不等于 Provider 已验证。
-- 针对 `eda1e30` max review 的本地修复已完成：Guard close/receipt/SNI 计数和 proxy worker/connection/byte/time 上限、bwrap fake-upstream/wrong-SNI/IPv4/IPv6/UDP 直连负向矩阵、真实本地 Codex credential-boundary 零模型 probe、当前 run manifest 与严格根状态 gate 均已加入；随后 E2H13–E2H38 继续以 TDD 收口，当前冻结命令为 `356 discovered / 355 executed / 1 skipped`，runtime/evidence binding 为 `c7b7562d`，等待推送后的独立复核。
+- 针对 `eda1e30` max review 的本地修复已完成：Guard close/receipt/SNI 计数和 proxy worker/connection/byte/time 上限、bwrap fake-upstream/wrong-SNI/IPv4/IPv6/UDP 直连负向矩阵、真实本地 Codex credential-boundary 零模型 probe、run manifest 与严格根状态 gate 均已加入；E2H13–E2H38 当时冻结为 `356/355/1` 与 `c7b7562d`，现已由 E2H41–E2H44 的新 runtime/evidence binding 取代。
 - 上一轮独立 max 审查为 `NO-GO`：外部 Completion Authority 尚未部署，旧证据闭包和 clean-clone 复核此前不成立；E2H21 已修复本地跨 UID/GID 权限模型，新的 source-bound 复核仍待完成。
 - E2H17/E2H21 已在代码和聚焦测试中收口：成功 Receipt 绑定 completion marker、lease digest 和 report digest；进程内 Authority 不能通过公开安装入口，reservation 在 Adapter 前执行，commit/abort 具备幂等协议；服务端要求 allowlisted client UID/GID，socket 使用 `0660`，客户端固定校验 peer UID/GID；真正的不同 UID 服务部署与跨进程证据仍未配置。
 - E2H18 已完成：历史 Generation 测试不再读取 ignored `.agent-state`，改用 tracked fixture；E2H19 已加入 GHB 专用 canonical readiness manifest，绑定 implementation/runtime commit、Stage-D source digest、route-readiness/run-manifest digest、测试数、credential boundary 和非授权状态。
-- readiness/test receipt 已进一步绑定当前 Stage-D source closure、测试树、Runner、净化环境和稳定化输出摘要；旧 ancestor source digest 会被拒绝。当前 Receipt 为 v2，记录 `356/355/1`，skip 原因为冻结最小 PATH 下未暴露 Codex 探针。材料草稿路径只做无凭据结构校验；运行时路径必须显式调用 host-artifact validator。
+- readiness/test receipt 已进一步绑定当前 Stage-D source closure、测试树、Runner、净化环境和稳定化输出摘要；旧 ancestor source digest 会被拒绝。当前 Receipt v2 记录 `360/359/1`，skip 原因为冻结最小 PATH 下未暴露 Codex+bubblewrap 组合探针。材料草稿路径只做无凭据结构校验；运行时路径必须显式调用 host-artifact validator。
 - 已实现外部 Completion Authority 部署合同、零模型 synthetic probe、跨 UID/GID/拒绝矩阵接口和 blocked 证据；该实现仍未获得真实部署资格，且 max 审查发现身份字段和 PASS 证据来源需先修复。
 - E2H22 已完成本地修复：服务端 socket/peer 使用独立 service UID/GID，客户端 allowlist 与当前进程使用独立 client UID/GID；合同拒绝身份复用，并由测试锁定构造参数。
 - E2H23 已完成本地修复：Authority probe 只接受带 digest 的 typed raw fact leaf；状态由叶子重算，拒绝裸 `pass`、状态伪造和不完整 rejection matrix；readiness 现在重新执行 Authority evidence verifier。该证据仍是本地结构证明，不等于可信 operator 部署。
@@ -63,22 +63,23 @@
 - E2H31 已接收并校验用户提供的非机密 endpoint 合同，canonical digest 为 `sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044`；Provider Epoch/Catalog 明确为 unavailable，仍只允许作为 Canary 条件证据，不能支持 Screen/Formal。
 - E2H32 已由独立 `gpt-5.6-sol + max` 子代理只读核验本地 Codex CLI：版本 `0.146.0`、Python/CLI/bridge 摘要、network/egress policy 摘要和受控 Home 摘要均已写入材料；原始 Home 的额外 `tmp` 目录未被绑定，材料改用仅含允许文件的临时受控快照，凭据内容仍排除。
 - E2H27 已完成本地修复：Completion Authority Attestation 使用独立签名域和派生密钥，challenge 一次性消费并绑定 ledger head；Attestation body 绑定 contract/evidence/source/runtime，live admission 通过外部服务重新验证，不接受任意 payload 或通用 completion 签名。
-- 最新本地 runtime 提交为 `c7b7562dee370dd5e947a290416fa795d79da878`，Stage-D source closure 为 `sha256:fb03662c0241437b27178e12ebe12ab9b0f2573472d5c10fc46b1da778c61528`；测试回执同样绑定该 runtime commit，冻结测试为 `356 discovered / 355 executed / 1 skipped`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
-- 最新隔离 `gpt-5.6-sol + max` E2H25 review 已对 HEAD `92a5132…` 与 runtime `c7b7562…` 给出 bounded `PASS`；15/15 canonical/link、14/14 raw-fact projection、36/36 source closure 与 `997:988` live Socket 身份均通过。该结论仅解除一次性 e2 Canary 授权前置项。
+- 最新 runtime 代码提交为 `698de2eba2f7f6da1d4e91639b0148a10499bc9f`，Stage-D source closure 为 `sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；Test Receipt 绑定 `f2c7fb6`，冻结测试为 `360/359/1`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
+- 最近一次隔离 `gpt-5.6-sol + max` E2H25 review 对旧 HEAD `92a5132…` 与 runtime `c7b7562…` 给出 bounded `PASS`；它是历史证据，不覆盖当前 `698de2e` runtime，必须重新部署和复核。
 - E2H40 已在 client `997:988` 的新鲜 Authority package 和独立 live verification 上签发 exact e2 Canary authorization package；canonical digest=`sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`，file digest=`sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`。独立重算确认 Generation/model/review/source/runtime/Home/argv/contract/evidence 全部闭合，Provider calls=0、Canary executed=false；一次性 nonce 只保留在 `/tmp` 未跟踪包中。
-- E2H41 已用真实 `#!/usr/bin/env node` 测试证明并修复 Bridge 环境断链：live 子进程只接受 bound Node + fixed system PATH 与 `127.0.0.1:18080` proxy；host/empty environment 在 Codex 启动前 fail-closed。
-- E2H42 已把 Generation 持久状态移到固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`，并以局部 `safe.directory=<resolved source>` 支持 `997:988` 读取 root-owned checkout；不写全局 Git 配置。
-- E2H43 已新增 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；尚未执行 root 部署，也未调用 Provider。
+- E2H41 已在 `698de2e` 用真实 `#!/usr/bin/env node` 测试证明并修复 Bridge 环境断链：live 子进程只接受 bound Node + fixed system PATH 与 `127.0.0.1:18080` proxy；host/empty environment 在 Codex 启动前 fail-closed。
+- E2H42 已在 `698de2e` 把 Generation 持久状态移到固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`，并以局部 `safe.directory=<resolved source>` 支持 `997:988` 读取 root-owned checkout；不写全局 Git 配置。
+- E2H43 已提交 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；尚未执行 root 部署，也未调用 Provider。
+- E2H44 已在 `f2c7fb6` / `2a64782` 将测试夹具、Test Receipt、run manifest 和 readiness 重绑当前源码：`360/359/1`，静态清单验证与完整 Test Receipt 重放均 PASS。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
 | Stage-D focused TDD suites | PASS (`131/131`; Bridge/environment、Sandbox/Guard、Generation state、foreign-owner Git、Canary boundary) | `tools/ghb_phase1b/tests/` |
-| Stage-D full discovery before commit | EXPECTED BLOCK (`360 total / 339 pass / 21 source-binding errors`) | `/tmp/ghb-e2-live-client-runtime-tests.log`；工作树 source digest 与旧 committed materials/runtime 不一致时 fail-closed |
+| Stage-D full discovery / Test Receipt replay | PASS (`360 total / 359 executed / 1 skipped`) | official Test Receipt replay；skip 仅为冻结 PATH 下未安装 Codex+bubblewrap 的组合探针 |
 | `python3 -m compileall -q tools/ghb_phase1b` | PASS | local command output |
 | `git diff --check` | PASS | local command output |
-| runtime/Authority closure comparison | CHANGED / intentional / old binding stale | Bridge、Generation state 与 Git inspection；新 commit/review 前禁止 live |
+| runtime/Authority closure comparison | COMMITTED / local evidence rebound / old live binding stale | `698de2e` runtime、`f2c7fb6` test binding、`2a64782` evidence；新 deployment/review 前禁止 live |
 | benchmark implementation comparison | PASS / unchanged in this worktree | `experiments/generic-harness-benchmark/` |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS | `/tmp/ghb-e2-runtime-self-check-final.log`; `sha256:e46c8930…002e` |
 | synthetic + host-only Sol/high Route Readiness | PASS, `model_call_count=0`, network policy string/contract check only | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
@@ -94,7 +95,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：先提交 runtime、部署 live-client 路径、刷新摘要并完成精确 source-bound review；之后才可重新生成同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
+- 当前主要剩余项：推送当前提交、部署 live-client 路径并完成精确 source-bound review；之后才可重新生成同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
 
 ## Review / Audit Boundary
 
@@ -166,19 +167,19 @@
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | PASS-focused / source-binding-blocked | `131/131` focused；full `360/339/21`；compile、diff-check、self-check PASS | BLOCKED | `/tmp/ghb-e2-live-client-runtime-tests.log` | 21 项均因工作树源码尚无新 commit/materials binding；不得沿用旧 readiness |
+| local-stage-d-contracts | S-local | contract | PASS | full `360/359/1`；Test Receipt replay、compile、diff-check、self-check PASS | PASS | `docs/evidence/20260805-ghb-stage-d-test-receipt.json` | 仅支持本地合同；不授权 live |
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | source/runtime closure、E2H25 live binding、journal provenance | PASS | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md` | 仅支持 Canary authorization preparation |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
-| e2-pre-canary-hardening | S-hardening | failure-path | HISTORICAL PASS / current source stale | E2H25 package 与 review 仅绑定旧 `c7b7562` runtime | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.json` | 当前源码变化后必须重新提交、部署和 review；Provider 尚未调用 |
+| e2-pre-canary-hardening | S-hardening | failure-path | HISTORICAL PASS / current source stale | E2H25 package 与 review 仅绑定旧 `c7b7562` runtime | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.json` | 当前 runtime 已本地提交，仍须推送、operator 部署和新 review；Provider 尚未调用 |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current committed runtime implementation：`c7b7562dee370dd5e947a290416fa795d79da878`（当前工作树 runtime 已修改，未提交）
-- Current pushed HEAD：`92a513285ef028da24830e4e037532ca0f3a5c65`（本轮 evidence 记录尚未提交）
+- Current committed runtime implementation：`698de2eba2f7f6da1d4e91639b0148a10499bc9f`；current local evidence binding：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
+- Current pushed HEAD：`92a513285ef028da24830e4e037532ca0f3a5c65`（当前本地提交待推送）
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current worktree source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（未绑定 commit/review）
+- Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已绑定本地 commit/evidence；尚待部署与独立 review）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -195,10 +196,10 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `356/355/1`，receipt `sha256:5f70b97ffd7cd2d8eb7a304003a2110db8249df0259afe478330884b93eb5cc0`；readiness `sha256:847bebf62f629d2352c80910cf32b01586fc8afa5cd318acd8ca3df22570ab72`、run `sha256:59a2faf28e8396e58d32b67fd7d4e2b2b9858163a428190d7f5a17bc4c49a219`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
+- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `360/359/1`，receipt `sha256:e86bc0a27c4ecea48069c27f1fe9090667190509abc0976b33dd88df7ab45e08`；readiness `sha256:471b60e7332f8e5f315633fc8faf02498c3a09887caf62e8c088dc6b03b05d90`、run `sha256:d28bb48bd2eec7eca7c7149f9f3969c7e6334beef071de6cccaf972c3d4453ce`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
 - E2H25 independent review：`docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`；record digest `sha256:5678a9f35c04b28c0eaf7b2698cf1493663ff749251a2fa6f47fbc15c846c043`。
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
-- Remaining：提交 runtime → operator 部署 → 刷新材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
+- Remaining：推送 → operator 部署 → 刷新 live 材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

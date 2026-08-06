@@ -9,11 +9,11 @@
 
 - 阶段：Successor e2 live-client runtime closure（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-remediation-uncommitted / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-and-local-evidence-committed / deployment-pending / e2-canary-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
-- 最新已提交实现：`c7b7562dee370dd5e947a290416fa795d79da878`（当前 runtime 工作树已有 TDD 修复，尚未提交）
-- 当前工作树 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（未形成 commit binding）
-- 当前测试：`360 total / 339 pass / 21 expected source-binding errors`；错误均由未提交 runtime 与旧材料摘要不一致触发
+- 最新 runtime 实现提交：`698de2eba2f7f6da1d4e91639b0148a10499bc9f`；测试夹具与绑定提交：`f2c7fb67be87251acb40d419d3ccf61879f157dd`
+- 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
+- 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
 
 ## Behavior Scenarios
 
@@ -51,10 +51,10 @@ nonce registry；历史 e1 Generation 曾获得并消费一次 Transport Canary 
 
 实际启动前的零模型复现发现：Bridge 清空子进程环境后未恢复 bound Node PATH，也丢弃了
 Sandbox 注入的 Egress Proxy 环境；同时 live client `997:988` 无法遍历用户目录，passwd Home
-`/var/empty` 也不适合作为持久 Generation 根。E2H41–E2H43 已在工作树中用 TDD 修复为闭合
-PATH/Proxy 合同、固定 UID-scoped `/var/lib` 状态根，以及 root-owned Git/Runtime/Home 部署手册。
-这些修改改变 Stage-D source closure，因此 E2H25 review、旧材料和 E2H40 permit 对新 runtime 均为 stale；
-提交、部署、重绑和新 source-bound review 完成前不得调用 Provider。
+`/var/empty` 也不适合作为持久 Generation 根。E2H41–E2H44 已提交：闭合 PATH/Proxy 合同、
+固定 UID-scoped `/var/lib` 状态根、局部 Git `safe.directory`、root-owned 部署手册和
+`360/359/1` source-bound 本地证据。E2H25 review、旧 live 部署材料和 E2H40 permit 对新
+runtime 均为 stale；operator 部署与新 source-bound review 完成前不得调用 Provider。
 
 ## Requirement Contract
 
@@ -134,14 +134,15 @@ PATH/Proxy 合同、固定 UID-scoped `/var/lib` 状态根，以及 root-owned G
 | E2H38 | technical/TDD + docs/evidence | source Ledger heads from Authority Socket probe instead of private service Ledger path | remove `<unavailable>` fallback; socket-reported heads bind commit/abort evidence; `356/355/1` receipt and canonical bindings | pushed / fresh source-bound review required |
 | E2H39 | external evidence / independent review | verify fresh Authority package as client `997:988` and review source/runtime closure | 15/15 canonical/link; 14/14 raw-fact projection; independent verdict PASS; no Provider call | done / bounded-pass |
 | E2H40 | authorization-only | bind one fresh Authority package, current bounded Home, exact argv and short endpoint window into one e2 Canary packet | canonical `sha256:134b2b99…4bc0`; one attempt, one model call, no execution; Screen/Formal false | done / expired-unconsumed |
-| E2H41 | technical/TDD | preserve only the closed Node PATH and loopback proxy contract across Bridge child launch | real env-shebang positive; hostile/empty environment rejected before Codex starts | done in worktree / commit pending |
-| E2H42 | technical/TDD | move generation state to fixed UID-scoped `/var/lib` root and permit root-owned Git inspection without global config | UID-scoped root tests; `GIT_TEST_ASSUME_DIFFERENT_OWNER` real-repo test | done in worktree / commit pending |
-| E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | prepared / operator execution pending |
+| E2H41 | technical/TDD | preserve only the closed Node PATH and loopback proxy contract across Bridge child launch | real env-shebang positive; hostile/empty environment rejected before Codex starts | done / `698de2e` |
+| E2H42 | technical/TDD | move generation state to fixed UID-scoped `/var/lib` root and permit root-owned Git inspection without global config | UID-scoped root tests; `GIT_TEST_ASSUME_DIFFERENT_OWNER` real-repo test | done / `698de2e` |
+| E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | committed / operator execution pending |
+| E2H44 | tests/evidence | refresh time-safe fixtures, test receipt, run manifest and readiness to the new source closure | `360/359/1`; receipt replay and canonical readiness validation pass; no Provider call | done / `f2c7fb6` + `2a64782` |
 
 ## Gate order
 
-1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前未提交修复。
-2. 先提交 E2H41–E2H43 runtime，刷新 source/runtime/test/materials 摘要；未提交状态不得伪造 committed binding。
+1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
+2. E2H41–E2H44 已提交并完成本地证据重绑；推送后以远端精确 HEAD 作为部署与复核输入。
 3. 由 operator 按 `20260806-ghb-stage-d-e2-live-client-runtime-runbook.md` 部署 `997:988` 可达的只读源码/Node 和私有 Home/state/run roots。
 4. 对精确远端 HEAD 与部署记录重新做 source-bound review；PASS 只允许准备一次 Canary。
 5. 刷新 Authority Attestation 与 exact argv/Home 摘要，再请求新的短时、一次性 e2 Canary 授权。
@@ -153,8 +154,8 @@ PATH/Proxy 合同、固定 UID-scoped `/var/lib` 状态根，以及 root-owned G
 
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|---|---|---|
-| local-stage-d-contracts | S-local | contract | command | focused `131/131`; pre-commit full `360/339/21` with only source-binding errors; compile, diff-check and source self-check pass | contract-schema | none | none | block | local command output |
-| runtime-immutability | S-scope | boundary | artifact | current runtime closure changed intentionally; old materials/review/permit are stale; a new commit and independent digest comparison are required | independent digest comparison | secret-scan | none | block | source closure report |
+| local-stage-d-contracts | S-local | contract | command | full `360/359/1`; canonical readiness and Test Receipt replay; compile, diff-check and source self-check pass | contract-schema | none | none | block | local command output |
+| runtime-immutability | S-scope | boundary | artifact | runtime/source closure is committed and locally rebound; old live deployment/review/permit are stale; fresh operator deployment and independent comparison remain required | independent digest comparison | secret-scan | none | block | source closure report |
 | route-readiness | S-zero-model | permission-deny | artifact | e2 host artifact, Sandbox, 0 calls | host-only readiness oracle | none | none | block | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | e2-pre-canary-hardening | S-hardening | failure-path | command / artifact | quotas, fake-upstream relay, wrong authority, SNI, direct-bypass and credential visibility probes | independent fake upstream and host observer | sast | none | block | E2H9-E2H11 artifacts |
 | e2-transport-canary | S-canary | permission-deny | API response / manual note | exact one-time permit, isolated root, no retry, independent review | user authorization plus source-bound reviewer | none | block | current gate state |
@@ -165,7 +166,7 @@ PATH/Proxy 合同、固定 UID-scoped `/var/lib` 状态根，以及 root-owned G
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；当前聚焦测试为 `131/131`，完整发现测试因未提交 runtime 与旧材料绑定不一致而保持 `360/339/21` fail-closed。新 commit/materials 和 fresh source-bound review 完成前，任何 live 启动都必须拒绝。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；完整冻结测试为 `360/359/1`，Test Receipt 重放通过。operator 部署和 fresh source-bound review 完成前，任何 live 启动仍必须拒绝。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 permit expired unconsumed and the Canary remains unexecuted.
 - Phase-scoped authorization is local fail-closed execution evidence; it does not prove a successful Provider call or authorize later phases.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

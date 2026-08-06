@@ -79,9 +79,10 @@
 | F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved / independently-reviewed | `validate_materials_draft()` 保持 credential-free；只有当前 live authorization issuer 显式重算 bounded Home digest |
 | F67 | Authority 部署探针曾直接读取服务私有 Ledger；因权限不可读而把 Ledger Head 编码为伪摘要 | S1 | resolved / independently-reviewed | `c7b7562` 使用 Authority Socket ledger head；E2H25 reviewer 已复算 transaction/restart/rejection 证据链 |
 | F68 | e2 Canary permit 若未绑定新鲜 Authority package、独立 live verification、当前 Home/argv 和 I2 review，可能复用过期或漂移证据 | S1 | resolved / authorization-only / expired-unconsumed | E2H40 package canonical `sha256:134b2b99…4bc0`；1 attempt / 1 call / 120s；Provider calls=0、未执行；到期后不得复用 |
-| F69 | live Sandbox 已设置 bound Node PATH 和本地 Egress Proxy，但 Bridge 构造 Codex 子进程环境时全部丢弃，真实 `#!/usr/bin/env node` 入口在 Provider 前以 127 退出 | S1 | fixed-in-worktree / commit-review-pending | 实际零模型复现 + `test_live_bridge_forwards_only_the_closed_runtime_environment`；Bridge 只接受精确 PATH/proxy，host drift 在 Codex 启动前拒绝 |
-| F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | fixed-in-worktree / deployment-pending | 固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`；root-owned source/Node 与私有 bounded Home/run roots 运维手册 |
-| F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | fixed-in-worktree / commit-review-pending | 三个只读 Git 路径使用局部 `-c safe.directory=<resolved source>`；真实 `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` 测试通过 |
+| F69 | live Sandbox 已设置 bound Node PATH 和本地 Egress Proxy，但 Bridge 构造 Codex 子进程环境时全部丢弃，真实 `#!/usr/bin/env node` 入口在 Provider 前以 127 退出 | S1 | resolved-locally / deployment-review-pending | `698de2e`：实际零模型复现 + `test_live_bridge_forwards_only_the_closed_runtime_environment`；Bridge 只接受精确 PATH/proxy，host drift 在 Codex 启动前拒绝 |
+| F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | resolved-in-code / operator-deployment-pending | `698de2e`：固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`；root-owned source/Node 与私有 bounded Home/run roots 运维手册 |
+| F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved-locally / deployment-review-pending | `698de2e`：三个只读 Git 路径使用局部 `-c safe.directory=<resolved source>`；真实 `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` 测试通过 |
+| F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 
 ## Current independent-review synthesis
 
@@ -92,7 +93,7 @@
 - exact e2 一次性 Canary authorization package 已完成签发和独立机械复核；当前仍未调用 Provider、未运行 Transport Canary、Screen 或 Formal。该短时窗口已过期，实际执行前必须重新签发，不得复用。
 - E2H27 的历史边界仍有效：本地 Attestation 自测不等于 operator-owned Authority。该外部前置现已由 E2H25 bundle 与独立 source-bound reviewer bounded 关闭；旧 Attestation 过期后必须重新签发。
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
-- E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当前本地回归为 `356/355/1`，E2H25/F50/F51 已由 fresh source-bound review bounded 关闭；短时 Attestation 过期后仍必须重新签发，不能重用旧 admission。
+- E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 
 ## Errors / Failed Attempts
 
@@ -117,7 +118,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：先提交 E2H41–E2H43，按运维手册部署 `997:988` 可达的源码/Node/Home/state/run roots，刷新材料并完成新 source-bound review；只有 review PASS 后才重新走短时 refresh/verify/issue。当前不得调用 Provider。
+- Next safe action：推送 `698de2e..2a64782`，再按运维手册部署 `997:988` 可达的源码/Node/Home/state/run roots并完成新 source-bound review；只有 review PASS 后才重新走短时 refresh/verify/issue。当前不得调用 Provider。
 
 ## Knowledge Promotion
 
