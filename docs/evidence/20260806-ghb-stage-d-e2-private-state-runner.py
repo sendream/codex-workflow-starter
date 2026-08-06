@@ -39,6 +39,7 @@ _COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
 _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _UTC_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 _NETNS_PATTERN = re.compile(r"net:\[([0-9]+)\]\Z")
+_ERROR_CODE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,95}\Z")
 _MAX_REVIEW_BYTES = 1024 * 1024
 _MAX_DEPLOYMENT_RECORD_BYTES = 4 * 1024 * 1024
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
@@ -107,6 +108,23 @@ _SOURCE_FIELDS = frozenset(
     }
 )
 _CLIENT_IDENTITY_FIELDS = frozenset({"uid", "gid", "supplementary_groups"})
+_VERIFICATION_FIELDS = frozenset(
+    {
+        "record_type", "status", "runtime_commit", "source_digest",
+        "deployment_record_digest", "binding_set_digest", "exact_argv_digest",
+        "verifier_digest", "client_uids", "client_gids", "supplementary_groups",
+        "no_new_privs", "capability_sets_zero", "network_namespace",
+        "credential_file_hashed", "credential_semantics_inspected",
+        "credential_content_emitted", "authority_probe_digest",
+        "provider_invocation_by_verifier", "canary_invocation_by_verifier",
+        "replay_target", "canary_target", "deployment_record_canary_status", "checks",
+    }
+)
+_CHECK_FIELDS = frozenset({"check_id", "source_kind", "source_digest", "result"})
+
+
+class _TranscriptInvalid(ValueError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -226,6 +244,159 @@ def _parse_json_object(data: bytes, *, canonical: bool, code: str) -> dict[str, 
         if observed_canonical != data:
             raise RunnerError("review-record-not-canonical")
     return value
+
+
+def _transcript_mapping(value: object, fields: frozenset[str] | None = None) -> dict[str, object]:
+    if type(value) is not dict or (fields is not None and frozenset(value) != fields):
+        raise _TranscriptInvalid
+    return value
+
+
+def _transcript_sha256(value: object) -> None:
+    if type(value) is not str or _SHA256_PATTERN.fullmatch(value) is None:
+        raise _TranscriptInvalid
+
+
+def _parse_transcript_line(data: bytes) -> dict[str, object]:
+    if not data.endswith(b"\n") or b"\n" in data[:-1]:
+        raise _TranscriptInvalid
+    body = data[:-1]
+    try:
+        value = json.loads(body, object_pairs_hook=_duplicate_rejecting_object)
+        if type(value) is not dict or canonical_json_bytes(value) != body:
+            raise _TranscriptInvalid
+    except (
+        RunnerError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        RecursionError,
+        TypeError,
+        ValueError,
+    ) as error:
+        raise _TranscriptInvalid from error
+    return value
+
+
+def _forbidden_transcript_key(value: object) -> bool:
+    allowed_category_keys = frozenset(
+        {
+            "provider_invocation_by_verifier",
+            "canary_invocation_by_verifier",
+            "canary_target",
+            "deployment_record_canary_status",
+            "credential_file",
+            "credential_file_hashed",
+            "credential_semantics_inspected",
+            "credential_content_emitted",
+        }
+    )
+    forbidden_fragments = (
+        "provider", "canary", "m0", "attestation", "phase1b", "token",
+        "secret", "password", "credential", "api_key", "apikey",
+        "authorization", "bearer",
+    )
+    stack = [(value, 0)]
+    visited = 0
+    while stack:
+        current, depth = stack.pop()
+        visited += 1
+        if visited > 100_000 or depth > 128:
+            return True
+        if type(current) is dict:
+            for key, item in current.items():
+                normalized = key.casefold()
+                if normalized not in allowed_category_keys and any(
+                    fragment in normalized for fragment in forbidden_fragments
+                ):
+                    return True
+                stack.append((item, depth + 1))
+        elif type(current) is list:
+            stack.extend((item, depth + 1) for item in current)
+    return False
+
+
+def _validate_success_transcript(value: dict[str, object]) -> None:
+    value = _transcript_mapping(value, _VERIFICATION_FIELDS)
+    if (
+        value["record_type"] != "stage-d-private-deployment-verification-v1"
+        or value["status"] != "pass"
+        or type(value["runtime_commit"]) is not str
+        or _COMMIT_PATTERN.fullmatch(value["runtime_commit"]) is None
+    ):
+        raise _TranscriptInvalid
+    for field in (
+        "source_digest", "deployment_record_digest", "binding_set_digest",
+        "exact_argv_digest", "verifier_digest", "authority_probe_digest",
+    ):
+        _transcript_sha256(value[field])
+    for field in ("client_uids", "client_gids", "supplementary_groups"):
+        sequence = value[field]
+        if type(sequence) is not list or any(type(item) is not int for item in sequence):
+            raise _TranscriptInvalid
+    for field in (
+        "no_new_privs", "capability_sets_zero", "credential_file_hashed",
+        "credential_semantics_inspected", "credential_content_emitted",
+    ):
+        if type(value[field]) is not bool:
+            raise _TranscriptInvalid
+    if type(value["network_namespace"]) is not str:
+        raise _TranscriptInvalid
+
+    expected_claims = {
+        "provider_invocation_by_verifier": "not-invoked",
+        "canary_invocation_by_verifier": "not-invoked",
+        "replay_target": "absent",
+        "canary_target": "absent",
+        "deployment_record_canary_status": "blocked",
+    }
+    if any(value[field] != expected for field, expected in expected_claims.items()):
+        raise _TranscriptInvalid
+
+    check_contract = (
+        ("input-deployment-binding", "deployment-record-bytes"),
+        ("process-contract", "proc-self-status-and-process-state"),
+        ("network-namespace", "proc-self-network-namespace"),
+        ("verifier-binding", "inherited-verifier-bytes"),
+        ("deployed-source", "deployed-source-git-and-source-bytes"),
+        ("provider-home", "provider-home-descriptor-scan"),
+        ("termination-root", "termination-root-descriptor-scan"),
+        ("authority-probe", "authority-closed-projection"),
+        ("replay-target", "replay-target-descriptor-absence"),
+        ("canary-target", "canary-target-descriptor-absence"),
+        ("claim-boundary", "verifier-claim-projection"),
+    )
+    checks = value["checks"]
+    if type(checks) is not list or len(checks) != len(check_contract):
+        raise _TranscriptInvalid
+    for observed, (check_id, source_kind) in zip(checks, check_contract):
+        check = _transcript_mapping(observed, _CHECK_FIELDS)
+        if check["check_id"] != check_id or check["source_kind"] != source_kind:
+            raise _TranscriptInvalid
+        _transcript_sha256(check["source_digest"])
+        _transcript_mapping(check["result"])
+    if checks[10]["result"] != expected_claims or _forbidden_transcript_key(value):
+        raise _TranscriptInvalid
+
+
+def _validate_transcript(
+    *,
+    stdout_bytes: bytes,
+    stderr_bytes: bytes,
+    returncode: int,
+) -> tuple[str, str | None]:
+    if returncode == 0:
+        if stderr_bytes != b"":
+            raise _TranscriptInvalid
+        value = _parse_transcript_line(stdout_bytes)
+        _validate_success_transcript(value)
+        return "success", None
+    if stdout_bytes != b"":
+        raise _TranscriptInvalid
+    value = _transcript_mapping(_parse_transcript_line(stderr_bytes), frozenset({"error"}))
+    error_code = value["error"]
+    if type(error_code) is not str or _ERROR_CODE_PATTERN.fullmatch(error_code) is None:
+        raise _TranscriptInvalid
+    return "failure", error_code
 
 
 def _read_fd(fd: int, maximum_bytes: int) -> bytes:
@@ -895,9 +1066,41 @@ def _run_reviewed_verifier_outcome(
         except RunnerError:
             integrity_errors.append("input-binding-drift")
             postflight[binding_source.label] = {"integrity_error": "input-binding-drift"}
-        for stream_fd in (stdout_fd, stderr_fd):
-            if os.fstat(stream_fd).st_size > _MAX_CHILD_STREAM_BYTES:
+        stdout_size = os.fstat(stdout_fd).st_size
+        stderr_size = os.fstat(stderr_fd).st_size
+        child_output_too_large = False
+        for stream_size in (stdout_size, stderr_size):
+            if stream_size > _MAX_CHILD_STREAM_BYTES:
                 integrity_errors.append("child-output-too-large")
+                child_output_too_large = True
+
+        transcript_fact: dict[str, object] = {
+            "envelope": "not-checked-executor-error",
+            "error_code": None,
+            "verifier_error_code": None,
+            "stdout_size": stdout_size,
+            "stdout_digest": "sha256:" + _sha256_hex_fd(stdout_fd),
+            "stderr_size": stderr_size,
+            "stderr_digest": "sha256:" + _sha256_hex_fd(stderr_fd),
+        }
+        if executor_error is None:
+            if child_output_too_large:
+                transcript_fact["envelope"] = "invalid"
+                transcript_fact["error_code"] = "verifier-transcript-invalid"
+                integrity_errors.append("verifier-transcript-invalid")
+            else:
+                try:
+                    envelope, verifier_error_code = _validate_transcript(
+                        stdout_bytes=_read_fd(stdout_fd, _MAX_CHILD_STREAM_BYTES),
+                        stderr_bytes=_read_fd(stderr_fd, _MAX_CHILD_STREAM_BYTES),
+                        returncode=returncode,
+                    )
+                    transcript_fact["envelope"] = envelope
+                    transcript_fact["verifier_error_code"] = verifier_error_code
+                except _TranscriptInvalid:
+                    transcript_fact["envelope"] = "invalid"
+                    transcript_fact["error_code"] = "verifier-transcript-invalid"
+                    integrity_errors.append("verifier-transcript-invalid")
 
         execution_record = {
             "record_type": "stage-d-private-deployment-runner-execution-v1",
@@ -908,6 +1111,7 @@ def _run_reviewed_verifier_outcome(
             "child_returncode": returncode,
             "executor_error_code": None if executor_error is None else executor_error.code,
             "integrity_error_codes": sorted(set(integrity_errors)),
+            "verifier_transcript": transcript_fact,
             "close_fds": True,
             "pass_fd_roles": ["verifier", "input-binding", "deployment-record"],
             "parent_netns_inode": parent_netns_inode,

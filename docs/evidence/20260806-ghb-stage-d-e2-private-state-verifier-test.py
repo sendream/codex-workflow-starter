@@ -4409,6 +4409,19 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
                     )
 
 
+def valid_runner_success_result(verifier_digest: str) -> dict[str, object]:
+    binding, record = task5_binding_and_record()
+    binding = dataclasses.replace(binding, verifier_digest=verifier_digest)
+    dependencies = task5_dependencies()
+    dependencies.verifier_file_fact = dataclasses.replace(
+        dependencies.verifier_file_fact, digest=verifier_digest
+    )
+    with mock.patch.object(verifier, "_socket_audit_hook_installed", True):
+        return verifier.verify_private_deployment(
+            binding, record, dependencies=dependencies
+        )
+
+
 class RootRunnerTests(unittest.TestCase):
     REVIEW_RUNNER_PATH = "docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py"
     REVIEW_VERIFIER_PATH = "docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py"
@@ -4468,6 +4481,9 @@ class RootRunnerTests(unittest.TestCase):
         }
         source_review_bytes = verifier.canonical_json_bytes(source_review)
         source_review_path.write_bytes(source_review_bytes)
+        success_stdout = verifier.canonical_json_bytes(
+            valid_runner_success_result(verifier.sha256_digest(verifier_bytes))
+        ) + b"\n"
 
         observed_calls = []
 
@@ -4478,9 +4494,10 @@ class RootRunnerTests(unittest.TestCase):
                 for fd in kwargs["pass_fds"]
             )
             observed_calls.append((tuple(argv), snapshot))
-            kwargs["stdout"].write(b'{"status":"pass","verifier_fact":"RAW-SENTINEL"}\n')
-            kwargs["stdout"].flush()
-            if returncode:
+            if returncode == 0:
+                kwargs["stdout"].write(success_stdout)
+                kwargs["stdout"].flush()
+            else:
                 kwargs["stderr"].write(b'{"error":"verifier-rejected"}\n')
                 kwargs["stderr"].flush()
             return types.SimpleNamespace(returncode=returncode)
@@ -4505,6 +4522,7 @@ class RootRunnerTests(unittest.TestCase):
             deployment_record_digest=deployment_record_digest,
             runner_bytes=runner_bytes,
             verifier_bytes=verifier_bytes,
+            success_stdout=success_stdout,
         )
 
     def test_build_child_argv_is_the_exact_closed_execution_chain(self):
@@ -4713,7 +4731,7 @@ class RootRunnerTests(unittest.TestCase):
             )
             self.assertEqual(
                 (evidence / "stdout.json").read_bytes(),
-                b'{"status":"pass","verifier_fact":"RAW-SENTINEL"}\n',
+                fixture.success_stdout,
             )
             self.assertEqual((evidence / "stderr.txt").read_bytes(), b"")
             self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"0\n")
@@ -4733,6 +4751,9 @@ class RootRunnerTests(unittest.TestCase):
             self.assertEqual(
                 execution["source_facts_before"], execution["source_facts_after"]
             )
+            self.assertEqual(execution["verifier_transcript"]["envelope"], "success")
+            self.assertIsNone(execution["verifier_transcript"]["error_code"])
+            self.assertIsNone(execution["verifier_transcript"]["verifier_error_code"])
 
             checksum_lines = (evidence / "SHA256SUMS").read_text(encoding="ascii").splitlines()
             expected_names = sorted(
@@ -4808,6 +4829,11 @@ class RootRunnerTests(unittest.TestCase):
                 (evidence / "stderr.txt").read_bytes(),
                 b'{"error":"verifier-rejected"}\n',
             )
+            self.assertEqual(execution["verifier_transcript"]["envelope"], "failure")
+            self.assertEqual(
+                execution["verifier_transcript"]["verifier_error_code"],
+                "verifier-rejected",
+            )
             self.assertEqual(len(list(evidence.iterdir())), 12)
             self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
             checksum_names = {
@@ -4818,6 +4844,207 @@ class RootRunnerTests(unittest.TestCase):
                 checksum_names,
                 {path.name for path in evidence.iterdir() if path.name != "SHA256SUMS"},
             )
+
+    def test_verifier_transcript_disagreements_fail_closed_with_raw_evidence(self):
+        success = verifier.canonical_json_bytes(
+            {
+                "record_type": "stage-d-private-deployment-verification-v1",
+                "status": "pass",
+            }
+        ) + b"\n"
+        cases = (
+            ("success-with-nonzero-exit", success, b"", 23),
+            (
+                "failure-with-zero-exit",
+                b'{"error":"synthetic-verifier-rejection"}\n',
+                b"",
+                0,
+            ),
+            ("malformed-stdout", b"not-json\n", b"", 0),
+            ("multiple-stdout-lines", success + success, b"", 0),
+            (
+                "success-with-stderr",
+                success,
+                b'{"error":"synthetic-stderr"}\n',
+                0,
+            ),
+        )
+        for label, stdout_bytes, stderr_bytes, returncode in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+
+                def executor(argv, **kwargs):
+                    kwargs["stdout"].write(stdout_bytes)
+                    kwargs["stdout"].flush()
+                    kwargs["stderr"].write(stderr_bytes)
+                    kwargs["stderr"].flush()
+                    return types.SimpleNamespace(returncode=returncode)
+
+                with self.assertRaisesRegex(runner.RunnerError, "transcript") as caught:
+                    runner.run_reviewed_verifier(fixture.config, executor=executor)
+                evidence = caught.exception.evidence_path
+                self.assertIsNotNone(evidence)
+                self.assertEqual((evidence / "stdout.json").read_bytes(), stdout_bytes)
+                self.assertEqual((evidence / "stderr.txt").read_bytes(), stderr_bytes)
+                self.assertEqual(
+                    (evidence / "exit-code.txt").read_bytes(),
+                    f"{returncode}\n".encode("ascii"),
+                )
+                execution = json.loads(
+                    (evidence / "execution-record.json").read_bytes()
+                )
+                self.assertIn(caught.exception.code, execution["integrity_error_codes"])
+                self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            valid_result = json.loads(fixture.success_stdout)
+            authority_digest = valid_result["authority_probe_digest"]
+            duplicate = fixture.success_stdout.replace(
+                b'{"authority_probe_digest":',
+                b'{"authority_probe_digest":'
+                + json.dumps(authority_digest).encode("ascii")
+                + b',"authority_probe_digest":',
+                1,
+            )
+            noncanonical = json.dumps(valid_result, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+            extra_global = copy.deepcopy(valid_result)
+            extra_global["provider_calls"] = 0
+            forbidden_nested = copy.deepcopy(valid_result)
+            forbidden_nested["checks"][0]["result"]["m0"] = False
+            credential_extra = copy.deepcopy(valid_result)
+            credential_extra["checks"][5]["result"]["credential_file"][
+                "token"
+            ] = "CREDENTIAL-SENTINEL"
+            alternate_forbidden = []
+            for forbidden_key in (
+                "global_m0",
+                "provider_reachable",
+                "canary_passed",
+                "instrument_attestation",
+                "refresh_token",
+                "client_secret",
+                "credential_bytes",
+                "Provider_Reachable",
+                "REFRESH_TOKEN",
+            ):
+                mutated = copy.deepcopy(valid_result)
+                mutated["checks"][0]["result"][forbidden_key] = False
+                alternate_forbidden.append(
+                    (
+                        f"forbidden-{forbidden_key}",
+                        verifier.canonical_json_bytes(mutated) + b"\n",
+                        None,
+                    )
+                )
+            cases = (
+                ("duplicate-key", duplicate, None),
+                ("noncanonical", noncanonical, None),
+                (
+                    "excessive-json-depth",
+                    b'{"x":' + (b"[" * 2000) + (b"]" * 2000) + b"}\n",
+                    None,
+                ),
+                ("extra-global-claim", verifier.canonical_json_bytes(extra_global) + b"\n", None),
+                (
+                    "forbidden-nested-claim",
+                    verifier.canonical_json_bytes(forbidden_nested) + b"\n",
+                    None,
+                ),
+                (
+                    "credential-extra",
+                    verifier.canonical_json_bytes(credential_extra) + b"\n",
+                    b"CREDENTIAL-SENTINEL",
+                ),
+                *alternate_forbidden,
+            )
+            for index, (label, stdout_bytes, raw_sentinel) in enumerate(cases):
+                with self.subTest(label=label), tempfile.TemporaryDirectory() as case_root:
+                    case_fixture = self.make_fixture(Path(case_root))
+
+                    def executor(argv, **kwargs):
+                        kwargs["stdout"].write(stdout_bytes)
+                        kwargs["stdout"].flush()
+                        return types.SimpleNamespace(returncode=0)
+
+                    with self.assertRaisesRegex(
+                        runner.RunnerError, "verifier-transcript-invalid"
+                    ) as caught:
+                        runner.run_reviewed_verifier(case_fixture.config, executor=executor)
+                    evidence = caught.exception.evidence_path
+                    self.assertIsNotNone(evidence)
+                    self.assertEqual((evidence / "stdout.json").read_bytes(), stdout_bytes)
+                    execution_bytes = (evidence / "execution-record.json").read_bytes()
+                    execution = json.loads(execution_bytes)
+                    self.assertEqual(
+                        execution["verifier_transcript"]["envelope"], "invalid"
+                    )
+                    self.assertEqual(
+                        execution["verifier_transcript"]["error_code"],
+                        "verifier-transcript-invalid",
+                    )
+                    if raw_sentinel is not None:
+                        self.assertIn(raw_sentinel, (evidence / "stdout.json").read_bytes())
+                        self.assertNotIn(raw_sentinel, execution_bytes)
+                    self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_deep_success_result_fails_closed_without_unclosed_recursion_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            deep_success = fixture.success_stdout.replace(
+                b'"result":{"binding_set_digest":',
+                b'"result":{"a":'
+                + (b"[" * 2000)
+                + b"0"
+                + (b"]" * 2000)
+                + b',"binding_set_digest":',
+                1,
+            )
+
+            def executor(argv, **kwargs):
+                kwargs["stdout"].write(deep_success)
+                kwargs["stdout"].flush()
+                return types.SimpleNamespace(returncode=0)
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "verifier-transcript-invalid"
+            ) as caught:
+                runner.run_reviewed_verifier(fixture.config, executor=executor)
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            self.assertEqual((evidence / "stdout.json").read_bytes(), deep_success)
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["verifier_transcript"]["envelope"], "invalid")
+            self.assertEqual(
+                execution["verifier_transcript"]["error_code"],
+                "verifier-transcript-invalid",
+            )
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_failure_transcript_requires_one_canonical_closed_error_envelope(self):
+        invalid_failures = (
+            b'{"error":"verifier-rejected","error":"verifier-rejected"}\n',
+            b'{ "error": "verifier-rejected" }\n',
+            b'{"error":"verifier-rejected","detail":"SECRET"}\n',
+            b'{"error":"UPPER_CASE"}\n',
+        )
+        for index, stderr_bytes in enumerate(invalid_failures):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+
+                def executor(argv, **kwargs):
+                    kwargs["stderr"].write(stderr_bytes)
+                    kwargs["stderr"].flush()
+                    return types.SimpleNamespace(returncode=23)
+
+                with self.assertRaisesRegex(
+                    runner.RunnerError, "verifier-transcript-invalid"
+                ) as caught:
+                    runner.run_reviewed_verifier(fixture.config, executor=executor)
+                evidence = caught.exception.evidence_path
+                self.assertIsNotNone(evidence)
+                self.assertEqual((evidence / "stderr.txt").read_bytes(), stderr_bytes)
 
     def test_review_record_is_closed_and_must_bind_both_exact_sources(self):
         mutations = (
@@ -4943,7 +5170,7 @@ class RootRunnerTests(unittest.TestCase):
 
                 def mutating_executor(argv, **kwargs):
                     mutate(fixture)
-                    kwargs["stdout"].write(b'{"status":"pass"}\n')
+                    kwargs["stdout"].write(fixture.success_stdout)
                     kwargs["stdout"].flush()
                     return types.SimpleNamespace(returncode=0)
 
@@ -5010,6 +5237,11 @@ class RootRunnerTests(unittest.TestCase):
             execution = json.loads((evidence / "execution-record.json").read_bytes())
             self.assertIsNone(execution["child_returncode"])
             self.assertEqual(execution["executor_error_code"], "executor-invocation-failed")
+            self.assertEqual(
+                execution["verifier_transcript"]["envelope"],
+                "not-checked-executor-error",
+            )
+            self.assertIsNone(execution["verifier_transcript"]["error_code"])
             self.assertNotIn("SECRET", json.dumps(execution))
             self.assertEqual((evidence / "stdout.json").read_bytes(), b"partial raw stdout\n")
             self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"not-started\n")
@@ -5073,9 +5305,14 @@ class RootRunnerTests(unittest.TestCase):
             def signaled_executor(argv, **kwargs):
                 return types.SimpleNamespace(returncode=-9)
 
-            evidence = runner.run_reviewed_verifier(
-                fixture.config, executor=signaled_executor
-            )
+            with self.assertRaisesRegex(
+                runner.RunnerError, "verifier-transcript-invalid"
+            ) as caught:
+                runner.run_reviewed_verifier(
+                    fixture.config, executor=signaled_executor
+                )
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
             self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"-9\n")
             self.assertEqual(
                 json.loads((evidence / "execution-record.json").read_bytes())[
@@ -5128,6 +5365,8 @@ class RootRunnerTests(unittest.TestCase):
                     os.write(binding_fd, b"tamper")
                 except OSError as error:
                     observed_errno = error.errno
+                kwargs["stdout"].write(fixture.success_stdout)
+                kwargs["stdout"].flush()
                 return types.SimpleNamespace(returncode=0)
 
             evidence = runner.run_reviewed_verifier(
