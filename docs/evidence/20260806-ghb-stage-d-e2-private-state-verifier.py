@@ -4,7 +4,6 @@ import errno
 import hashlib
 import importlib
 import importlib.machinery
-import importlib.util
 import json
 import math
 import os
@@ -13,6 +12,7 @@ import socket
 import stat
 import subprocess
 import sys
+import threading
 import types
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -224,11 +224,19 @@ class DeploymentRecord:
 
 
 @dataclass(frozen=True)
+class DeployedSourceFact:
+    path: Path
+    stat_fields: tuple[int, ...]
+    sha256: str
+
+
+@dataclass(frozen=True)
 class DeployedRuntimeImports:
     validate_provider_home_shape: Callable[[Path], object]
     stage_d_source_digest: Callable[[Path], str]
     authority_root: Callable[[], Path]
     get_completion_authority: Callable[[], object]
+    source_facts: tuple[DeployedSourceFact, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -283,11 +291,19 @@ class _HeldDirectoryChain:
 _PRIVATE_HOME_ENTRIES = ("auth.json",)
 _MAX_PRIVATE_FILE_BYTES = 64 * 1024 * 1024
 _MAX_PRIVATE_TOTAL_BYTES = 128 * 1024 * 1024
+_MAX_DEPLOYED_SOURCE_BYTES = 64 * 1024 * 1024
 _RUNTIME_COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
 _DEPLOYED_NAMESPACE_PREFIX = "_stage_d_deployed_"
 _FORBIDDEN_DEPLOYED_MODULES = frozenset(
     {"adapter", "authorization", "authority_deployment", "coordinator", "live_boundary", "transport_canary"}
 )
+_DEPLOYED_SOURCE_VERIFICATION_LOCK = threading.RLock()
+
+
+def _is_deployed_top_level_name(name: str) -> bool:
+    return name == "tools" or name == "tools.ghb_phase1b" or name.startswith(
+        "tools.ghb_phase1b."
+    )
 
 
 def _make_namespace_package(name: str, path: Path) -> types.ModuleType:
@@ -340,14 +356,138 @@ def _lexical_exists(path: Path) -> bool:
     return True
 
 
+def _read_deployed_source_bytes(path: Path) -> tuple[bytes, DeployedSourceFact]:
+    try:
+        chain = _open_absolute_directory_chain(path.parent)
+    except VerificationError as error:
+        raise VerificationError("deployed-import-source-invalid") from error
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        try:
+            _verify_directory_chain_bindings(chain)
+            listed = os.stat(path.name, dir_fd=chain.final_fd, follow_symlinks=False)
+            if not stat.S_ISREG(listed.st_mode) or listed.st_nlink != 1:
+                raise VerificationError("deployed-import-source-invalid")
+            source_fd = os.open(path.name, flags, dir_fd=chain.final_fd)
+        except (OSError, VerificationError) as error:
+            raise VerificationError("deployed-import-source-invalid") from error
+        try:
+            before = os.fstat(source_fd)
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+                raise VerificationError("deployed-import-source-invalid")
+            if _stable_stat_fields(listed) != _stable_stat_fields(before):
+                raise VerificationError("deployed-import-source-unstable")
+            if before.st_size > _MAX_DEPLOYED_SOURCE_BYTES:
+                raise VerificationError("deployed-import-source-too-large")
+
+            chunks: list[bytes] = []
+            total = 0
+            digest = hashlib.sha256()
+            while True:
+                chunk = os.read(
+                    source_fd,
+                    min(65536, _MAX_DEPLOYED_SOURCE_BYTES - total + 1),
+                )
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                digest.update(chunk)
+                total += len(chunk)
+                if total > _MAX_DEPLOYED_SOURCE_BYTES:
+                    raise VerificationError("deployed-import-source-too-large")
+
+            after = os.fstat(source_fd)
+            if _stable_stat_fields(before) != _stable_stat_fields(after):
+                raise VerificationError("deployed-import-source-unstable")
+            if total != before.st_size:
+                raise VerificationError("deployed-import-source-unstable")
+            rebound = os.stat(path.name, dir_fd=chain.final_fd, follow_symlinks=False)
+            if _stable_stat_fields(before) != _stable_stat_fields(rebound):
+                raise VerificationError("deployed-import-source-unstable")
+            _verify_directory_chain_bindings(chain)
+            return b"".join(chunks), DeployedSourceFact(
+                path=path,
+                stat_fields=_stable_stat_fields(before),
+                sha256=f"sha256:{digest.hexdigest()}",
+            )
+        except OSError as error:
+            raise VerificationError("deployed-import-source-invalid") from error
+        finally:
+            os.close(source_fd)
+    finally:
+        chain.close()
+
+
+class _DeployedSourceOnlyLoader:
+    def __init__(
+        self,
+        fullname: str,
+        exact_path: Path,
+        source_facts: list[DeployedSourceFact],
+    ):
+        self.fullname = fullname
+        self.exact_path = exact_path
+        self.source_facts = source_facts
+
+    def create_module(self, _spec: importlib.machinery.ModuleSpec) -> None:
+        return None
+
+    def exec_module(self, module: types.ModuleType) -> None:
+        source_bytes, source_fact = _read_deployed_source_bytes(self.exact_path)
+        code = compile(
+            source_bytes,
+            str(self.exact_path),
+            "exec",
+            dont_inherit=True,
+        )
+        exec(code, module.__dict__)
+        self.source_facts.append(source_fact)
+
+
+def _recheck_deployed_source_facts(
+    source_root: Path, source_facts: tuple[DeployedSourceFact, ...]
+) -> None:
+    if not source_facts:
+        raise VerificationError("deployed-import-source-facts-invalid")
+    observed_paths: set[Path] = set()
+    for expected in source_facts:
+        if not isinstance(expected, DeployedSourceFact):
+            raise VerificationError("deployed-import-source-facts-invalid")
+        try:
+            relative = expected.path.relative_to(source_root)
+        except ValueError as error:
+            raise VerificationError("deployed-import-source-facts-invalid") from error
+        if (
+            not relative.parts
+            or any(part in ("", ".", "..") for part in relative.parts)
+            or expected.path in observed_paths
+        ):
+            raise VerificationError("deployed-import-source-facts-invalid")
+        observed_paths.add(expected.path)
+        try:
+            _source_bytes, observed = _read_deployed_source_bytes(expected.path)
+        except VerificationError as error:
+            raise VerificationError("deployed-import-source-changed") from error
+        if observed != expected:
+            raise VerificationError("deployed-import-source-changed")
+
+
 class _DeployedImportAllowlist:
-    def __init__(self, namespace: str, source_root: Path):
+    def __init__(
+        self,
+        namespace: str,
+        source_root: Path,
+        source_facts: list[DeployedSourceFact],
+    ):
         self.namespace = namespace
         self.source_root = source_root
+        self.source_facts = source_facts
 
     def find_spec(
         self, fullname: str, _path: object = None, _target: object = None
     ) -> importlib.machinery.ModuleSpec | None:
+        if _is_deployed_top_level_name(fullname):
+            raise VerificationError("deployed-import-top-level-forbidden")
         if not fullname.startswith(self.namespace + "."):
             return None
         relative_name = fullname[len(self.namespace) + 1 :]
@@ -371,12 +511,13 @@ class _DeployedImportAllowlist:
             _validate_deployed_object(
                 module_path, directory=False, source_root=self.source_root
             )
-            loader = importlib.machinery.SourceFileLoader(fullname, str(module_path))
-            spec = importlib.util.spec_from_file_location(
-                fullname, module_path, loader=loader
+            loader = _DeployedSourceOnlyLoader(
+                fullname, module_path, self.source_facts
             )
-            if spec is None:
-                raise VerificationError("deployed-import-origin-invalid")
+            spec = importlib.machinery.ModuleSpec(
+                fullname, loader, origin=str(module_path), is_package=False
+            )
+            spec.has_location = True
             return spec
 
         _validate_deployed_object(
@@ -386,15 +527,14 @@ class _DeployedImportAllowlist:
             _validate_deployed_object(
                 package_init, directory=False, source_root=self.source_root
             )
-            loader = importlib.machinery.SourceFileLoader(fullname, str(package_init))
-            spec = importlib.util.spec_from_file_location(
-                fullname,
-                package_init,
-                loader=loader,
-                submodule_search_locations=[str(package_directory)],
+            loader = _DeployedSourceOnlyLoader(
+                fullname, package_init, self.source_facts
             )
-            if spec is None:
-                raise VerificationError("deployed-import-origin-invalid")
+            spec = importlib.machinery.ModuleSpec(
+                fullname, loader, origin=str(package_init), is_package=True
+            )
+            spec.has_location = True
+            spec.submodule_search_locations = [str(package_directory)]
             return spec
 
         spec = importlib.machinery.ModuleSpec(fullname, loader=None, is_package=True)
@@ -404,10 +544,22 @@ class _DeployedImportAllowlist:
 
 def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
     source_root = Path(source_root)
+    if any(_is_deployed_top_level_name(name) for name in sys.modules):
+        raise VerificationError("deployed-import-top-level-contaminated")
     if any(name.startswith(_DEPLOYED_NAMESPACE_PREFIX) for name in sys.modules):
         raise VerificationError("deployed-import-namespace-contaminated")
     namespace = _DEPLOYED_NAMESPACE_PREFIX + os.urandom(16).hex()
-    import_allowlist = _DeployedImportAllowlist(namespace, source_root)
+    source_facts: list[DeployedSourceFact] = []
+    original_sys_path = sys.path
+    original_sys_path_entries = list(sys.path)
+    original_top_level_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if _is_deployed_top_level_name(name)
+    }
+    import_allowlist = _DeployedImportAllowlist(
+        namespace, source_root, source_facts
+    )
     sys.modules[namespace] = _make_namespace_package(namespace, source_root)
     sys.meta_path.insert(0, import_allowlist)
     try:
@@ -421,6 +573,7 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
             stage_d_source_digest=getattr(frozen, "stage_d_source_digest", None),
             authority_root=getattr(termination, "authority_root", None),
             get_completion_authority=getattr(termination, "get_completion_authority", None),
+            source_facts=tuple(source_facts),
         )
         if not all(
             callable(item)
@@ -432,12 +585,17 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
             )
         ):
             raise VerificationError("deployed-import-exports-invalid")
+        if any(_is_deployed_top_level_name(name) for name in sys.modules):
+            raise VerificationError("deployed-import-top-level-residue")
         return exports
     except VerificationError:
         raise
     except (ImportError, OSError, RuntimeError) as error:
         raise VerificationError("deployed-import-failed") from error
     finally:
+        if sys.path is not original_sys_path:
+            sys.path = original_sys_path
+        original_sys_path[:] = original_sys_path_entries
         if sys.meta_path and sys.meta_path[0] is import_allowlist:
             sys.meta_path.pop(0)
         elif import_allowlist in sys.meta_path:
@@ -445,6 +603,10 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
         for name in tuple(sys.modules):
             if name == namespace or name.startswith(namespace + "."):
                 sys.modules.pop(name, None)
+        for name in tuple(sys.modules):
+            if _is_deployed_top_level_name(name):
+                sys.modules.pop(name, None)
+        sys.modules.update(original_top_level_modules)
 
 
 def _run_source_git(source_root: Path, *arguments: str) -> str:
@@ -472,6 +634,13 @@ def _run_source_git(source_root: Path, *arguments: str) -> str:
 
 
 def _verify_deployed_source_once(
+    record: DeploymentRecord,
+) -> tuple[dict[str, object], DeployedRuntimeImports]:
+    with _DEPLOYED_SOURCE_VERIFICATION_LOCK:
+        return _verify_deployed_source_once_locked(record)
+
+
+def _verify_deployed_source_once_locked(
     record: DeploymentRecord,
 ) -> tuple[dict[str, object], DeployedRuntimeImports]:
     if not isinstance(record, DeploymentRecord):
@@ -522,6 +691,8 @@ def _verify_deployed_source_once(
         raise VerificationError("source-digest-unavailable") from error
     if type(observed_digest) is not str or observed_digest != record.source_digest:
         raise VerificationError("source-digest-mismatch")
+    if isinstance(deployed, DeployedRuntimeImports):
+        _recheck_deployed_source_facts(resolved, deployed.source_facts)
     facts = {
         "record_type": "stage-d-deployed-source-verification-v1",
         "status": "pass",

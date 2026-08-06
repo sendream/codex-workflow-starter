@@ -5,6 +5,7 @@ import copy
 import dataclasses
 import errno
 import hashlib
+import importlib._bootstrap_external
 import importlib.util
 import os
 import socket
@@ -12,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
@@ -417,6 +419,18 @@ def install_fake_deployed_modules(
     run_temp_git(repository, "add", "tools")
     run_temp_git(repository, "commit", "--quiet", "-m", "fake deployed modules")
     return run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+
+
+def install_ignored_timestamp_pyc(source_path: Path, bytecode_source: str) -> Path:
+    observed = source_path.stat()
+    code = compile(bytecode_source, str(source_path), "exec", dont_inherit=True)
+    bytecode = importlib._bootstrap_external._code_to_timestamp_pyc(
+        code, int(observed.st_mtime), observed.st_size
+    )
+    cache_path = Path(importlib.util.cache_from_source(str(source_path)))
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_bytes(bytecode)
+    return cache_path
 
 
 def temp_deployment_record(
@@ -1191,6 +1205,176 @@ class DeployedImportReviewRegressionTests(unittest.TestCase):
                 finally:
                     sys.modules.pop(injected_name, None)
 
+    def test_preexisting_top_level_tools_prefix_is_rejected(self):
+        injected_names = (
+            "tools",
+            "tools.ghb_phase1b",
+            "tools.ghb_phase1b.stale",
+        )
+        for injected_name in injected_names:
+            with self.subTest(name=injected_name), tempfile.TemporaryDirectory() as temporary:
+                repository = Path(temporary) / "deployed-source"
+                initialize_temp_git(repository)
+                commit = install_fake_deployed_modules(
+                    repository, source_digest=self.SOURCE_DIGEST
+                )
+                record = temp_deployment_record(
+                    source_root=repository,
+                    runtime_commit=commit,
+                    source_digest=self.SOURCE_DIGEST,
+                )
+                original = sys.modules.get(injected_name)
+                sys.modules[injected_name] = types.ModuleType(injected_name)
+                try:
+                    with self.assertRaisesRegex(
+                        verifier.VerificationError,
+                        "deployed-import-top-level-contaminated",
+                    ):
+                        verifier.verify_deployed_source(record)
+                finally:
+                    if original is None:
+                        sys.modules.pop(injected_name, None)
+                    else:
+                        sys.modules[injected_name] = original
+
+    def test_top_level_tools_fallback_is_blocked_without_import_residue(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository = root / "deployed-source"
+            initialize_temp_git(repository)
+            install_fake_deployed_modules(
+                repository, source_digest=self.SOURCE_DIGEST
+            )
+            bridge = repository / "tools/ghb_phase1b/codex_bridge.py"
+            bridge.write_text(
+                "try:\n"
+                "    from .compat_bridge import validate_provider_home_shape\n"
+                "except ImportError:\n"
+                "    import sys\n"
+                "    from pathlib import Path\n"
+                "    source_root = str(Path(__file__).resolve().parents[2])\n"
+                "    if source_root not in sys.path:\n"
+                "        sys.path.insert(0, source_root)\n"
+                "    from tools.ghb_phase1b.fallback_bridge import validate_provider_home_shape\n",
+                encoding="utf-8",
+            )
+            (repository / "tools/ghb_phase1b/compat_bridge.py").write_text(
+                "raise ImportError('force compatibility fallback')\n", encoding="utf-8"
+            )
+            run_temp_git(repository, "add", "tools/ghb_phase1b")
+            run_temp_git(repository, "commit", "--quiet", "-m", "top-level fallback fixture")
+            commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+
+            fallback_root = root / "fallback-root"
+            fallback_package = fallback_root / "tools/ghb_phase1b"
+            fallback_package.mkdir(parents=True)
+            (fallback_root / "tools/__init__.py").write_text("", encoding="utf-8")
+            (fallback_package / "__init__.py").write_text("", encoding="utf-8")
+            sentinel = root / "top-level-fallback-executed"
+            (fallback_package / "fallback_bridge.py").write_text(
+                "from pathlib import Path\n"
+                f"Path({str(sentinel)!r}).write_text('executed', encoding='utf-8')\n"
+                "def validate_provider_home_shape(path): return {}\n",
+                encoding="utf-8",
+            )
+
+            original_tools = {
+                name: module
+                for name, module in sys.modules.items()
+                if name == "tools" or name.startswith("tools.ghb_phase1b")
+            }
+            for name in tuple(original_tools):
+                sys.modules.pop(name, None)
+            sys.path.insert(0, str(fallback_root))
+            observed_error = None
+            try:
+                try:
+                    verifier.verify_deployed_source(record)
+                except verifier.VerificationError as error:
+                    observed_error = str(error)
+                self.assertFalse(sentinel.exists(), "top-level fallback body executed")
+                self.assertFalse(
+                    any(
+                        name == "tools" or name.startswith("tools.ghb_phase1b")
+                        for name in sys.modules
+                    ),
+                    "top-level fallback imports remained in sys.modules",
+                )
+                self.assertNotIn(
+                    str(repository), sys.path, "fallback source root remained in sys.path"
+                )
+                self.assertEqual(
+                    observed_error, "deployed-import-top-level-forbidden"
+                )
+            finally:
+                sys.path.remove(str(fallback_root))
+                for name in tuple(sys.modules):
+                    if name == "tools" or name.startswith("tools.ghb_phase1b"):
+                        sys.modules.pop(name, None)
+                sys.modules.update(original_tools)
+                while str(repository) in sys.path:
+                    sys.path.remove(str(repository))
+
+    def test_deployed_body_cannot_seed_top_level_tools_or_leave_residue(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "deployed-source"
+            initialize_temp_git(repository)
+            install_fake_deployed_modules(
+                repository, source_digest=self.SOURCE_DIGEST
+            )
+            bridge = repository / "tools/ghb_phase1b/codex_bridge.py"
+            bridge.write_text(
+                "import sys\n"
+                "import types\n"
+                "sys.modules['tools'] = types.ModuleType('tools')\n"
+                "def validate_provider_home_shape(path): return {}\n",
+                encoding="utf-8",
+            )
+            run_temp_git(repository, "add", "tools/ghb_phase1b/codex_bridge.py")
+            run_temp_git(repository, "commit", "--quiet", "-m", "top-level seed fixture")
+            commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+
+            original_tools = {
+                name: module
+                for name, module in sys.modules.items()
+                if name == "tools" or name.startswith("tools.ghb_phase1b")
+            }
+            for name in tuple(original_tools):
+                sys.modules.pop(name, None)
+            observed_error = None
+            residue: tuple[str, ...] = ()
+            try:
+                try:
+                    verifier.verify_deployed_source(record)
+                except verifier.VerificationError as error:
+                    observed_error = str(error)
+                residue = tuple(
+                    name
+                    for name in sys.modules
+                    if name == "tools" or name.startswith("tools.ghb_phase1b")
+                )
+            finally:
+                for name in tuple(sys.modules):
+                    if name == "tools" or name.startswith("tools.ghb_phase1b"):
+                        sys.modules.pop(name, None)
+                sys.modules.update(original_tools)
+
+            self.assertEqual(residue, (), "deployed top-level module residue remained")
+            self.assertEqual(observed_error, "deployed-import-top-level-residue")
+            self.assertFalse(
+                any(name.startswith(self.NAMESPACE_PREFIX) for name in sys.modules)
+            )
+
     def test_wrong_origin_module_body_never_executes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -1317,6 +1501,154 @@ class DeployedImportReviewRegressionTests(unittest.TestCase):
             self.assertEqual(result["status"], "pass")
             self.assertFalse(sentinel.exists(), "custom loader body executed")
 
+    def prepare_ignored_pyc_fixture(
+        self, root: Path, source_kind: str
+    ) -> tuple[verifier.DeploymentRecord, Path, Path]:
+        repository = root / "deployed-source"
+        initialize_temp_git(repository)
+        install_fake_deployed_modules(
+            repository, source_digest=self.SOURCE_DIGEST
+        )
+        package = repository / "tools/ghb_phase1b"
+        source_marker = root / f"{source_kind}-source-executed"
+        cache_marker = root / f"{source_kind}-pyc-executed"
+        marker_source = (
+            "from pathlib import Path\n"
+            f"Path({str(source_marker)!r}).write_text('source', encoding='utf-8')\n"
+        )
+
+        if source_kind == "module":
+            source_path = package / "codex_bridge.py"
+            source_path.write_text(
+                marker_source
+                + "def validate_provider_home_shape(path):\n"
+                + "    return {'allowed_files': ('auth.json',), 'file_count': 1, 'total_bytes': 0, 'digest': 'sha256:' + '0' * 64}\n",
+                encoding="utf-8",
+            )
+            cached_source = (
+                "from pathlib import Path\n"
+                f"Path({str(cache_marker)!r}).write_text('pyc', encoding='utf-8')\n"
+                "def validate_provider_home_shape(path): return {'cached': True}\n"
+            )
+        elif source_kind == "package":
+            source_path = package / "__init__.py"
+            source_path.write_text(marker_source, encoding="utf-8")
+            cached_source = (
+                "from pathlib import Path\n"
+                f"Path({str(cache_marker)!r}).write_text('pyc', encoding='utf-8')\n"
+            )
+        elif source_kind == "transitive":
+            source_path = package / "transitive_helper.py"
+            source_path.write_text(marker_source + "VALUE = 'source'\n", encoding="utf-8")
+            bridge = package / "codex_bridge.py"
+            bridge.write_text(
+                "from . import transitive_helper\n" + bridge.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            cached_source = (
+                "from pathlib import Path\n"
+                f"Path({str(cache_marker)!r}).write_text('pyc', encoding='utf-8')\n"
+                "VALUE = 'cached'\n"
+            )
+        else:
+            raise AssertionError(source_kind)
+
+        (repository / ".gitignore").write_text(
+            "__pycache__/\n*.py[cod]\n", encoding="utf-8"
+        )
+        run_temp_git(repository, "add", ".gitignore", "tools")
+        run_temp_git(repository, "commit", "--quiet", "-m", f"{source_kind} pyc fixture")
+        commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+        install_ignored_timestamp_pyc(source_path, cached_source)
+        self.assertEqual(
+            run_temp_git(
+                repository, "status", "--porcelain=v1", "--untracked-files=all"
+            ).stdout,
+            "",
+        )
+        return (
+            temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            ),
+            source_marker,
+            cache_marker,
+        )
+
+    def assert_ignored_pyc_is_never_executed(self, source_kind: str) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            record, source_marker, cache_marker = self.prepare_ignored_pyc_fixture(
+                Path(temporary), source_kind
+            )
+            with mock.patch.object(sys, "dont_write_bytecode", True):
+                result = verifier.verify_deployed_source(record)
+            self.assertEqual(result["status"], "pass")
+            self.assertFalse(cache_marker.exists(), f"{source_kind} pyc was executed")
+            self.assertTrue(source_marker.exists(), f"{source_kind} .py was not executed")
+
+    def test_approved_module_ignores_valid_timestamp_pyc(self):
+        self.assert_ignored_pyc_is_never_executed("module")
+
+    def test_package_init_ignores_valid_timestamp_pyc(self):
+        self.assert_ignored_pyc_is_never_executed("package")
+
+    def test_transitive_dependency_ignores_valid_timestamp_pyc(self):
+        self.assert_ignored_pyc_is_never_executed("transitive")
+
+    def test_any_executed_source_changed_before_final_recheck_is_rejected(self):
+        for source_kind, target_name in (
+            ("module", "codex_bridge.py"),
+            ("package", "__init__.py"),
+            ("transitive", "transitive_helper.py"),
+        ):
+            with self.subTest(source_kind=source_kind), tempfile.TemporaryDirectory() as temporary:
+                repository = Path(temporary) / "deployed-source"
+                initialize_temp_git(repository)
+                install_fake_deployed_modules(
+                    repository, source_digest=self.SOURCE_DIGEST
+                )
+                package = repository / "tools/ghb_phase1b"
+                if source_kind == "transitive":
+                    (package / target_name).write_text("VALUE = 'source'\n", encoding="utf-8")
+                    bridge = package / "codex_bridge.py"
+                    bridge.write_text(
+                        "from . import transitive_helper\n"
+                        + bridge.read_text(encoding="utf-8"),
+                        encoding="utf-8",
+                    )
+                (package / "frozen_inputs.py").write_text(
+                    "from pathlib import Path\n"
+                    f"SOURCE_DIGEST = {self.SOURCE_DIGEST!r}\n"
+                    "def stage_d_source_digest(path):\n"
+                    f"    target = Path(__file__).with_name({target_name!r})\n"
+                    "    target.write_bytes(target.read_bytes() + b'# changed after compile\\n')\n"
+                    "    return SOURCE_DIGEST\n",
+                    encoding="utf-8",
+                )
+                run_temp_git(repository, "add", "tools")
+                run_temp_git(
+                    repository,
+                    "commit",
+                    "--quiet",
+                    "-m",
+                    f"{source_kind} post-compile mutation fixture",
+                )
+                commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+                record = temp_deployment_record(
+                    source_root=repository,
+                    runtime_commit=commit,
+                    source_digest=self.SOURCE_DIGEST,
+                )
+
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "deployed-import-source-changed"
+                ):
+                    verifier.verify_deployed_source(record)
+                self.assertFalse(
+                    any(name.startswith(self.NAMESPACE_PREFIX) for name in sys.modules)
+                )
+
     def test_consecutive_successes_use_unique_namespaces_and_leave_no_modules(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -1345,6 +1677,122 @@ class DeployedImportReviewRegressionTests(unittest.TestCase):
             imported_names = import_log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(imported_names), 2)
             self.assertNotEqual(imported_names[0], imported_names[1])
+
+    def test_concurrent_verifications_serialize_full_revalidation_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository = root / "deployed-source"
+            initialize_temp_git(repository)
+            import_log = root / "concurrent-import-names.txt"
+            install_fake_deployed_modules(
+                repository,
+                source_digest=self.SOURCE_DIGEST,
+                import_log=import_log,
+            )
+            bridge = repository / "tools/ghb_phase1b/codex_bridge.py"
+            bridge.write_text(
+                "import stage_d_concurrency_probe\n"
+                "stage_d_concurrency_probe.enter()\n"
+                + bridge.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            run_temp_git(repository, "add", "tools/ghb_phase1b/codex_bridge.py")
+            run_temp_git(repository, "commit", "--quiet", "-m", "concurrency fixture")
+            commit = run_temp_git(repository, "rev-parse", "HEAD").stdout.strip()
+            record = temp_deployment_record(
+                source_root=repository,
+                runtime_commit=commit,
+                source_digest=self.SOURCE_DIGEST,
+            )
+
+            first_import_entered = threading.Event()
+            release_first_import = threading.Event()
+            second_verification_attempted = threading.Event()
+            second_git_entered = threading.Event()
+            probe_lock = threading.Lock()
+            probe_entries = 0
+            probe = types.ModuleType("stage_d_concurrency_probe")
+
+            def enter_probe():
+                nonlocal probe_entries
+                with probe_lock:
+                    probe_entries += 1
+                    ordinal = probe_entries
+                if ordinal == 1:
+                    first_import_entered.set()
+                    if not release_first_import.wait(5):
+                        raise RuntimeError("timed out waiting to release first import")
+
+            probe.enter = enter_probe
+            real_verify_once = verifier._verify_deployed_source_once
+            real_run_source_git = verifier._run_source_git
+
+            def observe_verify_once(candidate_record):
+                if threading.current_thread().name == "task4-second-verification":
+                    second_verification_attempted.set()
+                return real_verify_once(candidate_record)
+
+            def observe_source_git(source_root, *arguments):
+                if threading.current_thread().name == "task4-second-verification":
+                    second_git_entered.set()
+                return real_run_source_git(source_root, *arguments)
+
+            results: list[dict[str, object]] = []
+            errors: list[BaseException] = []
+
+            def run_verification():
+                try:
+                    results.append(verifier.verify_deployed_source(record))
+                except BaseException as error:
+                    errors.append(error)
+
+            original_probe = sys.modules.get("stage_d_concurrency_probe")
+            sys.modules["stage_d_concurrency_probe"] = probe
+            first = threading.Thread(
+                target=run_verification, name="task4-first-verification"
+            )
+            second = threading.Thread(
+                target=run_verification, name="task4-second-verification"
+            )
+            entered_while_first_active = False
+            try:
+                with mock.patch.object(
+                    verifier,
+                    "_verify_deployed_source_once",
+                    side_effect=observe_verify_once,
+                ), mock.patch.object(
+                    verifier, "_run_source_git", side_effect=observe_source_git
+                ):
+                    first.start()
+                    self.assertTrue(first_import_entered.wait(5))
+                    second.start()
+                    self.assertTrue(second_verification_attempted.wait(5))
+                    entered_while_first_active = second_git_entered.wait(0.5)
+                    release_first_import.set()
+                    first.join(5)
+                    second.join(5)
+            finally:
+                release_first_import.set()
+                first.join(5)
+                second.join(5)
+                if original_probe is None:
+                    sys.modules.pop("stage_d_concurrency_probe", None)
+                else:
+                    sys.modules["stage_d_concurrency_probe"] = original_probe
+
+            self.assertFalse(first.is_alive() or second.is_alive())
+            self.assertFalse(
+                entered_while_first_active,
+                "second verification entered Git before first import cleanup",
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual([result["status"] for result in results], ["pass", "pass"])
+            imported_names = import_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(imported_names), 2)
+            self.assertNotEqual(imported_names[0], imported_names[1])
+            self.assertFalse(
+                any(name.startswith(self.NAMESPACE_PREFIX) for name in sys.modules)
+            )
 
 
 class ExactJsonFdTests(unittest.TestCase):
