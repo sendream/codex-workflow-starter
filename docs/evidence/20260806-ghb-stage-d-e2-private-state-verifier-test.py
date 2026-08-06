@@ -339,6 +339,41 @@ class ScandirAfterEnumeration:
             raise
 
 
+class AnchoredProcessGroupCleanup:
+    def __init__(self):
+        self.process = None
+        self.process_group = None
+        self.armed = False
+
+    def arm(self, process):
+        self.process = process
+        self.process_group = process.pid
+        self.armed = True
+
+    def disarm(self):
+        self.armed = False
+
+    def __call__(self):
+        if not self.armed or self.process is None or self.process_group is None:
+            return
+        if self.process_group == os.getpgrp() or self.process.poll() is not None:
+            return
+        try:
+            observed_process_group = os.getpgid(self.process.pid)
+        except OSError:
+            return
+        if observed_process_group != self.process_group:
+            return
+        try:
+            os.killpg(self.process_group, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            self.process.wait(timeout=2.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def write_fake_proc(
     root: Path,
     *,
@@ -656,6 +691,30 @@ def fake_deployed_imports(*, source_digest: str):
     )
 
 
+class ProcessCleanupSafetyTests(unittest.TestCase):
+    def test_cleanup_never_signals_a_reaped_or_disarmed_process_group(self):
+        process = mock.Mock(pid=424242)
+        cleanup = AnchoredProcessGroupCleanup()
+        cleanup.arm(process)
+
+        process.poll.return_value = 0
+        with mock.patch.object(os, "getpgid") as getpgid, mock.patch.object(
+            os, "killpg"
+        ) as killpg:
+            cleanup()
+        getpgid.assert_not_called()
+        killpg.assert_not_called()
+
+        process.poll.return_value = None
+        cleanup.disarm()
+        with mock.patch.object(os, "getpgid") as getpgid, mock.patch.object(
+            os, "killpg"
+        ) as killpg:
+            cleanup()
+        getpgid.assert_not_called()
+        killpg.assert_not_called()
+
+
 class CanonicalJsonTests(unittest.TestCase):
     def test_canonical_json_sorts_keys_and_preserves_utf8(self):
         self.assertEqual(
@@ -791,7 +850,7 @@ class DeployedSourceVerificationTests(unittest.TestCase):
                 "import os, subprocess, sys, time\n"
                 "from pathlib import Path\n"
                 "child = subprocess.Popen([sys.executable, '-c', "
-                "'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, "
+                "'import time; time.sleep(2)'], stdin=subprocess.DEVNULL, "
                 "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
                 f"Path({str(state_path)!r}).write_text("
                 "f'{os.getpid()} {os.getpgrp()} {child.pid}', encoding='ascii')\n"
@@ -800,26 +859,19 @@ class DeployedSourceVerificationTests(unittest.TestCase):
             )
             helper.chmod(0o755)
             run_temp_git(repository, "config", "alias.hang", f"!{helper}")
+            real_popen = verifier.subprocess.Popen
+            process_cleanup = AnchoredProcessGroupCleanup()
+            self.addCleanup(process_cleanup)
 
-            def cleanup_helper_processes():
-                if not state_path.exists():
-                    return
-                _helper_pid, process_group, child_pid = (
-                    int(item) for item in state_path.read_text(encoding="ascii").split()
-                )
-                try:
-                    os.kill(child_pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                if process_group != os.getpgrp():
-                    try:
-                        os.killpg(process_group, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+            def capture_popen(command, **kwargs):
+                process = real_popen(command, **kwargs)
+                process_cleanup.arm(process)
+                return process
 
-            self.addCleanup(cleanup_helper_processes)
             started = time.monotonic()
             with mock.patch.object(
+                verifier.subprocess, "Popen", side_effect=capture_popen
+            ), mock.patch.object(
                 verifier, "_SOURCE_GIT_TIMEOUT_SECONDS", 0.25, create=True
             ), mock.patch.object(
                 verifier, "_SOURCE_GIT_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
@@ -835,6 +887,7 @@ class DeployedSourceVerificationTests(unittest.TestCase):
             self.assertNotEqual(process_group, os.getpgrp())
             with self.assertRaises(ProcessLookupError):
                 os.killpg(process_group, 0)
+            process_cleanup.disarm()
 
     def test_source_git_success_waits_for_the_entire_process_group(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -847,7 +900,7 @@ class DeployedSourceVerificationTests(unittest.TestCase):
                 "import os, subprocess, sys\n"
                 "from pathlib import Path\n"
                 "child = subprocess.Popen([sys.executable, '-c', "
-                "'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, "
+                "'import time; time.sleep(2)'], stdin=subprocess.DEVNULL, "
                 "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
                 f"Path({str(state_path)!r}).write_text("
                 "f'{os.getpgrp()} {child.pid}', encoding='ascii')\n",
@@ -855,25 +908,18 @@ class DeployedSourceVerificationTests(unittest.TestCase):
             )
             helper.chmod(0o755)
             run_temp_git(repository, "config", "alias.background", f"!{helper}")
+            real_popen = verifier.subprocess.Popen
+            process_cleanup = AnchoredProcessGroupCleanup()
+            self.addCleanup(process_cleanup)
 
-            def cleanup_helper_processes():
-                if not state_path.exists():
-                    return
-                process_group, child_pid = (
-                    int(item) for item in state_path.read_text(encoding="ascii").split()
-                )
-                try:
-                    os.kill(child_pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                if process_group != os.getpgrp():
-                    try:
-                        os.killpg(process_group, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+            def capture_popen(command, **kwargs):
+                process = real_popen(command, **kwargs)
+                process_cleanup.arm(process)
+                return process
 
-            self.addCleanup(cleanup_helper_processes)
             with mock.patch.object(
+                verifier.subprocess, "Popen", side_effect=capture_popen
+            ), mock.patch.object(
                 verifier, "_SOURCE_GIT_TIMEOUT_SECONDS", 0.25, create=True
             ), mock.patch.object(
                 verifier, "_SOURCE_GIT_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
@@ -886,6 +932,7 @@ class DeployedSourceVerificationTests(unittest.TestCase):
             )
             with self.assertRaises(ProcessLookupError):
                 os.killpg(process_group, 0)
+            process_cleanup.disarm()
 
     def test_source_git_success_output_requires_strict_utf8(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -5659,22 +5706,20 @@ class RootRunnerTests(unittest.TestCase):
                 "print('partial-parent-output', flush=True)\n"
                 "time.sleep(30)\n"
             )
+            real_popen = runner.subprocess.Popen
+            process_cleanup = AnchoredProcessGroupCleanup()
+            self.addCleanup(process_cleanup)
 
-            def cleanup_process_group():
-                if not state_path.exists():
-                    return
-                _parent_pid, _sid, process_group, _child_pid = (
-                    int(item) for item in state_path.read_text(encoding="ascii").split()
-                )
-                try:
-                    os.killpg(process_group, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+            def capture_popen(command, **kwargs):
+                process = real_popen(command, **kwargs)
+                process_cleanup.arm(process)
+                return process
 
-            self.addCleanup(cleanup_process_group)
             with stdout_path.open("wb", buffering=0) as stdout_stream, stderr_path.open(
                 "wb", buffering=0
             ) as stderr_stream, mock.patch.object(
+                runner.subprocess, "Popen", side_effect=capture_popen
+            ), mock.patch.object(
                 runner, "_CHILD_TOTAL_DEADLINE_SECONDS", 0.5, create=True
             ), mock.patch.object(
                 runner, "_CHILD_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
@@ -5702,7 +5747,120 @@ class RootRunnerTests(unittest.TestCase):
             self.assertEqual(outcome.runner_error_code, "child-deadline-exceeded")
             with self.assertRaises(ProcessLookupError):
                 os.killpg(process_group, 0)
+            process_cleanup.disarm()
             self.assertIn(b"partial-parent-output", stdout_path.read_bytes())
+
+    def test_supervisor_wait_error_terminates_group_before_freezing_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = self.make_fixture(root)
+            state_path = root / "wait-error-process-group.txt"
+            program = (
+                "import os, time\n"
+                "from pathlib import Path\n"
+                f"Path({str(state_path)!r}).write_text("
+                "f'{os.getpid()} {os.getpgrp()}', encoding='ascii')\n"
+                "print('partial-before-wait-error', flush=True)\n"
+                "time.sleep(30)\n"
+            )
+            real_popen = runner.subprocess.Popen
+            process_cleanup = AnchoredProcessGroupCleanup()
+            self.addCleanup(process_cleanup)
+
+            class FirstWaitFails:
+                def __init__(self, process):
+                    self.process = process
+                    self.wait_calls = 0
+
+                def __getattr__(self, name):
+                    return getattr(self.process, name)
+
+                def wait(self, *args, **kwargs):
+                    self.wait_calls += 1
+                    if self.wait_calls == 1:
+                        deadline = time.monotonic() + 2.0
+                        while not state_path.exists():
+                            if time.monotonic() >= deadline:
+                                raise AssertionError("test child did not publish its PGID")
+                            time.sleep(0.01)
+                        raise OSError(errno.EIO, "synthetic wait failure")
+                    return self.process.wait(*args, **kwargs)
+
+            def fail_first_wait(command, **kwargs):
+                process = real_popen(command, **kwargs)
+                process_cleanup.arm(process)
+                return FirstWaitFails(process)
+            with mock.patch.object(
+                runner,
+                "build_child_argv",
+                return_value=(sys.executable, "-c", program),
+            ), mock.patch.object(
+                runner.subprocess, "Popen", side_effect=fail_first_wait
+            ), self.assertRaisesRegex(
+                runner.RunnerError, "^child-supervision-failed$"
+            ) as caught:
+                runner.run_reviewed_verifier(fixture.config)
+
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            _parent_pid, process_group = (
+                int(item) for item in state_path.read_text(encoding="ascii").split()
+            )
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
+            process_cleanup.disarm()
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["child_returncode"], -signal.SIGKILL)
+            self.assertEqual(execution["child_completion"], "supervisor-error")
+            self.assertEqual(
+                execution["child_process_group_termination"], "confirmed"
+            )
+            self.assertEqual(
+                execution["executor_error_code"], "child-supervision-failed"
+            )
+            checksum_lines = (evidence / "SHA256SUMS").read_text(
+                encoding="ascii"
+            ).splitlines()
+            for line in checksum_lines:
+                digest_hex, name = line.split("  ", 1)
+                self.assertEqual(
+                    digest_hex,
+                    hashlib.sha256((evidence / name).read_bytes()).hexdigest(),
+                )
+
+    def test_cleanup_base_exceptions_rethrow_only_after_confirmed_termination(self):
+        for error_type in (KeyboardInterrupt, SystemExit):
+            with self.subTest(error_type=error_type.__name__, termination="confirmed"):
+                process = mock.Mock(pid=424242)
+                process.wait.side_effect = error_type("synthetic cleanup interruption")
+                process.poll.return_value = -signal.SIGKILL
+                with mock.patch.object(runner.os, "killpg"), mock.patch.object(
+                    runner, "_wait_for_process_group_exit", return_value=True
+                ), self.assertRaises(error_type):
+                    runner._terminate_child_process_group(
+                        process,
+                        returncode=None,
+                        child_completion="deadline-exceeded",
+                        runner_error_code="child-deadline-exceeded",
+                    )
+
+            with self.subTest(error_type=error_type.__name__, termination="failed"):
+                process = mock.Mock(pid=424242)
+                process.wait.side_effect = error_type("synthetic cleanup interruption")
+                process.poll.return_value = -signal.SIGKILL
+                with mock.patch.object(runner.os, "killpg"), mock.patch.object(
+                    runner, "_wait_for_process_group_exit", return_value=False
+                ):
+                    outcome = runner._terminate_child_process_group(
+                        process,
+                        returncode=None,
+                        child_completion="deadline-exceeded",
+                        runner_error_code="child-deadline-exceeded",
+                    )
+                self.assertEqual(
+                    outcome.runner_error_code,
+                    "child-process-group-termination-failed",
+                )
 
     def test_process_group_termination_failure_never_emits_immutable_handoff(self):
         with tempfile.TemporaryDirectory() as temporary:
