@@ -4,6 +4,7 @@ import contextlib
 import copy
 import dataclasses
 import errno
+import fcntl
 import hashlib
 import importlib._bootstrap_external
 import importlib.util
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY_ROOT = HERE.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 VERIFIER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-verifier.py"
+RUNNER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-runner.py"
 
 
 def load_module(name: str, path: Path):
@@ -38,6 +40,7 @@ def load_module(name: str, path: Path):
 
 
 verifier = load_module("stage_d_private_state_verifier", VERIFIER_PATH)
+runner = load_module("stage_d_private_state_runner", RUNNER_PATH)
 
 RUNTIME_COMMIT = "bd619065577d2d4d5c6d6fb2b0d54161f9146d50"
 SOURCE_ROOT = f"/opt/ghb-stage-d/live-source/{RUNTIME_COMMIT}"
@@ -4404,6 +4407,814 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
                         expected_gid=os.getgid(),
                         expected_mode=0o700,
                     )
+
+
+class RootRunnerTests(unittest.TestCase):
+    REVIEW_RUNNER_PATH = "docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py"
+    REVIEW_VERIFIER_PATH = "docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py"
+
+    def setUp(self):
+        uid_patch = mock.patch.object(runner, "_root_uid", return_value=os.geteuid())
+        gid_patch = mock.patch.object(runner, "_root_gid", return_value=os.getegid())
+        uid_patch.start()
+        gid_patch.start()
+        self.addCleanup(uid_patch.stop)
+        self.addCleanup(gid_patch.stop)
+
+    def make_fixture(self, root: Path, *, returncode: int = 0):
+        source_review_path = root / "source-review.json"
+        deployment_record_path = root / "deployment-record.json"
+        reviewed_source = root / "reviewed-source"
+        reviewed_source.mkdir()
+        runner_path = reviewed_source / "runner.py"
+        verifier_path = reviewed_source / "verifier.py"
+        evidence_parent = root / "evidence"
+        parent_netns_path = root / "parent-netns"
+
+        runner_bytes = RUNNER_PATH.read_bytes()
+        verifier_bytes = VERIFIER_PATH.read_bytes()
+        runner_path.write_bytes(runner_bytes)
+        verifier_path.write_bytes(verifier_bytes)
+        runner_path.chmod(0o444)
+        verifier_path.chmod(0o444)
+        evidence_parent.mkdir(mode=0o755)
+        parent_netns_path.symlink_to("net:[4026533000]")
+
+        deployment_record_bytes = verifier.canonical_json_bytes(valid_deployment_record())
+        deployment_record_path.write_bytes(deployment_record_bytes)
+        deployment_record_digest = verifier.sha256_digest(deployment_record_bytes)
+        source_review = {
+            "record_type": "stage-d-private-deployment-source-review-v1",
+            "schema_version": 1,
+            "verdict": "PASS",
+            "implementation_commit": "a" * 40,
+            "reviewed_sources": {
+                "runner": {
+                    "tracked_path": self.REVIEW_RUNNER_PATH,
+                    "digest": verifier.sha256_digest(runner_bytes),
+                },
+                "verifier": {
+                    "tracked_path": self.REVIEW_VERIFIER_PATH,
+                    "digest": verifier.sha256_digest(verifier_bytes),
+                },
+            },
+            "frozen_boundary": {
+                "runtime_commit": RUNTIME_COMMIT,
+                "runtime_diff_status": "clean",
+                "test_receipt_path": "docs/evidence/20260805-ghb-stage-d-test-receipt.json",
+                "test_receipt_diff_status": "clean",
+            },
+            "unresolved_findings": [],
+        }
+        source_review_bytes = verifier.canonical_json_bytes(source_review)
+        source_review_path.write_bytes(source_review_bytes)
+
+        observed_calls = []
+
+        def executor(argv, **kwargs):
+            snapshot = kwargs.copy()
+            snapshot["_pass_fd_access_modes"] = tuple(
+                fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE
+                for fd in kwargs["pass_fds"]
+            )
+            observed_calls.append((tuple(argv), snapshot))
+            kwargs["stdout"].write(b'{"status":"pass","verifier_fact":"RAW-SENTINEL"}\n')
+            kwargs["stdout"].flush()
+            if returncode:
+                kwargs["stderr"].write(b'{"error":"verifier-rejected"}\n')
+                kwargs["stderr"].flush()
+            return types.SimpleNamespace(returncode=returncode)
+
+        config = runner.RunnerConfig(
+            source_review_path=source_review_path,
+            deployment_record_path=deployment_record_path,
+            runner_path=runner_path,
+            verifier_path=verifier_path,
+            evidence_parent=evidence_parent,
+            run_id="synthetic-run-001",
+            started_at_utc="2026-08-06T12:34:56Z",
+            parent_netns_path=parent_netns_path,
+            expected_deployment_record_digest=deployment_record_digest,
+        )
+        return types.SimpleNamespace(
+            config=config,
+            executor=executor,
+            calls=observed_calls,
+            source_review_bytes=source_review_bytes,
+            deployment_record_bytes=deployment_record_bytes,
+            deployment_record_digest=deployment_record_digest,
+            runner_bytes=runner_bytes,
+            verifier_bytes=verifier_bytes,
+        )
+
+    def test_build_child_argv_is_the_exact_closed_execution_chain(self):
+        actual = runner.build_child_argv(
+            verifier_fd=31,
+            binding_fd=32,
+            deployment_record_fd=33,
+        )
+        self.assertEqual(
+            actual,
+            (
+                "/usr/bin/unshare", "--net", "--",
+                "/usr/bin/setpriv", "--reuid=997", "--regid=988", "--clear-groups",
+                "--no-new-privs", "--inh-caps=-all", "--ambient-caps=-all",
+                "--bounding-set=-all",
+                "/usr/bin/env", "-i",
+                "PYTHONDONTWRITEBYTECODE=1",
+                f"PYTHONPATH={SOURCE_ROOT}",
+                "LC_ALL=C.UTF-8",
+                "/usr/bin/python3.12", "/proc/self/fd/31",
+                "--binding-fd", "32",
+                "--deployment-record-fd", "33",
+            ),
+        )
+        self.assertNotIn("HOME", "\n".join(actual))
+        self.assertNotIn("TOKEN", "\n".join(actual))
+        required_tokens = (
+            "--net", "--clear-groups", "--no-new-privs", "--inh-caps=-all",
+            "--ambient-caps=-all", "--bounding-set=-all", "-i",
+            "PYTHONDONTWRITEBYTECODE=1", f"PYTHONPATH={SOURCE_ROOT}",
+            "LC_ALL=C.UTF-8", "/proc/self/fd/31",
+        )
+        for token in required_tokens:
+            with self.subTest(token=token):
+                self.assertEqual(actual.count(token), 1)
+
+    def test_build_child_argv_rejects_invalid_or_aliased_descriptors(self):
+        invalid = (
+            (-1, 4, 5), (0, 4, 5), (1, 4, 5), (2, 4, 5),
+            (3, 3, 5), (3, 4, 4), (3, 4, 3),
+        )
+        for verifier_fd, binding_fd, record_fd in invalid:
+            with self.subTest(fds=(verifier_fd, binding_fd, record_fd)):
+                with self.assertRaisesRegex(runner.RunnerError, "child-fd-invalid"):
+                    runner.build_child_argv(
+                        verifier_fd=verifier_fd,
+                        binding_fd=binding_fd,
+                        deployment_record_fd=record_fd,
+                    )
+
+    def test_create_run_directory_is_fresh_and_rejects_reuse(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "evidence"
+            parent.mkdir(mode=0o755)
+            digest = "sha256:" + "d" * 64
+            created = runner.create_run_directory(
+                parent, deployment_record_digest=digest, run_id="run-001"
+            )
+            self.assertEqual(created, parent / digest / "run-001")
+            self.assertTrue(created.is_dir())
+            with self.assertRaisesRegex(runner.RunnerError, "run-directory-exists"):
+                runner.create_run_directory(
+                    parent, deployment_record_digest=digest, run_id="run-001"
+                )
+
+    def test_create_run_directory_rejects_parent_contract_drift(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            digest = "sha256:" + "d" * 64
+            real_parent = root / "real"
+            real_parent.mkdir(mode=0o755)
+            symlink_parent = root / "link"
+            symlink_parent.symlink_to(real_parent, target_is_directory=True)
+            cases = (
+                ("symlink", symlink_parent, "evidence-parent-symlink"),
+                ("mode", real_parent, "evidence-parent-mode"),
+            )
+            for label, parent, error in cases:
+                with self.subTest(label=label):
+                    if label == "mode":
+                        parent.chmod(0o777)
+                    with self.assertRaisesRegex(runner.RunnerError, error):
+                        runner.create_run_directory(
+                            parent, deployment_record_digest=digest, run_id="run-001"
+                        )
+
+    def test_create_run_directory_rejects_symlink_in_parent_ancestor_chain(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            real = root / "real"
+            real.mkdir()
+            evidence = real / "evidence"
+            evidence.mkdir(mode=0o755)
+            (root / "linked").symlink_to(real, target_is_directory=True)
+            with self.assertRaisesRegex(runner.RunnerError, "evidence-parent-symlink"):
+                runner.create_run_directory(
+                    root / "linked/evidence",
+                    deployment_record_digest="sha256:" + "d" * 64,
+                    run_id="run-001",
+                )
+
+    def test_new_directories_get_exact_modes_under_restrictive_operator_umask(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "evidence"
+            parent.mkdir(mode=0o755)
+            parent.chmod(0o755)
+            digest = "sha256:" + "d" * 64
+            previous_umask = os.umask(0o077)
+            try:
+                created = runner.create_run_directory(
+                    parent,
+                    deployment_record_digest=digest,
+                    run_id="run-001",
+                )
+            finally:
+                os.umask(previous_umask)
+            self.assertEqual(stat.S_IMODE(created.parent.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o700)
+
+    def test_create_run_directory_rejects_symlink_or_permissive_digest_directory(self):
+        digest = "sha256:" + "d" * 64
+        for label in ("symlink", "mode"):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                parent = root / "evidence"
+                parent.mkdir(mode=0o755)
+                digest_path = parent / digest
+                if label == "symlink":
+                    target = root / "outside"
+                    target.mkdir(mode=0o755)
+                    digest_path.symlink_to(target, target_is_directory=True)
+                    expected_error = "digest-directory-symlink"
+                else:
+                    digest_path.mkdir(mode=0o755)
+                    digest_path.chmod(0o777)
+                    expected_error = "digest-directory-contract-invalid"
+                with self.assertRaisesRegex(runner.RunnerError, expected_error):
+                    runner.create_run_directory(
+                        parent, deployment_record_digest=digest, run_id="run-001"
+                    )
+
+    def test_run_packages_raw_artifacts_and_uses_only_fake_executor(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            with mock.patch.object(
+                runner.subprocess,
+                "run",
+                side_effect=AssertionError("real subprocess.run was called"),
+            ):
+                evidence = runner.run_reviewed_verifier(
+                    fixture.config, executor=fixture.executor
+                )
+
+            self.assertEqual(len(fixture.calls), 1)
+            argv, call = fixture.calls[0]
+            self.assertEqual(
+                argv,
+                runner.build_child_argv(
+                    verifier_fd=call["pass_fds"][0],
+                    binding_fd=call["pass_fds"][1],
+                    deployment_record_fd=call["pass_fds"][2],
+                ),
+            )
+            self.assertTrue(call["close_fds"])
+            self.assertEqual(call["env"], {})
+            self.assertEqual(call["umask"], 0o077)
+            self.assertEqual(call["cwd"], "/")
+            self.assertEqual(call["stdin"], subprocess.DEVNULL)
+            self.assertEqual(call["_pass_fd_access_modes"], (os.O_RDONLY,) * 3)
+            self.assertEqual(
+                set(path.name for path in evidence.iterdir()),
+                {
+                    "runner.py", "runner.sha256", "verifier.py", "verifier.sha256",
+                    "source-review.json", "input-binding.json", "execution-record.json",
+                    "stdout.json", "stderr.txt", "exit-code.txt",
+                    "deployment-record.json", "SHA256SUMS",
+                },
+            )
+            self.assertEqual((evidence / "runner.py").read_bytes(), fixture.runner_bytes)
+            self.assertEqual((evidence / "verifier.py").read_bytes(), fixture.verifier_bytes)
+            self.assertEqual(
+                (evidence / "source-review.json").read_bytes(), fixture.source_review_bytes
+            )
+            self.assertEqual(
+                (evidence / "deployment-record.json").read_bytes(),
+                fixture.deployment_record_bytes,
+            )
+            self.assertEqual(
+                (evidence / "stdout.json").read_bytes(),
+                b'{"status":"pass","verifier_fact":"RAW-SENTINEL"}\n',
+            )
+            self.assertEqual((evidence / "stderr.txt").read_bytes(), b"")
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"0\n")
+            binding = json.loads((evidence / "input-binding.json").read_bytes())
+            self.assertEqual(
+                binding["review_record_digest"],
+                verifier.sha256_digest(fixture.source_review_bytes),
+            )
+            self.assertEqual(binding["runner_digest"], verifier.sha256_digest(fixture.runner_bytes))
+            self.assertEqual(
+                binding["verifier_digest"], verifier.sha256_digest(fixture.verifier_bytes)
+            )
+            self.assertEqual(binding["deployment_record_digest"], fixture.deployment_record_digest)
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            for facts in execution["source_facts_before"].values():
+                self.assertIn("ctime_ns", facts)
+            self.assertEqual(
+                execution["source_facts_before"], execution["source_facts_after"]
+            )
+
+            checksum_lines = (evidence / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+            expected_names = sorted(
+                path.name for path in evidence.iterdir() if path.name != "SHA256SUMS"
+            )
+            self.assertEqual([line.split("  ", 1)[1] for line in checksum_lines], expected_names)
+            self.assertEqual(len(checksum_lines), len(set(expected_names)))
+            for line in checksum_lines:
+                digest_hex, name = line.split("  ", 1)
+                self.assertEqual(
+                    digest_hex, hashlib.sha256((evidence / name).read_bytes()).hexdigest()
+                )
+            for artifact in evidence.iterdir():
+                self.assertEqual(stat.S_IMODE(artifact.stat().st_mode), 0o444)
+                self.assertEqual(artifact.stat().st_uid, os.geteuid())
+                self.assertEqual(artifact.stat().st_gid, os.getegid())
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+            self.assertEqual(stat.S_IMODE(evidence.parent.stat().st_mode), 0o555)
+
+    def test_short_os_writes_are_retried_without_truncating_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            real_write = os.write
+            write_calls = 0
+
+            def short_write(fd, data):
+                nonlocal write_calls
+                write_calls += 1
+                return real_write(fd, data[: max(1, len(data) // 3)])
+
+            with mock.patch.object(runner.os, "write", side_effect=short_write):
+                evidence = runner.run_reviewed_verifier(
+                    fixture.config, executor=fixture.executor
+                )
+            self.assertGreater(write_calls, 12)
+            self.assertEqual((evidence / "runner.py").read_bytes(), fixture.runner_bytes)
+            self.assertEqual(
+                (evidence / "source-review.json").read_bytes(), fixture.source_review_bytes
+            )
+
+    def test_parent_digest_and_run_directories_are_each_fsynced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            real_fsync = os.fsync
+            synced_directories = set()
+
+            def capture_fsync(fd):
+                observed = os.fstat(fd)
+                if stat.S_ISDIR(observed.st_mode):
+                    synced_directories.add((observed.st_dev, observed.st_ino))
+                return real_fsync(fd)
+
+            with mock.patch.object(runner.os, "fsync", side_effect=capture_fsync):
+                evidence = runner.run_reviewed_verifier(
+                    fixture.config, executor=fixture.executor
+                )
+            expected = {
+                (path.stat().st_dev, path.stat().st_ino)
+                for path in (fixture.config.evidence_parent, evidence.parent, evidence)
+            }
+            self.assertTrue(expected.issubset(synced_directories))
+
+    def test_nonzero_verifier_exit_is_preserved_without_runner_pass_claim(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary), returncode=23)
+            evidence = runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"23\n")
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["child_returncode"], 23)
+            self.assertNotIn("status", execution)
+            self.assertNotIn("verdict", execution)
+            self.assertEqual(
+                (evidence / "stderr.txt").read_bytes(),
+                b'{"error":"verifier-rejected"}\n',
+            )
+            self.assertEqual(len(list(evidence.iterdir())), 12)
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+            checksum_names = {
+                line.split("  ", 1)[1]
+                for line in (evidence / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+            }
+            self.assertEqual(
+                checksum_names,
+                {path.name for path in evidence.iterdir() if path.name != "SHA256SUMS"},
+            )
+
+    def test_review_record_is_closed_and_must_bind_both_exact_sources(self):
+        mutations = (
+            ("verdict", lambda record: record.__setitem__("verdict", "INCONCLUSIVE"), "review-verdict-not-pass"),
+            ("extra", lambda record: record.__setitem__("summary", "PASS"), "review-fields-invalid"),
+            ("findings", lambda record: record["unresolved_findings"].append({"severity": "S2"}), "review-findings-unresolved"),
+            ("runner digest", lambda record: record["reviewed_sources"]["runner"].__setitem__("digest", "sha256:" + "0" * 64), "runner-digest-mismatch"),
+            ("verifier path", lambda record: record["reviewed_sources"]["verifier"].__setitem__("tracked_path", "/tmp/verifier.py"), "review-source-path-invalid"),
+            ("runtime diff", lambda record: record["frozen_boundary"].__setitem__("runtime_diff_status", "dirty"), "review-frozen-boundary-invalid"),
+        )
+        for label, mutate, error in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+                record = json.loads(fixture.source_review_bytes)
+                mutate(record)
+                fixture.config.source_review_path.write_bytes(verifier.canonical_json_bytes(record))
+                with self.assertRaisesRegex(runner.RunnerError, error):
+                    runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+                self.assertEqual(fixture.calls, [])
+
+    def test_schema_versions_reject_boolean_integer_confusion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            review = json.loads(fixture.source_review_bytes)
+            review["schema_version"] = True
+            fixture.config.source_review_path.write_bytes(verifier.canonical_json_bytes(review))
+            with self.assertRaisesRegex(runner.RunnerError, "review-record-type-invalid"):
+                runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            deployment = json.loads(fixture.deployment_record_bytes)
+            deployment["schema_version"] = True
+            raw = verifier.canonical_json_bytes(deployment)
+            fixture.config.deployment_record_path.write_bytes(raw)
+            fixture.config = dataclasses.replace(
+                fixture.config,
+                expected_deployment_record_digest=verifier.sha256_digest(raw),
+            )
+            with self.assertRaisesRegex(runner.RunnerError, "deployment-record-contract-invalid"):
+                runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+
+    def test_record_digest_mismatch_and_existing_artifact_fail_before_execution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            fixture.config = dataclasses.replace(
+                fixture.config,
+                expected_deployment_record_digest="sha256:" + "0" * 64,
+            )
+            with self.assertRaisesRegex(runner.RunnerError, "deployment-record-digest-mismatch"):
+                runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            existing = runner.create_run_directory(
+                fixture.config.evidence_parent,
+                deployment_record_digest=fixture.deployment_record_digest,
+                run_id=fixture.config.run_id,
+            )
+            (existing / "runner.py").write_bytes(b"preexisting")
+            parent_fd = os.open(fixture.config.evidence_parent, os.O_RDONLY | os.O_DIRECTORY)
+            digest_fd = os.open(existing.parent.name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=parent_fd)
+            run_fd = os.open(existing.name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=digest_fd)
+            with mock.patch.object(
+                runner,
+                "_create_run_directory_held",
+                return_value=(existing, parent_fd, digest_fd, run_fd),
+            ):
+                with self.assertRaisesRegex(runner.RunnerError, "artifact-exists"):
+                    runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual((existing / "runner.py").read_bytes(), b"preexisting")
+            self.assertEqual(fixture.calls, [])
+
+    def test_reviewed_source_preflight_and_postflight_drift_fail_closed(self):
+        mutations = (
+            (
+                "truncate",
+                lambda fixture: (
+                    fixture.config.verifier_path.chmod(0o644),
+                    fixture.config.verifier_path.write_bytes(b"x"),
+                ),
+            ),
+            ("chmod", lambda fixture: fixture.config.runner_path.chmod(0o600)),
+            (
+                "chown-metadata",
+                lambda fixture: os.chown(
+                    fixture.config.runner_path, os.geteuid(), os.getegid()
+                ),
+            ),
+            (
+                "link-count",
+                lambda fixture: os.link(
+                    fixture.config.verifier_path,
+                    fixture.config.verifier_path.parent / "postflight-alias.py",
+                ),
+            ),
+            (
+                "ancestor-symlink",
+                lambda fixture: (
+                    fixture.config.runner_path.parent.rename(
+                        fixture.config.runner_path.parent.with_name("reviewed-source-held")
+                    ),
+                    fixture.config.runner_path.parent.symlink_to(
+                        fixture.config.runner_path.parent.with_name("reviewed-source-held"),
+                        target_is_directory=True,
+                    ),
+                ),
+            ),
+            ("mtime", lambda fixture: os.utime(fixture.config.verifier_path, ns=(1, 1))),
+            (
+                "replacement",
+                lambda fixture: (
+                    (fixture.config.runner_path.parent / "replacement.py").write_bytes(fixture.runner_bytes),
+                    os.replace(fixture.config.runner_path.parent / "replacement.py", fixture.config.runner_path),
+                ),
+            ),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+
+                def mutating_executor(argv, **kwargs):
+                    mutate(fixture)
+                    kwargs["stdout"].write(b'{"status":"pass"}\n')
+                    kwargs["stdout"].flush()
+                    return types.SimpleNamespace(returncode=0)
+
+                with self.assertRaisesRegex(
+                    runner.RunnerError, "reviewed-source-drift"
+                ) as caught:
+                    runner.run_reviewed_verifier(fixture.config, executor=mutating_executor)
+                evidence = caught.exception.evidence_path
+                self.assertIsNotNone(evidence)
+                self.assertEqual(len(list(evidence.iterdir())), 12)
+                self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_reviewed_runner_and_verifier_must_be_nonwritable_nonexecutable(self):
+        for label, mode in (("owner-write", 0o644), ("execute", 0o555)):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+                fixture.config.runner_path.chmod(mode)
+                with self.assertRaisesRegex(runner.RunnerError, "reviewed-source-mode"):
+                    runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+                self.assertEqual(fixture.calls, [])
+
+    def test_run_directory_is_not_reopened_through_an_absolute_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            observed_absolute_opens = []
+            real_open = runner.os.open
+
+            def capture_open(path, *args, **kwargs):
+                if Path(path).is_absolute():
+                    observed_absolute_opens.append(Path(path))
+                return real_open(path, *args, **kwargs)
+
+            with mock.patch.object(runner.os, "open", side_effect=capture_open):
+                evidence = runner.run_reviewed_verifier(
+                    fixture.config, executor=fixture.executor
+                )
+            self.assertNotIn(evidence.parent, observed_absolute_opens)
+            self.assertNotIn(evidence, observed_absolute_opens)
+
+    def test_executor_exception_still_freezes_a_complete_truthful_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def failing_executor(argv, **kwargs):
+                kwargs["stdout"].write(b"partial raw stdout\n")
+                kwargs["stdout"].flush()
+                raise OSError("SECRET executable path detail")
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "executor-invocation-failed"
+            ) as caught:
+                runner.run_reviewed_verifier(fixture.config, executor=failing_executor)
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            self.assertEqual(
+                set(path.name for path in evidence.iterdir()),
+                {
+                    "runner.py", "runner.sha256", "verifier.py", "verifier.sha256",
+                    "source-review.json", "input-binding.json", "execution-record.json",
+                    "stdout.json", "stderr.txt", "exit-code.txt",
+                    "deployment-record.json", "SHA256SUMS",
+                },
+            )
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertIsNone(execution["child_returncode"])
+            self.assertEqual(execution["executor_error_code"], "executor-invocation-failed")
+            self.assertNotIn("SECRET", json.dumps(execution))
+            self.assertEqual((evidence / "stdout.json").read_bytes(), b"partial raw stdout\n")
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"not-started\n")
+            for artifact in evidence.iterdir():
+                self.assertEqual(stat.S_IMODE(artifact.stat().st_mode), 0o444)
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+            stdout = __import__("io").StringIO()
+            stderr = __import__("io").StringIO()
+            with mock.patch.object(
+                runner,
+                "run_reviewed_verifier",
+                side_effect=runner.RunnerError(
+                    "executor-invocation-failed", evidence_path=evidence
+                ),
+            ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                exit_code = runner.main([
+                    "--source-review", str(fixture.config.source_review_path),
+                    "--deployment-record", str(fixture.config.deployment_record_path),
+                ])
+            self.assertNotEqual(exit_code, 0)
+            handoff = json.loads(stdout.getvalue())
+            self.assertEqual(handoff["evidence_directory"], str(evidence))
+            self.assertEqual(
+                handoff["sha256sums_digest"],
+                verifier.sha256_digest((evidence / "SHA256SUMS").read_bytes()),
+            )
+            self.assertEqual(json.loads(stderr.getvalue())["error_code"], "executor-invocation-failed")
+
+    def test_oversized_child_stream_fails_closed_and_bundle_is_frozen(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def oversized_executor(argv, **kwargs):
+                kwargs["stdout"].write(b"x" * 65)
+                kwargs["stdout"].flush()
+                return types.SimpleNamespace(returncode=0)
+
+            with mock.patch.object(runner, "_MAX_CHILD_STREAM_BYTES", 64, create=True):
+                with self.assertRaisesRegex(
+                    runner.RunnerError, "child-output-too-large"
+                ) as caught:
+                    runner.run_reviewed_verifier(
+                        fixture.config, executor=oversized_executor
+                    )
+            evidence = caught.exception.evidence_path
+            self.assertIsNotNone(evidence)
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"0\n")
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_signal_exit_is_preserved_in_a_complete_frozen_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+
+            def signaled_executor(argv, **kwargs):
+                return types.SimpleNamespace(returncode=-9)
+
+            evidence = runner.run_reviewed_verifier(
+                fixture.config, executor=signaled_executor
+            )
+            self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"-9\n")
+            self.assertEqual(
+                json.loads((evidence / "execution-record.json").read_bytes())[
+                    "child_returncode"
+                ],
+                -9,
+            )
+            self.assertEqual(len(list(evidence.iterdir())), 12)
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_review_record_requires_exact_canonical_raw_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            fixture.config.source_review_path.write_bytes(fixture.source_review_bytes + b"\n")
+            with self.assertRaisesRegex(runner.RunnerError, "review-record-not-canonical"):
+                runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+
+    def test_source_hardlink_and_wrong_owner_contract_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            os.link(fixture.config.verifier_path, fixture.config.verifier_path.parent / "alias.py")
+            with self.assertRaisesRegex(runner.RunnerError, "reviewed-source-link-count"):
+                runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+
+    def test_production_root_identity_is_not_configurable_and_source_owner_is_checked(self):
+        self.assertNotIn("expected_effective_uid", runner.RunnerConfig.__dataclass_fields__)
+        self.assertNotIn("expected_effective_gid", runner.RunnerConfig.__dataclass_fields__)
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            wrong_uid = os.geteuid() + 1
+            with mock.patch.object(runner, "_root_uid", return_value=wrong_uid), \
+                mock.patch.object(runner.os, "geteuid", return_value=wrong_uid):
+                with self.assertRaisesRegex(runner.RunnerError, "reviewed-source-owner"):
+                    runner.run_reviewed_verifier(
+                        fixture.config, executor=fixture.executor
+                    )
+            self.assertEqual(fixture.calls, [])
+
+    def test_read_only_binding_descriptor_rejects_child_write(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            observed_errno = None
+
+            def write_attempt_executor(argv, **kwargs):
+                nonlocal observed_errno
+                binding_fd = kwargs["pass_fds"][1]
+                try:
+                    os.write(binding_fd, b"tamper")
+                except OSError as error:
+                    observed_errno = error.errno
+                return types.SimpleNamespace(returncode=0)
+
+            evidence = runner.run_reviewed_verifier(
+                fixture.config, executor=write_attempt_executor
+            )
+            self.assertEqual(observed_errno, errno.EBADF)
+            binding = (evidence / "input-binding.json").read_bytes()
+            self.assertEqual(binding, verifier.canonical_json_bytes(json.loads(binding)))
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            with mock.patch.object(runner, "_root_uid", return_value=os.geteuid() + 1):
+                with self.assertRaisesRegex(runner.RunnerError, "runner-identity-invalid"):
+                    runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+            self.assertEqual(fixture.calls, [])
+
+    def test_cli_unknown_flag_is_one_bounded_json_error_without_traceback_or_path(self):
+        stdout = __import__("io").StringIO()
+        stderr = __import__("io").StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = runner.main([
+                "--source-review", "/SECRET/source-review.json",
+                "--deployment-record", "/SECRET/deployment-record.json",
+                "--unknown", "CREDENTIAL-SENTINEL",
+            ])
+        self.assertNotEqual(exit_code, 0)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+        error = json.loads(stderr.getvalue())
+        self.assertEqual(error["record_type"], "stage-d-private-deployment-runner-error-v1")
+        self.assertNotIn("traceback", stderr.getvalue().lower())
+        self.assertNotIn("SECRET", stderr.getvalue())
+        self.assertNotIn("CREDENTIAL-SENTINEL", stderr.getvalue())
+
+    def test_cli_rejects_missing_duplicate_relative_and_path_alternative_inputs(self):
+        cases = (
+            (),
+            ("--source-review", "/review.json"),
+            ("--source-review", "/a", "--source-review", "/b"),
+            ("--source-review", "relative.json", "--deployment-record", "/record.json"),
+            ("--source-review", "/review.json", "--verifier-path", "/tmp/verifier.py"),
+        )
+        for arguments in cases:
+            with self.subTest(arguments=arguments):
+                stdout = __import__("io").StringIO()
+                stderr = __import__("io").StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    exit_code = runner.main(arguments)
+                self.assertNotEqual(exit_code, 0)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+                self.assertIn(
+                    json.loads(stderr.getvalue())["error_code"],
+                    {"cli-arguments-invalid", "cli-path-invalid"},
+                )
+
+    def test_fake_runner_never_opens_private_runtime_paths_or_imports_runtime_modules(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            opened_paths = []
+            real_open_source = runner._open_absolute_nofollow
+
+            def capture_source_open(path, **kwargs):
+                opened_paths.append(Path(path))
+                return real_open_source(path, **kwargs)
+
+            runtime_modules_before = {
+                name for name in sys.modules if name.startswith("tools.ghb_phase1b")
+            }
+            with mock.patch.object(
+                runner, "_open_absolute_nofollow", side_effect=capture_source_open
+            ), mock.patch.object(
+                runner.subprocess,
+                "run",
+                side_effect=AssertionError("real executor called"),
+            ):
+                runner.run_reviewed_verifier(
+                    fixture.config, executor=fixture.executor
+                )
+            self.assertTrue(opened_paths)
+            self.assertTrue(
+                all(
+                    not str(path).startswith(("/opt/", "/var/lib/"))
+                    for path in opened_paths
+                )
+            )
+            self.assertEqual(
+                {name for name in sys.modules if name.startswith("tools.ghb_phase1b")},
+                runtime_modules_before,
+            )
+
+    def test_main_prints_separate_sha256sums_digest_and_preserves_child_exit(self):
+        for child_returncode in (0, 23):
+            with self.subTest(child_returncode=child_returncode), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary), returncode=child_returncode)
+                evidence = runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+                stdout = __import__("io").StringIO()
+                stderr = __import__("io").StringIO()
+                with mock.patch.object(runner, "run_reviewed_verifier", return_value=evidence), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    observed_exit = runner.main([
+                        "--source-review", str(fixture.config.source_review_path),
+                        "--deployment-record", str(fixture.config.deployment_record_path),
+                    ])
+                self.assertEqual(observed_exit, child_returncode)
+                self.assertEqual(stderr.getvalue(), "")
+                self.assertEqual(len(stdout.getvalue().splitlines()), 1)
+                handoff = json.loads(stdout.getvalue())
+                self.assertEqual(handoff["evidence_directory"], str(evidence))
+                self.assertEqual(
+                    handoff["sha256sums_digest"],
+                    verifier.sha256_digest((evidence / "SHA256SUMS").read_bytes()),
+                )
 
 
 if __name__ == "__main__":
