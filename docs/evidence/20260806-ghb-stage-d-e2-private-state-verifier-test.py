@@ -4442,7 +4442,10 @@ class VerifierCliTests(unittest.TestCase):
         stderr.buffer.write = mock.Mock()
         real_reject_unexpected_fds = verifier._reject_unexpected_file_descriptors
         harness_source_fds = frozenset(
-            source.fd for source in _HELD_MODULE_SOURCES.values()
+            (
+                _HELD_MODULE_SOURCES["stage_d_private_state_runner"].fd,
+                _HELD_MODULE_SOURCES["stage_d_private_state_verifier"].fd,
+            )
         )
 
         def reject_except_harness_sources(allowed: frozenset[int]) -> None:
@@ -4560,6 +4563,38 @@ class VerifierCliTests(unittest.TestCase):
             ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
             argv0=f"/proc/self/fd/{verifier_fd}",
         )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, b"")
+        self.assertEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
+
+    def test_cli_rejects_a_third_registered_held_module_source_descriptor(self):
+        verifier_fd, binding_fd, record_fd, materials = self.make_cli_fds()
+        module_name = "stage_d_private_state_unexpected_cli_source"
+        self.assertNotIn(module_name, _HELD_MODULE_SOURCES)
+        with tempfile.TemporaryDirectory() as temporary:
+            source_path = Path(temporary) / "unexpected-source.py"
+            source_path.write_bytes(b'VALUE = "unexpected"\n')
+            load_module(module_name, source_path)
+            try:
+                with patched_synthetic_cli_constants(
+                    materials
+                ), synthetic_task5_observations(
+                    facts=materials["facts"],
+                    verifier_fd=verifier_fd,
+                ):
+                    code, stdout, stderr = self.invoke_main(
+                        [
+                            "--binding-fd",
+                            str(binding_fd),
+                            "--deployment-record-fd",
+                            str(record_fd),
+                        ],
+                        argv0=f"/proc/self/fd/{verifier_fd}",
+                    )
+            finally:
+                _release_held_module_source(module_name)
+                sys.modules.pop(module_name, None)
+        self.assertNotIn(module_name, _HELD_MODULE_SOURCES)
         self.assertNotEqual(code, 0)
         self.assertEqual(stdout, b"")
         self.assertEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
