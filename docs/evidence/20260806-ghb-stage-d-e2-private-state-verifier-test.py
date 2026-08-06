@@ -302,6 +302,85 @@ TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE = (
     ),
 )
 
+# Every navigation entry has a per-test oracle.  The row-level reject tuple
+# must equal the union of these bindings, so one test cannot satisfy another.
+COVERAGE_TEST_REJECT_BINDINGS = {
+    ("wrong real/effective/saved/filesystem UID or GID", "ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection"): (
+        "uid-real-mismatch", "uid-effective-mismatch", "uid-saved-mismatch",
+        "uid-filesystem-mismatch", "gid-real-mismatch", "gid-effective-mismatch",
+        "gid-saved-mismatch", "gid-filesystem-mismatch",
+    ),
+    ("non-empty supplementary groups", "ProcessContractTests.test_status_groups_and_runtime_groups_are_independently_empty"): ("groups-not-empty",),
+    ("any non-zero capability set or NoNewPrivs=0", "ProcessContractTests.test_each_capability_set_is_independently_zero"): (
+        "capinh-not-zero", "capprm-not-zero", "capeff-not-zero", "capbnd-not-zero", "capamb-not-zero",
+    ),
+    ("any non-zero capability set or NoNewPrivs=0", "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed"): ("no-new-privs-not-one",),
+    ("cwd/umask/environment drift", "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed"): ("cwd-mismatch", "umask-mismatch"),
+    ("cwd/umask/environment drift", "ProcessContractTests.test_each_expected_environment_value_has_a_distinct_rejection"): (
+        "environment-lc-all-mismatch", "environment-pythondontwritebytecode-mismatch", "environment-pythonpath-mismatch",
+    ),
+    ("cwd/umask/environment drift", "ProcessContractTests.test_environment_is_exact_and_rejects_unknown_keys"): ("environment-keys-mismatch",),
+    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_network_contract_rejects_frozen_parent_namespace_reuse"): ("network-namespace-not-isolated",),
+    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_ipv4_default_route_is_rejected"): ("ipv4-external-routes-present",),
+    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_ipv6_default_route_is_rejected"): ("ipv6-external-routes-present",),
+    ("AF_INET/AF_INET6 socket creation", "SocketAuditHookTests.test_inet_socket_creation_terminates_before_connect"): ("network-family-forbidden",),
+    ("runner/verifier source replacement or digest drift", "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources"): ("runner-digest-mismatch", "verifier-digest-mismatch"),
+    ("runner/verifier source replacement or digest drift", "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed"): ("reviewed-source-drift",),
+    ("existing run directory/artifact overwrite attempt", "RootRunnerTests.test_create_run_directory_is_fresh_and_rejects_reuse"): ("run-directory-exists",),
+    ("existing run directory/artifact overwrite attempt", "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution"): ("artifact-exists",),
+    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_every_mapping_boundary_rejects_missing_and_unknown_fields"): ("deployment-record-fields-invalid",),
+    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_top_level_metadata_is_strict"): ("deployment-record-type-invalid",),
+    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_fixed_runtime_digests_paths_and_validation_states_reject_drift"): (
+        "source-path-mismatch", "exact-argv-digest-mismatch", "binding-set-digest-mismatch",
+    ),
+    ("Deployment Record field/digest/path drift", "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution"): ("deployment-record-digest-mismatch",),
+    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_wrong_head_is_rejected_before_deployed_imports"): ("source-git-head-mismatch",),
+    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_dirty_tracked_or_untracked_source_is_rejected"): ("source-git-dirty",),
+    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_any_configured_remote_is_rejected"): ("source-git-remotes-present",),
+    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_runtime_source_digest_drift_is_rejected"): ("source-digest-mismatch",),
+    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_symlink_at_each_controlled_parent_level_and_leaf_is_rejected"): ("symlink-forbidden",),
+    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_hardlinked_file_leaf_is_rejected"): ("hardlink-forbidden",),
+    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_fifo_and_socket_file_leaves_are_rejected"): ("special-file-forbidden",),
+    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathContinuationTests.test_parent_rename_to_directory_or_symlink_swap_fails_closed_in_a_loop"): ("directory-binding-changed",),
+    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathContinuationTests.test_byte_change_between_hash_read_and_final_stat_fails_closed"): ("file-changed-while-read",),
+    ("Termination/Replay/Canary owner/mode/path drift", "TerminationRootVerificationTests.test_descriptor_scan_returns_only_closed_directory_facts"): (),
+    ("Termination/Replay/Canary owner/mode/path drift", "DescriptorRelativePathContinuationTests.test_wrong_directory_owner_is_rejected"): ("directory-owner-mismatch",),
+    ("Termination/Replay/Canary owner/mode/path drift", "DescriptorRelativePathTests.test_permissive_directory_and_file_modes_are_rejected"): ("directory-mode-mismatch",),
+    ("Termination/Replay/Canary owner/mode/path drift", "DeploymentRecordTests.test_state_roots_are_fixed_and_future_targets_are_record_derived_absent_children"): (
+        "termination-root-path-mismatch", "replay-registry-path-invalid", "canary-root-invalid",
+    ),
+    ("Authority extra/missing/unready/stale projection", "AuthorityVerificationTests.test_raw_probe_projection_rejects_missing_extra_and_natural_language_fields"): ("authority-probe-fields-invalid",),
+    ("Authority extra/missing/unready/stale projection", "AuthorityVerificationTests.test_raw_probe_projection_rejects_identity_digest_and_readiness_drift"): ("authority-probe-not-ready", "authority-probe-ledger-head-invalid"),
+    ("replay or Canary exact target exists", "DescriptorRelativePathContinuationTests.test_absent_target_rejects_an_existing_exact_file_or_symlink"): ("target-present",),
+    ("credential bytes appear in stdout/stderr", "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished"): ("verifier-transcript-invalid",),
+    ("credential bytes appear in stdout/stderr", "RootRunnerTests.test_credential_bytes_in_either_child_stream_fail_closed_without_republication"): ("verifier-transcript-invalid",),
+    ("global Provider/Canary/M0/Attestation claim appears", "PrivateDeploymentAggregationTests.test_global_claim_mutations_are_rejected_by_the_final_claim_boundary"): ("claim-boundary-invalid",),
+    ("global Provider/Canary/M0/Attestation claim appears", "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished"): ("verifier-transcript-invalid",),
+    ("global Provider/Canary/M0/Attestation claim appears", "RootRunnerTests.test_credential_flags_and_category_keys_are_value_and_path_closed"): ("verifier-transcript-invalid",),
+    ("exit/status/stdout/stderr disagreement", "RootRunnerTests.test_verifier_transcript_disagreements_fail_closed_with_raw_evidence"): ("verifier-transcript-invalid",),
+    ("mutated post-run reviewed-source descriptor", "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed"): ("reviewed-source-drift",),
+    ("closed success transcript semantics", "RootRunnerTests.test_ordinary_result_key_cannot_hide_credential_sentinel"): ("verifier-transcript-invalid",),
+    ("closed success transcript semantics", "RootRunnerTests.test_nested_result_mappings_reject_ordinary_unknown_fields"): ("verifier-transcript-invalid",),
+    ("closed success transcript semantics", "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound"): ("verifier-transcript-invalid",),
+    ("closed success transcript semantics", "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope"): ("verifier-transcript-invalid",),
+    ("closed success transcript semantics", "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound"): ("verifier-transcript-invalid",),
+    ("bounded child lifecycle and supervisor cleanup", "ProcessCleanupSafetyTests.test_cleanup_never_signals_a_reaped_or_disarmed_process_group"): (),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_deadline_failure_freezes_partial_streams_with_real_killed_returncode"): ("child-deadline-exceeded",),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_deadline_transcript_is_never_relabelled_as_success"): ("child-deadline-exceeded",),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_default_executor_kills_entire_process_group_before_returning"): (),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_supervisor_wait_error_terminates_group_before_freezing_bundle"): ("child-supervision-failed",),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_cleanup_base_exceptions_rethrow_only_after_confirmed_termination"): (),
+    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_process_group_termination_failure_never_emits_immutable_handoff"): ("child-process-group-termination-failed",),
+    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_stdout_is_hard_bounded_while_draining"): ("source-git-output-too-large",),
+    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_stderr_is_hard_bounded_while_draining"): ("source-git-output-too-large",),
+    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_timeout_kills_helper_and_its_child_before_returning"): ("source-git-timeout",),
+    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_success_waits_for_the_entire_process_group"): ("source-git-timeout",),
+    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_success_output_requires_strict_utf8"): ("source-git-output-invalid",),
+    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_private_home_cardinality_reads_only_allowed_count_plus_one"): ("directory-entries-invalid",),
+    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_many_private_home_entries_reject_before_file_or_deployed_scan"): ("directory-entries-invalid",),
+    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_valid_private_home_uses_two_bounded_enumerations"): (),
+}
+
 
 @contextlib.contextmanager
 def fd_containing(data: bytes):
@@ -1015,13 +1094,11 @@ class DeployedSourceVerificationTests(unittest.TestCase):
             )
             helper.chmod(0o755)
             run_temp_git(repository, "config", "alias.invalid-output", f"!{helper}")
-            try:
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "^source-git-output-invalid$"
+            ) as caught:
                 verifier._run_source_git(repository, "invalid-output")
-            except Exception as error:
-                self.assertIs(type(error), verifier.VerificationError)
-                self.assertEqual(str(error), "source-git-output-invalid")
-            else:
-                self.fail("invalid Git stdout was accepted")
+            self.assertIs(type(caught.exception), verifier.VerificationError)
 
     def test_wrong_head_is_rejected_before_deployed_imports(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -2931,12 +3008,19 @@ class SocketAuditHookTests(unittest.TestCase):
         program = f"""
 import importlib.util
 import socket
+import sys
 spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER_PATH)!r})
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.install_socket_audit_hook()
-sock = socket.socket(socket.{family}, socket.SOCK_STREAM)
-sock.close()
+try:
+    sock = socket.socket(socket.{family}, socket.SOCK_STREAM)
+except module.VerificationError as error:
+    sys.stderr.buffer.write(module.canonical_json_bytes({{"error": str(error)}}) + b"\\n")
+    sys.stderr.buffer.flush()
+    raise SystemExit(23)
+else:
+    sock.close()
 """
         return subprocess.run(
             [sys.executable, "-I", "-c", program],
@@ -2955,7 +3039,15 @@ sock.close()
             result = self.run_isolated_socket_creation(family)
             with self.subTest(family=family):
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("network-family-forbidden", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(
+                    result.stderr,
+                    '{"error":"network-family-forbidden"}\n',
+                )
+                self.assertEqual(
+                    json.loads(result.stderr),
+                    {"error": "network-family-forbidden"},
+                )
 
     def test_other_network_socket_families_are_closed_without_a_socket_syscall(self):
         program = f"""
@@ -2966,7 +3058,12 @@ spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.install_socket_audit_hook()
-sys.audit("socket.__new__", None, socket.AF_PACKET, socket.SOCK_RAW, 0)
+try:
+    sys.audit("socket.__new__", None, socket.AF_PACKET, socket.SOCK_RAW, 0)
+except module.VerificationError as error:
+    sys.stderr.buffer.write(module.canonical_json_bytes({{"error": str(error)}}) + b"\\n")
+    sys.stderr.buffer.flush()
+    raise SystemExit(23)
 """
         result = subprocess.run(
             [sys.executable, "-I", "-c", program],
@@ -2976,7 +3073,11 @@ sys.audit("socket.__new__", None, socket.AF_PACKET, socket.SOCK_RAW, 0)
             env={"PYTHONDONTWRITEBYTECODE": "1"},
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("network-family-forbidden", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, '{"error":"network-family-forbidden"}\n')
+        self.assertEqual(
+            json.loads(result.stderr), {"error": "network-family-forbidden"}
+        )
 
 
 class DeploymentRecordTests(unittest.TestCase):
@@ -7029,39 +7130,29 @@ class RootRunnerTests(unittest.TestCase):
 
 class AdversarialMatrixCoverageTests(unittest.TestCase):
     def assert_coverage_rows_execute(self, coverage_rows):
-        original_verification_error = verifier.VerificationError
-        original_runner_error = runner.RunnerError
+        original_assert_raises_regex = unittest.TestCase.assertRaisesRegex
         original_subprocess_run = subprocess.run
 
         for row_label, test_names, expected_reject_codes in coverage_rows:
-            with self.subTest(row=row_label):
-                observed_reject_codes: set[str] = set()
-
-                class RecordingVerificationError(original_verification_error):
-                    def __init__(self, code, *args, **kwargs):
-                        if isinstance(code, str):
-                            observed_reject_codes.add(code)
-                        super().__init__(code, *args, **kwargs)
-
-                class RecordingRunnerError(original_runner_error):
-                    def __init__(self, code, *args, **kwargs):
-                        if isinstance(code, str):
-                            observed_reject_codes.add(code)
-                        super().__init__(code, *args, **kwargs)
-
-                def recording_subprocess_run(*args, **kwargs):
-                    completed = original_subprocess_run(*args, **kwargs)
-                    for stream in (completed.stdout, completed.stderr):
-                        if isinstance(stream, bytes):
-                            stream = stream.decode("utf-8", errors="replace")
-                        if isinstance(stream, str):
-                            observed_reject_codes.update(
-                                code for code in expected_reject_codes if code in stream
-                            )
-                    return completed
-
-                suite = unittest.TestSuite()
+            # Keep assertion failures visible to negative oracle self-tests;
+            # unittest subTest would consume them into the outer test result.
+            with contextlib.nullcontext():
+                per_test_codes = {}
                 for qualified_name in test_names:
+                    binding_key = (row_label, qualified_name)
+                    self.assertIn(binding_key, COVERAGE_TEST_REJECT_BINDINGS)
+                    per_test_codes[qualified_name] = set(
+                        COVERAGE_TEST_REJECT_BINDINGS[binding_key]
+                    )
+                self.assertEqual(
+                    set(expected_reject_codes),
+                    set().union(*per_test_codes.values()),
+                    f"{row_label}: row codes do not equal per-test bindings",
+                )
+
+                for qualified_name in test_names:
+                    observed_reject_codes: set[str] = set()
+                    required_reject_codes = per_test_codes[qualified_name]
                     case_name, method_name = qualified_name.split(".", 1)
                     case_type = globals().get(case_name)
                     self.assertIsNotNone(case_type, f"{row_label}: missing {case_name}")
@@ -7073,28 +7164,86 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
                         callable(getattr(case_type, method_name, None)),
                         f"{row_label}: missing {qualified_name}",
                     )
-                    suite.addTest(case_type(method_name))
 
-                result = unittest.TestResult()
-                with mock.patch.object(
-                    verifier, "VerificationError", RecordingVerificationError
-                ), mock.patch.object(
-                    runner, "RunnerError", RecordingRunnerError
-                ), mock.patch.object(
-                    subprocess, "run", side_effect=recording_subprocess_run
-                ):
-                    suite.run(result)
+                    class RecordingRaisesContext:
+                        def __init__(self, context):
+                            self.context = context
 
-                self.assertEqual(result.testsRun, len(test_names), row_label)
-                self.assertEqual(result.skipped, [], row_label)
-                self.assertEqual(result.failures, [], row_label)
-                self.assertEqual(result.errors, [], row_label)
-                self.assertEqual(
-                    set(expected_reject_codes) - observed_reject_codes,
-                    set(),
-                    f"{row_label}: declared reject codes were not exercised; "
-                    f"observed={sorted(observed_reject_codes)}",
-                )
+                        def __enter__(self):
+                            self.context.__enter__()
+                            return self
+
+                        def __exit__(self, exc_type, exc_value, traceback):
+                            matched = self.context.__exit__(
+                                exc_type, exc_value, traceback
+                            )
+                            if matched and exc_value is not None:
+                                code = getattr(exc_value, "code", str(exc_value))
+                                if isinstance(code, str):
+                                    observed_reject_codes.add(code)
+                            return matched
+
+                        @property
+                        def exception(self):
+                            return self.context.exception
+
+                    def recording_assert_raises_regex(
+                        test_case, expected_exception, expected_regex, *args, **kwargs
+                    ):
+                        context = RecordingRaisesContext(
+                            original_assert_raises_regex(
+                                test_case, expected_exception, expected_regex
+                            )
+                        )
+                        if args:
+                            with context:
+                                args[0](*args[1:], **kwargs)
+                            return None
+                        return context
+
+                    def recording_subprocess_run(*args, **kwargs):
+                        completed = original_subprocess_run(*args, **kwargs)
+                        stderr_bytes = completed.stderr
+                        if isinstance(stderr_bytes, str):
+                            stderr_bytes = stderr_bytes.encode("utf-8")
+                        if completed.returncode != 0 and isinstance(
+                            stderr_bytes, bytes
+                        ):
+                            try:
+                                failure = json.loads(stderr_bytes.decode("utf-8"))
+                            except (UnicodeDecodeError, json.JSONDecodeError):
+                                failure = None
+                            if (
+                                isinstance(failure, dict)
+                                and set(failure) == {"error"}
+                                and verifier.canonical_json_bytes(failure) + b"\n"
+                                == stderr_bytes
+                                and isinstance(failure["error"], str)
+                            ):
+                                observed_reject_codes.add(failure["error"])
+                        return completed
+
+                    result = unittest.TestResult()
+                    with mock.patch.object(
+                        unittest.TestCase,
+                        "assertRaisesRegex",
+                        recording_assert_raises_regex,
+                    ), mock.patch.object(
+                        subprocess, "run", side_effect=recording_subprocess_run
+                    ):
+                        unittest.TestSuite((case_type(method_name),)).run(result)
+
+                    self.assertEqual(result.testsRun, 1, qualified_name)
+                    self.assertEqual(result.skipped, [], qualified_name)
+                    self.assertEqual(result.failures, [], qualified_name)
+                    self.assertEqual(result.errors, [], qualified_name)
+                    self.assertEqual(
+                        required_reject_codes - observed_reject_codes,
+                        set(),
+                        f"{row_label} / {qualified_name}: declared reject codes "
+                        "were not exercised by a matching rejection; "
+                        f"observed={sorted(observed_reject_codes)}",
+                    )
 
     def test_every_matrix_row_executes_real_tests_and_observes_each_reject_code(self):
         self.assertEqual(len(ADVERSARIAL_MATRIX_COVERAGE), 16)
@@ -7117,6 +7266,103 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
         self.assertEqual(len(regression_names), 20)
         self.assertEqual(len(set(regression_names)), 20)
         self.assert_coverage_rows_execute(TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE)
+
+    def test_coverage_oracle_rejects_a_constructed_but_unraised_error_code(self):
+        class ConstructOnlyTests(unittest.TestCase):
+            def test_construct_only(self):
+                verifier.VerificationError("network-family-forbidden")
+
+        mutation_coverage = (
+            (
+                "constructed error is not a reject path",
+                ("ConstructOnlyTests.test_construct_only",),
+                ("network-family-forbidden",),
+            ),
+        )
+        with mock.patch.dict(globals(), {"ConstructOnlyTests": ConstructOnlyTests}), \
+            mock.patch.dict(
+                COVERAGE_TEST_REJECT_BINDINGS,
+                {
+                    (
+                        "constructed error is not a reject path",
+                        "ConstructOnlyTests.test_construct_only",
+                    ): ("network-family-forbidden",)
+                },
+            ), \
+            self.assertRaisesRegex(
+                AssertionError, "declared reject codes were not exercised by a matching rejection"
+            ):
+            self.assert_coverage_rows_execute(mutation_coverage)
+
+    def test_coverage_oracle_does_not_credit_one_test_for_another(self):
+        class CrossBoundTests(unittest.TestCase):
+            def test_unrelated_reject(self):
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "^network-family-forbidden$"
+                ):
+                    raise verifier.VerificationError("network-family-forbidden")
+
+            def test_missing_reject(self):
+                pass
+
+        row_label = "cross-test observation is forbidden"
+        mutation_coverage = (
+            (
+                row_label,
+                (
+                    "CrossBoundTests.test_unrelated_reject",
+                    "CrossBoundTests.test_missing_reject",
+                ),
+                ("network-family-forbidden",),
+            ),
+        )
+        mutation_bindings = {
+            (row_label, "CrossBoundTests.test_unrelated_reject"): (),
+            (row_label, "CrossBoundTests.test_missing_reject"): (
+                "network-family-forbidden",
+            ),
+        }
+        with mock.patch.dict(globals(), {"CrossBoundTests": CrossBoundTests}), \
+            mock.patch.dict(COVERAGE_TEST_REJECT_BINDINGS, mutation_bindings), \
+            self.assertRaisesRegex(
+                AssertionError,
+                "CrossBoundTests.test_missing_reject.*matching rejection",
+            ):
+            self.assert_coverage_rows_execute(mutation_coverage)
+
+    def test_coverage_oracle_rejects_noncanonical_child_error_text(self):
+        class UnstructuredChildFailureTests(unittest.TestCase):
+            def test_unstructured_child_failure(self):
+                completed = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; "
+                        "sys.stderr.write('network-family-forbidden\\n'); "
+                        "raise SystemExit(23)",
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(completed.returncode, 0)
+
+        row_label = "unstructured child text is not a reject envelope"
+        qualified_name = (
+            "UnstructuredChildFailureTests.test_unstructured_child_failure"
+        )
+        mutation_coverage = (
+            (row_label, (qualified_name,), ("network-family-forbidden",)),
+        )
+        with mock.patch.dict(
+            globals(), {"UnstructuredChildFailureTests": UnstructuredChildFailureTests}
+        ), mock.patch.dict(
+            COVERAGE_TEST_REJECT_BINDINGS,
+            {(row_label, qualified_name): ("network-family-forbidden",)},
+        ), self.assertRaisesRegex(
+            AssertionError, "declared reject codes were not exercised by a matching rejection"
+        ):
+            self.assert_coverage_rows_execute(mutation_coverage)
 
 
 if __name__ == "__main__":
