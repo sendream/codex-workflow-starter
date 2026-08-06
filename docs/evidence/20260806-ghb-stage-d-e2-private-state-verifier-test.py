@@ -7,6 +7,7 @@ import errno
 import hashlib
 import importlib._bootstrap_external
 import importlib.util
+import json
 import os
 import socket
 import stat
@@ -3010,6 +3011,754 @@ class DescriptorRelativePathTests(unittest.TestCase):
                         expected_gid=os.getgid(),
                         expected_mode=0o700,
                     )
+
+
+def valid_task5_facts() -> dict[str, object]:
+    return {
+        "process": {
+            "uids": [997, 997, 997, 997],
+            "gids": [988, 988, 988, 988],
+            "groups": [],
+            "capabilities": {
+                "CapInh": 0,
+                "CapPrm": 0,
+                "CapEff": 0,
+                "CapBnd": 0,
+                "CapAmb": 0,
+            },
+            "no_new_privs": 1,
+            "cwd": "/",
+            "umask": "0077",
+            "environment": {
+                "LC_ALL": "C.UTF-8",
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONPATH": SOURCE_ROOT,
+            },
+        },
+        "network": {
+            "netns_inode": 4026533001,
+            "interfaces": ["lo"],
+            "ipv4_external_routes": [],
+            "ipv6_external_routes": [],
+        },
+        "deployed_source": {
+            "record_type": "stage-d-deployed-source-verification-v1",
+            "path": SOURCE_ROOT,
+            "runtime_commit": RUNTIME_COMMIT,
+            "git_head": RUNTIME_COMMIT,
+            "git_status": "clean",
+            "git_remote_count": 0,
+            "stage_d_source_digest": SOURCE_DIGEST,
+        },
+        "provider_home": {
+            "record_type": "stage-d-provider-home-verification-v1",
+            "path": PROVIDER_HOME,
+            "uid": 997,
+            "gid": 988,
+            "mode": "0700",
+            "allowed_files": ["auth.json"],
+            "file_count": 1,
+            "total_bytes": 4344,
+            "digest": CODEX_HOME_DIGEST,
+            "credential_file": {
+                "name": "auth.json",
+                "uid": 997,
+                "gid": 988,
+                "mode": "0600",
+                "link_count": 1,
+                "size": 4344,
+                "digest": f"sha256:{'4' * 64}",
+            },
+            "credential_file_hashed": True,
+            "credential_semantics_inspected": False,
+            "credential_content_emitted": False,
+        },
+        "termination_root": {
+            "path": TERMINATION_ROOT,
+            "device": 12,
+            "inode": 34,
+            "uid": 997,
+            "gid": 988,
+            "mode": "0700",
+        },
+        "authority": {
+            "record_type": "stage-d-private-authority-probe-v1",
+            "authority_root": TERMINATION_ROOT,
+            "authority_id": "ghb-completion-authority-v1",
+            "algorithm": "external-hmac-sha256-v1",
+            "key_id": f"sha256:{'5' * 64}",
+            "ledger_head": f"sha256:{'6' * 64}",
+            "ready": True,
+            "append_only": True,
+            "client_uid": 997,
+            "client_gid": 988,
+            "supplementary_groups": [],
+            "authority_probe_digest": "sha256:48860acab00f20bba1d5b33a15b5d7526d7f49b29ebef58629ad790005cb8344",
+        },
+        "replay": {
+            "parent_path": REPLAY_ROOT,
+            "target_name": Path(REPLAY_REGISTRY_PATH).name,
+            "target": "absent",
+        },
+        "canary": {
+            "parent_path": CANARY_PARENT,
+            "target_name": Path(CANARY_ROOT).name,
+            "target": "absent",
+        },
+    }
+
+
+def task5_dependencies(
+    *, facts: dict[str, object] | None = None, trace: list[str] | None = None
+):
+    selected = copy.deepcopy(valid_task5_facts() if facts is None else facts)
+    calls = [] if trace is None else trace
+
+    def observe(name: str):
+        def callback():
+            calls.append(name)
+            return copy.deepcopy(selected[name])
+
+        return callback
+
+    return verifier.VerificationDependencies(
+        observed_deployment_record_digest=DEPLOYMENT_RECORD_DIGEST,
+        verifier_file_fact=verifier.VerifierFileFact(
+            device=8,
+            inode=9,
+            mode=stat.S_IFREG | 0o444,
+            uid=0,
+            gid=0,
+            link_count=1,
+            size=1234,
+            mtime_ns=10,
+            ctime_ns=11,
+            digest=f"sha256:{'3' * 64}",
+            access_mode="read-only",
+        ),
+        verify_process=observe("process"),
+        verify_network=observe("network"),
+        verify_deployed_source=observe("deployed_source"),
+        verify_provider_home=observe("provider_home"),
+        verify_termination_root=observe("termination_root"),
+        verify_authority=observe("authority"),
+        verify_replay_target=observe("replay"),
+        verify_canary_target=observe("canary"),
+    )
+
+
+def task5_binding_and_record():
+    return (
+        verifier.parse_input_binding(valid_input_binding()),
+        verifier.parse_deployment_record(valid_deployment_record()),
+    )
+
+
+@contextlib.contextmanager
+def synthetic_task5_observations(
+    *,
+    facts: dict[str, object],
+    verifier_file_fact,
+    process_error: verifier.VerificationError | None = None,
+):
+    def process_observation(*_args, **_kwargs):
+        if process_error is not None:
+            raise process_error
+        return copy.deepcopy(facts["process"])
+
+    def with_status(name: str, **extra):
+        return {**copy.deepcopy(facts[name]), "status": "pass", **extra}
+
+    def absent_target(parent, target_name, **_kwargs):
+        name = "replay" if Path(parent) == Path(REPLAY_ROOT) else "canary"
+        selected = facts[name]
+        if selected["target"] != "absent":
+            raise verifier.VerificationError(f"{name}-target-present")
+        if selected["parent_path"] != str(parent) or selected["target_name"] != target_name:
+            raise verifier.VerificationError(f"{name}-target-facts-invalid")
+        return {"target_name": target_name, "status": "absent"}
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(
+            mock.patch.object(
+                verifier, "_read_verifier_file_fact", return_value=verifier_file_fact
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "verify_current_process_contract",
+                side_effect=process_observation,
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "read_network_namespace_facts",
+                return_value=copy.deepcopy(facts["network"]),
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "verify_deployed_source",
+                side_effect=lambda _record: with_status("deployed_source"),
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "verify_provider_home",
+                side_effect=lambda _record: with_status("provider_home"),
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "verify_termination_root",
+                return_value=copy.deepcopy(facts["termination_root"]),
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(
+                verifier,
+                "verify_authority",
+                side_effect=lambda _record: with_status("authority", provider_calls=0),
+            )
+        )
+        stack.enter_context(
+            mock.patch.object(verifier, "verify_absent_target", side_effect=absent_target)
+        )
+        yield
+
+
+def walk_leaf_paths(value: object, prefix: tuple[object, ...] = ()):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from walk_leaf_paths(item, prefix + (key,))
+    elif isinstance(value, list):
+        if not value:
+            yield prefix
+        else:
+            for index, item in enumerate(value):
+                yield from walk_leaf_paths(item, prefix + (index,))
+    else:
+        yield prefix
+
+
+def replace_leaf(value: object, path: tuple[object, ...]) -> None:
+    target = value
+    for component in path[:-1]:
+        target = target[component]
+    key = path[-1]
+    original = target[key]
+    if original is True:
+        replacement = False
+    elif original is False:
+        replacement = True
+    elif isinstance(original, int):
+        replacement = "wrong-type"
+    elif isinstance(original, str):
+        replacement = "wrong"
+    elif original == []:
+        replacement = ["unexpected"]
+    else:
+        raise AssertionError((path, original))
+    target[key] = replacement
+
+
+class PrivateDeploymentAggregationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        verifier.install_socket_audit_hook()
+
+    def test_complete_typed_fixture_derives_one_pass_record(self):
+        binding, record = task5_binding_and_record()
+        result = verifier.verify_private_deployment(
+            binding, record, dependencies=task5_dependencies()
+        )
+
+        self.assertEqual(result["record_type"], "stage-d-private-deployment-verification-v1")
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(len(result["checks"]), 11)
+        self.assertEqual(
+            verifier.canonical_json_bytes(result) + b"\n",
+            verifier.canonical_json_bytes(result) + b"\n",
+        )
+
+    def test_every_observed_leaf_is_typed_and_fail_closed(self):
+        binding, record = task5_binding_and_record()
+        baseline = valid_task5_facts()
+        for fact_name, fact in baseline.items():
+            for path in walk_leaf_paths(fact):
+                mutated = copy.deepcopy(baseline)
+                if path:
+                    replace_leaf(mutated[fact_name], path)
+                else:
+                    mutated[fact_name].append("unexpected")
+                with self.subTest(fact=fact_name, path=path), self.assertRaisesRegex(
+                    verifier.VerificationError, "^[a-z0-9-]+$"
+                ):
+                    verifier.verify_private_deployment(
+                        binding, record, dependencies=task5_dependencies(facts=mutated)
+                    )
+
+    def test_missing_unknown_and_status_pass_dependency_leaves_are_rejected(self):
+        binding, record = task5_binding_and_record()
+        for fact_name in valid_task5_facts():
+            for mutation in ("missing", "unknown", "status"):
+                facts = valid_task5_facts()
+                target = facts[fact_name]
+                if mutation == "missing":
+                    target.pop(next(iter(target)))
+                elif mutation == "unknown":
+                    target["unexpected"] = True
+                else:
+                    target["status"] = "pass"
+                with self.subTest(fact=fact_name, mutation=mutation), self.assertRaisesRegex(
+                    verifier.VerificationError, "^[a-z0-9-]+$"
+                ):
+                    verifier.verify_private_deployment(
+                        binding, record, dependencies=task5_dependencies(facts=facts)
+                    )
+
+    def test_final_status_cannot_be_supplied_by_binding_or_deployment_record(self):
+        for factory, value in (
+            (valid_input_binding, "pass"),
+            (valid_deployment_record, "pass"),
+        ):
+            raw = factory()
+            raw["status"] = value
+            parser = (
+                verifier.parse_input_binding
+                if factory is valid_input_binding
+                else verifier.parse_deployment_record
+            )
+            with self.subTest(factory=factory.__name__), self.assertRaises(
+                verifier.VerificationError
+            ):
+                parser(raw)
+
+    def test_gate_order_places_process_network_and_audit_before_deployed_source(self):
+        binding, record = task5_binding_and_record()
+        trace: list[str] = []
+        with mock.patch.object(verifier, "_socket_audit_hook_installed", True):
+            verifier.verify_private_deployment(
+                binding, record, dependencies=task5_dependencies(trace=trace)
+            )
+        self.assertEqual(
+            trace,
+            [
+                "process",
+                "network",
+                "deployed_source",
+                "provider_home",
+                "termination_root",
+                "authority",
+                "replay",
+                "canary",
+            ],
+        )
+
+    def test_source_import_gate_never_runs_after_process_or_network_failure(self):
+        binding, record = task5_binding_and_record()
+        for failed_gate in ("process", "network"):
+            trace: list[str] = []
+            dependencies = task5_dependencies(trace=trace)
+            setattr(
+                dependencies,
+                f"verify_{failed_gate}",
+                lambda: (_ for _ in ()).throw(verifier.VerificationError(f"{failed_gate}-failed")),
+            )
+            with self.subTest(gate=failed_gate), self.assertRaises(verifier.VerificationError):
+                verifier.verify_private_deployment(binding, record, dependencies=dependencies)
+            self.assertNotIn("deployed_source", trace)
+
+    def test_socket_audit_hook_is_required_before_deployed_source_gate(self):
+        binding, record = task5_binding_and_record()
+        with mock.patch.object(verifier, "_socket_audit_hook_installed", False):
+            with self.assertRaisesRegex(verifier.VerificationError, "socket-audit-hook-required"):
+                verifier.verify_private_deployment(
+                    binding, record, dependencies=task5_dependencies()
+                )
+
+    def test_provenance_is_fixed_and_comes_from_each_actual_source(self):
+        binding, record = task5_binding_and_record()
+        with mock.patch.object(verifier, "_socket_audit_hook_installed", True):
+            result = verifier.verify_private_deployment(
+                binding, record, dependencies=task5_dependencies()
+            )
+        self.assertEqual(
+            [(item["check_id"], item["source_kind"]) for item in result["checks"]],
+            [
+                ("input-deployment-binding", "deployment-record-bytes"),
+                ("process-contract", "proc-self-status-and-process-state"),
+                ("network-namespace", "proc-self-network-namespace"),
+                ("verifier-binding", "inherited-verifier-bytes"),
+                ("deployed-source", "deployed-source-git-and-source-bytes"),
+                ("provider-home", "provider-home-descriptor-scan"),
+                ("termination-root", "termination-root-descriptor-scan"),
+                ("authority-probe", "authority-closed-projection"),
+                ("replay-target", "replay-target-descriptor-absence"),
+                ("canary-target", "canary-target-descriptor-absence"),
+                ("claim-boundary", "verifier-claim-projection"),
+            ],
+        )
+        for item in result["checks"]:
+            self.assertEqual(set(item), {"check_id", "source_kind", "source_digest", "result"})
+            self.assertRegex(item["source_digest"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(result["checks"][0]["source_digest"], DEPLOYMENT_RECORD_DIGEST)
+        self.assertEqual(result["checks"][3]["source_digest"], f"sha256:{'3' * 64}")
+        self.assertEqual(result["checks"][4]["source_digest"], SOURCE_DIGEST)
+        self.assertEqual(result["checks"][5]["source_digest"], CODEX_HOME_DIGEST)
+        self.assertEqual(
+            result["checks"][7]["source_digest"],
+            "sha256:48860acab00f20bba1d5b33a15b5d7526d7f49b29ebef58629ad790005cb8344",
+        )
+
+    def test_output_contains_only_narrow_local_claims(self):
+        binding, record = task5_binding_and_record()
+        with mock.patch.object(verifier, "_socket_audit_hook_installed", True):
+            result = verifier.verify_private_deployment(
+                binding, record, dependencies=task5_dependencies()
+            )
+        for key, expected in (
+            ("provider_invocation_by_verifier", "not-invoked"),
+            ("canary_invocation_by_verifier", "not-invoked"),
+            ("replay_target", "absent"),
+            ("canary_target", "absent"),
+            ("deployment_record_canary_status", "blocked"),
+        ):
+            self.assertEqual(result[key], expected)
+        encoded = verifier.canonical_json_bytes(result)
+        for forbidden in (
+            b'"provider_calls"',
+            b'"canary_executed"',
+            b'"canary_authorized"',
+            b'"m0"',
+            b'"attestation"',
+            b'"phase1b"',
+        ):
+            self.assertNotIn(forbidden, encoded)
+
+    def test_input_and_verifier_digest_mismatch_fail_before_private_gates(self):
+        binding, record = task5_binding_and_record()
+        for field in ("observed_deployment_record_digest", "verifier_file_fact"):
+            dependencies = task5_dependencies()
+            if field == "observed_deployment_record_digest":
+                dependencies.observed_deployment_record_digest = f"sha256:{'0' * 64}"
+            else:
+                dependencies.verifier_file_fact = dataclasses.replace(
+                    dependencies.verifier_file_fact, digest=f"sha256:{'0' * 64}"
+                )
+            trace: list[str] = []
+            dependencies.verify_process = lambda: trace.append("process") or valid_task5_facts()["process"]
+            with self.subTest(field=field), self.assertRaises(verifier.VerificationError):
+                verifier.verify_private_deployment(binding, record, dependencies=dependencies)
+            if field == "observed_deployment_record_digest":
+                self.assertEqual(trace, [])
+
+    def test_verifier_fact_requires_root_owned_read_only_single_link_source(self):
+        binding, record = task5_binding_and_record()
+        baseline = task5_dependencies()
+        for changes in (
+            {"uid": 997},
+            {"gid": 988},
+            {"mode": stat.S_IFREG | 0o644},
+            {"link_count": 2},
+            {"access_mode": "read-write"},
+        ):
+            dependencies = task5_dependencies()
+            dependencies.verifier_file_fact = dataclasses.replace(
+                baseline.verifier_file_fact, **changes
+            )
+            with self.subTest(changes=changes), self.assertRaisesRegex(
+                verifier.VerificationError, "verifier-binding-mismatch"
+            ):
+                verifier.verify_private_deployment(
+                    binding, record, dependencies=dependencies
+                )
+
+
+class TerminationRootVerificationTests(unittest.TestCase):
+    def test_descriptor_scan_returns_only_closed_directory_facts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "termination"
+            root.mkdir(mode=0o700)
+            result = verifier.verify_termination_root(
+                root, expected_uid=os.getuid(), expected_gid=os.getgid(), expected_mode=0o700
+            )
+        self.assertEqual(set(result), {"path", "device", "inode", "uid", "gid", "mode"})
+        self.assertEqual(result["path"], str(root))
+        self.assertEqual(result["mode"], "0700")
+
+
+class VerifierCliTests(unittest.TestCase):
+    def invoke_main(self, argv: list[str], *, argv0: str):
+        stdout = types.SimpleNamespace(buffer=types.SimpleNamespace())
+        stderr = types.SimpleNamespace(buffer=types.SimpleNamespace())
+        stdout.buffer.write = mock.Mock()
+        stderr.buffer.write = mock.Mock()
+        with mock.patch.object(sys, "argv", [argv0, *argv]), mock.patch.object(
+            sys, "stdout", stdout
+        ), mock.patch.object(sys, "stderr", stderr):
+            return_code = verifier.main(argv)
+        stdout_bytes = b"".join(call.args[0] for call in stdout.buffer.write.call_args_list)
+        stderr_bytes = b"".join(call.args[0] for call in stderr.buffer.write.call_args_list)
+        return return_code, stdout_bytes, stderr_bytes
+
+    def make_cli_fds(self):
+        verifier_fd = os.open(VERIFIER_PATH, os.O_RDONLY | os.O_CLOEXEC)
+        verifier_bytes = os.pread(verifier_fd, os.fstat(verifier_fd).st_size, 0)
+        verifier_digest = "sha256:" + hashlib.sha256(verifier_bytes).hexdigest()
+        record_bytes = verifier.canonical_json_bytes(valid_deployment_record())
+        record_digest = "sha256:" + hashlib.sha256(record_bytes).hexdigest()
+        binding_value = valid_input_binding()
+        binding_value["verifier_digest"] = verifier_digest
+        binding_value["deployment_record_digest"] = record_digest
+        binding_fd_context = fd_containing(verifier.canonical_json_bytes(binding_value))
+        record_fd_context = fd_containing(record_bytes)
+        binding_fd = binding_fd_context.__enter__()
+        record_fd = record_fd_context.__enter__()
+        self.addCleanup(record_fd_context.__exit__, None, None, None)
+        self.addCleanup(binding_fd_context.__exit__, None, None, None)
+        self.addCleanup(os.close, verifier_fd)
+        return verifier_fd, binding_fd, record_fd, record_digest, verifier_digest
+
+    def test_fd_only_cli_emits_one_canonical_success_line(self):
+        verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
+        dependencies = task5_dependencies()
+        dependencies.observed_deployment_record_digest = record_digest
+        dependencies.verifier_file_fact = dataclasses.replace(
+            dependencies.verifier_file_fact,
+            digest=verifier_digest,
+        )
+        with mock.patch.object(
+            verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
+        ), synthetic_task5_observations(
+            facts=valid_task5_facts(),
+            verifier_file_fact=dependencies.verifier_file_fact,
+        ):
+            code, stdout, stderr = self.invoke_main(
+                ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
+                argv0=f"/proc/self/fd/{verifier_fd}",
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(stderr, b"")
+        self.assertEqual(stdout.count(b"\n"), 1)
+        self.assertEqual(stdout, verifier.canonical_json_bytes(json.loads(stdout)) + b"\n")
+
+    def test_cli_rejects_paths_unknown_options_and_duplicate_fds_with_closed_error(self):
+        cases = (
+            ["--binding-path", "/tmp/binding", "--deployment-record-fd", "4"],
+            ["--binding-fd", "3", "--deployment-record-path", "/tmp/record"],
+            ["--binding-fd", "3", "--deployment-record-fd", "3"],
+            ["--binding-fd", "1", "--deployment-record-fd", "4"],
+            ["--binding-fd", "-1", "--deployment-record-fd", "4"],
+            ["--binding-fd", "abc", "--deployment-record-fd", "4"],
+            ["--binding-fd", "9" * 100, "--deployment-record-fd", "4"],
+        )
+        for argv in cases:
+            with self.subTest(argv=argv):
+                code, stdout, stderr = self.invoke_main(argv, argv0="/proc/self/fd/5")
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, b"")
+                self.assertRegex(stderr, rb'^\{"error":"[a-z0-9-]+"\}\n$')
+                self.assertLessEqual(len(stderr), 128)
+
+    def test_cli_rejects_path_based_or_malformed_verifier_argv0(self):
+        for argv0 in (str(VERIFIER_PATH), "/proc/self/fd/../4", "/proc/self/fd/x"):
+            with self.subTest(argv0=argv0):
+                code, stdout, stderr = self.invoke_main([], argv0=argv0)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, b"")
+                self.assertEqual(stderr, b'{"error":"verifier-fd-required"}\n')
+
+    def test_cli_never_reuses_standard_stream_descriptors_as_inputs(self):
+        for argv0, binding_fd, deployment_fd in (
+            ("/proc/self/fd/0", "3", "4"),
+            ("/proc/self/fd/5", "1", "4"),
+            ("/proc/self/fd/5", "3", "2"),
+            ("/proc/self/fd/5", "9" * 100, "4"),
+            (f"/proc/self/fd/{'9' * 100}", "3", "4"),
+        ):
+            with self.subTest(argv0=argv0, binding_fd=binding_fd, deployment_fd=deployment_fd), self.assertRaisesRegex(
+                verifier.VerificationError, "cli-fd-invalid"
+            ):
+                verifier._parse_cli_fds(
+                    ["--binding-fd", binding_fd, "--deployment-record-fd", deployment_fd],
+                    argv0,
+                )
+
+    def test_cli_rejects_unexpected_inherited_descriptor_before_reading_inputs(self):
+        verifier_fd, binding_fd, record_fd, _record_digest, _verifier_digest = self.make_cli_fds()
+        extra_fd = os.open("/dev/null", os.O_RDONLY | os.O_CLOEXEC)
+        self.addCleanup(os.close, extra_fd)
+        code, stdout, stderr = self.invoke_main(
+            ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
+            argv0=f"/proc/self/fd/{verifier_fd}",
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, b"")
+        self.assertEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
+
+    def test_cli_failure_is_one_bounded_json_line_and_never_partial_success(self):
+        verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
+        verifier_fact = dataclasses.replace(
+            task5_dependencies().verifier_file_fact, digest=verifier_digest
+        )
+        with mock.patch.object(
+            verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
+        ), synthetic_task5_observations(
+            facts=valid_task5_facts(),
+            verifier_file_fact=verifier_fact,
+            process_error=verifier.VerificationError("synthetic-private-gate-failed"),
+        ):
+            code, stdout, stderr = self.invoke_main(
+                ["--binding-fd", str(binding_fd), "--deployment-record-fd", str(record_fd)],
+                argv0=f"/proc/self/fd/{verifier_fd}",
+            )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout, b"")
+        self.assertEqual(stderr, b'{"error":"synthetic-private-gate-failed"}\n')
+
+    def test_every_synthetic_observation_leaf_fails_through_real_main_pipeline(self):
+        baseline = valid_task5_facts()
+        for fact_name, fact in baseline.items():
+            for path in walk_leaf_paths(fact):
+                facts = copy.deepcopy(baseline)
+                replace_leaf(facts[fact_name], path)
+                verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
+                verifier_fact = dataclasses.replace(
+                    task5_dependencies().verifier_file_fact, digest=verifier_digest
+                )
+                with self.subTest(fact=fact_name, path=path), mock.patch.object(
+                    verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
+                ), synthetic_task5_observations(
+                    facts=facts, verifier_file_fact=verifier_fact
+                ):
+                    code, stdout, stderr = self.invoke_main(
+                        [
+                            "--binding-fd",
+                            str(binding_fd),
+                            "--deployment-record-fd",
+                            str(record_fd),
+                        ],
+                        argv0=f"/proc/self/fd/{verifier_fd}",
+                    )
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(stdout, b"")
+                    self.assertRegex(stderr, rb'^\{"error":"[a-z0-9-]+"\}\n$')
+                    self.assertNotEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
+                self.doCleanups()
+
+    def test_every_inherited_verifier_fact_leaf_fails_through_real_main_pipeline(self):
+        changes = (
+            {"device": "wrong"},
+            {"inode": "wrong"},
+            {"mode": "wrong"},
+            {"uid": "wrong"},
+            {"gid": "wrong"},
+            {"link_count": "wrong"},
+            {"size": "wrong"},
+            {"mtime_ns": "wrong"},
+            {"ctime_ns": "wrong"},
+            {"digest": f"sha256:{'0' * 64}"},
+            {"access_mode": "read-write"},
+        )
+        for mutation in changes:
+            verifier_fd, binding_fd, record_fd, record_digest, verifier_digest = self.make_cli_fds()
+            replacements = {"digest": verifier_digest, **mutation}
+            verifier_fact = dataclasses.replace(
+                task5_dependencies().verifier_file_fact,
+                **replacements,
+            )
+            with self.subTest(mutation=mutation), mock.patch.object(
+                verifier, "DEPLOYMENT_RECORD_DIGEST", record_digest
+            ), synthetic_task5_observations(
+                facts=valid_task5_facts(), verifier_file_fact=verifier_fact
+            ):
+                code, stdout, stderr = self.invoke_main(
+                    [
+                        "--binding-fd",
+                        str(binding_fd),
+                        "--deployment-record-fd",
+                        str(record_fd),
+                    ],
+                    argv0=f"/proc/self/fd/{verifier_fd}",
+                )
+                self.assertNotEqual(code, 0)
+                self.assertEqual(stdout, b"")
+                self.assertRegex(stderr, rb'^\{"error":"[a-z0-9-]+"\}\n$')
+                self.assertNotEqual(stderr, b'{"error":"unexpected-file-descriptor"}\n')
+            self.doCleanups()
+
+    def test_large_bounded_json_bytes_parse_without_pipe_capacity_deadlock(self):
+        script = f"""
+import importlib.util
+from pathlib import Path
+path = Path({str(VERIFIER_PATH)!r})
+spec = importlib.util.spec_from_file_location('large_json_verifier', path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+value = module._parse_json_bytes(b'{{}}' + b' ' * 100000)
+raise SystemExit(0 if value == {{}} else 1)
+"""
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            check=False,
+            timeout=2,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr.decode("utf-8", "replace"))
+
+    def test_inherited_verifier_open_file_description_must_be_read_only(self):
+        with tempfile.NamedTemporaryFile() as opened:
+            opened.write(b"synthetic verifier bytes")
+            opened.flush()
+            observed = os.fstat(opened.fileno())
+            fake_root_read_only_stat = types.SimpleNamespace(
+                st_dev=observed.st_dev,
+                st_ino=observed.st_ino,
+                st_mode=stat.S_IFREG | 0o444,
+                st_uid=0,
+                st_gid=0,
+                st_nlink=1,
+                st_size=observed.st_size,
+                st_mtime_ns=observed.st_mtime_ns,
+                st_ctime_ns=observed.st_ctime_ns,
+            )
+            with mock.patch.object(
+                verifier.os, "fstat", return_value=fake_root_read_only_stat
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "verifier-fd-not-read-only"
+            ):
+                verifier._read_verifier_file_fact(opened.fileno())
+
+
+class AuthorityAggregationDigestTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        verifier.install_socket_audit_hook()
+
+    def test_authority_source_digest_is_recomputed_not_accepted_by_shape(self):
+        binding, record = task5_binding_and_record()
+        facts = valid_task5_facts()
+        facts["authority"]["authority_probe_digest"] = f"sha256:{'8' * 64}"
+        with self.assertRaisesRegex(verifier.VerificationError, "authority-facts-invalid"):
+            verifier.verify_private_deployment(
+                binding, record, dependencies=task5_dependencies(facts=facts)
+            )
+
+
+class DescriptorRelativePathContinuationTests(unittest.TestCase):
+    def make_home(self, root: Path, data: bytes = b"synthetic credential bytes") -> Path:
+        home = root / "home"
+        home.mkdir(mode=0o700)
+        credential = home / "auth.json"
+        credential.write_bytes(data)
+        credential.chmod(0o600)
+        return home
 
     def test_wrong_directory_owner_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

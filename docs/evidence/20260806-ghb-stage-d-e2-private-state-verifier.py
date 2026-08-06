@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import errno
+import fcntl
 import hashlib
 import importlib
 import importlib.machinery
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import threading
 import types
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -271,6 +272,35 @@ class DirectoryScan:
     @property
     def allowed_files(self) -> tuple[str, ...]:
         return self.entries
+
+
+@dataclass(frozen=True)
+class VerifierFileFact:
+    device: int
+    inode: int
+    mode: int
+    uid: int
+    gid: int
+    link_count: int
+    size: int
+    mtime_ns: int
+    ctime_ns: int
+    digest: str
+    access_mode: str
+
+
+@dataclass
+class VerificationDependencies:
+    observed_deployment_record_digest: str
+    verifier_file_fact: VerifierFileFact
+    verify_process: Callable[[], dict[str, object]]
+    verify_network: Callable[[], dict[str, object]]
+    verify_deployed_source: Callable[[], dict[str, object]]
+    verify_provider_home: Callable[[], dict[str, object]]
+    verify_termination_root: Callable[[], dict[str, object]]
+    verify_authority: Callable[[], dict[str, object]]
+    verify_replay_target: Callable[[], dict[str, object]]
+    verify_canary_target: Callable[[], dict[str, object]]
 
 
 @dataclass
@@ -1585,6 +1615,23 @@ def _parse_finite_json_float(value: str) -> float:
     return parsed
 
 
+def _decode_json_object(data: bytes) -> dict[str, object]:
+    try:
+        value = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_closed_json_object,
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_finite_json_float,
+        )
+    except VerificationError:
+        raise
+    except (UnicodeDecodeError, ValueError, RecursionError) as error:
+        raise VerificationError("json-invalid") from error
+    if not isinstance(value, dict):
+        raise VerificationError("json-object-required")
+    return value
+
+
 def read_exact_json_fd(fd: int, *, maximum_bytes: int) -> dict[str, object]:
     if isinstance(maximum_bytes, bool) or not isinstance(maximum_bytes, int) or maximum_bytes <= 0:
         raise VerificationError("maximum-bytes-invalid")
@@ -1600,20 +1647,7 @@ def read_exact_json_fd(fd: int, *, maximum_bytes: int) -> dict[str, object]:
         if total > maximum_bytes:
             raise VerificationError("input-too-large")
 
-    try:
-        value = json.loads(
-            b"".join(chunks).decode("utf-8"),
-            object_pairs_hook=_closed_json_object,
-            parse_constant=_reject_json_constant,
-            parse_float=_parse_finite_json_float,
-        )
-    except VerificationError:
-        raise
-    except (UnicodeDecodeError, ValueError, RecursionError) as error:
-        raise VerificationError("json-invalid") from error
-    if not isinstance(value, dict):
-        raise VerificationError("json-object-required")
-    return value
+    return _decode_json_object(b"".join(chunks))
 
 
 def _require_sha256(value: object, *, error_code: str) -> str:
@@ -1988,3 +2022,756 @@ def parse_deployment_record(value: object) -> DeploymentRecord:
         canary_parent=canary_parent,
         canary_root=canary_root,
     )
+
+
+def verify_termination_root(
+    path: Path, *, expected_uid: int, expected_gid: int, expected_mode: int
+) -> dict[str, object]:
+    _validate_directory_expectations(
+        expected_uid=expected_uid,
+        expected_gid=expected_gid,
+        expected_mode=expected_mode,
+    )
+    chain = _open_absolute_directory_chain(path)
+    try:
+        initial = chain.facts[-1]
+        _validate_private_directory(
+            initial,
+            expected_uid=expected_uid,
+            expected_gid=expected_gid,
+            expected_mode=expected_mode,
+        )
+        final = os.fstat(chain.final_fd)
+        if _stable_stat_fields(initial) != _stable_stat_fields(final):
+            raise VerificationError("directory-changed-during-scan")
+        _verify_directory_chain_bindings(chain)
+        return {
+            "path": str(path),
+            "device": final.st_dev,
+            "inode": final.st_ino,
+            "uid": final.st_uid,
+            "gid": final.st_gid,
+            "mode": f"{stat.S_IMODE(final.st_mode):04o}",
+        }
+    finally:
+        chain.close()
+
+
+def _require_fact(value: object, fields: frozenset[str], *, code: str) -> dict[str, object]:
+    if type(value) is not dict or frozenset(value) != fields:
+        raise VerificationError(code)
+    return value
+
+
+def _canonical_fact_digest(value: object) -> str:
+    return sha256_digest(canonical_json_bytes(value))
+
+
+def _check_result(
+    check_id: str, source_kind: str, source_digest: str, result: dict[str, object]
+) -> dict[str, object]:
+    if _SHA256_PATTERN.fullmatch(source_digest) is None:
+        raise VerificationError(f"{check_id}-source-digest-invalid")
+    return {
+        "check_id": check_id,
+        "source_kind": source_kind,
+        "source_digest": source_digest,
+        "result": result,
+    }
+
+
+def _sanitize_process_fact(value: object, binding: InputBinding) -> dict[str, object]:
+    fields = frozenset(
+        {
+            "uids", "gids", "groups", "capabilities", "no_new_privs", "cwd", "umask",
+            "environment",
+        }
+    )
+    fact = _require_fact(value, fields, code="process-facts-invalid")
+    expected_capabilities = {field: 0 for field in _CAPABILITY_FIELDS}
+    expected = {
+        "uids": [binding.expected_uid] * 4,
+        "gids": [binding.expected_gid] * 4,
+        "groups": [],
+        "capabilities": expected_capabilities,
+        "no_new_privs": 1,
+        "cwd": "/",
+        "umask": "0077",
+        "environment": dict(binding.expected_environment),
+    }
+    if not _closed_equal(fact, expected):
+        raise VerificationError("process-facts-invalid")
+    return expected
+
+
+def _sanitize_network_fact(value: object, binding: InputBinding) -> dict[str, object]:
+    fact = _require_fact(value, _NETWORK_FACT_FIELDS, code="network-facts-invalid")
+    inode = fact["netns_inode"]
+    if type(inode) is not int or inode <= 0 or inode == binding.parent_netns_inode:
+        raise VerificationError("network-facts-invalid")
+    expected = {
+        "netns_inode": inode,
+        "interfaces": ["lo"],
+        "ipv4_external_routes": [],
+        "ipv6_external_routes": [],
+    }
+    if not _closed_equal(fact, expected):
+        raise VerificationError("network-facts-invalid")
+    return expected
+
+
+def _sanitize_verifier_fact(value: object, binding: InputBinding) -> dict[str, object]:
+    if type(value) is not VerifierFileFact:
+        raise VerificationError("verifier-file-fact-invalid")
+    if (
+        type(value.device) is not int
+        or value.device < 0
+        or type(value.inode) is not int
+        or value.inode <= 0
+        or type(value.mode) is not int
+        or not stat.S_ISREG(value.mode)
+        or stat.S_IMODE(value.mode) & 0o333
+        or not stat.S_IMODE(value.mode) & 0o400
+        or type(value.uid) is not int
+        or value.uid != 0
+        or type(value.gid) is not int
+        or value.gid != 0
+        or type(value.link_count) is not int
+        or value.link_count != 1
+        or type(value.size) is not int
+        or value.size < 0
+        or type(value.mtime_ns) is not int
+        or type(value.ctime_ns) is not int
+        or value.digest != binding.verifier_digest
+        or value.access_mode != "read-only"
+    ):
+        raise VerificationError("verifier-binding-mismatch")
+    return {
+        "device": value.device,
+        "inode": value.inode,
+        "mode": f"{stat.S_IMODE(value.mode):04o}",
+        "uid": value.uid,
+        "gid": value.gid,
+        "link_count": value.link_count,
+        "size": value.size,
+        "mtime_ns": value.mtime_ns,
+        "ctime_ns": value.ctime_ns,
+        "digest": value.digest,
+        "access_mode": value.access_mode,
+    }
+
+
+def _sanitize_deployed_source_fact(
+    value: object, binding: InputBinding, record: DeploymentRecord
+) -> dict[str, object]:
+    fields = frozenset(
+        {
+            "record_type", "path", "runtime_commit", "git_head", "git_status",
+            "git_remote_count", "stage_d_source_digest",
+        }
+    )
+    fact = _require_fact(value, fields, code="deployed-source-facts-invalid")
+    expected = {
+        "record_type": "stage-d-deployed-source-verification-v1",
+        "path": str(record.source_root),
+        "runtime_commit": record.runtime_commit,
+        "git_head": record.runtime_commit,
+        "git_status": "clean",
+        "git_remote_count": 0,
+        "stage_d_source_digest": record.source_digest,
+    }
+    if record.source_root != binding.source_root or not _closed_equal(fact, expected):
+        raise VerificationError("deployed-source-facts-invalid")
+    return expected
+
+
+def _sanitize_provider_home_fact(value: object, record: DeploymentRecord) -> dict[str, object]:
+    fields = frozenset(
+        {
+            "record_type", "path", "uid", "gid", "mode", "allowed_files", "file_count",
+            "total_bytes", "digest", "credential_file", "credential_file_hashed",
+            "credential_semantics_inspected", "credential_content_emitted",
+        }
+    )
+    fact = _require_fact(value, fields, code="provider-home-facts-invalid")
+    credential_fields = frozenset(
+        {"name", "uid", "gid", "mode", "link_count", "size", "digest"}
+    )
+    credential = _require_fact(
+        fact["credential_file"], credential_fields, code="provider-home-facts-invalid"
+    )
+    if (
+        type(credential["digest"]) is not str
+        or _SHA256_PATTERN.fullmatch(credential["digest"]) is None
+    ):
+        raise VerificationError("provider-home-facts-invalid")
+    expected_credential = {
+        "name": "auth.json",
+        "uid": record.client_uid,
+        "gid": record.client_gid,
+        "mode": "0600",
+        "link_count": 1,
+        "size": record.provider_home_total_bytes,
+        "digest": credential["digest"],
+    }
+    expected = {
+        "record_type": "stage-d-provider-home-verification-v1",
+        "path": str(record.provider_home),
+        "uid": record.client_uid,
+        "gid": record.client_gid,
+        "mode": "0700",
+        "allowed_files": list(record.provider_home_allowed_files),
+        "file_count": record.provider_home_file_count,
+        "total_bytes": record.provider_home_total_bytes,
+        "digest": record.provider_home_digest,
+        "credential_file": expected_credential,
+        "credential_file_hashed": True,
+        "credential_semantics_inspected": False,
+        "credential_content_emitted": False,
+    }
+    if not _closed_equal(fact, expected):
+        raise VerificationError("provider-home-facts-invalid")
+    return expected
+
+
+def _sanitize_termination_fact(value: object, record: DeploymentRecord) -> dict[str, object]:
+    fields = frozenset({"path", "device", "inode", "uid", "gid", "mode"})
+    fact = _require_fact(value, fields, code="termination-root-facts-invalid")
+    if (
+        fact["path"] != str(record.termination_root)
+        or type(fact["device"]) is not int
+        or fact["device"] < 0
+        or type(fact["inode"]) is not int
+        or fact["inode"] <= 0
+        or type(fact["uid"]) is not int
+        or fact["uid"] != record.client_uid
+        or type(fact["gid"]) is not int
+        or fact["gid"] != record.client_gid
+        or fact["mode"] != "0700"
+    ):
+        raise VerificationError("termination-root-facts-invalid")
+    return dict(fact)
+
+
+def _sanitize_authority_fact(value: object, record: DeploymentRecord) -> dict[str, object]:
+    fields = frozenset(
+        {
+            "record_type", "authority_root", "authority_id", "algorithm", "key_id",
+            "ledger_head", "ready", "append_only", "client_uid", "client_gid",
+            "supplementary_groups", "authority_probe_digest",
+        }
+    )
+    fact = _require_fact(value, fields, code="authority-facts-invalid")
+    for digest_field in ("key_id", "ledger_head", "authority_probe_digest"):
+        if (
+            type(fact[digest_field]) is not str
+            or _SHA256_PATTERN.fullmatch(fact[digest_field]) is None
+        ):
+            raise VerificationError("authority-facts-invalid")
+    expected = {
+        "record_type": "stage-d-private-authority-probe-v1",
+        "authority_root": str(record.termination_root),
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "key_id": fact["key_id"],
+        "ledger_head": fact["ledger_head"],
+        "ready": True,
+        "append_only": True,
+        "client_uid": record.client_uid,
+        "client_gid": record.client_gid,
+        "supplementary_groups": [],
+        "authority_probe_digest": fact["authority_probe_digest"],
+    }
+    digest_projection = {
+        "record_type": "stage-d-private-authority-probe-v1",
+        "status": "pass",
+        "authority_root": str(record.termination_root),
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "key_id": fact["key_id"],
+        "ledger_head": fact["ledger_head"],
+        "ready": True,
+        "append_only": True,
+        "client_uid": record.client_uid,
+        "client_gid": record.client_gid,
+        "supplementary_groups": [],
+        "provider_calls": 0,
+    }
+    if (
+        not _closed_equal(fact, expected)
+        or fact["authority_probe_digest"] != _canonical_fact_digest(digest_projection)
+    ):
+        raise VerificationError("authority-facts-invalid")
+    return expected
+
+
+def _sanitize_absent_target_fact(
+    value: object, *, parent: Path, target_name: str, code: str
+) -> dict[str, object]:
+    fields = frozenset({"parent_path", "target_name", "target"})
+    fact = _require_fact(value, fields, code=code)
+    expected = {
+        "parent_path": str(parent),
+        "target_name": target_name,
+        "target": "absent",
+    }
+    if not _closed_equal(fact, expected):
+        raise VerificationError(code)
+    return expected
+
+
+def _strip_status(value: dict[str, object], *, fields: frozenset[str], code: str) -> dict[str, object]:
+    if type(value) is not dict or frozenset(value) != fields | {"status"}:
+        raise VerificationError(code)
+    return {field: value[field] for field in fields}
+
+
+def _forbidden_claim_key(value: object) -> bool:
+    forbidden = frozenset(
+        {"provider_calls", "canary_executed", "canary_authorized", "m0", "attestation", "phase1b"}
+    )
+    if isinstance(value, dict):
+        return bool(forbidden & frozenset(value)) or any(
+            _forbidden_claim_key(item) for item in value.values()
+        )
+    if isinstance(value, list):
+        return any(_forbidden_claim_key(item) for item in value)
+    return False
+
+
+def verify_private_deployment(
+    binding: InputBinding,
+    record: DeploymentRecord,
+    *,
+    dependencies: VerificationDependencies,
+) -> dict[str, object]:
+    if type(binding) is not InputBinding:
+        raise VerificationError("input-binding-required")
+    if type(record) is not DeploymentRecord:
+        raise VerificationError("deployment-record-required")
+    if type(dependencies) is not VerificationDependencies:
+        raise VerificationError("verification-dependencies-required")
+    if dependencies.observed_deployment_record_digest != DEPLOYMENT_RECORD_DIGEST:
+        raise VerificationError("deployment-record-digest-mismatch")
+    if (
+        record.runtime_commit != RUNTIME_COMMIT
+        or record.source_digest != SOURCE_DIGEST
+        or record.binding_set_digest != BINDING_SET_DIGEST
+        or record.exact_argv_digest != EXACT_ARGV_DIGEST
+        or binding.source_root != record.source_root
+    ):
+        raise VerificationError("input-deployment-binding-mismatch")
+
+    checks: list[dict[str, object]] = []
+    input_result = {
+        "runtime_commit": record.runtime_commit,
+        "source_digest": record.source_digest,
+        "binding_set_digest": record.binding_set_digest,
+        "exact_argv_digest": record.exact_argv_digest,
+    }
+    checks.append(
+        _check_result(
+            "input-deployment-binding",
+            "deployment-record-bytes",
+            dependencies.observed_deployment_record_digest,
+            input_result,
+        )
+    )
+
+    process = _sanitize_process_fact(dependencies.verify_process(), binding)
+    checks.append(
+        _check_result(
+            "process-contract",
+            "proc-self-status-and-process-state",
+            _canonical_fact_digest(process),
+            process,
+        )
+    )
+    network = _sanitize_network_fact(dependencies.verify_network(), binding)
+    checks.append(
+        _check_result(
+            "network-namespace",
+            "proc-self-network-namespace",
+            _canonical_fact_digest(network),
+            network,
+        )
+    )
+    if not _socket_audit_hook_installed:
+        raise VerificationError("socket-audit-hook-required")
+
+    verifier_fact = _sanitize_verifier_fact(dependencies.verifier_file_fact, binding)
+    checks.append(
+        _check_result(
+            "verifier-binding", "inherited-verifier-bytes", binding.verifier_digest, verifier_fact
+        )
+    )
+    deployed_source = _sanitize_deployed_source_fact(
+        dependencies.verify_deployed_source(), binding, record
+    )
+    checks.append(
+        _check_result(
+            "deployed-source",
+            "deployed-source-git-and-source-bytes",
+            record.source_digest,
+            deployed_source,
+        )
+    )
+    provider_home = _sanitize_provider_home_fact(dependencies.verify_provider_home(), record)
+    checks.append(
+        _check_result(
+            "provider-home",
+            "provider-home-descriptor-scan",
+            record.provider_home_digest,
+            provider_home,
+        )
+    )
+    termination = _sanitize_termination_fact(dependencies.verify_termination_root(), record)
+    checks.append(
+        _check_result(
+            "termination-root",
+            "termination-root-descriptor-scan",
+            _canonical_fact_digest(termination),
+            termination,
+        )
+    )
+    authority = _sanitize_authority_fact(dependencies.verify_authority(), record)
+    checks.append(
+        _check_result(
+            "authority-probe",
+            "authority-closed-projection",
+            authority["authority_probe_digest"],
+            authority,
+        )
+    )
+    replay = _sanitize_absent_target_fact(
+        dependencies.verify_replay_target(),
+        parent=record.replay_root,
+        target_name=record.replay_registry_path.name,
+        code="replay-target-facts-invalid",
+    )
+    checks.append(
+        _check_result(
+            "replay-target",
+            "replay-target-descriptor-absence",
+            _canonical_fact_digest(replay),
+            replay,
+        )
+    )
+    canary = _sanitize_absent_target_fact(
+        dependencies.verify_canary_target(),
+        parent=record.canary_parent,
+        target_name=record.canary_root.name,
+        code="canary-target-facts-invalid",
+    )
+    checks.append(
+        _check_result(
+            "canary-target",
+            "canary-target-descriptor-absence",
+            _canonical_fact_digest(canary),
+            canary,
+        )
+    )
+
+    claims = {
+        "provider_invocation_by_verifier": "not-invoked",
+        "canary_invocation_by_verifier": "not-invoked",
+        "replay_target": "absent",
+        "canary_target": "absent",
+        "deployment_record_canary_status": "blocked",
+    }
+    checks.append(
+        _check_result(
+            "claim-boundary",
+            "verifier-claim-projection",
+            _canonical_fact_digest(claims),
+            claims,
+        )
+    )
+    result: dict[str, object] = {
+        "record_type": "stage-d-private-deployment-verification-v1",
+        "status": "pass",
+        "runtime_commit": record.runtime_commit,
+        "source_digest": record.source_digest,
+        "deployment_record_digest": dependencies.observed_deployment_record_digest,
+        "binding_set_digest": record.binding_set_digest,
+        "exact_argv_digest": record.exact_argv_digest,
+        "verifier_digest": binding.verifier_digest,
+        "client_uids": process["uids"],
+        "client_gids": process["gids"],
+        "supplementary_groups": process["groups"],
+        "no_new_privs": True,
+        "capability_sets_zero": True,
+        "network_namespace": "isolated-no-external-route",
+        "credential_file_hashed": True,
+        "credential_semantics_inspected": False,
+        "credential_content_emitted": False,
+        "authority_probe_digest": authority["authority_probe_digest"],
+        **claims,
+        "checks": checks,
+    }
+    if _forbidden_claim_key(result):
+        raise VerificationError("claim-boundary-invalid")
+    if len(checks) != 11:
+        raise VerificationError("check-count-invalid")
+    return result
+
+
+_MAX_BINDING_BYTES = 64 * 1024
+_MAX_DEPLOYMENT_RECORD_BYTES = 1024 * 1024
+_MAX_VERIFIER_BYTES = 16 * 1024 * 1024
+
+
+def _read_bounded_fd_bytes(fd: int, maximum_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        try:
+            chunk = os.read(fd, min(65536, maximum_bytes - total + 1))
+        except OSError as error:
+            raise VerificationError("input-read-failed") from error
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > maximum_bytes:
+            raise VerificationError("input-too-large")
+    return b"".join(chunks)
+
+
+def _parse_json_bytes(data: bytes) -> dict[str, object]:
+    return _decode_json_object(data)
+
+
+def _parse_cli_fds(arguments: Sequence[str], argv0: str) -> tuple[int, int, int]:
+    match = re.fullmatch(r"/proc/self/fd/([0-9]+)", argv0)
+    if match is None:
+        raise VerificationError("verifier-fd-required")
+    verifier_text = match.group(1)
+    if len(verifier_text) > 10 or (len(verifier_text) > 1 and verifier_text.startswith("0")):
+        raise VerificationError("cli-fd-invalid")
+    verifier_fd = int(verifier_text, 10)
+    if len(arguments) != 4:
+        raise VerificationError("cli-arguments-invalid")
+    values: dict[str, int] = {}
+    for index in (0, 2):
+        option = arguments[index]
+        raw = arguments[index + 1]
+        if option not in ("--binding-fd", "--deployment-record-fd") or option in values:
+            raise VerificationError("cli-arguments-invalid")
+        if (
+            re.fullmatch(r"[0-9]+", raw) is None
+            or len(raw) > 10
+            or (len(raw) > 1 and raw.startswith("0"))
+        ):
+            raise VerificationError("cli-fd-invalid")
+        parsed_fd = int(raw, 10)
+        if parsed_fd > 2_147_483_647:
+            raise VerificationError("cli-fd-invalid")
+        values[option] = parsed_fd
+    if frozenset(values) != frozenset({"--binding-fd", "--deployment-record-fd"}):
+        raise VerificationError("cli-arguments-invalid")
+    binding_fd = values["--binding-fd"]
+    deployment_fd = values["--deployment-record-fd"]
+    if (
+        verifier_fd > 2_147_483_647
+        or
+        min(verifier_fd, binding_fd, deployment_fd) <= 2
+        or len({verifier_fd, binding_fd, deployment_fd}) != 3
+    ):
+        raise VerificationError("cli-fd-invalid")
+    return verifier_fd, binding_fd, deployment_fd
+
+
+def _reject_unexpected_file_descriptors(allowed: frozenset[int]) -> None:
+    try:
+        names = os.listdir("/proc/self/fd")
+    except OSError as error:
+        raise VerificationError("fd-enumeration-failed") from error
+    for name in names:
+        if re.fullmatch(r"[0-9]+", name) is None:
+            raise VerificationError("fd-enumeration-failed")
+        fd = int(name, 10)
+        if fd in allowed:
+            continue
+        try:
+            os.fstat(fd)
+        except OSError as error:
+            if error.errno == errno.EBADF:
+                continue
+            raise VerificationError("fd-enumeration-failed") from error
+        raise VerificationError("unexpected-file-descriptor")
+
+
+def _read_verifier_file_fact(fd: int) -> VerifierFileFact:
+    try:
+        initial = os.fstat(fd)
+    except OSError as error:
+        raise VerificationError("verifier-fd-invalid") from error
+    if (
+        not stat.S_ISREG(initial.st_mode)
+        or initial.st_uid != 0
+        or initial.st_gid != 0
+        or initial.st_nlink != 1
+        or stat.S_IMODE(initial.st_mode) & 0o333
+        or not stat.S_IMODE(initial.st_mode) & 0o400
+        or initial.st_size < 0
+    ):
+        raise VerificationError("verifier-fd-invalid")
+    try:
+        descriptor_flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+    except OSError as error:
+        raise VerificationError("verifier-fd-invalid") from error
+    if descriptor_flags & os.O_ACCMODE != os.O_RDONLY:
+        raise VerificationError("verifier-fd-not-read-only")
+    if initial.st_size > _MAX_VERIFIER_BYTES:
+        raise VerificationError("verifier-too-large")
+    try:
+        first = os.pread(fd, initial.st_size + 1, 0)
+        middle = os.fstat(fd)
+        second = os.pread(fd, initial.st_size + 1, 0)
+        final = os.fstat(fd)
+    except OSError as error:
+        raise VerificationError("verifier-read-failed") from error
+    if (
+        len(first) != initial.st_size
+        or first != second
+        or _stable_stat_fields(initial) != _stable_stat_fields(middle)
+        or _stable_stat_fields(initial) != _stable_stat_fields(final)
+    ):
+        raise VerificationError("verifier-file-changed")
+    return VerifierFileFact(
+        device=final.st_dev,
+        inode=final.st_ino,
+        mode=final.st_mode,
+        uid=final.st_uid,
+        gid=final.st_gid,
+        link_count=final.st_nlink,
+        size=final.st_size,
+        mtime_ns=final.st_mtime_ns,
+        ctime_ns=final.st_ctime_ns,
+        digest=sha256_digest(first),
+        access_mode="read-only",
+    )
+
+
+def _build_verification_dependencies(
+    binding: InputBinding,
+    record: DeploymentRecord,
+    *,
+    observed_deployment_record_digest: str,
+    verifier_file_fact: VerifierFileFact,
+) -> VerificationDependencies:
+    def process() -> dict[str, object]:
+        return verify_current_process_contract(expected=binding)
+
+    def network() -> dict[str, object]:
+        return verify_network_namespace_contract(
+            facts=read_network_namespace_facts(), expected=binding
+        )
+
+    def deployed_source() -> dict[str, object]:
+        fields = frozenset(
+            {
+                "record_type", "path", "runtime_commit", "git_head", "git_status",
+                "git_remote_count", "stage_d_source_digest",
+            }
+        )
+        return _strip_status(
+            verify_deployed_source(record), fields=fields, code="deployed-source-facts-invalid"
+        )
+
+    def provider_home() -> dict[str, object]:
+        fields = frozenset(
+            {
+                "record_type", "path", "uid", "gid", "mode", "allowed_files", "file_count",
+                "total_bytes", "digest", "credential_file", "credential_file_hashed",
+                "credential_semantics_inspected", "credential_content_emitted",
+            }
+        )
+        return _strip_status(
+            verify_provider_home(record), fields=fields, code="provider-home-facts-invalid"
+        )
+
+    def authority() -> dict[str, object]:
+        fields = frozenset(
+            {
+                "record_type", "authority_root", "authority_id", "algorithm", "key_id",
+                "ledger_head", "ready", "append_only", "client_uid", "client_gid",
+                "supplementary_groups", "authority_probe_digest",
+            }
+        )
+        raw = verify_authority(record)
+        if type(raw) is not dict or frozenset(raw) != fields | {"status", "provider_calls"}:
+            raise VerificationError("authority-facts-invalid")
+        return {field: raw[field] for field in fields}
+
+    def absent(parent: Path, target: Path) -> dict[str, object]:
+        raw = verify_absent_target(
+            parent,
+            target.name,
+            expected_uid=record.client_uid,
+            expected_gid=record.client_gid,
+            expected_mode=0o700,
+        )
+        if not _closed_equal(raw, {"target_name": target.name, "status": "absent"}):
+            raise VerificationError("target-facts-invalid")
+        return {"parent_path": str(parent), "target_name": target.name, "target": "absent"}
+
+    return VerificationDependencies(
+        observed_deployment_record_digest=observed_deployment_record_digest,
+        verifier_file_fact=verifier_file_fact,
+        verify_process=process,
+        verify_network=network,
+        verify_deployed_source=deployed_source,
+        verify_provider_home=provider_home,
+        verify_termination_root=lambda: verify_termination_root(
+            record.termination_root,
+            expected_uid=record.client_uid,
+            expected_gid=record.client_gid,
+            expected_mode=0o700,
+        ),
+        verify_authority=authority,
+        verify_replay_target=lambda: absent(record.replay_root, record.replay_registry_path),
+        verify_canary_target=lambda: absent(record.canary_parent, record.canary_root),
+    )
+
+
+def _closed_error_bytes(error: Exception) -> bytes:
+    code = str(error)
+    if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,95}", code) is None:
+        code = "internal-error"
+    return canonical_json_bytes({"error": code}) + b"\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = tuple(sys.argv[1:] if argv is None else argv)
+    try:
+        verifier_fd, binding_fd, deployment_fd = _parse_cli_fds(arguments, sys.argv[0])
+        _reject_unexpected_file_descriptors(
+            frozenset({0, 1, 2, verifier_fd, binding_fd, deployment_fd})
+        )
+        install_socket_audit_hook()
+        verifier_fact = _read_verifier_file_fact(verifier_fd)
+        binding_bytes = _read_bounded_fd_bytes(binding_fd, _MAX_BINDING_BYTES)
+        deployment_bytes = _read_bounded_fd_bytes(
+            deployment_fd, _MAX_DEPLOYMENT_RECORD_BYTES
+        )
+        binding = parse_input_binding(_parse_json_bytes(binding_bytes))
+        record = parse_deployment_record(_parse_json_bytes(deployment_bytes))
+        observed_deployment_digest = sha256_digest(deployment_bytes)
+        dependencies = _build_verification_dependencies(
+            binding,
+            record,
+            observed_deployment_record_digest=observed_deployment_digest,
+            verifier_file_fact=verifier_fact,
+        )
+        result = verify_private_deployment(binding, record, dependencies=dependencies)
+        sys.stdout.buffer.write(canonical_json_bytes(result) + b"\n")
+        return 0
+    except (VerificationError, OSError, ValueError, TypeError) as error:
+        sys.stderr.buffer.write(_closed_error_bytes(error))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
