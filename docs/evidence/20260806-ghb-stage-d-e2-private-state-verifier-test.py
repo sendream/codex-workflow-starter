@@ -234,6 +234,74 @@ ADVERSARIAL_MATRIX_COVERAGE = (
     ),
 )
 
+RUNNER_VERIFIER_DISAGREEMENT_COVERAGE = (
+    (
+        "exit/status/stdout/stderr disagreement",
+        ("RootRunnerTests.test_verifier_transcript_disagreements_fail_closed_with_raw_evidence",),
+        ("verifier-transcript-invalid",),
+    ),
+    (
+        "mutated post-run reviewed-source descriptor",
+        ("RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed",),
+        ("reviewed-source-drift",),
+    ),
+)
+
+TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE = (
+    (
+        "closed success transcript semantics",
+        (
+            "RootRunnerTests.test_ordinary_result_key_cannot_hide_credential_sentinel",
+            "RootRunnerTests.test_nested_result_mappings_reject_ordinary_unknown_fields",
+            "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound",
+            "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope",
+            "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound",
+        ),
+        ("verifier-transcript-invalid",),
+    ),
+    (
+        "bounded child lifecycle and supervisor cleanup",
+        (
+            "ProcessCleanupSafetyTests.test_cleanup_never_signals_a_reaped_or_disarmed_process_group",
+            "RootRunnerTests.test_deadline_failure_freezes_partial_streams_with_real_killed_returncode",
+            "RootRunnerTests.test_deadline_transcript_is_never_relabelled_as_success",
+            "RootRunnerTests.test_default_executor_kills_entire_process_group_before_returning",
+            "RootRunnerTests.test_supervisor_wait_error_terminates_group_before_freezing_bundle",
+            "RootRunnerTests.test_cleanup_base_exceptions_rethrow_only_after_confirmed_termination",
+            "RootRunnerTests.test_process_group_termination_failure_never_emits_immutable_handoff",
+        ),
+        (
+            "child-deadline-exceeded",
+            "child-supervision-failed",
+            "child-process-group-termination-failed",
+        ),
+    ),
+    (
+        "bounded Git subprocess output and lifetime",
+        (
+            "DeployedSourceVerificationTests.test_source_git_stdout_is_hard_bounded_while_draining",
+            "DeployedSourceVerificationTests.test_source_git_stderr_is_hard_bounded_while_draining",
+            "DeployedSourceVerificationTests.test_source_git_timeout_kills_helper_and_its_child_before_returning",
+            "DeployedSourceVerificationTests.test_source_git_success_waits_for_the_entire_process_group",
+            "DeployedSourceVerificationTests.test_source_git_success_output_requires_strict_utf8",
+        ),
+        (
+            "source-git-output-too-large",
+            "source-git-timeout",
+            "source-git-output-invalid",
+        ),
+    ),
+    (
+        "bounded Provider Home enumeration",
+        (
+            "DescriptorRelativePathTests.test_private_home_cardinality_reads_only_allowed_count_plus_one",
+            "DescriptorRelativePathTests.test_many_private_home_entries_reject_before_file_or_deployed_scan",
+            "DescriptorRelativePathTests.test_valid_private_home_uses_two_bounded_enumerations",
+        ),
+        ("directory-entries-invalid",),
+    ),
+)
+
 
 @contextlib.contextmanager
 def fd_containing(data: bytes):
@@ -6957,6 +7025,98 @@ class RootRunnerTests(unittest.TestCase):
             json.loads(stderr.getvalue())["error_code"],
             "executor-invocation-failed",
         )
+
+
+class AdversarialMatrixCoverageTests(unittest.TestCase):
+    def assert_coverage_rows_execute(self, coverage_rows):
+        original_verification_error = verifier.VerificationError
+        original_runner_error = runner.RunnerError
+        original_subprocess_run = subprocess.run
+
+        for row_label, test_names, expected_reject_codes in coverage_rows:
+            with self.subTest(row=row_label):
+                observed_reject_codes: set[str] = set()
+
+                class RecordingVerificationError(original_verification_error):
+                    def __init__(self, code, *args, **kwargs):
+                        if isinstance(code, str):
+                            observed_reject_codes.add(code)
+                        super().__init__(code, *args, **kwargs)
+
+                class RecordingRunnerError(original_runner_error):
+                    def __init__(self, code, *args, **kwargs):
+                        if isinstance(code, str):
+                            observed_reject_codes.add(code)
+                        super().__init__(code, *args, **kwargs)
+
+                def recording_subprocess_run(*args, **kwargs):
+                    completed = original_subprocess_run(*args, **kwargs)
+                    for stream in (completed.stdout, completed.stderr):
+                        if isinstance(stream, bytes):
+                            stream = stream.decode("utf-8", errors="replace")
+                        if isinstance(stream, str):
+                            observed_reject_codes.update(
+                                code for code in expected_reject_codes if code in stream
+                            )
+                    return completed
+
+                suite = unittest.TestSuite()
+                for qualified_name in test_names:
+                    case_name, method_name = qualified_name.split(".", 1)
+                    case_type = globals().get(case_name)
+                    self.assertIsNotNone(case_type, f"{row_label}: missing {case_name}")
+                    self.assertTrue(
+                        issubclass(case_type, unittest.TestCase),
+                        f"{row_label}: {case_name} is not a TestCase",
+                    )
+                    self.assertTrue(
+                        callable(getattr(case_type, method_name, None)),
+                        f"{row_label}: missing {qualified_name}",
+                    )
+                    suite.addTest(case_type(method_name))
+
+                result = unittest.TestResult()
+                with mock.patch.object(
+                    verifier, "VerificationError", RecordingVerificationError
+                ), mock.patch.object(
+                    runner, "RunnerError", RecordingRunnerError
+                ), mock.patch.object(
+                    subprocess, "run", side_effect=recording_subprocess_run
+                ):
+                    suite.run(result)
+
+                self.assertEqual(result.testsRun, len(test_names), row_label)
+                self.assertEqual(result.skipped, [], row_label)
+                self.assertEqual(result.failures, [], row_label)
+                self.assertEqual(result.errors, [], row_label)
+                self.assertEqual(
+                    set(expected_reject_codes) - observed_reject_codes,
+                    set(),
+                    f"{row_label}: declared reject codes were not exercised; "
+                    f"observed={sorted(observed_reject_codes)}",
+                )
+
+    def test_every_matrix_row_executes_real_tests_and_observes_each_reject_code(self):
+        self.assertEqual(len(ADVERSARIAL_MATRIX_COVERAGE), 16)
+        self.assertEqual(
+            len({row_label for row_label, _, _ in ADVERSARIAL_MATRIX_COVERAGE}),
+            16,
+        )
+        self.assert_coverage_rows_execute(ADVERSARIAL_MATRIX_COVERAGE)
+
+    def test_all_runner_verifier_disagreement_cases_are_executable_and_closed(self):
+        self.assertEqual(len(RUNNER_VERIFIER_DISAGREEMENT_COVERAGE), 2)
+        self.assert_coverage_rows_execute(RUNNER_VERIFIER_DISAGREEMENT_COVERAGE)
+
+    def test_task6_transcript_and_resource_regressions_remain_executable(self):
+        regression_names = [
+            name
+            for _, test_names, _ in TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE
+            for name in test_names
+        ]
+        self.assertEqual(len(regression_names), 20)
+        self.assertEqual(len(set(regression_names)), 20)
+        self.assert_coverage_rows_execute(TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE)
 
 
 if __name__ == "__main__":
