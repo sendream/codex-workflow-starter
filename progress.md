@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`in_progress / runtime-deployed / private-evidence-local-tdd-pass / tasks-0-7-implementation-complete / independent-source-review-pending / root-host-execution-blocked / e2-canary-blocked`
+- Lifecycle state：`in_progress / runtime-deployed / private-evidence-rework-required / tasks-0-5-complete / task-6-transcript-resource-bounds-rework-required / task-7-rework-required / independent-source-review-pending-not-eligible / root-host-execution-blocked / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H49 Tasks 0–7 本地零模型实现与 adversarial matrix 已完成；两次串行 full suite 均 `195/195 PASS`、`0 skips`，transcript disagreement、credential-stream 与 global-claim negatives 均 fail-closed。该结果仍未经过 Task 8 独立 source review
-- Next Action: 只进入 E2H49 Task 8 独立 source-bound review；未获精确 commit/digest 的 PASS 前不执行 root runner
-- Blocked By：`independent-source-review=pending`；reviewer 仍无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；`root-host-execution=blocked`、`F74=open`，Canary/Screen/Formal 继续阻塞
+- Current focus：E2H49 Tasks 0–5 保持完成；`316538a…` whole-branch max review 判定 SPEC/QUALITY FAIL、READY_FOR_TASK8 NO。Task 6 的开放 `checks[].result` 与 resource bounds、Task 7 的 adversarial closure 均需返工
+- Next Action: 先返工 Task 6 transcript result closure、总 child deadline、Git timeout/输出上限与 Provider Home early cardinality bound，再据最终合同返工 Task 7；完成 fresh whole-branch review 前不得进入 Task 8
+- Blocked By：`task-6-rework-required`、`task-7-rework-required`、`independent-source-review=pending-not-eligible`；`root-host-execution=blocked`、`F74=open`，Canary/Screen/Formal 继续阻塞
 
 ## Completed
 
@@ -74,13 +74,13 @@
 - E2H47 operator 部署已完成：Runtime Commit `bd619065…`、Source Digest `sha256:23831d1d…472a`、Binding Set `sha256:df5c5551…464f`、Exact Argv `sha256:5a7787e6…b67e`、Deployment Record file digest `sha256:db9ba06a…bbf8`；48 项 host checks 和 Authority probe 通过，凭据内容未输出，Provider calls=0，Canary 未执行。
 - 对 E2H47 的隔离 deployment-bound review 已复核公开 checkout、Node、record、摘要和 owner/mode；由于 reviewer UID 无法进入 UID 997 私有 roots，最终仅为 `INCONCLUSIVE`。方案 A 已获用户批准，书面规格规定以 Runtime 闭包外的零模型 verifier 闭合该证据缺口；该工作不授权 Canary。
 - E2H49 Tasks 0–1 的 implementer-observed 本地原子 TDD：implementer 先观察 verifier 不存在的 import RED，再实现 canonical JSON、SHA-256、bounded exact JSON FD reader、closed Input Binding 和逐层 field-set equality 的真实嵌套 Deployment Record parser；review 修复后为 `37/37 PASS`。该 RED→GREEN 序列尚未独立复核，也不是独立 source review、root host execution 或私有部署证据 PASS。
-- E2H49 Tasks 2–7 已完成本地零模型闭环：Task 7 transcript disagreement RED 暴露 Task 6 runner envelope 缺陷，owner 在 `74f2e9776d7d45d66317979cda31af285db09dd2` 与 `c7cc284396417668493a212239fe0285543ab568` 修复后 GREEN；最终 16 行 adversarial matrix、credential stdout/stderr 不再发布和 global claim mutation 均有真实 reject path。两次串行 full suite 均 `195/195 PASS`、`0 skips`；这不等于独立 source review、root host execution 或私有部署证据 PASS。
+- E2H49 Tasks 2–5 保持完成。Task 6 的 `74f2e97…`、`c7cc284…` 修复只闭合 transcript envelope/部分 claim location；whole-branch max review 证明 `checks[].result` 仍开放，并缺少总 child deadline、Git timeout/有界输出和 Provider Home early cardinality bound。Task 6/7 均回到 rework-required；既有两次 `195/195 PASS`、`0 skips` 保留为历史测试事实，但不能证明合同闭合。
 
 ## Validation
 
 | command | result | evidence |
 |---|---|---|
-| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -v`（串行运行两次） | PASS (`195/195` twice; `0 failures/errors/skips`) | E2H49 Tasks 0–7 synthetic/temp/fake-executor suite；未读取真实 private path，未调用 Authority/Provider/Canary/Codex |
+| `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -v`（串行运行两次） | historical PASS (`195/195` twice; `0 failures/errors/skips`) / insufficient | whole-branch review 发现未覆盖的 open result/resource bounds；不能支持 Tasks 6–7 complete 或 Task 8 eligibility |
 | `python3 -m py_compile docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | PASS | runner/verifier/test syntax check |
 | `git diff --exit-code bd619065577d2d4d5c6d6fb2b0d54161f9146d50 -- tools/ghb_phase1b docs/evidence/20260805-ghb-stage-d-test-receipt.json` | PASS / zero diff | deployed Runtime closure 与冻结 Test Receipt 未改变 |
 | public Deployment Record `sha256sum` | PASS (`db9ba06a55591388676a454fc9b69ff79b4dd241076e3dadcab12044406fbbf8`) | 仅核对已批准的公开记录 schema/digest；测试仍为 synthetic |
@@ -104,7 +104,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：E2H49 本地实现已完成；下一步仅为 Task 8 independent source-bound review。只有 source review PASS 后才允许生成 UID 997 私有状态证据包并做 fresh deployment-bound review。之后才可准备新的同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
+- 当前主要剩余项：先完成 Task 6/7 返工和 fresh whole-branch review；当前不具备 Task 8 eligibility。只有后续 source review PASS 才允许生成 UID 997 私有状态证据包并做 fresh deployment-bound review。之后才可准备新的同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
 
 ## Review / Audit Boundary
 
@@ -153,7 +153,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：revised spec confirmed by user；E2H49 Tasks 0–7 local TDD complete (`195/195` twice, zero skips)；independent source review pending and root execution blocked
+- Transition：revised spec confirmed by user；Tasks 0–5 complete；whole-branch review reopened Tasks 6–7 for transcript/resource-bound gaps；independent source review pending-not-eligible and root execution blocked
 
 ## Historical Isolated Reviewer
 
@@ -216,14 +216,14 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
-| e2-private-deployment-evidence | S-private-deployment | boundary | LOCAL-TDD-PASS / Tasks 0–7 implementation-complete | `195/195` twice, zero skips；16-row adversarial matrix；runner `sha256:d21d4c13…f8e8`、verifier `sha256:ce6e9a9b…687d`、test `sha256:8c5c5c2b…a65d` | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | independent source review pending；root run/evidence review 未开始；F74 仍 open |
+| e2-private-deployment-evidence | S-private-deployment | boundary | REWORK-REQUIRED / Tasks 0–5 complete / Tasks 6–7 reopened | whole-branch review reproduces open `checks[].result` and missing resource bounds；prior `195/195` is insufficient | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | not eligible for Task 8；root run/evidence review 未开始；F74/F75/F76 open |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
 - Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
-- E2H49 local implementation boundary：Task 6 transcript owner fixes `74f2e9776d7d45d66317979cda31af285db09dd2` + `c7cc284396417668493a212239fe0285543ab568`；runner `sha256:d21d4c138b3c4f179e7f6a4f3cd4ea2b1a0dcb2977f048289e811a690ea8f8e8`、verifier `sha256:ce6e9a9bdbef138ce52f9da05452c75f01c6493615dd1fb3832939069248687d`、Task 7 pre-commit test bytes `sha256:8c5c5c2b8931760b83242c5b371673f041fb7e8e2228eed297c34c186dd3a65d`；这些摘要只支持 Task 8 source review intake
+- E2H49 rework boundary：whole-branch review at `316538a4e8b28d894dab26054b667076dde37342` 为 SPEC/QUALITY FAIL、READY_FOR_TASK8 NO。现有 runner/verifier/test 摘要仅标识失败审查对象，不支持 Task 8 intake；Tasks 6–7 返工后必须生成新摘要并 fresh review
 - Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；私有状态 evidence 与 fresh deployment-bound review 待完成）
@@ -248,6 +248,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：Task 8 independent source review → review PASS 后才可执行 root-owned UID 997 证据包 → independent evidence review → 新短时授权申请 → 单独授权后唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
+- Remaining：Task 6 transcript/resource-bound rework → Task 7 adversarial rework → fresh whole-branch PASS → Task 8 independent source review → review PASS 后才可执行 root-owned UID 997 证据包。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。

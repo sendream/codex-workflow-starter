@@ -84,7 +84,10 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / local-tdd-pass / Tasks 0–7 implementation-complete / independent-source-review-pending / root-host-execution-blocked | E2H49 本地 suite 两次串行 `195/195 PASS`、`0 skips`；16 行 adversarial matrix、transcript disagreement、credential stdout/stderr 和 global claim mutation 均有真实 reject path。Task 6 transcript fixes=`74f2e9776d7d45d66317979cda31af285db09dd2` + `c7cc284396417668493a212239fe0285543ab568`；尚未进行 Task 8 source review、root execution 或 execution review |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / rework-required / Tasks 0–5 complete / Tasks 6–7 reopened / independent-source-review-pending-not-eligible / root-host-execution-blocked | `316538a…` whole-branch max review 为 SPEC/QUALITY FAIL、READY_FOR_TASK8 NO；先关闭 F75/F76 并重做 Task 7，之后才可重新申请独立 source review。此前 `195/195` 仅证明现有测试通过，不证明合同闭合 |
+| F75 | runner 只闭合 `checks[]` envelope，仍接受开放的 `checks[].result`；synthetic verifier 可注入 `client_uids=[1]` 和任意 `note` sentinel 而被发布 | S1 | open / Task 6 rework-required | whole-branch max review 在 `316538a…` 的 fake-executor 路径复现；必须按 check id 闭合 result schema/value，再补负向测试 |
+| F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | open / Task 6 resource-bounds-rework-required | whole-branch max review 在 `316538a…` 发现可导致挂起或先消耗无界资源；必须先实现并验证 fail-closed bounds，Task 7 才能重做 |
+| F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
 
 ## Current independent-review synthesis
 
@@ -97,7 +100,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H48 首轮隔离设计审查结论为 `CHANGES_REQUIRED`，无 Runtime/Test Receipt 漂移；四项 S1 已吸收并经用户确认。E2H49 Tasks 0–7 已完成 Runtime 外 runner/verifier/test 的本地零模型实现：Task 7 RED 揭示 transcript envelope 缺陷并由 Task 6 owner 在 `74f2e97…`、`c7cc284…` 单独修复，最终两次串行 `195/195 PASS`、零 skip；Task 8 独立源码预审、root 主机执行和执行后复核仍是未来硬门。
+- E2H48 首轮隔离设计审查结论为 `CHANGES_REQUIRED`，无 Runtime/Test Receipt 漂移；E2H49 Tasks 0–5 保持完成。`316538a…` whole-branch max review 随后以开放 `checks[].result` 和缺失 resource bounds 判定 Task 6/7 必须返工；既有两次 `195/195 PASS` 只是历史测试结果，不能支持 implementation complete 或 Task 8 eligibility。
 
 ## Errors / Failed Attempts
 
@@ -122,7 +125,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：只进入 E2H49 Task 8 independent source-bound review。只有 exact commit/digest 的 source review PASS 才允许生成 UID 997 root-owned 证据包；当前不得以 root 执行、访问真实私有路径、调用 Authority/Provider/Canary/Codex，或进入 M0/Attestation/Screen/Formal/Phase 1B/生产。
+- Next safe action：返工 E2H49 Task 6 transcript result closure 与 resource bounds，然后据最终合同返工 Task 7 并取得 fresh whole-branch PASS。当前不具备 Task 8 eligibility；不得以 root 执行、访问真实私有路径、调用 Authority/Provider/Canary/Codex，或进入 M0/Attestation/Screen/Formal/Phase 1B/生产。
 
 ## Knowledge Promotion
 
