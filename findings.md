@@ -84,11 +84,11 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / Tasks 0–6 complete / Task 7 review-fix-pending / independent-source-review-pending / Task 8 pending-not-started / root-host-execution-blocked | Task 7 scoped re-review 尚未通过；不能把本地 `226/226` 或摘要自洽提升为独立 source review 或私有主机证据 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / Tasks 0–7 local complete / independent-source-review-pending / Task 8 pending-not-started / root-host-execution-blocked | Task 7 scoped review 已通过，但不能把本地 `229/229`、局部 reviewer PASS 或摘要自洽提升为 Task 8 独立 source review 或私有主机证据 |
 | F75 | runner 只闭合 `checks[]` envelope，仍接受开放的 `checks[].result`；synthetic verifier 可注入 `client_uids=[1]` 和任意 `note` sentinel 而被发布 | S1 | resolved-locally / Task 6 complete | `eed2916…` 关闭 11 个 result schema/value 与 runner-held cross-binding；最终 scoped review 无 Critical/Important/Minor，Task 7 机械回归继续覆盖该边界 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；Task 7 实际执行全部 20 个新增 transcript/resource regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
-| F78 | generic introspection oracle 连续暴露 construction、cross-test、self-raise、forged-child 和 unrelated-production-gadget credit；继续修补不能建立 reviewer-owned provenance | S1 | review-fix-pending / Task 7 not complete | fix round 3 已废弃 generic oracle。16/16 rows 各有一个显式 probe，经 parent-owned `posix_spawn` 启动 fresh `python -I` worker，绑定 PID/nonce/module digests/exact type+code/terminal origin；matrix 其余 methods/codes 只作 source-digest-bound fresh regression，不声称逐 code witness。等待同一 scoped reviewer |
+| F78 | generic introspection oracle 连续暴露 construction、cross-test、self-raise、forged-child 和 unrelated-production-gadget credit；继续修补不能建立 reviewer-owned provenance | S1 | resolved-locally / Task 7 complete | round 3 废弃 generic oracle；round 4 加入 parent-held source FD/bytes/digest、精确环境和 bounded process-group supervisor。16/16 rows 各一个代表性显式 probe，其余仅 source-bound fresh regression；隔离 max scoped review 0 Critical/Important/Minor、`READY_FOR_TASK7_CLOSE=YES` |
 
 ## Current independent-review synthesis
 
@@ -101,7 +101,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H49 Tasks 0–6 完成。Task 7 fix round 3 已以显式 row witness/fresh worker 架构取得 focused `8/8` 与 full `226/226` 本地通过；claim 已降级为每 row 一个代表性 actual reject witness，其他 codes 仅 fresh regression。scoped re-review 尚未完成；Task 7/F78 均为 review-fix-pending。独立 source review仍 pending，Task 8 pending-not-started，root-host execution blocked，F74 open。
+- E2H49 Tasks 0–7 已本地完成。Task 7 以显式 row witness、parent-held source snapshot 和 bounded fresh worker 取得 focused `14/14` 与 full `229/229`；claim 保持每 row 一个代表性 actual reject witness，其他 codes 仅 fresh regression。隔离 max scoped review 0 Critical/Important/Minor，F78 本地关闭；独立 source review 仍 pending，Task 8 pending-not-started，root-host execution blocked，F74 open。
 
 ## Errors / Failed Attempts
 
@@ -126,7 +126,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：对 Task 7 fix round 3 的显式 witness/fresh worker 架构做同一 scoped re-review；PASS 前保持 Tasks 0–6 complete、Task 7 review-fix-pending。Task 8 仍 pending-not-started，root-host execution blocked，F74 open。
+- Next safe action：完成 controller fresh serial verification 与 whole-branch max review，然后硬停在 Task 8 之前。即使均通过，也只支持 Tasks 0–7 local complete；Task 8 仍 pending-not-started，root-host execution blocked，F74 open。
 
 ## Knowledge Promotion
 
