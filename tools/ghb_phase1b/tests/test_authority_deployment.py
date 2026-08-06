@@ -4,6 +4,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -20,6 +21,14 @@ from tools.ghb_phase1b.authority_deployment import (
     verify_authority_deployment_evidence,
 )
 from tools.ghb_phase1b.tests.test_live_boundary import _authority_bundle
+
+
+def _fresh_attestation_window() -> tuple[str, str]:
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    return (
+        (now - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+        (now + timedelta(minutes=55)).isoformat().replace("+00:00", "Z"),
+    )
 
 
 def _contract_mapping() -> dict[str, object]:
@@ -88,10 +97,11 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
     def test_attach_external_attestation_uses_challenge_bound_service(self) -> None:
         contract_mapping, evidence = _authority_bundle()
         contract = AuthorityDeploymentContract.from_mapping(contract_mapping)
+        issued_at_utc, expires_at_utc = _fresh_attestation_window()
         challenge = {
             "challenge": "1" * 64,
-            "issued_at_utc": "2026-08-05T00:00:00Z",
-            "expires_at_utc": "2026-08-05T23:00:00Z",
+            "issued_at_utc": issued_at_utc,
+            "expires_at_utc": expires_at_utc,
             "ledger_head": "sha256:" + "e" * 64,
         }
         response = {
@@ -132,6 +142,7 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
     def test_attestation_payload_is_bound_to_source_and_runtime(self) -> None:
         contract_mapping, evidence = _authority_bundle()
         evidence = dict(evidence)
+        issued_at_utc, expires_at_utc = _fresh_attestation_window()
         evidence["operator_attestation"] = {
             "record_type": "stage-d-authority-attestation-v1",
             "schema_version": 1,
@@ -142,8 +153,8 @@ class AuthorityDeploymentEvidenceTests(unittest.TestCase):
             "evidence_body_digest": "sha256:" + "d" * 64,
             "source_digest": "sha256:" + "c" * 64,
             "runtime_commit": "1" * 40,
-            "issued_at_utc": "2026-08-05T00:00:00Z",
-            "expires_at_utc": "2026-08-05T23:00:00Z",
+            "issued_at_utc": issued_at_utc,
+            "expires_at_utc": expires_at_utc,
             "ledger_head": "sha256:" + "e" * 64,
             "challenge": "1" * 64,
             "signature": "f" * 64,

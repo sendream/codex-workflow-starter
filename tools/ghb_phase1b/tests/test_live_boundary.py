@@ -40,6 +40,14 @@ def _runtime_commit() -> str:
     return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
 
+def _fresh_attestation_window() -> tuple[str, str]:
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    return (
+        (now - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+        (now + timedelta(minutes=55)).isoformat().replace("+00:00", "Z"),
+    )
+
+
 def _review_record_digest() -> str:
     body = {
         "record_type": "stage_d_prelive_review",
@@ -180,6 +188,7 @@ def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
         key: value for key, value in evidence.items()
         if key not in {"digest", "operator_attestation"}
     }
+    issued_at_utc, expires_at_utc = _fresh_attestation_window()
     evidence["operator_attestation"] = {
         "record_type": "stage-d-authority-attestation-v1",
         "schema_version": 1,
@@ -192,8 +201,8 @@ def _authority_bundle() -> tuple[dict[str, object], dict[str, object]]:
         ).hexdigest(),
         "source_digest": stage_d_source_digest(Path.cwd()),
         "runtime_commit": _runtime_commit(),
-        "issued_at_utc": "2026-08-05T00:00:00Z",
-        "expires_at_utc": "2026-08-05T23:00:00Z",
+        "issued_at_utc": issued_at_utc,
+        "expires_at_utc": expires_at_utc,
         "ledger_head": digest,
         "challenge": "1" * 64,
         "signature": "f" * 64,
