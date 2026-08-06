@@ -156,6 +156,26 @@ def write_fake_proc(
     (root / "net/ipv6_route").write_text("".join(ipv6_routes), encoding="ascii")
 
 
+def write_captured_fresh_netns_proc(root: Path) -> None:
+    write_fake_proc(root)
+    (root / "net/dev").write_text(
+        "Inter-|   Receive                                                |  Transmit\n"
+        " face |bytes    packets errs drop fifo frame compressed multicast|"
+        "bytes    packets errs drop fifo colls carrier compressed\n"
+        "    lo:       0       0    0    0    0     0          0         0"
+        "        0       0    0    0    0     0       0          0\n",
+        encoding="ascii",
+    )
+    (root / "net/route").write_bytes(b"")
+    sentinel = (
+        "00000000000000000000000000000000 00 "
+        "00000000000000000000000000000000 00 "
+        "00000000000000000000000000000000 ffffffff 00000001 00000000 "
+        "00200200       lo\n"
+    )
+    (root / "net/ipv6_route").write_text(sentinel + sentinel, encoding="ascii")
+
+
 def valid_deployment_record() -> dict[str, object]:
     codex_path = (
         "/opt/ghb-stage-d/codex-runtime/node-v22.22.2-codex-0.146.0/"
@@ -637,6 +657,23 @@ class NetworkNamespaceTests(unittest.TestCase):
             self.fail("network contract helper is missing")
         return function(facts=facts, expected=expected)
 
+    def test_captured_fresh_netns_fixture_passes_end_to_end(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_captured_fresh_netns_proc(root)
+            try:
+                facts = verifier.read_network_namespace_facts(root)
+            except verifier.VerificationError as error:
+                self.fail(f"captured fresh netns was rejected: {error}")
+
+        self.assertEqual(
+            self.verify_network_contract(
+                facts=facts,
+                expected=verifier.parse_input_binding(valid_input_binding()),
+            ),
+            self.valid_network_facts(),
+        )
+
     def test_isolated_loopback_only_namespace_has_no_external_routes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -730,6 +767,44 @@ class NetworkNamespaceTests(unittest.TestCase):
                 ):
                     verifier.read_network_namespace_facts(root)
 
+    def test_netdev_header_normalization_preserves_pipe_and_token_semantics(self):
+        valid_row = "  lo: " + "0 " * 15 + "0\n"
+        malformed_headers = (
+            (
+                "first-line-order",
+                "Inter-| Transmit | Receive\n"
+                "face |bytes packets errs drop fifo frame compressed multicast|"
+                "bytes packets errs drop fifo colls carrier compressed\n",
+            ),
+            (
+                "second-line-order",
+                "Inter-| Receive | Transmit\n"
+                "face |packets bytes errs drop fifo frame compressed multicast|"
+                "bytes packets errs drop fifo colls carrier compressed\n",
+            ),
+            (
+                "missing-pipe",
+                "Inter- Receive | Transmit\n"
+                "face |bytes packets errs drop fifo frame compressed multicast|"
+                "bytes packets errs drop fifo colls carrier compressed\n",
+            ),
+            (
+                "extra-pipe",
+                "Inter-| Receive | Transmit | Extra\n"
+                "face |bytes packets errs drop fifo frame compressed multicast|"
+                "bytes packets errs drop fifo colls carrier compressed\n",
+            ),
+        )
+        for label, header in malformed_headers:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/dev").write_text(header + valid_row, encoding="ascii")
+                with self.subTest(label=label), self.assertRaisesRegex(
+                    verifier.VerificationError, "^network-interfaces-invalid$"
+                ):
+                    verifier.read_network_namespace_facts(root)
+
     def test_ipv4_routes_require_exact_header_and_all_eleven_column_types(self):
         valid_header = (
             "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
@@ -766,6 +841,48 @@ class NetworkNamespaceTests(unittest.TestCase):
                 write_fake_proc(root)
                 (root / "net/route").write_text(contents, encoding="ascii")
                 with self.subTest(label=label), self.assertRaisesRegex(
+                    verifier.VerificationError, "^ipv4-routes-invalid$"
+                ):
+                    verifier.read_network_namespace_facts(root)
+
+    def test_ipv4_route_file_accepts_empty_or_whitespace_only_as_zero_routes(self):
+        for contents in ("", " \t\n\n"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/route").write_text(contents, encoding="ascii")
+                with self.subTest(contents=contents):
+                    try:
+                        facts = verifier.read_network_namespace_facts(root)
+                    except verifier.VerificationError as error:
+                        self.fail(f"empty IPv4 route table was rejected: {error}")
+                    self.assertEqual(facts["ipv4_external_routes"], [])
+
+    def test_ipv4_header_normalizes_whitespace_but_keeps_exact_token_order(self):
+        valid_header = (
+            "  Iface   Destination Gateway  Flags RefCnt Use Metric Mask MTU Window IRTT  \n"
+        )
+        malformed_headers = (
+            "Iface Gateway Destination Flags RefCnt Use Metric Mask MTU Window IRTT\n",
+            "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window\n",
+            "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT Extra\n",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(root)
+            (root / "net/route").write_text(valid_header, encoding="ascii")
+            try:
+                facts = verifier.read_network_namespace_facts(root)
+            except verifier.VerificationError as error:
+                self.fail(f"normalized IPv4 header was rejected: {error}")
+            self.assertEqual(facts["ipv4_external_routes"], [])
+
+        for header in malformed_headers:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/route").write_text(header, encoding="ascii")
+                with self.subTest(header=header), self.assertRaisesRegex(
                     verifier.VerificationError, "^ipv4-routes-invalid$"
                 ):
                     verifier.read_network_namespace_facts(root)

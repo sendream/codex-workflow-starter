@@ -89,12 +89,17 @@ _NETWORK_FACT_FIELDS = frozenset(
     {"netns_inode", "interfaces", "ipv4_external_routes", "ipv6_external_routes"}
 )
 _NETWORK_INTERFACE_PATTERN = re.compile(r"[A-Za-z0-9_.-]+\Z")
-_PROC_NET_DEV_HEADERS = (
-    "Inter-|   Receive                                                |  Transmit",
-    " face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed",
+_PROC_NET_DEV_HEADER_PARTS = (
+    (("Inter-",), ("Receive",), ("Transmit",)),
+    (
+        ("face",),
+        ("bytes", "packets", "errs", "drop", "fifo", "frame", "compressed", "multicast"),
+        ("bytes", "packets", "errs", "drop", "fifo", "colls", "carrier", "compressed"),
+    ),
 )
-_PROC_NET_ROUTE_HEADER = (
-    "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT"
+_PROC_NET_ROUTE_HEADER_TOKENS = (
+    "Iface", "Destination", "Gateway", "Flags", "RefCnt", "Use", "Metric", "Mask",
+    "MTU", "Window", "IRTT",
 )
 
 _INPUT_BINDING_FIELDS = frozenset(
@@ -349,7 +354,10 @@ def _read_network_interfaces(path: Path) -> list[str]:
         lines = path.read_text(encoding="ascii").splitlines()
     except (OSError, UnicodeError) as error:
         raise VerificationError("network-interfaces-invalid") from error
-    if tuple(lines[:2]) != _PROC_NET_DEV_HEADERS:
+    header_parts = tuple(
+        tuple(tuple(part.split()) for part in line.split("|")) for line in lines[:2]
+    )
+    if header_parts != _PROC_NET_DEV_HEADER_PARTS:
         raise VerificationError("network-interfaces-invalid")
     interfaces: list[str] = []
     for line in lines[2:]:
@@ -370,10 +378,13 @@ def _read_network_interfaces(path: Path) -> list[str]:
 
 def _read_ipv4_external_routes(path: Path) -> list[str]:
     try:
-        lines = path.read_text(encoding="ascii").splitlines()
+        contents = path.read_text(encoding="ascii")
     except (OSError, UnicodeError) as error:
         raise VerificationError("ipv4-routes-invalid") from error
-    if not lines or lines[0] != _PROC_NET_ROUTE_HEADER:
+    if not contents.strip():
+        return []
+    lines = contents.splitlines()
+    if not lines or tuple(lines[0].split()) != _PROC_NET_ROUTE_HEADER_TOKENS:
         raise VerificationError("ipv4-routes-invalid")
     patterns = (
         _NETWORK_INTERFACE_PATTERN,
