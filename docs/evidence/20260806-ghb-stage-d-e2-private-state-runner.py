@@ -739,6 +739,23 @@ def _validate_success_transcript(
     }.items():
         _transcript_exact(credential_file[field], expected)
     _transcript_sha256(credential_file["digest"])
+    provider_digest = hashlib.sha256()
+    try:
+        for item in (
+            credential_file["name"],
+            credential_file["digest"],
+            str(credential_file["size"]),
+        ):
+            provider_digest.update(item.encode("ascii"))
+            provider_digest.update(b"\0")
+    except (AttributeError, UnicodeEncodeError):
+        raise _TranscriptInvalid
+    expected_provider_digest = "sha256:" + provider_digest.hexdigest()
+    if (
+        provider_result["digest"] != expected_provider_digest
+        or provider["digest"] != expected_provider_digest
+    ):
+        raise _TranscriptInvalid
 
     termination = deployment_record["state_roots"]["termination_root"]
     termination_result = checks[6]["result"]
@@ -763,6 +780,25 @@ def _validate_success_transcript(
         _transcript_exact(authority_result[field], expected)
     for field in ("key_id", "ledger_head", "authority_probe_digest"):
         _transcript_sha256(authority_result[field])
+    authority_projection = {
+        "record_type": "stage-d-private-authority-probe-v1",
+        "status": "pass",
+        "authority_root": authority_result["authority_root"],
+        "authority_id": authority_result["authority_id"],
+        "algorithm": authority_result["algorithm"],
+        "key_id": authority_result["key_id"],
+        "ledger_head": authority_result["ledger_head"],
+        "ready": authority_result["ready"],
+        "append_only": authority_result["append_only"],
+        "client_uid": authority_result["client_uid"],
+        "client_gid": authority_result["client_gid"],
+        "supplementary_groups": authority_result["supplementary_groups"],
+        "provider_calls": 0,
+    }
+    if authority_result["authority_probe_digest"] != sha256_digest(
+        canonical_json_bytes(authority_projection)
+    ):
+        raise _TranscriptInvalid
 
     state_roots = deployment_record["state_roots"]
     future_paths = deployment_record["future_single_use_paths"]
@@ -786,10 +822,16 @@ def _validate_success_transcript(
 
     expected_source_digests = {
         0: binding["deployment_record_digest"],
+        1: sha256_digest(canonical_json_bytes(checks[1]["result"])),
+        2: sha256_digest(canonical_json_bytes(checks[2]["result"])),
         3: binding["verifier_digest"],
         4: binding["source_digest"],
         5: provider["digest"],
+        6: sha256_digest(canonical_json_bytes(checks[6]["result"])),
         7: authority_result["authority_probe_digest"],
+        8: sha256_digest(canonical_json_bytes(checks[8]["result"])),
+        9: sha256_digest(canonical_json_bytes(checks[9]["result"])),
+        10: sha256_digest(canonical_json_bytes(checks[10]["result"])),
     }
     for index, expected in expected_source_digests.items():
         _transcript_exact(checks[index]["source_digest"], expected)

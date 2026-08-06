@@ -22,7 +22,6 @@ import threading
 import time
 import types
 import unittest
-from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest import mock
 
@@ -33,14 +32,161 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 VERIFIER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-verifier.py"
 RUNNER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-runner.py"
 VERIFIER_TEST_PATH = Path(__file__).resolve()
+_MAX_HELD_MODULE_SOURCE_BYTES = 16 * 1024 * 1024
+
+
+@dataclasses.dataclass(frozen=True)
+class HeldModuleSource:
+    name: str
+    path: Path
+    fd: int
+    source_bytes: bytes
+    stat_signature: tuple[int, ...]
+    fact: dict[str, object]
+
+
+_HELD_MODULE_SOURCES: dict[str, HeldModuleSource] = {}
+
+
+def _module_source_stat_signature(metadata: os.stat_result) -> tuple[int, ...]:
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_uid,
+        metadata.st_gid,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+
+def _read_held_module_source(fd: int, maximum_bytes: int) -> bytes:
+    chunks = []
+    offset = 0
+    while True:
+        chunk = os.pread(fd, min(65536, maximum_bytes + 1 - offset), offset)
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+        offset += len(chunk)
+        if offset > maximum_bytes:
+            raise AssertionError("module-source-too-large")
+
+
+def _open_held_module_source(name: str, path: Path) -> HeldModuleSource:
+    fd = -1
+    try:
+        path_before = os.stat(path, follow_symlinks=False)
+        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        held_before = os.fstat(fd)
+        source_bytes = _read_held_module_source(fd, _MAX_HELD_MODULE_SOURCE_BYTES)
+        held_after = os.fstat(fd)
+        signature = _module_source_stat_signature(held_before)
+        if (
+            not stat.S_ISREG(held_before.st_mode)
+            or held_before.st_nlink != 1
+            or _module_source_stat_signature(path_before) != signature
+            or _module_source_stat_signature(held_after) != signature
+            or len(source_bytes) != held_before.st_size
+        ):
+            raise AssertionError("module-source-invalid")
+        fact = {
+            "path": str(path),
+            "device": held_before.st_dev,
+            "inode": held_before.st_ino,
+            "mode": f"{stat.S_IMODE(held_before.st_mode):04o}",
+            "uid": held_before.st_uid,
+            "gid": held_before.st_gid,
+            "link_count": held_before.st_nlink,
+            "size": held_before.st_size,
+            "mtime_ns": held_before.st_mtime_ns,
+            "ctime_ns": held_before.st_ctime_ns,
+            "digest": "sha256:" + hashlib.sha256(source_bytes).hexdigest(),
+        }
+        return HeldModuleSource(name, path, fd, source_bytes, signature, fact)
+    except BaseException:
+        if fd >= 0:
+            os.close(fd)
+        raise
+
+
+def _recheck_held_module_source(source: HeldModuleSource) -> None:
+    if (
+        _module_source_stat_signature(os.fstat(source.fd)) != source.stat_signature
+        or _read_held_module_source(source.fd, _MAX_HELD_MODULE_SOURCE_BYTES)
+        != source.source_bytes
+    ):
+        raise AssertionError("module-source-drift")
+    path_fd = -1
+    try:
+        path_fd = os.open(
+            source.path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+        )
+        if (
+            _module_source_stat_signature(os.fstat(path_fd))
+            != source.stat_signature
+            or _read_held_module_source(path_fd, _MAX_HELD_MODULE_SOURCE_BYTES)
+            != source.source_bytes
+        ):
+            raise AssertionError("module-source-drift")
+    except OSError as error:
+        raise AssertionError("module-source-drift") from error
+    finally:
+        if path_fd >= 0:
+            os.close(path_fd)
+
+
+def held_runner_verifier_source_facts() -> dict[str, dict[str, object]]:
+    return {
+        label: dict(_HELD_MODULE_SOURCES[module_name].fact)
+        for label, module_name in (
+            ("runner", "stage_d_private_state_runner"),
+            ("verifier", "stage_d_private_state_verifier"),
+        )
+    }
+
+
+def _recheck_held_runner_verifier_sources() -> None:
+    for source in (
+        _HELD_MODULE_SOURCES["stage_d_private_state_runner"],
+        _HELD_MODULE_SOURCES["stage_d_private_state_verifier"],
+    ):
+        _recheck_held_module_source(source)
+
+
+def _release_held_module_source(name: str) -> None:
+    source = _HELD_MODULE_SOURCES.pop(name, None)
+    if source is not None:
+        os.close(source.fd)
 
 
 def load_module(name: str, path: Path):
-    spec = spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise AssertionError(f"cannot load {path}")
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)
+    source = _open_held_module_source(name, path)
+    module = types.ModuleType(name)
+    module.__file__ = str(path)
+    module.__package__ = None
+    module.__cached__ = None
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        exec(
+            compile(source.source_bytes, str(path), "exec", dont_inherit=True),
+            module.__dict__,
+            module.__dict__,
+        )
+    except BaseException:
+        os.close(source.fd)
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+        raise
+    old_source = _HELD_MODULE_SOURCES.pop(name, None)
+    if old_source is not None:
+        os.close(old_source.fd)
+    _HELD_MODULE_SOURCES[name] = source
     return module
 
 
@@ -65,6 +211,35 @@ REPLAY_ROOT = "/var/lib/ghb-stage-d/replay/997"
 CANARY_PARENT = "/var/lib/ghb-stage-d/canary-runs/997"
 REPLAY_REGISTRY_PATH = f"{REPLAY_ROOT}/ghb-stage-d-g10-gpt-5p6-sol-high-e2-bd619065-20260806T071045Z.used"
 CANARY_ROOT = f"{CANARY_PARENT}/ghb-stage-d-g10-gpt-5p6-sol-high-e2-bd619065-20260806T071045Z"
+
+
+class SourceOnlyModuleLoaderTests(unittest.TestCase):
+    def test_timestamp_pyc_cannot_override_reported_source_bytes(self):
+        legitimate_source = b'VALUE = "legitimate"\n'
+        alternate_code = compile('VALUE = "forged"\n', "forged.py", "exec")
+        with tempfile.TemporaryDirectory() as temporary:
+            source_path = Path(temporary) / "reviewed.py"
+            source_path.write_bytes(legitimate_source)
+            source_stat = source_path.stat()
+            pyc_path = Path(importlib.util.cache_from_source(str(source_path)))
+            pyc_path.parent.mkdir()
+            pyc_path.write_bytes(
+                importlib._bootstrap_external._code_to_timestamp_pyc(
+                    alternate_code,
+                    int(source_stat.st_mtime),
+                    len(legitimate_source),
+                )
+            )
+            module_name = "stage_d_forged_timestamp_pyc_probe"
+            loaded = load_module(module_name, source_path)
+            self.addCleanup(_release_held_module_source, module_name)
+            self.addCleanup(sys.modules.pop, module_name, None)
+
+            self.assertEqual(
+                hashlib.sha256(source_path.read_bytes()).digest(),
+                hashlib.sha256(legitimate_source).digest(),
+            )
+            self.assertEqual(loaded.VALUE, "legitimate")
 
 
 # Navigation only: every row points to executable behavior tests and concrete
@@ -131,6 +306,7 @@ ADVERSARIAL_MATRIX_COVERAGE = (
         (
             "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources",
             "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed",
+            "SourceOnlyModuleLoaderTests.test_timestamp_pyc_cannot_override_reported_source_bytes",
         ),
         ("runner-digest-mismatch", "verifier-digest-mismatch", "reviewed-source-drift"),
     ),
@@ -260,6 +436,20 @@ TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE = (
             "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound",
             "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope",
             "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound",
+        ),
+        ("verifier-transcript-invalid",),
+    ),
+    (
+        "canonical dynamic transcript provenance",
+        (
+            "RootRunnerTests.test_process_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_network_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_termination_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_replay_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_canary_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_claim_check_source_digest_is_recomputed",
+            "RootRunnerTests.test_provider_aggregate_is_recomputed_from_credential_fact",
+            "RootRunnerTests.test_authority_projection_digest_is_recomputed",
         ),
         ("verifier-transcript-invalid",),
     ),
@@ -4250,9 +4440,21 @@ class VerifierCliTests(unittest.TestCase):
         stderr = types.SimpleNamespace(buffer=types.SimpleNamespace())
         stdout.buffer.write = mock.Mock()
         stderr.buffer.write = mock.Mock()
+        real_reject_unexpected_fds = verifier._reject_unexpected_file_descriptors
+        harness_source_fds = frozenset(
+            source.fd for source in _HELD_MODULE_SOURCES.values()
+        )
+
+        def reject_except_harness_sources(allowed: frozenset[int]) -> None:
+            real_reject_unexpected_fds(allowed | harness_source_fds)
+
         with mock.patch.object(sys, "argv", [argv0, *argv]), mock.patch.object(
             sys, "stdout", stdout
-        ), mock.patch.object(sys, "stderr", stderr):
+        ), mock.patch.object(sys, "stderr", stderr), mock.patch.object(
+            verifier,
+            "_reject_unexpected_file_descriptors",
+            side_effect=reject_except_harness_sources,
+        ):
             return_code = verifier.main(argv)
         stdout_bytes = b"".join(call.args[0] for call in stdout.buffer.write.call_args_list)
         stderr_bytes = b"".join(call.args[0] for call in stderr.buffer.write.call_args_list)
@@ -5119,6 +5321,9 @@ class RootRunnerTests(unittest.TestCase):
         parent_netns_path.symlink_to("net:[4026533000]")
 
         deployment_record_value = valid_deployment_record()
+        deployment_record_value["provider_home"]["digest"] = valid_task5_facts()[
+            "provider_home"
+        ]["digest"]
         deployment_record_bytes = verifier.canonical_json_bytes(deployment_record_value)
         deployment_record_path.write_bytes(deployment_record_bytes)
         deployment_record_digest = verifier.sha256_digest(deployment_record_bytes)
@@ -5380,6 +5585,47 @@ class RootRunnerTests(unittest.TestCase):
                         "sha256:" + "0" * 64
                     )
                     self.assert_success_transcript_rejected(fixture, result)
+
+    def assert_dynamic_check_source_digest_rejected(self, check_index: int) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            result = json.loads(fixture.success_stdout)
+            result["checks"][check_index]["source_digest"] = "sha256:" + "0" * 64
+            self.assert_success_transcript_rejected(fixture, result)
+
+    def test_process_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(1)
+
+    def test_network_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(2)
+
+    def test_termination_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(6)
+
+    def test_replay_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(8)
+
+    def test_canary_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(9)
+
+    def test_claim_check_source_digest_is_recomputed(self):
+        self.assert_dynamic_check_source_digest_rejected(10)
+
+    def test_provider_aggregate_is_recomputed_from_credential_fact(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            result = json.loads(fixture.success_stdout)
+            result["checks"][5]["result"]["credential_file"]["digest"] = (
+                "sha256:" + "9" * 64
+            )
+            self.assert_success_transcript_rejected(fixture, result)
+
+    def test_authority_projection_digest_is_recomputed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            result = json.loads(fixture.success_stdout)
+            result["checks"][7]["result"]["key_id"] = "sha256:" + "9" * 64
+            self.assert_success_transcript_rejected(fixture, result)
 
     def test_build_child_argv_is_the_exact_closed_execution_chain(self):
         actual = runner.build_child_argv(
@@ -7296,7 +7542,7 @@ ROW_WITNESS_ORIGINS = {
     "verifier.verify_absent_target": verifier.verify_absent_target,
     "verifier.verify_private_deployment": verifier.verify_private_deployment,
 }
-EXPECTED_RUNNER_MODULE_DIGEST = "sha256:ab1223958c3d85283ead1201c2f448e06d5090c4a8eb40fb6697a52a24251190"
+EXPECTED_RUNNER_MODULE_DIGEST = "sha256:a4fa10bf7f69f5115204bf936e27d6122124a3ea08a2c948071027e17e6d5934"
 EXPECTED_VERIFIER_MODULE_DIGEST = "sha256:1b4a897f02cb2460e26a85e153795f1614c307c1dacc4f7ce242d0e0a424609c"
 REGRESSION_TEST_SOURCE_DIGESTS = {
     "ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection": "sha256:071e8dfaee6ea410bba0d6778a1871c01d8a131d32f4c9675596cc17098d83de",
@@ -7311,6 +7557,7 @@ REGRESSION_TEST_SOURCE_DIGESTS = {
     "SocketAuditHookTests.test_inet_socket_creation_terminates_before_connect": "sha256:f7e2c133a1101ecd49b8b790dadb6ca3853fcca294c09a9ad44a9a7634709083",
     "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources": "sha256:4d515a5f66e939f0f273630a858270ae541fef242b0c3855f67cc1f406062264",
     "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed": "sha256:7d59b34419dbe862d5dce4c16891c9009a309948d6da94f73093225a51a30377",
+    "SourceOnlyModuleLoaderTests.test_timestamp_pyc_cannot_override_reported_source_bytes": "sha256:a3b17ee65f0b9f248723bfcf08dab653cf6dd80e710f19da61d7207d0e9206c4",
     "RootRunnerTests.test_create_run_directory_is_fresh_and_rejects_reuse": "sha256:a95ab7e383036ecaed6cf86d5da6450393275d5852a9e8af95f7ab953a88e2f5",
     "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution": "sha256:a013d003f906a2853d8a3cc9007a95e964af1ebc6b1ac8faea138c33eded498a",
     "DeploymentRecordTests.test_every_mapping_boundary_rejects_missing_and_unknown_fields": "sha256:e4636a5a10cd3b215b027ad5348e35f583fa4a7232f639501e0b06f9fe3822fb",
@@ -7342,6 +7589,14 @@ REGRESSION_TEST_SOURCE_DIGESTS = {
     "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound": "sha256:e6c76cefeca7917d63b41eab50755ac4c1d1fa5d6e197e6e35ba613b691fcf97",
     "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope": "sha256:bc7277bbae7995003fcd4bd2793f69e333a806b6a9256f2c00ef7a2717a56b14",
     "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound": "sha256:35d65d238e33b02c478342f897230fadef98e434defc4e6be2eea12b9b47c95d",
+    "RootRunnerTests.test_process_check_source_digest_is_recomputed": "sha256:1ee57aad0627dcec6cb545b642a1bf80c375d56a2232b3f010ccea4d6f0a655b",
+    "RootRunnerTests.test_network_check_source_digest_is_recomputed": "sha256:fb283faa240599876652188cc99008e0c128d5ca56a16ae4b600100daade905c",
+    "RootRunnerTests.test_termination_check_source_digest_is_recomputed": "sha256:d0187801911766ddb99f3d1cc7a5c6d16025ff055ac11848036e046cf4611077",
+    "RootRunnerTests.test_replay_check_source_digest_is_recomputed": "sha256:949dad866da4e4292ea2f045941183e183c8084221c1924e5c92a6e7f8f05211",
+    "RootRunnerTests.test_canary_check_source_digest_is_recomputed": "sha256:bef8cc3d63b32ea0ad48c6e11861d395ef590f03e2edb6bbbc222f3694311c1d",
+    "RootRunnerTests.test_claim_check_source_digest_is_recomputed": "sha256:b6cf3b34ba8ed321a4701d2c87a6eb3a3be4431a6b2807c60576a41582799e6b",
+    "RootRunnerTests.test_provider_aggregate_is_recomputed_from_credential_fact": "sha256:695c41f9dbd17af6a994c43a98b6ebe94bfe44dbb2a054cb5d7a4d4a6eea80aa",
+    "RootRunnerTests.test_authority_projection_digest_is_recomputed": "sha256:9ca8995c1ba0d3596cd2df43e76a355c432eb4443ab252356cecdfb52f168b30",
     "ProcessCleanupSafetyTests.test_cleanup_never_signals_a_reaped_or_disarmed_process_group": "sha256:99914570e83f25ceaa576eef5311c6ad7ac8193a68372b1974d468b01e4d2df6",
     "RootRunnerTests.test_deadline_failure_freezes_partial_streams_with_real_killed_returncode": "sha256:92b120bd5a9c89b7b2a73f538bb0d0f0422951edf7005e18d0159fede3b7cfa8",
     "RootRunnerTests.test_deadline_transcript_is_never_relabelled_as_success": "sha256:0ef6d4cf023b660242a687cb191b2d735e58a1d7a6d0b7efe7971679c3f36536",
@@ -7532,9 +7787,10 @@ def _fresh_worker_source_digest() -> str:
 
 
 def current_module_digests() -> tuple[str, str]:
+    facts = held_runner_verifier_source_facts()
     return (
-        verifier.sha256_digest(RUNNER_PATH.read_bytes()),
-        verifier.sha256_digest(VERIFIER_PATH.read_bytes()),
+        str(facts["runner"]["digest"]),
+        str(facts["verifier"]["digest"]),
     )
 
 
@@ -7606,8 +7862,10 @@ def _write_worker_bytes(fd: int, data: bytes) -> None:
 
 
 def _worker_error(code: str, nonce: str) -> int:
+    _recheck_held_runner_verifier_sources()
     envelope = {
         "error": code,
+        "module_source_facts": held_runner_verifier_source_facts(),
         "nonce": nonce,
         "pid": os.getpid(),
         "test_source_digest": _fresh_worker_source_digest(),
@@ -7639,7 +7897,7 @@ def _run_regression_suite_in_worker(
         or verifier_digest != EXPECTED_VERIFIER_MODULE_DIGEST
     ):
         raise AssertionError("module-digest-mismatch")
-    if suite_id == "task6-20":
+    if suite_id == "task6-28":
         test_ids = TASK6_REGRESSION_TEST_IDS
     elif suite_id == "disagreement-2":
         test_ids = DISAGREEMENT_REGRESSION_TEST_IDS
@@ -7708,6 +7966,7 @@ def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
             envelope = _run_regression_suite_in_worker(identifier, nonce)
         elif mode == "environment" and identifier == "exact-allowlist":
             envelope = {
+                "module_source_facts": held_runner_verifier_source_facts(),
                 "nonce": nonce,
                 "pid": os.getpid(),
                 "test_source_digest": _fresh_worker_source_digest(),
@@ -7727,6 +7986,8 @@ def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
         ):
             code = "worker-contract-invalid"
         return _worker_error(code, nonce)
+    _recheck_held_runner_verifier_sources()
+    envelope["module_source_facts"] = held_runner_verifier_source_facts()
     _write_worker_bytes(1, verifier.canonical_json_bytes(envelope) + b"\n")
     return 0
 
@@ -7759,7 +8020,16 @@ def _terminate_fresh_worker(process: subprocess.Popen[bytes]) -> None:
         time.sleep(_FRESH_WORKER_PROCESS_GROUP_POLL_SECONDS)
 
 
-def _validate_fresh_worker_source_unchanged() -> None:
+def _validate_fresh_worker_source_unchanged(
+    held_fd: int,
+    held_source_bytes: bytes,
+    held_signature: tuple[int, ...],
+) -> None:
+    if (
+        _fresh_worker_source_stat_signature(os.fstat(held_fd)) != held_signature
+        or _read_fresh_worker_source_fd(held_fd) != held_source_bytes
+    ):
+        raise FreshWorkerError("worker-test-source-mismatch")
     fd, source_bytes, signature = _open_fresh_worker_source(VERIFIER_TEST_PATH)
     try:
         if (
@@ -7894,11 +8164,14 @@ def _spawn_fresh_worker(
             )
         except BaseException as error:
             raise FreshWorkerError("worker-spawn-failed") from error
+        returncode, stdout_bytes, stderr_bytes = _drain_fresh_worker(process)
+        _validate_fresh_worker_source_unchanged(
+            source_fd, source_bytes, source_signature
+        )
+        _recheck_held_runner_verifier_sources()
+        return process.pid, returncode, stdout_bytes, stderr_bytes
     finally:
         os.close(source_fd)
-    returncode, stdout_bytes, stderr_bytes = _drain_fresh_worker(process)
-    _validate_fresh_worker_source_unchanged()
-    return process.pid, returncode, stdout_bytes, stderr_bytes
 
 
 def _parse_worker_envelope(data: bytes) -> dict[str, object]:
@@ -7926,11 +8199,15 @@ def run_row_witness_parent(witness: RowWitness) -> dict[str, object]:
         if stdout_bytes != b"":
             raise FreshWorkerError("worker-stream-disagreement")
         failure = _parse_worker_envelope(stderr_bytes)
-        if set(failure) != {"error", "nonce", "pid", "test_source_digest"}:
+        if set(failure) != {
+            "error", "module_source_facts", "nonce", "pid", "test_source_digest"
+        }:
             raise FreshWorkerError("worker-envelope-invalid")
         if (
             failure["nonce"] != nonce
             or failure["pid"] != pid
+            or failure["module_source_facts"]
+            != held_runner_verifier_source_facts()
             or failure["test_source_digest"]
             != _PINNED_FRESH_WORKER_SOURCE_DIGEST
         ):
@@ -7942,7 +8219,7 @@ def run_row_witness_parent(witness: RowWitness) -> dict[str, object]:
     expected_fields = {
         "nonce", "pid", "probe_id", "exception_type", "exception_code",
         "terminal_origin", "runner_digest", "verifier_digest",
-        "test_source_digest",
+        "test_source_digest", "module_source_facts",
     }
     if set(envelope) != expected_fields:
         raise FreshWorkerError("worker-envelope-invalid")
@@ -7960,6 +8237,8 @@ def run_row_witness_parent(witness: RowWitness) -> dict[str, object]:
         or envelope["terminal_origin"] != witness.exact_origin
         or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
         or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+        or envelope["module_source_facts"]
+        != held_runner_verifier_source_facts()
         or envelope["test_source_digest"] != _PINNED_FRESH_WORKER_SOURCE_DIGEST
     ):
         raise FreshWorkerError("worker-binding-mismatch")
@@ -7975,11 +8254,15 @@ def run_regression_suite_parent(suite_id: str) -> dict[str, object]:
         if stdout_bytes != b"":
             raise FreshWorkerError("worker-stream-disagreement")
         failure = _parse_worker_envelope(stderr_bytes)
-        if set(failure) != {"error", "nonce", "pid", "test_source_digest"}:
+        if set(failure) != {
+            "error", "module_source_facts", "nonce", "pid", "test_source_digest"
+        }:
             raise FreshWorkerError("worker-envelope-invalid")
         if (
             failure["nonce"] != nonce
             or failure["pid"] != pid
+            or failure["module_source_facts"]
+            != held_runner_verifier_source_facts()
             or failure["test_source_digest"]
             != _PINNED_FRESH_WORKER_SOURCE_DIGEST
         ):
@@ -7991,12 +8274,13 @@ def run_regression_suite_parent(suite_id: str) -> dict[str, object]:
     expected_fields = {
         "nonce", "pid", "suite_id", "tests_run", "skipped", "failures",
         "errors", "runner_digest", "verifier_digest", "test_source_digest",
+        "module_source_facts",
     }
     if set(envelope) != expected_fields:
         raise FreshWorkerError("worker-envelope-invalid")
     expected_tests = (
         len(TASK6_REGRESSION_TEST_IDS)
-        if suite_id == "task6-20"
+        if suite_id == "task6-28"
         else (
             len(DISAGREEMENT_REGRESSION_TEST_IDS)
             if suite_id == "disagreement-2"
@@ -8013,6 +8297,8 @@ def run_regression_suite_parent(suite_id: str) -> dict[str, object]:
         or envelope["errors"] != 0
         or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
         or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+        or envelope["module_source_facts"]
+        != held_runner_verifier_source_facts()
         or envelope["test_source_digest"] != _PINNED_FRESH_WORKER_SOURCE_DIGEST
     ):
         raise FreshWorkerError("worker-regression-failed")
@@ -8048,10 +8334,10 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
         self.assertEqual(result["tests_run"], 2)
 
     def test_task6_transcript_and_resource_regressions_remain_executable(self):
-        self.assertEqual(len(TASK6_REGRESSION_TEST_IDS), 20)
-        self.assertEqual(len(set(TASK6_REGRESSION_TEST_IDS)), 20)
-        result = run_regression_suite_parent("task6-20")
-        self.assertEqual(result["tests_run"], 20)
+        self.assertEqual(len(TASK6_REGRESSION_TEST_IDS), 28)
+        self.assertEqual(len(set(TASK6_REGRESSION_TEST_IDS)), 28)
+        result = run_regression_suite_parent("task6-28")
+        self.assertEqual(result["tests_run"], 28)
 
     def test_coverage_oracle_rejects_a_constructed_but_unraised_error_code(self):
         witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
@@ -8096,6 +8382,43 @@ class AdversarialMatrixCoverageTests(unittest.TestCase):
 
 
 class RowWitnessArchitectureTests(unittest.TestCase):
+    def test_worker_envelope_binds_held_runner_and_verifier_source_facts(self):
+        nonce = _fresh_nonce()
+        pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
+            "environment", "exact-allowlist", nonce
+        )
+        self.assertEqual((returncode, stderr_bytes), (0, b""))
+        envelope = _parse_worker_envelope(stdout_bytes)
+        self.assertEqual(envelope["pid"], pid)
+        self.assertIn("module_source_facts", envelope)
+        self.assertEqual(
+            envelope["module_source_facts"], held_runner_verifier_source_facts()
+        )
+
+    def test_parent_retains_test_source_fd_through_drain_and_postflight(self):
+        observed_fds = []
+        real_drain = _drain_fresh_worker
+
+        def drain_while_fd_must_be_open(process):
+            source_fd = int(process.args[4])
+            try:
+                os.fstat(source_fd)
+                was_open = True
+            except OSError:
+                was_open = False
+            observed_fds.append((source_fd, was_open))
+            return real_drain(process)
+
+        with mock.patch.dict(
+            globals(), {"_drain_fresh_worker": drain_while_fd_must_be_open}
+        ):
+            _spawn_fresh_worker("environment", "exact-allowlist", _fresh_nonce())
+        self.assertEqual(len(observed_fds), 1)
+        source_fd, was_open = observed_fds[0]
+        self.assertTrue(was_open, "parent test-source FD closed before drain")
+        with self.assertRaises(OSError):
+            os.fstat(source_fd)
+
     def test_unrelated_production_gadget_cannot_satisfy_a_row_witness(self):
         execute_probe = globals().get("execute_row_witness_probe")
         self.assertTrue(callable(execute_probe), "explicit witness executor is missing")
@@ -8177,8 +8500,8 @@ envelope = {
     "pid": os.getpid(),
     "runner_digest": "sha256:ab1223958c3d85283ead1201c2f448e06d5090c4a8eb40fb6697a52a24251190",
     "skipped": 0,
-    "suite_id": "task6-20",
-    "tests_run": 20,
+    "suite_id": "task6-28",
+    "tests_run": 28,
     "verifier_digest": "sha256:1b4a897f02cb2460e26a85e153795f1614c307c1dacc4f7ce242d0e0a424609c",
 }
 sys.stdout.write(json.dumps(envelope, sort_keys=True, separators=(",", ":")) + "\\n")
@@ -8190,7 +8513,7 @@ sys.stdout.write(json.dumps(envelope, sort_keys=True, separators=(",", ":")) + "
             ):
                 _spawn_fresh_worker(
                     "regression",
-                    "task6-20",
+                    "task6-28",
                     _fresh_nonce(),
                     test_path=alternate_test,
                 )
@@ -8232,12 +8555,18 @@ sys.stdout.write(json.dumps(envelope, sort_keys=True, separators=(",", ":")) + "
         envelope = _parse_worker_envelope(stdout_bytes)
         self.assertEqual(
             set(envelope),
-            {"nonce", "pid", "test_source_digest", "worker_environment"},
+            {
+                "module_source_facts", "nonce", "pid", "test_source_digest",
+                "worker_environment",
+            },
         )
         self.assertEqual(envelope["nonce"], nonce)
         self.assertEqual(envelope["pid"], pid)
         self.assertEqual(
             envelope["test_source_digest"], _PINNED_FRESH_WORKER_SOURCE_DIGEST
+        )
+        self.assertEqual(
+            envelope["module_source_facts"], held_runner_verifier_source_facts()
         )
         observed_environment = envelope["worker_environment"]
         self.assertIs(type(observed_environment), dict)
