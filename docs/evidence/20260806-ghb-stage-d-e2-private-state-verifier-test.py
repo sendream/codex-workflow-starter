@@ -3,16 +3,22 @@
 import contextlib
 import copy
 import dataclasses
+import errno
 import os
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from unittest import mock
 
 
 HERE = Path(__file__).resolve().parent
+REPOSITORY_ROOT = HERE.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT))
 VERIFIER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-verifier.py"
 
 
@@ -1342,6 +1348,494 @@ class InputBindingAdditionalTests(unittest.TestCase):
                 verifier.VerificationError, "expected-environment-invalid"
             ):
                 verifier.parse_input_binding(value)
+
+
+class DescriptorRelativePathTests(unittest.TestCase):
+    def make_home(self, root: Path, data: bytes = b"synthetic credential bytes") -> Path:
+        home = root / "home"
+        home.mkdir(mode=0o700)
+        credential = home / "auth.json"
+        credential.write_bytes(data)
+        credential.chmod(0o600)
+        return home
+
+    def test_symlink_at_each_controlled_parent_level_and_leaf_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            real_leaf = root / "real-leaf"
+            real_leaf.mkdir(mode=0o700)
+            (root / "leaf-link").symlink_to(real_leaf, target_is_directory=True)
+
+            real_parent = root / "real-parent"
+            parent_home = real_parent / "home"
+            parent_home.mkdir(parents=True, mode=0o700)
+            (root / "parent-link").symlink_to(real_parent, target_is_directory=True)
+
+            real_grandparent = root / "real-grandparent"
+            grandparent_home = real_grandparent / "parent" / "home"
+            grandparent_home.mkdir(parents=True, mode=0o700)
+            (root / "grandparent-link").symlink_to(
+                real_grandparent, target_is_directory=True
+            )
+
+            attacked_paths = (
+                root / "leaf-link",
+                root / "parent-link" / "home",
+                root / "grandparent-link" / "parent" / "home",
+            )
+            for attacked_path in attacked_paths:
+                with self.subTest(path=attacked_path), self.assertRaisesRegex(
+                    verifier.VerificationError, "symlink-forbidden"
+                ):
+                    verifier.scan_directory_twice(
+                        attacked_path,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_symlink_file_leaf_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            home.mkdir(mode=0o700)
+            target = root / "credential"
+            target.write_bytes(b"synthetic")
+            target.chmod(0o600)
+            (home / "auth.json").symlink_to(target)
+
+            with self.assertRaisesRegex(verifier.VerificationError, "symlink-forbidden"):
+                verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+
+    def test_hardlinked_file_leaf_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            home.mkdir(mode=0o700)
+            source = root / "credential"
+            source.write_bytes(b"synthetic")
+            source.chmod(0o600)
+            os.link(source, home / "auth.json")
+
+            with self.assertRaisesRegex(verifier.VerificationError, "hardlink-forbidden"):
+                verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+
+    def test_fifo_and_socket_file_leaves_are_rejected(self):
+        makers = (
+            ("fifo", lambda path: os.mkfifo(path, 0o600)),
+            ("socket", self._bind_unix_socket),
+        )
+        for label, maker in makers:
+            with self.subTest(kind=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                home = root / "home"
+                home.mkdir(mode=0o700)
+                opened_socket = maker(home / "auth.json")
+                try:
+                    with self.assertRaisesRegex(
+                        verifier.VerificationError, "special-file-forbidden"
+                    ):
+                        verifier.scan_directory_twice(
+                            home,
+                            expected_uid=os.getuid(),
+                            expected_gid=os.getgid(),
+                            expected_mode=0o700,
+                        )
+                finally:
+                    if opened_socket is not None:
+                        opened_socket.close()
+
+    @staticmethod
+    def _bind_unix_socket(path: Path):
+        opened_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        opened_socket.bind(str(path))
+        return opened_socket
+
+    def test_device_swap_after_open_is_rejected_and_file_fd_is_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            parent_fd = verifier.open_absolute_directory_nofollow(home)
+            original_open = verifier.os.open
+            original_fstat = verifier.os.fstat
+            opened_file_fds: list[int] = []
+
+            def capture_file_open(path, flags, *args, **kwargs):
+                opened_fd = original_open(path, flags, *args, **kwargs)
+                if path == "auth.json":
+                    opened_file_fds.append(opened_fd)
+                return opened_fd
+
+            def report_open_file_as_device(opened_fd):
+                observed = original_fstat(opened_fd)
+                if opened_fd not in opened_file_fds:
+                    return observed
+                fields = list(observed)
+                fields[0] = stat.S_IFCHR | stat.S_IMODE(observed.st_mode)
+                return os.stat_result(fields)
+
+            try:
+                with mock.patch.object(verifier.os, "open", side_effect=capture_file_open), mock.patch.object(
+                    verifier.os, "fstat", side_effect=report_open_file_as_device
+                ):
+                    with self.assertRaisesRegex(
+                        verifier.VerificationError, "special-file-forbidden"
+                    ):
+                        verifier.scan_regular_file_at(parent_fd, "auth.json")
+                self.assertEqual(len(opened_file_fds), 1)
+                with self.assertRaises(OSError) as closed:
+                    original_fstat(opened_file_fds[0])
+                self.assertEqual(closed.exception.errno, errno.EBADF)
+            finally:
+                os.close(parent_fd)
+
+    def test_stable_private_home_scan_returns_exact_closed_facts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            result = verifier.scan_directory_twice(
+                home,
+                expected_uid=os.getuid(),
+                expected_gid=os.getgid(),
+                expected_mode=0o700,
+            )
+
+            self.assertIs(type(result), verifier.DirectoryScan)
+            self.assertEqual(result.entries, ("auth.json",))
+            self.assertEqual(result.allowed_files, ("auth.json",))
+            self.assertEqual(result.file_count, 1)
+            self.assertEqual(result.total_bytes, 26)
+            self.assertEqual(
+                result.digest,
+                "sha256:c9d5dbe423205dbd836df6712e5f02436f71b49cee4b106461e346cbe05d8e78",
+            )
+            self.assertEqual(len(result.files), 1)
+            self.assertEqual(result.files[0].name, "auth.json")
+            self.assertEqual(result.files[0].mode, 0o600)
+            self.assertEqual(result.files[0].size, 26)
+            self.assertEqual(
+                result.files[0].digest,
+                "sha256:3b236cfd05ad283bcf5da512be0aafa6810c93efb6585af3eb02097739d506ab",
+            )
+
+    def test_unexpected_directory_entry_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            extra = home / "config.toml"
+            extra.write_bytes(b"unexpected")
+            extra.chmod(0o600)
+
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "directory-entries-invalid"
+            ):
+                verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+
+    def test_permissive_directory_and_file_modes_are_rejected(self):
+        for target in ("directory", "file"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temporary:
+                home = self.make_home(Path(temporary))
+                if target == "directory":
+                    home.chmod(0o750)
+                    error = "directory-mode-mismatch"
+                else:
+                    (home / "auth.json").chmod(0o640)
+                    error = "file-mode-mismatch"
+                with self.assertRaisesRegex(verifier.VerificationError, error):
+                    verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_wrong_directory_owner_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            with self.assertRaisesRegex(verifier.VerificationError, "directory-owner-mismatch"):
+                verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid() + 1,
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+
+    def test_wrong_file_owner_fact_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            original_scan = verifier.scan_regular_file_at
+
+            def report_wrong_file_owner(parent_fd: int, name: str):
+                fact = original_scan(parent_fd, name)
+                return dataclasses.replace(fact, uid=fact.uid + 1)
+
+            with mock.patch.object(
+                verifier,
+                "scan_regular_file_at",
+                side_effect=report_wrong_file_owner,
+            ):
+                with self.assertRaisesRegex(verifier.VerificationError, "file-owner-mismatch"):
+                    verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_absent_target_requires_a_present_private_parent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            missing_parent = Path(temporary) / "missing-parent"
+            with self.assertRaisesRegex(verifier.VerificationError, "directory-missing"):
+                verifier.verify_absent_target(
+                    missing_parent,
+                    "future.used",
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+
+    def test_exact_absent_target_is_reported_without_rejecting_other_generations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "replay"
+            parent.mkdir(mode=0o700)
+            other = parent / "other-generation.used"
+            other.write_bytes(b"existing other generation")
+            other.chmod(0o600)
+
+            self.assertEqual(
+                verifier.verify_absent_target(
+                    parent,
+                    "future.used",
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                ),
+                {"target_name": "future.used", "status": "absent"},
+            )
+
+    def test_absent_target_rejects_float_identity_expectations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "replay"
+            parent.mkdir(mode=0o700)
+            for field in ("expected_uid", "expected_gid"):
+                arguments = {
+                    "expected_uid": os.getuid(),
+                    "expected_gid": os.getgid(),
+                    "expected_mode": 0o700,
+                }
+                arguments[field] = float(arguments[field])
+                with self.subTest(field=field), self.assertRaisesRegex(
+                    verifier.VerificationError, "directory-expectation-invalid"
+                ):
+                    verifier.verify_absent_target(parent, "future.used", **arguments)
+
+    def test_absent_target_rejects_an_existing_exact_file_or_symlink(self):
+        makers = (
+            ("file", lambda path: path.write_bytes(b"present")),
+            ("symlink", lambda path: path.symlink_to("other-generation.used")),
+        )
+        for label, maker in makers:
+            with self.subTest(kind=label), tempfile.TemporaryDirectory() as temporary:
+                parent = Path(temporary) / "replay"
+                parent.mkdir(mode=0o700)
+                maker(parent / "future.used")
+                with self.assertRaisesRegex(verifier.VerificationError, "target-present"):
+                    verifier.verify_absent_target(
+                        parent,
+                        "future.used",
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_absent_target_rejects_non_basename_input(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "replay"
+            parent.mkdir(mode=0o700)
+            for target_name in ("", ".", "..", "nested/future.used", "future\x00.used"):
+                with self.subTest(target=target_name), self.assertRaisesRegex(
+                    verifier.VerificationError, "target-name-invalid"
+                ):
+                    verifier.verify_absent_target(
+                        parent,
+                        target_name,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_parent_rename_to_directory_or_symlink_swap_fails_closed_in_a_loop(self):
+        for replacement_kind in ("directory", "symlink"):
+            for attempt in range(5):
+                with self.subTest(kind=replacement_kind, attempt=attempt), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    home = self.make_home(root)
+                    original_listdir = verifier.os.listdir
+                    mutated = False
+
+                    def swap_after_enumeration(directory_fd):
+                        nonlocal mutated
+                        entries = original_listdir(directory_fd)
+                        if not mutated:
+                            mutated = True
+                            held_home = root / "held-home"
+                            home.rename(held_home)
+                            if replacement_kind == "directory":
+                                replacement = self.make_home(root, b"replacement bytes")
+                                self.assertEqual(replacement, home)
+                            else:
+                                home.symlink_to(held_home, target_is_directory=True)
+                        return entries
+
+                    with mock.patch.object(verifier.os, "listdir", side_effect=swap_after_enumeration):
+                        with self.assertRaisesRegex(
+                            verifier.VerificationError, "directory-binding-changed"
+                        ):
+                            verifier.scan_directory_twice(
+                                home,
+                                expected_uid=os.getuid(),
+                                expected_gid=os.getgid(),
+                                expected_mode=0o700,
+                            )
+
+    def test_inode_replacement_between_entry_scan_and_open_fails_closed_in_a_loop(self):
+        for attempt in range(5):
+            with self.subTest(attempt=attempt), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                home = self.make_home(root)
+                credential = home / "auth.json"
+                original_open = verifier.os.open
+                mutated = False
+
+                def replace_before_open(path, flags, *args, **kwargs):
+                    nonlocal mutated
+                    if path == "auth.json" and kwargs.get("dir_fd") is not None and not mutated:
+                        mutated = True
+                        credential.rename(home / "old-auth.json")
+                        credential.write_bytes(b"replacement credential")
+                        credential.chmod(0o600)
+                    return original_open(path, flags, *args, **kwargs)
+
+                with mock.patch.object(verifier.os, "open", side_effect=replace_before_open):
+                    with self.assertRaisesRegex(verifier.VerificationError, "file-inode-changed"):
+                        verifier.scan_directory_twice(
+                            home,
+                            expected_uid=os.getuid(),
+                            expected_gid=os.getgid(),
+                            expected_mode=0o700,
+                        )
+
+    def test_byte_change_between_hash_read_and_final_stat_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.make_home(root)
+            credential = home / "auth.json"
+            original_read = verifier.os.read
+            mutated = False
+
+            def mutate_after_read(file_fd, maximum):
+                nonlocal mutated
+                chunk = original_read(file_fd, maximum)
+                if chunk and not mutated:
+                    mutated = True
+                    before = credential.stat()
+                    credential.write_bytes(b"x" * 26)
+                    credential.chmod(0o600)
+                    os.utime(
+                        credential,
+                        ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000),
+                    )
+                return chunk
+
+            with mock.patch.object(verifier.os, "read", side_effect=mutate_after_read):
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "file-changed-while-read"
+                ):
+                    verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+
+    def test_deployed_shape_validator_runs_between_scans_and_mutation_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.make_home(root)
+            credential = home / "auth.json"
+            calls = 0
+
+            def mutate_during_deployed_validation(path: Path):
+                nonlocal calls
+                calls += 1
+                self.assertEqual(path, home)
+                before = credential.stat()
+                credential.write_bytes(b"z" * 26)
+                credential.chmod(0o600)
+                os.utime(
+                    credential,
+                    ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000),
+                )
+                return {
+                    "allowed_files": ("auth.json",),
+                    "file_count": 1,
+                    "total_bytes": 26,
+                    "digest": "sha256:b7f878d127c4f43a8846643f998343a9423144936bb53a37cc06fc2efe7dceb3",
+                }
+
+            with mock.patch.object(
+                verifier,
+                "_validate_deployed_provider_home_shape",
+                side_effect=mutate_during_deployed_validation,
+                create=True,
+            ):
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "deployed-shape-mismatch"
+                ):
+                    verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+            self.assertEqual(calls, 1)
+
+    def test_deployed_shape_validator_result_must_match_descriptor_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            mismatched_shape = {
+                "allowed_files": ("auth.json",),
+                "file_count": 1,
+                "total_bytes": 26,
+                "digest": "sha256:" + "0" * 64,
+            }
+            with mock.patch.object(
+                verifier,
+                "_validate_deployed_provider_home_shape",
+                return_value=mismatched_shape,
+            ):
+                with self.assertRaisesRegex(
+                    verifier.VerificationError, "deployed-shape-mismatch"
+                ):
+                    verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
 
 
 if __name__ == "__main__":

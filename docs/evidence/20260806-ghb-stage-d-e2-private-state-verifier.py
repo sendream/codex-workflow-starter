@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 
+import errno
 import hashlib
 import json
 import math
 import os
 import re
 import socket
+import stat
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -214,6 +216,413 @@ class DeploymentRecord:
     replay_registry_path: Path
     canary_parent: Path
     canary_root: Path
+
+
+@dataclass(frozen=True)
+class FileFact:
+    name: str
+    device: int
+    inode: int
+    mode: int
+    uid: int
+    gid: int
+    link_count: int
+    size: int
+    mtime_ns: int
+    digest: str
+
+
+@dataclass(frozen=True)
+class DirectoryScan:
+    device: int
+    inode: int
+    mode: int
+    uid: int
+    gid: int
+    entries: tuple[str, ...]
+    files: tuple[FileFact, ...]
+    file_count: int
+    total_bytes: int
+    digest: str
+
+    @property
+    def allowed_files(self) -> tuple[str, ...]:
+        return self.entries
+
+
+@dataclass
+class _HeldDirectoryChain:
+    fds: list[int]
+    names: list[str]
+    facts: list[os.stat_result]
+
+    @property
+    def final_fd(self) -> int:
+        return self.fds[-1]
+
+    def close(self) -> None:
+        while self.fds:
+            os.close(self.fds.pop())
+
+
+_PRIVATE_HOME_ENTRIES = ("auth.json",)
+_MAX_PRIVATE_FILE_BYTES = 64 * 1024 * 1024
+_MAX_PRIVATE_TOTAL_BYTES = 128 * 1024 * 1024
+
+
+def _stable_stat_fields(observed: os.stat_result) -> tuple[int, ...]:
+    return (
+        observed.st_dev,
+        observed.st_ino,
+        observed.st_mode,
+        observed.st_uid,
+        observed.st_gid,
+        observed.st_nlink,
+        observed.st_size,
+        observed.st_mtime_ns,
+    )
+
+
+def _directory_open_error(parent_fd: int, name: str, error: OSError) -> VerificationError:
+    try:
+        observed = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return VerificationError("directory-missing")
+    except OSError:
+        return VerificationError("directory-open-failed")
+    if stat.S_ISLNK(observed.st_mode):
+        return VerificationError("symlink-forbidden")
+    if not stat.S_ISDIR(observed.st_mode):
+        return VerificationError("directory-type-invalid")
+    if error.errno == errno.ENOENT:
+        return VerificationError("directory-missing")
+    return VerificationError("directory-open-failed")
+
+
+def _open_absolute_directory_chain(path: Path) -> _HeldDirectoryChain:
+    path = Path(path)
+    if not path.is_absolute() or path.as_posix().startswith("//") or ".." in path.parts:
+        raise VerificationError("directory-path-invalid")
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
+    root_fd = os.open("/", flags)
+    chain = _HeldDirectoryChain(fds=[root_fd], names=[], facts=[])
+    try:
+        root_stat = os.fstat(root_fd)
+        if not stat.S_ISDIR(root_stat.st_mode):
+            raise VerificationError("directory-type-invalid")
+        chain.facts.append(root_stat)
+        for component in path.parts[1:]:
+            try:
+                next_fd = os.open(component, flags, dir_fd=chain.final_fd)
+            except OSError as error:
+                raise _directory_open_error(chain.final_fd, component, error) from error
+            try:
+                opened = os.fstat(next_fd)
+                if not stat.S_ISDIR(opened.st_mode):
+                    raise VerificationError("directory-type-invalid")
+            except BaseException:
+                os.close(next_fd)
+                raise
+            chain.names.append(component)
+            chain.fds.append(next_fd)
+            chain.facts.append(opened)
+        return chain
+    except BaseException:
+        chain.close()
+        raise
+
+
+def _verify_directory_chain_bindings(chain: _HeldDirectoryChain) -> None:
+    for index, name in enumerate(chain.names):
+        try:
+            rebound = os.stat(name, dir_fd=chain.fds[index], follow_symlinks=False)
+        except OSError as error:
+            raise VerificationError("directory-binding-changed") from error
+        if stat.S_ISLNK(rebound.st_mode) or _stable_stat_fields(rebound) != _stable_stat_fields(
+            chain.facts[index + 1]
+        ):
+            raise VerificationError("directory-binding-changed")
+
+
+def open_absolute_directory_nofollow(path: Path) -> int:
+    chain = _open_absolute_directory_chain(path)
+    try:
+        _verify_directory_chain_bindings(chain)
+        final_fd = chain.fds.pop()
+        return final_fd
+    finally:
+        chain.close()
+
+
+def _require_regular_single_link(observed: os.stat_result) -> None:
+    if stat.S_ISLNK(observed.st_mode):
+        raise VerificationError("symlink-forbidden")
+    if not stat.S_ISREG(observed.st_mode):
+        raise VerificationError("special-file-forbidden")
+    if observed.st_nlink != 1:
+        raise VerificationError("hardlink-forbidden")
+
+
+def scan_regular_file_at(parent_fd: int, name: str) -> FileFact:
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in (".", "..")
+        or "/" in name
+        or "\x00" in name
+    ):
+        raise VerificationError("file-name-invalid")
+    try:
+        listed = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError as error:
+        raise VerificationError("file-missing") from error
+    except OSError as error:
+        raise VerificationError("file-stat-failed") from error
+    _require_regular_single_link(listed)
+
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        file_fd = os.open(name, flags, dir_fd=parent_fd)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise VerificationError("symlink-forbidden") from error
+        raise VerificationError("file-open-failed") from error
+    try:
+        opened = os.fstat(file_fd)
+        _require_regular_single_link(opened)
+        if (listed.st_dev, listed.st_ino) != (opened.st_dev, opened.st_ino):
+            raise VerificationError("file-inode-changed")
+        if _stable_stat_fields(listed) != _stable_stat_fields(opened):
+            raise VerificationError("file-changed-before-open")
+        if opened.st_size > _MAX_PRIVATE_FILE_BYTES:
+            raise VerificationError("file-too-large")
+
+        digest = hashlib.sha256()
+        total = 0
+        while True:
+            chunk = os.read(file_fd, min(65536, _MAX_PRIVATE_FILE_BYTES - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _MAX_PRIVATE_FILE_BYTES:
+                raise VerificationError("file-too-large")
+            digest.update(chunk)
+
+        after = os.fstat(file_fd)
+        if _stable_stat_fields(opened) != _stable_stat_fields(after) or total != opened.st_size:
+            raise VerificationError("file-changed-while-read")
+        return FileFact(
+            name=name,
+            device=opened.st_dev,
+            inode=opened.st_ino,
+            mode=stat.S_IMODE(opened.st_mode),
+            uid=opened.st_uid,
+            gid=opened.st_gid,
+            link_count=opened.st_nlink,
+            size=opened.st_size,
+            mtime_ns=opened.st_mtime_ns,
+            digest=f"sha256:{digest.hexdigest()}",
+        )
+    finally:
+        os.close(file_fd)
+
+
+def _validate_private_directory(
+    observed: os.stat_result, *, expected_uid: int, expected_gid: int, expected_mode: int
+) -> None:
+    if not stat.S_ISDIR(observed.st_mode):
+        raise VerificationError("directory-type-invalid")
+    if (observed.st_uid, observed.st_gid) != (expected_uid, expected_gid):
+        raise VerificationError("directory-owner-mismatch")
+    if stat.S_IMODE(observed.st_mode) != expected_mode:
+        raise VerificationError("directory-mode-mismatch")
+
+
+def _validate_directory_expectations(
+    *, expected_uid: int, expected_gid: int, expected_mode: int
+) -> None:
+    if (
+        type(expected_uid) is not int
+        or expected_uid < 0
+        or type(expected_gid) is not int
+        or expected_gid < 0
+        or type(expected_mode) is not int
+        or expected_mode < 0
+        or expected_mode > 0o7777
+    ):
+        raise VerificationError("directory-expectation-invalid")
+
+
+def _scan_private_directory_once(
+    directory_fd: int,
+    directory_stat: os.stat_result,
+    *,
+    expected_uid: int,
+    expected_gid: int,
+    expected_mode: int,
+) -> DirectoryScan:
+    _validate_private_directory(
+        directory_stat,
+        expected_uid=expected_uid,
+        expected_gid=expected_gid,
+        expected_mode=expected_mode,
+    )
+    try:
+        entries = tuple(sorted(os.listdir(directory_fd)))
+    except OSError as error:
+        raise VerificationError("directory-enumeration-failed") from error
+    if entries != _PRIVATE_HOME_ENTRIES:
+        raise VerificationError("directory-entries-invalid")
+
+    files = tuple(scan_regular_file_at(directory_fd, name) for name in entries)
+    for fact in files:
+        if (fact.uid, fact.gid) != (expected_uid, expected_gid):
+            raise VerificationError("file-owner-mismatch")
+        if fact.mode != 0o600:
+            raise VerificationError("file-mode-mismatch")
+    total_bytes = sum(fact.size for fact in files)
+    if total_bytes > _MAX_PRIVATE_TOTAL_BYTES:
+        raise VerificationError("directory-too-large")
+
+    digest = hashlib.sha256()
+    for fact in files:
+        digest.update(fact.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(fact.digest.encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(fact.size).encode("ascii"))
+        digest.update(b"\0")
+    return DirectoryScan(
+        device=directory_stat.st_dev,
+        inode=directory_stat.st_ino,
+        mode=stat.S_IMODE(directory_stat.st_mode),
+        uid=directory_stat.st_uid,
+        gid=directory_stat.st_gid,
+        entries=entries,
+        files=files,
+        file_count=len(files),
+        total_bytes=total_bytes,
+        digest=f"sha256:{digest.hexdigest()}",
+    )
+
+
+def _validate_deployed_provider_home_shape(path: Path) -> object:
+    try:
+        from tools.ghb_phase1b.codex_bridge import validate_provider_home_shape
+    except (ImportError, OSError) as error:
+        raise VerificationError("deployed-shape-validator-unavailable") from error
+    try:
+        return validate_provider_home_shape(path)
+    except Exception as error:
+        raise VerificationError("deployed-shape-invalid") from error
+
+
+def _require_deployed_shape_matches(scan: DirectoryScan, value: object) -> None:
+    fields = frozenset({"allowed_files", "file_count", "total_bytes", "digest"})
+    if not isinstance(value, dict) or frozenset(value) != fields:
+        raise VerificationError("deployed-shape-mismatch")
+    if (
+        type(value["allowed_files"]) is not tuple
+        or value["allowed_files"] != scan.allowed_files
+        or type(value["file_count"]) is not int
+        or value["file_count"] != scan.file_count
+        or type(value["total_bytes"]) is not int
+        or value["total_bytes"] != scan.total_bytes
+        or type(value["digest"]) is not str
+        or value["digest"] != scan.digest
+    ):
+        raise VerificationError("deployed-shape-mismatch")
+
+
+def scan_directory_twice(
+    path: Path, *, expected_uid: int, expected_gid: int, expected_mode: int
+) -> DirectoryScan:
+    _validate_directory_expectations(
+        expected_uid=expected_uid,
+        expected_gid=expected_gid,
+        expected_mode=expected_mode,
+    )
+    chain = _open_absolute_directory_chain(path)
+    try:
+        initial_directory_stat = chain.facts[-1]
+        first = _scan_private_directory_once(
+            chain.final_fd,
+            initial_directory_stat,
+            expected_uid=expected_uid,
+            expected_gid=expected_gid,
+            expected_mode=expected_mode,
+        )
+        _verify_directory_chain_bindings(chain)
+        # This legacy pathname validator is a compatibility check only.  The
+        # held-descriptor scans below remain the authority for every emitted
+        # file fact; no claim is made that this call observed the same inode.
+        deployed_shape = _validate_deployed_provider_home_shape(Path(path))
+        _require_deployed_shape_matches(first, deployed_shape)
+        second = _scan_private_directory_once(
+            chain.final_fd,
+            initial_directory_stat,
+            expected_uid=expected_uid,
+            expected_gid=expected_gid,
+            expected_mode=expected_mode,
+        )
+        final_directory_stat = os.fstat(chain.final_fd)
+        if _stable_stat_fields(initial_directory_stat) != _stable_stat_fields(final_directory_stat):
+            raise VerificationError("directory-changed-during-scan")
+        if first != second:
+            raise VerificationError("directory-scan-changed")
+        _require_deployed_shape_matches(second, deployed_shape)
+        _verify_directory_chain_bindings(chain)
+        return first
+    finally:
+        chain.close()
+
+
+def verify_absent_target(
+    parent: Path,
+    target_name: str,
+    *,
+    expected_uid: int,
+    expected_gid: int,
+    expected_mode: int,
+) -> dict[str, object]:
+    if (
+        not isinstance(target_name, str)
+        or not target_name
+        or target_name in (".", "..")
+        or "/" in target_name
+        or "\x00" in target_name
+    ):
+        raise VerificationError("target-name-invalid")
+    _validate_directory_expectations(
+        expected_uid=expected_uid,
+        expected_gid=expected_gid,
+        expected_mode=expected_mode,
+    )
+    chain = _open_absolute_directory_chain(parent)
+    try:
+        initial_directory_stat = chain.facts[-1]
+        _validate_private_directory(
+            initial_directory_stat,
+            expected_uid=expected_uid,
+            expected_gid=expected_gid,
+            expected_mode=expected_mode,
+        )
+        try:
+            os.stat(target_name, dir_fd=chain.final_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            raise VerificationError("target-stat-failed") from error
+        else:
+            raise VerificationError("target-present")
+        final_directory_stat = os.fstat(chain.final_fd)
+        if _stable_stat_fields(initial_directory_stat) != _stable_stat_fields(final_directory_stat):
+            raise VerificationError("directory-changed-during-scan")
+        _verify_directory_chain_bindings(chain)
+        return {"target_name": target_name, "status": "absent"}
+    finally:
+        chain.close()
 
 
 def _parse_decimal_fields(value: str, *, count: int) -> tuple[int, ...]:
