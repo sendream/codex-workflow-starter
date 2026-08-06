@@ -9,11 +9,14 @@ import json
 import math
 import os
 import re
+import selectors
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import threading
+import time
 import types
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -322,6 +325,11 @@ _PRIVATE_HOME_ENTRIES = ("auth.json",)
 _MAX_PRIVATE_FILE_BYTES = 64 * 1024 * 1024
 _MAX_PRIVATE_TOTAL_BYTES = 128 * 1024 * 1024
 _MAX_DEPLOYED_SOURCE_BYTES = 64 * 1024 * 1024
+_MAX_SOURCE_GIT_STDOUT_BYTES = 1024 * 1024
+_MAX_SOURCE_GIT_STDERR_BYTES = 1024 * 1024
+_SOURCE_GIT_TIMEOUT_SECONDS = 30
+_SOURCE_GIT_TERMINATION_CONFIRM_SECONDS = 5
+_SOURCE_GIT_PROCESS_GROUP_POLL_SECONDS = 0.01
 _RUNTIME_COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
 _DEPLOYED_NAMESPACE_PREFIX = "_stage_d_deployed_"
 _FORBIDDEN_DEPLOYED_MODULES = frozenset(
@@ -639,6 +647,47 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
         sys.modules.update(original_top_level_modules)
 
 
+def _source_git_process_group_exists(process_group: int) -> bool:
+    try:
+        os.killpg(process_group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _wait_for_source_git_process_group_exit(
+    process_group: int, deadline: float
+) -> bool:
+    while _source_git_process_group_exists(process_group):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(_SOURCE_GIT_PROCESS_GROUP_POLL_SECONDS, remaining))
+    return True
+
+
+def _terminate_source_git_process_group(process: subprocess.Popen[bytes]) -> bool:
+    process_group = process.pid
+    deadline = time.monotonic() + _SOURCE_GIT_TERMINATION_CONFIRM_SECONDS
+    try:
+        os.killpg(process_group, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill()
+        except OSError:
+            pass
+    if process.poll() is None:
+        try:
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            return False
+    return _wait_for_source_git_process_group_exit(process_group, deadline)
+
+
 def _run_source_git(source_root: Path, *arguments: str) -> str:
     command = [
         "/usr/bin/git",
@@ -649,18 +698,114 @@ def _run_source_git(source_root: Path, *arguments: str) -> str:
         *arguments,
     ]
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command,
-            check=False,
-            capture_output=True,
-            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            close_fds=True,
+            start_new_session=True,
             env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
+            bufsize=0,
         )
     except OSError as error:
         raise VerificationError("source-git-unavailable") from error
-    if completed.returncode != 0:
+    if process.stdout is None or process.stderr is None:
+        if not _terminate_source_git_process_group(process):
+            raise VerificationError("source-git-process-group-termination-failed")
         raise VerificationError("source-git-command-failed")
-    return completed.stdout
+
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    limits = {
+        "stdout": _MAX_SOURCE_GIT_STDOUT_BYTES,
+        "stderr": _MAX_SOURCE_GIT_STDERR_BYTES,
+    }
+    selector: selectors.BaseSelector | None = None
+    failure_code: str | None = None
+    process_group_confirmed = False
+    deadline = time.monotonic() + _SOURCE_GIT_TIMEOUT_SECONDS
+    try:
+        selector = selectors.DefaultSelector()
+        selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+        selector.register(process.stderr, selectors.EVENT_READ, "stderr")
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                failure_code = "source-git-timeout"
+                break
+            try:
+                events = selector.select(remaining)
+            except OSError:
+                failure_code = "source-git-command-failed"
+                break
+            if not events:
+                failure_code = "source-git-timeout"
+                break
+            for key, _mask in events:
+                stream_name = key.data
+                maximum_read = min(
+                    65536,
+                    limits[stream_name] + 1 - len(output[stream_name]),
+                )
+                if maximum_read <= 0:
+                    failure_code = "source-git-output-too-large"
+                    break
+                try:
+                    chunk = os.read(key.fd, maximum_read)
+                except OSError:
+                    failure_code = "source-git-command-failed"
+                    break
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                output[stream_name].extend(chunk)
+                if len(output[stream_name]) > limits[stream_name]:
+                    failure_code = "source-git-output-too-large"
+                    break
+            if failure_code is not None:
+                break
+
+        if failure_code is None:
+            try:
+                returncode = process.wait(
+                    timeout=max(0.0, deadline - time.monotonic())
+                )
+            except subprocess.TimeoutExpired:
+                failure_code = "source-git-timeout"
+        else:
+            returncode = process.poll()
+
+        if failure_code is None and returncode != 0:
+            failure_code = "source-git-command-failed"
+        if failure_code is None:
+            if _wait_for_source_git_process_group_exit(process.pid, deadline):
+                process_group_confirmed = True
+            else:
+                failure_code = "source-git-timeout"
+
+        if failure_code is not None:
+            if not _terminate_source_git_process_group(process):
+                raise VerificationError(
+                    "source-git-process-group-termination-failed"
+                )
+            process_group_confirmed = True
+            raise VerificationError(failure_code)
+        try:
+            stdout_text = bytes(output["stdout"]).decode("utf-8", "strict")
+            bytes(output["stderr"]).decode("utf-8", "strict")
+        except UnicodeDecodeError as error:
+            raise VerificationError("source-git-output-invalid") from error
+        return stdout_text
+    finally:
+        termination_failed = False
+        if not process_group_confirmed:
+            termination_failed = not _terminate_source_git_process_group(process)
+        if selector is not None:
+            selector.close()
+        process.stdout.close()
+        process.stderr.close()
+        if termination_failed:
+            raise VerificationError("source-git-process-group-termination-failed")
 
 
 def _verify_deployed_source_once(
@@ -943,10 +1088,18 @@ def _scan_private_directory_once(
         expected_gid=expected_gid,
         expected_mode=expected_mode,
     )
+    entries_buffer: list[str] = []
     try:
-        entries = tuple(sorted(os.listdir(directory_fd)))
+        with os.scandir(directory_fd) as iterator:
+            for _index in range(len(_PRIVATE_HOME_ENTRIES) + 1):
+                try:
+                    entry = next(iterator)
+                except StopIteration:
+                    break
+                entries_buffer.append(entry.name)
     except OSError as error:
         raise VerificationError("directory-enumeration-failed") from error
+    entries = tuple(sorted(entries_buffer))
     if entries != _PRIVATE_HOME_ENTRIES:
         raise VerificationError("directory-entries-invalid")
 

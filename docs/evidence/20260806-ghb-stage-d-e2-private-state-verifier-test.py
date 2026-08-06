@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
@@ -311,6 +312,31 @@ class SyntheticUmask:
         self.current = replacement
         self.calls.append(replacement)
         return previous
+
+
+class ScandirAfterEnumeration:
+    def __init__(self, iterator, callback):
+        self.iterator = iterator
+        self.callback = callback
+        self.finished = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.iterator.close()
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        try:
+            return next(self.iterator)
+        except StopIteration:
+            if not self.finished:
+                self.finished = True
+                self.callback()
+            raise
 
 
 def write_fake_proc(
@@ -677,14 +703,14 @@ class DeployedSourceVerificationTests(unittest.TestCase):
                 runtime_commit=commit,
                 source_digest=self.SOURCE_DIGEST,
             )
-            real_run = subprocess.run
-            observed_commands: list[tuple[str, ...]] = []
+            real_popen = subprocess.Popen
+            observed_calls: list[tuple[tuple[str, ...], dict[str, object]]] = []
 
-            def capture_run(command, **kwargs):
-                observed_commands.append(tuple(command))
-                return real_run(command, **kwargs)
+            def capture_popen(command, **kwargs):
+                observed_calls.append((tuple(command), dict(kwargs)))
+                return real_popen(command, **kwargs)
 
-            with mock.patch.object(verifier.subprocess, "run", side_effect=capture_run):
+            with mock.patch.object(verifier.subprocess, "Popen", side_effect=capture_popen):
                 result = self.verify_with_fake_imports(record)
 
             self.assertEqual(
@@ -700,11 +726,187 @@ class DeployedSourceVerificationTests(unittest.TestCase):
                     "stage_d_source_digest": self.SOURCE_DIGEST,
                 },
             )
-            self.assertGreaterEqual(len(observed_commands), 4)
-            for command in observed_commands:
+            self.assertGreaterEqual(len(observed_calls), 4)
+            for command, kwargs in observed_calls:
                 self.assertEqual(command[0], "/usr/bin/git")
                 self.assertEqual(command[1:3], ("-c", f"safe.directory={repository}"))
                 self.assertEqual(command[3:5], ("-C", str(repository)))
+                self.assertEqual(kwargs.get("stdin"), subprocess.DEVNULL)
+                self.assertEqual(kwargs.get("stdout"), subprocess.PIPE)
+                self.assertEqual(kwargs.get("stderr"), subprocess.PIPE)
+                self.assertIs(kwargs.get("close_fds"), True)
+                self.assertIs(kwargs.get("start_new_session"), True)
+                self.assertEqual(
+                    kwargs.get("env"), {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
+                )
+                self.assertNotIn("text", kwargs)
+
+    def test_source_git_stdout_is_hard_bounded_while_draining(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository, _commit = self.make_repository(Path(temporary))
+            for index in range(8):
+                run_temp_git(
+                    repository,
+                    "branch",
+                    f"bounded-output-{index}-" + "x" * 24,
+                )
+            with mock.patch.object(
+                verifier, "_MAX_SOURCE_GIT_STDOUT_BYTES", 64, create=True
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^source-git-output-too-large$"
+            ):
+                verifier._run_source_git(
+                    repository, "for-each-ref", "--format=%(refname)"
+                )
+
+    def test_source_git_stderr_is_hard_bounded_while_draining(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, _commit = self.make_repository(root)
+            helper = root / "noisy-git-helper.py"
+            helper.write_text(
+                "#!/usr/bin/python3\n"
+                "import sys\n"
+                "sys.stderr.buffer.write(b'x' * 4096)\n"
+                "sys.stderr.buffer.flush()\n",
+                encoding="utf-8",
+            )
+            helper.chmod(0o755)
+            run_temp_git(repository, "config", "alias.noisy", f"!{helper}")
+            with mock.patch.object(
+                verifier, "_MAX_SOURCE_GIT_STDERR_BYTES", 64, create=True
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^source-git-output-too-large$"
+            ):
+                verifier._run_source_git(repository, "noisy")
+
+    def test_source_git_timeout_kills_helper_and_its_child_before_returning(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, _commit = self.make_repository(root)
+            state_path = root / "git-process-group.txt"
+            helper = root / "hanging-git-helper.py"
+            helper.write_text(
+                "#!/usr/bin/python3\n"
+                "import os, subprocess, sys, time\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, "
+                "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                f"Path({str(state_path)!r}).write_text("
+                "f'{os.getpid()} {os.getpgrp()} {child.pid}', encoding='ascii')\n"
+                "time.sleep(1.5)\n",
+                encoding="utf-8",
+            )
+            helper.chmod(0o755)
+            run_temp_git(repository, "config", "alias.hang", f"!{helper}")
+
+            def cleanup_helper_processes():
+                if not state_path.exists():
+                    return
+                _helper_pid, process_group, child_pid = (
+                    int(item) for item in state_path.read_text(encoding="ascii").split()
+                )
+                try:
+                    os.kill(child_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                if process_group != os.getpgrp():
+                    try:
+                        os.killpg(process_group, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+            self.addCleanup(cleanup_helper_processes)
+            started = time.monotonic()
+            with mock.patch.object(
+                verifier, "_SOURCE_GIT_TIMEOUT_SECONDS", 0.25, create=True
+            ), mock.patch.object(
+                verifier, "_SOURCE_GIT_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^source-git-timeout$"
+            ):
+                verifier._run_source_git(repository, "hang")
+            elapsed = time.monotonic() - started
+            _helper_pid, process_group, _child_pid = (
+                int(item) for item in state_path.read_text(encoding="ascii").split()
+            )
+            self.assertLess(elapsed, 1.25)
+            self.assertNotEqual(process_group, os.getpgrp())
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
+
+    def test_source_git_success_waits_for_the_entire_process_group(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, _commit = self.make_repository(root)
+            state_path = root / "git-success-process-group.txt"
+            helper = root / "background-git-helper.py"
+            helper.write_text(
+                "#!/usr/bin/python3\n"
+                "import os, subprocess, sys\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, "
+                "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                f"Path({str(state_path)!r}).write_text("
+                "f'{os.getpgrp()} {child.pid}', encoding='ascii')\n",
+                encoding="utf-8",
+            )
+            helper.chmod(0o755)
+            run_temp_git(repository, "config", "alias.background", f"!{helper}")
+
+            def cleanup_helper_processes():
+                if not state_path.exists():
+                    return
+                process_group, child_pid = (
+                    int(item) for item in state_path.read_text(encoding="ascii").split()
+                )
+                try:
+                    os.kill(child_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                if process_group != os.getpgrp():
+                    try:
+                        os.killpg(process_group, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+            self.addCleanup(cleanup_helper_processes)
+            with mock.patch.object(
+                verifier, "_SOURCE_GIT_TIMEOUT_SECONDS", 0.25, create=True
+            ), mock.patch.object(
+                verifier, "_SOURCE_GIT_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^source-git-timeout$"
+            ):
+                verifier._run_source_git(repository, "background")
+            process_group, _child_pid = (
+                int(item) for item in state_path.read_text(encoding="ascii").split()
+            )
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
+
+    def test_source_git_success_output_requires_strict_utf8(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository, _commit = self.make_repository(root)
+            helper = root / "invalid-output-git-helper.py"
+            helper.write_bytes(
+                b"#!/usr/bin/python3\n"
+                b"import sys\n"
+                b"sys.stdout.buffer.write(b'\\xff')\n"
+                b"sys.stdout.buffer.flush()\n"
+            )
+            helper.chmod(0o755)
+            run_temp_git(repository, "config", "alias.invalid-output", f"!{helper}")
+            try:
+                verifier._run_source_git(repository, "invalid-output")
+            except Exception as error:
+                self.assertIs(type(error), verifier.VerificationError)
+                self.assertEqual(str(error), "source-git-output-invalid")
+            else:
+                self.fail("invalid Git stdout was accepted")
 
     def test_wrong_head_is_rejected_before_deployed_imports(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -3153,6 +3355,117 @@ class DescriptorRelativePathTests(unittest.TestCase):
                 "sha256:3b236cfd05ad283bcf5da512be0aafa6810c93efb6585af3eb02097739d506ab",
             )
 
+    def test_private_home_cardinality_reads_only_allowed_count_plus_one(self):
+        class TwoEntryIterator:
+            def __init__(self):
+                self.calls = 0
+                self.closed = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc_info):
+                self.closed = True
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                self.calls += 1
+                if self.calls == 1:
+                    return types.SimpleNamespace(name="auth.json")
+                if self.calls == 2:
+                    return types.SimpleNamespace(name="unexpected.txt")
+                raise AssertionError("private enumeration consumed a third entry")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            directory_fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
+            self.addCleanup(os.close, directory_fd)
+            directory_stat = os.fstat(directory_fd)
+            iterator = TwoEntryIterator()
+            real_scan = verifier.scan_regular_file_at
+            file_scan_calls = 0
+
+            def capture_file_scan(parent_fd: int, name: str):
+                nonlocal file_scan_calls
+                file_scan_calls += 1
+                return real_scan(parent_fd, name)
+
+            with mock.patch.object(
+                verifier.os, "scandir", return_value=iterator
+            ), mock.patch.object(
+                verifier, "scan_regular_file_at", side_effect=capture_file_scan
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^directory-entries-invalid$"
+            ):
+                verifier._scan_private_directory_once(
+                    directory_fd,
+                    directory_stat,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                )
+            self.assertEqual(iterator.calls, 2)
+            self.assertTrue(iterator.closed)
+            self.assertEqual(file_scan_calls, 0)
+
+    def test_many_private_home_entries_reject_before_file_or_deployed_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            for index in range(100):
+                (home / f"extra-{index:03d}").write_bytes(b"x")
+            file_scan = mock.Mock(
+                side_effect=AssertionError("file scan ran after cardinality failure")
+            )
+            deployed_scan = mock.Mock(
+                side_effect=AssertionError("deployed validator ran after cardinality failure")
+            )
+            with mock.patch.object(
+                verifier, "scan_regular_file_at", file_scan
+            ), self.assertRaisesRegex(
+                verifier.VerificationError, "^directory-entries-invalid$"
+            ):
+                verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                    deployed_validator=deployed_scan,
+                )
+            file_scan.assert_not_called()
+            deployed_scan.assert_not_called()
+
+    def test_valid_private_home_uses_two_bounded_enumerations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            real_scandir = verifier.os.scandir
+            enumerations = 0
+
+            def capture_scandir(directory_fd):
+                nonlocal enumerations
+                enumerations += 1
+                return real_scandir(directory_fd)
+
+            deployed_shape = {
+                "allowed_files": ("auth.json",),
+                "file_count": 1,
+                "total_bytes": 26,
+                "digest": "sha256:c9d5dbe423205dbd836df6712e5f02436f71b49cee4b106461e346cbe05d8e78",
+            }
+            with mock.patch.object(
+                verifier.os, "scandir", side_effect=capture_scandir
+            ):
+                result = verifier.scan_directory_twice(
+                    home,
+                    expected_uid=os.getuid(),
+                    expected_gid=os.getgid(),
+                    expected_mode=0o700,
+                    deployed_validator=lambda _path: deployed_shape,
+                )
+            self.assertEqual(enumerations, 2)
+            self.assertEqual(result.digest, deployed_shape["digest"])
+
     def test_unexpected_directory_entry_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = self.make_home(Path(temporary))
@@ -4277,12 +4590,11 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
                 with self.subTest(kind=replacement_kind, attempt=attempt), tempfile.TemporaryDirectory() as temporary:
                     root = Path(temporary)
                     home = self.make_home(root)
-                    original_listdir = verifier.os.listdir
+                    original_scandir = verifier.os.scandir
                     mutated = False
 
-                    def swap_after_enumeration(directory_fd):
+                    def perform_swap():
                         nonlocal mutated
-                        entries = original_listdir(directory_fd)
                         if not mutated:
                             mutated = True
                             held_home = root / "held-home"
@@ -4292,9 +4604,15 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
                                 self.assertEqual(replacement, home)
                             else:
                                 home.symlink_to(held_home, target_is_directory=True)
-                        return entries
 
-                    with mock.patch.object(verifier.os, "listdir", side_effect=swap_after_enumeration):
+                    def swap_after_enumeration(directory_fd):
+                        return ScandirAfterEnumeration(
+                            original_scandir(directory_fd), perform_swap
+                        )
+
+                    with mock.patch.object(
+                        verifier.os, "scandir", side_effect=swap_after_enumeration
+                    ):
                         with self.assertRaisesRegex(
                             verifier.VerificationError, "directory-binding-changed"
                         ):
@@ -4314,12 +4632,11 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
             credential = home / "auth.json"
             before_home = home.stat()
             before_credential = credential.stat()
-            original_listdir = verifier.os.listdir
+            original_scandir = verifier.os.scandir
             churned = False
 
-            def churn_sibling_after_target_enumeration(directory_fd):
+            def perform_sibling_churn():
                 nonlocal churned
-                entries = original_listdir(directory_fd)
                 if not churned:
                     churned = True
                     before_ancestor = ancestor.stat()
@@ -4342,11 +4659,15 @@ class DescriptorRelativePathContinuationTests(unittest.TestCase):
                         after_ancestor.st_mtime_ns,
                         before_ancestor.st_mtime_ns,
                     )
-                return entries
+
+            def churn_sibling_after_target_enumeration(directory_fd):
+                return ScandirAfterEnumeration(
+                    original_scandir(directory_fd), perform_sibling_churn
+                )
 
             with mock.patch.object(
                 verifier.os,
-                "listdir",
+                "scandir",
                 side_effect=churn_sibling_after_target_enumeration,
             ):
                 try:
