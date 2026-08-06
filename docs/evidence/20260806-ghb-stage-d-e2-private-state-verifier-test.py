@@ -4651,7 +4651,8 @@ class RootRunnerTests(unittest.TestCase):
         evidence_parent.mkdir(mode=0o755)
         parent_netns_path.symlink_to("net:[4026533000]")
 
-        deployment_record_bytes = verifier.canonical_json_bytes(valid_deployment_record())
+        deployment_record_value = valid_deployment_record()
+        deployment_record_bytes = verifier.canonical_json_bytes(deployment_record_value)
         deployment_record_path.write_bytes(deployment_record_bytes)
         deployment_record_digest = verifier.sha256_digest(deployment_record_bytes)
         source_review = {
@@ -4679,9 +4680,34 @@ class RootRunnerTests(unittest.TestCase):
         }
         source_review_bytes = verifier.canonical_json_bytes(source_review)
         source_review_path.write_bytes(source_review_bytes)
-        success_stdout = verifier.canonical_json_bytes(
-            valid_runner_success_result(verifier.sha256_digest(verifier_bytes))
-        ) + b"\n"
+        verifier_digest = verifier.sha256_digest(verifier_bytes)
+        success_result = valid_runner_success_result(verifier_digest)
+        success_result["deployment_record_digest"] = deployment_record_digest
+        success_result["checks"][0]["source_digest"] = deployment_record_digest
+        verifier_stat = verifier_path.stat()
+        success_result["checks"][3]["source_digest"] = verifier_digest
+        success_result["checks"][3]["result"] = {
+            "device": verifier_stat.st_dev,
+            "inode": verifier_stat.st_ino,
+            "mode": f"{stat.S_IMODE(verifier_stat.st_mode):04o}",
+            "uid": verifier_stat.st_uid,
+            "gid": verifier_stat.st_gid,
+            "link_count": verifier_stat.st_nlink,
+            "size": verifier_stat.st_size,
+            "mtime_ns": verifier_stat.st_mtime_ns,
+            "ctime_ns": verifier_stat.st_ctime_ns,
+            "digest": verifier_digest,
+            "access_mode": "read-only",
+        }
+        provider_contract = deployment_record_value["provider_home"]
+        provider_result = success_result["checks"][5]["result"]
+        for field in (
+            "path", "uid", "gid", "mode", "allowed_files", "file_count",
+            "total_bytes", "digest",
+        ):
+            provider_result[field] = copy.deepcopy(provider_contract[field])
+        success_result["checks"][5]["source_digest"] = provider_contract["digest"]
+        success_stdout = verifier.canonical_json_bytes(success_result) + b"\n"
 
         observed_calls = []
 
@@ -4722,6 +4748,171 @@ class RootRunnerTests(unittest.TestCase):
             verifier_bytes=verifier_bytes,
             success_stdout=success_stdout,
         )
+
+    def assert_success_transcript_rejected(
+        self,
+        fixture,
+        result: dict[str, object],
+        *,
+        raw_sentinel: bytes | None = None,
+    ) -> None:
+        stdout_bytes = verifier.canonical_json_bytes(result) + b"\n"
+
+        def executor(argv, **kwargs):
+            kwargs["stdout"].write(stdout_bytes)
+            kwargs["stdout"].flush()
+            return types.SimpleNamespace(returncode=0)
+
+        with self.assertRaisesRegex(
+            runner.RunnerError, "verifier-transcript-invalid"
+        ) as caught:
+            runner.run_reviewed_verifier(fixture.config, executor=executor)
+        evidence = caught.exception.evidence_path
+        self.assertIsNotNone(evidence)
+        self.assertEqual((evidence / "stdout.json").read_bytes(), stdout_bytes)
+        execution_bytes = (evidence / "execution-record.json").read_bytes()
+        execution = json.loads(execution_bytes)
+        self.assertEqual(execution["verifier_transcript"]["envelope"], "invalid")
+        self.assertEqual(
+            execution["verifier_transcript"]["error_code"],
+            "verifier-transcript-invalid",
+        )
+        self.assertIn(
+            "verifier-transcript-invalid", execution["integrity_error_codes"]
+        )
+        if raw_sentinel is not None:
+            self.assertIn(raw_sentinel, stdout_bytes)
+            self.assertNotIn(raw_sentinel, execution_bytes)
+        self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_ordinary_result_key_cannot_hide_credential_sentinel(self):
+        sentinel = b"CREDENTIAL-BYTES-SENTINEL"
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            result = json.loads(fixture.success_stdout)
+            result["checks"][0]["result"]["note"] = sentinel.decode("ascii")
+            self.assert_success_transcript_rejected(
+                fixture, result, raw_sentinel=sentinel
+            )
+
+    def test_nested_result_mappings_reject_ordinary_unknown_fields(self):
+        sentinel = b"CREDENTIAL-BYTES-SENTINEL"
+        mutations = (
+            lambda result: result["checks"][1]["result"]["capabilities"].__setitem__(
+                "note", sentinel.decode("ascii")
+            ),
+            lambda result: result["checks"][1]["result"]["environment"].__setitem__(
+                "note", sentinel.decode("ascii")
+            ),
+            lambda result: result["checks"][5]["result"]["credential_file"].__setitem__(
+                "note", sentinel.decode("ascii")
+            ),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index, mutate in enumerate(mutations):
+                with self.subTest(index=index):
+                    fixture_root = root / f"case-{index}"
+                    fixture_root.mkdir()
+                    fixture = self.make_fixture(fixture_root)
+                    result = json.loads(fixture.success_stdout)
+                    mutate(result)
+                    self.assert_success_transcript_rejected(
+                        fixture, result, raw_sentinel=sentinel
+                    )
+
+    def test_every_top_level_success_leaf_is_value_bound(self):
+        zero_digest = "sha256:" + "0" * 64
+        mutations = (
+            ("record_type", "stage-d-private-deployment-verification-v2"),
+            ("status", "fail"),
+            ("runtime_commit", "0" * 40),
+            ("source_digest", zero_digest),
+            ("deployment_record_digest", zero_digest),
+            ("binding_set_digest", zero_digest),
+            ("exact_argv_digest", zero_digest),
+            ("verifier_digest", zero_digest),
+            ("client_uids", [1]),
+            ("client_gids", [1]),
+            ("supplementary_groups", [1]),
+            ("no_new_privs", False),
+            ("capability_sets_zero", False),
+            ("network_namespace", "shared-or-routed"),
+            ("credential_file_hashed", False),
+            ("credential_semantics_inspected", True),
+            ("credential_content_emitted", True),
+            ("authority_probe_digest", zero_digest),
+            ("provider_invocation_by_verifier", "invoked"),
+            ("canary_invocation_by_verifier", "invoked"),
+            ("replay_target", "present"),
+            ("canary_target", "present"),
+            ("deployment_record_canary_status", "pass"),
+            ("checks", []),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index, (field, replacement) in enumerate(mutations):
+                with self.subTest(field=field):
+                    fixture_root = root / f"case-{index:02d}"
+                    fixture_root.mkdir()
+                    fixture = self.make_fixture(fixture_root)
+                    result = json.loads(fixture.success_stdout)
+                    result[field] = replacement
+                    self.assert_success_transcript_rejected(fixture, result)
+
+    def test_each_check_result_has_a_closed_typed_value_bound_envelope(self):
+        sentinel = b"CREDENTIAL-BYTES-SENTINEL"
+        contracts = (
+            ("runtime_commit", 1, "runtime_commit", "0" * 40),
+            ("uids", "997", "cwd", "/tmp"),
+            ("netns_inode", "4026533001", "interfaces", ["lo", "eth0"]),
+            ("device", "8", "access_mode", "read-write"),
+            ("git_remote_count", "0", "git_status", "dirty"),
+            ("uid", "997", "path", "/tmp/provider-home"),
+            ("device", "12", "path", "/tmp/termination-root"),
+            ("ready", "true", "ready", False),
+            ("parent_path", 1, "target", "present"),
+            ("parent_path", 1, "target", "present"),
+            ("replay_target", 1, "replay_target", "present"),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for check_index, contract in enumerate(contracts):
+                type_field, wrong_type, invariant_field, wrong_invariant = contract
+                for mutation in ("unknown", "missing", "wrong-type", "wrong-invariant"):
+                    with self.subTest(check=check_index, mutation=mutation):
+                        fixture_root = root / f"check-{check_index:02d}-{mutation}"
+                        fixture_root.mkdir()
+                        fixture = self.make_fixture(fixture_root)
+                        result = json.loads(fixture.success_stdout)
+                        check_result = result["checks"][check_index]["result"]
+                        raw_sentinel = None
+                        if mutation == "unknown":
+                            check_result["note"] = sentinel.decode("ascii")
+                            raw_sentinel = sentinel
+                        elif mutation == "missing":
+                            check_result.pop(next(iter(check_result)))
+                        elif mutation == "wrong-type":
+                            check_result[type_field] = wrong_type
+                        else:
+                            check_result[invariant_field] = wrong_invariant
+                        self.assert_success_transcript_rejected(
+                            fixture, result, raw_sentinel=raw_sentinel
+                        )
+
+    def test_runner_held_check_source_digests_are_cross_bound(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for case_index, check_index in enumerate((0, 3, 4, 5, 7)):
+                with self.subTest(check=check_index):
+                    fixture_root = root / f"case-{case_index:02d}"
+                    fixture_root.mkdir()
+                    fixture = self.make_fixture(fixture_root)
+                    result = json.loads(fixture.success_stdout)
+                    result["checks"][check_index]["source_digest"] = (
+                        "sha256:" + "0" * 64
+                    )
+                    self.assert_success_transcript_rejected(fixture, result)
 
     def test_build_child_argv_is_the_exact_closed_execution_chain(self):
         actual = runner.build_child_argv(

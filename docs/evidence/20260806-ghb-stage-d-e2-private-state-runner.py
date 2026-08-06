@@ -123,6 +123,59 @@ _VERIFICATION_FIELDS = frozenset(
     }
 )
 _CHECK_FIELDS = frozenset({"check_id", "source_kind", "source_digest", "result"})
+_CHECK_RESULT_FIELDS = (
+    frozenset(
+        {"runtime_commit", "source_digest", "binding_set_digest", "exact_argv_digest"}
+    ),
+    frozenset(
+        {
+            "uids", "gids", "groups", "capabilities", "no_new_privs", "cwd",
+            "umask", "environment",
+        }
+    ),
+    frozenset(
+        {"netns_inode", "interfaces", "ipv4_external_routes", "ipv6_external_routes"}
+    ),
+    frozenset(
+        {
+            "device", "inode", "mode", "uid", "gid", "link_count", "size",
+            "mtime_ns", "ctime_ns", "digest", "access_mode",
+        }
+    ),
+    frozenset(
+        {
+            "record_type", "path", "runtime_commit", "git_head", "git_status",
+            "git_remote_count", "stage_d_source_digest",
+        }
+    ),
+    frozenset(
+        {
+            "record_type", "path", "uid", "gid", "mode", "allowed_files",
+            "file_count", "total_bytes", "digest", "credential_file",
+            "credential_file_hashed", "credential_semantics_inspected",
+            "credential_content_emitted",
+        }
+    ),
+    frozenset({"path", "device", "inode", "uid", "gid", "mode"}),
+    frozenset(
+        {
+            "record_type", "authority_root", "authority_id", "algorithm", "key_id",
+            "ledger_head", "ready", "append_only", "client_uid", "client_gid",
+            "supplementary_groups", "authority_probe_digest",
+        }
+    ),
+    frozenset({"parent_path", "target_name", "target"}),
+    frozenset({"parent_path", "target_name", "target"}),
+    frozenset(
+        {
+            "provider_invocation_by_verifier", "canary_invocation_by_verifier",
+            "replay_target", "canary_target", "deployment_record_canary_status",
+        }
+    ),
+)
+_CREDENTIAL_FILE_FIELDS = frozenset(
+    {"name", "uid", "gid", "mode", "link_count", "size", "digest"}
+)
 
 
 class _TranscriptInvalid(ValueError):
@@ -259,6 +312,27 @@ def _transcript_sha256(value: object) -> None:
         raise _TranscriptInvalid
 
 
+def _transcript_integer(value: object, *, minimum: int) -> None:
+    if type(value) is not int or value < minimum:
+        raise _TranscriptInvalid
+
+
+def _transcript_exact(value: object, expected: object) -> None:
+    if type(value) is not type(expected):
+        raise _TranscriptInvalid
+    if type(expected) is dict:
+        observed_mapping = _transcript_mapping(value, frozenset(expected))
+        for key, expected_item in expected.items():
+            _transcript_exact(observed_mapping[key], expected_item)
+    elif type(expected) is list:
+        if len(value) != len(expected):
+            raise _TranscriptInvalid
+        for observed_item, expected_item in zip(value, expected):
+            _transcript_exact(observed_item, expected_item)
+    elif value != expected:
+        raise _TranscriptInvalid
+
+
 def _parse_transcript_line(data: bytes) -> dict[str, object]:
     if not data.endswith(b"\n") or b"\n" in data[:-1]:
         raise _TranscriptInvalid
@@ -344,37 +418,21 @@ def _forbidden_transcript_key(value: object) -> bool:
     return False
 
 
-def _validate_success_transcript(value: dict[str, object]) -> None:
-    value = _transcript_mapping(value, _VERIFICATION_FIELDS)
-    if (
-        value["record_type"] != "stage-d-private-deployment-verification-v1"
-        or value["status"] != "pass"
-        or type(value["runtime_commit"]) is not str
-        or _COMMIT_PATTERN.fullmatch(value["runtime_commit"]) is None
-    ):
+def _validate_success_transcript(
+    value: dict[str, object],
+    *,
+    binding: dict[str, object],
+    deployment_record: dict[str, object],
+    verifier_source_fact: dict[str, object],
+) -> None:
+    if type(value) is not dict or _forbidden_transcript_key(value):
         raise _TranscriptInvalid
-    for field in (
-        "source_digest", "deployment_record_digest", "binding_set_digest",
-        "exact_argv_digest", "verifier_digest", "authority_probe_digest",
-    ):
-        _transcript_sha256(value[field])
-    for field in ("client_uids", "client_gids", "supplementary_groups"):
-        sequence = value[field]
-        if type(sequence) is not list or any(type(item) is not int for item in sequence):
-            raise _TranscriptInvalid
-    for field in ("no_new_privs", "capability_sets_zero"):
-        if type(value[field]) is not bool:
-            raise _TranscriptInvalid
+    value = _transcript_mapping(value, _VERIFICATION_FIELDS)
     expected_credentials = {
         "credential_file_hashed": True,
         "credential_semantics_inspected": False,
         "credential_content_emitted": False,
     }
-    if any(value[field] is not expected for field, expected in expected_credentials.items()):
-        raise _TranscriptInvalid
-    if type(value["network_namespace"]) is not str:
-        raise _TranscriptInvalid
-
     expected_claims = {
         "provider_invocation_by_verifier": "not-invoked",
         "canary_invocation_by_verifier": "not-invoked",
@@ -382,8 +440,27 @@ def _validate_success_transcript(value: dict[str, object]) -> None:
         "canary_target": "absent",
         "deployment_record_canary_status": "blocked",
     }
-    if any(value[field] != expected for field, expected in expected_claims.items()):
-        raise _TranscriptInvalid
+    expected_top_level = {
+        "record_type": "stage-d-private-deployment-verification-v1",
+        "status": "pass",
+        "runtime_commit": binding["runtime_commit"],
+        "source_digest": binding["source_digest"],
+        "deployment_record_digest": binding["deployment_record_digest"],
+        "binding_set_digest": binding["binding_set_digest"],
+        "exact_argv_digest": binding["exact_argv_digest"],
+        "verifier_digest": binding["verifier_digest"],
+        "client_uids": [binding["expected_uid"]] * 4,
+        "client_gids": [binding["expected_gid"]] * 4,
+        "supplementary_groups": [],
+        "no_new_privs": True,
+        "capability_sets_zero": True,
+        "network_namespace": "isolated-no-external-route",
+        **expected_credentials,
+        **expected_claims,
+    }
+    for field, expected in expected_top_level.items():
+        _transcript_exact(value[field], expected)
+    _transcript_sha256(value["authority_probe_digest"])
 
     check_contract = (
         ("input-deployment-binding", "deployment-record-bytes"),
@@ -401,23 +478,159 @@ def _validate_success_transcript(value: dict[str, object]) -> None:
     checks = value["checks"]
     if type(checks) is not list or len(checks) != len(check_contract):
         raise _TranscriptInvalid
-    for observed, (check_id, source_kind) in zip(checks, check_contract):
+    for index, (observed, (check_id, source_kind)) in enumerate(
+        zip(checks, check_contract)
+    ):
         check = _transcript_mapping(observed, _CHECK_FIELDS)
         if check["check_id"] != check_id or check["source_kind"] != source_kind:
             raise _TranscriptInvalid
         _transcript_sha256(check["source_digest"])
-        _transcript_mapping(check["result"])
-    provider_result = checks[5]["result"]
-    if (
-        "credential_file" not in provider_result
-        or type(provider_result["credential_file"]) is not dict
-        or any(
-            field not in provider_result or provider_result[field] is not expected
-            for field, expected in expected_credentials.items()
-        )
-        or checks[10]["result"] != expected_claims
-        or _forbidden_transcript_key(value)
+        _transcript_mapping(check["result"], _CHECK_RESULT_FIELDS[index])
+
+    _transcript_exact(
+        checks[0]["result"],
+        {
+            "runtime_commit": binding["runtime_commit"],
+            "source_digest": binding["source_digest"],
+            "binding_set_digest": binding["binding_set_digest"],
+            "exact_argv_digest": binding["exact_argv_digest"],
+        },
+    )
+    _transcript_exact(
+        checks[1]["result"],
+        {
+            "uids": [binding["expected_uid"]] * 4,
+            "gids": [binding["expected_gid"]] * 4,
+            "groups": [],
+            "capabilities": {
+                "CapInh": 0,
+                "CapPrm": 0,
+                "CapEff": 0,
+                "CapBnd": 0,
+                "CapAmb": 0,
+            },
+            "no_new_privs": 1,
+            "cwd": "/",
+            "umask": "0077",
+            "environment": binding["expected_environment"],
+        },
+    )
+
+    network_result = checks[2]["result"]
+    _transcript_integer(network_result["netns_inode"], minimum=1)
+    if network_result["netns_inode"] == binding["parent_netns_inode"]:
+        raise _TranscriptInvalid
+    for field, expected in (
+        ("interfaces", ["lo"]),
+        ("ipv4_external_routes", []),
+        ("ipv6_external_routes", []),
     ):
+        _transcript_exact(network_result[field], expected)
+
+    expected_verifier_result = {
+        **verifier_source_fact,
+        "digest": binding["verifier_digest"],
+        "access_mode": "read-only",
+    }
+    _transcript_exact(checks[3]["result"], expected_verifier_result)
+
+    source = deployment_record["source"]
+    _transcript_exact(
+        checks[4]["result"],
+        {
+            "record_type": "stage-d-deployed-source-verification-v1",
+            "path": source["path"],
+            "runtime_commit": source["runtime_commit"],
+            "git_head": source["git_head"],
+            "git_status": source["git_status"],
+            "git_remote_count": source["git_remote_count"],
+            "stage_d_source_digest": source["stage_d_source_digest"],
+        },
+    )
+
+    provider = deployment_record["provider_home"]
+    provider_result = checks[5]["result"]
+    for field, expected in {
+        "record_type": "stage-d-provider-home-verification-v1",
+        "path": provider["path"],
+        "uid": provider["uid"],
+        "gid": provider["gid"],
+        "mode": provider["mode"],
+        "allowed_files": provider["allowed_files"],
+        "file_count": provider["file_count"],
+        "total_bytes": provider["total_bytes"],
+        "digest": provider["digest"],
+        **expected_credentials,
+    }.items():
+        _transcript_exact(provider_result[field], expected)
+    credential_file = _transcript_mapping(
+        provider_result["credential_file"], _CREDENTIAL_FILE_FIELDS
+    )
+    for field, expected in {
+        "name": provider["allowed_files"][0],
+        "uid": provider["uid"],
+        "gid": provider["gid"],
+        "mode": "0600",
+        "link_count": 1,
+        "size": provider["total_bytes"],
+    }.items():
+        _transcript_exact(credential_file[field], expected)
+    _transcript_sha256(credential_file["digest"])
+
+    termination = deployment_record["state_roots"]["termination_root"]
+    termination_result = checks[6]["result"]
+    for field in ("path", "uid", "gid", "mode"):
+        _transcript_exact(termination_result[field], termination[field])
+    _transcript_integer(termination_result["device"], minimum=0)
+    _transcript_integer(termination_result["inode"], minimum=1)
+
+    authority_contract = deployment_record["completion_authority_probe"]
+    authority_result = checks[7]["result"]
+    for field, expected in {
+        "record_type": "stage-d-private-authority-probe-v1",
+        "authority_root": authority_contract["authority_root"],
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "ready": True,
+        "append_only": True,
+        "client_uid": authority_contract["client_uid"],
+        "client_gid": authority_contract["client_gid"],
+        "supplementary_groups": authority_contract["supplementary_groups"],
+    }.items():
+        _transcript_exact(authority_result[field], expected)
+    for field in ("key_id", "ledger_head", "authority_probe_digest"):
+        _transcript_sha256(authority_result[field])
+
+    state_roots = deployment_record["state_roots"]
+    future_paths = deployment_record["future_single_use_paths"]
+    _transcript_exact(
+        checks[8]["result"],
+        {
+            "parent_path": state_roots["replay_root"]["path"],
+            "target_name": Path(future_paths["replay_registry_path"]).name,
+            "target": "absent",
+        },
+    )
+    _transcript_exact(
+        checks[9]["result"],
+        {
+            "parent_path": state_roots["canary_parent"]["path"],
+            "target_name": Path(future_paths["canary_root"]).name,
+            "target": "absent",
+        },
+    )
+    _transcript_exact(checks[10]["result"], expected_claims)
+
+    expected_source_digests = {
+        0: binding["deployment_record_digest"],
+        3: binding["verifier_digest"],
+        4: binding["source_digest"],
+        5: provider["digest"],
+        7: authority_result["authority_probe_digest"],
+    }
+    for index, expected in expected_source_digests.items():
+        _transcript_exact(checks[index]["source_digest"], expected)
+    if value["authority_probe_digest"] != authority_result["authority_probe_digest"]:
         raise _TranscriptInvalid
 
 
@@ -426,12 +639,20 @@ def _validate_transcript(
     stdout_bytes: bytes,
     stderr_bytes: bytes,
     returncode: int,
+    binding: dict[str, object],
+    deployment_record: dict[str, object],
+    verifier_source_fact: dict[str, object],
 ) -> tuple[str, str | None]:
     if returncode == 0:
         if stderr_bytes != b"":
             raise _TranscriptInvalid
         value = _parse_transcript_line(stdout_bytes)
-        _validate_success_transcript(value)
+        _validate_success_transcript(
+            value,
+            binding=binding,
+            deployment_record=deployment_record,
+            verifier_source_fact=verifier_source_fact,
+        )
         return "success", None
     if stdout_bytes != b"":
         raise _TranscriptInvalid
@@ -1137,6 +1358,9 @@ def _run_reviewed_verifier_outcome(
                         stdout_bytes=_read_fd(stdout_fd, _MAX_CHILD_STREAM_BYTES),
                         stderr_bytes=_read_fd(stderr_fd, _MAX_CHILD_STREAM_BYTES),
                         returncode=returncode,
+                        binding=binding,
+                        deployment_record=deployment_record,
+                        verifier_source_fact=verifier_source.before,
                     )
                     transcript_fact["envelope"] = envelope
                     transcript_fact["verifier_error_code"] = verifier_error_code
