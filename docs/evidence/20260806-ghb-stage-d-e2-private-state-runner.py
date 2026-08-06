@@ -44,6 +44,8 @@ _MAX_REVIEW_BYTES = 1024 * 1024
 _MAX_DEPLOYMENT_RECORD_BYTES = 4 * 1024 * 1024
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
 _MAX_CHILD_STREAM_BYTES = 16 * 1024 * 1024
+_MAX_TRANSCRIPT_NODES = 100_000
+_MAX_TRANSCRIPT_DEPTH = 128
 _MAX_FD = 2_147_483_647
 
 _REVIEW_FIELDS = frozenset(
@@ -278,40 +280,67 @@ def _parse_transcript_line(data: bytes) -> dict[str, object]:
 
 
 def _forbidden_transcript_key(value: object) -> bool:
-    allowed_category_keys = frozenset(
-        {
-            "provider_invocation_by_verifier",
-            "canary_invocation_by_verifier",
-            "canary_target",
-            "deployment_record_canary_status",
-            "credential_file",
-            "credential_file_hashed",
-            "credential_semantics_inspected",
-            "credential_content_emitted",
-        }
-    )
+    allowed_category_keys_by_path = {
+        (): frozenset(
+            {
+                "provider_invocation_by_verifier",
+                "canary_invocation_by_verifier",
+                "replay_target",
+                "canary_target",
+                "deployment_record_canary_status",
+                "credential_file_hashed",
+                "credential_semantics_inspected",
+                "credential_content_emitted",
+            }
+        ),
+        ("checks", 5, "result"): frozenset(
+            {
+                "credential_file",
+                "credential_file_hashed",
+                "credential_semantics_inspected",
+                "credential_content_emitted",
+            }
+        ),
+        ("checks", 10, "result"): frozenset(
+            {
+                "provider_invocation_by_verifier",
+                "canary_invocation_by_verifier",
+                "replay_target",
+                "canary_target",
+                "deployment_record_canary_status",
+            }
+        ),
+    }
     forbidden_fragments = (
-        "provider", "canary", "m0", "attestation", "phase1b", "token",
+        "provider", "canary", "replay", "m0", "attestation", "phase1b", "token",
         "secret", "password", "credential", "api_key", "apikey",
         "authorization", "bearer",
     )
-    stack = [(value, 0)]
+    stack: list[tuple[object, tuple[object, ...], int]] = [(value, (), 0)]
     visited = 0
     while stack:
-        current, depth = stack.pop()
+        current, path, depth = stack.pop()
         visited += 1
-        if visited > 100_000 or depth > 128:
+        if visited > _MAX_TRANSCRIPT_NODES or depth > _MAX_TRANSCRIPT_DEPTH:
             return True
         if type(current) is dict:
+            if len(current) > _MAX_TRANSCRIPT_NODES - visited - len(stack):
+                return True
             for key, item in current.items():
                 normalized = key.casefold()
-                if normalized not in allowed_category_keys and any(
+                allowed_here = allowed_category_keys_by_path.get(path, frozenset())
+                if key not in allowed_here and any(
                     fragment in normalized for fragment in forbidden_fragments
                 ):
                     return True
-                stack.append((item, depth + 1))
+                stack.append((item, (*path, key), depth + 1))
         elif type(current) is list:
-            stack.extend((item, depth + 1) for item in current)
+            if len(current) > _MAX_TRANSCRIPT_NODES - visited - len(stack):
+                return True
+            stack.extend(
+                (item, (*path, index), depth + 1)
+                for index, item in enumerate(current)
+            )
     return False
 
 
@@ -333,12 +362,16 @@ def _validate_success_transcript(value: dict[str, object]) -> None:
         sequence = value[field]
         if type(sequence) is not list or any(type(item) is not int for item in sequence):
             raise _TranscriptInvalid
-    for field in (
-        "no_new_privs", "capability_sets_zero", "credential_file_hashed",
-        "credential_semantics_inspected", "credential_content_emitted",
-    ):
+    for field in ("no_new_privs", "capability_sets_zero"):
         if type(value[field]) is not bool:
             raise _TranscriptInvalid
+    expected_credentials = {
+        "credential_file_hashed": True,
+        "credential_semantics_inspected": False,
+        "credential_content_emitted": False,
+    }
+    if any(value[field] is not expected for field, expected in expected_credentials.items()):
+        raise _TranscriptInvalid
     if type(value["network_namespace"]) is not str:
         raise _TranscriptInvalid
 
@@ -374,7 +407,17 @@ def _validate_success_transcript(value: dict[str, object]) -> None:
             raise _TranscriptInvalid
         _transcript_sha256(check["source_digest"])
         _transcript_mapping(check["result"])
-    if checks[10]["result"] != expected_claims or _forbidden_transcript_key(value):
+    provider_result = checks[5]["result"]
+    if (
+        "credential_file" not in provider_result
+        or type(provider_result["credential_file"]) is not dict
+        or any(
+            field not in provider_result or provider_result[field] is not expected
+            for field, expected in expected_credentials.items()
+        )
+        or checks[10]["result"] != expected_claims
+        or _forbidden_transcript_key(value)
+    ):
         raise _TranscriptInvalid
 
 

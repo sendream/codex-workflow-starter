@@ -5046,6 +5046,132 @@ class RootRunnerTests(unittest.TestCase):
                 self.assertIsNotNone(evidence)
                 self.assertEqual((evidence / "stderr.txt").read_bytes(), stderr_bytes)
 
+    def test_credential_flags_and_category_keys_are_value_and_path_closed(self):
+        mutations = (
+            ("root-hashed-false", lambda result: result.__setitem__("credential_file_hashed", False)),
+            (
+                "root-semantics-true",
+                lambda result: result.__setitem__("credential_semantics_inspected", True),
+            ),
+            (
+                "root-content-true",
+                lambda result: result.__setitem__("credential_content_emitted", True),
+            ),
+            (
+                "provider-hashed-false",
+                lambda result: result["checks"][5]["result"].__setitem__(
+                    "credential_file_hashed", False
+                ),
+            ),
+            (
+                "provider-semantics-true",
+                lambda result: result["checks"][5]["result"].__setitem__(
+                    "credential_semantics_inspected", True
+                ),
+            ),
+            (
+                "provider-content-true",
+                lambda result: result["checks"][5]["result"].__setitem__(
+                    "credential_content_emitted", True
+                ),
+            ),
+            (
+                "misplaced-provider-claim",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "provider_invocation_by_verifier", "invoked"
+                ),
+            ),
+            (
+                "misplaced-provider-claim-uppercase",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "PROVIDER_INVOCATION_BY_VERIFIER", "invoked"
+                ),
+            ),
+            (
+                "misplaced-canary-invocation-claim",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "canary_invocation_by_verifier", "invoked"
+                ),
+            ),
+            (
+                "misplaced-canary-claim",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "canary_target", "present"
+                ),
+            ),
+            (
+                "misplaced-replay-claim",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "replay_target", "present"
+                ),
+            ),
+            (
+                "misplaced-deployment-canary-status",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "deployment_record_canary_status", "pass"
+                ),
+            ),
+            (
+                "misplaced-credential-flag",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "credential_file_hashed", True
+                ),
+            ),
+            (
+                "misplaced-credential-file-uppercase",
+                lambda result: result["checks"][0]["result"].__setitem__(
+                    "CREDENTIAL_FILE", {"token": "CREDENTIAL-SENTINEL"}
+                ),
+            ),
+            (
+                "provider-credential-flag-uppercase",
+                lambda result: result["checks"][5]["result"].__setitem__(
+                    "CREDENTIAL_FILE_HASHED", True
+                ),
+            ),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                fixture = self.make_fixture(Path(temporary))
+                result = json.loads(fixture.success_stdout)
+                mutate(result)
+                stdout_bytes = verifier.canonical_json_bytes(result) + b"\n"
+
+                def executor(argv, **kwargs):
+                    kwargs["stdout"].write(stdout_bytes)
+                    kwargs["stdout"].flush()
+                    return types.SimpleNamespace(returncode=0)
+
+                with self.assertRaisesRegex(
+                    runner.RunnerError, "verifier-transcript-invalid"
+                ) as caught:
+                    runner.run_reviewed_verifier(fixture.config, executor=executor)
+                evidence = caught.exception.evidence_path
+                self.assertIsNotNone(evidence)
+                self.assertEqual((evidence / "stdout.json").read_bytes(), stdout_bytes)
+                execution = json.loads((evidence / "execution-record.json").read_bytes())
+                self.assertEqual(
+                    execution["verifier_transcript"]["error_code"],
+                    "verifier-transcript-invalid",
+                )
+                self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_forbidden_key_scan_rejects_excessive_width_before_bulk_stack_growth(self):
+        tracemalloc = __import__("tracemalloc")
+        wide_values = (
+            ("list", {"safe": [0] * 100_001}),
+            ("mapping", {"safe": {f"k{index}": 0 for index in range(100_001)}}),
+        )
+        for label, wide_value in wide_values:
+            with self.subTest(label=label):
+                tracemalloc.start()
+                try:
+                    self.assertTrue(runner._forbidden_transcript_key(wide_value))
+                    _, peak_bytes = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                self.assertLess(peak_bytes, 1024 * 1024)
+
     def test_review_record_is_closed_and_must_bind_both_exact_sources(self):
         mutations = (
             ("verdict", lambda record: record.__setitem__("verdict", "INCONCLUSIVE"), "review-verdict-not-pass"),
