@@ -113,6 +113,18 @@ def valid_process_kwargs() -> dict[str, object]:
     }
 
 
+class SyntheticUmask:
+    def __init__(self, current: int):
+        self.current = current
+        self.calls: list[int] = []
+
+    def __call__(self, replacement: int) -> int:
+        previous = self.current
+        self.current = replacement
+        self.calls.append(replacement)
+        return previous
+
+
 def write_fake_proc(
     root: Path,
     *,
@@ -427,6 +439,12 @@ class InputBindingTests(unittest.TestCase):
 
 
 class ProcessContractTests(unittest.TestCase):
+    def verify_current_process(self, **kwargs):
+        function = getattr(verifier, "verify_current_process_contract", None)
+        if function is None:
+            self.fail("current process contract wrapper is missing")
+        return function(**kwargs)
+
     def test_valid_process_contract_reports_closed_observed_facts(self):
         observed = verifier.verify_process_contract(
             status_text=valid_proc_status(), **valid_process_kwargs()
@@ -547,8 +565,78 @@ class ProcessContractTests(unittest.TestCase):
             ):
                 verifier.read_proc_status(status_text)
 
+    def test_capability_hex_values_are_exactly_sixteen_digits(self):
+        for encoded in ("0", "00000000000000000"):
+            status_text = valid_proc_status().replace(
+                "CapEff:\t0000000000000000", f"CapEff:\t{encoded}"
+            )
+            with self.subTest(encoded=encoded), self.assertRaisesRegex(
+                verifier.VerificationError, "^proc-status-invalid$"
+            ):
+                verifier.read_proc_status(status_text)
+
+    def test_current_process_wrapper_collects_os_facts_and_restores_umask(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status_path = Path(directory) / "status"
+            status_path.write_text(valid_proc_status(), encoding="ascii")
+            synthetic_umask = SyntheticUmask(0o077)
+
+            observed = self.verify_current_process(
+                expected=verifier.parse_input_binding(valid_input_binding()),
+                status_path=status_path,
+                getgroups=lambda: [],
+                getcwd=lambda: "/",
+                environment={
+                    "LC_ALL": "C.UTF-8",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPATH": SOURCE_ROOT,
+                },
+                umask_function=synthetic_umask,
+            )
+
+        self.assertEqual(observed["umask"], "0077")
+        self.assertEqual(synthetic_umask.calls, [0, 0o077])
+        self.assertEqual(synthetic_umask.current, 0o077)
+
+    def test_current_process_wrapper_restores_umask_when_verification_rejects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status_path = Path(directory) / "status"
+            status_path.write_text(valid_proc_status(), encoding="ascii")
+            synthetic_umask = SyntheticUmask(0o077)
+
+            with self.assertRaisesRegex(verifier.VerificationError, "^cwd-mismatch$"):
+                self.verify_current_process(
+                    expected=verifier.parse_input_binding(valid_input_binding()),
+                    status_path=status_path,
+                    getgroups=lambda: [],
+                    getcwd=lambda: "/tmp",
+                    environment={
+                        "LC_ALL": "C.UTF-8",
+                        "PYTHONDONTWRITEBYTECODE": "1",
+                        "PYTHONPATH": SOURCE_ROOT,
+                    },
+                    umask_function=synthetic_umask,
+                )
+
+        self.assertEqual(synthetic_umask.calls, [0, 0o077])
+        self.assertEqual(synthetic_umask.current, 0o077)
+
 
 class NetworkNamespaceTests(unittest.TestCase):
+    def valid_network_facts(self) -> dict[str, object]:
+        return {
+            "netns_inode": 4026533001,
+            "interfaces": ["lo"],
+            "ipv4_external_routes": [],
+            "ipv6_external_routes": [],
+        }
+
+    def verify_network_contract(self, *, facts, expected):
+        function = getattr(verifier, "verify_network_namespace_contract", None)
+        if function is None:
+            self.fail("network contract helper is missing")
+        return function(facts=facts, expected=expected)
+
     def test_isolated_loopback_only_namespace_has_no_external_routes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -558,21 +646,60 @@ class NetworkNamespaceTests(unittest.TestCase):
                 verifier.read_network_namespace_facts(root),
                 {
                     "netns_inode": 4026533001,
-                    "parent_netns_inode": 4026533000,
                     "interfaces": ["lo"],
                     "ipv4_external_routes": [],
                     "ipv6_external_routes": [],
                 },
             )
 
-    def test_parent_network_namespace_reuse_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            write_fake_proc(root, child_inode=4026533000, parent_inode=4026533000)
-            with self.assertRaisesRegex(
-                verifier.VerificationError, "^network-namespace-not-isolated$"
+    def test_pid1_network_namespace_is_not_a_source_of_parent_identity(self):
+        for replacement in (None, "not-a-netns"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "1/ns/net").unlink()
+                if replacement is not None:
+                    (root / "1/ns/net").symlink_to(replacement)
+
+                with self.subTest(replacement=replacement):
+                    try:
+                        facts = verifier.read_network_namespace_facts(root)
+                    except verifier.VerificationError as error:
+                        self.fail(f"PID 1 netns affected child facts: {error}")
+                    self.assertEqual(facts["netns_inode"], 4026533001)
+
+    def test_network_contract_accepts_child_distinct_from_frozen_parent(self):
+        observed = self.verify_network_contract(
+            facts=self.valid_network_facts(),
+            expected=verifier.parse_input_binding(valid_input_binding()),
+        )
+        self.assertEqual(observed, self.valid_network_facts())
+
+    def test_network_contract_rejects_frozen_parent_namespace_reuse(self):
+        binding = valid_input_binding()
+        binding["parent_netns_inode"] = 4026533001
+        with self.assertRaisesRegex(
+            verifier.VerificationError, "^network-namespace-not-isolated$"
+        ):
+            self.verify_network_contract(
+                facts=self.valid_network_facts(),
+                expected=verifier.parse_input_binding(binding),
+            )
+
+    def test_network_contract_rejects_missing_and_unknown_facts(self):
+        for mutation in ("missing", "unknown"):
+            facts = self.valid_network_facts()
+            if mutation == "missing":
+                facts.pop("interfaces")
+            else:
+                facts["parent_netns_inode"] = 4026533000
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(
+                verifier.VerificationError, "^network-facts-invalid$"
             ):
-                verifier.read_network_namespace_facts(root)
+                self.verify_network_contract(
+                    facts=facts,
+                    expected=verifier.parse_input_binding(valid_input_binding()),
+                )
 
     def test_non_loopback_interface_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -582,6 +709,109 @@ class NetworkNamespaceTests(unittest.TestCase):
                 verifier.VerificationError, "^network-interfaces-invalid$"
             ):
                 verifier.read_network_namespace_facts(root)
+
+    def test_netdev_requires_exact_headers_and_sixteen_decimal_counters(self):
+        valid_headers = (
+            "Inter-|   Receive                                                |  Transmit\n"
+            " face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n"
+        )
+        cases = (
+            ("header", "wrong header\nwrong columns\n  lo: " + "0 " * 15 + "0\n"),
+            ("column", valid_headers + "  lo: " + "0 " * 14 + "0\n"),
+            ("value", valid_headers + "  lo: x " + "0 " * 14 + "0\n"),
+        )
+        for label, contents in cases:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/dev").write_text(contents, encoding="ascii")
+                with self.subTest(label=label), self.assertRaisesRegex(
+                    verifier.VerificationError, "^network-interfaces-invalid$"
+                ):
+                    verifier.read_network_namespace_facts(root)
+
+    def test_ipv4_routes_require_exact_header_and_all_eleven_column_types(self):
+        valid_header = (
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+        )
+        valid_fields = [
+            "lo", "0000007F", "00000000", "0001", "0", "0", "0",
+            "000000FF", "0", "0", "0",
+        ]
+        replacements = (
+            (0, "lo!"),
+            (1, "0000000"),
+            (2, "0000000"),
+            (3, "001"),
+            (4, "x"),
+            (5, "x"),
+            (6, "x"),
+            (7, "0000000"),
+            (8, "x"),
+            (9, "x"),
+            (10, "x"),
+        )
+        cases: list[tuple[str, str]] = [
+            ("header", "wrong header\n"),
+            ("column", valid_header + "\t".join(valid_fields[:-1]) + "\n"),
+        ]
+        for index, replacement in replacements:
+            fields = list(valid_fields)
+            fields[index] = replacement
+            cases.append((f"value-{index}", valid_header + "\t".join(fields) + "\n"))
+
+        for label, contents in cases:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/route").write_text(contents, encoding="ascii")
+                with self.subTest(label=label), self.assertRaisesRegex(
+                    verifier.VerificationError, "^ipv4-routes-invalid$"
+                ):
+                    verifier.read_network_namespace_facts(root)
+
+    def test_ipv6_routes_require_all_ten_column_widths_and_types(self):
+        valid_fields = [
+            "00000000000000000000000000000001",
+            "80",
+            "00000000000000000000000000000000",
+            "00",
+            "00000000000000000000000000000000",
+            "00000000",
+            "00000004",
+            "00000000",
+            "80000001",
+            "lo",
+        ]
+        replacements = (
+            (0, "0" * 31),
+            (1, "8"),
+            (2, "0" * 31),
+            (3, "0"),
+            (4, "0" * 31),
+            (5, "0" * 7),
+            (6, "0" * 7),
+            (7, "0" * 7),
+            (8, "0" * 7),
+            (9, "lo!"),
+        )
+        cases: list[tuple[str, str]] = [
+            ("column", " ".join(valid_fields[:-1]) + "\n")
+        ]
+        for index, replacement in replacements:
+            fields = list(valid_fields)
+            fields[index] = replacement
+            cases.append((f"value-{index}", " ".join(fields) + "\n"))
+
+        for label, contents in cases:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_fake_proc(root)
+                (root / "net/ipv6_route").write_text(contents, encoding="ascii")
+                with self.subTest(label=label), self.assertRaisesRegex(
+                    verifier.VerificationError, "^ipv6-routes-invalid$"
+                ):
+                    verifier.read_network_namespace_facts(root)
 
     def test_ipv4_default_route_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -609,6 +839,25 @@ class NetworkNamespaceTests(unittest.TestCase):
                 verifier.VerificationError, "^ipv6-external-routes-present$"
             ):
                 verifier.read_network_namespace_facts(root)
+
+    def test_fresh_unshare_ipv6_reject_sentinels_are_not_external_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(
+                root,
+                ipv6_routes=(
+                    "00000000000000000000000000000000 00 00000000000000000000000000000000 00 "
+                    "00000000000000000000000000000000 7fffffff 00000001 00000000 00200200 lo\n",
+                    "00000000000000000000000000000001 80 00000000000000000000000000000000 00 "
+                    "00000000000000000000000000000000 00000000 00000004 00000000 80000001 lo\n",
+                ),
+            )
+
+            try:
+                facts = verifier.read_network_namespace_facts(root)
+            except verifier.VerificationError as error:
+                self.fail(f"kernel IPv6 reject sentinel was treated as external: {error}")
+            self.assertEqual(facts["ipv6_external_routes"], [])
 
 
 class SocketAuditHookTests(unittest.TestCase):

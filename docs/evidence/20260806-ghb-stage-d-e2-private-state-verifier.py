@@ -7,7 +7,7 @@ import os
 import re
 import socket
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -85,6 +85,17 @@ _PROCESS_STATUS_FIELDS = (
     "NoNewPrivs",
 )
 _CAPABILITY_FIELDS = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
+_NETWORK_FACT_FIELDS = frozenset(
+    {"netns_inode", "interfaces", "ipv4_external_routes", "ipv6_external_routes"}
+)
+_NETWORK_INTERFACE_PATTERN = re.compile(r"[A-Za-z0-9_.-]+\Z")
+_PROC_NET_DEV_HEADERS = (
+    "Inter-|   Receive                                                |  Transmit",
+    " face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed",
+)
+_PROC_NET_ROUTE_HEADER = (
+    "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT"
+)
 
 _INPUT_BINDING_FIELDS = frozenset(
     {
@@ -228,7 +239,7 @@ def read_proc_status(text: str) -> ProcessStatus:
     capabilities: list[tuple[str, int]] = []
     for field in _CAPABILITY_FIELDS:
         encoded = selected[field].strip()
-        if re.fullmatch(r"[0-9A-Fa-f]+", encoded) is None:
+        if re.fullmatch(r"[0-9A-Fa-f]{16}", encoded) is None:
             raise VerificationError("proc-status-invalid")
         capabilities.append((field, int(encoded, 16)))
     no_new_privs_values = _parse_decimal_fields(selected["NoNewPrivs"], count=1)
@@ -295,6 +306,33 @@ def verify_process_contract(
     }
 
 
+def verify_current_process_contract(
+    *,
+    expected: InputBinding,
+    status_path: Path = Path("/proc/self/status"),
+    getgroups: Callable[[], list[int]] = os.getgroups,
+    getcwd: Callable[[], str] = os.getcwd,
+    environment: Mapping[str, str] | None = None,
+    umask_function: Callable[[int], int] = os.umask,
+) -> dict[str, object]:
+    status_text = status_path.read_text(encoding="ascii")
+    groups = getgroups()
+    cwd = Path(getcwd())
+    exact_environment = dict(os.environ if environment is None else environment)
+    observed_umask = umask_function(0)
+    try:
+        return verify_process_contract(
+            status_text=status_text,
+            groups=groups,
+            cwd=cwd,
+            umask=observed_umask,
+            environment=exact_environment,
+            expected=expected,
+        )
+    finally:
+        umask_function(observed_umask)
+
+
 def _read_netns_inode(path: Path) -> int:
     try:
         target = os.readlink(path)
@@ -308,14 +346,23 @@ def _read_netns_inode(path: Path) -> int:
 
 def _read_network_interfaces(path: Path) -> list[str]:
     try:
-        lines = path.read_text(encoding="ascii").splitlines()[2:]
+        lines = path.read_text(encoding="ascii").splitlines()
     except (OSError, UnicodeError) as error:
         raise VerificationError("network-interfaces-invalid") from error
+    if tuple(lines[:2]) != _PROC_NET_DEV_HEADERS:
+        raise VerificationError("network-interfaces-invalid")
     interfaces: list[str] = []
-    for line in lines:
-        name, separator, _facts = line.partition(":")
+    for line in lines[2:]:
+        name, separator, facts = line.partition(":")
         name = name.strip()
-        if not separator or not name or name in interfaces:
+        counters = facts.split()
+        if (
+            not separator
+            or _NETWORK_INTERFACE_PATTERN.fullmatch(name) is None
+            or name in interfaces
+            or len(counters) != 16
+            or any(re.fullmatch(r"[0-9]+", counter) is None for counter in counters)
+        ):
             raise VerificationError("network-interfaces-invalid")
         interfaces.append(name)
     return sorted(interfaces)
@@ -326,10 +373,27 @@ def _read_ipv4_external_routes(path: Path) -> list[str]:
         lines = path.read_text(encoding="ascii").splitlines()
     except (OSError, UnicodeError) as error:
         raise VerificationError("ipv4-routes-invalid") from error
+    if not lines or lines[0] != _PROC_NET_ROUTE_HEADER:
+        raise VerificationError("ipv4-routes-invalid")
+    patterns = (
+        _NETWORK_INTERFACE_PATTERN,
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9A-Fa-f]{4}\Z"),
+        re.compile(r"[0-9]+\Z"),
+        re.compile(r"[0-9]+\Z"),
+        re.compile(r"[0-9]+\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9]+\Z"),
+        re.compile(r"[0-9]+\Z"),
+        re.compile(r"[0-9]+\Z"),
+    )
     external: list[str] = []
     for line in lines[1:]:
         fields = line.split()
-        if len(fields) != 11 or re.fullmatch(r"[0-9A-Fa-f]{8}", fields[1]) is None:
+        if len(fields) != len(patterns) or any(
+            pattern.fullmatch(field) is None for pattern, field in zip(patterns, fields, strict=True)
+        ):
             raise VerificationError("ipv4-routes-invalid")
         interface, destination = fields[0], fields[1]
         is_loopback = interface == "lo" and (int(destination, 16) & 0xFF) == 127
@@ -343,16 +407,28 @@ def _read_ipv6_external_routes(path: Path) -> list[str]:
         lines = path.read_text(encoding="ascii").splitlines()
     except (OSError, UnicodeError) as error:
         raise VerificationError("ipv6-routes-invalid") from error
+    patterns = (
+        re.compile(r"[0-9A-Fa-f]{32}\Z"),
+        re.compile(r"[0-9A-Fa-f]{2}\Z"),
+        re.compile(r"[0-9A-Fa-f]{32}\Z"),
+        re.compile(r"[0-9A-Fa-f]{2}\Z"),
+        re.compile(r"[0-9A-Fa-f]{32}\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        re.compile(r"[0-9A-Fa-f]{8}\Z"),
+        _NETWORK_INTERFACE_PATTERN,
+    )
     external: list[str] = []
     for line in lines:
         fields = line.split()
-        if (
-            len(fields) != 10
-            or re.fullmatch(r"[0-9A-Fa-f]{32}", fields[0]) is None
-            or re.fullmatch(r"[0-9A-Fa-f]{2}", fields[1]) is None
+        if len(fields) != len(patterns) or any(
+            pattern.fullmatch(field) is None for pattern, field in zip(patterns, fields, strict=True)
         ):
             raise VerificationError("ipv6-routes-invalid")
-        destination, prefix_length, interface = fields[0], fields[1], fields[9]
+        destination, prefix_length, flags, interface = fields[0], fields[1], fields[8], fields[9]
+        if int(flags, 16) & 0x200:
+            continue
         is_loopback = (
             interface == "lo"
             and destination.lower() == "00000000000000000000000000000001"
@@ -365,9 +441,6 @@ def _read_ipv6_external_routes(path: Path) -> list[str]:
 
 def read_network_namespace_facts(proc_root: Path = Path("/proc")) -> dict[str, object]:
     child_inode = _read_netns_inode(proc_root / "self/ns/net")
-    parent_inode = _read_netns_inode(proc_root / "1/ns/net")
-    if child_inode == parent_inode:
-        raise VerificationError("network-namespace-not-isolated")
 
     interfaces = _read_network_interfaces(proc_root / "net/dev")
     if interfaces != ["lo"]:
@@ -381,10 +454,33 @@ def read_network_namespace_facts(proc_root: Path = Path("/proc")) -> dict[str, o
 
     return {
         "netns_inode": child_inode,
-        "parent_netns_inode": parent_inode,
         "interfaces": interfaces,
         "ipv4_external_routes": ipv4_external_routes,
         "ipv6_external_routes": ipv6_external_routes,
+    }
+
+
+def verify_network_namespace_contract(
+    *, facts: dict[str, object], expected: InputBinding
+) -> dict[str, object]:
+    if type(facts) is not dict or frozenset(facts) != _NETWORK_FACT_FIELDS:
+        raise VerificationError("network-facts-invalid")
+    netns_inode = facts["netns_inode"]
+    if type(netns_inode) is not int or netns_inode <= 0:
+        raise VerificationError("network-facts-invalid")
+    if facts["interfaces"] != ["lo"]:
+        raise VerificationError("network-interfaces-invalid")
+    if facts["ipv4_external_routes"] != []:
+        raise VerificationError("ipv4-external-routes-present")
+    if facts["ipv6_external_routes"] != []:
+        raise VerificationError("ipv6-external-routes-present")
+    if netns_inode == expected.parent_netns_inode:
+        raise VerificationError("network-namespace-not-isolated")
+    return {
+        "netns_inode": netns_inode,
+        "interfaces": ["lo"],
+        "ipv4_external_routes": [],
+        "ipv6_external_routes": [],
     }
 
 
