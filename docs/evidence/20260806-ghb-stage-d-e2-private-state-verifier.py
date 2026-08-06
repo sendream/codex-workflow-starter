@@ -229,6 +229,7 @@ class FileFact:
     link_count: int
     size: int
     mtime_ns: int
+    ctime_ns: int
     digest: str
 
 
@@ -239,6 +240,7 @@ class DirectoryScan:
     mode: int
     uid: int
     gid: int
+    ctime_ns: int
     entries: tuple[str, ...]
     files: tuple[FileFact, ...]
     file_count: int
@@ -280,6 +282,7 @@ def _stable_stat_fields(observed: os.stat_result) -> tuple[int, ...]:
         observed.st_nlink,
         observed.st_size,
         observed.st_mtime_ns,
+        observed.st_ctime_ns,
     )
 
 
@@ -422,6 +425,7 @@ def scan_regular_file_at(parent_fd: int, name: str) -> FileFact:
             link_count=opened.st_nlink,
             size=opened.st_size,
             mtime_ns=opened.st_mtime_ns,
+            ctime_ns=opened.st_ctime_ns,
             digest=f"sha256:{digest.hexdigest()}",
         )
     finally:
@@ -499,6 +503,7 @@ def _scan_private_directory_once(
         mode=stat.S_IMODE(directory_stat.st_mode),
         uid=directory_stat.st_uid,
         gid=directory_stat.st_gid,
+        ctime_ns=directory_stat.st_ctime_ns,
         entries=entries,
         files=files,
         file_count=len(files),

@@ -4,6 +4,7 @@ import contextlib
 import copy
 import dataclasses
 import errno
+import hashlib
 import os
 import socket
 import stat
@@ -1770,6 +1771,89 @@ class DescriptorRelativePathTests(unittest.TestCase):
                         expected_gid=os.getgid(),
                         expected_mode=0o700,
                     )
+
+    def test_mixed_digest_attack_cannot_hide_by_restoring_bytes_size_and_mtime(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            size = 2 * 1024 * 1024
+            split = size // 2
+            original_bytes = b"A" * size
+            alternate_bytes = b"B" * size
+            home = self.make_home(root, original_bytes)
+            credential = home / "auth.json"
+            original_stat = credential.stat()
+            original_read = verifier.os.read
+            writer_fd = os.open(credential, os.O_RDWR | os.O_CLOEXEC)
+            target_identity = (original_stat.st_dev, original_stat.st_ino)
+
+            def restore_mtime() -> None:
+                os.utime(
+                    credential,
+                    ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns),
+                )
+
+            def alternate_during_each_hash(file_fd: int, maximum: int) -> bytes:
+                observed = os.fstat(file_fd)
+                if (observed.st_dev, observed.st_ino) != target_identity:
+                    return original_read(file_fd, maximum)
+                position = os.lseek(file_fd, 0, os.SEEK_CUR)
+                active_bytes = original_bytes if position < split else alternate_bytes
+                self.assertEqual(os.pwrite(writer_fd, active_bytes, 0), size)
+                restore_mtime()
+                chunk = original_read(file_fd, maximum)
+                if not chunk:
+                    self.assertEqual(os.pwrite(writer_fd, original_bytes, 0), size)
+                    restore_mtime()
+                return chunk
+
+            try:
+                with mock.patch.object(
+                    verifier.os,
+                    "read",
+                    side_effect=alternate_during_each_hash,
+                ):
+                    try:
+                        accepted = verifier.scan_directory_twice(
+                            home,
+                            expected_uid=os.getuid(),
+                            expected_gid=os.getgid(),
+                            expected_mode=0o700,
+                        )
+                    except verifier.VerificationError as error:
+                        self.assertRegex(
+                            str(error),
+                            "file-changed-while-read|directory-scan-changed",
+                        )
+                    else:
+                        self.assertEqual(credential.read_bytes(), original_bytes)
+                        self.assertEqual(credential.stat().st_size, size)
+                        self.assertEqual(
+                            credential.stat().st_mtime_ns,
+                            original_stat.st_mtime_ns,
+                        )
+                        self.assertNotEqual(
+                            accepted.files[0].digest,
+                            "sha256:" + hashlib.sha256(original_bytes).hexdigest(),
+                        )
+                        self.fail("mixed digest was accepted after bytes/size/mtime restoration")
+            finally:
+                os.close(writer_fd)
+
+    def test_stable_scan_exposes_file_and_directory_ctime_facts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = self.make_home(Path(temporary))
+            expected_directory_ctime_ns = home.stat().st_ctime_ns
+            expected_file_ctime_ns = (home / "auth.json").stat().st_ctime_ns
+
+            result = verifier.scan_directory_twice(
+                home,
+                expected_uid=os.getuid(),
+                expected_gid=os.getgid(),
+                expected_mode=0o700,
+            )
+
+            self.assertEqual(result.ctime_ns, expected_directory_ctime_ns)
+            self.assertEqual(result.files[0].ctime_ns, expected_file_ctime_ns)
 
     def test_deployed_shape_validator_runs_between_scans_and_mutation_fails_closed(self):
         with tempfile.TemporaryDirectory() as temporary:
