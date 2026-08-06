@@ -11,6 +11,7 @@ import importlib.util
 import inspect
 import json
 import os
+import selectors
 import signal
 import socket
 import stat
@@ -7363,6 +7364,173 @@ class FreshWorkerError(AssertionError):
     pass
 
 
+_MAX_FRESH_WORKER_TEST_SOURCE_BYTES = 1024 * 1024
+_MAX_FRESH_WORKER_STREAM_BYTES = 65536
+FRESH_WORKER_DEADLINE_SECONDS = 30.0
+_FRESH_WORKER_TERMINATION_CONFIRM_SECONDS = 2.0
+_FRESH_WORKER_PROCESS_GROUP_POLL_SECONDS = 0.01
+_FRESH_WORKER_ENVIRONMENT = {
+    "PATH": os.defpath,
+    "LC_ALL": "C",
+    "PYTHONDONTWRITEBYTECODE": "1",
+}
+_FRESH_WORKER_BOOTSTRAP = r'''
+import hashlib
+import os
+import stat
+import sys
+
+source_fd = int(sys.argv[1])
+source_name = sys.argv[2]
+maximum_bytes = int(sys.argv[3])
+worker_mode = sys.argv[4]
+worker_identifier = sys.argv[5]
+worker_nonce = sys.argv[6]
+
+def source_stat_signature(metadata):
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_uid,
+        metadata.st_gid,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+before = os.fstat(source_fd)
+if not stat.S_ISREG(before.st_mode):
+    raise SystemExit(91)
+chunks = []
+total = 0
+while True:
+    chunk = os.read(source_fd, min(65536, maximum_bytes + 1 - total))
+    if not chunk:
+        break
+    chunks.append(chunk)
+    total += len(chunk)
+    if total > maximum_bytes:
+        raise SystemExit(92)
+after = os.fstat(source_fd)
+os.close(source_fd)
+if source_stat_signature(before) != source_stat_signature(after):
+    raise SystemExit(93)
+source_bytes = b"".join(chunks)
+source_digest = "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+namespace = {
+    "__name__": "__main__",
+    "__file__": source_name,
+    "__package__": None,
+    "__cached__": None,
+    "_FRESH_WORKER_HELD_TEST_SOURCE_DIGEST": source_digest,
+}
+sys.argv = [
+    source_name,
+    "--row-witness-worker",
+    worker_mode,
+    worker_identifier,
+    worker_nonce,
+]
+exec(compile(source_bytes, source_name, "exec", dont_inherit=True), namespace, namespace)
+'''
+
+
+def _fresh_worker_source_stat_signature(
+    metadata: os.stat_result,
+) -> tuple[int, ...]:
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_uid,
+        metadata.st_gid,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+
+def _read_fresh_worker_source_fd(fd: int) -> bytes:
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+    except OSError as error:
+        raise FreshWorkerError("worker-test-source-mismatch") from error
+    chunks = []
+    total = 0
+    while True:
+        try:
+            chunk = os.read(
+                fd,
+                min(65536, _MAX_FRESH_WORKER_TEST_SOURCE_BYTES + 1 - total),
+            )
+        except OSError as error:
+            raise FreshWorkerError("worker-test-source-mismatch") from error
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > _MAX_FRESH_WORKER_TEST_SOURCE_BYTES:
+            raise FreshWorkerError("worker-test-source-mismatch")
+
+
+def _open_fresh_worker_source(
+    path: Path,
+) -> tuple[int, bytes, tuple[int, ...]]:
+    fd = -1
+    try:
+        path_before = os.stat(path, follow_symlinks=False)
+        fd = os.open(
+            path,
+            os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
+        )
+        held_before = os.fstat(fd)
+        source_bytes = _read_fresh_worker_source_fd(fd)
+        held_after = os.fstat(fd)
+        signature = _fresh_worker_source_stat_signature(held_before)
+        if (
+            not stat.S_ISREG(held_before.st_mode)
+            or _fresh_worker_source_stat_signature(path_before) != signature
+            or _fresh_worker_source_stat_signature(held_after) != signature
+            or len(source_bytes) != held_before.st_size
+        ):
+            raise FreshWorkerError("worker-test-source-mismatch")
+        return fd, source_bytes, signature
+    except FreshWorkerError:
+        if fd >= 0:
+            os.close(fd)
+        raise
+    except (OSError, TypeError, ValueError) as error:
+        if fd >= 0:
+            os.close(fd)
+        raise FreshWorkerError("worker-test-source-mismatch") from error
+
+
+(
+    _pinned_fresh_worker_source_fd,
+    _PINNED_FRESH_WORKER_SOURCE_BYTES,
+    _PINNED_FRESH_WORKER_SOURCE_STAT,
+) = _open_fresh_worker_source(VERIFIER_TEST_PATH)
+os.close(_pinned_fresh_worker_source_fd)
+_PINNED_FRESH_WORKER_SOURCE_DIGEST = (
+    "sha256:" + hashlib.sha256(_PINNED_FRESH_WORKER_SOURCE_BYTES).hexdigest()
+)
+
+
+def _fresh_worker_source_digest() -> str:
+    digest = globals().get("_FRESH_WORKER_HELD_TEST_SOURCE_DIGEST")
+    if (
+        type(digest) is not str
+        or len(digest) != 71
+        or not digest.startswith("sha256:")
+        or any(character not in "0123456789abcdef" for character in digest[7:])
+    ):
+        raise AssertionError("test-source-digest-missing")
+    return digest
+
+
 def current_module_digests() -> tuple[str, str]:
     return (
         verifier.sha256_digest(RUNNER_PATH.read_bytes()),
@@ -7409,6 +7577,7 @@ def execute_row_witness_probe(
             "terminal_origin": witness.exact_origin,
             "runner_digest": runner_digest,
             "verifier_digest": verifier_digest,
+            "test_source_digest": _fresh_worker_source_digest(),
         }
     except BaseException as error:
         raise AssertionError("witness-exception-type-mismatch") from error
@@ -7437,7 +7606,12 @@ def _write_worker_bytes(fd: int, data: bytes) -> None:
 
 
 def _worker_error(code: str, nonce: str) -> int:
-    envelope = {"error": code, "nonce": nonce, "pid": os.getpid()}
+    envelope = {
+        "error": code,
+        "nonce": nonce,
+        "pid": os.getpid(),
+        "test_source_digest": _fresh_worker_source_digest(),
+    }
     _write_worker_bytes(2, verifier.canonical_json_bytes(envelope) + b"\n")
     return 23
 
@@ -7491,7 +7665,35 @@ def _run_regression_suite_in_worker(
         "errors": len(result.errors),
         "runner_digest": runner_digest,
         "verifier_digest": verifier_digest,
+        "test_source_digest": _fresh_worker_source_digest(),
     }
+
+
+def _worker_fill_both_streams_and_hang(marker_path: str) -> None:
+    marker_fd = os.open(
+        marker_path,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+        0o600,
+    )
+    try:
+        _write_worker_bytes(
+            marker_fd, f"{os.getpid()}:{os.getpgrp()}\n".encode("ascii")
+        )
+        os.fsync(marker_fd)
+    finally:
+        os.close(marker_fd)
+
+    def fill_stream(fd: int, octet: bytes) -> None:
+        _write_worker_bytes(fd, octet * 32768)
+
+    threads = (
+        threading.Thread(target=fill_stream, args=(1, b"o"), daemon=True),
+        threading.Thread(target=fill_stream, args=(2, b"e"), daemon=True),
+    )
+    for thread in threads:
+        thread.start()
+    while True:
+        time.sleep(60)
 
 
 def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
@@ -7504,6 +7706,15 @@ def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
             envelope = execute_row_witness_probe(witness, probe, nonce=nonce)
         elif mode == "regression":
             envelope = _run_regression_suite_in_worker(identifier, nonce)
+        elif mode == "environment" and identifier == "exact-allowlist":
+            envelope = {
+                "nonce": nonce,
+                "pid": os.getpid(),
+                "test_source_digest": _fresh_worker_source_digest(),
+                "worker_environment": dict(os.environ),
+            }
+        elif mode == "supervisor-attack":
+            _worker_fill_both_streams_and_hang(identifier)
         else:
             raise AssertionError("worker-mode-invalid")
     except KeyError:
@@ -7520,68 +7731,174 @@ def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
     return 0
 
 
-def _read_worker_pipe(fd: int, maximum_bytes: int = 65536) -> bytes:
-    chunks = []
-    total = 0
+def _fresh_worker_group_exists(process_group: int) -> bool:
     try:
-        while True:
-            chunk = os.read(fd, min(8192, maximum_bytes + 1 - total))
-            if not chunk:
-                return b"".join(chunks)
-            chunks.append(chunk)
-            total += len(chunk)
-            if total > maximum_bytes:
-                raise FreshWorkerError("worker-output-too-large")
+        os.killpg(process_group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError as error:
+        raise FreshWorkerError("worker-process-group-check-failed") from error
+    return True
+
+
+def _terminate_fresh_worker(process: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError as error:
+        raise FreshWorkerError("worker-process-group-kill-failed") from error
+    try:
+        process.wait(timeout=_FRESH_WORKER_TERMINATION_CONFIRM_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        raise FreshWorkerError("worker-reap-unconfirmed") from error
+    deadline = time.monotonic() + _FRESH_WORKER_TERMINATION_CONFIRM_SECONDS
+    while _fresh_worker_group_exists(process.pid):
+        if time.monotonic() >= deadline:
+            raise FreshWorkerError("worker-process-group-not-empty")
+        time.sleep(_FRESH_WORKER_PROCESS_GROUP_POLL_SECONDS)
+
+
+def _validate_fresh_worker_source_unchanged() -> None:
+    fd, source_bytes, signature = _open_fresh_worker_source(VERIFIER_TEST_PATH)
+    try:
+        if (
+            source_bytes != _PINNED_FRESH_WORKER_SOURCE_BYTES
+            or signature != _PINNED_FRESH_WORKER_SOURCE_STAT
+        ):
+            raise FreshWorkerError("worker-test-source-mismatch")
     finally:
         os.close(fd)
 
 
-def _spawn_fresh_worker(
-    mode: str, identifier: str, nonce: str, *, test_path: Path
-) -> tuple[int, int, bytes, bytes]:
-    stdout_read, stdout_write = os.pipe2(os.O_CLOEXEC)
-    stderr_read, stderr_write = os.pipe2(os.O_CLOEXEC)
-    file_actions = (
-        (os.POSIX_SPAWN_DUP2, stdout_write, 1),
-        (os.POSIX_SPAWN_DUP2, stderr_write, 2),
-        (os.POSIX_SPAWN_CLOSE, stdout_read),
-        (os.POSIX_SPAWN_CLOSE, stderr_read),
-        (os.POSIX_SPAWN_CLOSE, stdout_write),
-        (os.POSIX_SPAWN_CLOSE, stderr_write),
-    )
-    argv = [
-        sys.executable,
-        "-I",
-        str(test_path.resolve()),
-        "--row-witness-worker",
-        mode,
-        identifier,
-        nonce,
-    ]
-    environment = dict(os.environ)
-    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+def _drain_fresh_worker(
+    process: subprocess.Popen[bytes],
+) -> tuple[int, bytes, bytes]:
+    if process.stdout is None or process.stderr is None:
+        _terminate_fresh_worker(process)
+        raise FreshWorkerError("worker-pipes-missing")
+    streams = {
+        process.stdout.fileno(): ("stdout", process.stdout),
+        process.stderr.fileno(): ("stderr", process.stderr),
+    }
+    buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    selector = None
+    deadline = time.monotonic() + FRESH_WORKER_DEADLINE_SECONDS
+    failure_code = None
     try:
-        pid = os.posix_spawn(
-            sys.executable,
-            argv,
-            environment,
-            file_actions=file_actions,
-        )
-    except BaseException:
-        os.close(stdout_read)
-        os.close(stderr_read)
+        selector = selectors.DefaultSelector()
+        for fd, (name, _stream) in streams.items():
+            os.set_blocking(fd, False)
+            selector.register(fd, selectors.EVENT_READ, data=name)
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                failure_code = "worker-deadline-exceeded"
+                break
+            events = selector.select(min(remaining, 0.05))
+            for key, _mask in events:
+                try:
+                    chunk = os.read(key.fd, 8192)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    failure_code = "worker-stream-read-failed"
+                    break
+                if not chunk:
+                    selector.unregister(key.fd)
+                    continue
+                buffer = buffers[str(key.data)]
+                buffer.extend(chunk)
+                if len(buffer) > _MAX_FRESH_WORKER_STREAM_BYTES:
+                    failure_code = "worker-output-too-large"
+                    break
+            if failure_code is not None:
+                break
+        if failure_code is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                failure_code = "worker-deadline-exceeded"
+            else:
+                try:
+                    process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    failure_code = "worker-deadline-exceeded"
+        if failure_code is not None:
+            _terminate_fresh_worker(process)
+            raise FreshWorkerError(failure_code)
+        if _fresh_worker_group_exists(process.pid):
+            _terminate_fresh_worker(process)
+            raise FreshWorkerError("worker-process-group-not-empty")
+        return process.returncode, bytes(buffers["stdout"]), bytes(buffers["stderr"])
+    except FreshWorkerError:
+        if process.poll() is None or _fresh_worker_group_exists(process.pid):
+            _terminate_fresh_worker(process)
         raise
+    except BaseException as error:
+        try:
+            _terminate_fresh_worker(process)
+        except FreshWorkerError as cleanup_error:
+            raise cleanup_error from error
+        raise FreshWorkerError("worker-supervision-failed") from error
     finally:
-        os.close(stdout_write)
-        os.close(stderr_write)
-    waited_pid, wait_status = os.waitpid(pid, 0)
-    if waited_pid != pid:
-        os.close(stdout_read)
-        os.close(stderr_read)
-        raise FreshWorkerError("worker-pid-mismatch")
-    stdout_bytes = _read_worker_pipe(stdout_read)
-    stderr_bytes = _read_worker_pipe(stderr_read)
-    return pid, os.waitstatus_to_exitcode(wait_status), stdout_bytes, stderr_bytes
+        if selector is not None:
+            selector.close()
+        for stream in (process.stdout, process.stderr):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
+def _spawn_fresh_worker(
+    mode: str,
+    identifier: str,
+    nonce: str,
+    *,
+    test_path: Path = VERIFIER_TEST_PATH,
+) -> tuple[int, int, bytes, bytes]:
+    if test_path != VERIFIER_TEST_PATH:
+        raise FreshWorkerError("worker-test-source-mismatch")
+    source_fd, source_bytes, source_signature = _open_fresh_worker_source(
+        VERIFIER_TEST_PATH
+    )
+    try:
+        if (
+            source_bytes != _PINNED_FRESH_WORKER_SOURCE_BYTES
+            or source_signature != _PINNED_FRESH_WORKER_SOURCE_STAT
+        ):
+            raise FreshWorkerError("worker-test-source-mismatch")
+        os.lseek(source_fd, 0, os.SEEK_SET)
+        argv = [
+            sys.executable,
+            "-I",
+            "-c",
+            _FRESH_WORKER_BOOTSTRAP,
+            str(source_fd),
+            str(VERIFIER_TEST_PATH),
+            str(_MAX_FRESH_WORKER_TEST_SOURCE_BYTES),
+            mode,
+            identifier,
+            nonce,
+        ]
+        try:
+            process = subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                close_fds=True,
+                pass_fds=(source_fd,),
+                env=dict(_FRESH_WORKER_ENVIRONMENT),
+                start_new_session=True,
+            )
+        except BaseException as error:
+            raise FreshWorkerError("worker-spawn-failed") from error
+    finally:
+        os.close(source_fd)
+    returncode, stdout_bytes, stderr_bytes = _drain_fresh_worker(process)
+    _validate_fresh_worker_source_unchanged()
+    return process.pid, returncode, stdout_bytes, stderr_bytes
 
 
 def _parse_worker_envelope(data: bytes) -> dict[str, object]:
@@ -7600,20 +7917,23 @@ def _fresh_nonce() -> str:
     return os.urandom(16).hex()
 
 
-def run_row_witness_parent(
-    witness: RowWitness, *, test_path: Path = VERIFIER_TEST_PATH
-) -> dict[str, object]:
+def run_row_witness_parent(witness: RowWitness) -> dict[str, object]:
     nonce = _fresh_nonce()
     pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
-        "witness", witness.probe_id, nonce, test_path=test_path
+        "witness", witness.probe_id, nonce
     )
     if returncode != 0:
         if stdout_bytes != b"":
             raise FreshWorkerError("worker-stream-disagreement")
         failure = _parse_worker_envelope(stderr_bytes)
-        if set(failure) != {"error", "nonce", "pid"}:
+        if set(failure) != {"error", "nonce", "pid", "test_source_digest"}:
             raise FreshWorkerError("worker-envelope-invalid")
-        if failure["nonce"] != nonce or failure["pid"] != pid:
+        if (
+            failure["nonce"] != nonce
+            or failure["pid"] != pid
+            or failure["test_source_digest"]
+            != _PINNED_FRESH_WORKER_SOURCE_DIGEST
+        ):
             raise FreshWorkerError("worker-binding-mismatch")
         raise FreshWorkerError(str(failure["error"]))
     if stderr_bytes != b"":
@@ -7622,6 +7942,7 @@ def run_row_witness_parent(
     expected_fields = {
         "nonce", "pid", "probe_id", "exception_type", "exception_code",
         "terminal_origin", "runner_digest", "verifier_digest",
+        "test_source_digest",
     }
     if set(envelope) != expected_fields:
         raise FreshWorkerError("worker-envelope-invalid")
@@ -7639,25 +7960,29 @@ def run_row_witness_parent(
         or envelope["terminal_origin"] != witness.exact_origin
         or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
         or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+        or envelope["test_source_digest"] != _PINNED_FRESH_WORKER_SOURCE_DIGEST
     ):
         raise FreshWorkerError("worker-binding-mismatch")
     return envelope
 
 
-def run_regression_suite_parent(
-    suite_id: str, *, test_path: Path = VERIFIER_TEST_PATH
-) -> dict[str, object]:
+def run_regression_suite_parent(suite_id: str) -> dict[str, object]:
     nonce = _fresh_nonce()
     pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
-        "regression", suite_id, nonce, test_path=test_path
+        "regression", suite_id, nonce
     )
     if returncode != 0:
         if stdout_bytes != b"":
             raise FreshWorkerError("worker-stream-disagreement")
         failure = _parse_worker_envelope(stderr_bytes)
-        if set(failure) != {"error", "nonce", "pid"}:
+        if set(failure) != {"error", "nonce", "pid", "test_source_digest"}:
             raise FreshWorkerError("worker-envelope-invalid")
-        if failure["nonce"] != nonce or failure["pid"] != pid:
+        if (
+            failure["nonce"] != nonce
+            or failure["pid"] != pid
+            or failure["test_source_digest"]
+            != _PINNED_FRESH_WORKER_SOURCE_DIGEST
+        ):
             raise FreshWorkerError("worker-binding-mismatch")
         raise FreshWorkerError(str(failure["error"]))
     if stderr_bytes != b"":
@@ -7665,7 +7990,7 @@ def run_regression_suite_parent(
     envelope = _parse_worker_envelope(stdout_bytes)
     expected_fields = {
         "nonce", "pid", "suite_id", "tests_run", "skipped", "failures",
-        "errors", "runner_digest", "verifier_digest",
+        "errors", "runner_digest", "verifier_digest", "test_source_digest",
     }
     if set(envelope) != expected_fields:
         raise FreshWorkerError("worker-envelope-invalid")
@@ -7688,6 +8013,7 @@ def run_regression_suite_parent(
         or envelope["errors"] != 0
         or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
         or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+        or envelope["test_source_digest"] != _PINNED_FRESH_WORKER_SOURCE_DIGEST
     ):
         raise FreshWorkerError("worker-regression-failed")
     return envelope
@@ -7826,8 +8152,154 @@ class RowWitnessArchitectureTests(unittest.TestCase):
             copied_test.write_bytes(original.replace(old, new, 1))
             (copied / VERIFIER_PATH.name).write_bytes(VERIFIER_PATH.read_bytes())
             (copied / RUNNER_PATH.name).write_bytes(RUNNER_PATH.read_bytes())
-            with self.assertRaisesRegex(worker_error, "source-digest-mismatch"):
-                run_regressions("process-identity-drift", test_path=copied_test)
+            with self.assertRaisesRegex(
+                worker_error, "worker-test-source-mismatch"
+            ):
+                _spawn_fresh_worker(
+                    "regression",
+                    "process-identity-drift",
+                    _fresh_nonce(),
+                    test_path=copied_test,
+                )
+
+    def test_parent_rejects_an_alternate_test_script_that_forges_task6_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            alternate_test = Path(temporary) / "alternate-worker.py"
+            alternate_test.write_text(
+                """import json
+import os
+import sys
+
+envelope = {
+    "errors": 0,
+    "failures": 0,
+    "nonce": sys.argv[4],
+    "pid": os.getpid(),
+    "runner_digest": "sha256:ab1223958c3d85283ead1201c2f448e06d5090c4a8eb40fb6697a52a24251190",
+    "skipped": 0,
+    "suite_id": "task6-20",
+    "tests_run": 20,
+    "verifier_digest": "sha256:1b4a897f02cb2460e26a85e153795f1614c307c1dacc4f7ce242d0e0a424609c",
+}
+sys.stdout.write(json.dumps(envelope, sort_keys=True, separators=(",", ":")) + "\\n")
+""",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                FreshWorkerError, "worker-test-source-mismatch"
+            ):
+                _spawn_fresh_worker(
+                    "regression",
+                    "task6-20",
+                    _fresh_nonce(),
+                    test_path=alternate_test,
+                )
+            self.assertNotIn(
+                "test_path", inspect.signature(run_regression_suite_parent).parameters
+            )
+            self.assertNotIn(
+                "test_path", inspect.signature(run_row_witness_parent).parameters
+            )
+
+    def test_fresh_worker_receives_only_the_exact_environment_allowlist(self):
+        expected_environment = {
+            "PATH": os.defpath,
+            "LC_ALL": "C",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        injected_keys = (
+            "TASK7_SYNTHETIC_SECRET",
+            "HOME",
+            "HTTPS_PROXY",
+            "GH_TOKEN",
+        )
+        injected_environment = {
+            "TASK7_SYNTHETIC_SECRET": "synthetic-secret-value",
+            "HOME": "/synthetic-secret-home",
+            "HTTPS_PROXY": "http://synthetic-secret-proxy.invalid",
+            "GH_TOKEN": "synthetic-token-value",
+        }
+        nonce = _fresh_nonce()
+        with mock.patch.dict(os.environ, injected_environment, clear=False):
+            pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
+                "environment",
+                "exact-allowlist",
+                nonce,
+                test_path=VERIFIER_TEST_PATH,
+            )
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr_bytes, b"")
+        envelope = _parse_worker_envelope(stdout_bytes)
+        self.assertEqual(
+            set(envelope),
+            {"nonce", "pid", "test_source_digest", "worker_environment"},
+        )
+        self.assertEqual(envelope["nonce"], nonce)
+        self.assertEqual(envelope["pid"], pid)
+        self.assertEqual(
+            envelope["test_source_digest"], _PINNED_FRESH_WORKER_SOURCE_DIGEST
+        )
+        observed_environment = envelope["worker_environment"]
+        self.assertIs(type(observed_environment), dict)
+        leaked_keys = sorted(set(injected_keys).intersection(observed_environment))
+        self.assertEqual(
+            leaked_keys, [], f"forbidden environment keys leaked: {leaked_keys}"
+        )
+        self.assertEqual(observed_environment, expected_environment)
+
+    def test_fresh_worker_deadline_drains_both_streams_and_reaps_process_group(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            marker_path = Path(temporary) / "worker-process-group.txt"
+            safety_finished = threading.Event()
+
+            def terminate_old_deadlocked_worker() -> None:
+                deadline = time.monotonic() + 2.0
+                while not safety_finished.wait(0.01):
+                    if time.monotonic() >= deadline:
+                        try:
+                            child_pid = int(
+                                marker_path.read_text(encoding="ascii").split(":", 1)[0]
+                            )
+                        except (FileNotFoundError, ValueError):
+                            return
+                        try:
+                            os.kill(child_pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        return
+
+            safety_thread = threading.Thread(
+                target=terminate_old_deadlocked_worker, daemon=True
+            )
+            safety_thread.start()
+            started = time.monotonic()
+            try:
+                with mock.patch.dict(
+                    globals(), {"FRESH_WORKER_DEADLINE_SECONDS": 0.5}
+                ), self.assertRaisesRegex(
+                    FreshWorkerError, "worker-deadline-exceeded"
+                ):
+                    _spawn_fresh_worker(
+                        "supervisor-attack",
+                        str(marker_path),
+                        _fresh_nonce(),
+                        test_path=VERIFIER_TEST_PATH,
+                    )
+            finally:
+                safety_finished.set()
+                safety_thread.join(timeout=1.0)
+            elapsed = time.monotonic() - started
+            self.assertLess(elapsed, 1.5)
+            child_pid_text, process_group_text = marker_path.read_text(
+                encoding="ascii"
+            ).strip().split(":", 1)
+            child_pid = int(child_pid_text)
+            process_group = int(process_group_text)
+            self.assertEqual(process_group, child_pid)
+            with self.assertRaises(ChildProcessError):
+                os.waitpid(child_pid, os.WNOHANG)
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
 
 
 if __name__ == "__main__":
