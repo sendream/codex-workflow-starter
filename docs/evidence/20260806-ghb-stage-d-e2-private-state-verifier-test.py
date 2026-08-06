@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import importlib._bootstrap_external
 import importlib.util
+import inspect
 import json
 import os
 import signal
@@ -30,6 +31,7 @@ REPOSITORY_ROOT = HERE.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 VERIFIER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-verifier.py"
 RUNNER_PATH = HERE / "20260806-ghb-stage-d-e2-private-state-runner.py"
+VERIFIER_TEST_PATH = Path(__file__).resolve()
 
 
 def load_module(name: str, path: Path):
@@ -44,49 +46,6 @@ def load_module(name: str, path: Path):
 verifier = load_module("stage_d_private_state_verifier", VERIFIER_PATH)
 runner = load_module("stage_d_private_state_runner", RUNNER_PATH)
 
-
-def module_owned_code_objects(module: types.ModuleType) -> frozenset[types.CodeType]:
-    code_objects: set[types.CodeType] = set()
-    visited: set[int] = set()
-
-    def visit_code(code: types.CodeType) -> None:
-        if code in code_objects:
-            return
-        code_objects.add(code)
-        for constant in code.co_consts:
-            if isinstance(constant, types.CodeType):
-                visit_code(constant)
-
-    def visit(value: object) -> None:
-        identity = id(value)
-        if identity in visited:
-            return
-        visited.add(identity)
-        if isinstance(value, types.FunctionType):
-            if value.__globals__ is module.__dict__:
-                visit_code(value.__code__)
-            return
-        if isinstance(value, (staticmethod, classmethod)):
-            visit(value.__func__)
-            return
-        if isinstance(value, property):
-            for accessor in (value.fget, value.fset, value.fdel):
-                if accessor is not None:
-                    visit(accessor)
-            return
-        if isinstance(value, type) and value.__module__ == module.__name__:
-            for member in vars(value).values():
-                visit(member)
-
-    for module_value in vars(module).values():
-        visit(module_value)
-    return frozenset(code_objects)
-
-
-PRODUCTION_REJECTION_CODE_OBJECTS = {
-    verifier: module_owned_code_objects(verifier),
-    runner: module_owned_code_objects(runner),
-}
 
 RUNTIME_COMMIT = "bd619065577d2d4d5c6d6fb2b0d54161f9146d50"
 SOURCE_ROOT = f"/opt/ghb-stage-d/live-source/{RUNTIME_COMMIT}"
@@ -345,86 +304,6 @@ TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE = (
         ("directory-entries-invalid",),
     ),
 )
-
-# Every navigation entry has a per-test oracle.  The row-level reject tuple
-# must equal the union of these bindings, so one test cannot satisfy another.
-COVERAGE_TEST_REJECT_BINDINGS = {
-    ("wrong real/effective/saved/filesystem UID or GID", "ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection"): (
-        "uid-real-mismatch", "uid-effective-mismatch", "uid-saved-mismatch",
-        "uid-filesystem-mismatch", "gid-real-mismatch", "gid-effective-mismatch",
-        "gid-saved-mismatch", "gid-filesystem-mismatch",
-    ),
-    ("non-empty supplementary groups", "ProcessContractTests.test_status_groups_and_runtime_groups_are_independently_empty"): ("groups-not-empty",),
-    ("any non-zero capability set or NoNewPrivs=0", "ProcessContractTests.test_each_capability_set_is_independently_zero"): (
-        "capinh-not-zero", "capprm-not-zero", "capeff-not-zero", "capbnd-not-zero", "capamb-not-zero",
-    ),
-    ("any non-zero capability set or NoNewPrivs=0", "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed"): ("no-new-privs-not-one",),
-    ("cwd/umask/environment drift", "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed"): ("cwd-mismatch", "umask-mismatch"),
-    ("cwd/umask/environment drift", "ProcessContractTests.test_each_expected_environment_value_has_a_distinct_rejection"): (
-        "environment-lc-all-mismatch", "environment-pythondontwritebytecode-mismatch", "environment-pythonpath-mismatch",
-    ),
-    ("cwd/umask/environment drift", "ProcessContractTests.test_environment_is_exact_and_rejects_unknown_keys"): ("environment-keys-mismatch",),
-    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_network_contract_rejects_frozen_parent_namespace_reuse"): ("network-namespace-not-isolated",),
-    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_ipv4_default_route_is_rejected"): ("ipv4-external-routes-present",),
-    ("parent/child network namespace reuse or external route", "NetworkNamespaceTests.test_ipv6_default_route_is_rejected"): ("ipv6-external-routes-present",),
-    ("AF_INET/AF_INET6 socket creation", "SocketAuditHookTests.test_inet_socket_creation_terminates_before_connect"): ("network-family-forbidden",),
-    ("runner/verifier source replacement or digest drift", "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources"): ("runner-digest-mismatch", "verifier-digest-mismatch"),
-    ("runner/verifier source replacement or digest drift", "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed"): ("reviewed-source-drift",),
-    ("existing run directory/artifact overwrite attempt", "RootRunnerTests.test_create_run_directory_is_fresh_and_rejects_reuse"): ("run-directory-exists",),
-    ("existing run directory/artifact overwrite attempt", "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution"): ("artifact-exists",),
-    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_every_mapping_boundary_rejects_missing_and_unknown_fields"): ("deployment-record-fields-invalid",),
-    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_top_level_metadata_is_strict"): ("deployment-record-type-invalid",),
-    ("Deployment Record field/digest/path drift", "DeploymentRecordTests.test_fixed_runtime_digests_paths_and_validation_states_reject_drift"): (
-        "source-path-mismatch", "exact-argv-digest-mismatch", "binding-set-digest-mismatch",
-    ),
-    ("Deployment Record field/digest/path drift", "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution"): ("deployment-record-digest-mismatch",),
-    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_wrong_head_is_rejected_before_deployed_imports"): ("source-git-head-mismatch",),
-    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_dirty_tracked_or_untracked_source_is_rejected"): ("source-git-dirty",),
-    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_any_configured_remote_is_rejected"): ("source-git-remotes-present",),
-    ("Source HEAD/dirty/remote/source-digest drift", "DeployedSourceVerificationTests.test_runtime_source_digest_drift_is_rejected"): ("source-digest-mismatch",),
-    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_symlink_at_each_controlled_parent_level_and_leaf_is_rejected"): ("symlink-forbidden",),
-    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_hardlinked_file_leaf_is_rejected"): ("hardlink-forbidden",),
-    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathTests.test_fifo_and_socket_file_leaves_are_rejected"): ("special-file-forbidden",),
-    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathContinuationTests.test_parent_rename_to_directory_or_symlink_swap_fails_closed_in_a_loop"): ("directory-binding-changed",),
-    ("Provider Home symlink/hardlink/special-file/rename/content drift", "DescriptorRelativePathContinuationTests.test_byte_change_between_hash_read_and_final_stat_fails_closed"): ("file-changed-while-read",),
-    ("Termination/Replay/Canary owner/mode/path drift", "TerminationRootVerificationTests.test_descriptor_scan_returns_only_closed_directory_facts"): (),
-    ("Termination/Replay/Canary owner/mode/path drift", "DescriptorRelativePathContinuationTests.test_wrong_directory_owner_is_rejected"): ("directory-owner-mismatch",),
-    ("Termination/Replay/Canary owner/mode/path drift", "DescriptorRelativePathTests.test_permissive_directory_and_file_modes_are_rejected"): ("directory-mode-mismatch",),
-    ("Termination/Replay/Canary owner/mode/path drift", "DeploymentRecordTests.test_state_roots_are_fixed_and_future_targets_are_record_derived_absent_children"): (
-        "termination-root-path-mismatch", "replay-registry-path-invalid", "canary-root-invalid",
-    ),
-    ("Authority extra/missing/unready/stale projection", "AuthorityVerificationTests.test_raw_probe_projection_rejects_missing_extra_and_natural_language_fields"): ("authority-probe-fields-invalid",),
-    ("Authority extra/missing/unready/stale projection", "AuthorityVerificationTests.test_raw_probe_projection_rejects_identity_digest_and_readiness_drift"): ("authority-probe-not-ready", "authority-probe-ledger-head-invalid"),
-    ("replay or Canary exact target exists", "DescriptorRelativePathContinuationTests.test_absent_target_rejects_an_existing_exact_file_or_symlink"): ("target-present",),
-    ("credential bytes appear in stdout/stderr", "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished"): ("verifier-transcript-invalid",),
-    ("credential bytes appear in stdout/stderr", "RootRunnerTests.test_credential_bytes_in_either_child_stream_fail_closed_without_republication"): ("verifier-transcript-invalid",),
-    ("global Provider/Canary/M0/Attestation claim appears", "PrivateDeploymentAggregationTests.test_global_claim_mutations_are_rejected_by_the_final_claim_boundary"): ("claim-boundary-invalid",),
-    ("global Provider/Canary/M0/Attestation claim appears", "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished"): ("verifier-transcript-invalid",),
-    ("global Provider/Canary/M0/Attestation claim appears", "RootRunnerTests.test_credential_flags_and_category_keys_are_value_and_path_closed"): ("verifier-transcript-invalid",),
-    ("exit/status/stdout/stderr disagreement", "RootRunnerTests.test_verifier_transcript_disagreements_fail_closed_with_raw_evidence"): ("verifier-transcript-invalid",),
-    ("mutated post-run reviewed-source descriptor", "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed"): ("reviewed-source-drift",),
-    ("closed success transcript semantics", "RootRunnerTests.test_ordinary_result_key_cannot_hide_credential_sentinel"): ("verifier-transcript-invalid",),
-    ("closed success transcript semantics", "RootRunnerTests.test_nested_result_mappings_reject_ordinary_unknown_fields"): ("verifier-transcript-invalid",),
-    ("closed success transcript semantics", "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound"): ("verifier-transcript-invalid",),
-    ("closed success transcript semantics", "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope"): ("verifier-transcript-invalid",),
-    ("closed success transcript semantics", "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound"): ("verifier-transcript-invalid",),
-    ("bounded child lifecycle and supervisor cleanup", "ProcessCleanupSafetyTests.test_cleanup_never_signals_a_reaped_or_disarmed_process_group"): (),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_deadline_failure_freezes_partial_streams_with_real_killed_returncode"): ("child-deadline-exceeded",),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_deadline_transcript_is_never_relabelled_as_success"): ("child-deadline-exceeded",),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_default_executor_kills_entire_process_group_before_returning"): (),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_supervisor_wait_error_terminates_group_before_freezing_bundle"): ("child-supervision-failed",),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_cleanup_base_exceptions_rethrow_only_after_confirmed_termination"): (),
-    ("bounded child lifecycle and supervisor cleanup", "RootRunnerTests.test_process_group_termination_failure_never_emits_immutable_handoff"): ("child-process-group-termination-failed",),
-    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_stdout_is_hard_bounded_while_draining"): ("source-git-output-too-large",),
-    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_stderr_is_hard_bounded_while_draining"): ("source-git-output-too-large",),
-    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_timeout_kills_helper_and_its_child_before_returning"): ("source-git-timeout",),
-    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_success_waits_for_the_entire_process_group"): ("source-git-timeout",),
-    ("bounded Git subprocess output and lifetime", "DeployedSourceVerificationTests.test_source_git_success_output_requires_strict_utf8"): ("source-git-output-invalid",),
-    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_private_home_cardinality_reads_only_allowed_count_plus_one"): ("directory-entries-invalid",),
-    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_many_private_home_entries_reject_before_file_or_deployed_scan"): ("directory-entries-invalid",),
-    ("bounded Provider Home enumeration", "DescriptorRelativePathTests.test_valid_private_home_uses_two_bounded_enumerations"): (),
-}
-
 
 @contextlib.contextmanager
 def fd_containing(data: bytes):
@@ -3069,11 +2948,6 @@ else:
 """
 
 
-ISOLATED_FORBIDDEN_SOCKET_PROBE_PROGRAMS = frozenset(
-    isolated_socket_probe_program(family) for family in ("AF_INET", "AF_INET6")
-)
-
-
 class SocketAuditHookTests(unittest.TestCase):
     def run_isolated_socket_creation(self, family: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -3132,11 +3006,6 @@ except module.VerificationError as error:
         self.assertEqual(
             json.loads(result.stderr), {"error": "network-family-forbidden"}
         )
-
-
-ISOLATED_SOCKET_PROBE_HELPER_CODE = (
-    SocketAuditHookTests.run_isolated_socket_creation.__code__
-)
 
 
 class DeploymentRecordTests(unittest.TestCase):
@@ -7187,353 +7056,781 @@ class RootRunnerTests(unittest.TestCase):
         )
 
 
-def traceback_has_production_rejection_origin(
-    traceback: types.TracebackType | None,
-) -> bool:
-    if traceback is None:
-        return False
-    while traceback.tb_next is not None:
-        traceback = traceback.tb_next
-    origin_frame = traceback.tb_frame
-    return any(
-        origin_frame.f_globals is module.__dict__
-        and origin_frame.f_code in code_objects
-        for module, code_objects in PRODUCTION_REJECTION_CODE_OBJECTS.items()
+@dataclasses.dataclass(frozen=True)
+class RowWitness:
+    row_id: str
+    probe_id: str
+    expected_code: str
+    exact_origin: str
+    regression_test_ids: tuple[str, ...]
+    verifier_or_runner: str
+
+
+@contextlib.contextmanager
+def root_runner_fixture():
+    case = RootRunnerTests(methodName="runTest")
+    case.setUp()
+    try:
+        with tempfile.TemporaryDirectory() as temporary:
+            yield case, case.make_fixture(Path(temporary))
+    finally:
+        case.doCleanups()
+
+
+def witness_process_identity_drift() -> None:
+    status = valid_proc_status().replace(
+        "Uid:\t997\t997\t997\t997", "Uid:\t998\t997\t997\t997"
+    )
+    verifier.verify_process_contract(status_text=status, **valid_process_kwargs())
+
+
+def witness_supplementary_groups() -> None:
+    verifier.verify_process_contract(
+        status_text=valid_proc_status().replace("Groups:\t\n", "Groups:\t44\n"),
+        **valid_process_kwargs(),
     )
 
 
-class AdversarialMatrixCoverageTests(unittest.TestCase):
-    def assert_coverage_rows_execute(self, coverage_rows):
-        original_assert_raises_regex = unittest.TestCase.assertRaisesRegex
-        original_subprocess_run = subprocess.run
+def witness_capability_drift() -> None:
+    status = valid_proc_status().replace(
+        "CapEff:\t0000000000000000", "CapEff:\t0000000000000001"
+    )
+    verifier.verify_process_contract(status_text=status, **valid_process_kwargs())
 
-        for row_label, test_names, expected_reject_codes in coverage_rows:
-            # Keep assertion failures visible to negative oracle self-tests;
-            # unittest subTest would consume them into the outer test result.
-            with contextlib.nullcontext():
-                per_test_codes = {}
-                for qualified_name in test_names:
-                    binding_key = (row_label, qualified_name)
-                    self.assertIn(binding_key, COVERAGE_TEST_REJECT_BINDINGS)
-                    per_test_codes[qualified_name] = set(
-                        COVERAGE_TEST_REJECT_BINDINGS[binding_key]
-                    )
-                self.assertEqual(
-                    set(expected_reject_codes),
-                    set().union(*per_test_codes.values()),
-                    f"{row_label}: row codes do not equal per-test bindings",
-                )
 
-                for qualified_name in test_names:
-                    observed_reject_codes: set[str] = set()
-                    required_reject_codes = per_test_codes[qualified_name]
-                    case_name, method_name = qualified_name.split(".", 1)
-                    case_type = globals().get(case_name)
-                    self.assertIsNotNone(case_type, f"{row_label}: missing {case_name}")
-                    self.assertTrue(
-                        issubclass(case_type, unittest.TestCase),
-                        f"{row_label}: {case_name} is not a TestCase",
-                    )
-                    self.assertTrue(
-                        callable(getattr(case_type, method_name, None)),
-                        f"{row_label}: missing {qualified_name}",
-                    )
+def witness_process_environment_drift() -> None:
+    arguments = valid_process_kwargs()
+    arguments["cwd"] = Path("/tmp")
+    verifier.verify_process_contract(status_text=valid_proc_status(), **arguments)
 
-                    class RecordingRaisesContext:
-                        def __init__(self, context):
-                            self.context = context
 
-                        def __enter__(self):
-                            self.context.__enter__()
-                            return self
+def witness_network_namespace_reuse() -> None:
+    binding = valid_input_binding()
+    binding["parent_netns_inode"] = 4026533001
+    verifier.verify_network_namespace_contract(
+        facts={
+            "netns_inode": 4026533001,
+            "interfaces": ["lo"],
+            "ipv4_external_routes": [],
+            "ipv6_external_routes": [],
+        },
+        expected=verifier.parse_input_binding(binding),
+    )
 
-                        def __exit__(self, exc_type, exc_value, traceback):
-                            matched = self.context.__exit__(
-                                exc_type, exc_value, traceback
-                            )
-                            if (
-                                matched
-                                and exc_value is not None
-                                and type(exc_value)
-                                in {verifier.VerificationError, runner.RunnerError}
-                                and traceback_has_production_rejection_origin(traceback)
-                            ):
-                                code = getattr(exc_value, "code", str(exc_value))
-                                if isinstance(code, str):
-                                    observed_reject_codes.add(code)
-                            return matched
 
-                        @property
-                        def exception(self):
-                            return self.context.exception
+def witness_forbidden_socket_family() -> None:
+    verifier.install_socket_audit_hook()
+    socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-                    def recording_assert_raises_regex(
-                        test_case, expected_exception, expected_regex, *args, **kwargs
-                    ):
-                        context = RecordingRaisesContext(
-                            original_assert_raises_regex(
-                                test_case, expected_exception, expected_regex
-                            )
-                        )
-                        if args:
-                            with context:
-                                args[0](*args[1:], **kwargs)
-                            return None
-                        return context
 
-                    def recording_subprocess_run(*args, **kwargs):
-                        caller = sys._getframe(1)
-                        called_from_socket_probe = False
-                        while caller is not None:
-                            if (
-                                caller.f_code
-                                is ISOLATED_SOCKET_PROBE_HELPER_CODE
-                            ):
-                                called_from_socket_probe = True
-                                break
-                            caller = caller.f_back
-
-                        argv = args[0] if len(args) == 1 else None
-                        socket_probe_invocation = (
-                            called_from_socket_probe
-                            and isinstance(argv, list)
-                            and len(argv) == 4
-                            and argv[:3] == [sys.executable, "-I", "-c"]
-                            and argv[3] in ISOLATED_FORBIDDEN_SOCKET_PROBE_PROGRAMS
-                            and kwargs
-                            == {
-                                "check": False,
-                                "capture_output": True,
-                                "text": True,
-                                "env": {"PYTHONDONTWRITEBYTECODE": "1"},
-                            }
-                        )
-                        completed = original_subprocess_run(*args, **kwargs)
-                        stderr_bytes = completed.stderr
-                        if isinstance(stderr_bytes, str):
-                            stderr_bytes = stderr_bytes.encode("utf-8")
-                        stdout_bytes = completed.stdout
-                        if isinstance(stdout_bytes, str):
-                            stdout_bytes = stdout_bytes.encode("utf-8")
-                        if (
-                            socket_probe_invocation
-                            and completed.args == argv
-                            and completed.returncode == 23
-                            and stdout_bytes == b""
-                            and isinstance(stderr_bytes, bytes)
-                        ):
-                            try:
-                                failure = json.loads(stderr_bytes.decode("utf-8"))
-                            except (UnicodeDecodeError, json.JSONDecodeError):
-                                failure = None
-                            if (
-                                isinstance(failure, dict)
-                                and set(failure) == {"error"}
-                                and verifier.canonical_json_bytes(failure) + b"\n"
-                                == stderr_bytes
-                                and isinstance(failure["error"], str)
-                            ):
-                                observed_reject_codes.add(failure["error"])
-                        return completed
-
-                    result = unittest.TestResult()
-                    with mock.patch.object(
-                        unittest.TestCase,
-                        "assertRaisesRegex",
-                        recording_assert_raises_regex,
-                    ), mock.patch.object(
-                        subprocess, "run", side_effect=recording_subprocess_run
-                    ):
-                        unittest.TestSuite((case_type(method_name),)).run(result)
-
-                    self.assertEqual(result.testsRun, 1, qualified_name)
-                    self.assertEqual(result.skipped, [], qualified_name)
-                    self.assertEqual(result.failures, [], qualified_name)
-                    self.assertEqual(result.errors, [], qualified_name)
-                    self.assertEqual(
-                        required_reject_codes - observed_reject_codes,
-                        set(),
-                        f"{row_label} / {qualified_name}: declared reject codes "
-                        "were not exercised by a matching rejection; "
-                        f"observed={sorted(observed_reject_codes)}",
-                    )
-
-    def test_every_matrix_row_executes_real_tests_and_observes_each_reject_code(self):
-        self.assertEqual(len(ADVERSARIAL_MATRIX_COVERAGE), 16)
-        self.assertEqual(
-            len({row_label for row_label, _, _ in ADVERSARIAL_MATRIX_COVERAGE}),
-            16,
+def witness_reviewed_source_digest_drift() -> None:
+    with root_runner_fixture() as (_case, fixture):
+        review = json.loads(fixture.source_review_bytes)
+        review["reviewed_sources"]["runner"]["digest"] = "sha256:" + "0" * 64
+        fixture.config.source_review_path.write_bytes(
+            verifier.canonical_json_bytes(review)
         )
-        self.assert_coverage_rows_execute(ADVERSARIAL_MATRIX_COVERAGE)
+        runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+
+
+def witness_existing_run_directory() -> None:
+    with root_runner_fixture() as (_case, fixture):
+        parent = fixture.config.evidence_parent
+        digest = "sha256:" + "d" * 64
+        runner.create_run_directory(
+            parent, deployment_record_digest=digest, run_id="witness-run"
+        )
+        runner.create_run_directory(
+            parent, deployment_record_digest=digest, run_id="witness-run"
+        )
+
+
+def witness_deployment_record_fields() -> None:
+    record = valid_deployment_record()
+    record.pop("record_type")
+    verifier.parse_deployment_record(record)
+
+
+def witness_source_head_drift() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        source_case = DeployedSourceVerificationTests(methodName="runTest")
+        repository, observed_head = source_case.make_repository(Path(temporary))
+        record = temp_deployment_record(
+            source_root=repository,
+            runtime_commit="0" * 40,
+            source_digest=SOURCE_DIGEST,
+        )
+        if observed_head == record.runtime_commit:
+            raise AssertionError("witness fixture did not drift source HEAD")
+        verifier.verify_deployed_source(record)
+
+
+def witness_provider_home_symlink() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        real = root / "real-home"
+        real.mkdir(mode=0o700)
+        link = root / "linked-home"
+        link.symlink_to(real, target_is_directory=True)
+        verifier.scan_directory_twice(
+            link,
+            expected_uid=os.getuid(),
+            expected_gid=os.getgid(),
+            expected_mode=0o700,
+        )
+
+
+def witness_state_root_owner_drift() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "termination"
+        root.mkdir(mode=0o700)
+        verifier.scan_directory_twice(
+            root,
+            expected_uid=os.getuid() + 1,
+            expected_gid=os.getgid(),
+            expected_mode=0o700,
+        )
+
+
+def witness_authority_projection_fields() -> None:
+    verifier.closed_authority_projection({})
+
+
+def witness_existing_exact_target() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        parent = Path(temporary) / "replay"
+        parent.mkdir(mode=0o700)
+        (parent / "future.used").write_bytes(b"present")
+        verifier.verify_absent_target(
+            parent,
+            "future.used",
+            expected_uid=os.getuid(),
+            expected_gid=os.getgid(),
+            expected_mode=0o700,
+        )
+
+
+def witness_credential_transcript() -> None:
+    with root_runner_fixture() as (_case, fixture):
+        result = json.loads(fixture.success_stdout)
+        result["checks"][5]["result"]["credential_bytes"] = "forbidden"
+        stdout_bytes = verifier.canonical_json_bytes(result) + b"\n"
+
+        def executor(argv, **kwargs):
+            kwargs["stdout"].write(stdout_bytes)
+            kwargs["stdout"].flush()
+            return types.SimpleNamespace(returncode=0)
+
+        runner.run_reviewed_verifier(fixture.config, executor=executor)
+
+
+def witness_global_claim_boundary() -> None:
+    binding, record = task5_binding_and_record()
+    real_check_result = verifier._check_result
+
+    def inject_forbidden_claim(check_id, source_kind, source_digest, result):
+        check = real_check_result(check_id, source_kind, source_digest, result)
+        if check_id == "claim-boundary":
+            check["result"]["m0"] = False
+        return check
+
+    with mock.patch.object(
+        verifier, "_check_result", side_effect=inject_forbidden_claim
+    ), mock.patch.object(verifier, "_socket_audit_hook_installed", True):
+        verifier.verify_private_deployment(
+            binding, record, dependencies=task5_dependencies()
+        )
+
+
+ROW_WITNESSES = (
+    RowWitness("process-identity-drift", "process-identity-drift", "uid-real-mismatch", "verifier.verify_process_contract", ADVERSARIAL_MATRIX_COVERAGE[0][1], "verifier"),
+    RowWitness("supplementary-groups", "supplementary-groups", "groups-not-empty", "verifier.verify_process_contract", ADVERSARIAL_MATRIX_COVERAGE[1][1], "verifier"),
+    RowWitness("capability-or-nnp-drift", "capability-or-nnp-drift", "capeff-not-zero", "verifier.verify_process_contract", ADVERSARIAL_MATRIX_COVERAGE[2][1], "verifier"),
+    RowWitness("cwd-umask-environment-drift", "cwd-umask-environment-drift", "cwd-mismatch", "verifier.verify_process_contract", ADVERSARIAL_MATRIX_COVERAGE[3][1], "verifier"),
+    RowWitness("network-namespace-or-route", "network-namespace-or-route", "network-namespace-not-isolated", "verifier.verify_network_namespace_contract", ADVERSARIAL_MATRIX_COVERAGE[4][1], "verifier"),
+    RowWitness("forbidden-socket-family", "forbidden-socket-family", "network-family-forbidden", "verifier._socket_audit_hook", ADVERSARIAL_MATRIX_COVERAGE[5][1], "verifier"),
+    RowWitness("reviewed-source-digest-drift", "reviewed-source-digest-drift", "runner-digest-mismatch", "runner._run_reviewed_verifier_outcome", ADVERSARIAL_MATRIX_COVERAGE[6][1], "runner"),
+    RowWitness("existing-run-directory", "existing-run-directory", "run-directory-exists", "runner._create_run_directory_held", ADVERSARIAL_MATRIX_COVERAGE[7][1], "runner"),
+    RowWitness("deployment-record-fields", "deployment-record-fields", "deployment-record-fields-invalid", "verifier._require_mapping_fields", ADVERSARIAL_MATRIX_COVERAGE[8][1], "verifier"),
+    RowWitness("source-head-drift", "source-head-drift", "source-git-head-mismatch", "verifier._verify_deployed_source_once_locked", ADVERSARIAL_MATRIX_COVERAGE[9][1], "verifier"),
+    RowWitness("provider-home-link-drift", "provider-home-link-drift", "symlink-forbidden", "verifier._open_absolute_directory_chain", ADVERSARIAL_MATRIX_COVERAGE[10][1], "verifier"),
+    RowWitness("state-root-owner-drift", "state-root-owner-drift", "directory-owner-mismatch", "verifier._validate_private_directory", ADVERSARIAL_MATRIX_COVERAGE[11][1], "verifier"),
+    RowWitness("authority-projection-drift", "authority-projection-drift", "authority-probe-fields-invalid", "verifier.closed_authority_projection", ADVERSARIAL_MATRIX_COVERAGE[12][1], "verifier"),
+    RowWitness("existing-single-use-target", "existing-single-use-target", "target-present", "verifier.verify_absent_target", ADVERSARIAL_MATRIX_COVERAGE[13][1], "verifier"),
+    RowWitness("credential-transcript", "credential-transcript", "verifier-transcript-invalid", "runner.run_reviewed_verifier", ADVERSARIAL_MATRIX_COVERAGE[14][1], "runner"),
+    RowWitness("global-claim-boundary", "global-claim-boundary", "claim-boundary-invalid", "verifier.verify_private_deployment", ADVERSARIAL_MATRIX_COVERAGE[15][1], "verifier"),
+)
+ROW_WITNESS_BY_ROW_ID = {witness.row_id: witness for witness in ROW_WITNESSES}
+ROW_WITNESS_BY_PROBE_ID = {witness.probe_id: witness for witness in ROW_WITNESSES}
+ROW_WITNESS_PROBES = {
+    "process-identity-drift": witness_process_identity_drift,
+    "supplementary-groups": witness_supplementary_groups,
+    "capability-or-nnp-drift": witness_capability_drift,
+    "cwd-umask-environment-drift": witness_process_environment_drift,
+    "network-namespace-or-route": witness_network_namespace_reuse,
+    "forbidden-socket-family": witness_forbidden_socket_family,
+    "reviewed-source-digest-drift": witness_reviewed_source_digest_drift,
+    "existing-run-directory": witness_existing_run_directory,
+    "deployment-record-fields": witness_deployment_record_fields,
+    "source-head-drift": witness_source_head_drift,
+    "provider-home-link-drift": witness_provider_home_symlink,
+    "state-root-owner-drift": witness_state_root_owner_drift,
+    "authority-projection-drift": witness_authority_projection_fields,
+    "existing-single-use-target": witness_existing_exact_target,
+    "credential-transcript": witness_credential_transcript,
+    "global-claim-boundary": witness_global_claim_boundary,
+}
+ROW_WITNESS_ORIGINS = {
+    "verifier.verify_process_contract": verifier.verify_process_contract,
+    "verifier.verify_network_namespace_contract": verifier.verify_network_namespace_contract,
+    "verifier._socket_audit_hook": verifier._socket_audit_hook,
+    "runner.run_reviewed_verifier": runner.run_reviewed_verifier,
+    "runner._run_reviewed_verifier_outcome": runner._run_reviewed_verifier_outcome,
+    "runner._create_run_directory_held": runner._create_run_directory_held,
+    "verifier._require_mapping_fields": verifier._require_mapping_fields,
+    "verifier._verify_deployed_source_once_locked": verifier._verify_deployed_source_once_locked,
+    "verifier._open_absolute_directory_chain": verifier._open_absolute_directory_chain,
+    "verifier._validate_private_directory": verifier._validate_private_directory,
+    "verifier.closed_authority_projection": verifier.closed_authority_projection,
+    "verifier.verify_absent_target": verifier.verify_absent_target,
+    "verifier.verify_private_deployment": verifier.verify_private_deployment,
+}
+EXPECTED_RUNNER_MODULE_DIGEST = "sha256:ab1223958c3d85283ead1201c2f448e06d5090c4a8eb40fb6697a52a24251190"
+EXPECTED_VERIFIER_MODULE_DIGEST = "sha256:1b4a897f02cb2460e26a85e153795f1614c307c1dacc4f7ce242d0e0a424609c"
+REGRESSION_TEST_SOURCE_DIGESTS = {
+    "ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection": "sha256:071e8dfaee6ea410bba0d6778a1871c01d8a131d32f4c9675596cc17098d83de",
+    "ProcessContractTests.test_status_groups_and_runtime_groups_are_independently_empty": "sha256:d6f911f59f85599df0a02db97c0447686d9994a0bd3a13aaba013fcd98d4146d",
+    "ProcessContractTests.test_each_capability_set_is_independently_zero": "sha256:f28dfbc7695b094cf70f7a03742165360ccab343a6353c92a95b9afcf909ad51",
+    "ProcessContractTests.test_no_new_privileges_cwd_and_umask_are_closed": "sha256:d12558ee8046ff6105c380c58cf15881a1837f1cd0f6c5fbe7149d24be606b6b",
+    "ProcessContractTests.test_each_expected_environment_value_has_a_distinct_rejection": "sha256:92fb592d22fe5e58c96cf1656390b89867af58745d95a5870ec8af0c1f08d02e",
+    "ProcessContractTests.test_environment_is_exact_and_rejects_unknown_keys": "sha256:9b69a8ae7a4a1e02cab01883dc0e6969c2574bade7d00af4b50dc521c31ee750",
+    "NetworkNamespaceTests.test_network_contract_rejects_frozen_parent_namespace_reuse": "sha256:c071ea8db2b8bedd71df9e041ad4941e09fda9cdacf8e3bd1e456e5acd29f55e",
+    "NetworkNamespaceTests.test_ipv4_default_route_is_rejected": "sha256:7a22b2f35532c71c65489184cb0692edcc09f556ca3d42f04fb35179a176cf3b",
+    "NetworkNamespaceTests.test_ipv6_default_route_is_rejected": "sha256:acac016d12b01ded607d55378082855d69c270f2e1b7b54adea64412a040bab5",
+    "SocketAuditHookTests.test_inet_socket_creation_terminates_before_connect": "sha256:f7e2c133a1101ecd49b8b790dadb6ca3853fcca294c09a9ad44a9a7634709083",
+    "RootRunnerTests.test_review_record_is_closed_and_must_bind_both_exact_sources": "sha256:4d515a5f66e939f0f273630a858270ae541fef242b0c3855f67cc1f406062264",
+    "RootRunnerTests.test_reviewed_source_preflight_and_postflight_drift_fail_closed": "sha256:7d59b34419dbe862d5dce4c16891c9009a309948d6da94f73093225a51a30377",
+    "RootRunnerTests.test_create_run_directory_is_fresh_and_rejects_reuse": "sha256:a95ab7e383036ecaed6cf86d5da6450393275d5852a9e8af95f7ab953a88e2f5",
+    "RootRunnerTests.test_record_digest_mismatch_and_existing_artifact_fail_before_execution": "sha256:a013d003f906a2853d8a3cc9007a95e964af1ebc6b1ac8faea138c33eded498a",
+    "DeploymentRecordTests.test_every_mapping_boundary_rejects_missing_and_unknown_fields": "sha256:e4636a5a10cd3b215b027ad5348e35f583fa4a7232f639501e0b06f9fe3822fb",
+    "DeploymentRecordTests.test_top_level_metadata_is_strict": "sha256:0470becdf85e60ba9a9d006bb561e91e7cf8a36edffd8017de15015203119008",
+    "DeploymentRecordTests.test_fixed_runtime_digests_paths_and_validation_states_reject_drift": "sha256:c18540ba26bfd8d406aa3f249e7e82c9d456a81f2ad1b643a811852202084fc1",
+    "DeployedSourceVerificationTests.test_wrong_head_is_rejected_before_deployed_imports": "sha256:019be7c14d381a5b2730ba089730ed8f1ce159bfc533378b4558840f89ceccb5",
+    "DeployedSourceVerificationTests.test_dirty_tracked_or_untracked_source_is_rejected": "sha256:364d8ff4a368b7d50a06b4c6a6663670242afbd29b530b5d18a577b77885f56a",
+    "DeployedSourceVerificationTests.test_any_configured_remote_is_rejected": "sha256:6eeb3b859c6f610a6e3c4739262e9f72c7932779e6512a4093fa04c48256b59f",
+    "DeployedSourceVerificationTests.test_runtime_source_digest_drift_is_rejected": "sha256:f8471ea4af2b1ab41d9e2843552bcae7688748537983ffc97d010741da8138cf",
+    "DescriptorRelativePathTests.test_symlink_at_each_controlled_parent_level_and_leaf_is_rejected": "sha256:dfb6a442d1cd7a7fa6762c214979df084e58a8c8a2744f251ee2da62d4921e6d",
+    "DescriptorRelativePathTests.test_hardlinked_file_leaf_is_rejected": "sha256:4ab5d9b9214957b3d0eefcec8332260775246f3e33673b0c84d15f888cc0e2c7",
+    "DescriptorRelativePathTests.test_fifo_and_socket_file_leaves_are_rejected": "sha256:ce4cd5fc3090ec8d702dc0aecfb2517e180a48ed266a7fb2927797f24d011933",
+    "DescriptorRelativePathContinuationTests.test_parent_rename_to_directory_or_symlink_swap_fails_closed_in_a_loop": "sha256:66f07cd642be0dcfa192c61651c2a312739d230870625cc99d2481663d70a224",
+    "DescriptorRelativePathContinuationTests.test_byte_change_between_hash_read_and_final_stat_fails_closed": "sha256:caea620df67577f641b9309f8064417855c71e61b946798483756afaa6b3f692",
+    "TerminationRootVerificationTests.test_descriptor_scan_returns_only_closed_directory_facts": "sha256:fc9c52321338cda2aac16c73899a2b3914519ba789f666ec794ca4367d72e5e1",
+    "DescriptorRelativePathContinuationTests.test_wrong_directory_owner_is_rejected": "sha256:f91cf2aaefb9bd203e52f565debf1725328b85e5ef30f4e97ace9bce00000c75",
+    "DescriptorRelativePathTests.test_permissive_directory_and_file_modes_are_rejected": "sha256:d6c4f020523bfa835521c77471ec6ae061262aff8ddef2880dcbb8dc10a80f7c",
+    "DeploymentRecordTests.test_state_roots_are_fixed_and_future_targets_are_record_derived_absent_children": "sha256:382e82bd42590e025a02ddcc12f1f5d25367abd78d42ca54b719e35169b16887",
+    "AuthorityVerificationTests.test_raw_probe_projection_rejects_missing_extra_and_natural_language_fields": "sha256:b01f46e512ea3eb4a4bcfb8e6590eeb4d57b42c57ef3d643396331cdac65725c",
+    "AuthorityVerificationTests.test_raw_probe_projection_rejects_identity_digest_and_readiness_drift": "sha256:3b1b41d4001836ed396c745f45ba36ba4bcb1aa37f072194be8ea2e3920d3897",
+    "DescriptorRelativePathContinuationTests.test_absent_target_rejects_an_existing_exact_file_or_symlink": "sha256:4ad21b31f1225be767b22f2f9a1a9989487da7ca43c289ca2bb612d5d2e46c23",
+    "RootRunnerTests.test_transcript_schema_is_closed_and_raw_credential_evidence_is_not_republished": "sha256:9289cc0bf955791942ab9cf9761e4d9e3b96808698ee9d5752884c31f50188c2",
+    "RootRunnerTests.test_credential_bytes_in_either_child_stream_fail_closed_without_republication": "sha256:5fd5e71de47e009f0ca3f7e1567ef44206cac902630701af4393ace3d5cf89c8",
+    "PrivateDeploymentAggregationTests.test_global_claim_mutations_are_rejected_by_the_final_claim_boundary": "sha256:f7415eed623d841002beb07cc80b39c0071d4e6b2a2f2362cede5ed54092375a",
+    "RootRunnerTests.test_credential_flags_and_category_keys_are_value_and_path_closed": "sha256:4bc82cb030e8a458e4bb08a7d0d954f642ad35eaaa5354f661745c8aa036875b",
+    "RootRunnerTests.test_verifier_transcript_disagreements_fail_closed_with_raw_evidence": "sha256:dfc8d01c48fecc7dcfa027299470864400e51ce53ef0fad217887747c33bc934",
+    "RootRunnerTests.test_ordinary_result_key_cannot_hide_credential_sentinel": "sha256:50bfddd8c7acb408fa374121f19d3a5c54044003f8ff985879dd3cbf1a3099f7",
+    "RootRunnerTests.test_nested_result_mappings_reject_ordinary_unknown_fields": "sha256:7773b0dc1fc5f0a1c7d08a756413abf85368efd1c7c60d34bed7e1cffa8f2d37",
+    "RootRunnerTests.test_every_top_level_success_leaf_is_value_bound": "sha256:e6c76cefeca7917d63b41eab50755ac4c1d1fa5d6e197e6e35ba613b691fcf97",
+    "RootRunnerTests.test_each_check_result_has_a_closed_typed_value_bound_envelope": "sha256:bc7277bbae7995003fcd4bd2793f69e333a806b6a9256f2c00ef7a2717a56b14",
+    "RootRunnerTests.test_runner_held_check_source_digests_are_cross_bound": "sha256:35d65d238e33b02c478342f897230fadef98e434defc4e6be2eea12b9b47c95d",
+    "ProcessCleanupSafetyTests.test_cleanup_never_signals_a_reaped_or_disarmed_process_group": "sha256:99914570e83f25ceaa576eef5311c6ad7ac8193a68372b1974d468b01e4d2df6",
+    "RootRunnerTests.test_deadline_failure_freezes_partial_streams_with_real_killed_returncode": "sha256:92b120bd5a9c89b7b2a73f538bb0d0f0422951edf7005e18d0159fede3b7cfa8",
+    "RootRunnerTests.test_deadline_transcript_is_never_relabelled_as_success": "sha256:0ef6d4cf023b660242a687cb191b2d735e58a1d7a6d0b7efe7971679c3f36536",
+    "RootRunnerTests.test_default_executor_kills_entire_process_group_before_returning": "sha256:2d5c238cf379de77bcc5e31c29e0f361e7ea9bf21c0273787a7b8292004ec107",
+    "RootRunnerTests.test_supervisor_wait_error_terminates_group_before_freezing_bundle": "sha256:db7fc750e5898c9b6122f9ffefd708afa406ff2760505efc7a2f1bdb61b43f49",
+    "RootRunnerTests.test_cleanup_base_exceptions_rethrow_only_after_confirmed_termination": "sha256:7f56353ebf8692d2457034da8cb46a27964d64f68362d010bff76d612e821a14",
+    "RootRunnerTests.test_process_group_termination_failure_never_emits_immutable_handoff": "sha256:87341d967fcf15685fef8b601a64484a0a976a1add35662d2dc8fef92b19bc94",
+    "DeployedSourceVerificationTests.test_source_git_stdout_is_hard_bounded_while_draining": "sha256:a08f3d90f2645b28b33de0388232ea31b8bcc5ce310edf4360effd317d31320f",
+    "DeployedSourceVerificationTests.test_source_git_stderr_is_hard_bounded_while_draining": "sha256:44ba29f7f94cb64a35c86dbbf037326b1260a3203d0e4c0c0336647f344b80aa",
+    "DeployedSourceVerificationTests.test_source_git_timeout_kills_helper_and_its_child_before_returning": "sha256:aff785c35c1ac264a37483187506553ddd182d96990f0303c31d3538c31af917",
+    "DeployedSourceVerificationTests.test_source_git_success_waits_for_the_entire_process_group": "sha256:b64fbbd702d86133a4b183ae5419198aaf6a1cdb679a25d8dc4afb5dfb502efc",
+    "DeployedSourceVerificationTests.test_source_git_success_output_requires_strict_utf8": "sha256:b001950949a9801cc3e79dc34e1eb22b34a1bf9c4e4d308d0f5468c370228b7d",
+    "DescriptorRelativePathTests.test_private_home_cardinality_reads_only_allowed_count_plus_one": "sha256:ce38093c50e0c8b79a86cbe04695c443e91967aaaea79f9734df86535f852343",
+    "DescriptorRelativePathTests.test_many_private_home_entries_reject_before_file_or_deployed_scan": "sha256:2c07c9bb05189511b2115865ef7dbde6b2fc5e6bad7f32532f13a1cae53aada8",
+    "DescriptorRelativePathTests.test_valid_private_home_uses_two_bounded_enumerations": "sha256:5af1b862916076a0c6618d8689d8d7e99d4d98b55e552a1ba8a62f6ad2b2c21b",
+}
+
+
+class FreshWorkerError(AssertionError):
+    pass
+
+
+def current_module_digests() -> tuple[str, str]:
+    return (
+        verifier.sha256_digest(RUNNER_PATH.read_bytes()),
+        verifier.sha256_digest(VERIFIER_PATH.read_bytes()),
+    )
+
+
+def execute_row_witness_probe(
+    witness: RowWitness, probe, *, nonce: str
+) -> dict[str, object]:
+    runner_digest, verifier_digest = current_module_digests()
+    if (
+        runner_digest != EXPECTED_RUNNER_MODULE_DIGEST
+        or verifier_digest != EXPECTED_VERIFIER_MODULE_DIGEST
+    ):
+        raise AssertionError("module-digest-mismatch")
+    expected_type = (
+        verifier.VerificationError
+        if witness.verifier_or_runner == "verifier"
+        else runner.RunnerError
+    )
+    try:
+        probe()
+    except expected_type as error:
+        traceback = error.__traceback__
+        while traceback is not None and traceback.tb_next is not None:
+            traceback = traceback.tb_next
+        if traceback is None:
+            raise AssertionError("witness-origin-missing") from error
+        exact_origin = ROW_WITNESS_ORIGINS[witness.exact_origin]
+        if traceback.tb_frame.f_code is not exact_origin.__code__:
+            raise AssertionError("witness-origin-mismatch") from error
+        observed_code = getattr(error, "code", str(error))
+        if type(observed_code) is not str or observed_code != witness.expected_code:
+            raise AssertionError("witness-code-mismatch") from error
+        return {
+            "nonce": nonce,
+            "pid": os.getpid(),
+            "probe_id": witness.probe_id,
+            "exception_type": (
+                f"{error.__class__.__module__}.{error.__class__.__qualname__}"
+            ),
+            "exception_code": observed_code,
+            "terminal_origin": witness.exact_origin,
+            "runner_digest": runner_digest,
+            "verifier_digest": verifier_digest,
+        }
+    except BaseException as error:
+        raise AssertionError("witness-exception-type-mismatch") from error
+    raise AssertionError("witness-did-not-reject")
+
+
+TASK6_REGRESSION_TEST_IDS = tuple(
+    test_id
+    for _label, test_ids, _codes in TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE
+    for test_id in test_ids
+)
+DISAGREEMENT_REGRESSION_TEST_IDS = tuple(
+    test_id
+    for _label, test_ids, _codes in RUNNER_VERIFIER_DISAGREEMENT_COVERAGE
+    for test_id in test_ids
+)
+
+
+def _write_worker_bytes(fd: int, data: bytes) -> None:
+    offset = 0
+    while offset < len(data):
+        written = os.write(fd, data[offset:])
+        if written <= 0:
+            raise AssertionError("worker-envelope-write-failed")
+        offset += written
+
+
+def _worker_error(code: str, nonce: str) -> int:
+    envelope = {"error": code, "nonce": nonce, "pid": os.getpid()}
+    _write_worker_bytes(2, verifier.canonical_json_bytes(envelope) + b"\n")
+    return 23
+
+
+def _validate_regression_test_sources(test_ids: tuple[str, ...]) -> None:
+    for test_id in test_ids:
+        try:
+            class_name, method_name = test_id.split(".", 1)
+            case_type = globals()[class_name]
+            method = getattr(case_type, method_name)
+            expected_digest = REGRESSION_TEST_SOURCE_DIGESTS[test_id]
+            source = inspect.getsource(method).encode("utf-8")
+        except (KeyError, AttributeError, OSError, TypeError, ValueError) as error:
+            raise AssertionError("source-digest-mismatch") from error
+        if verifier.sha256_digest(source) != expected_digest:
+            raise AssertionError("source-digest-mismatch")
+
+
+def _run_regression_suite_in_worker(
+    suite_id: str, nonce: str
+) -> dict[str, object]:
+    runner_digest, verifier_digest = current_module_digests()
+    if (
+        runner_digest != EXPECTED_RUNNER_MODULE_DIGEST
+        or verifier_digest != EXPECTED_VERIFIER_MODULE_DIGEST
+    ):
+        raise AssertionError("module-digest-mismatch")
+    if suite_id == "task6-20":
+        test_ids = TASK6_REGRESSION_TEST_IDS
+    elif suite_id == "disagreement-2":
+        test_ids = DISAGREEMENT_REGRESSION_TEST_IDS
+    else:
+        try:
+            test_ids = ROW_WITNESS_BY_ROW_ID[suite_id].regression_test_ids
+        except KeyError as error:
+            raise AssertionError("regression-suite-invalid") from error
+    _validate_regression_test_sources(test_ids)
+    suite = unittest.TestSuite()
+    for test_id in test_ids:
+        class_name, method_name = test_id.split(".", 1)
+        suite.addTest(globals()[class_name](method_name))
+    result = unittest.TestResult()
+    suite.run(result)
+    return {
+        "nonce": nonce,
+        "pid": os.getpid(),
+        "suite_id": suite_id,
+        "tests_run": result.testsRun,
+        "skipped": len(result.skipped),
+        "failures": len(result.failures),
+        "errors": len(result.errors),
+        "runner_digest": runner_digest,
+        "verifier_digest": verifier_digest,
+    }
+
+
+def row_witness_worker_main(mode: str, identifier: str, nonce: str) -> int:
+    if len(nonce) != 32 or any(character not in "0123456789abcdef" for character in nonce):
+        return _worker_error("nonce-invalid", "0" * 32)
+    try:
+        if mode == "witness":
+            witness = ROW_WITNESS_BY_PROBE_ID[identifier]
+            probe = ROW_WITNESS_PROBES[identifier]
+            envelope = execute_row_witness_probe(witness, probe, nonce=nonce)
+        elif mode == "regression":
+            envelope = _run_regression_suite_in_worker(identifier, nonce)
+        else:
+            raise AssertionError("worker-mode-invalid")
+    except KeyError:
+        return _worker_error("worker-identifier-invalid", nonce)
+    except AssertionError as error:
+        code = str(error)
+        if not code or any(
+            character not in "abcdefghijklmnopqrstuvwxyz0123456789-"
+            for character in code
+        ):
+            code = "worker-contract-invalid"
+        return _worker_error(code, nonce)
+    _write_worker_bytes(1, verifier.canonical_json_bytes(envelope) + b"\n")
+    return 0
+
+
+def _read_worker_pipe(fd: int, maximum_bytes: int = 65536) -> bytes:
+    chunks = []
+    total = 0
+    try:
+        while True:
+            chunk = os.read(fd, min(8192, maximum_bytes + 1 - total))
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(chunk)
+            total += len(chunk)
+            if total > maximum_bytes:
+                raise FreshWorkerError("worker-output-too-large")
+    finally:
+        os.close(fd)
+
+
+def _spawn_fresh_worker(
+    mode: str, identifier: str, nonce: str, *, test_path: Path
+) -> tuple[int, int, bytes, bytes]:
+    stdout_read, stdout_write = os.pipe2(os.O_CLOEXEC)
+    stderr_read, stderr_write = os.pipe2(os.O_CLOEXEC)
+    file_actions = (
+        (os.POSIX_SPAWN_DUP2, stdout_write, 1),
+        (os.POSIX_SPAWN_DUP2, stderr_write, 2),
+        (os.POSIX_SPAWN_CLOSE, stdout_read),
+        (os.POSIX_SPAWN_CLOSE, stderr_read),
+        (os.POSIX_SPAWN_CLOSE, stdout_write),
+        (os.POSIX_SPAWN_CLOSE, stderr_write),
+    )
+    argv = [
+        sys.executable,
+        "-I",
+        str(test_path.resolve()),
+        "--row-witness-worker",
+        mode,
+        identifier,
+        nonce,
+    ]
+    environment = dict(os.environ)
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        pid = os.posix_spawn(
+            sys.executable,
+            argv,
+            environment,
+            file_actions=file_actions,
+        )
+    except BaseException:
+        os.close(stdout_read)
+        os.close(stderr_read)
+        raise
+    finally:
+        os.close(stdout_write)
+        os.close(stderr_write)
+    waited_pid, wait_status = os.waitpid(pid, 0)
+    if waited_pid != pid:
+        os.close(stdout_read)
+        os.close(stderr_read)
+        raise FreshWorkerError("worker-pid-mismatch")
+    stdout_bytes = _read_worker_pipe(stdout_read)
+    stderr_bytes = _read_worker_pipe(stderr_read)
+    return pid, os.waitstatus_to_exitcode(wait_status), stdout_bytes, stderr_bytes
+
+
+def _parse_worker_envelope(data: bytes) -> dict[str, object]:
+    if not data.endswith(b"\n") or b"\n" in data[:-1]:
+        raise FreshWorkerError("worker-envelope-invalid")
+    try:
+        value = json.loads(data[:-1].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise FreshWorkerError("worker-envelope-invalid") from error
+    if type(value) is not dict or verifier.canonical_json_bytes(value) + b"\n" != data:
+        raise FreshWorkerError("worker-envelope-invalid")
+    return value
+
+
+def _fresh_nonce() -> str:
+    return os.urandom(16).hex()
+
+
+def run_row_witness_parent(
+    witness: RowWitness, *, test_path: Path = VERIFIER_TEST_PATH
+) -> dict[str, object]:
+    nonce = _fresh_nonce()
+    pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
+        "witness", witness.probe_id, nonce, test_path=test_path
+    )
+    if returncode != 0:
+        if stdout_bytes != b"":
+            raise FreshWorkerError("worker-stream-disagreement")
+        failure = _parse_worker_envelope(stderr_bytes)
+        if set(failure) != {"error", "nonce", "pid"}:
+            raise FreshWorkerError("worker-envelope-invalid")
+        if failure["nonce"] != nonce or failure["pid"] != pid:
+            raise FreshWorkerError("worker-binding-mismatch")
+        raise FreshWorkerError(str(failure["error"]))
+    if stderr_bytes != b"":
+        raise FreshWorkerError("worker-stream-disagreement")
+    envelope = _parse_worker_envelope(stdout_bytes)
+    expected_fields = {
+        "nonce", "pid", "probe_id", "exception_type", "exception_code",
+        "terminal_origin", "runner_digest", "verifier_digest",
+    }
+    if set(envelope) != expected_fields:
+        raise FreshWorkerError("worker-envelope-invalid")
+    expected_type = (
+        "stage_d_private_state_verifier.VerificationError"
+        if witness.verifier_or_runner == "verifier"
+        else "stage_d_private_state_runner.RunnerError"
+    )
+    if (
+        envelope["nonce"] != nonce
+        or envelope["pid"] != pid
+        or envelope["probe_id"] != witness.probe_id
+        or envelope["exception_type"] != expected_type
+        or envelope["exception_code"] != witness.expected_code
+        or envelope["terminal_origin"] != witness.exact_origin
+        or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
+        or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+    ):
+        raise FreshWorkerError("worker-binding-mismatch")
+    return envelope
+
+
+def run_regression_suite_parent(
+    suite_id: str, *, test_path: Path = VERIFIER_TEST_PATH
+) -> dict[str, object]:
+    nonce = _fresh_nonce()
+    pid, returncode, stdout_bytes, stderr_bytes = _spawn_fresh_worker(
+        "regression", suite_id, nonce, test_path=test_path
+    )
+    if returncode != 0:
+        if stdout_bytes != b"":
+            raise FreshWorkerError("worker-stream-disagreement")
+        failure = _parse_worker_envelope(stderr_bytes)
+        if set(failure) != {"error", "nonce", "pid"}:
+            raise FreshWorkerError("worker-envelope-invalid")
+        if failure["nonce"] != nonce or failure["pid"] != pid:
+            raise FreshWorkerError("worker-binding-mismatch")
+        raise FreshWorkerError(str(failure["error"]))
+    if stderr_bytes != b"":
+        raise FreshWorkerError("worker-stream-disagreement")
+    envelope = _parse_worker_envelope(stdout_bytes)
+    expected_fields = {
+        "nonce", "pid", "suite_id", "tests_run", "skipped", "failures",
+        "errors", "runner_digest", "verifier_digest",
+    }
+    if set(envelope) != expected_fields:
+        raise FreshWorkerError("worker-envelope-invalid")
+    expected_tests = (
+        len(TASK6_REGRESSION_TEST_IDS)
+        if suite_id == "task6-20"
+        else (
+            len(DISAGREEMENT_REGRESSION_TEST_IDS)
+            if suite_id == "disagreement-2"
+            else len(ROW_WITNESS_BY_ROW_ID[suite_id].regression_test_ids)
+        )
+    )
+    if (
+        envelope["nonce"] != nonce
+        or envelope["pid"] != pid
+        or envelope["suite_id"] != suite_id
+        or envelope["tests_run"] != expected_tests
+        or envelope["skipped"] != 0
+        or envelope["failures"] != 0
+        or envelope["errors"] != 0
+        or envelope["runner_digest"] != EXPECTED_RUNNER_MODULE_DIGEST
+        or envelope["verifier_digest"] != EXPECTED_VERIFIER_MODULE_DIGEST
+    ):
+        raise FreshWorkerError("worker-regression-failed")
+    return envelope
+
+
+class AdversarialMatrixCoverageTests(unittest.TestCase):
+    def test_every_matrix_row_has_one_fresh_witness_and_fresh_regressions(self):
+        self.assertEqual(len(ADVERSARIAL_MATRIX_COVERAGE), 16)
+        self.assertEqual(len(ROW_WITNESSES), 16)
+        self.assertEqual(len(ROW_WITNESS_BY_ROW_ID), 16)
+        self.assertEqual(len(ROW_WITNESS_BY_PROBE_ID), 16)
+        self.assertEqual(set(ROW_WITNESS_PROBES), set(ROW_WITNESS_BY_PROBE_ID))
+        for index, witness in enumerate(ROW_WITNESSES):
+            row_label, regression_ids, declared_codes = ADVERSARIAL_MATRIX_COVERAGE[index]
+            with self.subTest(row=row_label, phase="manifest"):
+                self.assertTrue(witness.row_id)
+                self.assertTrue(witness.probe_id)
+                self.assertIn(witness.expected_code, declared_codes)
+                self.assertIn(witness.exact_origin, ROW_WITNESS_ORIGINS)
+                self.assertEqual(witness.regression_test_ids, regression_ids)
+                self.assertIn(witness.verifier_or_runner, {"verifier", "runner"})
+            with self.subTest(row=row_label, phase="witness"):
+                observed = run_row_witness_parent(witness)
+                self.assertEqual(observed["exception_code"], witness.expected_code)
+            with self.subTest(row=row_label, phase="regressions"):
+                regression = run_regression_suite_parent(witness.row_id)
+                self.assertEqual(regression["tests_run"], len(regression_ids))
 
     def test_all_runner_verifier_disagreement_cases_are_executable_and_closed(self):
-        self.assertEqual(len(RUNNER_VERIFIER_DISAGREEMENT_COVERAGE), 2)
-        self.assert_coverage_rows_execute(RUNNER_VERIFIER_DISAGREEMENT_COVERAGE)
+        self.assertEqual(len(DISAGREEMENT_REGRESSION_TEST_IDS), 2)
+        result = run_regression_suite_parent("disagreement-2")
+        self.assertEqual(result["tests_run"], 2)
 
     def test_task6_transcript_and_resource_regressions_remain_executable(self):
-        regression_names = [
-            name
-            for _, test_names, _ in TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE
-            for name in test_names
-        ]
-        self.assertEqual(len(regression_names), 20)
-        self.assertEqual(len(set(regression_names)), 20)
-        self.assert_coverage_rows_execute(TASK6_TRANSCRIPT_RESOURCE_REGRESSION_COVERAGE)
+        self.assertEqual(len(TASK6_REGRESSION_TEST_IDS), 20)
+        self.assertEqual(len(set(TASK6_REGRESSION_TEST_IDS)), 20)
+        result = run_regression_suite_parent("task6-20")
+        self.assertEqual(result["tests_run"], 20)
 
     def test_coverage_oracle_rejects_a_constructed_but_unraised_error_code(self):
-        class ConstructOnlyTests(unittest.TestCase):
-            def test_construct_only(self):
-                verifier.VerificationError("network-family-forbidden")
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
 
-        mutation_coverage = (
-            (
-                "constructed error is not a reject path",
-                ("ConstructOnlyTests.test_construct_only",),
-                ("network-family-forbidden",),
-            ),
-        )
-        with mock.patch.dict(globals(), {"ConstructOnlyTests": ConstructOnlyTests}), \
-            mock.patch.dict(
-                COVERAGE_TEST_REJECT_BINDINGS,
-                {
-                    (
-                        "constructed error is not a reject path",
-                        "ConstructOnlyTests.test_construct_only",
-                    ): ("network-family-forbidden",)
-                },
-            ), \
-            self.assertRaisesRegex(
-                AssertionError, "declared reject codes were not exercised by a matching rejection"
-            ):
-            self.assert_coverage_rows_execute(mutation_coverage)
+        def construct_only():
+            verifier.VerificationError(witness.expected_code)
+
+        with self.assertRaisesRegex(AssertionError, "witness-did-not-reject"):
+            execute_row_witness_probe(witness, construct_only, nonce="0" * 32)
 
     def test_coverage_oracle_does_not_credit_one_test_for_another(self):
-        class CrossBoundTests(unittest.TestCase):
-            def test_unrelated_reject(self):
-                with self.assertRaisesRegex(
-                    verifier.VerificationError, "^network-family-forbidden$"
-                ):
-                    raise verifier.VerificationError("network-family-forbidden")
-
-            def test_missing_reject(self):
-                pass
-
-        row_label = "cross-test observation is forbidden"
-        mutation_coverage = (
-            (
-                row_label,
-                (
-                    "CrossBoundTests.test_unrelated_reject",
-                    "CrossBoundTests.test_missing_reject",
-                ),
-                ("network-family-forbidden",),
-            ),
-        )
-        mutation_bindings = {
-            (row_label, "CrossBoundTests.test_unrelated_reject"): (),
-            (row_label, "CrossBoundTests.test_missing_reject"): (
-                "network-family-forbidden",
-            ),
-        }
-        with mock.patch.dict(globals(), {"CrossBoundTests": CrossBoundTests}), \
-            mock.patch.dict(COVERAGE_TEST_REJECT_BINDINGS, mutation_bindings), \
-            self.assertRaisesRegex(
-                AssertionError,
-                "CrossBoundTests.test_missing_reject.*matching rejection",
-            ):
-            self.assert_coverage_rows_execute(mutation_coverage)
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
+        unrelated_probe = ROW_WITNESS_PROBES["supplementary-groups"]
+        with self.assertRaisesRegex(AssertionError, "witness-code-mismatch"):
+            execute_row_witness_probe(witness, unrelated_probe, nonce="0" * 32)
 
     def test_coverage_oracle_rejects_noncanonical_child_error_text(self):
-        class UnstructuredChildFailureTests(unittest.TestCase):
-            def test_unstructured_child_failure(self):
-                completed = subprocess.run(
-                    [
-                        sys.executable,
-                        "-c",
-                        "import sys; "
-                        "sys.stderr.write('network-family-forbidden\\n'); "
-                        "raise SystemExit(23)",
-                    ],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertNotEqual(completed.returncode, 0)
-
-        row_label = "unstructured child text is not a reject envelope"
-        qualified_name = (
-            "UnstructuredChildFailureTests.test_unstructured_child_failure"
-        )
-        mutation_coverage = (
-            (row_label, (qualified_name,), ("network-family-forbidden",)),
-        )
-        with mock.patch.dict(
-            globals(), {"UnstructuredChildFailureTests": UnstructuredChildFailureTests}
-        ), mock.patch.dict(
-            COVERAGE_TEST_REJECT_BINDINGS,
-            {(row_label, qualified_name): ("network-family-forbidden",)},
-        ), self.assertRaisesRegex(
-            AssertionError, "declared reject codes were not exercised by a matching rejection"
-        ):
-            self.assert_coverage_rows_execute(mutation_coverage)
+        with self.assertRaisesRegex(FreshWorkerError, "worker-envelope-invalid"):
+            _parse_worker_envelope(b"network-family-forbidden\n")
 
     def test_coverage_oracle_rejects_a_direct_self_raised_verification_error(self):
-        class DirectSelfRaiseTests(unittest.TestCase):
-            def test_direct_self_raise(self):
-                with self.assertRaisesRegex(
-                    verifier.VerificationError, "^network-family-forbidden$"
-                ):
-                    raise verifier.VerificationError("network-family-forbidden")
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
 
-        row_label = "test-owned direct raise is not production provenance"
-        qualified_name = "DirectSelfRaiseTests.test_direct_self_raise"
-        mutation_coverage = (
-            (row_label, (qualified_name,), ("network-family-forbidden",)),
-        )
-        with mock.patch.dict(
-            globals(), {"DirectSelfRaiseTests": DirectSelfRaiseTests}
-        ), mock.patch.dict(
-            COVERAGE_TEST_REJECT_BINDINGS,
-            {(row_label, qualified_name): ("network-family-forbidden",)},
-        ), self.assertRaisesRegex(
-            AssertionError,
-            "declared reject codes were not exercised by a matching rejection",
-        ):
-            self.assert_coverage_rows_execute(mutation_coverage)
+        def direct_self_raise():
+            raise verifier.VerificationError(witness.expected_code)
+
+        with self.assertRaisesRegex(AssertionError, "witness-origin-mismatch"):
+            execute_row_witness_probe(witness, direct_self_raise, nonce="0" * 32)
 
     def test_coverage_oracle_rejects_a_forged_canonical_child_failure(self):
-        class ForgedCanonicalChildTests(unittest.TestCase):
-            def test_forged_canonical_child(self):
-                completed = subprocess.run(
-                    [
-                        sys.executable,
-                        "-c",
-                        "import sys; "
-                        "sys.stderr.write('{\"error\":\"network-family-forbidden\"}\\n'); "
-                        "raise SystemExit(23)",
-                    ],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(completed.returncode, 23)
-
-        row_label = "forged canonical child is not socket-probe provenance"
-        qualified_name = "ForgedCanonicalChildTests.test_forged_canonical_child"
-        mutation_coverage = (
-            (row_label, (qualified_name,), ("network-family-forbidden",)),
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
+        forged = subprocess.CompletedProcess(
+            args=["forged"], returncode=23,
+            stdout="", stderr='{"error":"uid-real-mismatch"}\n',
         )
-        with mock.patch.dict(
-            globals(), {"ForgedCanonicalChildTests": ForgedCanonicalChildTests}
-        ), mock.patch.dict(
-            COVERAGE_TEST_REJECT_BINDINGS,
-            {(row_label, qualified_name): ("network-family-forbidden",)},
-        ), self.assertRaisesRegex(
-            AssertionError,
-            "declared reject codes were not exercised by a matching rejection",
+        with mock.patch.object(subprocess, "run", return_value=forged), mock.patch.dict(
+            ROW_WITNESS_PROBES, {witness.probe_id: lambda: forged}, clear=True
         ):
-            self.assert_coverage_rows_execute(mutation_coverage)
+            result = run_row_witness_parent(witness)
+        self.assertNotEqual(result["pid"], os.getpid())
+        self.assertEqual(result["exception_code"], witness.expected_code)
+
+
+class RowWitnessArchitectureTests(unittest.TestCase):
+    def test_unrelated_production_gadget_cannot_satisfy_a_row_witness(self):
+        execute_probe = globals().get("execute_row_witness_probe")
+        self.assertTrue(callable(execute_probe), "explicit witness executor is missing")
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
+
+        def unrelated_production_gadget():
+            verifier._require_value(
+                "wrong", "expected", error_code=witness.expected_code
+            )
+
+        with self.assertRaisesRegex(AssertionError, "witness-origin-mismatch"):
+            execute_probe(witness, unrelated_production_gadget, nonce="0" * 32)
+
+    def test_parent_uses_real_spawn_despite_subprocess_and_registry_forgery(self):
+        run_witness = globals().get("run_row_witness_parent")
+        self.assertTrue(callable(run_witness), "parent-owned witness spawn is missing")
+        witness = ROW_WITNESS_BY_ROW_ID["process-identity-drift"]
+        forged = subprocess.CompletedProcess(
+            args=["forged"],
+            returncode=0,
+            stdout=(
+                '{"exception_code":"uid-real-mismatch","pid":1,'
+                '"probe_id":"process-identity-drift","nonce":"forged"}\n'
+            ),
+            stderr="",
+        )
+
+        with mock.patch.object(subprocess, "run", return_value=forged), mock.patch.dict(
+            ROW_WITNESS_PROBES,
+            {witness.probe_id: lambda: forged},
+            clear=True,
+        ):
+            result = run_witness(witness)
+
+        self.assertNotEqual(result["pid"], os.getpid())
+        self.assertEqual(result["probe_id"], witness.probe_id)
+        self.assertEqual(result["exception_code"], witness.expected_code)
+
+    def test_tampered_bound_test_source_fails_before_regression_execution(self):
+        run_regressions = globals().get("run_regression_suite_parent")
+        worker_error = globals().get("FreshWorkerError")
+        self.assertTrue(callable(run_regressions), "fresh regression runner is missing")
+        self.assertTrue(
+            isinstance(worker_error, type), "fresh worker error type is missing"
+        )
+        original = VERIFIER_TEST_PATH.read_bytes()
+        old = b'        slots = ("real", "effective", "saved", "filesystem")\n'
+        new = b'        slots = ("saved", "effective", "real", "filesystem")\n'
+        self.assertEqual(original.count(old), 1)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary)
+            copied_test = copied / VERIFIER_TEST_PATH.name
+            copied_test.write_bytes(original.replace(old, new, 1))
+            (copied / VERIFIER_PATH.name).write_bytes(VERIFIER_PATH.read_bytes())
+            (copied / RUNNER_PATH.name).write_bytes(RUNNER_PATH.read_bytes())
+            with self.assertRaisesRegex(worker_error, "source-digest-mismatch"):
+                run_regressions("process-identity-drift", test_path=copied_test)
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "--row-witness-worker":
+        raise SystemExit(row_witness_worker_main(sys.argv[2], sys.argv[3], sys.argv[4]))
     unittest.main()
