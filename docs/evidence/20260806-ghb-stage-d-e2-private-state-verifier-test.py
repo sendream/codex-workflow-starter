@@ -4,6 +4,9 @@ import contextlib
 import copy
 import dataclasses
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -80,6 +83,65 @@ def valid_input_binding() -> dict[str, object]:
             "PYTHONPATH": SOURCE_ROOT,
         },
     }
+
+
+def valid_proc_status() -> str:
+    return """Name:\tpython3
+Uid:\t997\t997\t997\t997
+Gid:\t988\t988\t988\t988
+Groups:\t
+CapInh:\t0000000000000000
+CapPrm:\t0000000000000000
+CapEff:\t0000000000000000
+CapBnd:\t0000000000000000
+CapAmb:\t0000000000000000
+NoNewPrivs:\t1
+"""
+
+
+def valid_process_kwargs() -> dict[str, object]:
+    return {
+        "groups": [],
+        "cwd": Path("/"),
+        "umask": 0o077,
+        "environment": {
+            "LC_ALL": "C.UTF-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": SOURCE_ROOT,
+        },
+        "expected": verifier.parse_input_binding(valid_input_binding()),
+    }
+
+
+def write_fake_proc(
+    root: Path,
+    *,
+    child_inode: int = 4026533001,
+    parent_inode: int = 4026533000,
+    interfaces: tuple[str, ...] = ("lo",),
+    ipv4_routes: tuple[str, ...] = (),
+    ipv6_routes: tuple[str, ...] = (),
+) -> None:
+    (root / "self/ns").mkdir(parents=True)
+    (root / "1/ns").mkdir(parents=True)
+    (root / "net").mkdir()
+    (root / "self/ns/net").symlink_to(f"net:[{child_inode}]")
+    (root / "1/ns/net").symlink_to(f"net:[{parent_inode}]")
+    device_rows = "".join(
+        f"  {name}: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n" for name in interfaces
+    )
+    (root / "net/dev").write_text(
+        "Inter-|   Receive                                                |  Transmit\n"
+        " face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n"
+        + device_rows,
+        encoding="ascii",
+    )
+    (root / "net/route").write_text(
+        "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+        + "".join(ipv4_routes),
+        encoding="ascii",
+    )
+    (root / "net/ipv6_route").write_text("".join(ipv6_routes), encoding="ascii")
 
 
 def valid_deployment_record() -> dict[str, object]:
@@ -362,6 +424,244 @@ class InputBindingTests(unittest.TestCase):
                 verifier.VerificationError, "binding-fields-invalid"
             ):
                 verifier.parse_input_binding(value)
+
+
+class ProcessContractTests(unittest.TestCase):
+    def test_valid_process_contract_reports_closed_observed_facts(self):
+        observed = verifier.verify_process_contract(
+            status_text=valid_proc_status(), **valid_process_kwargs()
+        )
+
+        self.assertEqual(
+            observed,
+            {
+                "uids": [997, 997, 997, 997],
+                "gids": [988, 988, 988, 988],
+                "groups": [],
+                "capabilities": {
+                    "CapInh": 0,
+                    "CapPrm": 0,
+                    "CapEff": 0,
+                    "CapBnd": 0,
+                    "CapAmb": 0,
+                },
+                "no_new_privs": 1,
+                "cwd": "/",
+                "umask": "0077",
+                "environment": {
+                    "LC_ALL": "C.UTF-8",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPATH": SOURCE_ROOT,
+                },
+            },
+        )
+
+    def test_each_uid_and_gid_slot_has_a_distinct_closed_rejection(self):
+        slots = ("real", "effective", "saved", "filesystem")
+        for field, valid_id in (("Uid", 997), ("Gid", 988)):
+            for index, slot in enumerate(slots):
+                values = [valid_id] * 4
+                values[index] += 1
+                mutated = valid_proc_status().replace(
+                    f"{field}:\t{valid_id}\t{valid_id}\t{valid_id}\t{valid_id}",
+                    f"{field}:\t" + "\t".join(str(value) for value in values),
+                )
+                error = f"{field.lower()}-{slot}-mismatch"
+                with self.subTest(field=field, slot=slot), self.assertRaisesRegex(
+                    verifier.VerificationError, f"^{error}$"
+                ):
+                    verifier.verify_process_contract(
+                        status_text=mutated, **valid_process_kwargs()
+                    )
+
+    def test_status_groups_and_runtime_groups_are_independently_empty(self):
+        cases = (
+            ("status", {"status_text": valid_proc_status().replace("Groups:\t\n", "Groups:\t44\n")}),
+            ("runtime", {"groups": [44]}),
+        )
+        for label, overrides in cases:
+            kwargs = valid_process_kwargs()
+            status_text = overrides.pop("status_text", valid_proc_status())
+            kwargs.update(overrides)
+            with self.subTest(label=label), self.assertRaisesRegex(
+                verifier.VerificationError, "^groups-not-empty$"
+            ):
+                verifier.verify_process_contract(status_text=status_text, **kwargs)
+
+    def test_each_capability_set_is_independently_zero(self):
+        for field in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"):
+            mutated = valid_proc_status().replace(
+                f"{field}:\t0000000000000000", f"{field}:\t0000000000000001"
+            )
+            with self.subTest(field=field), self.assertRaisesRegex(
+                verifier.VerificationError, f"^{field.lower()}-not-zero$"
+            ):
+                verifier.verify_process_contract(
+                    status_text=mutated, **valid_process_kwargs()
+                )
+
+    def test_no_new_privileges_cwd_and_umask_are_closed(self):
+        cases = (
+            ("no-new-privs", {"status_text": valid_proc_status().replace("NoNewPrivs:\t1", "NoNewPrivs:\t0")}, "no-new-privs-not-one"),
+            ("cwd", {"cwd": Path("/tmp")}, "cwd-mismatch"),
+            ("umask", {"umask": 0o022}, "umask-mismatch"),
+        )
+        for label, overrides, error in cases:
+            kwargs = valid_process_kwargs()
+            status_text = overrides.pop("status_text", valid_proc_status())
+            kwargs.update(overrides)
+            with self.subTest(label=label), self.assertRaisesRegex(
+                verifier.VerificationError, f"^{error}$"
+            ):
+                verifier.verify_process_contract(status_text=status_text, **kwargs)
+
+    def test_each_expected_environment_value_has_a_distinct_rejection(self):
+        for key in ("LC_ALL", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH"):
+            kwargs = valid_process_kwargs()
+            kwargs["environment"] = dict(kwargs["environment"])
+            kwargs["environment"][key] = "mutated"
+            error = f"environment-{key.lower().replace('_', '-')}-mismatch"
+            with self.subTest(key=key), self.assertRaisesRegex(
+                verifier.VerificationError, f"^{error}$"
+            ):
+                verifier.verify_process_contract(
+                    status_text=valid_proc_status(), **kwargs
+                )
+
+    def test_environment_is_exact_and_rejects_unknown_keys(self):
+        kwargs = valid_process_kwargs()
+        kwargs["environment"] = dict(kwargs["environment"])
+        kwargs["environment"]["HOME"] = "/synthetic/home"
+        with self.assertRaisesRegex(verifier.VerificationError, "^environment-keys-mismatch$"):
+            verifier.verify_process_contract(status_text=valid_proc_status(), **kwargs)
+
+    def test_proc_status_requires_each_field_once_and_well_formed(self):
+        cases = (
+            ("missing", valid_proc_status().replace("CapAmb:\t0000000000000000\n", "")),
+            ("duplicate", valid_proc_status() + "Uid:\t997\t997\t997\t997\n"),
+            ("malformed", valid_proc_status().replace("Uid:\t997\t997\t997\t997", "Uid:\t997\t997\t997")),
+        )
+        for label, status_text in cases:
+            with self.subTest(label=label), self.assertRaisesRegex(
+                verifier.VerificationError, "^proc-status-invalid$"
+            ):
+                verifier.read_proc_status(status_text)
+
+
+class NetworkNamespaceTests(unittest.TestCase):
+    def test_isolated_loopback_only_namespace_has_no_external_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(root)
+
+            self.assertEqual(
+                verifier.read_network_namespace_facts(root),
+                {
+                    "netns_inode": 4026533001,
+                    "parent_netns_inode": 4026533000,
+                    "interfaces": ["lo"],
+                    "ipv4_external_routes": [],
+                    "ipv6_external_routes": [],
+                },
+            )
+
+    def test_parent_network_namespace_reuse_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(root, child_inode=4026533000, parent_inode=4026533000)
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "^network-namespace-not-isolated$"
+            ):
+                verifier.read_network_namespace_facts(root)
+
+    def test_non_loopback_interface_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(root, interfaces=("lo", "eth0"))
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "^network-interfaces-invalid$"
+            ):
+                verifier.read_network_namespace_facts(root)
+
+    def test_ipv4_default_route_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(
+                root,
+                ipv4_routes=("eth0\t00000000\t0100007F\t0003\t0\t0\t0\t00000000\t0\t0\t0\n",),
+            )
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "^ipv4-external-routes-present$"
+            ):
+                verifier.read_network_namespace_facts(root)
+
+    def test_ipv6_default_route_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_fake_proc(
+                root,
+                ipv6_routes=(
+                    "00000000000000000000000000000000 00 00000000000000000000000000000000 00 "
+                    "00000000000000000000000000000000 00000064 00000000 00000000 00000001 eth0\n",
+                ),
+            )
+            with self.assertRaisesRegex(
+                verifier.VerificationError, "^ipv6-external-routes-present$"
+            ):
+                verifier.read_network_namespace_facts(root)
+
+
+class SocketAuditHookTests(unittest.TestCase):
+    def run_isolated_socket_creation(self, family: str) -> subprocess.CompletedProcess[str]:
+        program = f"""
+import importlib.util
+import socket
+spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER_PATH)!r})
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.install_socket_audit_hook()
+sock = socket.socket(socket.{family}, socket.SOCK_STREAM)
+sock.close()
+"""
+        return subprocess.run(
+            [sys.executable, "-I", "-c", program],
+            check=False,
+            capture_output=True,
+            text=True,
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
+        )
+
+    def test_af_unix_socket_creation_is_allowed(self):
+        result = self.run_isolated_socket_creation("AF_UNIX")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_inet_socket_creation_terminates_before_connect(self):
+        for family in ("AF_INET", "AF_INET6"):
+            result = self.run_isolated_socket_creation(family)
+            with self.subTest(family=family):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("network-family-forbidden", result.stderr)
+
+    def test_other_network_socket_families_are_closed_without_a_socket_syscall(self):
+        program = f"""
+import importlib.util
+import socket
+import sys
+spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER_PATH)!r})
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.install_socket_audit_hook()
+sys.audit("socket.__new__", None, socket.AF_PACKET, socket.SOCK_RAW, 0)
+"""
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", program],
+            check=False,
+            capture_output=True,
+            text=True,
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("network-family-forbidden", result.stderr)
 
 
 class DeploymentRecordTests(unittest.TestCase):

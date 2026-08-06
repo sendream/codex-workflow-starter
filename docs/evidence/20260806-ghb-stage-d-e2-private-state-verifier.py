@@ -5,6 +5,9 @@ import json
 import math
 import os
 import re
+import socket
+import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -69,6 +72,19 @@ EXACT_ARGV = (
 _SHA256_PATTERN = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _UTC_TIMESTAMP_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
+_NETNS_LINK_PATTERN = re.compile(r"net:\[([0-9]+)\]\Z")
+_PROCESS_STATUS_FIELDS = (
+    "Uid",
+    "Gid",
+    "Groups",
+    "CapInh",
+    "CapPrm",
+    "CapEff",
+    "CapBnd",
+    "CapAmb",
+    "NoNewPrivs",
+)
+_CAPABILITY_FIELDS = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
 
 _INPUT_BINDING_FIELDS = frozenset(
     {
@@ -154,6 +170,15 @@ class InputBinding:
 
 
 @dataclass(frozen=True)
+class ProcessStatus:
+    uids: tuple[int, int, int, int]
+    gids: tuple[int, int, int, int]
+    groups: tuple[int, ...]
+    capabilities: tuple[tuple[str, int], ...]
+    no_new_privs: int
+
+
+@dataclass(frozen=True)
 class DeploymentRecord:
     runtime_commit: str
     source_digest: str
@@ -173,6 +198,212 @@ class DeploymentRecord:
     replay_registry_path: Path
     canary_parent: Path
     canary_root: Path
+
+
+def _parse_decimal_fields(value: str, *, count: int) -> tuple[int, ...]:
+    fields = value.split()
+    if len(fields) != count or any(re.fullmatch(r"[0-9]+", field) is None for field in fields):
+        raise VerificationError("proc-status-invalid")
+    return tuple(int(field, 10) for field in fields)
+
+
+def read_proc_status(text: str) -> ProcessStatus:
+    if not isinstance(text, str):
+        raise VerificationError("proc-status-invalid")
+
+    selected: dict[str, str] = {}
+    for line in text.splitlines():
+        field, separator, value = line.partition(":")
+        if not separator or field not in _PROCESS_STATUS_FIELDS:
+            continue
+        if field in selected:
+            raise VerificationError("proc-status-invalid")
+        selected[field] = value
+    if set(selected) != set(_PROCESS_STATUS_FIELDS):
+        raise VerificationError("proc-status-invalid")
+
+    uids = _parse_decimal_fields(selected["Uid"], count=4)
+    gids = _parse_decimal_fields(selected["Gid"], count=4)
+    groups = _parse_decimal_fields(selected["Groups"], count=len(selected["Groups"].split()))
+    capabilities: list[tuple[str, int]] = []
+    for field in _CAPABILITY_FIELDS:
+        encoded = selected[field].strip()
+        if re.fullmatch(r"[0-9A-Fa-f]+", encoded) is None:
+            raise VerificationError("proc-status-invalid")
+        capabilities.append((field, int(encoded, 16)))
+    no_new_privs_values = _parse_decimal_fields(selected["NoNewPrivs"], count=1)
+
+    return ProcessStatus(
+        uids=(uids[0], uids[1], uids[2], uids[3]),
+        gids=(gids[0], gids[1], gids[2], gids[3]),
+        groups=groups,
+        capabilities=tuple(capabilities),
+        no_new_privs=no_new_privs_values[0],
+    )
+
+
+def verify_process_contract(
+    *,
+    status_text: str,
+    groups: list[int],
+    cwd: Path,
+    umask: int,
+    environment: Mapping[str, str],
+    expected: InputBinding,
+) -> dict[str, object]:
+    status = read_proc_status(status_text)
+    identity_slots = ("real", "effective", "saved", "filesystem")
+    for name, values, wanted in (
+        ("uid", status.uids, expected.expected_uid),
+        ("gid", status.gids, expected.expected_gid),
+    ):
+        for slot, value in zip(identity_slots, values, strict=True):
+            if value != wanted:
+                raise VerificationError(f"{name}-{slot}-mismatch")
+
+    if status.groups or groups:
+        raise VerificationError("groups-not-empty")
+    capabilities = dict(status.capabilities)
+    for field in _CAPABILITY_FIELDS:
+        if capabilities[field] != 0:
+            raise VerificationError(f"{field.lower()}-not-zero")
+    if status.no_new_privs != 1:
+        raise VerificationError("no-new-privs-not-one")
+    if cwd != Path("/"):
+        raise VerificationError("cwd-mismatch")
+    if type(umask) is not int or umask != 0o077:
+        raise VerificationError("umask-mismatch")
+
+    expected_environment = dict(expected.expected_environment)
+    missing = object()
+    for key, value in expected_environment.items():
+        if environment.get(key, missing) != value:
+            error_key = key.lower().replace("_", "-")
+            raise VerificationError(f"environment-{error_key}-mismatch")
+    if set(environment) != set(expected_environment):
+        raise VerificationError("environment-keys-mismatch")
+
+    return {
+        "uids": list(status.uids),
+        "gids": list(status.gids),
+        "groups": list(status.groups),
+        "capabilities": capabilities,
+        "no_new_privs": status.no_new_privs,
+        "cwd": str(cwd),
+        "umask": f"{umask:04o}",
+        "environment": dict(environment),
+    }
+
+
+def _read_netns_inode(path: Path) -> int:
+    try:
+        target = os.readlink(path)
+    except OSError as error:
+        raise VerificationError("network-namespace-invalid") from error
+    match = _NETNS_LINK_PATTERN.fullmatch(target)
+    if match is None:
+        raise VerificationError("network-namespace-invalid")
+    return int(match.group(1), 10)
+
+
+def _read_network_interfaces(path: Path) -> list[str]:
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()[2:]
+    except (OSError, UnicodeError) as error:
+        raise VerificationError("network-interfaces-invalid") from error
+    interfaces: list[str] = []
+    for line in lines:
+        name, separator, _facts = line.partition(":")
+        name = name.strip()
+        if not separator or not name or name in interfaces:
+            raise VerificationError("network-interfaces-invalid")
+        interfaces.append(name)
+    return sorted(interfaces)
+
+
+def _read_ipv4_external_routes(path: Path) -> list[str]:
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise VerificationError("ipv4-routes-invalid") from error
+    external: list[str] = []
+    for line in lines[1:]:
+        fields = line.split()
+        if len(fields) != 11 or re.fullmatch(r"[0-9A-Fa-f]{8}", fields[1]) is None:
+            raise VerificationError("ipv4-routes-invalid")
+        interface, destination = fields[0], fields[1]
+        is_loopback = interface == "lo" and (int(destination, 16) & 0xFF) == 127
+        if not is_loopback:
+            external.append(line)
+    return external
+
+
+def _read_ipv6_external_routes(path: Path) -> list[str]:
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise VerificationError("ipv6-routes-invalid") from error
+    external: list[str] = []
+    for line in lines:
+        fields = line.split()
+        if (
+            len(fields) != 10
+            or re.fullmatch(r"[0-9A-Fa-f]{32}", fields[0]) is None
+            or re.fullmatch(r"[0-9A-Fa-f]{2}", fields[1]) is None
+        ):
+            raise VerificationError("ipv6-routes-invalid")
+        destination, prefix_length, interface = fields[0], fields[1], fields[9]
+        is_loopback = (
+            interface == "lo"
+            and destination.lower() == "00000000000000000000000000000001"
+            and prefix_length.lower() == "80"
+        )
+        if not is_loopback:
+            external.append(line)
+    return external
+
+
+def read_network_namespace_facts(proc_root: Path = Path("/proc")) -> dict[str, object]:
+    child_inode = _read_netns_inode(proc_root / "self/ns/net")
+    parent_inode = _read_netns_inode(proc_root / "1/ns/net")
+    if child_inode == parent_inode:
+        raise VerificationError("network-namespace-not-isolated")
+
+    interfaces = _read_network_interfaces(proc_root / "net/dev")
+    if interfaces != ["lo"]:
+        raise VerificationError("network-interfaces-invalid")
+    ipv4_external_routes = _read_ipv4_external_routes(proc_root / "net/route")
+    if ipv4_external_routes:
+        raise VerificationError("ipv4-external-routes-present")
+    ipv6_external_routes = _read_ipv6_external_routes(proc_root / "net/ipv6_route")
+    if ipv6_external_routes:
+        raise VerificationError("ipv6-external-routes-present")
+
+    return {
+        "netns_inode": child_inode,
+        "parent_netns_inode": parent_inode,
+        "interfaces": interfaces,
+        "ipv4_external_routes": ipv4_external_routes,
+        "ipv6_external_routes": ipv6_external_routes,
+    }
+
+
+_socket_audit_hook_installed = False
+
+
+def _socket_audit_hook(event: str, args: tuple[object, ...]) -> None:
+    if event != "socket.__new__" or len(args) < 2:
+        return
+    family = args[1]
+    if family != socket.AF_UNIX:
+        raise VerificationError("network-family-forbidden")
+
+
+def install_socket_audit_hook() -> None:
+    global _socket_audit_hook_installed
+    if not _socket_audit_hook_installed:
+        sys.addaudithook(_socket_audit_hook)
+        _socket_audit_hook_installed = True
 
 
 def canonical_json_bytes(value: object) -> bytes:
