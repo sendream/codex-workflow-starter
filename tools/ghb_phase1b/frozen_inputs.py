@@ -84,6 +84,19 @@ def load_frozen_inputs(path: Path) -> FrozenInputs:
     )
 
 
+def _git_command(source: Path, *arguments: str) -> list[str]:
+    """Build one read-only Git command for the explicitly selected checkout."""
+
+    return [
+        "git",
+        "-c",
+        f"safe.directory={source}",
+        "-C",
+        str(source),
+        *arguments,
+    ]
+
+
 def assert_benchmark_tree_unchanged(
     source_root: Path,
     expected_commit: str,
@@ -117,14 +130,12 @@ def assert_benchmark_tree_unchanged(
             raise FrozenInputError(f"tracked path is outside benchmark: {path}")
     try:
         status = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(source),
+            _git_command(
+                source,
                 "status",
                 "--porcelain=v1",
                 "--untracked-files=all",
-            ],
+            ),
             check=False,
             capture_output=True,
             text=True,
@@ -149,16 +160,14 @@ def assert_benchmark_tree_unchanged(
                     + relative
                 )
         result = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(source),
+            _git_command(
+                source,
                 "diff",
                 "--exit-code",
                 expected_commit,
                 "--",
                 *paths,
-            ],
+            ),
             check=False,
             capture_output=True,
             text=True,
@@ -232,7 +241,14 @@ def stage_d_source_digest_at_commit(source_root: Path, commit: str) -> str:
     root = Path(source_root).resolve()
     try:
         listing = subprocess.run(
-            ["git", "-C", str(root), "ls-tree", "-r", "--name-only", commit, _STAGE_D_RUNTIME_ROOT],
+            _git_command(
+                root,
+                "ls-tree",
+                "-r",
+                "--name-only",
+                commit,
+                _STAGE_D_RUNTIME_ROOT,
+            ),
             check=False, capture_output=True,
         )
     except OSError as error:
@@ -248,7 +264,7 @@ def stage_d_source_digest_at_commit(source_root: Path, commit: str) -> str:
             continue
         try:
             payload = subprocess.run(
-                ["git", "-C", str(root), "show", f"{commit}:{relative}"],
+                _git_command(root, "show", f"{commit}:{relative}"),
                 check=False, capture_output=True,
             )
         except OSError as error:

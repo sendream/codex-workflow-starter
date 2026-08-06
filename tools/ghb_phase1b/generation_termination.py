@@ -6,7 +6,6 @@ import hashlib
 import base64
 import json
 import os
-import pwd
 import re
 import socket
 import stat
@@ -23,14 +22,7 @@ _UTC_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$
 # root is deliberately not packet- or environment-selected; tests inject an
 # explicit root into the pure functions below instead of weakening live
 # authority with an environment override.
-_DEFAULT_ROOT = (
-    Path(pwd.getpwuid(os.getuid()).pw_dir)
-    / ".local"
-    / "state"
-    / "codex-workflow"
-    / "ghb-stage-d"
-    / "termination"
-)
+_DEFAULT_ROOT_BASE = Path("/var/lib/ghb-stage-d/client-state")
 # The endpoint belongs to the separately managed authority service.  It is
 # intentionally outside the operator's writable home tree; a service install
 # must create the parent directory with a distinct UID and non-replaceable
@@ -583,7 +575,7 @@ def abort_completion_authority(
 def authority_root() -> Path:
     """Return the one process-authority-owned root for all generations."""
 
-    base = _DEFAULT_ROOT
+    base = _DEFAULT_ROOT_BASE / str(os.getuid()) / "termination"
     if not base.is_absolute():
         raise GenerationTerminationError("generation termination root must be absolute")
     if base.exists() and base.is_symlink():

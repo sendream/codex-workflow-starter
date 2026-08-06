@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import signal
 import stat
 import sys
@@ -76,6 +77,115 @@ else:
 
 
 class CodexBridgeTests(unittest.TestCase):
+    def test_live_bridge_forwards_only_the_closed_runtime_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "runtime"
+            node_bin = runtime / "bin"
+            codex_bin = runtime / "lib" / "node_modules" / "@openai" / "codex" / "bin"
+            node_bin.mkdir(parents=True)
+            codex_bin.mkdir(parents=True)
+            node = node_bin / "node"
+            node.write_text("#!/bin/sh\nexec /usr/bin/python3 \"$@\"\n", encoding="utf-8")
+            node.chmod(0o755)
+            executable = codex_bin / "codex.js"
+            marker = root / "codex-started"
+            expected_path = (
+                f"{node_bin}:"
+                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            )
+            expected_proxy = "http://127.0.0.1:18080"
+            executable.write_text(
+                "#!/usr/bin/env node\n"
+                "import os, pathlib, sys\n"
+                f"pathlib.Path({str(marker)!r}).write_text('started', encoding='utf-8')\n"
+                f"assert os.environ['PATH'] == {expected_path!r}\n"
+                f"assert os.environ['HTTP_PROXY'] == {expected_proxy!r}\n"
+                f"assert os.environ['HTTPS_PROXY'] == {expected_proxy!r}\n"
+                f"assert os.environ['ALL_PROXY'] == {expected_proxy!r}\n"
+                "assert os.environ['NO_PROXY'] == ''\n"
+                "out = pathlib.Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
+                "out.write_bytes((pathlib.Path(os.environ['CODEX_HOME']) / 'auth.json').read_bytes())\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o755)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(0o600)
+            outer_environment = {
+                "PATH": expected_path,
+                "HTTP_PROXY": expected_proxy,
+                "HTTPS_PROXY": expected_proxy,
+                "ALL_PROXY": expected_proxy,
+                "NO_PROXY": "",
+            }
+
+            with mock.patch.dict(os.environ, outer_environment, clear=True):
+                result = run_codex_bridge(
+                    _bundle(),
+                    codex_executable=str(executable),
+                    codex_home=home,
+                    codex_binary_digest=digest_codex_binary(executable),
+                    codex_home_digest=digest_codex_home(home),
+                    timeout_seconds=2,
+                )
+
+            self.assertEqual(
+                result,
+                canonical_candidate_output(_candidate(), channel_mode="rpc"),
+            )
+            self.assertEqual(marker.read_text(encoding="utf-8"), "started")
+
+    def test_live_bridge_rejects_host_environment_drift_before_codex_starts(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "runtime"
+            node_bin = runtime / "bin"
+            codex_bin = runtime / "lib" / "node_modules" / "@openai" / "codex" / "bin"
+            node_bin.mkdir(parents=True)
+            codex_bin.mkdir(parents=True)
+            node = node_bin / "node"
+            node.write_text("#!/bin/sh\nexec /usr/bin/python3 \"$@\"\n", encoding="utf-8")
+            node.chmod(0o755)
+            marker = root / "codex-started"
+            executable = codex_bin / "codex.js"
+            executable.write_text(
+                "#!/usr/bin/env node\n"
+                "import os, pathlib, sys\n"
+                f"pathlib.Path({str(marker)!r}).write_text('started', encoding='utf-8')\n"
+                "out = pathlib.Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
+                "out.write_bytes((pathlib.Path(os.environ['CODEX_HOME']) / 'auth.json').read_bytes())\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o755)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(0o600)
+            hostile_environment = {
+                "PATH": "/tmp/attacker-bin",
+                "HTTP_PROXY": "http://attacker.invalid:9999",
+                "HTTPS_PROXY": "http://attacker.invalid:9999",
+                "ALL_PROXY": "http://attacker.invalid:9999",
+                "NO_PROXY": "*",
+            }
+
+            with mock.patch.dict(os.environ, hostile_environment, clear=True):
+                with self.assertRaises(BridgeError):
+                    run_codex_bridge(
+                        _bundle(),
+                        codex_executable=str(executable),
+                        codex_home=home,
+                        codex_binary_digest=digest_codex_binary(executable),
+                        codex_home_digest=digest_codex_home(home),
+                        timeout_seconds=2,
+                    )
+
+            self.assertFalse(marker.exists())
+
     def test_model_route_is_explicit_and_not_latest_floating(self) -> None:
         self.assertEqual(BRIDGE_MODEL, "gpt-5.6-sol")
         self.assertEqual(BRIDGE_REASONING_EFFORT, "high")
@@ -391,7 +501,7 @@ class CodexBridgeTests(unittest.TestCase):
                 )
             self.assertLess(time.monotonic() - started, 2.0)
 
-    def test_direct_bridge_cli_works_through_empty_environment_adapter(self) -> None:
+    def test_direct_live_bridge_cli_rejects_an_empty_environment_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             home = root / "home"
@@ -434,9 +544,10 @@ class CodexBridgeTests(unittest.TestCase):
             result = adapter.run(
                 AgentRequest("bridge", root, _bundle(), 5, {})
             )
-        self.assertEqual(result.return_code, 0)
-        self.assertIsNone(result.failure_domain)
-        self.assertEqual(result.stdout, canonical_candidate_output(_candidate(), channel_mode="rpc"))
+        self.assertEqual(result.return_code, 2)
+        self.assertEqual(result.failure_domain, "candidate")
+        self.assertIn(b"environment drifted", result.stderr)
+        self.assertEqual(result.stdout, b"")
 
 
 if __name__ == "__main__":

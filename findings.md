@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（prepared-not-authorized）
+- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（permit expired unconsumed; Canary unexecuted）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -59,35 +59,40 @@
 | F46 | 外部 Authority socket 若保持 `0600`，不同 UID 客户端无法连接；仅拒绝同 UID 不能形成可部署的访问模型 | S1 | fixed-locally / deployment-review-pending | `f01b574`：socket `0660`、服务 UID/GID 与 socket access GID 分离、allowlisted client UID/GID、服务端 SO_PEERCRED 和客户端 pin；待真实跨进程部署证据 |
 | F47 | 新 Authority probe 将 `peer_uid/gid` 同时当作 socket/service owner 和 SO_PEERCRED peer，实际合同中的 1000 客户端身份会与 2000 服务身份冲突，真实部署会被拒绝 | S1 | fixed-locally / current-source-review-pending | `2832d12`：拆分 service UID/GID、client UID/GID 与 socket access GID，并增加构造参数和身份复用负向测试；仍需 fresh source-bound review |
 | F48 | Authority probe 的 PASS 结果可由调用方直接传入 `pass` 字符串构造，readiness 只校验 digest/status，不能独立证明 probe/rejection/restart 事实 | S1 | fixed-locally / current-source-review-pending | `2832d12`：typed raw facts、状态重算 verifier、统一 bundle binding 和 forged-pass tests；仍需 fresh source-bound review |
-| F49 | Authority deployment evidence 曾未绑定到 live authorization boundary；当前源码已完成 contract/evidence digest 绑定，但仍需独立复核和真实 E2H25 证据 | S1 | fixed-locally / external-evidence-pending | `2832d12`：统一 bundle verifier、manifest/authorization/live scope 绑定；可达服务不能替代完整 rejection/restart matrix |
-| F50 | 尚无不同 service/client UID/GID 的真实跨进程 probe/prepare/commit/abort/verify/restart e2e 工件 | S1 | open / blocks-review | independent max audit：本地 Mock/contract tests 不能替代 operator-owned service deployment and restart evidence |
-| F51 | typed raw fact 文件和 operator observation digest 目前仍由本地 probe/调用方提供，未绑定可信 Authority instance、freshness、ledger head、签名或独立采集通道 | S1 | open / blocks-review | `2832d12` 只完成结构化来源与 digest 校验；不能把自提交 raw fact 解释为外部部署证明，需 E2H25 operator evidence |
-| F52 | E2H24 已将 Authority contract/evidence digest 纳入 authorization scope、manifest 和 live admission，但 admission 仍只能验证提供的 bundle，不能替代 E2H25 的真实跨 UID/GID、重启和拒绝矩阵 | S1 | fixed-locally / external-evidence-pending | `manifest.py` 的统一 `verify_authority_deployment_binding()`；无合格 external bundle 时仍 fail-closed |
+| F49 | Authority deployment evidence 曾未绑定到 live authorization boundary | S1 | resolved / independently-reviewed | E2H25 fresh package + `verify_authority_deployment_binding()`；review digest `sha256:5678a9f3…c043` |
+| F50 | 曾缺少不同 service/client UID/GID 的真实跨进程 probe/prepare/commit/abort/verify/restart e2e 工件 | S1 | resolved / independently-reviewed | client `997:988`、service `999:989`、Socket `0660`、journal/setpriv provenance 与 live verifier PASS |
+| F51 | typed raw fact/operator observation 曾未绑定可信 Authority instance、freshness、ledger head、签名和独立采集通道 | S1 | resolved / bounded-pass | 14/14 raw-fact projection、HMAC Attestation、current ledger head、10 项 rejection matrix；旧 Attestation 过期后仍必须刷新 |
+| F52 | live admission 需独立重验 Authority bundle，不能只接受 caller bundle | S1 | resolved / bounded-pass | 独立 verifier 成功路径必经 AF_UNIX、双向 `SO_PEERCRED`、HMAC 与 current ledger head；不扩大为 M0/Screen/Formal |
 | F53 | Operator probe CLI 未传入 bounded raw-fact root，正向 probe 无法进入真实事实采集路径 | S1 | fixed-locally / review-pending | `2832d12`：CLI 增加 `--raw-fact-root` 并显式透传；需 fresh source-bound max review |
 | F54 | Operator restart observation 使用 `operator-observed` source 时与 passing probe 的 live-only step 规则互斥 | S1 | fixed-locally / review-pending | `2832d12`：仅 restart leaf 允许带 operator provenance；交易步骤仍要求 live-authority |
 | F55 | Completion Authority Attestation 若复用通用 completion HMAC 或接受任意 payload，会被离线伪造或跨用途重放 | S1 | resolved-locally / review-pending | `40fe079` + `550537c`：独立 attestation 域与派生密钥、closed body、challenge 一次性消费、ledger-head/source/runtime 绑定、live gate 外部 verify |
 | F56 | runtime 修复后 readiness、test receipt 和 run manifest 若仍绑定旧 HEAD/source，会造成当前证据自相矛盾 | S1 | resolved-locally | 当前回执 `sha256:781aae9e…`、readiness `sha256:37024664…`、run manifest `895da77b…` 均已绑定 `f6996eb` 与 `347/346/1` |
 | F57 | runtime commit 强化后旧测试夹具缺少 runtime_commit，导致 Live Permit 组合回归；若收据先于测试提交生成，test tree 会出现 dirty-tree 绑定 | S1 | resolved-locally | `f6996eb`：四处 synthetic permit fixture 补齐 runtime_commit；receipt/test-tree 已在最终 commit 后重算 |
 | F58 | Authority deployment evidence 缺少显式 `operator_attestation` 字段时，旧 verifier 仍接受重算 digest，导致 evidence top-level contract 非闭合 | S1 | resolved-locally / review-pending | `675e898`：closed field-set verifier、missing-field regression、tracked blocked evidence `operator_attestation=null`；receipt/readiness/run bindings refreshed |
-| F59 | Endpoint 合同已由用户提供并通过 canonical/materials 校验，但 Provider Epoch/Catalog 仍 unavailable，不能升级为 Screen/Formal 或 Provider 健康证明 | S1 | accepted-conditional / external-review-pending | `ddc13c0` 与 `docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`；Canary-only 条件证据，E2H25/F50/F51 仍硬阻断 |
-| F60 | 本地 Codex CLI 元数据已可安全绑定，但原始 Home 含额外 `tmp` 目录，不能直接作为 bounded Home | S1 | resolved-locally / snapshot-recheck-required | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；临时受控快照摘要已绑定，实际 Canary 前必须重新检查快照 |
-| F61 | Provider Epoch/Catalog 在 OpenAI 公共面不可观察；本地 CLI 摘要、network/egress digest 和 route contract 不能证明 Provider freshness 或健康 | S1 | hard-blocked | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；Canary-only，Screen/Formal/E2H25 继续阻断 |
+| F59 | Endpoint 合同已由用户提供并通过 canonical/materials 校验，但 Provider Epoch/Catalog 仍 unavailable，不能升级为 Screen/Formal 或 Provider 健康证明 | S1 | accepted-conditional / canary-only | `ddc13c0` 与 materials template；E2H25 已 bounded PASS，但 unavailable 证据仍只支持一次性 Canary |
+| F60 | 本地 Codex CLI 元数据已可安全绑定，但原始 Home 含额外 `tmp` 目录，不能直接作为 bounded Home | S1 | resolved / live-rechecked | authorization issuer 重新验证受控快照 shape 与摘要 `sha256:30874340…e23`；凭据内容未输出 |
+| F61 | Provider Epoch/Catalog 在 OpenAI 公共面不可观察；本地 CLI 摘要、network/egress digest 和 route contract 不能证明 Provider freshness 或健康 | S1 | accepted-conditional / canary-only | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md`；只允许一次 Canary，Screen/Formal 继续阻断 |
 | F62 | 独立复核发现 materials validator 对 approved argv、CLI/Home 路径和运行时摘要交叉绑定不足，可接受替换 argv 或独立 digest | S1 | resolved-locally / pushed-review-pending | `2729d6a` + `c0f505f`/`a0e0143`：closed argv shape、resolved bridge/CLI/Home paths、runtime/argv/provider-home digest cross-bind，以及回归测试 |
 | F63 | E2H32 修复后材料模板、测试回执、readiness 和 run manifest 必须同步提升 runtime/source/test-tree 绑定，否则当前证据会自相矛盾 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + refreshed `353/352/1` artifacts；Provider calls=0、authorization=false |
 | F64 | materials validator 必须拒绝空 argv/digest、缺失或伪造 bridge/CLI/Home 路径，并将解析实体与运行时摘要闭合绑定 | S1 | resolved-locally / review-pending | `a0e0143` + `9f98ebc`：live host validator 保留 strict resolved path/entity checks；draft validator 只做 clone-portable static checks |
 | F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + official receipt regeneration：`353/352/1`、receipt `sha256:c5848901…`、run `sha256:e47655f0…`、readiness `sha256:dcbeec06…` |
-| F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved-locally / code-review-local-pass / external-evidence-blocked | `9f98ebc`：`validate_materials_draft()` 仅做结构/摘要/安全路径语法校验；`validate_materials_runtime()` 才显式读取主机 CLI/Home；新增无凭据回归测试；receipt/readiness/run/template 已重绑 `353/352/1`；最新独立 max review 确认本地边界通过，但 E2H25/F50/F51 仍未闭合 |
-| F67 | Authority 部署探针曾直接读取服务私有 Ledger；因服务目录权限不可读而将 Ledger Head 编码为 `sha256("<unavailable>")`，造成交易事实的假证据 | S1 | resolved-locally / fresh-source-review-pending | `c7b7562`：删除私有文件 digest fallback，commit/abort 前后统一使用 Authority Socket `probe.ledger_head`，并加入禁止 `_file_digest` 的回归测试；E2H25/F50/F51 仍未闭合 |
+| F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved / independently-reviewed | `validate_materials_draft()` 保持 credential-free；只有当前 live authorization issuer 显式重算 bounded Home digest |
+| F67 | Authority 部署探针曾直接读取服务私有 Ledger；因权限不可读而把 Ledger Head 编码为伪摘要 | S1 | resolved / independently-reviewed | `c7b7562` 使用 Authority Socket ledger head；E2H25 reviewer 已复算 transaction/restart/rejection 证据链 |
+| F68 | e2 Canary permit 若未绑定新鲜 Authority package、独立 live verification、当前 Home/argv 和 I2 review，可能复用过期或漂移证据 | S1 | resolved / authorization-only / expired-unconsumed | E2H40 package canonical `sha256:134b2b99…4bc0`；1 attempt / 1 call / 120s；Provider calls=0、未执行；到期后不得复用 |
+| F69 | live Sandbox 已设置 bound Node PATH 和本地 Egress Proxy，但 Bridge 构造 Codex 子进程环境时全部丢弃，真实 `#!/usr/bin/env node` 入口在 Provider 前以 127 退出 | S1 | fixed-in-worktree / commit-review-pending | 实际零模型复现 + `test_live_bridge_forwards_only_the_closed_runtime_environment`；Bridge 只接受精确 PATH/proxy，host drift 在 Codex 启动前拒绝 |
+| F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | fixed-in-worktree / deployment-pending | 固定 `/var/lib/ghb-stage-d/client-state/<uid>/termination`；root-owned source/Node 与私有 bounded Home/run roots 运维手册 |
+| F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | fixed-in-worktree / commit-review-pending | 三个只读 Git 路径使用局部 `-c safe.directory=<resolved source>`；真实 `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` 测试通过 |
 
 ## Current independent-review synthesis
 
+- 2026-08-06 隔离 `gpt-5.6-sol + max` reviewer 对 E2H25 给出 bounded `PASS`：关闭 socket-access、cross-UID/GID、source/runtime、HMAC Attestation、current ledger head 与 rejection matrix 前置项；记录见 `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`。旧 NO-GO 仅保留历史，不再代表当前 E2H25 状态。
 - 最新 `gpt-5.6-sol + max` 审查对 `2cdd5d4` 的结论为 `NO-GO`：正式 Suite 原始工件不可复核，且指出测试回执路径可能读取 Codex Home；本地已由 `9f98ebc` 将 draft/runtime 校验分离并重新生成 `353/352/1` 证据，待最终推送后 fresh source-bound 复核。
 - 本轮本地修复只解决可在仓库内证明的部分：typed raw facts、source/provenance 字段闭合、叶子状态重算、统一 Authority bundle verifier，以及 manifest/authorization/live admission 的 contract/evidence digest 绑定。
 - 不把 `operator_observation_digest`、本地 raw fact path、合成 PASS fixture 或 digest 自洽当作 E2H25；可信部署仍需要 operator-owned 真实服务、不同 UID/GID、socket/key/ledger 身份、prepare/commit/verify/abort/restart/replay/rejection matrix 和可复核的原始工件。
-- 因此当前允许进入的是“推送 → 精确 source-bound max review”，不允许生成 e2 permit、调用 Provider、运行 Transport Canary、Screen 或 Formal。
-- E2H27 后仍保持同一边界：本地 Attestation 验证闭合不等于 operator-owned Authority 已部署；必须先推送并完成新的精确 source-bound max review，再由 operator 提供真实跨 UID/GID、重启、拒绝矩阵和可信 ledger/签名证据。
-- E2H37 修复后，草稿材料验证与 live host 验证已分离；测试回执和独立 source review 不应调用 `validate_materials_runtime()`，也不应读取 Provider Home。该修复不改变 E2H25/F50/F51 的外部阻断。
-- E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当前本地回归为 `356/355/1`，fresh source-bound review 仍待推送后执行；E2H25/F50/F51 继续阻断。
+- exact e2 一次性 Canary authorization package 已完成签发和独立机械复核；当前仍未调用 Provider、未运行 Transport Canary、Screen 或 Formal。该短时窗口已过期，实际执行前必须重新签发，不得复用。
+- E2H27 的历史边界仍有效：本地 Attestation 自测不等于 operator-owned Authority。该外部前置现已由 E2H25 bundle 与独立 source-bound reviewer bounded 关闭；旧 Attestation 过期后必须重新签发。
+- E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
+- E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当前本地回归为 `356/355/1`，E2H25/F50/F51 已由 fresh source-bound review bounded 关闭；短时 Attestation 过期后仍必须重新签发，不能重用旧 admission。
 
 ## Errors / Failed Attempts
 
@@ -95,6 +100,8 @@
 |---|---|---|---|---|
 | E1 | Terra/xhigh Screen | 40 trials all return code 2 | exact provider/CLI cause unavailable by design | new Generation + typed failure evidence |
 | E2 | historical e1 Sol/high Canary | exactly one attempt; bridge/CLI classified `provider/unknown_nonzero_exit`, return code 2 | provider 原始回执未保留，不能把 bridge/CLI 分类升级为 provider 已确认结论 | do not retry; record redacted canonical result, terminate the generation, and request independent review |
+| E3 | e2 authorization issuer 首次从 `/tmp` 直接执行 | `ModuleNotFoundError: tools`，未产生授权包、未调用 Provider | Python 将脚本目录而非仓库根目录置于 import path | 在调用边界显式设置只读 `PYTHONPATH=/home/lsy/code/codex-workflow`；同一脚本随后成功并通过独立校验 |
+| E4 | e2 Real Canary 启动前的零模型 shebang 复现 | `/usr/bin/env: 'node': No such file or directory`，return code 127；Provider calls=0、permit 未消费 | Bridge 清空了 Sandbox 已固定的 PATH；同一路径还会丢失 loopback proxy 变量 | E2H41 TDD 修复闭合子进程环境；在重新提交/部署/审核前不执行 Canary |
 
 ## Decisions
 
@@ -110,7 +117,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：推送 `f6996eb` 及证据/根状态提交，先做 code-only source-bound max review；随后补齐 E2H25 operator-owned Authority 工件，再做最终 source-bound review。未完成两步且未精确授权前不调用 Provider。
+- Next safe action：先提交 E2H41–E2H43，按运维手册部署 `997:988` 可达的源码/Node/Home/state/run roots，刷新材料并完成新 source-bound review；只有 review PASS 后才重新走短时 refresh/verify/issue。当前不得调用 Provider。
 
 ## Knowledge Promotion
 

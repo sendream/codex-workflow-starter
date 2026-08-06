@@ -1,0 +1,57 @@
+{
+  "record_type": "stage_d_source_bound_prelive_review_v1",
+  "reviewer_id": "/root/e2h25_final_i2_review",
+  "reviewed_head": "92a513285ef028da24830e4e037532ca0f3a5c65",
+  "runtime_head": "c7b7562dee370dd5e947a290416fa795d79da878",
+  "source_digest": "sha256:fb03662c0241437b27178e12ebe12ab9b0f2573472d5c10fc46b1da778c61528",
+  "verdict": "PASS",
+  "scope": [
+    "e2h25-authority-socket-access",
+    "cross-uid-gid-live-verification",
+    "source-runtime-closure",
+    "authority-attestation-ledger-binding",
+    "single-e2-transport-canary-prerequisite"
+  ],
+  "model_calls": 0,
+  "credentials_read": false,
+  "permit_generated": false,
+  "authorization_generated": false,
+  "attestation_generated": false,
+  "non_authorizing": true,
+  "phase1b_readiness": {
+    "status": "canary-packet-preparation-only",
+    "can_prepare_single_use_canary_packet": true,
+    "can_authorize_or_run_canary": false,
+    "screen_formal": "hard-blocked"
+  },
+  "evidence": {
+    "template_status": "prepared-not-authorized",
+    "template_source_digest_matches": true,
+    "test_command": "independent canonical/link/source/OS-provenance review against the exact frozen files",
+    "zero_model_tests": {
+      "passed": 15,
+      "failed": 0
+    },
+    "provider_called": false,
+    "refresh_package_file_digest": "sha256:d3a681cfa4486b228e115f6ee886f4052fd0aeada1afe7f9eb859208b17ff9e2",
+    "refresh_package_digest": "sha256:09692e402a182d173e7f71d92949be48268aeffe22221e75213f548c2a21866f",
+    "independent_result_file_digest": "sha256:5e3008ede85c62606eee7ab13bffa1877c98c2972a946bcb4137d89cef27d22a",
+    "independent_result_digest": "sha256:9ecd4c321bdd1cf746423243d3837d7cbe865d0c3850f2ba16b2a16f424b7a78",
+    "authority_contract_digest": "sha256:113bca18b6e738443ad5da2616cca4499626fde2bdf930dd05206143db32d120",
+    "authority_evidence_digest": "sha256:02d94ff32f77343ce0fa31bf0c9553ec80c1f1cc06644c932a618bf8c5deac72",
+    "authority_key_id": "sha256:414c350184a2313a71fc1c4b8794b2268e1e948bef3b56e4caf87733b58f6452",
+    "ledger_head": "sha256:56f8b61ebec75c13e9623766790d719b66a20c64bb303f1c72435ba7a0983a54",
+    "verifier_uid": 997,
+    "verifier_gid": 988,
+    "supplementary_groups": [],
+    "verified_at_utc": "2026-08-06T03:47:00Z",
+    "attestation_expires_at_utc": "2026-08-06T03:56:54Z"
+  },
+  "limitations": [
+    "The reviewed Authority attestation is expired and cannot be reused for a new admission.",
+    "The review closes only the E2H25 socket-access prerequisite for one e2 Transport Canary.",
+    "It does not authorize Screen, Formal, global M0, Instrument Attestation, production, or repeated Canary execution.",
+    "The evidence is operator/root-domain local process evidence, not IMA or auditd executed-bytes proof."
+  ],
+  "review_record_digest": "sha256:5678a9f35c04b28c0eaf7b2698cf1493663ff749251a2fa6f47fbc15c846c043"
+}

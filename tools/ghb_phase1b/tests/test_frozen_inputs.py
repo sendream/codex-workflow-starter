@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,11 +68,52 @@ class FrozenInputsTests(unittest.TestCase):
             tracked_paths=("experiments/generic-harness-benchmark/runner/cli.py",),
         )
         command = run.call_args.args[0]
-        self.assertEqual(command[:3], ["git", "-C", str(Path.cwd())])
+        self.assertEqual(
+            command[:5],
+            [
+                "git",
+                "-c",
+                f"safe.directory={Path.cwd()}",
+                "-C",
+                str(Path.cwd()),
+            ],
+        )
         self.assertEqual(
             command[-2:], ["--", "experiments/generic-harness-benchmark/runner/cli.py"]
         )
         self.assertNotIn("checkout", command)
+
+    def test_tree_check_accepts_only_the_explicit_root_owned_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            runtime = root / "experiments" / "generic-harness-benchmark" / "runner"
+            runtime.mkdir(parents=True)
+            (runtime / "cli.py").write_text("print('fixture')\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "fixture"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "fixture@example.invalid"],
+                check=True,
+            )
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture"], check=True)
+            commit = subprocess.check_output(
+                ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+            ).strip()
+
+            with mock.patch.dict(
+                os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}, clear=False
+            ):
+                assert_benchmark_tree_unchanged(
+                    root,
+                    commit,
+                    tracked_paths=(
+                        "experiments/generic-harness-benchmark/runner/cli.py",
+                    ),
+                )
 
     def test_tree_check_rejects_paths_outside_frozen_benchmark(self) -> None:
         with self.assertRaises(FrozenInputError):

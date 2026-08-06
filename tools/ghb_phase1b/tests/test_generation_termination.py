@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import hashlib
 import os
-import pwd
 import socket
 import tempfile
 import unittest
@@ -135,7 +134,11 @@ class GenerationTerminationTests(unittest.TestCase):
                 server.close()
 
     def test_live_authority_root_is_durable_and_not_environment_overridable(self) -> None:
-        expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
+        expected = (
+            Path("/var/lib/ghb-stage-d/client-state")
+            / str(os.getuid())
+            / "termination"
+        )
         with tempfile.TemporaryDirectory() as raw:
             with mock.patch.dict(
                 os.environ,
@@ -145,9 +148,20 @@ class GenerationTerminationTests(unittest.TestCase):
                 self.assertNotEqual(generation_termination.authority_root(), Path(raw) / "attacker-controlled")
 
     def test_home_environment_cannot_move_operator_authority_root(self) -> None:
-        expected = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "state" / "codex-workflow" / "ghb-stage-d" / "termination"
+        expected = (
+            Path("/var/lib/ghb-stage-d/client-state")
+            / str(os.getuid())
+            / "termination"
+        )
         with mock.patch.dict(os.environ, {"HOME": "/tmp/reviewer-controlled-home"}):
             self.assertEqual(generation_termination.authority_root(), expected)
+
+    def test_authority_root_is_scoped_by_numeric_client_uid_not_passwd_home(self) -> None:
+        with mock.patch.object(generation_termination.os, "getuid", return_value=4242):
+            self.assertEqual(
+                generation_termination.authority_root(),
+                Path("/var/lib/ghb-stage-d/client-state/4242/termination"),
+            )
 
     def test_receipt_consumption_path_is_digest_keyed_under_authority(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

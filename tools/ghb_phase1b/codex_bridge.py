@@ -30,6 +30,7 @@ from typing import Mapping
 try:  # Direct-file execution is the authorized Stage-D argv shape.
     from .case_contract import CaseContractError, parse_candidate_trial_output
     from .failure_taxonomy import classify_process_failure, diagnostic_bytes
+    from .egress_guard import EGRESS_GUARD_PROXY_PORT
     from .generation_contract import SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT
     from .network_policy import (
         NetworkPolicyError,
@@ -47,6 +48,9 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     from tools.ghb_phase1b.failure_taxonomy import (  # type: ignore[no-redef]
         classify_process_failure,
         diagnostic_bytes,
+    )
+    from tools.ghb_phase1b.egress_guard import (  # type: ignore[no-redef]
+        EGRESS_GUARD_PROXY_PORT,
     )
     from tools.ghb_phase1b.generation_contract import (  # type: ignore[no-redef]
         SOL_HIGH_MODEL,
@@ -73,6 +77,7 @@ _MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
 _MAX_HOME_TOTAL_BYTES = 128 * 1024 * 1024
 PROVIDER_HOME_ALLOWLIST = ("auth.json", "config.toml")
 _PERMISSION_PROFILE = "stage_d_canary"
+_CLOSED_SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
 class BridgeError(ValueError):
@@ -87,6 +92,35 @@ def _codex_runtime_read_root(executable: Path) -> Path:
         if (parent / "bin" / "node").is_file():
             return parent
     return real
+
+
+def _closed_provider_environment(
+    *, executable: Path, codex_home: Path, require_live_proxy: bool
+) -> dict[str, str]:
+    """Return the complete non-inherited environment for one Codex child."""
+
+    runtime_root = _codex_runtime_read_root(executable)
+    environment = {
+        "CODEX_HOME": str(codex_home),
+        "HOME": str(codex_home),
+        "NO_COLOR": "1",
+        "PATH": f"{runtime_root / 'bin'}:{_CLOSED_SYSTEM_PATH}",
+        "TERM": "dumb",
+    }
+    if require_live_proxy:
+        proxy = f"http://127.0.0.1:{EGRESS_GUARD_PROXY_PORT}"
+        live_environment = {
+            "ALL_PROXY": proxy,
+            "HTTP_PROXY": proxy,
+            "HTTPS_PROXY": proxy,
+            "NO_PROXY": "",
+            "PATH": environment["PATH"],
+        }
+        for key, expected in live_environment.items():
+            if os.environ.get(key) != expected:
+                raise BridgeError("live Codex environment drifted from the sandbox contract")
+        environment.update(live_environment)
+    return environment
 
 
 def _toml_string(value: str) -> str:
@@ -904,12 +938,11 @@ def run_codex_bridge(
             codex_script=codex_script,
         )
         validate_codex_exec_argv(argv, expected_codex_home=codex_home)
-        environment = {
-            "CODEX_HOME": str(codex_home),
-            "HOME": str(codex_home),
-            "NO_COLOR": "1",
-            "TERM": "dumb",
-        }
+        environment = _closed_provider_environment(
+            executable=executable,
+            codex_home=codex_home,
+            require_live_proxy=codex_script is None,
+        )
         process = subprocess.Popen(
             argv,
             cwd=Path.cwd(),
