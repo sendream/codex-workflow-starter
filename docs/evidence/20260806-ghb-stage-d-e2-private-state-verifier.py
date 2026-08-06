@@ -283,14 +283,10 @@ _PRIVATE_HOME_ENTRIES = ("auth.json",)
 _MAX_PRIVATE_FILE_BYTES = 64 * 1024 * 1024
 _MAX_PRIVATE_TOTAL_BYTES = 128 * 1024 * 1024
 _RUNTIME_COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
+_DEPLOYED_NAMESPACE_PREFIX = "_stage_d_deployed_"
 _FORBIDDEN_DEPLOYED_MODULES = frozenset(
     {"adapter", "authorization", "authority_deployment", "coordinator", "live_boundary", "transport_canary"}
 )
-_verified_deployed_imports: dict[tuple[Path, str, str], DeployedRuntimeImports] = {}
-
-
-def _deployed_import_key(record: DeploymentRecord) -> tuple[Path, str, str]:
-    return (record.source_root, record.runtime_commit, record.source_digest)
 
 
 def _make_namespace_package(name: str, path: Path) -> types.ModuleType:
@@ -302,59 +298,61 @@ def _make_namespace_package(name: str, path: Path) -> types.ModuleType:
     return package
 
 
-class _DeployedImportAllowlist:
-    def __init__(self, namespace: str):
-        self.namespace = namespace
+def _resolved_within_source(path: object, source_root: Path) -> Path:
+    if not isinstance(path, str) or not path:
+        raise VerificationError("deployed-import-origin-invalid")
+    try:
+        resolved = Path(path).resolve(strict=True)
+        resolved.relative_to(source_root)
+    except (OSError, ValueError) as error:
+        raise VerificationError("deployed-import-origin-invalid") from error
+    return resolved
 
-    def find_spec(self, fullname: str, _path: object = None, _target: object = None) -> None:
-        if (
-            fullname.startswith(self.namespace + ".")
-            and fullname.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES
-        ):
+
+class _DeployedImportAllowlist:
+    def __init__(self, namespace: str, source_root: Path):
+        self.namespace = namespace
+        self.source_root = source_root
+
+    def find_spec(
+        self, fullname: str, path: object = None, target: object = None
+    ) -> importlib.machinery.ModuleSpec | None:
+        if not fullname.startswith(self.namespace + "."):
+            return None
+        if fullname.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES:
             raise VerificationError("deployed-import-forbidden")
-        return None
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+        if spec is None:
+            raise VerificationError("deployed-import-origin-invalid")
+        search_locations = spec.submodule_search_locations
+        if spec.origin is None:
+            if search_locations is None:
+                raise VerificationError("deployed-import-origin-invalid")
+        else:
+            _resolved_within_source(spec.origin, self.source_root)
+        if search_locations is not None:
+            locations = tuple(search_locations)
+            if not locations:
+                raise VerificationError("deployed-import-origin-invalid")
+            for location in locations:
+                _resolved_within_source(location, self.source_root)
+        return spec
 
 
 def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
     source_root = Path(source_root)
-    namespace = "_stage_d_deployed_" + hashlib.sha256(
-        str(source_root).encode("utf-8")
-    ).hexdigest()[:24]
-    before_modules = frozenset(sys.modules)
-    import_allowlist = _DeployedImportAllowlist(namespace)
+    if any(name.startswith(_DEPLOYED_NAMESPACE_PREFIX) for name in sys.modules):
+        raise VerificationError("deployed-import-namespace-contaminated")
+    namespace = _DEPLOYED_NAMESPACE_PREFIX + os.urandom(16).hex()
+    import_allowlist = _DeployedImportAllowlist(namespace, source_root)
     sys.modules[namespace] = _make_namespace_package(namespace, source_root)
-    sys.path.insert(0, str(source_root))
     sys.meta_path.insert(0, import_allowlist)
-    completed = False
     try:
         bridge = importlib.import_module(f"{namespace}.tools.ghb_phase1b.codex_bridge")
         frozen = importlib.import_module(f"{namespace}.tools.ghb_phase1b.frozen_inputs")
         termination = importlib.import_module(
             f"{namespace}.tools.ghb_phase1b.generation_termination"
         )
-        requested = (
-            (bridge, "codex_bridge.py"),
-            (frozen, "frozen_inputs.py"),
-            (termination, "generation_termination.py"),
-        )
-        expected_parent = source_root / "tools" / "ghb_phase1b"
-        for module, filename in requested:
-            origin = getattr(module, "__file__", None)
-            if not isinstance(origin, str):
-                raise VerificationError("deployed-import-origin-invalid")
-            try:
-                resolved_origin = Path(origin).resolve(strict=True)
-            except OSError as error:
-                raise VerificationError("deployed-import-origin-invalid") from error
-            if resolved_origin != (expected_parent / filename).resolve(strict=True):
-                raise VerificationError("deployed-import-origin-invalid")
-        newly_loaded = frozenset(sys.modules) - before_modules
-        if any(
-            name.startswith(namespace + ".")
-            and name.rsplit(".", 1)[-1] in _FORBIDDEN_DEPLOYED_MODULES
-            for name in newly_loaded
-        ):
-            raise VerificationError("deployed-import-forbidden")
         exports = DeployedRuntimeImports(
             validate_provider_home_shape=getattr(bridge, "validate_provider_home_shape", None),
             stage_d_source_digest=getattr(frozen, "stage_d_source_digest", None),
@@ -371,7 +369,6 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
             )
         ):
             raise VerificationError("deployed-import-exports-invalid")
-        completed = True
         return exports
     except VerificationError:
         raise
@@ -382,12 +379,9 @@ def _import_deployed_runtime(source_root: Path) -> DeployedRuntimeImports:
             sys.meta_path.pop(0)
         elif import_allowlist in sys.meta_path:
             sys.meta_path.remove(import_allowlist)
-        if sys.path and sys.path[0] == str(source_root):
-            sys.path.pop(0)
-        if not completed:
-            for name in tuple(sys.modules):
-                if name == namespace or name.startswith(namespace + "."):
-                    sys.modules.pop(name, None)
+        for name in tuple(sys.modules):
+            if name == namespace or name.startswith(namespace + "."):
+                sys.modules.pop(name, None)
 
 
 def _run_source_git(source_root: Path, *arguments: str) -> str:
@@ -414,7 +408,9 @@ def _run_source_git(source_root: Path, *arguments: str) -> str:
     return completed.stdout
 
 
-def verify_deployed_source(record: DeploymentRecord) -> dict[str, object]:
+def _verify_deployed_source_once(
+    record: DeploymentRecord,
+) -> tuple[dict[str, object], DeployedRuntimeImports]:
     if not isinstance(record, DeploymentRecord):
         raise VerificationError("deployment-record-required")
     source_root = Path(record.source_root)
@@ -463,8 +459,7 @@ def verify_deployed_source(record: DeploymentRecord) -> dict[str, object]:
         raise VerificationError("source-digest-unavailable") from error
     if type(observed_digest) is not str or observed_digest != record.source_digest:
         raise VerificationError("source-digest-mismatch")
-    _verified_deployed_imports[_deployed_import_key(record)] = deployed
-    return {
+    facts = {
         "record_type": "stage-d-deployed-source-verification-v1",
         "status": "pass",
         "path": str(resolved),
@@ -474,13 +469,12 @@ def verify_deployed_source(record: DeploymentRecord) -> dict[str, object]:
         "git_remote_count": 0,
         "stage_d_source_digest": observed_digest,
     }
+    return facts, deployed
 
 
-def _require_verified_deployed_imports(record: DeploymentRecord) -> DeployedRuntimeImports:
-    try:
-        return _verified_deployed_imports[_deployed_import_key(record)]
-    except KeyError as error:
-        raise VerificationError("deployed-source-not-verified") from error
+def verify_deployed_source(record: DeploymentRecord) -> dict[str, object]:
+    facts, _deployed = _verify_deployed_source_once(record)
+    return facts
 
 
 def _stable_stat_fields(observed: os.stat_result) -> tuple[int, ...]:
@@ -813,7 +807,7 @@ def scan_directory_twice(
 def verify_provider_home(record: DeploymentRecord) -> dict[str, object]:
     if not isinstance(record, DeploymentRecord):
         raise VerificationError("deployment-record-required")
-    deployed = _require_verified_deployed_imports(record)
+    _source_facts, deployed = _verify_deployed_source_once(record)
     if (
         record.client_uid != EXPECTED_UID
         or record.client_gid != EXPECTED_GID
@@ -1287,9 +1281,9 @@ def closed_authority_projection(value: object) -> dict[str, object]:
 def verify_authority(record: DeploymentRecord) -> dict[str, object]:
     if not isinstance(record, DeploymentRecord):
         raise VerificationError("deployment-record-required")
-    deployed = _require_verified_deployed_imports(record)
     if not _socket_audit_hook_installed:
         raise VerificationError("socket-audit-hook-required")
+    _source_facts, deployed = _verify_deployed_source_once(record)
     if (
         record.client_uid != EXPECTED_UID
         or record.client_gid != EXPECTED_GID
