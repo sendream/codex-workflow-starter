@@ -84,7 +84,7 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | design-approved / implementation-pending | `2026-08-06-stage-d-private-deployment-evidence-closure-design.md`：Runtime 闭包外 verifier、metadata-only 输出、root-owned 证据包和独立重算 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | approach-approved / design-revised-user-review-pending | 修订规格增加外部锚定 runner/verifier digest、实际执行 FD、完整进程身份、稳定路径扫描、isolated net namespace 和窄化主张；实现尚未开始 |
 
 ## Current independent-review synthesis
 
@@ -97,6 +97,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
+- E2H48 首轮隔离设计审查结论为 `CHANGES_REQUIRED`，无 Runtime/Test Receipt 漂移；四项 S1 已吸收进修订规格，记录见 `docs/evidence/20260806-ghb-stage-d-private-deployment-design-review.md`。修订规格仍须用户确认，尚未进入 writing-plans。
 
 ## Errors / Failed Attempts
 
@@ -121,7 +122,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：E2H46 已对 `8bb6bc30...` 给出 deployment-entry PASS；由 operator 以交互 `sudo` 部署 `997:988` 可达的源码/Node/Home/state/run roots，再完成 source/deployment-bound review。只有该复核 PASS 后才重新走短时 refresh/verify/issue；当前不得调用 Provider。
+- Next safe action：用户审阅 E2H48 修订规格；确认后编写 TDD 实施计划。随后才实现 Runtime 外 runner/verifier、生成 UID 997 root-owned 证据包并做新的 deployment-bound review；当前不得调用 Provider。
 
 ## Knowledge Promotion
 

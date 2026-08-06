@@ -23,7 +23,7 @@
 | S-scope | host-owned release boundary | runtime/authority source closure is frozen | compare source, runtime, guard, and policy digests before execution | any drift blocks live startup and requires a new review generation | boundary | test-only and docs-only drift are reported separately | runtime-immutability | contract | digest comparison | verified |
 | S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
 | S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | bounded-review-pass |
-| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | design-approved / implementation-not-started |
+| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | approach-approved / design-revised-user-review-pending |
 | S-canary | external-system boundary | exact e2 permit was issued, remained unconsumed, and expired | attempt to start the Transport Canary with the expired package | startup is denied; Provider calls remain zero; a fresh same-source package is required | permission-deny | no retry; Provider Epoch unavailable is Canary-only evidence | e2-transport-canary | manual-gate | authorization artifact | expired-unconsumed |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
@@ -55,7 +55,8 @@ Sandbox 注入的 Egress Proxy 环境；同时 live client `997:988` 无法遍�
 `/var/empty` 也不适合作为持久 Generation 根。E2H41–E2H44 已提交：闭合 PATH/Proxy 合同、
 固定 UID-scoped `/var/lib` 状态根、局部 Git `safe.directory`、root-owned 部署手册和
 `360/359/1` source-bound 本地证据。E2H25 review、旧 live 部署材料和 E2H40 permit 对新
-runtime 均为 stale；operator 部署与新 source-bound review 完成前不得调用 Provider。
+runtime 均为 stale；E2H47 已完成新部署，但私有 UID 997 证据包和新的 deployment-bound PASS
+尚未完成，因此仍不得调用 Provider。
 
 ## Requirement Contract
 
@@ -137,12 +138,12 @@ runtime 均为 stale；operator 部署与新 source-bound review 完成前不得
 | E2H40 | authorization-only | bind one fresh Authority package, current bounded Home, exact argv and short endpoint window into one e2 Canary packet | canonical `sha256:134b2b99…4bc0`; one attempt, one model call, no execution; Screen/Formal false | done / expired-unconsumed |
 | E2H41 | technical/TDD | preserve only the closed Node PATH and loopback proxy contract across Bridge child launch | real env-shebang positive; hostile/empty environment rejected before Codex starts | done / `698de2e` |
 | E2H42 | technical/TDD | move generation state to fixed UID-scoped `/var/lib` root and permit root-owned Git inspection without global config | UID-scoped root tests; `GIT_TEST_ASSUME_DIFFERENT_OWNER` real-repo test | done / `698de2e` |
-| E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | committed / operator execution pending |
+| E2H43 | ops/docs | freeze `997:988` source/Node/Home/state/run deployment closure | root-only runbook, zero-model probes, no credential output, no Provider call | done / deployed through E2H47 |
 | E2H44 | tests/evidence | refresh time-safe fixtures, test receipt, run manifest and readiness to the new source closure | `360/359/1`; receipt replay and canonical readiness validation pass; no Provider call | done / `f2c7fb6` + `2a64782` |
 | E2H45 | external-system/ops | deploy the pushed runtime under root-owned paths for client `997:988` | exact remote anchor, readonly source/Node, private Home/state/run roots, zero-model probes | done / incorporated into E2H47 record |
 | E2H46 | independent review | review exact pushed source for entry into operator deployment | isolated `gpt-5.6-sol/max`; source/digests/tests independently replayed; no Provider call | PASS for deployment entry only |
 | E2H47 | external-system/ops | deploy exact `bd619065…` Runtime and create a public deployment record | 48 host checks; source/binding/argv/deployment digests closed; Provider calls=0; Canary unexecuted | done / operator-supplied and publicly rechecked |
-| E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external verifier, fixed `997:988` identity, metadata-only output, root-owned evidence pack | design-approved / written-spec-review-pending |
+| E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external runner/verifier, exact Linux identity, isolated network, stable FD/path evidence, root-owned evidence pack | approach-approved / design-revised-user-review-pending |
 
 ## Gate order
 
@@ -171,7 +172,7 @@ runtime 均为 stale；operator 部署与新 source-bound review 完成前不得
 - `task80-screen-r2` Terra result is immutable candidate failure; do not reclassify or reuse it.
 - Raw Provider stderr is intentionally unavailable; old failure's exact provider cause remains unknown.
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
-- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；完整冻结测试为 `360/359/1`，Test Receipt 重放通过。operator 部署和 fresh source-bound review 完成前，任何 live 启动仍必须拒绝。
+- egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；完整冻结测试为 `360/359/1`，Test Receipt 重放通过。operator 部署已完成；私有证据包和 fresh deployment-bound review 完成前，任何 live 启动仍必须拒绝。
 - The historical e1 Sol/high Canary was classified by the bridge/CLI as provider/unknown_nonzero_exit (return code 2); do not retry the terminal e1 generation. Current e2 permit expired unconsumed and the Canary remains unexecuted.
 - Phase-scoped authorization is local fail-closed execution evidence; it does not prove a successful Provider call or authorize later phases.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or

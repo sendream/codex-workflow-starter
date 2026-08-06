@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`in_progress / runtime-deployed / private-evidence-review-pending / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H47 已部署 `bd619065…` 并通过 48 项 operator host checks；公开绑定复核通过，私有 UID 997 目录的独立可重建证据仍缺
-- Next Action: 审阅 `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md`；获批后编写 TDD plan，实现 Runtime 闭包外 verifier，再由 operator 生成 root-owned 证据包并送独立复核
+- Current focus：E2H47 已部署 `bd619065…`；E2H48 首轮隔离设计审查为 `CHANGES_REQUIRED`，修订规格已闭合 verifier 自绑定、完整进程身份、安全路径和窄化主张
+- Next Action: 用户审阅修订后的 `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md`；确认后才进入 writing-plans
 - Blocked By：reviewer 无权遍历 `997:988` 的 `0700` private roots，原 operator 命令未持久化 canonical stdout/stderr/exit code；Canary/Screen/Formal 继续阻塞
 
 ## Completed
@@ -98,22 +98,30 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：推送当前提交、部署 live-client 路径并完成精确 source-bound review；之后才可重新生成同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
+- 当前主要剩余项：确认 E2H48 修订规格，编写 TDD plan，实现 Runtime 外 runner/verifier，生成 UID 997 私有状态证据包并完成 fresh deployment-bound review；之后才可重新生成同源短时 package。任何 Canary 失败都终止该 Generation，不自动重试。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
+| Mode | design-revision |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | user standing authorization for current active task and repository path |
-| Allowed write scope | `tools/ghb_phase1b/`, `docs/evidence/`, `task_plan.md`, `progress.md`, `findings.md` |
-| Prohibited actions | Provider/API call, credential read, production, external-write, business-code-write；Authority deployment evidence must be operator-supplied |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Allowed write scope | design spec、design review record、`task_plan.md`、`progress.md`、`findings.md` |
+| Prohibited actions | implementation、Provider/API/Canary、credential interpretation/output、production、business-code-write |
+| Finding disposition policy | design-revision-approved |
+| Transition decision | written-spec-user-review-pending |
 
-## Isolated Reviewer
+## Current Design Review
+
+- Record：`docs/evidence/20260806-ghb-stage-d-private-deployment-design-review.md`
+- Verdict：`CHANGES_REQUIRED`
+- Runtime/Test Receipt drift：none observed
+- Disposition：four S1 findings accepted into revised spec
+- Transition：implementation and writing-plans remain blocked pending user review
+
+## Historical Isolated Reviewer
 
 | item | value |
 |---|---|
@@ -173,16 +181,16 @@
 | local-stage-d-contracts | S-local | contract | PASS | full `360/359/1`；Test Receipt replay、compile、diff-check、self-check PASS | PASS | `docs/evidence/20260805-ghb-stage-d-test-receipt.json` | 仅支持本地合同；不授权 live |
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
-| e2-pre-canary-hardening | S-hardening | failure-path | HISTORICAL PASS / current source stale | E2H25 package 与 review 仅绑定旧 `c7b7562` runtime | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.json` | 当前 runtime 已本地提交，仍须推送、operator 部署和新 review；Provider 尚未调用 |
+| e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current committed runtime implementation：`698de2eba2f7f6da1d4e91639b0148a10499bc9f`；current local evidence binding：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
-- Remote main runtime/evidence anchor：`8528eb19cc5585699757802d4ea5f97cf8fa24b8`（本状态收口只修改根三文件，不改变 Stage-D source closure）
+- Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
+- Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已绑定本地 commit/evidence；尚待部署与独立 review）
+- Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；私有状态 evidence 与 fresh deployment-bound review 待完成）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -204,6 +212,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：operator 部署 → 刷新 live 材料 → 新 source-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
+- Remaining：修订规格确认 → TDD plan → Runtime 外 runner/verifier → UID 997 证据包 → fresh deployment-bound review → 新短时授权 → 唯一一次 e2 Canary。Screen/Formal/M0/Instrument Attestation 继续阻断。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
