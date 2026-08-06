@@ -84,7 +84,7 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | implementation-in-progress / Tasks 0–1 local-pass / source-review-pending | E2H49 已用 RED→GREEN 建立 canonical JSON、bounded FD input、closed binding 和真实嵌套 Deployment Record parser，`30/30 PASS`；进程/路径/Authority/runner 等后续本地任务、独立 source review 和 root execution 仍未完成 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | implementation-in-progress / Tasks 0–1 implementer-observed-local-pass / source-review-pending | E2H49 implementer 在本地观察 RED→GREEN，建立 canonical JSON、bounded FD input、closed binding 和真实嵌套 Deployment Record parser，`37/37 PASS`；该序列尚未独立复核，进程/路径/Authority/runner 等后续任务、独立 source review 和 root execution 仍未完成 |
 
 ## Current independent-review synthesis
 

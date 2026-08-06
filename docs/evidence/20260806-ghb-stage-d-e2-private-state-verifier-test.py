@@ -247,10 +247,28 @@ class CanonicalJsonTests(unittest.TestCase):
 
 
 class ExactJsonFdTests(unittest.TestCase):
+    def assert_json_invalid(self, data: bytes):
+        with fd_containing(data) as read_fd:
+            try:
+                verifier.read_exact_json_fd(read_fd, maximum_bytes=max(len(data), 1))
+            except Exception as error:
+                self.assertIs(type(error), verifier.VerificationError)
+                self.assertEqual(str(error), "json-invalid")
+            else:
+                self.fail("VerificationError('json-invalid') was not raised")
+
     def test_short_object_read_reaches_eof_and_parses(self):
         with fd_containing(b'{"ok":true}') as read_fd:
             self.assertEqual(
                 verifier.read_exact_json_fd(read_fd, maximum_bytes=64),
+                {"ok": True},
+            )
+
+    def test_object_at_exact_size_limit_is_accepted(self):
+        data = b'{"ok":true}'
+        with fd_containing(data) as read_fd:
+            self.assertEqual(
+                verifier.read_exact_json_fd(read_fd, maximum_bytes=len(data)),
                 {"ok": True},
             )
 
@@ -261,6 +279,11 @@ class ExactJsonFdTests(unittest.TestCase):
 
     def test_duplicate_json_key_is_rejected(self):
         with fd_containing(b'{"a":1,"a":2}') as read_fd:
+            with self.assertRaisesRegex(verifier.VerificationError, "duplicate-json-key"):
+                verifier.read_exact_json_fd(read_fd, maximum_bytes=64)
+
+    def test_nested_duplicate_json_key_is_rejected(self):
+        with fd_containing(b'{"outer":{"key":1,"key":2}}') as read_fd:
             with self.assertRaisesRegex(verifier.VerificationError, "duplicate-json-key"):
                 verifier.read_exact_json_fd(read_fd, maximum_bytes=64)
 
@@ -278,6 +301,27 @@ class ExactJsonFdTests(unittest.TestCase):
         with fd_containing(b'{"a":"\xff"}') as read_fd:
             with self.assertRaisesRegex(verifier.VerificationError, "json-invalid"):
                 verifier.read_exact_json_fd(read_fd, maximum_bytes=64)
+
+    def test_non_finite_json_numbers_are_rejected(self):
+        for token in (b"NaN", b"Infinity", b"-Infinity", b"1e9999"):
+            with self.subTest(token=token):
+                self.assert_json_invalid(b'{"value":' + token + b"}")
+
+    def test_finite_json_float_is_accepted(self):
+        with fd_containing(b'{"value":1.25}') as read_fd:
+            self.assertEqual(
+                verifier.read_exact_json_fd(read_fd, maximum_bytes=64),
+                {"value": 1.25},
+            )
+
+    def test_huge_json_integer_value_error_is_normalized(self):
+        self.assert_json_invalid(b'{"value":' + (b"9" * 5000) + b"}")
+
+    def test_deep_json_recursion_error_is_normalized(self):
+        depth = 10000
+        self.assert_json_invalid(
+            b'{"value":' + (b"[" * depth) + b"0" + (b"]" * depth) + b"}"
+        )
 
     def test_non_positive_limit_is_rejected(self):
         with fd_containing(b"{}") as read_fd:
@@ -606,6 +650,18 @@ class InputBindingAdditionalTests(unittest.TestCase):
             value = valid_input_binding()
             value[field] = replacement
             with self.subTest(field=field, replacement=replacement), self.assertRaisesRegex(
+                verifier.VerificationError, error
+            ):
+                verifier.parse_input_binding(value)
+
+    def test_binding_rejects_float_uid_and_gid_values_equal_to_expected_integers(self):
+        for field, replacement, error in (
+            ("expected_uid", 997.0, "expected-uid-mismatch"),
+            ("expected_gid", 988.0, "expected-gid-mismatch"),
+        ):
+            value = valid_input_binding()
+            value[field] = replacement
+            with self.subTest(field=field), self.assertRaisesRegex(
                 verifier.VerificationError, error
             ):
                 verifier.parse_input_binding(value)

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -197,6 +198,17 @@ def _closed_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return value
 
 
+def _reject_json_constant(_value: str) -> object:
+    raise VerificationError("json-invalid")
+
+
+def _parse_finite_json_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise VerificationError("json-invalid")
+    return parsed
+
+
 def read_exact_json_fd(fd: int, *, maximum_bytes: int) -> dict[str, object]:
     if isinstance(maximum_bytes, bool) or not isinstance(maximum_bytes, int) or maximum_bytes <= 0:
         raise VerificationError("maximum-bytes-invalid")
@@ -213,10 +225,15 @@ def read_exact_json_fd(fd: int, *, maximum_bytes: int) -> dict[str, object]:
             raise VerificationError("input-too-large")
 
     try:
-        value = json.loads(b"".join(chunks).decode("utf-8"), object_pairs_hook=_closed_json_object)
+        value = json.loads(
+            b"".join(chunks).decode("utf-8"),
+            object_pairs_hook=_closed_json_object,
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_finite_json_float,
+        )
     except VerificationError:
         raise
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (UnicodeDecodeError, ValueError, RecursionError) as error:
         raise VerificationError("json-invalid") from error
     if not isinstance(value, dict):
         raise VerificationError("json-object-required")
@@ -285,9 +302,9 @@ def parse_input_binding(value: object) -> InputBinding:
     parent_netns_inode = value["parent_netns_inode"]
     if isinstance(parent_netns_inode, bool) or not isinstance(parent_netns_inode, int) or parent_netns_inode <= 0:
         raise VerificationError("parent-netns-inode-invalid")
-    if value["expected_uid"] != EXPECTED_UID or isinstance(value["expected_uid"], bool):
+    if type(value["expected_uid"]) is not int or value["expected_uid"] != EXPECTED_UID:
         raise VerificationError("expected-uid-mismatch")
-    if value["expected_gid"] != EXPECTED_GID or isinstance(value["expected_gid"], bool):
+    if type(value["expected_gid"]) is not int or value["expected_gid"] != EXPECTED_GID:
         raise VerificationError("expected-gid-mismatch")
 
     expected_environment = value["expected_environment"]
