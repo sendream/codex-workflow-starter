@@ -342,8 +342,10 @@ def _verify_directory_chain_bindings(chain: _HeldDirectoryChain) -> None:
             rebound = os.stat(name, dir_fd=chain.fds[index], follow_symlinks=False)
         except OSError as error:
             raise VerificationError("directory-binding-changed") from error
-        if stat.S_ISLNK(rebound.st_mode) or _stable_stat_fields(rebound) != _stable_stat_fields(
-            chain.facts[index + 1]
+        held = chain.facts[index + 1]
+        if not stat.S_ISDIR(rebound.st_mode) or (rebound.st_dev, rebound.st_ino) != (
+            held.st_dev,
+            held.st_ino,
         ):
             raise VerificationError("directory-binding-changed")
 

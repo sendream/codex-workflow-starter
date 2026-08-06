@@ -1712,6 +1712,99 @@ class DescriptorRelativePathTests(unittest.TestCase):
                                 expected_mode=0o700,
                             )
 
+    def test_unrelated_ancestor_sibling_churn_does_not_change_target_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            ancestor = root / "ancestor"
+            ancestor.mkdir(mode=0o700)
+            home = self.make_home(ancestor)
+            credential = home / "auth.json"
+            before_home = home.stat()
+            before_credential = credential.stat()
+            original_listdir = verifier.os.listdir
+            churned = False
+
+            def churn_sibling_after_target_enumeration(directory_fd):
+                nonlocal churned
+                entries = original_listdir(directory_fd)
+                if not churned:
+                    churned = True
+                    before_ancestor = ancestor.stat()
+                    sibling = ancestor / "unrelated-sibling"
+                    sibling.mkdir(mode=0o700)
+                    sibling.rmdir()
+                    os.utime(
+                        ancestor,
+                        ns=(
+                            before_ancestor.st_atime_ns,
+                            before_ancestor.st_mtime_ns + 1_000_000_000,
+                        ),
+                    )
+                    after_ancestor = ancestor.stat()
+                    self.assertEqual(
+                        (after_ancestor.st_dev, after_ancestor.st_ino),
+                        (before_ancestor.st_dev, before_ancestor.st_ino),
+                    )
+                    self.assertNotEqual(
+                        after_ancestor.st_mtime_ns,
+                        before_ancestor.st_mtime_ns,
+                    )
+                return entries
+
+            with mock.patch.object(
+                verifier.os,
+                "listdir",
+                side_effect=churn_sibling_after_target_enumeration,
+            ):
+                try:
+                    result = verifier.scan_directory_twice(
+                        home,
+                        expected_uid=os.getuid(),
+                        expected_gid=os.getgid(),
+                        expected_mode=0o700,
+                    )
+                except verifier.VerificationError as error:
+                    self.assertEqual(str(error), "directory-binding-changed")
+                    self.fail("unrelated ancestor sibling churn changed target binding")
+
+            after_home = home.stat()
+            after_credential = credential.stat()
+            self.assertTrue(churned)
+            self.assertEqual(
+                (
+                    after_home.st_dev,
+                    after_home.st_ino,
+                    after_home.st_mtime_ns,
+                    after_home.st_ctime_ns,
+                ),
+                (
+                    before_home.st_dev,
+                    before_home.st_ino,
+                    before_home.st_mtime_ns,
+                    before_home.st_ctime_ns,
+                ),
+            )
+            self.assertEqual(
+                (
+                    after_credential.st_dev,
+                    after_credential.st_ino,
+                    after_credential.st_size,
+                    after_credential.st_mtime_ns,
+                    after_credential.st_ctime_ns,
+                ),
+                (
+                    before_credential.st_dev,
+                    before_credential.st_ino,
+                    before_credential.st_size,
+                    before_credential.st_mtime_ns,
+                    before_credential.st_ctime_ns,
+                ),
+            )
+            self.assertEqual(
+                result.files[0].digest,
+                "sha256:3b236cfd05ad283bcf5da512be0aafa6810c93efb6585af3eb02097739d506ab",
+            )
+
     def test_inode_replacement_between_entry_scan_and_open_fails_closed_in_a_loop(self):
         for attempt in range(5):
             with self.subTest(attempt=attempt), tempfile.TemporaryDirectory() as temporary:
