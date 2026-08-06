@@ -4555,6 +4555,25 @@ class RootRunnerTests(unittest.TestCase):
                         deployment_record_fd=record_fd,
                     )
 
+    def test_build_child_argv_accepts_max_fd_and_rejects_larger_integers(self):
+        maximum_fd = 2_147_483_647
+        self.assertIn(
+            f"/proc/self/fd/{maximum_fd}",
+            runner.build_child_argv(
+                verifier_fd=maximum_fd,
+                binding_fd=maximum_fd - 1,
+                deployment_record_fd=maximum_fd - 2,
+            ),
+        )
+        for invalid_fd in (maximum_fd + 1, int("9" * 100)):
+            with self.subTest(invalid_fd=invalid_fd):
+                with self.assertRaisesRegex(runner.RunnerError, "child-fd-invalid"):
+                    runner.build_child_argv(
+                        verifier_fd=invalid_fd,
+                        binding_fd=4,
+                        deployment_record_fd=5,
+                    )
+
     def test_create_run_directory_is_fresh_and_rejects_reuse(self):
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary) / "evidence"
@@ -5000,12 +5019,18 @@ class RootRunnerTests(unittest.TestCase):
 
             stdout = __import__("io").StringIO()
             stderr = __import__("io").StringIO()
+            failure_outcome = runner.RunnerOutcome(
+                evidence_path=evidence,
+                sha256sums_digest=verifier.sha256_digest(
+                    (evidence / "SHA256SUMS").read_bytes()
+                ),
+                child_returncode=None,
+                runner_error_code="executor-invocation-failed",
+            )
             with mock.patch.object(
                 runner,
-                "run_reviewed_verifier",
-                side_effect=runner.RunnerError(
-                    "executor-invocation-failed", evidence_path=evidence
-                ),
+                "_run_reviewed_verifier_outcome",
+                return_value=failure_outcome,
             ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 exit_code = runner.main([
                     "--source-review", str(fixture.config.source_review_path),
@@ -5198,9 +5223,19 @@ class RootRunnerTests(unittest.TestCase):
             with self.subTest(child_returncode=child_returncode), tempfile.TemporaryDirectory() as temporary:
                 fixture = self.make_fixture(Path(temporary), returncode=child_returncode)
                 evidence = runner.run_reviewed_verifier(fixture.config, executor=fixture.executor)
+                outcome = runner.RunnerOutcome(
+                    evidence_path=evidence,
+                    sha256sums_digest=verifier.sha256_digest(
+                        (evidence / "SHA256SUMS").read_bytes()
+                    ),
+                    child_returncode=child_returncode,
+                    runner_error_code=None,
+                )
                 stdout = __import__("io").StringIO()
                 stderr = __import__("io").StringIO()
-                with mock.patch.object(runner, "run_reviewed_verifier", return_value=evidence), \
+                with mock.patch.object(
+                    runner, "_run_reviewed_verifier_outcome", return_value=outcome
+                ), \
                     contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                     observed_exit = runner.main([
                         "--source-review", str(fixture.config.source_review_path),
@@ -5215,6 +5250,152 @@ class RootRunnerTests(unittest.TestCase):
                     handoff["sha256sums_digest"],
                     verifier.sha256_digest((evidence / "SHA256SUMS").read_bytes()),
                 )
+
+    def test_main_success_handoff_and_exit_never_reopen_evidence_path(self):
+        outcome = runner.RunnerOutcome(
+            evidence_path=Path("/frozen/evidence/success"),
+            sha256sums_digest="sha256:" + "a" * 64,
+            child_returncode=0,
+            runner_error_code=None,
+        )
+        stdout = __import__("io").StringIO()
+        stderr = __import__("io").StringIO()
+        with mock.patch.object(
+            runner, "_run_reviewed_verifier_outcome", return_value=outcome
+        ), mock.patch.object(
+            Path, "read_bytes", side_effect=AssertionError("pathname reopened")
+        ), mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("pathname reopened")
+        ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = runner.main([
+                "--source-review", "/review.json",
+                "--deployment-record", "/deployment.json",
+            ])
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(
+            json.loads(stdout.getvalue()),
+            {
+                "record_type": "stage-d-private-deployment-evidence-handoff-v1",
+                "evidence_directory": "/frozen/evidence/success",
+                "sha256sums_digest": "sha256:" + "a" * 64,
+            },
+        )
+
+    def test_private_outcome_captures_checksum_and_exit_before_fds_close(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            outcome = runner._run_reviewed_verifier_outcome(
+                fixture.config, executor=fixture.executor
+            )
+            self.assertEqual(outcome.child_returncode, 0)
+            self.assertIsNone(outcome.runner_error_code)
+            self.assertEqual(
+                outcome.sha256sums_digest,
+                verifier.sha256_digest(
+                    (outcome.evidence_path / "SHA256SUMS").read_bytes()
+                ),
+            )
+
+    def test_main_frozen_failure_handoff_never_reopens_or_leaks_traceback(self):
+        outcome = runner.RunnerOutcome(
+            evidence_path=Path("/frozen/evidence/failure"),
+            sha256sums_digest="sha256:" + "b" * 64,
+            child_returncode=None,
+            runner_error_code="executor-invocation-failed",
+        )
+        stdout = __import__("io").StringIO()
+        stderr = __import__("io").StringIO()
+        with mock.patch.object(
+            runner, "_run_reviewed_verifier_outcome", return_value=outcome
+        ), mock.patch.object(
+            Path, "read_bytes", side_effect=AssertionError("SECRET pathname reopened")
+        ), mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("SECRET pathname reopened")
+        ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = runner.main([
+                "--source-review", "/review.json",
+                "--deployment-record", "/deployment.json",
+            ])
+        self.assertNotEqual(exit_code, 0)
+        self.assertEqual(
+            json.loads(stdout.getvalue())["sha256sums_digest"],
+            "sha256:" + "b" * 64,
+        )
+        self.assertEqual(
+            json.loads(stderr.getvalue())["error_code"],
+            "executor-invocation-failed",
+        )
+
+    def test_main_closes_handoff_emission_errors_without_original_text(self):
+        outcome = runner.RunnerOutcome(
+            evidence_path=Path("/frozen/evidence/output-error"),
+            sha256sums_digest="sha256:" + "c" * 64,
+            child_returncode=None,
+            runner_error_code="executor-invocation-failed",
+        )
+        cases = (
+            (
+                "frozen RunnerError branch",
+                runner.RunnerError("executor-invocation-failed", outcome=outcome),
+                "handoff-output-error",
+            ),
+            ("success branch", outcome, "runner-internal-error"),
+        )
+        for label, result, expected_error in cases:
+            with self.subTest(label=label):
+                stdout = __import__("io").StringIO()
+                stderr = __import__("io").StringIO()
+                patch_kwargs = (
+                    {"side_effect": result}
+                    if isinstance(result, BaseException)
+                    else {"return_value": result}
+                )
+                with mock.patch.object(
+                    runner, "_run_reviewed_verifier_outcome", **patch_kwargs
+                ), mock.patch.object(
+                    runner,
+                    "_emit_handoff",
+                    side_effect=OSError("SECRET output failure"),
+                ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    exit_code = runner.main([
+                        "--source-review", "/review.json",
+                        "--deployment-record", "/deployment.json",
+                    ])
+                self.assertNotEqual(exit_code, 0)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertEqual(json.loads(stderr.getvalue())["error_code"], expected_error)
+                self.assertNotIn("SECRET", stderr.getvalue())
+                self.assertNotIn("traceback", stderr.getvalue().lower())
+        self.assertNotIn("traceback", stderr.getvalue().lower())
+        self.assertNotIn("SECRET", stderr.getvalue())
+
+        stdout = __import__("io").StringIO()
+        stderr = __import__("io").StringIO()
+        with mock.patch.object(
+            runner,
+            "_run_reviewed_verifier_outcome",
+            side_effect=runner.RunnerError(
+                "executor-invocation-failed", outcome=outcome
+            ),
+        ), mock.patch.object(
+            Path, "read_bytes", side_effect=AssertionError("SECRET pathname reopened")
+        ), mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("SECRET pathname reopened")
+        ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = runner.main([
+                "--source-review", "/review.json",
+                "--deployment-record", "/deployment.json",
+            ])
+        self.assertNotEqual(exit_code, 0)
+        self.assertEqual(
+            json.loads(stdout.getvalue())["sha256sums_digest"],
+            "sha256:" + "c" * 64,
+        )
+        self.assertEqual(
+            json.loads(stderr.getvalue())["error_code"],
+            "executor-invocation-failed",
+        )
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ _MAX_REVIEW_BYTES = 1024 * 1024
 _MAX_DEPLOYMENT_RECORD_BYTES = 4 * 1024 * 1024
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
 _MAX_CHILD_STREAM_BYTES = 16 * 1024 * 1024
+_MAX_FD = 2_147_483_647
 
 _REVIEW_FIELDS = frozenset(
     {
@@ -108,11 +109,23 @@ _SOURCE_FIELDS = frozenset(
 _CLIENT_IDENTITY_FIELDS = frozenset({"uid", "gid", "supplementary_groups"})
 
 
+@dataclass(frozen=True)
+class RunnerOutcome:
+    evidence_path: Path
+    sha256sums_digest: str
+    child_returncode: int | None
+    runner_error_code: str | None
+
+
 class RunnerError(ValueError):
-    def __init__(self, code: str, *, evidence_path: Path | None = None):
+    def __init__(self, code: str, *, outcome: RunnerOutcome | None = None):
         super().__init__(code)
         self.code = code
-        self.evidence_path = evidence_path
+        self.outcome = outcome
+
+    @property
+    def evidence_path(self) -> Path | None:
+        return None if self.outcome is None else self.outcome.evidence_path
 
 
 class Executor(Protocol):
@@ -439,7 +452,10 @@ def build_child_argv(
     *, verifier_fd: int, binding_fd: int, deployment_record_fd: int
 ) -> tuple[str, ...]:
     descriptors = (verifier_fd, binding_fd, deployment_record_fd)
-    if any(type(fd) is not int or fd < 3 for fd in descriptors) or len(set(descriptors)) != 3:
+    if (
+        any(type(fd) is not int or fd < 3 or fd > _MAX_FD for fd in descriptors)
+        or len(set(descriptors)) != 3
+    ):
         raise RunnerError("child-fd-invalid")
     return (
         "/usr/bin/unshare",
@@ -671,7 +687,7 @@ def _validate_timestamp(value: str) -> None:
         raise RunnerError("started-at-invalid") from error
 
 
-def _freeze_bundle(run_fd: int, digest_fd: int, parent_fd: int) -> None:
+def _freeze_bundle(run_fd: int, digest_fd: int, parent_fd: int) -> str:
     names = sorted(os.listdir(run_fd))
     if "SHA256SUMS" in names:
         raise RunnerError("artifact-exists")
@@ -689,7 +705,8 @@ def _freeze_bundle(run_fd: int, digest_fd: int, parent_fd: int) -> None:
             lines.append(f"{_sha256_hex_fd(artifact_fd)}  {name}\n")
         finally:
             os.close(artifact_fd)
-    checksum_fd = _create_artifact(run_fd, "SHA256SUMS", "".join(lines).encode("ascii"))
+    checksum_bytes = "".join(lines).encode("ascii")
+    checksum_fd = _create_artifact(run_fd, "SHA256SUMS", checksum_bytes)
     os.close(checksum_fd)
     for name in sorted(os.listdir(run_fd)):
         artifact_fd = os.open(
@@ -708,11 +725,12 @@ def _freeze_bundle(run_fd: int, digest_fd: int, parent_fd: int) -> None:
     os.fchmod(digest_fd, 0o555)
     os.fsync(digest_fd)
     os.fsync(parent_fd)
+    return sha256_digest(checksum_bytes)
 
 
-def run_reviewed_verifier(
+def _run_reviewed_verifier_outcome(
     config: RunnerConfig, *, executor: Executor = subprocess.run
-) -> Path:
+) -> RunnerOutcome:
     if (os.geteuid(), os.getegid()) != (_root_uid(), _root_gid()):
         raise RunnerError("runner-identity-invalid")
     if config.expected_parent_mode != 0o755:
@@ -916,12 +934,18 @@ def run_reviewed_verifier(
         stdout_fd = -1
         os.close(stderr_fd)
         stderr_fd = -1
-        _freeze_bundle(run_fd, digest_fd, parent_fd)
-        if executor_error is not None:
-            raise RunnerError(executor_error.code, evidence_path=evidence_path)
-        if integrity_errors:
-            raise RunnerError(integrity_errors[0], evidence_path=evidence_path)
-        return evidence_path
+        sha256sums_digest = _freeze_bundle(run_fd, digest_fd, parent_fd)
+        runner_error_code = (
+            executor_error.code
+            if executor_error is not None
+            else (integrity_errors[0] if integrity_errors else None)
+        )
+        return RunnerOutcome(
+            evidence_path=evidence_path,
+            sha256sums_digest=sha256sums_digest,
+            child_returncode=returncode,
+            runner_error_code=runner_error_code,
+        )
     finally:
         for fd in (binding_fd, stdout_fd, stderr_fd, run_fd, digest_fd, parent_fd):
             if fd >= 0:
@@ -930,6 +954,15 @@ def run_reviewed_verifier(
                 except OSError:
                     pass
         _close_held(held)
+
+
+def run_reviewed_verifier(
+    config: RunnerConfig, *, executor: Executor = subprocess.run
+) -> Path:
+    outcome = _run_reviewed_verifier_outcome(config, executor=executor)
+    if outcome.runner_error_code is not None:
+        raise RunnerError(outcome.runner_error_code, outcome=outcome)
+    return outcome.evidence_path
 
 
 def _parse_cli(argv: Sequence[str]) -> tuple[Path, Path]:
@@ -959,12 +992,11 @@ def _emit_error(code: str) -> None:
     sys.stderr.flush()
 
 
-def _emit_handoff(evidence: Path) -> None:
-    checksum_bytes = (evidence / "SHA256SUMS").read_bytes()
+def _emit_handoff(outcome: RunnerOutcome) -> None:
     handoff = {
         "record_type": "stage-d-private-deployment-evidence-handoff-v1",
-        "evidence_directory": str(evidence),
-        "sha256sums_digest": sha256_digest(checksum_bytes),
+        "evidence_directory": str(outcome.evidence_path),
+        "sha256sums_digest": outcome.sha256sums_digest,
     }
     sys.stdout.write(canonical_json_bytes(handoff).decode("utf-8") + "\n")
     sys.stdout.flush()
@@ -974,18 +1006,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = tuple(sys.argv[1:] if argv is None else argv)
     try:
         source_review_path, deployment_record_path = _parse_cli(arguments)
-        evidence = run_reviewed_verifier(
+        outcome = _run_reviewed_verifier_outcome(
             RunnerConfig(
                 source_review_path=source_review_path,
                 deployment_record_path=deployment_record_path,
             )
         )
-        _emit_handoff(evidence)
-        returncode = int((evidence / "exit-code.txt").read_text(encoding="ascii").strip())
+        _emit_handoff(outcome)
+        if outcome.runner_error_code is not None:
+            _emit_error(outcome.runner_error_code)
+            return 2
+        returncode = outcome.child_returncode
+        if returncode is None:
+            _emit_error("runner-outcome-invalid")
+            return 2
         return 0 if returncode == 0 else (returncode if returncode > 0 else 1)
     except RunnerError as error:
-        if error.evidence_path is not None:
-            _emit_handoff(error.evidence_path)
+        if error.outcome is not None:
+            try:
+                _emit_handoff(error.outcome)
+            except Exception:
+                _emit_error("handoff-output-error")
+                return 2
         _emit_error(error.code)
         return 2
     except Exception:
