@@ -19,12 +19,12 @@
 ## e3 Scheme A design（review required before implementation）
 
 - Design：`docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
-- Revised design commit：`4470af6cddbf1e5ff39a9db6fbe3af04337bdc6e`
+- Revised design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`
 - Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`
 - Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
 - Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
 - Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
-- 当前授权：review-only；两轮审查修订已完成，等待 fresh 隔离复核；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
+- 当前授权：review-only；四轮隔离审查及对应修订已完成，等待 fresh 阻断项复核；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
@@ -59,7 +59,7 @@
 
 ## Behavior Scenarios
 
-以下为 e2 pre-execution 历史快照，仅用于 traceability；当前 Gate 以文件顶部 e3 review-only 状态为准。
+以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 e3 review-only 状态为准。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -204,7 +204,7 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 4. 历史 E2H49 Task 9 只执行一次 root-host 零模型 verifier，退出码 0、stderr 为空；Task 10 随后对精确 deployment/run 给出 bounded PASS。
 5. 上述 Task 10 时间点仍未授权 Canary；该时间点状态后来由 Task 12 的新授权和唯一一次执行取代，不再是活动 Gate。
 6. 历史 Task 11/12 后来完成 fresh Authority、一次性 package 与用户授权；e2 只运行一次并以 return code 2 失败，Generation 已 terminal，禁止任何重试或重放。
-7. 当前只评审 e3 Scheme A 书面规格；修订规格提交为 `4470af6…`，尚未获得实施计划、代码、部署或 live 授权。
+7. 当前只评审 e3 Scheme A 书面规格；修订规格提交为 `6068e7e…`，尚未获得实施计划、代码、部署或 live 授权。
 8. 只有规格复核通过后，才可另行授权编写实施计划；实现、提交/推送、部署、Authority 与 Canary 仍分别需要后续授权。
 9. 未来 e3 Canary 若获授权，仍只允许一次；成功后也不能自动进入 Screen。
 
