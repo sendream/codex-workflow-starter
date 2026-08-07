@@ -31,7 +31,7 @@
 | F18 | 独立复核发现授权窗口、Endpoint/Runtime 合同、外层可执行摘要和 nonce replay gate fail-open | S1 | fixed-locally-current-review-pending | `a4d8975` + focused regressions |
 | F19 | 当前 OpenAI 公共面仍无可验证 Provider Epoch；Screen/Formal 不应靠自报 available 状态放行 | S1 | hard-blocked | authorization/provider evidence negative tests |
 | F20 | Authorized Adapter 可在未经过 phase-start 时直接启动 delegate，Canary 启动前还缺 source/outer digest 重算；执行状态还需防直接改写和并发重复调用 | S1 | resolved-locally | `7a90b60` sealed state/lock + startup drift regression；fresh source-bound review PASS |
-| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | historical-resolved-locally / current-review-pending | `f985ddc` historical TDD；当前 e2 继续受限 |
+| F21 | Provider immutable model artifact 不可用时，若把 route contract 当作普通 model digest 会误放行后续阶段；新路径必须只允许 Canary，并将 review 的 M0/Attestation 继承标记保持为 false | S1 | historical-resolved-locally | `f985ddc` historical TDD；后续 e2 仍受限且最终 terminal |
 | F22 | 新 runtime-only/composite review 若复用旧 Stage-C preflight，可能把本地安全边界误报成新 M0/Attestation | S1 | historical-resolved-locally / current-review-pending | `f985ddc` historical validator；当前 review 尚未完成 |
 | F23 | 历史 Canary 报告缺少闭合的时间、授权、nonce、诊断和源码验证字段 | S1 | fixed-locally-current-review-pending | canonical historical projection + `validate_persisted_transport_canary_report()` |
 | F24 | 同一 Generation 在失败后可通过新 nonce/root 继续调用 | S1 | fixed-locally-current-review-pending | authority-owned O_EXCL generation lease + cross-root negative tests |
@@ -78,18 +78,20 @@
 | F65 | 测试回执、run manifest、readiness 与材料模板必须共同绑定最终 source/head/counts，不能保留临时摘要 | S1 | resolved-locally / superseded-by-F66 | `9f98ebc` + official receipt regeneration：`353/352/1`、receipt `sha256:c5848901…`、run `sha256:e47655f0…`、readiness `sha256:dcbeec06…` |
 | F66 | 独立复核发现测试回执路径会通过材料校验重算 Codex Home，导致 clean-clone/credential-free replay 边界不成立 | S1 | resolved / independently-reviewed | `validate_materials_draft()` 保持 credential-free；只有当前 live authorization issuer 显式重算 bounded Home digest |
 | F67 | Authority 部署探针曾直接读取服务私有 Ledger；因权限不可读而把 Ledger Head 编码为伪摘要 | S1 | resolved / independently-reviewed | `c7b7562` 使用 Authority Socket ledger head；E2H25 reviewer 已复算 transaction/restart/rejection 证据链 |
-| F68 | e2 Canary permit 若未绑定新鲜 Authority package、独立 live verification、当前 Home/argv 和 I2 review，可能复用过期或漂移证据 | S1 | resolved / authorization-only / expired-unconsumed | E2H40 package canonical `sha256:134b2b99…4bc0`；1 attempt / 1 call / 120s；Provider calls=0、未执行；到期后不得复用 |
+| F68 | e2 Canary permit 若未绑定新鲜 Authority package、独立 live verification、当前 Home/argv 和 I2 review，可能复用过期或漂移证据 | S1 | historical-resolved / E2H40 expired-unconsumed | E2H40 package canonical `sha256:134b2b99…4bc0`；1 attempt / 1 call / 120s；当时 Provider calls=0、未执行；到期后不得复用；它不是后来 Task 12 已消费并失败的 fresh permit |
 | F69 | live Sandbox 已设置 bound Node PATH 和本地 Egress Proxy，但 Bridge 构造 Codex 子进程环境时全部丢弃，真实 `#!/usr/bin/env node` 入口在 Provider 前以 127 退出 | S1 | resolved-locally / deployment-review-pending | `698de2e`：实际零模型复现 + `test_live_bridge_forwards_only_the_closed_runtime_environment`；Bridge 只接受精确 PATH/proxy，host drift 在 Codex 启动前拒绝 |
 | F70 | Completion Authority 要求 client `997:988`，但旧 source/Node/Home 位于不可遍历的 `/home/lsy` 或 owner-only `/tmp`；passwd Home `/var/empty` 又无法承载持久 Generation 状态 | S1 | resolved / deployed | `bd619065…` 已部署 root-owned Source/Node 与私有 bounded Home/state/run roots；公开部署摘要已复核 |
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
 | F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | resolved-scoped / task-10-independent-pass | fresh 隔离 reviewer 独立复算 12 个 evidence files、11 条 SHA256SUMS entries 和 11 个 typed leaves；仅对 deployment record `sha256:db9ba06a…fbbf8` 与 run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 关闭 |
-| F84 | fresh Authority/package 操作需要切换到 client `997:988`，普通用户或非交互 sudo 不能完成；若绕过该身份边界会使 Socket、Home 和 nonce 证据失效 | S1 | operator-ready / interactive-root-pending | Task 12 三段式脚本固定 deployed source、UID/GID/groups、私有输出、1/1/120 和 no-execute；普通用户及 `sudo -n` 负例均 fail closed |
+| F84 | fresh Authority/package 操作需要切换到 client `997:988`，普通用户或非交互 sudo 不能完成；若绕过该身份边界会使 Socket、Home 和 nonce 证据失效 | S1 | historical-resolved / executed-once | Task 12 后来以精确 UID/GID/groups 完成签发、验证和一次 e2 执行；该 Generation 已 terminal，不能成为 e3 授权来源 |
 | F85 | e2 的 bounded Home 实际为 `auth_mode=chatgpt`，但 Network Policy/Guard 仅允许 `api.openai.com:443`；一次真实 Canary 在 Provider 阶段以 return code 2 失败，最强解释为认证模式与路由合同漂移 | S1 | accepted / e2-terminal / e3-design | e2 execution summary、termination record、零模型 auth metadata 与冻结 CLI route observation；不能升级为 Provider 已确认结论 |
 | F86 | 失败路径没有持久化闭合 Egress Receipt，导致拒绝计数、连接终态和精确 CONNECT/SNI 不能从现有工件重建 | S1 | accepted / e3-fix-required | e2 report 的 `egress_receipt_digest=null`；e3 设计要求成功和失败均绑定 closed receipt artifact |
 | F87 | 内层 Codex Bridge 已产生闭合 JSON 诊断，但外层重新按字符串分类，具体 stage/code 被压缩为 `provider/unknown_nonzero_exit` | S1 | accepted / e3-fix-required | `codex_bridge.py` failure output 与外层 failure taxonomy data flow |
 | F88 | bounded Home 的认证模式未作为授权、Endpoint Contract、Network Policy 和 Guard 的共同绑定字段，允许配置在结构完整时发生语义漂移 | S1 | accepted / e3-fix-required | e3 设计要求只输出 `chatgpt|api_key|unavailable` 安全元数据并做封闭对应关系 |
+| F89 | 根三文件顶部已更新为 e2 terminal，但后部 Current Gate/Ledger/Handoff/Reboot 仍保留 e2 未执行语义，可误导重复签发或执行 | S1 | resolved-in-root-state | 当前状态统一为 e2 consumed/failed/terminal、e3 design-only；pre-execution 内容显式标为 historical |
+| F90 | e3 初稿未闭合 Diagnostic Envelope、Receipt v2、Auth Route 跨层传播和 implementation/evidence 双提交顺序 | S1 | resolved-in-design / rereview-pending | 修订规格 commit `0c86cf2…` 定义 exact field sets、派生表、版本分派、原子持久化和 clean-commit evidence 顺序 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -100,13 +102,15 @@
 | F82 | source-review parser 只验证 `implementation_commit` 是任意 40 位 hex，未与 Task 8 冻结的精确 implementation commit 机械比较；全零 commit 的 canonical PASS record 仍被接受 | S2 | resolved / independently-reviewed | `04a8479` 增加 root/operator 必填 expected commit、closed CLI 与严格等值校验；隔离 reviewer 独立 40 mutation 全部在 executor 前拒绝 |
 | F83 | child stdout/stderr 直接写普通文件，runner 仅在进程退出后比较 `st_size`；这会拒绝超限结果，但不能阻止超限 bytes 已写入磁盘 | S2 | resolved / independently-reviewed | `fde39eb` 使用 parent-drained pipes、共享 bounded sink 和 output-limit process-group kill/reap；隔离 reviewer 的 synthetic+真实 PGID/descendant `6/6` 全部确认落盘不超 cap、kill/reap/gone |
 
-## Current independent-review synthesis
+## Historical e2 independent-review synthesis（through Task 11）
+
+以下条目保留各时间点的审查事实，不代表当前 e2/e3 Gate。
 
 - 2026-08-06 隔离 `gpt-5.6-sol + max` reviewer 对 E2H25 给出 bounded `PASS`：关闭 socket-access、cross-UID/GID、source/runtime、HMAC Attestation、current ledger head 与 rejection matrix 前置项；记录见 `docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`。旧 NO-GO 仅保留历史，不再代表当前 E2H25 状态。
 - 最新 `gpt-5.6-sol + max` 审查对 `2cdd5d4` 的结论为 `NO-GO`：正式 Suite 原始工件不可复核，且指出测试回执路径可能读取 Codex Home；本地已由 `9f98ebc` 将 draft/runtime 校验分离并重新生成 `353/352/1` 证据，待最终推送后 fresh source-bound 复核。
 - 本轮本地修复只解决可在仓库内证明的部分：typed raw facts、source/provenance 字段闭合、叶子状态重算、统一 Authority bundle verifier，以及 manifest/authorization/live admission 的 contract/evidence digest 绑定。
 - 不把 `operator_observation_digest`、本地 raw fact path、合成 PASS fixture 或 digest 自洽当作 E2H25；可信部署仍需要 operator-owned 真实服务、不同 UID/GID、socket/key/ledger 身份、prepare/commit/verify/abort/restart/replay/rejection matrix 和可复核的原始工件。
-- exact e2 一次性 Canary authorization package 已完成签发和独立机械复核；当前仍未调用 Provider、未运行 Transport Canary、Screen 或 Formal。该短时窗口已过期，实际执行前必须重新签发，不得复用。
+- exact e2 E2H40 authorization package 曾完成签发和机械复核，并在当时过期未消费；后续 Task 12 使用的是另一份 fresh authorization，已消费并产生 terminal failure。
 - E2H27 的历史边界仍有效：本地 Attestation 自测不等于 operator-owned Authority。该外部前置现已由 E2H25 bundle 与独立 source-bound reviewer bounded 关闭；旧 Attestation 过期后必须重新签发。
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
@@ -116,6 +120,12 @@
 - Task 10 获得单独授权后由 fresh 隔离 `gpt-5.6-sol/max` reviewer 执行。它未导入或执行证据包 runner/verifier，而是以标准库重算 12 个闭合文件、11 条 SHA entries、canonical schemas、source closure 与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；record digest=`sha256:d8c3b1d…3928`。Minor M-01 仅披露平台技能文件与相邻目录 metadata 的只读 over-read，未触及 Provider Home、credential 或 Authority private storage，未参与证据推导。F74 因而只对该 deployment/run 关闭；Canary 仍未授权。
 - Task 11 predecessor recheck 确认 Runtime/Test Receipt 无漂移，Task 8 source-review=`sha256:f64e561d…e457`、Task 9 evidence manifest=`sha256:541caabf…fafec`、Task 10 execution-review=`sha256:d8c3b1d…3928` 均保持一致。已在根状态准备 1 attempt / 1 model call / 120 seconds / no retry 的 non-authorizing request；fresh Authority Attestation、fresh one-time package 与 fresh explicit user Canary authorization 均仍缺失，旧 permit 不得复用。
 
+## Current e2/e3 synthesis
+
+- Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
+- e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
+- e3 Scheme A 只完成书面规格修订 `0c86cf2…`；当前下一步是隔离复核，不是实现、部署或 live 调用。
+
 ## Errors / Failed Attempts
 
 | id | action | result | likely cause | next changed strategy |
@@ -124,6 +134,7 @@
 | E2 | historical e1 Sol/high Canary | exactly one attempt; bridge/CLI classified `provider/unknown_nonzero_exit`, return code 2 | provider 原始回执未保留，不能把 bridge/CLI 分类升级为 provider 已确认结论 | do not retry; record redacted canonical result, terminate the generation, and request independent review |
 | E3 | e2 authorization issuer 首次从 `/tmp` 直接执行 | `ModuleNotFoundError: tools`，未产生授权包、未调用 Provider | Python 将脚本目录而非仓库根目录置于 import path | 在调用边界显式设置只读 `PYTHONPATH=/home/lsy/code/codex-workflow`；同一脚本随后成功并通过独立校验 |
 | E4 | e2 Real Canary 启动前的零模型 shebang 复现 | `/usr/bin/env: 'node': No such file or directory`，return code 127；Provider calls=0、permit 未消费 | Bridge 清空了 Sandbox 已固定的 PATH；同一路径还会丢失 loopback proxy 变量 | E2H41 TDD 修复闭合子进程环境；在重新提交/部署/审核前不执行 Canary |
+| E5 | e2 Task 12 real Canary | exactly one attempt / one conservative model-call start；return code 2；empty output；`unknown_nonzero_exit`；failed Receipt digest absent | bounded Home 为 ChatGPT auth，而 e2 只允许 Public API Host；最强解释为 route-contract drift，精确 denied CONNECT 因证据缺失不可证明 | terminate e2；提升 e3；闭合 auth-route、failure Receipt 和 diagnostic envelope 后再独立复核 |
 
 ## Decisions
 
@@ -134,12 +145,13 @@
 | D3 | 先独立 review 再真实调用 | 防止未经 source binding 的外部执行 |
 | D5 | 单次 Canary 失败不自动重试 | 防止 provider/环境漂移被错误归因或消耗未授权调用 |
 | D4 | WorkBuddyBench 后置到 M1 | 公开集不能替代 sealed/留出评估 |
+| D6 | e3 采用 Scheme A 的单一 ChatGPT Host/SNI 路由 | 与当前 bounded Home auth mode 一致；拒绝双 Host、通配域名和同代临时扩权 |
 
 ## Reboot Facts
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
-- Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：由独立的新阶段明确授权是否生成 fresh Authority Attestation 和一次性 Canary package；当前 Task 11 preparation authorization 不覆盖签发或执行。Canary、Screen、Formal、M0 与 Attestation 结论继续阻塞。
+- Current phase：e1/e2 均 terminal；e3 Scheme A 规格已修订，runtime 未实现，Screen/Formal/M0 继续阻塞
+- Next safe action：对精确规格提交 `0c86cf2…` 做隔离复核；通过并获得用户新授权后，最多进入书面实施计划，不得直接改代码或调用 Provider。
 
 ## Knowledge Promotion
 

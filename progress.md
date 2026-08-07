@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：评审 `docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
-- Next Action：用户确认书面规格后再编写实施计划；在此之前不改 runtime、不部署、不签发 permit、不调用 Provider
+- Current focus：隔离复核修订后的 e3 规格提交 `0c86cf288e952af26ad1ace9f7759d9d7b40d4b1`
+- Next Action：只有复核通过并再次获得用户授权后才编写实施计划；在此之前不改 runtime、不生成工件、不部署、不签发 permit、不调用 Provider
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -20,6 +20,9 @@
 - Blocked By：`e3-written-design-review=pending`、`e3-implementation-plan=absent`、`e3-runtime=not-implemented`；新 Canary、Screen、Formal、M0 blocked
 
 ## Completed
+
+以下是按发生时间保留的历史完成记录；其中“未执行”“Provider calls=0”只描述对应步骤当时的
+状态，不覆盖文件顶部的当前 Gate。
 
 - 脱敏失败 taxonomy 和 Adapter/Coordinator Ledger 字段。
 - `gpt-5.6-sol/high`、Generation、Manifest、Authorization、Bridge、Permit 精确绑定。
@@ -39,14 +42,14 @@
 - profile_validity 与 phase authorization window 已分离；Canary 授权窗口最长 24 小时且一次性。
 - 历史 fresh source-bound review 曾绑定 review checkout `130abea` / runtime `f985ddc` /
   `sha256:11524dfa…`；仅覆盖旧本地运行边界，不能替代当前 `1c4c332` review。
-- 历史 `f985ddc` 路径将 `model_digest_kind=route-contract` 限制为 Canary，并保留 `global_m0=false`、`attestation=false`；当前 e2 继续继承这些边界。
+- 历史 `f985ddc` 路径将 `model_digest_kind=route-contract` 限制为 Canary，并保留 `global_m0=false`、`attestation=false`；后续 e2 在执行前继承了这些边界。
 - 历史提交 `3120356` 仅新增 runtime-only Canary admission 的 test-only 回归，未改变当时的 Stage-D runtime source closure；该提交当时为 `200/200 PASS`，不代表当前计数。
-- 独立 source-bound reviewer 对 `f985ddc` route-contract/Canary-only closure 的历史结论为 `PASS`；该结论不覆盖当前 e2 运行链。
+- 独立 source-bound reviewer 对 `f985ddc` route-contract/Canary-only closure 的历史结论为 `PASS`；该结论未覆盖后续 e2 运行链。
 - 授权前对 review record 做了 schema-normalization：顶层字段已闭合，`validate_canary_prelive_review`
   通过，当前 review digest 为 `sha256:9f9207ff…`；这仍是非授权本地证据。
 - 新独立复核对 `fa051ff` 返回 FAIL/NO-GO；已用 TDD 修复授权窗口、Endpoint/Runtime 合同语义、外层可执行摘要、持久 nonce registry，以及 Authorized Adapter 的 phase-start/source recheck gate；Screen/Formal 暂时继续硬阻断。
-- 历史 e1 Generation 曾获得一次、且仅一次 Transport Canary 授权；该授权已消费，e1 调用返回 `provider/unknown_nonzero_exit`、return code `2`，同代已 terminal，不重试；当前 e2 曾签发新 permit，但已过期未消费且未调用 Provider。
-- 历史 e1 Canary 记录：`attempt_count=1`、`model_call_count=1`、`passed=false`；没有生成 M0/Attestation，也不为当前 e2 提供授权。
+- 历史 e1 Generation 曾获得一次、且仅一次 Transport Canary 授权；该授权已消费，e1 调用返回 `provider/unknown_nonzero_exit`、return code `2`，同代已 terminal，不重试；e2 的 E2H40 permit 后来也曾过期未消费，这与最终 Task 12 permit 不同。
+- 历史 e1 Canary 记录：`attempt_count=1`、`model_call_count=1`、`passed=false`；没有生成 M0/Attestation，也不为后续 e2/e3 提供授权。
 - Canary 结果仅保留脱敏字段和摘要：`docs/evidence/20260804-ghb-stage-d-transport-canary-result.json`；原始 provider stdout/stderr 未进入仓库。
 - 失败报告已补齐执行时间、授权 scope digest、nonce digest、不可重试标记、诊断闭合状态、验证源码 digest 和历史投影来源 digest；原始报告只作为摘要来源，不被重新解释为 provider 证明。
 - 同一 Experiment Generation 的失败现在写入私有原子终止记录；即使更换 nonce、permit 或 root，也不能在同代再次调用。
@@ -72,7 +75,7 @@
 - E2H31 已接收并校验用户提供的非机密 endpoint 合同，canonical digest 为 `sha256:0206942bb879ba6f366bf59d5c6d0fb44afcedb7430e300820aa0766cae21044`；Provider Epoch/Catalog 明确为 unavailable，仍只允许作为 Canary 条件证据，不能支持 Screen/Formal。
 - E2H32 已由独立 `gpt-5.6-sol + max` 子代理只读核验本地 Codex CLI：版本 `0.146.0`、Python/CLI/bridge 摘要、network/egress policy 摘要和受控 Home 摘要均已写入材料；原始 Home 的额外 `tmp` 目录未被绑定，材料改用仅含允许文件的临时受控快照，凭据内容仍排除。
 - E2H27 已完成本地修复：Completion Authority Attestation 使用独立签名域和派生密钥，challenge 一次性消费并绑定 ledger head；Attestation body 绑定 contract/evidence/source/runtime，live admission 通过外部服务重新验证，不接受任意 payload 或通用 completion 签名。
-- 最新 runtime 代码提交为 `698de2eba2f7f6da1d4e91639b0148a10499bc9f`，Stage-D source closure 为 `sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；Test Receipt 绑定 `f2c7fb6`，冻结测试为 `360/359/1`，readiness 为 `prepared-not-authorized`、Provider calls=0、三阶段授权均 false。
+- 历史 e2 runtime 代码提交为 `698de2eba2f7f6da1d4e91639b0148a10499bc9f`，Stage-D source closure 为 `sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；Test Receipt 绑定 `f2c7fb6`，冻结测试为 `360/359/1`，其生成时 readiness 为 `prepared-not-authorized`。
 - 最近一次隔离 `gpt-5.6-sol + max` E2H25 review 对旧 HEAD `92a5132…` 与 runtime `c7b7562…` 给出 bounded `PASS`；它是历史证据，不覆盖当前 `698de2e` runtime，必须重新部署和复核。
 - E2H40 已在 client `997:988` 的新鲜 Authority package 和独立 live verification 上签发 exact e2 Canary authorization package；canonical digest=`sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`，file digest=`sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`。独立重算确认 Generation/model/review/source/runtime/Home/argv/contract/evidence 全部闭合，Provider calls=0、Canary executed=false；一次性 nonce 只保留在 `/tmp` 未跟踪包中。
 - E2H41 已在 `698de2e` 用真实 `#!/usr/bin/env node` 测试证明并修复 Bridge 环境断链：live 子进程只接受 bound Node + fixed system PATH 与 `127.0.0.1:18080` proxy；host/empty environment 在 Codex 启动前 fail-closed。
@@ -80,7 +83,7 @@
 - E2H43 已提交 root-only 运维手册，覆盖独立 Git checkout、只读 Node Runtime、私有 bounded Home、state/replay/run roots 和 UID 997 零模型探测；对应 operator 部署已在 E2H47 执行，未调用 Provider。
 - E2H44 已在 `f2c7fb6` / `2a64782` 将测试夹具、Test Receipt、run manifest 和 readiness 重绑当前源码：`360/359/1`，静态清单验证与完整 Test Receipt 重放均 PASS。
 - E2H46 隔离 `gpt-5.6-sol/max` reviewer 独立确认四方 HEAD、36 文件 source closure、canonical evidence 和 `360/359/1` 重放，结论为 `PASS` 进入 operator deployment；未执行 sudo、未调用 Provider，不能外推为 live PASS。
-- E2H47 operator 部署已完成：Runtime Commit `bd619065…`、Source Digest `sha256:23831d1d…472a`、Binding Set `sha256:df5c5551…464f`、Exact Argv `sha256:5a7787e6…b67e`、Deployment Record file digest `sha256:db9ba06a…bbf8`；48 项 host checks 和 Authority probe 通过，凭据内容未输出，Provider calls=0，Canary 未执行。
+- E2H47 operator 部署已完成：Runtime Commit `bd619065…`、Source Digest `sha256:23831d1d…472a`、Binding Set `sha256:df5c5551…464f`、Exact Argv `sha256:5a7787e6…b67e`、Deployment Record file digest `sha256:db9ba06a…bbf8`；48 项 host checks 和 Authority probe 通过；“Provider calls=0 / Canary 未执行”只描述该部署检查时点。
 - 对 E2H47 的隔离 deployment-bound review 已复核公开 checkout、Node、record、摘要和 owner/mode；由于 reviewer UID 无法进入 UID 997 私有 roots，最终仅为 `INCONCLUSIVE`。方案 A 已获用户批准，书面规格规定以 Runtime 闭包外的零模型 verifier 闭合该证据缺口；该工作不授权 Canary。
 - E2H49 Tasks 0–1 的 implementer-observed 本地原子 TDD：implementer 先观察 verifier 不存在的 import RED，再实现 canonical JSON、SHA-256、bounded exact JSON FD reader、closed Input Binding 和逐层 field-set equality 的真实嵌套 Deployment Record parser；review 修复后为 `37/37 PASS`。该 RED→GREEN 序列尚未独立复核，也不是独立 source review、root host execution 或私有部署证据 PASS。
 - E2H49 Task 6 已由 `eed2916…`、`51b6755…`、`3be47c0…`、`d7bd240…` 完成本地返工：关闭 success transcript result semantics、总 child deadline、Git subprocess output/timeout、Provider Home early cardinality 与 supervisor cleanup；最终 scoped max review 0 Critical/Important/Minor，full suite `215/215`。
@@ -115,9 +118,9 @@
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py IsolatedVerifierHelperSourceOnlyTests SourceOnlyModuleLoaderTests SocketAuditHookTests VerifierCliTests RowWitnessArchitectureTests AdversarialMatrixCoverageTests -q` | PASS (`40/40`; fresh source digest rebound) | F82/F83 post-change source/socket/CLI/architecture/matrix |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS twice (`248/248`; `21.209s` / `19.921s`; zero failures/errors/skips) | F82/F83 controller fresh full repeats |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS / exit 0 | F82/F83 controller repository self-check |
-| fresh isolated Task 8 source review against `b08dde75…` | PASS（C/I/M=`0/0/0`；F82 mutation `40/40`；F83 synthetic/real PGID `6/6`；RootRunner `64/64`；focused `40/40`；full `248/248` twice） | canonical record `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review.json`；SHA-256 `f64e561d…e457`；`TASK9_ENTRY_ELIGIBLE=YES`；Task 9 未执行 |
+| fresh isolated Task 8 source review against `b08dde75…` | PASS（C/I/M=`0/0/0`；F82 mutation `40/40`；F83 synthetic/real PGID `6/6`；RootRunner `64/64`；focused `40/40`；full `248/248` twice） | canonical record `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review.json`；SHA-256 `f64e561d…e457`；`TASK9_ENTRY_ELIGIBLE=YES`；该行时间点 Task 9 尚未执行 |
 | one authorized Task 9 root-host zero-model verifier run | PASS-unreviewed（run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c`；exit `0`；stderr `0` bytes；canonical stdout；11 typed checks；SHA256SUMS all OK） | root-owned evidence directory；SHA256SUMS digest `sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`；no retry；Task 10 still required |
-| fresh isolated Task 10 typed-leaf evidence reconstruction | PASS（C/I/M=`0/0/1`；12 closed files；11 SHA entries；11 typed leaves；source/FD/argv/identity/network/private-state/stdout-stderr-exit all reconstructed） | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md`；SHA-256 `d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`；F74 closed only for exact deployment/run；Canary not authorized |
+| fresh isolated Task 10 typed-leaf evidence reconstruction | PASS（C/I/M=`0/0/1`；12 closed files；11 SHA entries；11 typed leaves；source/FD/argv/identity/network/private-state/stdout-stderr-exit all reconstructed） | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md`；SHA-256 `d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`；F74 closed only for exact deployment/run；该行时间点 Canary 尚未授权 |
 | Task 11 predecessor recheck and Canary request preparation | PASS-preparation-only（Runtime/Test Receipt zero drift；Task 8/9/10 digests current；request=`1 attempt / 1 model call / 120s / no retry`） | request recorded in `task_plan.md`；fresh Attestation missing；package not issued；fresh user Canary authorization missing；Provider/model calls=0 |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RowWitnessArchitectureTests AdversarialMatrixCoverageTests -v` | PASS (`14/14`; `10.620s`) | Task 7 round 4：16 representative witnesses、fresh regressions、source/env/supervisor regressions；scoped max review PASS |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS twice (`229/229`; `0 failures/errors/skips`; `17.619s` / `17.328s`) | controller fresh serial repeats after Task 7 state closure |
@@ -139,26 +142,26 @@
 ## Current gate state
 
 - e1 Canary：历史上已运行一次并失败；同代已终止，不重试。
-- e2 Canary：E2H40 permit 已过期未消费；E2H41–E2H43 又改变 runtime source，因此旧 review/materials/permit 即使未过期也不得复用。
+- e2 Canary：后来签发并消费了新的 Task 12 一次性授权；仅运行一次，return code=`2`、`passed=false`、不可重试，Generation termination 已持久化。E2H40 的更早 permit 仍是历史过期未消费工件。
 - 新 40-trial Screen：未运行。
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
-- e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
+- e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
-- Task 11 只准备 non-authorizing request；当前用户授权范围没有扩展为 Canary authorization。没有刷新 Attestation、没有签发 package、没有创建 run target、没有调用 Provider/model。
+- e3：Scheme A 修订规格已提交，等待隔离复核；没有实现、测试工件、部署、Authority、permit 或 Provider/model 调用授权。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | not-needed |
+| Mode | review-only |
 | External execution boundary | external-live-blocked |
-| Write authorization | not-needed |
-| Authorization source | not-needed |
-| Allowed write scope | not-needed |
-| Prohibited actions | none |
-| Finding disposition policy | not-needed |
-| Transition decision | not-needed |
+| Write authorization | docs/root-state remediation only |
+| Authorization source | user approved review remediation |
+| Allowed write scope | e3 spec, durable review record, root three files |
+| Prohibited actions | runtime/test code, run artifacts, deploy, Authority, Provider/Canary |
+| Finding disposition policy | accepted after source verification |
+| Transition decision | rereview required before implementation planning |
 
 ## Isolated Reviewer
 
@@ -166,35 +169,35 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | external-system planning; implementation source review is a later hard gate |
-| Authorization scope | none |
-| Authorization source | not-needed |
-| Start required | no |
-| Runtime policy status | not-checked |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
-| Model policy | not-needed |
-| Reasoning effort | not-needed |
-| Timeout policy | not-needed |
-| Runtime-enforced budget | not-needed |
-| Input package | not-needed |
-| Packet validator status | not-needed |
+| Reason | Scheme A design and root-state consistency review |
+| Authorization scope | read-only review |
+| Authorization source | explicit user request: 请子代理审核 |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | completed |
+| Reviewer tool | isolated Codex subagent `/root/e3_design_review` |
+| Model policy | `gpt-5.6-sol` |
+| Reasoning effort | `max` |
+| Timeout policy | completed before timeout |
+| Runtime-enforced budget | isolated context; read-only scope |
+| Input package | Git range `c4e77e8..4a64d09` plus named Stage-D source files |
+| Packet validator status | not-applicable (direct isolated subagent review) |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
-| Review focus | security |
+| Review focus | architecture / security / state consistency |
 | Secret handling | metadata-only |
-| Verdict | not-needed |
-| Disposition | deferred |
-| Fallback | local S0/S1 red-team |
+| Verdict | `CHANGES_REQUIRED`（C/I/M=`2/5/0`） |
+| Disposition | accepted；spec fixed in `0c86cf2…`；root-state fix in current docs commit；rereview pending |
+| Fallback | none |
 
-## Current Design Review
+## Historical private-deployment Design Review
 
 - Record：`docs/evidence/20260806-ghb-stage-d-private-deployment-design-review.md`
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：Task 11 preparation complete；request prepared-not-authorized；fresh Attestation/package/user Canary authorization missing
+- Transition：该历史 review 只支持当时的 Task 11 preparation；后续 e2 execution 已完成并 terminal，不适用于 e3
 
 ## Historical Isolated Reviewer
 
@@ -249,25 +252,25 @@
 |---|---|---|---|---|---|---|
 | mixed | preferred | `.agent-state/runs/20260805-stage-d-max-review/role-review/security/` | mixed / security / release-risk | NO-GO | accepted | E2H17–E2H19 fixed-locally; fresh remote confirmation pending |
 
-## Final Evidence Ledger
+## Historical e2 Final Evidence Ledger
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
 | local-stage-d-contracts | S-local | contract | PASS | full `360/359/1`；Test Receipt replay、compile、diff-check、self-check PASS | PASS | `docs/evidence/20260805-ghb-stage-d-test-receipt.json` | 仅支持本地合同；不授权 live |
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
-| e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / TASK 10 PASS | E2H47 public deployment record plus independent private-state evidence reconstruction | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | Runtime/private evidence closure complete for exact deployment/run；Provider 尚未调用；Canary 未授权 |
+| e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / TASK 10 PASS | E2H47 public deployment record plus independent private-state evidence reconstruction | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | 该行是执行前历史证据；后续 e2 Canary 已执行失败并 terminal |
 | e2-private-deployment-evidence | S-private-deployment | boundary | TASK 10 INDEPENDENT PASS | Task 9 immutable run plus fresh independent reconstruction of 12 files / 11 SHA entries / 11 typed leaves；C/I/M=`0/0/1` | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | PASS scope is only the exact deployment/run；F74 closed-scoped；Canary preparation eligible but Canary not authorized |
-| e2-transport-canary | S-canary | permission-deny | REQUEST PREPARED / NOT AUTHORIZED | predecessor digests current；requested bound=`1 attempt / 1 call / 120s / no retry`；fresh Attestation/package/user authorization absent | BLOCKED | `task_plan.md` | old permit expired-unconsumed；Task 11 does not authorize Canary；Provider calls=0 |
+| e2-transport-canary | S-canary | failure-path | TERMINAL FAIL | exactly one consumed authorization；1 attempt / 1 conservative model-call start / no retry；return code 2 | FAIL-TERMINAL | private execution report + Generation termination | no Screen/Formal/M0/Attestation；failure Receipt unavailable；not reusable by e3 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
-- Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
-- E2H49 local boundary：Tasks 0–11 complete；Task 11 只形成 non-authorizing Canary request。F74 closed-scoped；fresh Attestation/package/user Canary authorization 均缺失，Canary blocked。
-- Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
+- Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
+- Current live candidate：e3 design-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
+- Current written e3 design commit：`0c86cf288e952af26ad1ace9f7759d9d7b40d4b1`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
-- Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；精确 private-state evidence 与 fresh deployment-bound review 已 bounded PASS）
+- Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
@@ -284,11 +287,11 @@
 - Sol/high e2 Generation：`docs/evidence/20260804-ghb-stage-d-sol-high-generation-e2.md`
 - Sol/high e1 historical terminal：`docs/evidence/20260804-ghb-stage-d-sol-high-generation.md`
 - Terra historical Screen：`docs/evidence/20260804-ghb-stage-d-screen-r2.md`
-- Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，当前冻结命令计数 `360/359/1`，receipt `sha256:e86bc0a27c4ecea48069c27f1fe9090667190509abc0976b33dd88df7ab45e08`；readiness `sha256:471b60e7332f8e5f315633fc8faf02498c3a09887caf62e8c088dc6b03b05d90`、run `sha256:d28bb48bd2eec7eca7c7149f9f3969c7e6334beef071de6cccaf972c3d4453ce`，保持 `prepared-not-authorized`、0 Provider calls、三阶段授权均 false。
+- Historical e2 Test receipt：`docs/evidence/20260805-ghb-stage-d-test-receipt.json`，冻结命令计数 `360/359/1`；其中 `prepared-not-authorized` 只描述生成时状态，不是当前 Gate。
 - E2H25 independent review：`docs/evidence/20260806-ghb-stage-d-e2h25-i2-source-review.md`；record digest `sha256:5678a9f35c04b28c0eaf7b2698cf1493663ff749251a2fa6f47fbc15c846c043`。
-- E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
+- Historical E2H40 authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；它在当时过期未消费，不能与后来已经消费并失败的 Task 12 authorization 混淆。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：新的阶段授权可生成 fresh Authority Attestation 与一次性 package，但仍不得把 package preparation 当成 Canary execution authorization；真实 Canary 需要之后单独、明确的一次性用户授权。Screen/Formal/M0/production 继续 blocked。
+- Remaining：先完成 e3 规格复核；复核通过后仍只可另行授权编写实施计划。代码、implementation/evidence commits、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 均为后续独立门禁。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
