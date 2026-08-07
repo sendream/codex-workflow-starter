@@ -7047,7 +7047,88 @@ class RootRunnerTests(unittest.TestCase):
             evidence = caught.exception.evidence_path
             self.assertIsNotNone(evidence)
             self.assertEqual((evidence / "exit-code.txt").read_bytes(), b"0\n")
+            stdout_size = (evidence / "stdout.json").stat().st_size
+            stderr_size = (evidence / "stderr.txt").stat().st_size
+            self.assertLessEqual(stdout_size, 64)
+            self.assertLessEqual(stderr_size, 64)
+            self.assertLessEqual(stdout_size + stderr_size, 64)
+            execution = json.loads((evidence / "execution-record.json").read_bytes())
+            self.assertEqual(execution["child_completion"], "output-limit-exceeded")
+            self.assertEqual(
+                execution["executor_error_code"], "child-output-too-large"
+            )
             self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o555)
+
+    def test_default_executor_caps_output_during_execution_and_reaps_process_group(self):
+        supervisor = getattr(runner, "_execute_child_with_deadline", None)
+        self.assertIsNotNone(supervisor, "bounded default executor is missing")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state_path = root / "output-limit-process-group.txt"
+            stdout_path = root / "stdout.bin"
+            stderr_path = root / "stderr.bin"
+            program = (
+                "import os, subprocess, sys, time\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(30)'])\n"
+                f"Path({str(state_path)!r}).write_text("
+                "f'{os.getpid()} {os.getpgrp()} {child.pid}', encoding='ascii')\n"
+                "os.write(1, b'x' * (1024 * 1024))\n"
+                "time.sleep(30)\n"
+            )
+            real_popen = runner.subprocess.Popen
+            process_cleanup = AnchoredProcessGroupCleanup()
+            self.addCleanup(process_cleanup)
+
+            def capture_popen(command, **kwargs):
+                process = real_popen(command, **kwargs)
+                process_cleanup.arm(process)
+                return process
+
+            started = time.monotonic()
+            with stdout_path.open("wb", buffering=0) as stdout_stream, stderr_path.open(
+                "wb", buffering=0
+            ) as stderr_stream, mock.patch.object(
+                runner.subprocess, "Popen", side_effect=capture_popen
+            ), mock.patch.object(
+                runner, "_MAX_CHILD_STREAM_BYTES", 64, create=True
+            ), mock.patch.object(
+                runner, "_CHILD_TOTAL_DEADLINE_SECONDS", 0.5, create=True
+            ), mock.patch.object(
+                runner, "_CHILD_TERMINATION_CONFIRM_SECONDS", 2.0, create=True
+            ):
+                outcome = supervisor(
+                    (sys.executable, "-c", program),
+                    close_fds=True,
+                    pass_fds=(),
+                    stdin=subprocess.DEVNULL,
+                    stdout=stdout_stream,
+                    stderr=stderr_stream,
+                    cwd=str(root),
+                    env={"LC_ALL": "C"},
+                    umask=0o077,
+                    check=False,
+                )
+            elapsed = time.monotonic() - started
+
+            parent_pid, process_group, _child_pid = (
+                int(item) for item in state_path.read_text(encoding="ascii").split()
+            )
+            self.assertEqual((parent_pid, process_group), (parent_pid, parent_pid))
+            self.assertEqual(outcome.returncode, -signal.SIGKILL)
+            self.assertEqual(outcome.child_completion, "output-limit-exceeded")
+            self.assertEqual(outcome.child_process_group_termination, "confirmed")
+            self.assertEqual(outcome.runner_error_code, "child-output-too-large")
+            self.assertLess(elapsed, 0.5)
+            self.assertLessEqual(stdout_path.stat().st_size, 64)
+            self.assertLessEqual(stderr_path.stat().st_size, 64)
+            self.assertLessEqual(
+                stdout_path.stat().st_size + stderr_path.stat().st_size, 64
+            )
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(process_group, 0)
+            process_cleanup.disarm()
 
     def test_signal_exit_is_preserved_in_a_complete_frozen_bundle(self):
         with tempfile.TemporaryDirectory() as temporary:

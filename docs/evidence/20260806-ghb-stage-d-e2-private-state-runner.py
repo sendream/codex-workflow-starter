@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import signal
 import stat
 import subprocess
@@ -231,6 +232,40 @@ class Executor(Protocol):
     ) -> object: ...
 
 
+@dataclass
+class _ChildStreamBudget:
+    maximum_bytes: int
+    written_bytes: int = 0
+    exceeded: bool = False
+
+
+class _BoundedChildStream:
+    def __init__(self, stream: BinaryIO, budget: _ChildStreamBudget):
+        self._stream = stream
+        self._budget = budget
+
+    def write(self, data: bytes | bytearray | memoryview) -> int:
+        view = memoryview(data).cast("B")
+        requested = len(view)
+        remaining = max(0, self._budget.maximum_bytes - self._budget.written_bytes)
+        accepted = min(requested, remaining)
+        offset = 0
+        while offset < accepted:
+            written = self._stream.write(view[offset:accepted])
+            if written is None:
+                written = 0
+            if written <= 0:
+                raise OSError("bounded-child-stream-write-failed")
+            offset += written
+            self._budget.written_bytes += written
+        if requested > accepted:
+            self._budget.exceeded = True
+        return requested
+
+    def flush(self) -> None:
+        self._stream.flush()
+
+
 def _process_group_exists(process_group: int) -> bool:
     try:
         os.killpg(process_group, 0)
@@ -332,13 +367,16 @@ def _execute_child_with_deadline(
     if check is not False:
         raise ValueError("check-must-be-false")
     total_deadline = time.monotonic() + _CHILD_TOTAL_DEADLINE_SECONDS
+    executor_output_budget = _ChildStreamBudget(_MAX_CHILD_STREAM_BYTES)
+    executor_stdout = _BoundedChildStream(stdout, executor_output_budget)
+    executor_stderr = _BoundedChildStream(stderr, executor_output_budget)
     process = subprocess.Popen(
         argv,
         close_fds=close_fds,
         pass_fds=pass_fds,
         stdin=stdin,
-        stdout=stdout,
-        stderr=stderr,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         cwd=cwd,
         env=env,
         umask=umask,
@@ -346,21 +384,74 @@ def _execute_child_with_deadline(
     )
     process_group = process.pid
     returncode: int | None = None
+    if process.stdout is None or process.stderr is None:
+        outcome = _terminate_child_process_group(
+            process,
+            returncode=None,
+            child_completion="supervisor-error",
+            runner_error_code="child-supervision-failed",
+        )
+        if outcome.runner_error_code == "child-process-group-termination-failed":
+            raise RunnerError("child-process-group-termination-failed")
+        return outcome
+    stream_selector = selectors.DefaultSelector()
     try:
-        try:
-            returncode = process.wait(
-                timeout=max(0.0, total_deadline - time.monotonic())
-            )
-        except subprocess.TimeoutExpired:
-            pass
-        else:
-            if _wait_for_process_group_exit(process_group, total_deadline):
-                return _ChildExecutionResult(
+        for source, sink in (
+            (process.stdout, executor_stdout),
+            (process.stderr, executor_stderr),
+        ):
+            os.set_blocking(source.fileno(), False)
+            stream_selector.register(source, selectors.EVENT_READ, sink)
+        while stream_selector.get_map():
+            remaining = total_deadline - time.monotonic()
+            if remaining <= 0:
+                return _terminate_child_process_group(
+                    process,
                     returncode=returncode,
-                    child_completion="exited",
-                    child_process_group_termination="not-required",
-                    runner_error_code=None,
+                    child_completion="deadline-exceeded",
+                    runner_error_code="child-deadline-exceeded",
                 )
+            for key, _mask in stream_selector.select(timeout=min(0.05, remaining)):
+                try:
+                    chunk = os.read(key.fileobj.fileno(), 65536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    stream_selector.unregister(key.fileobj)
+                    continue
+                key.data.write(chunk)
+                key.data.flush()
+                if executor_output_budget.exceeded:
+                    return _terminate_child_process_group(
+                        process,
+                        returncode=process.poll(),
+                        child_completion="output-limit-exceeded",
+                        runner_error_code="child-output-too-large",
+                    )
+            if returncode is None:
+                try:
+                    returncode = process.wait(timeout=0)
+                except subprocess.TimeoutExpired:
+                    pass
+        if returncode is None:
+            try:
+                returncode = process.wait(
+                    timeout=max(0.0, total_deadline - time.monotonic())
+                )
+            except subprocess.TimeoutExpired:
+                return _terminate_child_process_group(
+                    process,
+                    returncode=None,
+                    child_completion="deadline-exceeded",
+                    runner_error_code="child-deadline-exceeded",
+                )
+        if _wait_for_process_group_exit(process_group, total_deadline):
+            return _ChildExecutionResult(
+                returncode=returncode,
+                child_completion="exited",
+                child_process_group_termination="not-required",
+                runner_error_code=None,
+            )
         return _terminate_child_process_group(
             process,
             returncode=returncode,
@@ -379,6 +470,10 @@ def _execute_child_with_deadline(
         if isinstance(error, Exception):
             return outcome
         raise
+    finally:
+        stream_selector.close()
+        process.stdout.close()
+        process.stderr.close()
 
 
 @dataclass(frozen=True)
@@ -1515,13 +1610,16 @@ def _run_reviewed_verifier_outcome(
             with os.fdopen(os.dup(stdout_fd), "wb", buffering=0) as stdout_stream, os.fdopen(
                 os.dup(stderr_fd), "wb", buffering=0
             ) as stderr_stream:
+                output_budget = _ChildStreamBudget(_MAX_CHILD_STREAM_BYTES)
+                bounded_stdout = _BoundedChildStream(stdout_stream, output_budget)
+                bounded_stderr = _BoundedChildStream(stderr_stream, output_budget)
                 completed = selected_executor(
                     child_argv,
                     close_fds=True,
                     pass_fds=(verifier_source.fd, binding_fd, deployment.fd),
                     stdin=subprocess.DEVNULL,
-                    stdout=stdout_stream,
-                    stderr=stderr_stream,
+                    stdout=bounded_stdout,
+                    stderr=bounded_stderr,
                     cwd="/",
                     env={},
                     umask=0o077,
@@ -1533,6 +1631,10 @@ def _run_reviewed_verifier_outcome(
                 completed, "child_process_group_termination", "not-required"
             )
             reported_error_code = getattr(completed, "runner_error_code", None)
+            if output_budget.exceeded and reported_error_code is None:
+                child_completion = "output-limit-exceeded"
+                child_process_group_termination = "not-required"
+                reported_error_code = "child-output-too-large"
             if reported_error_code == "child-process-group-termination-failed":
                 raise RunnerError("child-process-group-termination-failed")
             lifecycle = (
@@ -1551,6 +1653,16 @@ def _run_reviewed_verifier_outcome(
                     "supervisor-error",
                     "confirmed",
                     "child-supervision-failed",
+                ),
+                (
+                    "output-limit-exceeded",
+                    "confirmed",
+                    "child-output-too-large",
+                ),
+                (
+                    "output-limit-exceeded",
+                    "not-required",
+                    "child-output-too-large",
                 ),
             }:
                 child_completion = "executor-result-invalid"
