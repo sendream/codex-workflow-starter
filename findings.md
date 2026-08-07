@@ -84,14 +84,14 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / tasks-6-7-fixes-controller-verified / whole-branch-review-pending / Task 8 pending-not-started / root-host-execution-blocked | 本地测试 harness 修复不能提升为独立 source review、Task 8 source review 或私有主机证据 |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / tasks-0-7-review-clean / hard-stop-before-task-8 / root-host-execution-blocked | 本地测试 harness 与 whole-branch PASS 不能替代 Task 8 独立 source review、Task 9 私有主机证据或 Task 10 bundle reconstruction |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
 | F78 | generic introspection oracle 连续暴露 construction、cross-test、self-raise、forged-child 和 unrelated-production-gadget credit；继续修补不能建立 reviewer-owned provenance | S1 | resolved-locally / scoped-re-review-addressed | round 3/4 的旧 scoped PASS 被后续 whole-branch finding supersede；`7273738…` 在现有显式 witness 架构上进一步闭合 source-only loader、held facts 与双 postflight；动态 FD seam 由 F80 单独修复并通过 scoped max re-review |
 | F79 | Task 7 harness 的 `spec_from_file_location()` 即使设置 `PYTHONDONTWRITEBYTECODE=1` 仍可读取合法 timestamp `.pyc`，导致执行 bytes 与报告的 `.py` digest 分离 | S1 | resolved-locally / scoped-re-review-addressed | 可复现 forged-pyc RED 得到 `'forged' != 'legitimate'`；`7273738…` 改为 `O_NOFOLLOW|O_CLOEXEC` 持有原始 source bytes 并直接 `compile/exec`，envelope 绑定 runner/verifier 全量 source facts，parent/worker 完成后复核 |
 | F80 | CLI test seam 通过 `_HELD_MODULE_SOURCES.values()` 动态放行全部已注册 source FD，而不是机械限定 runner/verifier 两枚；第三个 `load_module()` 注册项可扩展测试白名单 | S1 | resolved-locally / scoped-re-review-addressed | 真实 `load_module()` 第三 source FD 先稳定 RED：CLI 错误返回 0，断言为 `0 == 0`；seam 现只直接查找固定 runner/verifier 两个名称，第三 source 与任意 `/dev/null` extra FD 均返回 `unexpected-file-descriptor`。Task 6 manifest 保持 28 项；scoped max re-review 新 Critical/Important 为 0 |
-| F81 | socket 与 large-JSON 隔离 helper 仍按路径用 `spec_from_file_location()/exec_module()` 加载 verifier；`python -I` 忽略 `PYTHONDONTWRITEBYTECODE`，现有 ignored timestamp `.pyc` 又与源码时间戳/大小匹配，嵌套 helper 可执行与 held source facts 不一致的字节码 | S1 | resolved-locally / scoped-re-review-addressed / controller-verified / whole-branch-re-review-pending | 三个真实 helper 先稳定执行 forged marker 并 `3/3 FAIL`；统一 parent-held FD bootstrap 后 forged `3/3 PASS`，另有真实大流 drain 后路径替换 postflight 负例。child 有界验证 regular source FD 并直接 `compile/exec`；parent drain/exit 后复核 FD/path/stat/bytes。scoped reviewer 判定 `ADDRESSED` 且 C/I/M=0；controller focused `40/40`、full `245/245` 两次、静态/冻结/self-check PASS；Task 6 保持 28 |
+| F81 | socket 与 large-JSON 隔离 helper 仍按路径用 `spec_from_file_location()/exec_module()` 加载 verifier；`python -I` 忽略 `PYTHONDONTWRITEBYTECODE`，现有 ignored timestamp `.pyc` 又与源码时间戳/大小匹配，嵌套 helper 可执行与 held source facts 不一致的字节码 | S1 | resolved / scoped-re-review-addressed / controller-verified / whole-branch-pass | 三个真实 helper 先稳定执行 forged marker 并 `3/3 FAIL`；统一 parent-held FD bootstrap 后 forged `3/3 PASS`，另有真实大流 drain 后路径替换 postflight 负例。scoped reviewer C/I/M=0；controller focused `40/40`、full `245/245` 两次；41-commit whole-branch re-review C/I/M=`0/0/0`、spec/quality PASS |
 
 ## Current independent-review synthesis
 
@@ -104,7 +104,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H49 F81-only 修复已通过 scoped review与 controller verification：forged-pyc RED `3/3 FAIL`，scoped C/I/M=0，controller focused `40/40`、full `245/245` 两次，Task 6 仍为 28。whole-branch re-review pending，不声称 Tasks 0–7 review clean。Task 8 pending-not-started，root-host execution blocked，F74 open。
+- E2H49 精确 41-commit whole-branch re-review 已通过：Critical/Important/Minor=`0/0/0`、spec/quality PASS、`READY_TO_HARD_STOP_BEFORE_TASK8=YES`。Tasks 0–7 可标记 review-clean，但 Task 8 仍 pending-not-started；root-host execution blocked，F74 open。
 
 ## Errors / Failed Attempts
 
@@ -129,7 +129,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：冻结精确 HEAD，执行 fresh whole-branch max re-review。Task 8、root-host execution 和 F74 均继续阻塞。
+- Next safe action：保持 hard stop；等待用户另行授权 Task 8 独立 source review。Task 9 root-host execution、F74 closure 和 Canary 均继续阻塞。
 
 ## Knowledge Promotion
 
