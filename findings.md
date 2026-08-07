@@ -94,6 +94,7 @@
 | F90 | e3 初稿未闭合 Diagnostic Envelope、Receipt v2、Auth Route 跨层传播和 implementation/evidence 双提交顺序 | S1 | resolved-in-design / fresh-rereview-pending | `6068e7e…` 冻结 Bridge/Codex rc 身份、JSON wire types、Diagnostic 总函数、Bridge Route 全字段重算、Receipt v2 和 clean implementation→evidence 双提交顺序，并明确计划也需另行授权 |
 | F91 | 标准三表曾仅承载历史 e2，且 e2 terminal Matrix 行单元格缺失被 parser 静默跳过，导致 migration validator 假 PASS | S1 | resolved-in-root-state / fresh-rereview-pending | e2 row 改为标准 `failure-path` 10 列；新增 3 个当前 e3 scenario/matrix/ledger acceptance；要求三表行数相同 |
 | F92 | blocker rereview 发现规格仍把书面计划写成当前授权，且重复 Handoff 指向旧设计提交 | S1 | resolved-in-docs / fresh-rereview-pending | `6068e7e…` 要求计划也需用户另行授权；根状态只保留一个 current Handoff 并绑定同一设计提交 |
+| F93 | final authority rereview 检查计划授权、唯一 Handoff、terminal notes 和审查轮次一致性 | S1 | resolved / independently-reviewed | `/root/e3_design_authority_review` 对 `84e6486..5e3933f` 给出 PASS，C/I/M=`0/0/0`；三表 `10/10/10`，migration/self-check PASS |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -126,7 +127,7 @@
 
 - Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
-- e3 Scheme A 只完成书面规格修订 `6068e7e…`；当前下一步是 fresh 隔离复核，不是实现、部署或 live 调用。
+- e3 Scheme A 只完成书面规格修订 `6068e7e…`，终局隔离复核 PASS；当前等待用户决定是否授权书面实施计划，不是实现、部署或 live 调用。
 
 ## Errors / Failed Attempts
 
@@ -153,7 +154,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1/e2 均 terminal；e3 Scheme A 规格已修订，runtime 未实现，Screen/Formal/M0 继续阻塞
-- Next safe action：对精确规格提交 `6068e7e…` 与后续根状态提交做 fresh 隔离复核；通过并获得用户新授权后，最多进入书面实施计划，不得直接改代码或调用 Provider。
+- Next safe action：由用户决定是否另行授权书面实施计划；即使授权，也不得直接改代码或调用 Provider。
 
 ## Knowledge Promotion
 

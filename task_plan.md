@@ -7,9 +7,9 @@
 
 ## Current phase
 
-- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 ChatGPT 路由修复进入设计复核（新 Canary/Screen/Formal 继续阻塞）
+- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 书面设计复核已通过，等待用户决定是否授权书面实施计划（后续阶段继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-not-authorized / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
 - 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（design-only；尚未进入代码、部署或授权）；e2 已消费一次授权并终止
 - 历史已部署 e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致；e3 尚无 runtime commit
 - 历史 e2 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
@@ -24,7 +24,7 @@
 - Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
 - Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
 - Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
-- 当前授权：review-only；四轮隔离审查及对应修订已完成，等待 fresh 阻断项复核；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
+- 当前授权：review-only；第五轮 fresh 隔离复核 `PASS`（C/I/M=`0/0/0`）；书面实施计划及其后所有阶段均未授权
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
