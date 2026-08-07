@@ -29,11 +29,11 @@
 - Consumes: required lowercase 40-hex `expected_implementation_commit` from the root/operator CLI.
 - Produces: `RunnerConfig.expected_implementation_commit: str`; `_parse_review_record(data, *, expected_implementation_commit)` rejects mismatch with `review-implementation-commit-mismatch`.
 
-- [ ] **Step 1: Add a failing mismatch regression**
+- [x] **Step 1: Add a failing mismatch regression**
 
 Create a canonical PASS record whose commit differs from the expected commit and assert that the runner raises `review-implementation-commit-mismatch` before invoking the executor.
 
-- [ ] **Step 2: Run the focused test and observe RED**
+- [x] **Step 2: Run the focused test and observe RED**
 
 Run:
 
@@ -45,15 +45,15 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 
 Expected: failure because the expected commit is not yet an enforced input.
 
-- [ ] **Step 3: Implement the minimal external binding**
+- [x] **Step 3: Implement the minimal external binding**
 
 Add the required config field and CLI option, validate both commit values, and compare them exactly. Update existing runner CLI tests to supply the fixture commit; add malformed and omitted-option negatives.
 
-- [ ] **Step 4: Run the focused tests and observe GREEN**
+- [x] **Step 4: Run the focused tests and observe GREEN**
 
 Run the same focused command and the runner CLI test subset. Expected: all pass with no executor invocation on mismatch.
 
-- [ ] **Step 5: Commit the F82 fix**
+- [x] **Step 5: Commit the F82 fix**
 
 ```bash
 git add docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py \
@@ -71,15 +71,15 @@ git commit -m "fix(stage-d): bind task8 review to exact commit"
 - Consumes: `_MAX_CHILD_STREAM_BYTES`, child stdout/stderr, existing process-group supervisor.
 - Produces: bounded stream sinks and production pipe drain; overflow result `output-limit-exceeded/confirmed/child-output-too-large`.
 
-- [ ] **Step 1: Strengthen the existing synthetic overflow test**
+- [x] **Step 1: Strengthen the existing synthetic overflow test**
 
 After overflow, assert both persisted stream sizes and their sum are at most the patched limit, and assert the execution record reports `child-output-too-large`.
 
-- [ ] **Step 2: Add a real subprocess overflow regression**
+- [x] **Step 2: Add a real subprocess overflow regression**
 
 Launch a fresh-session Python child that creates a descendant, writes at least 1 MiB, and sleeps. Patch the limit to 64 bytes. Assert prompt output-limit termination, confirmed process-group disappearance, and persisted bytes no larger than 64.
 
-- [ ] **Step 3: Run both tests and observe RED**
+- [x] **Step 3: Run both tests and observe RED**
 
 Run:
 
@@ -91,15 +91,15 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 
 Expected: current implementation writes more than the limit before rejecting.
 
-- [ ] **Step 4: Implement bounded sinks and concurrent pipe draining**
+- [x] **Step 4: Implement bounded sinks and concurrent pipe draining**
 
 Use a shared byte budget for both streams. The real executor uses nonblocking pipes and a selector; every chunk is written through the bounded sink. On overflow, terminate and reap the complete process group before returning the closed error result.
 
-- [ ] **Step 5: Run focused lifecycle and transcript regressions**
+- [x] **Step 5: Run focused lifecycle and transcript regressions**
 
 Run focused output, deadline, process-group, transcript, and immutable-bundle tests. Expected: all pass.
 
-- [ ] **Step 6: Commit the F83 fix**
+- [x] **Step 6: Commit the F83 fix**
 
 ```bash
 git add docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py \
@@ -119,11 +119,11 @@ git commit -m "fix(stage-d): cap task8 child output at runtime"
 - Consumes: the two implementation commits and fresh verification output.
 - Produces: one new frozen implementation commit and a source-bound handoff for an isolated reviewer.
 
-- [ ] **Step 1: Run fresh verification**
+- [x] **Step 1: Run fresh verification**
 
 Run the exact focused suite, complete verifier test file twice, `py_compile` with a temporary cache root, repository self-check, frozen Runtime/Test Receipt diff, and tracked/untracked cache scan.
 
-- [ ] **Step 2: Update root state without claiming Task 8 PASS**
+- [x] **Step 2: Update root state without claiming Task 8 PASS**
 
 Mark F82/F83 fixed locally and Task 8 awaiting fresh review. Keep Task 9, F74, Canary, Screen, Formal, and Provider calls blocked.
 

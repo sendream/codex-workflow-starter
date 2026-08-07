@@ -9,12 +9,12 @@
 
 - 阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-8-changes-required / f82-f83-open / task-9-not-authorized / root-host-execution-blocked / f74-open / e2-canary-blocked`
+- Lifecycle state：`task-8-rereview-pending / f82-f83-fixed-locally / task-9-not-authorized / root-host-execution-blocked / f74-open / e2-canary-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
 - 最新部署 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
-- Tasks 0–7 whole-branch review-clean 保持成立。用户授权后的 Task 8 隔离 `gpt-5.6-sol/max` source reviewer 对精确 implementation commit `78bd64a…` 返回 `CHANGES_REQUIRED`、Critical/Important/Minor=`0/2/0`，且未创建 PASS record：F82 为 review parser 只校验任意 40 位 hex，未把 record 机械绑定到精确 implementation commit；F83 为 child stdout/stderr 仅在退出后检查大小，实际写入没有运行时硬上限。reviewer 独立复算 focused `40/40`、full `245/245` 两次、Task 6 `28/28`、compile/self-check/frozen diff 均通过，但这些不能抵消两个 S2。Task 9、root-host execution、F74 与 Canary 继续阻塞。
+- Tasks 0–7 whole-branch review-clean 保持成立。Task 8 首轮隔离 review 对 `78bd64a…` 返回的 F82/F83 已完成 TDD 修复：root/operator 现在必须显式传入冻结 implementation commit，review record 与之不一致时在执行前失败；child stdout/stderr 由 parent pipe drain 与共享预算在运行时硬封顶，真实超限会终止、回收并确认整个进程组消失。RED 分别复现任意 40-hex commit 被接受、65-byte/1 MiB 输出先落盘再拒绝；GREEN 后精确回归 `4/4`、RootRunner `64/64`、focused `40/40`、full `248/248` 两次、Task 6 witness、compile/self-check/frozen diff 均通过。F82/F83 仅为 fixed-locally，仍需 fresh Task 8 source review；Task 9、root-host execution、F74 与 Canary 继续阻塞。
 
 ## Behavior Scenarios
 
@@ -24,7 +24,7 @@
 | S-scope | host-owned release boundary | runtime/authority source closure is frozen | compare source, runtime, guard, and policy digests before execution | any drift blocks live startup and requires a new review generation | boundary | test-only and docs-only drift are reported separately | runtime-immutability | contract | digest comparison | verified |
 | S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
 | S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | bounded-review-pass |
-| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | Task 8 CHANGES_REQUIRED / F82-F83 open / Task 9 not authorized / root-host blocked / F74 open |
+| S-private-deployment | client `997:988` private roots | operator deployment passed 48 host checks, but reviewer cannot traverse private roots | run one immutable zero-model verifier as the client and persist root-owned stdout/stderr/exit evidence | private Home shape, termination root, Authority probe and absent run targets are independently reconstructible without credential content | boundary | runtime source must not change; verification does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package | F82/F83 fixed locally / Task 8 fresh review pending / Task 9 not authorized / root-host blocked / F74 open |
 | S-canary | external-system boundary | exact e2 permit was issued, remained unconsumed, and expired | attempt to start the Transport Canary with the expired package | startup is denied; Provider calls remain zero; a fresh same-source package is required | permission-deny | no retry; Provider Epoch unavailable is Canary-only evidence | e2-transport-canary | manual-gate | authorization artifact | expired-unconsumed |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
@@ -145,14 +145,14 @@ runtime 均为 stale；E2H47 已完成新部署，但私有 UID 997 证据包和
 | E2H46 | independent review | review exact pushed source for entry into operator deployment | isolated `gpt-5.6-sol/max`; source/digests/tests independently replayed; no Provider call | PASS for deployment entry only |
 | E2H47 | external-system/ops | deploy exact `bd619065…` Runtime and create a public deployment record | 48 host checks; source/binding/argv/deployment digests closed; Provider calls=0; Canary unexecuted | done / operator-supplied and publicly rechecked |
 | E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external runner/verifier, exact Linux identity, isolated network, stable FD/path evidence, root-owned evidence pack | design-confirmed / complete |
-| E2H49 | implementation | execute E2H48 through TDD, source review, host execution and evidence review gates | Tasks 0–7 review-clean；Task 8 independent review C/I/M=`0/2/0` with F82/F83；no PASS record；no Runtime/Test Receipt drift or real private/external action | Task 8 rework required / Task 9 not authorized / root-host blocked / F74 open |
+| E2H49 | implementation | execute E2H48 through TDD, source review, host execution and evidence review gates | Tasks 0–7 review-clean；F82/F83 TDD fixed with `248/248` full repeats；fresh Task 8 review still required；no Runtime/Test Receipt drift or real private/external action | Task 8 rereview pending / Task 9 not authorized / root-host blocked / F74 open |
 
 ## Gate order
 
 1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
 2. E2H41–E2H46 已提交、重绑、推送并允许进入 operator deployment。
 3. E2H47 已部署精确 `bd619065…`：公开 Source/Node/Deployment Record 复核通过，私有 `997:988` 目录因 reviewer 无遍历权限仍缺独立可重建 stdout/stderr/exit evidence。
-4. E2H48 规格已确认；E2H49 Tasks 0–7 已通过 fresh whole-branch max re-review。Task 8 已执行但返回 `CHANGES_REQUIRED`，F82/F83 需回到受影响 TDD 任务修复并重新生成 implementation commit 与 review record。Task 9 未获授权，root-host execution blocked，F74 open。
+4. E2H48 规格已确认；E2H49 Tasks 0–7 已通过 fresh whole-branch max re-review。Task 8 首轮 finding F82/F83 已 TDD 修复并完成 controller verification，当前需冻结新 implementation commit、重绑 handoff 并再次取得隔离 PASS record。Task 9 未获授权，root-host execution blocked，F74 open。
 5. 独立 reviewer 对 verifier bytes、证据包和精确部署绑定给出 PASS 后，才允许刷新 Authority Attestation，并重新请求短时、一次性 e2 Canary 授权。
 6. Real Transport Canary 在新 permit 有效期内于独立 root 中运行；失败即停止且不得重试。
 7. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。

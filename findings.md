@@ -92,8 +92,8 @@
 | F79 | Task 7 harness 的 `spec_from_file_location()` 即使设置 `PYTHONDONTWRITEBYTECODE=1` 仍可读取合法 timestamp `.pyc`，导致执行 bytes 与报告的 `.py` digest 分离 | S1 | resolved-locally / scoped-re-review-addressed | 可复现 forged-pyc RED 得到 `'forged' != 'legitimate'`；`7273738…` 改为 `O_NOFOLLOW|O_CLOEXEC` 持有原始 source bytes 并直接 `compile/exec`，envelope 绑定 runner/verifier 全量 source facts，parent/worker 完成后复核 |
 | F80 | CLI test seam 通过 `_HELD_MODULE_SOURCES.values()` 动态放行全部已注册 source FD，而不是机械限定 runner/verifier 两枚；第三个 `load_module()` 注册项可扩展测试白名单 | S1 | resolved-locally / scoped-re-review-addressed | 真实 `load_module()` 第三 source FD 先稳定 RED：CLI 错误返回 0，断言为 `0 == 0`；seam 现只直接查找固定 runner/verifier 两个名称，第三 source 与任意 `/dev/null` extra FD 均返回 `unexpected-file-descriptor`。Task 6 manifest 保持 28 项；scoped max re-review 新 Critical/Important 为 0 |
 | F81 | socket 与 large-JSON 隔离 helper 仍按路径用 `spec_from_file_location()/exec_module()` 加载 verifier；`python -I` 忽略 `PYTHONDONTWRITEBYTECODE`，现有 ignored timestamp `.pyc` 又与源码时间戳/大小匹配，嵌套 helper 可执行与 held source facts 不一致的字节码 | S1 | resolved / scoped-re-review-addressed / controller-verified / whole-branch-pass | 三个真实 helper 先稳定执行 forged marker 并 `3/3 FAIL`；统一 parent-held FD bootstrap 后 forged `3/3 PASS`，另有真实大流 drain 后路径替换 postflight 负例。scoped reviewer C/I/M=0；controller focused `40/40`、full `245/245` 两次；41-commit whole-branch re-review C/I/M=`0/0/0`、spec/quality PASS |
-| F82 | source-review parser 只验证 `implementation_commit` 是任意 40 位 hex，未与 Task 8 冻结的精确 implementation commit 机械比较；全零 commit 的 canonical PASS record 仍被接受 | S2 | open / task-8-blocker | 隔离 reviewer 独立 mutation 已复现；Task 9 exact-commit provenance gate 未 fail-closed。需增加外部期望 commit 与 record 的机械等值绑定，避免自引用式硬编码 |
-| F83 | child stdout/stderr 直接写普通文件，runner 仅在进程退出后比较 `st_size`；这会拒绝超限结果，但不能阻止超限 bytes 已写入磁盘 | S2 | open / task-8-blocker | reviewer 将逻辑 limit 设为 64 bytes，child 实际冻结 1,048,576-byte `stdout.json` 后才得到 `child-output-too-large`。需在运行时提供内核级或 parent-drain hard cap，并证明超限时 process group 终止且文件不超过上限 |
+| F82 | source-review parser 只验证 `implementation_commit` 是任意 40 位 hex，未与 Task 8 冻结的精确 implementation commit 机械比较；全零 commit 的 canonical PASS record 仍被接受 | S2 | fixed-locally / task-8-rereview-pending | `04a8479` 增加 root/operator 必填 expected commit、closed CLI 与严格等值校验；mismatch 在 executor 前拒绝，RootRunner 回归已覆盖 |
+| F83 | child stdout/stderr 直接写普通文件，runner 仅在进程退出后比较 `st_size`；这会拒绝超限结果，但不能阻止超限 bytes 已写入磁盘 | S2 | fixed-locally / task-8-rereview-pending | `fde39eb` 使用 parent-drained pipes、共享 bounded sink 和 output-limit process-group kill/reap；64-byte 合成与 1 MiB 真实子进程 RED→GREEN，冻结 streams 总量不超过 cap |
 
 ## Current independent-review synthesis
 
@@ -106,7 +106,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H49 Tasks 0–7 whole-branch review-clean 保持成立；Task 8 独立 source review 对 `78bd64a…` 返回 `CHANGES_REQUIRED`，Critical/Important/Minor=`0/2/0`，F82/F83 open，未创建 PASS record。Task 9 not authorized，root-host execution blocked，F74 open。
+- E2H49 Tasks 0–7 whole-branch review-clean 保持成立；Task 8 首轮 source review 的 F82/F83 已按 `04a8479` / `fde39eb` TDD 修复，fresh worker digest 也已重绑。controller 验证为 focused `40/40`、full `248/248` 两次、self-check 与 frozen diff PASS；新的独立 PASS record 尚未创建。Task 9 not authorized，root-host execution blocked，F74 open。
 
 ## Errors / Failed Attempts
 
@@ -131,7 +131,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：等待用户授权 F82/F83 TDD 修复波；完成后生成新 implementation commit 与 handoff，并重新执行 Task 8。Task 9 root-host execution、F74 closure 和 Canary 均继续阻塞。
+- Next safe action：冻结当前 implementation commit，重绑 Task 8 handoff，并交给 fresh 隔离 reviewer 复核 F82/F83 与完整 source boundary。Task 9 root-host execution、F74 closure 和 Canary 均继续阻塞。
 
 ## Knowledge Promotion
 
