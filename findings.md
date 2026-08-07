@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（deployed / prepared-not-authorized / Canary unexecuted）
+- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（deployed / Task 12 operator-ready / Canary unexecuted）
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -85,6 +85,7 @@
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
 | F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | resolved-scoped / task-10-independent-pass | fresh 隔离 reviewer 独立复算 12 个 evidence files、11 条 SHA256SUMS entries 和 11 个 typed leaves；仅对 deployment record `sha256:db9ba06a…fbbf8` 与 run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 关闭 |
+| F84 | fresh Authority/package 操作需要切换到 client `997:988`，普通用户或非交互 sudo 不能完成；若绕过该身份边界会使 Socket、Home 和 nonce 证据失效 | S1 | operator-ready / interactive-root-pending | Task 12 三段式脚本固定 deployed source、UID/GID/groups、私有输出、1/1/120 和 no-execute；普通用户及 `sudo -n` 负例均 fail closed |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |

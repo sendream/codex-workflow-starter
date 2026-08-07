@@ -2,12 +2,12 @@
 
 ## Current Status
 
-- 当前阶段：Successor e2 Canary authorization request prepared（Canary/Screen/Formal 继续阻塞）
+- 当前阶段：Task 12 fresh Canary package operator ready（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-11-preparation-complete / canary-request-prepared-not-authorized / fresh-authority-attestation-required / fresh-user-canary-authorization-required / screen-formal-blocked`
+- Lifecycle state：`task-12-operator-ready / user-package-authorization-granted / root-host-execution-required / canary-not-executed / screen-formal-blocked`
 - Template scale：compact
-- Current focus：Task 11 non-authorizing request 已准备；停在 fresh Attestation/package/Canary authorization 前
-- Next Action: 仅在新的阶段授权后生成 fresh Authority Attestation 与一次性 package；仍需另一次 fresh explicit user Canary authorization
+- Current focus：Task 12 工具和合同已验证；等待一次交互式 root-host 运行生成 fresh Attestation 与未执行 package
+- Next Action: 用户运行冻结 operator；返回 `TASK12_RUN_ROOT` 与 verification JSON。不得启动 Canary
 - Blocked By：`fresh-authority-attestation=missing`、`one-time-package=not-issued`、`canary-user-authorization=missing`；Screen/Formal/M0 blocked
 
 ## Completed

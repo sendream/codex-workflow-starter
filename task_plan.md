@@ -7,14 +7,25 @@
 
 ## Current phase
 
-- 阶段：Successor e2 Canary authorization request prepared（Canary/Screen/Formal 继续阻塞）
+- 阶段：Task 12 fresh Canary package operation ready（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-11-preparation-complete / canary-request-prepared-not-authorized / fresh-authority-attestation-required / fresh-user-canary-authorization-required / screen-formal-blocked`
+- Lifecycle state：`task-12-operator-ready / user-package-authorization-granted / root-host-execution-required / canary-not-executed / screen-formal-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
 - 最新部署 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
-- Tasks 0–11 已按门禁闭合。Task 9 的唯一 root-host 零模型运行绑定 run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 与 SHA256SUMS digest=`sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`。Task 10 fresh 隔离 `gpt-5.6-sol/max` reviewer 不导入冻结 runner/verifier，自建标准库重算器，独立复算 12 个文件、11 条清单与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；review record digest=`sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`。唯一 Minor 是非证据的平台技能文件及相邻目录 metadata 只读访问，不触及凭据/Authority 私有内容且不参与证据推导。F74 仅对该 deployment record 与该 verifier run 关闭。Task 11 preparation review 已获本轮授权并完成；Canary、Screen、Formal、M0 与 Attestation 均未授权。
+- Tasks 0–11 已按门禁闭合。Task 9 的唯一 root-host 零模型运行绑定 run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 与 SHA256SUMS digest=`sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`。Task 10 fresh 隔离 `gpt-5.6-sol/max` reviewer 不导入冻结 runner/verifier，自建标准库重算器，独立复算 12 个文件、11 条清单与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；review record digest=`sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`。F74 仅对该 deployment record 与该 verifier run 关闭。Task 12 的零模型设计、计划、current-runtime pre-live review 投影及三段式 operator 已完成静态和回归验证；用户已授权签发但未授权执行 Canary。当前唯一前置项是交互式 root-host 运行，非交互 sudo 已按预期拒绝且没有触碰 Authority/Provider。
+
+## Task 12 Fresh Authority and one-time package（authorized, not executed）
+
+- Design：`docs/superpowers/specs/2026-08-07-stage-d-fresh-canary-authorization-design.md`
+- Plan：`docs/superpowers/plans/2026-08-07-stage-d-fresh-canary-authorization.md`
+- Operator：`docs/evidence/20260807-ghb-stage-d-e2-authorize-not-execute.sh`
+- Current review digest：`sha256:cc1c2cd567f00b7b51ab802b8a4b82b4da0f49df307aa55e6f86821c0861fdd6`
+- 用户授权范围：刷新 Authority、签发并独立验证 1 attempt / 1 model call / 120 seconds
+  的短时 package；不执行 Canary。
+- 当前状态：operator 已验证并等待交互式 sudo；package 尚未签发，Provider calls=0，
+  `canary_executed=false`。
 
 ## Task 11 Canary authorization request（non-authorizing）
 
