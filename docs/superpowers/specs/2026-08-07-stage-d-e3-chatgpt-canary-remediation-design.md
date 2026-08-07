@@ -307,23 +307,27 @@ Bridge v2 失败输出必须是完整 stderr：精确 ASCII 前缀
 `stage-d-codex-bridge-v2:` + 一份 canonical JSON + 单个 `\n` + EOF，总长不超过 `4096`
 bytes。任何前后附加字节、多行、多份 JSON 或截断均不允许透传。
 
-inner envelope 精确字段为：
+inner envelope 是 closed JSON object，精确字段和 JSON 类型为：
 
 ```text
-record_type = stage_d_bridge_failure_envelope_v2
-failure_schema = stage-d-failure-v1
-stage
-code
-retryable
-inner_return_code
-inner_stderr_byte_count
-inner_stderr_raw_digest
-diagnostic_digest
+record_type: string = stage_d_bridge_failure_envelope_v2
+failure_schema: string = stage-d-failure-v1
+stage: string from closed failure registry
+code: string from closed failure registry
+retryable: boolean
+bridge_exit_code: integer = 2
+codex_process_return_code: integer | null
+codex_stderr_byte_count: non-negative integer
+codex_stderr_raw_digest: string matching sha256:<64 lowercase hex>
+diagnostic_digest: string matching sha256:<64 lowercase hex>
 ```
 
 `diagnostic_digest` 是 envelope 去除自身后的 canonical JSON SHA-256，可由外层重算。
-`inner_stderr_raw_digest` 只是 source-bound Bridge 对内层 stderr 的声明，外层无法也不得伪称独立
-重算它。stage/code/retryable 必须继续使用现有闭合 registry。
+`codex_stderr_raw_digest` 只是 source-bound Bridge 对 Codex 子进程 stderr 的声明，外层无法也不得
+伪称独立重算它。`codex_process_return_code` 是 Codex 子进程身份；未观察到稳定 wait status 时为
+null，否则为实际整数。`bridge_exit_code` 是 Bridge 对外承诺的进程退出码，v2 固定为 2；外层只把
+它与 Bridge OS process fact 比较，绝不能拿 Codex return code 与 Bridge return code 比较。
+stage/code/retryable 必须继续使用现有闭合 registry。
 
 任何额外字段、非法类型、无效 digest、多个诊断、截断 JSON 或超限 stderr 均拒绝透传，并回退到
 外层自己的闭合 `unknown_nonzero_exit`。不得透传原始 stderr、Provider body、argv 或环境。
@@ -332,7 +336,7 @@ diagnostic_digest
 
 ```text
 outer_process_fact = {
-  return_code: integer,
+  return_code: integer | null,
   timed_out: boolean,
   overflow: boolean,
   stderr_byte_count: non-negative integer,
@@ -341,11 +345,11 @@ outer_process_fact = {
 inner_diagnostic = {
   status = accepted | rejected | absent,
   envelope = <closed envelope or null>,
-  reason_codes = <closed sorted unique set>
+  reason_codes = <JSON array of sorted unique registry strings>
 }
 evidence_conflict = {
   status = none | conflict,
-  reason_codes = <closed sorted unique set>
+  reason_codes = <JSON array of sorted unique registry strings>
 }
 ```
 
@@ -353,6 +357,8 @@ evidence_conflict = {
 `outer-stderr.bin` 的精确 bytes；空文件使用标准空字节 SHA-256。若发生 overflow，文件只保留
 上限内 bytes，`overflow=true` 记录额外 bytes 已被观察并触发终止，任何实现都不得把未持久化
 bytes 计入 digest。`stderr_byte_count` 必须等于该文件长度。
+`outer_process_fact.return_code=null` 当且仅当 Host 没有观察到 Bridge 的 OS wait status；观察到
+任何正常退出或 signal status 时必须记录整数。null 不能与成功组合。
 
 `inner_diagnostic.status` 的机械派生为：
 
@@ -368,21 +374,27 @@ bytes 计入 digest。`stderr_byte_count` 必须等于该文件长度。
 
 ```text
 diagnostic_on_zero_exit
-diagnostic_return_code_mismatch
+rejected_diagnostic_on_zero_exit
+diagnostic_bridge_exit_code_mismatch
 diagnostic_with_timeout
 diagnostic_with_overflow
 success_with_missing_or_invalid_receipt
 success_with_nonpositive_receipt
+unclassified_evidence_tuple
 ```
 
-其中 `accepted` inner 的 `inner_return_code` 必须等于 outer `return_code`；outer 为 0、timeout 或
-overflow 时不得接受 inner。outer 表示成功却缺少有效 Receipt，或 Receipt 不是 strict-positive，
-也构成冲突。reason codes 按字节序排序并去重；集合非空时 status 必须为 `conflict`，为空时必须为
-`none`。
+其中 `accepted` inner 的 `bridge_exit_code` 必须等于 outer `return_code`；outer 为 0、null、timeout
+或 overflow 时不得接受 inner。outer 成功且 inner accepted 产生 `diagnostic_on_zero_exit`，outer
+成功且 inner rejected 产生 `rejected_diagnostic_on_zero_exit`。outer 表示成功却缺少/无效 Receipt
+时只产生 `success_with_missing_or_invalid_receipt`；Receipt 有效但不是 strict-positive 时只产生
+`success_with_nonpositive_receipt`，两者互斥。其余 reason predicate 可累计；reason codes 按 UTF-8
+字节序排序并去重，JSON wire type 固定为 string array。集合非空时 status 必须为 `conflict`，为空
+时必须为 `none`。
 
 最终结果是一个总且有序的派生函数：
 
-1. 任一 conflict → failure，`failure_derivation=evidence_conflict`；
+1. 先累计所有满足谓词的 conflict reason；任一 conflict → failure，
+   `failure_derivation=evidence_conflict`；
 2. 无 conflict，但 Receipt 缺失、无效或状态不是 `positive` → failure，
    `failure_derivation=receipt_failure`；
 3. Receipt positive、outer 失败且 inner accepted → 使用 inner 的 stage/code/retryable，
@@ -391,6 +403,8 @@ overflow 时不得接受 inner。outer 表示成功却缺少有效 Receipt，或
    `failure_derivation=outer_fallback`；
 5. 只有 Receipt positive、outer return code 0、非 timeout、非 overflow、inner absent 时才是成功；
    成功记录的 `failure_stage/code/retryable/failure_derivation` 必须全部为 null。
+6. 任何未被 1–5 唯一覆盖的 tuple 自动加入 `unclassified_evidence_tuple`，按步骤 1 失败；不得
+   返回无 derivation 的记录。
 
 outer return code、inner diagnostic、Receipt 状态和 conservative model-call-start fact 分别保留；
 rejected inner 不能覆盖 outer，任何 conflict/receipt failure 都 fail closed，不能自动升级或改写成
