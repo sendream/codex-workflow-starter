@@ -5571,6 +5571,7 @@ class RootRunnerTests(unittest.TestCase):
         config = runner.RunnerConfig(
             source_review_path=source_review_path,
             deployment_record_path=deployment_record_path,
+            expected_implementation_commit="a" * 40,
             runner_path=runner_path,
             verifier_path=verifier_path,
             evidence_parent=evidence_parent,
@@ -5590,6 +5591,21 @@ class RootRunnerTests(unittest.TestCase):
             verifier_bytes=verifier_bytes,
             success_stdout=success_stdout,
         )
+
+    def test_review_record_commit_must_match_external_frozen_commit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            review = json.loads(fixture.source_review_bytes)
+            review["implementation_commit"] = "0" * 40
+            mismatched = verifier.canonical_json_bytes(review)
+
+            with self.assertRaisesRegex(
+                runner.RunnerError, "^review-implementation-commit-mismatch$"
+            ):
+                runner._parse_review_record(
+                    mismatched,
+                    expected_implementation_commit="a" * 40,
+                )
 
     def assert_success_transcript_rejected(
         self,
@@ -7000,6 +7016,8 @@ class RootRunnerTests(unittest.TestCase):
                 exit_code = runner.main([
                     "--source-review", str(fixture.config.source_review_path),
                     "--deployment-record", str(fixture.config.deployment_record_path),
+                    "--expected-implementation-commit",
+                    fixture.config.expected_implementation_commit,
                 ])
             self.assertNotEqual(exit_code, 0)
             handoff = json.loads(stdout.getvalue())
@@ -7138,8 +7156,17 @@ class RootRunnerTests(unittest.TestCase):
             (),
             ("--source-review", "/review.json"),
             ("--source-review", "/a", "--source-review", "/b"),
-            ("--source-review", "relative.json", "--deployment-record", "/record.json"),
+            (
+                "--source-review", "relative.json",
+                "--deployment-record", "/record.json",
+                "--expected-implementation-commit", "a" * 40,
+            ),
             ("--source-review", "/review.json", "--verifier-path", "/tmp/verifier.py"),
+            (
+                "--source-review", "/review.json",
+                "--deployment-record", "/record.json",
+                "--expected-implementation-commit", "not-a-commit",
+            ),
         )
         for arguments in cases:
             with self.subTest(arguments=arguments):
@@ -7152,8 +7179,24 @@ class RootRunnerTests(unittest.TestCase):
                 self.assertEqual(len(stderr.getvalue().splitlines()), 1)
                 self.assertIn(
                     json.loads(stderr.getvalue())["error_code"],
-                    {"cli-arguments-invalid", "cli-path-invalid"},
+                    {
+                        "cli-arguments-invalid",
+                        "cli-path-invalid",
+                        "expected-implementation-commit-invalid",
+                    },
                 )
+
+    def test_cli_returns_the_external_frozen_implementation_commit(self):
+        self.assertEqual(
+            runner._parse_cli(
+                (
+                    "--source-review", "/review.json",
+                    "--deployment-record", "/deployment.json",
+                    "--expected-implementation-commit", "a" * 40,
+                )
+            ),
+            (Path("/review.json"), Path("/deployment.json"), "a" * 40),
+        )
 
     def test_fake_runner_never_opens_private_runtime_paths_or_imports_runtime_modules(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -7212,6 +7255,8 @@ class RootRunnerTests(unittest.TestCase):
                     observed_exit = runner.main([
                         "--source-review", str(fixture.config.source_review_path),
                         "--deployment-record", str(fixture.config.deployment_record_path),
+                        "--expected-implementation-commit",
+                        fixture.config.expected_implementation_commit,
                     ])
                 self.assertEqual(observed_exit, child_returncode)
                 self.assertEqual(stderr.getvalue(), "")
@@ -7242,6 +7287,7 @@ class RootRunnerTests(unittest.TestCase):
             exit_code = runner.main([
                 "--source-review", "/review.json",
                 "--deployment-record", "/deployment.json",
+                "--expected-implementation-commit", "a" * 40,
             ])
         self.assertEqual(exit_code, 0)
         self.assertEqual(stderr.getvalue(), "")
@@ -7308,6 +7354,8 @@ class RootRunnerTests(unittest.TestCase):
                 exit_code = runner.main([
                     "--source-review", str(fixture.config.source_review_path),
                     "--deployment-record", str(fixture.config.deployment_record_path),
+                    "--expected-implementation-commit",
+                    fixture.config.expected_implementation_commit,
                 ])
             self.assertEqual(calls, 1)
             self.assertEqual(exit_code, 0)
@@ -7357,6 +7405,8 @@ class RootRunnerTests(unittest.TestCase):
                 exit_code = runner.main([
                     "--source-review", str(fixture.config.source_review_path),
                     "--deployment-record", str(fixture.config.deployment_record_path),
+                    "--expected-implementation-commit",
+                    fixture.config.expected_implementation_commit,
                 ])
             self.assertEqual(calls, 1)
             self.assertNotEqual(exit_code, 0)
@@ -7391,6 +7441,7 @@ class RootRunnerTests(unittest.TestCase):
             exit_code = runner.main([
                 "--source-review", "/review.json",
                 "--deployment-record", "/deployment.json",
+                "--expected-implementation-commit", "a" * 40,
             ])
         self.assertNotEqual(exit_code, 0)
         self.assertEqual(
@@ -7436,6 +7487,7 @@ class RootRunnerTests(unittest.TestCase):
                     exit_code = runner.main([
                         "--source-review", "/review.json",
                         "--deployment-record", "/deployment.json",
+                        "--expected-implementation-commit", "a" * 40,
                     ])
                 self.assertNotEqual(exit_code, 0)
                 self.assertEqual(stdout.getvalue(), "")
@@ -7461,6 +7513,7 @@ class RootRunnerTests(unittest.TestCase):
             exit_code = runner.main([
                 "--source-review", "/review.json",
                 "--deployment-record", "/deployment.json",
+                "--expected-implementation-commit", "a" * 40,
             ])
         self.assertNotEqual(exit_code, 0)
         self.assertEqual(

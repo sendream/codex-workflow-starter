@@ -385,6 +385,7 @@ def _execute_child_with_deadline(
 class RunnerConfig:
     source_review_path: Path
     deployment_record_path: Path
+    expected_implementation_commit: str
     runner_path: Path = Path(os.path.abspath(__file__))
     verifier_path: Path = Path(os.path.abspath(__file__)).with_name(
         "20260806-ghb-stage-d-e2-private-state-verifier.py"
@@ -1006,7 +1007,13 @@ def _postflight_source(source: _HeldSource) -> dict[str, object]:
     return after
 
 
-def _parse_review_record(data: bytes) -> dict[str, object]:
+def _parse_review_record(
+    data: bytes, *, expected_implementation_commit: str
+) -> dict[str, object]:
+    if not isinstance(expected_implementation_commit, str) or not _COMMIT_PATTERN.fullmatch(
+        expected_implementation_commit
+    ):
+        raise RunnerError("expected-implementation-commit-invalid")
     record = _require_exact_fields(
         _parse_json_object(data, canonical=True, code="review-record-json-invalid"),
         _REVIEW_FIELDS,
@@ -1024,6 +1031,8 @@ def _parse_review_record(data: bytes) -> dict[str, object]:
         record["implementation_commit"]
     ):
         raise RunnerError("review-implementation-commit-invalid")
+    if record["implementation_commit"] != expected_implementation_commit:
+        raise RunnerError("review-implementation-commit-mismatch")
     if record["unresolved_findings"] != []:
         raise RunnerError("review-findings-unresolved")
 
@@ -1398,7 +1407,10 @@ def _run_reviewed_verifier_outcome(
             maximum_bytes=_MAX_REVIEW_BYTES,
         )
         held.append(review)
-        review_record = _parse_review_record(review.data)
+        review_record = _parse_review_record(
+            review.data,
+            expected_implementation_commit=config.expected_implementation_commit,
+        )
 
         deployment = _hold_source(
             "deployment-record",
@@ -1683,21 +1695,32 @@ def run_reviewed_verifier(
     return outcome.evidence_path
 
 
-def _parse_cli(argv: Sequence[str]) -> tuple[Path, Path]:
-    if len(argv) != 4:
+def _parse_cli(argv: Sequence[str]) -> tuple[Path, Path, str]:
+    if len(argv) != 6:
         raise RunnerError("cli-arguments-invalid")
     values: dict[str, str] = {}
-    for index in (0, 2):
+    for index in (0, 2, 4):
         option = argv[index]
-        if option not in ("--source-review", "--deployment-record") or option in values:
+        if option not in (
+            "--source-review",
+            "--deployment-record",
+            "--expected-implementation-commit",
+        ) or option in values:
             raise RunnerError("cli-arguments-invalid")
         values[option] = argv[index + 1]
-    if set(values) != {"--source-review", "--deployment-record"}:
+    if set(values) != {
+        "--source-review",
+        "--deployment-record",
+        "--expected-implementation-commit",
+    }:
         raise RunnerError("cli-arguments-invalid")
     paths = (Path(values["--source-review"]), Path(values["--deployment-record"]))
     if not all(path.is_absolute() for path in paths):
         raise RunnerError("cli-path-invalid")
-    return paths
+    expected_implementation_commit = values["--expected-implementation-commit"]
+    if _COMMIT_PATTERN.fullmatch(expected_implementation_commit) is None:
+        raise RunnerError("expected-implementation-commit-invalid")
+    return paths[0], paths[1], expected_implementation_commit
 
 
 def _emit_error(code: str) -> None:
@@ -1723,11 +1746,16 @@ def _emit_handoff(outcome: RunnerOutcome) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = tuple(sys.argv[1:] if argv is None else argv)
     try:
-        source_review_path, deployment_record_path = _parse_cli(arguments)
+        (
+            source_review_path,
+            deployment_record_path,
+            expected_implementation_commit,
+        ) = _parse_cli(arguments)
         outcome = _run_reviewed_verifier_outcome(
             RunnerConfig(
                 source_review_path=source_review_path,
                 deployment_record_path=deployment_record_path,
+                expected_implementation_commit=expected_implementation_commit,
             )
         )
         _emit_handoff(outcome)
