@@ -4,11 +4,11 @@
 
 - 当前阶段：Successor e2 private deployment evidence closure（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`tasks-0-7-review-clean / hard-stop-before-task-8 / independent-source-review-pending / task-8-pending-not-started / root-host-execution-blocked / f74-open / e2-canary-blocked`
+- Lifecycle state：`task-8-changes-required / f82-f83-open / task-9-not-authorized / root-host-execution-blocked / f74-open / e2-canary-blocked`
 - Template scale：compact
-- Current focus：E2H49 Tasks 0–7 whole-branch review-clean；硬停止在 Task 8 前
-- Next Action: 等待用户另行授权 Task 8 独立 source review；不得执行 root-host Task 9 或 Canary
-- Blocked By：`task-8=pending-not-started`、`independent-source-review=pending`、`root-host-execution=blocked`、`F74=open`；Canary blocked
+- Current focus：Task 8 independent source review returned CHANGES_REQUIRED；F82/F83 open
+- Next Action: 经用户授权后，以 TDD 修复 exact implementation-commit binding 与 child stream hard cap，再重新执行 Task 8
+- Blocked By：`F82=open`、`F83=open`、`task-8=changes-required`、`task-9=not-authorized`、`root-host-execution=blocked`、`F74=open`；Canary blocked
 
 ## Completed
 
@@ -126,7 +126,7 @@
 - Formal：Screen 前置条件未满足，阻塞。
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
-- 当前主要剩余项：Task 8 独立 source review，需用户另行授权。Task 9 root-host execution、F74 closure 和 Canary 均继续阻塞。
+- 当前主要剩余项：F82/F83 TDD 修复与 Task 8 fresh independent source review。Task 9 root-host execution、F74 closure 和 Canary 均继续阻塞。
 
 ## Review / Audit Boundary
 
@@ -175,7 +175,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：Tasks 0–7 review-clean / hard stop before Task 8；Task 8 pending-not-started；root-host execution blocked；F74 open
+- Transition：Task 8 CHANGES_REQUIRED / F82-F83 open；Task 9 not authorized；root-host execution blocked；F74 open
 
 ## Historical Isolated Reviewer
 
@@ -238,14 +238,14 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / private evidence pending | E2H47 public deployment record plus E2H48 revised evidence design | BLOCKED | `docs/superpowers/specs/2026-08-06-stage-d-private-deployment-evidence-closure-design.md` | Runtime 已部署；私有 UID 997 evidence 和 fresh review 尚未完成；Provider 尚未调用 |
-| e2-private-deployment-evidence | S-private-deployment | boundary | TASKS 0–7 REVIEW-CLEAN / HARD STOP BEFORE TASK 8 | whole-branch C/I/M=`0/0/0`；spec/quality PASS；controller focused `40/40`、full `245/245` twice、compile/diff/frozen/cache/self-check PASS；Task 6 remains 28 | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | does not execute or authorize Task 8；root-host blocked；F74 open |
+| e2-private-deployment-evidence | S-private-deployment | boundary | TASK 8 CHANGES_REQUIRED / F82-F83 OPEN | independent reviewer C/I/M=`0/2/0`；focused `40/40`、full `245/245` twice、Task6 `28/28`、compile/self-check/frozen PASS；no review record created | BLOCKED | `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review-handoff.md` | Task 9 not authorized；root-host blocked；F74 open |
 | e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
 - Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
-- E2H49 local boundary：Tasks 0–7 whole-branch review-clean；hard stop before Task 8，Task 8 pending-not-started，root-host blocked，F74 open。runner/verifier/test summaries are `a4fa10bf…` / `1b4a897f…` / `b0812df6…`。
+- E2H49 local boundary：Tasks 0–7 whole-branch review-clean；Task 8 source review returned CHANGES_REQUIRED on F82/F83，Task 9 not authorized，root-host blocked，F74 open。runner/verifier/test summaries remain `a4fa10bf…` / `1b4a897f…` / `b0812df6…` for reviewed commit `78bd64a…`。
 - Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；私有状态 evidence 与 fresh deployment-bound review 待完成）
@@ -270,6 +270,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：Task 8 独立 source review（需另行授权）；其后才可能进入 Task 9 root-host verification。F74 保持 open，Canary 继续 blocked。
+- Remaining：F82/F83 fix + Task 8 fresh review；其后才可能请求 Task 9 root-host verification。F74 保持 open，Canary 继续 blocked。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
