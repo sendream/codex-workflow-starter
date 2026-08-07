@@ -150,9 +150,9 @@ e3 新增独立的 `stage_d_auth_egress_route_contract_v1`；它不是 Endpoint 
 也不能被 e1/e2 validator 接受。字段集合精确为：
 
 ```text
-record_type
-contract_id
-experiment_generation
+record_type = stage_d_auth_egress_route_contract_v1
+contract_id = stage-d-chatgpt-route-v1
+experiment_generation = ghb-stage-d-g10-gpt-5p6-sol-high-e3
 provider_id
 endpoint_contract_digest
 auth_mode
@@ -167,7 +167,7 @@ credential_material
 self_digest
 ```
 
-固定值为 `experiment_generation=e3`、`provider_id=openai`、`auth_mode=chatgpt`、
+固定值为 `provider_id=openai`、`auth_mode=chatgpt`、
 `connect_host/sni_host=chatgpt.com`、`connect_port=443`、
 `path_observation=/backend-api`、`path_enforced=false`、`credential_material=excluded`。
 `self_digest` 是去除自身后的 canonical JSON SHA-256。
@@ -190,7 +190,7 @@ stage_d_egress_guard_receipt_v2
 | manifest | `auth_mode`、`auth_metadata_digest`、`auth_route_contract_digest` |
 | authorization packet/scope digest | 同上，并绑定 `provider_home_digest/codex_home_digest` |
 | live boundary | 从 packet/manifest 重算并逐字段比较上述绑定 |
-| approved Bridge argv | 新增精确 `--auth-mode chatgpt` 与 `--auth-metadata-digest <digest>` |
+| approved Bridge argv | 传入完整 Generation、Provider、Endpoint/Auth/Home、Host/Port/SNI/Path 字段及 `auth_route_contract_digest`；Bridge 从这些值重建合同并逐字段比较 |
 | readiness | 重读 bounded Home，重算安全投影和 route digest，model calls 保持 0 |
 | Network Policy / Guard | 精确绑定 route digest、Host、port、SNI 与新的 policy/guard identity |
 | Guard Receipt v2 | 绑定 route、Generation、authorization、nonce、boundary 与 guard instance |
@@ -198,6 +198,30 @@ stage_d_egress_guard_receipt_v2
 e1/e2 只允许进入独立 historical parse-only validator；它们继续使用旧 record type/ID，且解析
 成功也不能进入 live admission。live validator 只精确接受 e3 的新版本，禁止“新旧二选一”或
 基于 Host 的动态分派。
+
+Bridge 的 e3 argv/parser 合同精确新增下列值；`record_type` 与 `contract_id` 是 parser 内的固定常量，
+其余值均必须来自已验证的 authorization/live boundary，而不是 Bridge 自行探测或补默认值：
+
+```text
+--experiment-generation ghb-stage-d-g10-gpt-5p6-sol-high-e3
+--provider-id openai
+--endpoint-contract-digest <sha256>
+--auth-mode chatgpt
+--auth-metadata-digest <sha256>
+--provider-home-digest <sha256>
+--connect-host chatgpt.com
+--connect-port 443
+--sni-host chatgpt.com
+--path-observation /backend-api
+--path-enforced false
+--credential-material excluded
+--auth-route-contract-digest <sha256>
+```
+
+Bridge 必须用上述值和固定常量重建 canonical Route Contract，重算 `self_digest`，并要求它与
+`--auth-route-contract-digest`、manifest、authorization、live boundary、Network Policy 和 Guard
+持有的 digest 全部相等。缺字段、重复参数、未知参数、短 Generation 名、默认值或任一不等均在
+启动 Codex CLI 前失败。
 
 运行时必须保持：
 
@@ -308,22 +332,69 @@ diagnostic_digest
 
 ```text
 outer_process_fact = {
-  return_code, timed_out, overflow, stderr_byte_count, stderr_digest
+  return_code: integer,
+  timed_out: boolean,
+  overflow: boolean,
+  stderr_byte_count: non-negative integer,
+  stderr_digest: sha256
 }
 inner_diagnostic = {
   status = accepted | rejected | absent,
-  envelope = <closed envelope or null>
+  envelope = <closed envelope or null>,
+  reason_codes = <closed sorted unique set>
 }
 evidence_conflict = {
   status = none | conflict,
-  reason_codes = <closed sorted set>
+  reason_codes = <closed sorted unique set>
 }
 ```
 
-最终 `failure_stage/code/retryable` 必须带 `failure_derivation = accepted_inner |
-outer_fallback | receipt_failure | evidence_conflict`。outer return code、inner diagnostic、Receipt
-状态和 conservative model-call-start fact 分别保留；任何冲突都保持 failure，不能自动升级或
-改写成 Provider 已确认结论。
+三个对象都拒绝未知字段。`outer_process_fact.stderr_digest` 的 preimage 是 Host 在上限内持久化到
+`outer-stderr.bin` 的精确 bytes；空文件使用标准空字节 SHA-256。若发生 overflow，文件只保留
+上限内 bytes，`overflow=true` 记录额外 bytes 已被观察并触发终止，任何实现都不得把未持久化
+bytes 计入 digest。`stderr_byte_count` 必须等于该文件长度。
+
+`inner_diagnostic.status` 的机械派生为：
+
+- `absent`：`outer-stderr.bin` 为空，`envelope=null`，`reason_codes=[]`；
+- `accepted`：精确匹配唯一 prefix + canonical JSON + 单换行 + EOF，字段、类型、registry 和
+  `diagnostic_digest` 均有效，`envelope` 为该对象，`reason_codes=[]`；
+- `rejected`：stderr 非空但不满足 accepted；`envelope=null`，`reason_codes` 只能从下列 registry
+  取值：`non_diagnostic_stderr`、`multiple_diagnostics`、`diagnostic_too_large`、
+  `diagnostic_truncated`、`diagnostic_noncanonical`、`diagnostic_schema_invalid`、
+  `diagnostic_digest_invalid`。
+
+`evidence_conflict.reason_codes` 只能从下列 registry 取值：
+
+```text
+diagnostic_on_zero_exit
+diagnostic_return_code_mismatch
+diagnostic_with_timeout
+diagnostic_with_overflow
+success_with_missing_or_invalid_receipt
+success_with_nonpositive_receipt
+```
+
+其中 `accepted` inner 的 `inner_return_code` 必须等于 outer `return_code`；outer 为 0、timeout 或
+overflow 时不得接受 inner。outer 表示成功却缺少有效 Receipt，或 Receipt 不是 strict-positive，
+也构成冲突。reason codes 按字节序排序并去重；集合非空时 status 必须为 `conflict`，为空时必须为
+`none`。
+
+最终结果是一个总且有序的派生函数：
+
+1. 任一 conflict → failure，`failure_derivation=evidence_conflict`；
+2. 无 conflict，但 Receipt 缺失、无效或状态不是 `positive` → failure，
+   `failure_derivation=receipt_failure`；
+3. Receipt positive、outer 失败且 inner accepted → 使用 inner 的 stage/code/retryable，
+   `failure_derivation=accepted_inner`；
+4. Receipt positive、outer 失败且 inner absent/rejected → 使用 outer closed registry，
+   `failure_derivation=outer_fallback`；
+5. 只有 Receipt positive、outer return code 0、非 timeout、非 overflow、inner absent 时才是成功；
+   成功记录的 `failure_stage/code/retryable/failure_derivation` 必须全部为 null。
+
+outer return code、inner diagnostic、Receipt 状态和 conservative model-call-start fact 分别保留；
+rejected inner 不能覆盖 outer，任何 conflict/receipt failure 都 fail closed，不能自动升级或改写成
+Provider 已确认结论。
 
 ## 数据流
 
