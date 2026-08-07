@@ -7846,7 +7846,7 @@ ROW_WITNESS_ORIGINS = {
     "verifier.verify_absent_target": verifier.verify_absent_target,
     "verifier.verify_private_deployment": verifier.verify_private_deployment,
 }
-EXPECTED_RUNNER_MODULE_DIGEST = "sha256:a4fa10bf7f69f5115204bf936e27d6122124a3ea08a2c948071027e17e6d5934"
+EXPECTED_RUNNER_MODULE_DIGEST = "sha256:ffa80457a9d7f28e894afdd905ca289df59aa5bcdb53c1ae26d8444c986262c9"
 EXPECTED_VERIFIER_MODULE_DIGEST = "sha256:1b4a897f02cb2460e26a85e153795f1614c307c1dacc4f7ce242d0e0a424609c"
 REGRESSION_TEST_SOURCE_DIGESTS = {
     "ProcessContractTests.test_each_uid_and_gid_slot_has_a_distinct_closed_rejection": "sha256:071e8dfaee6ea410bba0d6778a1871c01d8a131d32f4c9675596cc17098d83de",
