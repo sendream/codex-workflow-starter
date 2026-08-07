@@ -9,8 +9,9 @@ Stage-D 不重试已经终止的 e2 Generation。下一轮提升为
 本轮同时修复两个证据缺口：失败的 Egress Guard 收据必须可重建；内层 Codex Bridge
 已经产生的闭合诊断不得被外层重新压缩成 `unknown_nonzero_exit`。
 
-这份规格只授权后续编写实施计划和本地 TDD。它不授权部署、Provider 调用、新 Canary、
-Screen、Formal、M0、Instrument Attestation 或生产。
+这份规格只授权后续编写书面实施计划。它不授权修改测试或生产代码，不授权生成新的运行
+工件、提交/推送实现、部署、Provider 调用、新 Canary、Screen、Formal、M0、Instrument
+Attestation 或生产。下文 TDD 与发布步骤都是未来实施合同，每个写入或外部阶段仍需后续明确授权。
 
 ## 事件边界
 
@@ -86,16 +87,32 @@ production = false
 
 ### 安全元数据读取
 
-运行时只允许从 bounded Home 读取以下派生元数据：
+运行时只允许从 bounded Home 产生以下安全投影：
 
 ```text
-auth_mode = chatgpt | api_key | unavailable
+record_type = stage_d_codex_auth_metadata_v1
+auth_contract_id = codex-cli-0.146.0-chatgpt
+auth_mode = chatgpt
 auth_metadata_digest
-provider_home_digest
 ```
 
-禁止输出 token、account id、email、credential bytes、token 长度或可用于恢复凭据的字段。
-解析器必须使用封闭字段集合；未知结构、多个 auth mode、缺失文件或不可读文件均 fail closed。
+现有 `provider_home_digest/codex_home_digest` 继续作为单独的 opaque whole-home integrity
+binding；它不属于 Auth Metadata 安全投影，也不得被解释为 token、账号或身份摘要。
+
+专用解析器必须：
+
+- 通过 no-follow regular-file FD 读取 `auth.json`，输入上限 `1 MiB`；
+- 使用拒绝重复键的 JSON decoder，并要求顶层字段精确为
+  `OPENAI_API_KEY/auth_mode/last_refresh/tokens`；
+- 要求 `auth_mode == "chatgpt"`、`OPENAI_API_KEY == null`，且 `tokens` 精确包含
+  `access_token/account_id/id_token/refresh_token`；任何模式共存或未知字段均拒绝；
+- 只验证敏感字段的结构类型和存在性，不把值、长度或内容写入返回值、异常、日志或测试快照；
+- 要求外部既有绑定 `provider_home_digest == codex_home_digest`；
+- 将 `auth_metadata_digest` 定义为上述前三个非 digest 字段的 canonical JSON SHA-256，绝不把
+  token/account/email 原始字节或 whole-home digest 纳入这个安全投影。
+
+未知结构、重复键、超限、Symlink、多个 auth mode、缺失或不可读文件均使用不含输入细节的
+固定错误 fail closed。`api_key` 和 `unavailable` 仅作为拒绝测试输入，不是 e3 的可接受输出。
 
 ### 机械对应关系
 
@@ -126,22 +143,61 @@ auth_mode=chatgpt
 Host、端口和 SNI，不能验证加密后的 HTTP path。因此 e3 只声称
 `chatgpt.com:443 + SNI` 的网络边界，不声称 Guard 强制 `/backend-api` 路径。
 
-## Network Policy 与 Egress Guard
+## Endpoint、Auth Route、Network Policy 与 Egress Guard
 
-Network Policy 和 Host Egress Guard 必须消费同一份版本化 Endpoint Contract，不能分别
-硬编码不同 Host。Endpoint Contract 是封闭数据，不是通用代理策略：
+现有 `stage_d_endpoint_contract_v2` 继续表示 Provider 表面和条件观察，不改变其历史语义。
+e3 新增独立的 `stage_d_auth_egress_route_contract_v1`；它不是 Endpoint Contract 的替代品，
+也不能被 e1/e2 validator 接受。字段集合精确为：
 
 ```text
 record_type
-policy_id
+contract_id
+experiment_generation
+provider_id
+endpoint_contract_digest
 auth_mode
-endpoint_id
+auth_metadata_digest
+provider_home_digest
 connect_host
 connect_port
 sni_host
 path_observation
-path_enforced=false
+path_enforced
+credential_material
+self_digest
 ```
+
+固定值为 `experiment_generation=e3`、`provider_id=openai`、`auth_mode=chatgpt`、
+`connect_host/sni_host=chatgpt.com`、`connect_port=443`、
+`path_observation=/backend-api`、`path_enforced=false`、`credential_material=excluded`。
+`self_digest` 是去除自身后的 canonical JSON SHA-256。
+
+Network Policy、Host Egress Guard、Guard Receipt 分别提升为新的 record type/identity：
+
+```text
+stage_d_openai_network_policy_v2 / stage-d-canary-chatgpt-endpoint-only-v2
+stage_d_egress_guard_v2 / stage-d-chatgpt-egress-guard-v2
+stage_d_egress_guard_receipt_v2
+```
+
+三者必须消费同一个 `auth_route_contract_digest`，不能分别硬编码或接受两个 Host。
+
+### 跨层摘要传播
+
+| layer | e3 新增并必须逐字段相等的绑定 |
+|---|---|
+| materials | 新增第四个 `contracts.auth_route`；configuration 绑定其 digest |
+| manifest | `auth_mode`、`auth_metadata_digest`、`auth_route_contract_digest` |
+| authorization packet/scope digest | 同上，并绑定 `provider_home_digest/codex_home_digest` |
+| live boundary | 从 packet/manifest 重算并逐字段比较上述绑定 |
+| approved Bridge argv | 新增精确 `--auth-mode chatgpt` 与 `--auth-metadata-digest <digest>` |
+| readiness | 重读 bounded Home，重算安全投影和 route digest，model calls 保持 0 |
+| Network Policy / Guard | 精确绑定 route digest、Host、port、SNI 与新的 policy/guard identity |
+| Guard Receipt v2 | 绑定 route、Generation、authorization、nonce、boundary 与 guard instance |
+
+e1/e2 只允许进入独立 historical parse-only validator；它们继续使用旧 record type/ID，且解析
+成功也不能进入 live admission。live validator 只精确接受 e3 的新版本，禁止“新旧二选一”或
+基于 Host 的动态分派。
 
 运行时必须保持：
 
@@ -162,25 +218,57 @@ path_enforced=false
 ### 新合同
 
 每次已启动 live attempt 都必须持久化一个闭合 Egress Receipt Artifact，不论最终成功或失败。
-报告至少绑定：
+Host 必须把完整 canonical Artifact 原子写入
+`<canary-root>/egress/guard-receipt-v2.json`：同目录临时文件、`fsync(file)`、rename、
+`fsync(parent)`，拒绝 Symlink/Hardlink/非普通文件。写入发生在 Adapter `finally` 中，晚于
+Guard close/snapshot，早于 Canary report 和 Generation termination。
+
+Receipt v2 精确字段为：
 
 ```text
-egress_receipt_digest
-egress_receipt_status = positive | denied | no_connection | upstream_failure | invalid
-egress_connections_accepted
-egress_connections_admitted
-egress_connections_completed
-egress_connections_rejected
-egress_requests_denied
-egress_tunnels_established
-egress_upstream_failures
+record_type
+guard_id
+guard_instance_id
+experiment_generation
+authorization_id
+authorization_scope_digest
+single_use_nonce_digest
+boundary_digest
+auth_route_contract_digest
+policy_digest
+state
+limits
+counters
+self_digest
 ```
 
-这些字段必须从 Guard 原始收据机械派生，不能由 Adapter/Runner 自报。失败报告可以保存上述
-安全计数和摘要，但不得保存 CONNECT payload、HTTP body、token、cookie 或原始凭据。
+`limits` 和 `counters` 继承现有 v1 的完整闭合字段集合；不存在的
+`connections_accepted` 不得进入 v2。`guard_instance_id` 是每次 Guard 启动生成的不可预测
+128-bit 随机值的 SHA-256 标识，只用于区分实例，不作为授权。`self_digest` 是去除自身后的
+canonical JSON SHA-256。Canary report 另外绑定完整文件字节的 `egress_artifact_file_digest`。
+
+### 总且互斥的状态派生
+
+Validator 先验证 Schema、self digest、file digest、`state=closed`、limits、counter conservation
+以及所有 attempt/route bindings；任何失败直接得到 `invalid`。其余状态按以下顺序唯一派生：
+
+1. `mixed`：任意两个负向类别同时出现，或正向 tunnel/bytes 与任一负向类别并存；
+2. `policy_denied`：只有 `requests_denied > 0`；
+3. `guard_rejected`：只有 connection rejection 或任一 byte/time/shutdown termination；
+4. `upstream_failure`：只有 `upstream_failures > 0`；
+5. `positive`：admitted 至少 1、completed 等于 admitted、tunnel 至少 1、bytes 大于 0，且所有
+   rejection/denial/upstream/termination 为 0、active/workers 为 0；
+6. `no_connection`：所有工作、字节、拒绝、失败与 termination counter 都为 0；
+7. 其他未解释组合：`invalid`。
+
+报告字段为 `egress_receipt_status = positive | policy_denied | guard_rejected |
+upstream_failure | no_connection | mixed | invalid`、`egress_receipt_self_digest` 和
+`egress_artifact_file_digest`。这些值必须由 Validator 从 Artifact 机械派生，不能由 Adapter/Runner
+自报。Artifact 不保存 CONNECT payload、HTTP body、token、cookie 或原始凭据。
 
 成功仍要求 positive receipt；失败 receipt 只增强定位能力，绝不能被解释为 Provider 成功。
-收据缺失或无效时报告必须明确 `egress_receipt_status=invalid`，并保持 Canary failure。
+收据缺失、无法原子落盘或无效时报告必须明确 `egress_receipt_status=invalid`，并保持 Canary
+failure；若连安全 Artifact 都无法保存，termination 仍需记录固定的 receipt-persistence failure code。
 
 ## 嵌套诊断透传
 
@@ -191,28 +279,51 @@ egress_upstream_failures
 
 ### 新合同
 
-外层只在匹配精确前缀、字节上限、封闭 Schema 和 self-consistent digest 时接受内层诊断。
-允许透传字段仅为：
+Bridge v2 失败输出必须是完整 stderr：精确 ASCII 前缀
+`stage-d-codex-bridge-v2:` + 一份 canonical JSON + 单个 `\n` + EOF，总长不超过 `4096`
+bytes。任何前后附加字节、多行、多份 JSON 或截断均不允许透传。
+
+inner envelope 精确字段为：
 
 ```text
-schema_version
+record_type = stage_d_bridge_failure_envelope_v2
+failure_schema = stage-d-failure-v1
 stage
 code
 retryable
-return_code
-byte_count
-raw_digest
+inner_return_code
+inner_stderr_byte_count
+inner_stderr_raw_digest
+diagnostic_digest
 ```
+
+`diagnostic_digest` 是 envelope 去除自身后的 canonical JSON SHA-256，可由外层重算。
+`inner_stderr_raw_digest` 只是 source-bound Bridge 对内层 stderr 的声明，外层无法也不得伪称独立
+重算它。stage/code/retryable 必须继续使用现有闭合 registry。
 
 任何额外字段、非法类型、无效 digest、多个诊断、截断 JSON 或超限 stderr 均拒绝透传，并回退到
 外层自己的闭合 `unknown_nonzero_exit`。不得透传原始 stderr、Provider body、argv 或环境。
 
-最终报告必须同时区分：
+`stage-d-transport-canary-v2` 最终报告必须使用三个独立对象：
 
-- outer process return code；
-- accepted inner diagnostic（如有）；
-- Egress Receipt 派生状态；
-- conservative model-call-start fact。
+```text
+outer_process_fact = {
+  return_code, timed_out, overflow, stderr_byte_count, stderr_digest
+}
+inner_diagnostic = {
+  status = accepted | rejected | absent,
+  envelope = <closed envelope or null>
+}
+evidence_conflict = {
+  status = none | conflict,
+  reason_codes = <closed sorted set>
+}
+```
+
+最终 `failure_stage/code/retryable` 必须带 `failure_derivation = accepted_inner |
+outer_fallback | receipt_failure | evidence_conflict`。outer return code、inner diagnostic、Receipt
+状态和 conservative model-call-start fact 分别保留；任何冲突都保持 failure，不能自动升级或
+改写成 Provider 已确认结论。
 
 ## 数据流
 
@@ -233,9 +344,9 @@ bounded Home
 
 任一箭头失败都停止，不允许同 Generation 重试。
 
-## TDD 验收
+## 未来 TDD 验收（本规格不授权执行）
 
-实施必须先添加会失败的测试，再写生产代码。最低测试集合如下。
+获得后续实施授权后，必须先添加会失败的测试，再写生产代码。最低测试集合如下。
 
 ### Generation
 
@@ -254,9 +365,11 @@ bounded Home
 
 ### Egress evidence
 
-- positive、denied、no-connection、upstream-failure 收据均可闭合重建；
+- positive、policy_denied、guard_rejected、upstream_failure、no_connection、mixed、invalid
+  收据均可闭合重建；
 - 只有 positive receipt 能支持 Canary success；
-- denied/invalid/missing receipt 永远不能支持 success；
+- policy_denied/guard_rejected/upstream_failure/no_connection/mixed/invalid/missing receipt
+  永远不能支持 success；
 - 失败报告必须绑定 closed receipt digest 或明确 invalid 状态；
 - receipt 计数守恒、Policy digest、limits、close state 和 Artifact digest 被独立复算。
 
@@ -277,16 +390,17 @@ bounded Home
 - e1/e2 historical artifacts 仍可读取但不可授权；
 - 不修改 `experiments/generic-harness-benchmark/` 的 G10/R21 基线。
 
-## 实施和发布顺序
+## 未来实施和发布顺序（每阶段需单独授权）
 
-1. 写实施计划，冻结文件和测试清单。
-2. TDD 实现 e3 Generation、Endpoint/Auth Contract、失败 Receipt 和诊断透传。
-3. 只运行本地与 fake-upstream 零模型验证。
-4. 更新新的 e3 materials/readiness/run-manifest/Test Receipt；历史 e1/e2 工件保持不可变。
-5. 提交并推送精确源码。
-6. 对精确 HEAD 做隔离 source-bound review。
-7. root-owned 部署新的 runtime，并做零模型 deployment/live-binding review。
-8. 刷新 Completion Authority Attestation。
+1. 当前授权内只写实施计划，冻结文件、Schema 和测试清单。
+2. 用户另行授权后，TDD 实现 e3，并只运行本地/fake-upstream 零模型验证。
+3. 验证通过后创建 immutable implementation commit；此提交不包含伪造的未来证据摘要。
+4. 从该 implementation commit 的 clean checkout 重算 source digest、Test Receipt、materials、
+   readiness 和 run manifest；生成独立 evidence/docs commit，且不得修改 runtime source。
+5. 用户另行授权后推送 implementation 与 evidence 两个提交。
+6. 隔离 reviewer 同时验证 runtime ancestor、evidence HEAD、clean checkout 和全部摘要重算。
+7. 用户另行授权后做 root-owned 部署和零模型 deployment/live-binding review。
+8. 用户另行授权后刷新 Completion Authority Attestation。
 9. 由用户单独审核并授权一次 e3 Canary。
 10. 最多执行一次、最多一个 model-call start；无论成功或失败都终止 e3。
 
