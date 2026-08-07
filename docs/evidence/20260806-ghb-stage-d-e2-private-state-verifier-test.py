@@ -3117,16 +3117,109 @@ class NetworkNamespaceTests(unittest.TestCase):
             self.assertEqual(facts["ipv6_external_routes"], [])
 
 
+_ISOLATED_VERIFIER_SOURCE_BOOTSTRAP = r'''
+import os
+import stat
+import sys
+import types
+
+source_fd = int(sys.argv[1])
+source_path = sys.argv[2]
+maximum_source_bytes = int(sys.argv[3])
+
+def source_signature(metadata):
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_uid,
+        metadata.st_gid,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+metadata_before = os.fstat(source_fd)
+if (
+    source_fd <= 2
+    or maximum_source_bytes <= 0
+    or not stat.S_ISREG(metadata_before.st_mode)
+    or metadata_before.st_nlink != 1
+    or metadata_before.st_size < 0
+    or metadata_before.st_size > maximum_source_bytes
+):
+    raise SystemExit(97)
+
+chunks = []
+offset = 0
+while offset < metadata_before.st_size:
+    chunk = os.pread(
+        source_fd,
+        min(65536, metadata_before.st_size - offset),
+        offset,
+    )
+    if not chunk:
+        raise SystemExit(97)
+    chunks.append(chunk)
+    offset += len(chunk)
+source_bytes = b"".join(chunks)
+metadata_after = os.fstat(source_fd)
+if (
+    len(source_bytes) != metadata_before.st_size
+    or source_signature(metadata_after) != source_signature(metadata_before)
+):
+    raise SystemExit(97)
+
+module = types.ModuleType("isolated_verifier")
+module.__file__ = source_path
+module.__package__ = None
+module.__cached__ = None
+sys.modules[module.__name__] = module
+exec(
+    compile(source_bytes, source_path, "exec", dont_inherit=True),
+    module.__dict__,
+    module.__dict__,
+)
+'''
+
+
+def run_isolated_verifier_program(
+    program: str, *, timeout: float = 2.0
+) -> subprocess.CompletedProcess[str]:
+    source = _open_held_module_source("isolated_verifier", VERIFIER_PATH)
+    try:
+        try:
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    _ISOLATED_VERIFIER_SOURCE_BOOTSTRAP + program,
+                    str(source.fd),
+                    str(source.path),
+                    str(_MAX_HELD_MODULE_SOURCE_BYTES),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                close_fds=True,
+                pass_fds=(source.fd,),
+                env={"LC_ALL": "C"},
+            )
+        finally:
+            _recheck_held_module_source(source)
+        return completed
+    finally:
+        os.close(source.fd)
+
+
 def isolated_socket_probe_program(family: str) -> str:
     if family not in {"AF_UNIX", "AF_INET", "AF_INET6"}:
         raise AssertionError("unsupported isolated socket probe family")
     return f"""
-import importlib.util
 import socket
-import sys
-spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER_PATH)!r})
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
 module.install_socket_audit_hook()
 try:
     sock = socket.socket(socket.{family}, socket.SOCK_STREAM)
@@ -3141,13 +3234,7 @@ else:
 
 class SocketAuditHookTests(unittest.TestCase):
     def run_isolated_socket_creation(self, family: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, "-I", "-c", isolated_socket_probe_program(family)],
-            check=False,
-            capture_output=True,
-            text=True,
-            env={"PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        return run_isolated_verifier_program(isolated_socket_probe_program(family))
 
     def test_af_unix_socket_creation_is_allowed(self):
         result = self.run_isolated_socket_creation("AF_UNIX")
@@ -3169,28 +3256,17 @@ class SocketAuditHookTests(unittest.TestCase):
                 )
 
     def test_other_network_socket_families_are_closed_without_a_socket_syscall(self):
-        program = f"""
-import importlib.util
+        program = """
 import socket
-import sys
-spec = importlib.util.spec_from_file_location("isolated_verifier", {str(VERIFIER_PATH)!r})
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
 module.install_socket_audit_hook()
 try:
     sys.audit("socket.__new__", None, socket.AF_PACKET, socket.SOCK_RAW, 0)
 except module.VerificationError as error:
-    sys.stderr.buffer.write(module.canonical_json_bytes({{"error": str(error)}}) + b"\\n")
+    sys.stderr.buffer.write(module.canonical_json_bytes({"error": str(error)}) + b"\\n")
     sys.stderr.buffer.flush()
     raise SystemExit(23)
 """
-        result = subprocess.run(
-            [sys.executable, "-I", "-c", program],
-            check=False,
-            capture_output=True,
-            text=True,
-            env={"PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        result = run_isolated_verifier_program(program)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, '{"error":"network-family-forbidden"}\n')
@@ -4785,23 +4861,12 @@ class VerifierCliTests(unittest.TestCase):
                 verifier._read_verifier_file_fact(fd)
 
     def test_large_bounded_json_bytes_parse_without_pipe_capacity_deadlock(self):
-        script = f"""
-import importlib.util
-from pathlib import Path
-path = Path({str(VERIFIER_PATH)!r})
-spec = importlib.util.spec_from_file_location('large_json_verifier', path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-value = module._parse_json_bytes(b'{{}}' + b' ' * 100000)
-raise SystemExit(0 if value == {{}} else 1)
+        script = """
+value = module._parse_json_bytes(b'{}' + b' ' * 100000)
+raise SystemExit(0 if value == {} else 1)
 """
-        completed = subprocess.run(
-            [sys.executable, "-c", script],
-            capture_output=True,
-            check=False,
-            timeout=2,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stderr.decode("utf-8", "replace"))
+        completed = run_isolated_verifier_program(script)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
 
     def test_inherited_verifier_open_file_description_must_be_read_only(self):
         with tempfile.NamedTemporaryFile() as opened:
@@ -4825,6 +4890,76 @@ raise SystemExit(0 if value == {{}} else 1)
                 verifier.VerificationError, "verifier-fd-not-read-only"
             ):
                 verifier._read_verifier_file_fact(opened.fileno())
+
+
+class IsolatedVerifierHelperSourceOnlyTests(unittest.TestCase):
+    FORGED_MARKER = "F81_FORGED_TIMESTAMP_PYC_EXECUTED"
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.verifier_path = Path(self.temporary.name) / VERIFIER_PATH.name
+        self.verifier_path.write_bytes(VERIFIER_PATH.read_bytes())
+        source_stat = self.verifier_path.stat()
+        pyc_path = Path(importlib.util.cache_from_source(str(self.verifier_path)))
+        pyc_path.parent.mkdir()
+        forged_code = compile(
+            f'raise RuntimeError("{self.FORGED_MARKER}")\n',
+            str(self.verifier_path),
+            "exec",
+        )
+        pyc_path.write_bytes(
+            importlib._bootstrap_external._code_to_timestamp_pyc(
+                forged_code,
+                int(source_stat.st_mtime),
+                source_stat.st_size,
+            )
+        )
+
+    def test_socket_creation_helper_executes_held_source_not_matching_timestamp_pyc(self):
+        with mock.patch.dict(globals(), {"VERIFIER_PATH": self.verifier_path}):
+            result = SocketAuditHookTests().run_isolated_socket_creation("AF_UNIX")
+        self.assertNotIn(self.FORGED_MARKER, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_other_socket_family_helper_executes_held_source_not_matching_timestamp_pyc(self):
+        case = SocketAuditHookTests(
+            methodName="test_other_network_socket_families_are_closed_without_a_socket_syscall"
+        )
+        try:
+            with mock.patch.dict(globals(), {"VERIFIER_PATH": self.verifier_path}):
+                case.test_other_network_socket_families_are_closed_without_a_socket_syscall()
+        except AssertionError as error:
+            self.assertIn(self.FORGED_MARKER, str(error))
+            raise
+        finally:
+            case.doCleanups()
+
+    def test_large_json_helper_executes_held_source_not_matching_timestamp_pyc(self):
+        case = VerifierCliTests(
+            methodName="test_large_bounded_json_bytes_parse_without_pipe_capacity_deadlock"
+        )
+        try:
+            with mock.patch.dict(globals(), {"VERIFIER_PATH": self.verifier_path}):
+                case.test_large_bounded_json_bytes_parse_without_pipe_capacity_deadlock()
+        except AssertionError as error:
+            self.assertIn(self.FORGED_MARKER, str(error))
+            raise
+        finally:
+            case.doCleanups()
+
+    def test_parent_drains_child_then_rechecks_held_source_path_and_bytes(self):
+        program = """
+from pathlib import Path
+replacement = Path(source_path + ".replacement")
+replacement.write_bytes(source_bytes)
+os.replace(replacement, source_path)
+sys.stdout.write("x" * 100000)
+"""
+        with mock.patch.dict(
+            globals(), {"VERIFIER_PATH": self.verifier_path}
+        ), self.assertRaisesRegex(AssertionError, "module-source-drift"):
+            run_isolated_verifier_program(program)
 
 
 class AuthorityAggregationDigestTests(unittest.TestCase):
