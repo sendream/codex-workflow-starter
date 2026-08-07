@@ -9,9 +9,10 @@ Stage-D 不重试已经终止的 e2 Generation。下一轮提升为
 本轮同时修复两个证据缺口：失败的 Egress Guard 收据必须可重建；内层 Codex Bridge
 已经产生的闭合诊断不得被外层重新压缩成 `unknown_nonzero_exit`。
 
-这份规格只授权后续编写书面实施计划。它不授权修改测试或生产代码，不授权生成新的运行
-工件、提交/推送实现、部署、Provider 调用、新 Canary、Screen、Formal、M0、Instrument
-Attestation 或生产。下文 TDD 与发布步骤都是未来实施合同，每个写入或外部阶段仍需后续明确授权。
+这份规格本身不授权编写实施计划或任何后续动作。只有规格复核通过且用户另行明确授权后，
+下一阶段最多编写书面实施计划。它不授权修改测试或生产代码，不授权生成新的运行工件、
+提交/推送实现、部署、Provider 调用、新 Canary、Screen、Formal、M0、Instrument Attestation
+或生产。下文 TDD 与发布步骤都是未来实施合同，每个写入或外部阶段仍需后续明确授权。
 
 ## 事件边界
 
@@ -477,7 +478,7 @@ bounded Home
 
 ## 未来实施和发布顺序（每阶段需单独授权）
 
-1. 当前授权内只写实施计划，冻结文件、Schema 和测试清单。
+1. 规格复核通过且用户另行授权后，最多编写实施计划，冻结文件、Schema 和测试清单。
 2. 用户另行授权后，TDD 实现 e3，并只运行本地/fake-upstream 零模型验证。
 3. 验证通过后创建 immutable implementation commit；此提交不包含伪造的未来证据摘要。
 4. 从该 implementation commit 的 clean checkout 重算 source digest、Test Receipt、materials、
