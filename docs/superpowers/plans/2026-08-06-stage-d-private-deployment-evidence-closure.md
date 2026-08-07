@@ -585,13 +585,13 @@ git commit -m "docs(stage-d): record private evidence source review"
 - Modify after verdict: `findings.md`
 - Modify after verdict: `progress.md`
 
-- [ ] **Step 1: Give the reviewer read-only access only to the root-owned evidence directory.** Do not grant access to Provider Home, credentials or Authority private storage.
+- [x] **Step 1: Give the reviewer read-only access only to the root-owned evidence directory.** Do not grant access to Provider Home, credentials or Authority private storage.
 
-- [ ] **Step 2: Independently recompute every digest.** Reviewer must verify `SHA256SUMS`, its separately supplied file digest, runner/verifier/review/record bytes, canonical JSON, FD pre/post identity, exact argv, child identity/network facts, source binding, private-state facts and stdout/stderr/exit relationships.
+- [x] **Step 2: Independently recompute every digest.** Reviewer must verify `SHA256SUMS`, its separately supplied file digest, runner/verifier/review/record bytes, canonical JSON, FD pre/post identity, exact argv, child identity/network facts, source binding, private-state facts and stdout/stderr/exit relationships.
 
-- [ ] **Step 3: Re-run semantic verification without trusting top-level pass.** Reconstruct each check from typed leaves. Reject derived `status`, summaries or operator statements as evidence leaves.
+- [x] **Step 3: Re-run semantic verification without trusting top-level pass.** Reconstruct each check from typed leaves. Reject derived `status`, summaries or operator statements as evidence leaves.
 
-- [ ] **Step 4: Issue a bounded verdict.** PASS may support only:
+- [x] **Step 4: Issue a bounded verdict.** PASS may support only:
 
 ```text
 exact bd619065 deployment private-state evidence is reconstructible
@@ -601,7 +601,7 @@ new Canary preparation review may begin
 
 It must continue to deny M0, Instrument Attestation, Screen, Formal, production and any Provider-health claim.
 
-- [ ] **Step 5: Update root state and commit.** If PASS, mark `private-evidence-review=pass / canary-preparation-review-eligible / canary-not-authorized`; if not PASS, preserve the blocker and return to the owning TDD task. Suggested commit:
+- [x] **Step 5: Update root state and commit.** If PASS, mark `private-evidence-review=pass / canary-preparation-review-eligible / canary-not-authorized`; if not PASS, preserve the blocker and return to the owning TDD task. Suggested commit:
 
 ```bash
 git add docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md task_plan.md findings.md progress.md
