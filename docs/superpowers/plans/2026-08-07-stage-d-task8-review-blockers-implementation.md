@@ -127,18 +127,18 @@ Run the exact focused suite, complete verifier test file twice, `py_compile` wit
 
 Mark F82/F83 fixed locally and Task 8 awaiting fresh review. Keep Task 9, F74, Canary, Screen, Formal, and Provider calls blocked.
 
-- [ ] **Step 3: Commit the implementation evidence state**
+- [x] **Step 3: Commit the implementation evidence state**
 
 Commit only tracked implementation and root-state files. Compute the resulting exact commit and runner/verifier/test digests.
 
-- [ ] **Step 4: Rebind the Task 8 handoff**
+- [x] **Step 4: Rebind the Task 8 handoff**
 
 Overwrite the failed-generation handoff with the exact new commit, source digests, verification commands/results, and strict reviewer-owned record schema.
 
-- [ ] **Step 5: Dispatch a fresh isolated reviewer**
+- [x] **Step 5: Dispatch a fresh isolated reviewer**
 
 Use a context-isolated `gpt-5.6-sol` reviewer at `max` effort. It must independently inspect and execute the source-bound checks, explicitly mutate F82/F83, create the canonical review JSON only on PASS, and return `TASK9_ENTRY_ELIGIBLE=YES|NO`.
 
-- [ ] **Step 6: Stop at the Task 8 verdict**
+- [x] **Step 6: Stop at the Task 8 verdict**
 
 Record the reviewer result in all three root files. Do not execute Task 9 or any external action in this plan.
