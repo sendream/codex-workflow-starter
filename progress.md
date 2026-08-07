@@ -6,7 +6,7 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：fresh 隔离复核 e3 规格提交 `38ea574f3e0ca2f4963f56be10a352d3e6397b75`
+- Current focus：fresh 隔离复核 e3 规格提交 `4470af6cddbf1e5ff39a9db6fbe3af04337bdc6e`
 - Next Action：只有复核通过并再次获得用户授权后才编写实施计划；在此之前仅允许只读复核，其余阶段全部阻塞
 
 ## 2026-08-07 e2 terminal result and e3 decision
@@ -16,12 +16,12 @@
 - bounded Home 安全元数据显示 `auth_mode=chatgpt`；冻结 CLI 可观察到 ChatGPT backend 路由，而 e2 只允许 `api.openai.com:443`。
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
-- 当前仅存在设计文档及两轮隔离设计审查记录；fresh 最终复核仍待执行，其余 e3 阶段均未开始。
+- 当前仅存在设计文档及三轮隔离设计审查记录；fresh 阻断项复核仍待执行，其余 e3 阶段均未开始。
 - Blocked By：`e3-written-design-review=pending`、`e3-implementation-plan=absent`、`e3-runtime=not-implemented`；新 Canary、Screen、Formal、M0 blocked
 
 ## Completed
 
-- e3 书面设计修订和两轮隔离审查记录已落地；当前等待 fresh rereview。
+- e3 书面设计修订和三轮隔离审查记录已落地；当前等待 fresh blocking-finding rereview。
 
 ## Historical Completed
 
@@ -197,14 +197,14 @@
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` |
+| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-final-review.md` |
 | Review focus | architecture / security / state consistency |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | accepted |
 | Fallback | not-needed |
 
-## Historical e3 Direct Rereview
+## Historical e3 Direct Final Review
 
 | item | value |
 |---|---|
@@ -216,22 +216,22 @@
 | Start required | yes |
 | Runtime policy status | allowed |
 | Start result | task-authorized-started |
-| Reviewer tool | isolated Codex subagent `/root/e3_design_rereview` |
+| Reviewer tool | isolated Codex subagent `/root/e3_design_final_review` |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
 | Timeout policy | reviewer-timeout |
 | Runtime-enforced budget | hard-timeout: 720 seconds；prompt scope-limited |
-| Input package | Git range `4a64d09..63361b9` plus named Stage-D source files |
+| Input package | Git range `63361b9..b7cb7f7` plus named Stage-D source files |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` |
+| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-final-review.md` |
 | Review focus | architecture / security / state consistency |
 | Secret handling | metadata-only |
 | Verdict | `WITH_FIXES`（C/I/M=`0/3/0`） |
-| Disposition | accepted；Diagnostic/Auth Route/root-state fixes recorded in `38ea574…` and the subsequent root-state commit；fresh rereview pending |
+| Disposition | accepted；Diagnostic identity/totality and traceability fixes recorded in `4470af6…` and the subsequent root-state commit；fresh rereview pending |
 | Fallback | not-needed |
 
 ## Historical private-deployment Design Review
@@ -293,11 +293,11 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` | e3 design / security / state consistency | WITH_FIXES | accepted | three Important findings remediated in `38ea574…`; fresh rereview pending |
+| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-final-review.md` | e3 design / security / state consistency | WITH_FIXES | accepted | three Important findings remediated in `4470af6…`; fresh rereview pending |
 
 ## Final Evidence Ledger
 
-以下 Ledger 是 e2 历史证据账本；`FAIL-TERMINAL` 行和文件顶部状态共同禁止复用 e2。
+以下 Ledger 同时保留 e2 历史结果和当前 e3 设计门；e2 `FAILED` 行的 notes 明确 terminal/no retry。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
@@ -308,12 +308,15 @@
 | e2-private-deployment-evidence | S-private-deployment | boundary | TASK 10 INDEPENDENT PASS | Task 9 immutable run plus fresh independent reconstruction of 12 files / 11 SHA entries / 11 typed leaves；C/I/M=`0/0/1` | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | historical row-time result：F74 closed-scoped；Canary preparation eligible but not yet authorized；later superseded by Task 12 terminal failure |
 | e2-transport-canary | S-canary | failure-path | TERMINAL FAIL | exactly one consumed authorization；1 attempt / 1 conservative model-call start / no retry；return code 2 | FAILED | private execution report + Generation termination | no Screen/Formal/M0/Attestation；failure Receipt unavailable；not reusable by e3 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
+| e3-diagnostic-contract | S-e3-diagnostic | contract | WITH_FIXES / REREVIEW PENDING | exact JSON types, rc identities, reason registries and total derivation are specified | BLOCKED | `docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md` | no runtime claim；fresh design rereview required |
+| e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN CLOSED / REREVIEW PENDING | fixed route identity/full Generation and cross-layer equality are specified | BLOCKED | `docs/evidence/20260807-ghb-stage-d-e3-design-final-review.md` | no live admission；fresh design rereview required |
+| e3-review-only-gate | S-e3-review-gate | permission-deny | VALIDATOR PASS | traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | report: `./progress.md` | only supports read-only review；does not authorize a written plan or later phase |
 
 ## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
 - Current live candidate：e3 design-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
-- Current written e3 design commit：`38ea574f3e0ca2f4963f56be10a352d3e6397b75`；只修改规格，不改变 Stage-D source closure。
+- Current written e3 design commit：`4470af6cddbf1e5ff39a9db6fbe3af04337bdc6e`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
@@ -324,7 +327,7 @@
 
 ## Historical e2 Handoff References
 
-- Current artifact: e3 written design `38ea574f3e0ca2f4963f56be10a352d3e6397b75`.
+- Current artifact: e3 written design `4470af6cddbf1e5ff39a9db6fbe3af04337bdc6e`.
 - Current gate: fresh isolated rereview pending.
 - Current authority: read-only review; no external-system authority.
 - Next transition: user decision after a blocking-finding-free review.
