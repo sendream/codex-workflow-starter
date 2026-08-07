@@ -2,12 +2,12 @@
 
 ## Current Status
 
-- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A 书面设计复核已通过，等待用户决定是否授权书面实施计划
+- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A 书面设计和详细 TDD 实施计划已完成，等待用户决定是否授权执行计划
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-not-authorized / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-complete / implementation-not-authorized / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：等待用户是否另行授权基于 `6068e7ebc6402b98d071644a3026f57f436a4e81` 编写书面实施计划
-- Next Action：用户决定前保持只读；即使授权，下一阶段也最多编写书面实施计划
+- Current focus：等待用户是否另行授权执行 `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md`
+- Next Action：用户决定前不修改 runtime 或可执行验证源；如获授权，也只执行 Task 0–12 的本地/fake-upstream 零模型实现并在 immutable implementation commit 停止
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -17,11 +17,11 @@
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
 - 当前仅存在设计文档及五轮隔离设计审查记录；终局复核 `PASS`（C/I/M=`0/0/0`），其余 e3 阶段均未开始。
-- Blocked By：`e3-implementation-plan=not-authorized`、`e3-runtime=not-implemented`；新 Canary、Screen、Formal、M0 blocked
+- Blocked By：`e3-implementation=not-authorized`、`e3-runtime=not-implemented`；clean-checkout evidence、部署、新 Canary、Screen、Formal、M0 blocked
 
 ## Completed
 
-- e3 书面设计修订和五轮隔离审查记录已落地；终局复核无 Critical/Important/Minor。
+- e3 书面设计修订、五轮隔离审查记录和 Task 0–12 详细 TDD 实施计划已落地；尚未执行任何实现修改。
 
 ## Historical Completed
 
@@ -159,18 +159,18 @@
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
-- e3：Scheme A 修订规格已提交，等待隔离复核；没有实现、测试工件、部署、Authority、permit 或 Provider/model 调用授权。
+- e3：Scheme A 修订规格及隔离复核已完成，Task 0–12 详细计划已写入；没有实现、测试工件、部署、Authority、permit 或 Provider/model 调用授权。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | review-only |
+| Mode | plan-only |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | explicit user request for isolated design review |
+| Authorization source | explicit user approval to write the e3 implementation plan |
 | Allowed write scope | not-needed |
-| Prohibited actions | runtime/test code, run artifacts, deploy, Authority, Provider/Canary |
+| Prohibited actions | runtime/test code, implementation/evidence commit or push, run artifacts, deploy, Authority, Provider/Canary |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
@@ -310,12 +310,12 @@
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 | e3-diagnostic-contract | S-e3-diagnostic | contract | DESIGN REVIEW PASS | exact JSON types, rc identities, reason registries and total derivation independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no runtime or later-phase claim |
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
-| e3-review-only-gate | S-e3-review-gate | permission-deny | VALIDATOR PASS | traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | report: `./progress.md` | only supports read-only review；does not authorize a written plan or later phase |
+| e3-plan-only-gate | S-e3-plan-gate | permission-deny | PLAN COMPLETE / VALIDATOR PASS | detailed Task 0–12 TDD plan；traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | plan-only；implementation and every external phase remain unauthorized |
 
 ## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
-- Current live candidate：e3 design-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
+- Current live candidate：e3 design+plan-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
 - Current written e3 design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
@@ -343,13 +343,13 @@
 - Historical E2H40 authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；它在当时过期未消费，不能与后来已经消费并失败的 Task 12 authorization 混淆。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：先完成 e3 规格复核；复核通过后仍只可另行授权编写实施计划。代码、implementation/evidence commits、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 均为后续独立门禁。
+- Remaining：由用户另行选择并授权计划执行方式。代码、implementation/evidence commits、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 均为后续独立门禁。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
 
 ## Handoff
 
-- Current artifact: e3 written design `6068e7ebc6402b98d071644a3026f57f436a4e81`.
-- Current gate: written design review PASS；written plan awaits explicit user authorization.
-- Current authority: read-only review; no external-system authority.
-- Next transition: user decision after a blocking-finding-free review.
+- Current artifact: e3 written design `6068e7ebc6402b98d071644a3026f57f436a4e81` plus Task 0–12 TDD implementation plan.
+- Current gate: written plan complete；implementation awaits separate explicit user authorization.
+- Current authority: plan-only; no runtime write or external-system authority.
+- Next transition: user selects an execution mode and explicitly authorizes plan execution, or keeps the implementation blocked.

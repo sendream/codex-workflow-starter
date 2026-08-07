@@ -7,24 +7,25 @@
 
 ## Current phase
 
-- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 书面设计复核已通过，等待用户决定是否授权书面实施计划（后续阶段继续阻塞）
+- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 书面设计和详细 TDD 实施计划已完成，等待用户决定是否授权执行计划（后续阶段继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-not-authorized / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
-- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（design-only；尚未进入代码、部署或授权）；e2 已消费一次授权并终止
+- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-complete / implementation-not-authorized / new-canary-not-authorized / screen-formal-blocked`
+- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（design+plan-only；尚未进入代码、部署或授权）；e2 已消费一次授权并终止
 - 历史已部署 e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致；e3 尚无 runtime commit
 - 历史 e2 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 最新冻结 e2 测试证据：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；它是历史前置证据，不适用于尚未实现的 e3
-- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A；当前只允许评审 e3 设计规格，不授权实现、部署或 Provider 调用。
+- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A 并授权编写 e3 计划；当前不授权执行计划、部署或 Provider 调用。
 
-## e3 Scheme A design（review required before implementation）
+## e3 Scheme A design and plan（implementation requires new authorization）
 
 - Design：`docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
+- Plan：`docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md`
 - Revised design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`
 - Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`
 - Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
 - Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
 - Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
-- 当前授权：review-only；第五轮 fresh 隔离复核 `PASS`（C/I/M=`0/0/0`）；书面实施计划及其后所有阶段均未授权
+- 当前授权：plan-only；第五轮 fresh 隔离复核 `PASS`（C/I/M=`0/0/0`），用户随后明确授权编写计划；代码、测试修改、提交/推送、部署、Authority 和 live 阶段均未授权
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
@@ -59,7 +60,7 @@
 
 ## Behavior Scenarios
 
-以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 e3 review-only 状态为准。
+以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 e3 plan-only 状态为准。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -70,9 +71,9 @@
 | S-private-deployment | client `997:988` private roots | source-bound Task 8 review and one authorized root-host verifier run completed | independently reconstruct the immutable root-owned evidence bundle from typed leaves | private Home shape, termination root, Authority probe and absent run targets are reconstructible without credential content | boundary | PASS closes F74 only for this deployment/run and does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package plus independent review | Task 10 PASS / F74 closed-scoped / Canary preparation eligible |
 | S-canary | external-system boundary | fresh Task 12 authorization was issued after the preparation-only checkpoint | execute the single authorized e2 Canary attempt | return code 2；failure non-retryable；Generation terminal；no Screen/Formal entry | failure-path | exactly one attempt；no replay or replacement authorization | e2-transport-canary | API response / termination record | execution summary plus Generation termination | failed-terminal |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
-| S-e3-diagnostic | design reviewer | e2 lost failure Receipt detail and collapsed the inner diagnostic | inspect the frozen Diagnostic v2 wire types and derivation table | Bridge/Codex identities, null semantics, conflict registry and every evidence tuple have one fail-closed result | contract | no runtime claim；unclassified tuple must fail | e3-diagnostic-contract | design-review | e3 design plus isolated review record | review-pending |
-| S-e3-auth-route | design reviewer | bounded Home is `chatgpt` while e2 allowed only the API Host | inspect the e3 Route Contract and cross-layer digest propagation | one full Generation/Host/SNI contract is reconstructed identically by Bridge, live boundary, Policy, Guard and Receipt | boundary | no dual Host or historical live admission | e3-auth-route-contract | design-review | e3 design plus isolated review record | review-pending |
-| S-e3-review-gate | workflow coordinator | e2 is terminal and e3 has written design only | validate active task migration and review authorization | standard tables parse；review-only has no implementation or external-system authority | permission-deny | later phases require separate user decisions | e3-review-only-gate | contract | active-task validator and root state | verified-local |
+| S-e3-diagnostic | design reviewer | e2 lost failure Receipt detail and collapsed the inner diagnostic | inspect the frozen Diagnostic v2 wire types and derivation table | Bridge/Codex identities, null semantics, conflict registry and every evidence tuple have one fail-closed result | contract | no runtime claim；unclassified tuple must fail | e3-diagnostic-contract | design-review | e3 design plus isolated review record | review-passed |
+| S-e3-auth-route | design reviewer | bounded Home is `chatgpt` while e2 allowed only the API Host | inspect the e3 Route Contract and cross-layer digest propagation | one full Generation/Host/SNI contract is reconstructed identically by Bridge, live boundary, Policy, Guard and Receipt | boundary | no dual Host or historical live admission | e3-auth-route-contract | design-review | e3 design plus isolated review record | review-passed |
+| S-e3-plan-gate | workflow coordinator | e2 is terminal；e3 design review passed；user authorized a written plan only | write and validate the detailed TDD plan | plan is complete and machine-valid；implementation and external-system authority remain absent | permission-deny | every execution or external phase requires a separate user decision | e3-plan-only-gate | contract | plan artifact, active-task validator and root state | verified-local |
 
 ## Historical e2 pre-execution conclusion（non-authorizing）
 
@@ -224,7 +225,7 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 | screen-formal-gate | S-screen-formal | permission-deny | artifact | e2 failure granted no Screen/Formal entry；e3 has no implementation or authorization | coordinator state plus root current phase | none | none | block | current e3 gate |
 | e3-diagnostic-contract | S-e3-diagnostic | contract | artifact | exact JSON types；Bridge/Codex rc identity；closed reason arrays；total ordered derivation | fresh isolated design reviewer | none | none | block | e3 design and final-review record |
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | fixed contract identity/full Generation；Bridge reconstructs all route inputs；cross-layer digest equality | fresh isolated design reviewer | none | none | block | e3 design and rereview records |
-| e3-review-only-gate | S-e3-review-gate | permission-deny | command | traceability rows have equal coverage；review authorization and active migration pass | deterministic repository validators | none | none | block | `progress.md` current Validation |
+| e3-plan-only-gate | S-e3-plan-gate | permission-deny | command / artifact | detailed TDD plan exists；traceability rows have equal coverage；review authorization and active migration pass；no implementation evidence exists | deterministic repository validators plus plan self-review | none | none | block | e3 implementation plan and `progress.md` current Validation |
 
 ## Risks and stop conditions
 
