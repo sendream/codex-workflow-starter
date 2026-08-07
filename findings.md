@@ -91,7 +91,7 @@
 | F78 | generic introspection oracle 连续暴露 construction、cross-test、self-raise、forged-child 和 unrelated-production-gadget credit；继续修补不能建立 reviewer-owned provenance | S1 | resolved-locally / scoped-re-review-addressed | round 3/4 的旧 scoped PASS 被后续 whole-branch finding supersede；`7273738…` 在现有显式 witness 架构上进一步闭合 source-only loader、held facts 与双 postflight；动态 FD seam 由 F80 单独修复并通过 scoped max re-review |
 | F79 | Task 7 harness 的 `spec_from_file_location()` 即使设置 `PYTHONDONTWRITEBYTECODE=1` 仍可读取合法 timestamp `.pyc`，导致执行 bytes 与报告的 `.py` digest 分离 | S1 | resolved-locally / scoped-re-review-addressed | 可复现 forged-pyc RED 得到 `'forged' != 'legitimate'`；`7273738…` 改为 `O_NOFOLLOW|O_CLOEXEC` 持有原始 source bytes 并直接 `compile/exec`，envelope 绑定 runner/verifier 全量 source facts，parent/worker 完成后复核 |
 | F80 | CLI test seam 通过 `_HELD_MODULE_SOURCES.values()` 动态放行全部已注册 source FD，而不是机械限定 runner/verifier 两枚；第三个 `load_module()` 注册项可扩展测试白名单 | S1 | resolved-locally / scoped-re-review-addressed | 真实 `load_module()` 第三 source FD 先稳定 RED：CLI 错误返回 0，断言为 `0 == 0`；seam 现只直接查找固定 runner/verifier 两个名称，第三 source 与任意 `/dev/null` extra FD 均返回 `unexpected-file-descriptor`。Task 6 manifest 保持 28 项；scoped max re-review 新 Critical/Important 为 0 |
-| F81 | socket 与 large-JSON 隔离 helper 仍按路径用 `spec_from_file_location()/exec_module()` 加载 verifier；`python -I` 忽略 `PYTHONDONTWRITEBYTECODE`，现有 ignored timestamp `.pyc` 又与源码时间戳/大小匹配，嵌套 helper 可执行与 held source facts 不一致的字节码 | S1 | resolved-locally / f81-fix-implemented / whole-branch-re-review-pending | 三个真实 helper 先稳定执行 forged marker 并 `3/3 FAIL`；统一 parent-held FD bootstrap 后 forged `3/3 PASS`，另有真实大流 drain 后路径替换 postflight 负例。child 有界验证 regular source FD 并直接 `compile/exec`；parent drain/exit 后复核 FD/path/stat/bytes。相关 ignored verifier pyc 已精确清理，Task 6 保持 28，full `245/245` 两次 |
+| F81 | socket 与 large-JSON 隔离 helper 仍按路径用 `spec_from_file_location()/exec_module()` 加载 verifier；`python -I` 忽略 `PYTHONDONTWRITEBYTECODE`，现有 ignored timestamp `.pyc` 又与源码时间戳/大小匹配，嵌套 helper 可执行与 held source facts 不一致的字节码 | S1 | resolved-locally / scoped-re-review-addressed / controller-verified / whole-branch-re-review-pending | 三个真实 helper 先稳定执行 forged marker 并 `3/3 FAIL`；统一 parent-held FD bootstrap 后 forged `3/3 PASS`，另有真实大流 drain 后路径替换 postflight 负例。child 有界验证 regular source FD 并直接 `compile/exec`；parent drain/exit 后复核 FD/path/stat/bytes。scoped reviewer 判定 `ADDRESSED` 且 C/I/M=0；controller focused `40/40`、full `245/245` 两次、静态/冻结/self-check PASS；Task 6 保持 28 |
 
 ## Current independent-review synthesis
 
@@ -104,7 +104,7 @@
 - E2H37 修复后，草稿材料验证与 live host 验证分离；测试回执和独立 source review不读取 Provider Home。只有用户授权后的 packet issuer 会读取并哈希 bounded Home，且不输出凭据内容。
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
-- E2H49 F81-only 修复已实现：forged-pyc RED `3/3 FAIL`，F81 class `4/4`、source/socket `8/8`、CLI `16/16`、architecture/matrix `16/16`、full `245/245` 两次；Task 6 仍为 28。whole-branch re-review pending，不声称 Tasks 0–7 review clean。Task 8 pending-not-started，root-host execution blocked，F74 open。
+- E2H49 F81-only 修复已通过 scoped review与 controller verification：forged-pyc RED `3/3 FAIL`，scoped C/I/M=0，controller focused `40/40`、full `245/245` 两次，Task 6 仍为 28。whole-branch re-review pending，不声称 Tasks 0–7 review clean。Task 8 pending-not-started，root-host execution blocked，F74 open。
 
 ## Errors / Failed Attempts
 
@@ -129,7 +129,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：对 F81-only 修复做 fresh whole-branch max re-review；本实现回合不运行 self-check。Task 8、root-host execution 和 F74 均继续阻塞。
+- Next safe action：冻结精确 HEAD，执行 fresh whole-branch max re-review。Task 8、root-host execution 和 F74 均继续阻塞。
 
 ## Knowledge Promotion
 
