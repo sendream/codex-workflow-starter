@@ -6,8 +6,8 @@
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
 - Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：隔离复核修订后的 e3 规格提交 `0c86cf288e952af26ad1ace9f7759d9d7b40d4b1`
-- Next Action：只有复核通过并再次获得用户授权后才编写实施计划；在此之前不改 runtime、不生成工件、不部署、不签发 permit、不调用 Provider
+- Current focus：fresh 隔离复核 e3 规格提交 `38ea574f3e0ca2f4963f56be10a352d3e6397b75`
+- Next Action：只有复核通过并再次获得用户授权后才编写实施计划；在此之前仅允许只读复核，其余阶段全部阻塞
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -16,10 +16,14 @@
 - bounded Home 安全元数据显示 `auth_mode=chatgpt`；冻结 CLI 可观察到 ChatGPT backend 路由，而 e2 只允许 `api.openai.com:443`。
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
-- 当前仅完成设计文档；e3 代码、测试、部署、独立审核、Authority、授权和 Canary 均未开始。
+- 当前仅存在设计文档及两轮隔离设计审查记录；fresh 最终复核仍待执行，其余 e3 阶段均未开始。
 - Blocked By：`e3-written-design-review=pending`、`e3-implementation-plan=absent`、`e3-runtime=not-implemented`；新 Canary、Screen、Formal、M0 blocked
 
 ## Completed
+
+- e3 书面设计修订和两轮隔离审查记录已落地；当前等待 fresh rereview。
+
+## Historical Completed
 
 以下是按发生时间保留的历史完成记录；其中“未执行”“Provider calls=0”只描述对应步骤当时的
 状态，不覆盖文件顶部的当前 Gate。
@@ -92,7 +96,7 @@
 - 用户授权的 F80-only 第二修复波通过真实 `load_module()` 注册第三 source FD；旧 seam 错误返回 0，focused RED 为 `AssertionError: 0 == 0`。GREEN 将 CLI harness 例外集机械收窄为固定 `stage_d_private_state_runner` / `stage_d_private_state_verifier` 两枚 FD；第三 source 与原 `/dev/null` 负例均 fail closed。Task 6 manifest 保持精确 28 项；scoped max re-review 判定 addressed 且新 Critical/Important 为 0。
 - 用户授权的 F81-only 修复波覆盖 AF_UNIX/INET、AF_PACKET audit 与 large-JSON 三个真实隔离 verifier helper：matching timestamp-pyc RED `3/3 FAIL` 且均出现 forged marker；GREEN 统一为 parent-held verifier FD/source bytes bootstrap，child 有界 regular-file 校验后直接 `compile/exec`，parent drain/exit 后复核 FD/path/stat/bytes。已精确清理相关 ignored verifier pyc；Task 6 manifest 保持 28；后续 whole-branch re-review 已 PASS。
 
-## Validation
+## Historical Validation
 
 | command | result | evidence |
 |---|---|---|
@@ -139,6 +143,13 @@
 | historical e1 Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 | Local Codex materials canonical validation | PASS（configuration/resource/runtime 摘要与 closed materials 校验；Provider calls=0） | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md` |
 
+## Validation
+
+| command | result | evidence |
+|---|---|---|
+| `git diff --check` | PASS | current design/root-state review closure |
+| `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS / exit 0 | current repository contract check；only archived-task warnings remain |
+
 ## Current gate state
 
 - e1 Canary：历史上已运行一次并失败；同代已终止，不重试。
@@ -156,12 +167,12 @@
 |---|---|
 | Mode | review-only |
 | External execution boundary | external-live-blocked |
-| Write authorization | docs/root-state remediation only |
-| Authorization source | user approved review remediation |
-| Allowed write scope | e3 spec, durable review record, root three files |
+| Write authorization | none |
+| Authorization source | explicit user request for isolated design review |
+| Allowed write scope | not-needed |
 | Prohibited actions | runtime/test code, run artifacts, deploy, Authority, Provider/Canary |
-| Finding disposition policy | accepted after source verification |
-| Transition decision | rereview required before implementation planning |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
 ## Isolated Reviewer
 
@@ -169,27 +180,59 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Scheme A design and root-state consistency review |
-| Authorization scope | read-only review |
-| Authorization source | explicit user request: 请子代理审核 |
-| Start required | yes |
+| Reason | fresh direct isolated rereview is the next external coordination step；packet-based role review is not started |
+| Authorization scope | none |
+| Authorization source | explicit user request recorded；exact reviewed Head must be committed first |
+| Start required | no |
 | Runtime policy status | allowed |
-| Start result | completed |
-| Reviewer tool | isolated Codex subagent `/root/e3_design_review` |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
-| Timeout policy | completed before timeout |
-| Runtime-enforced budget | isolated context; read-only scope |
-| Input package | Git range `c4e77e8..4a64d09` plus named Stage-D source files |
-| Packet validator status | not-applicable (direct isolated subagent review) |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | exact committed e3 design/root-state range after this closure |
+| Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
+| Packet retention | not-needed |
+| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` |
 | Review focus | architecture / security / state consistency |
 | Secret handling | metadata-only |
-| Verdict | `CHANGES_REQUIRED`（C/I/M=`2/5/0`） |
-| Disposition | accepted；spec fixed in `0c86cf2…`；root-state fix in current docs commit；rereview pending |
-| Fallback | none |
+| Verdict | not-needed |
+| Disposition | accepted |
+| Fallback | not-needed |
+
+## Historical e3 Direct Rereview
+
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | Scheme A design and root-state consistency review |
+| Authorization scope | task |
+| Authorization source | explicit user request: 请子代理审核 |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | task-authorized-started |
+| Reviewer tool | isolated Codex subagent `/root/e3_design_rereview` |
+| Model policy | `gpt-5.6-sol` |
+| Reasoning effort | `max` |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout: 720 seconds；prompt scope-limited |
+| Input package | Git range `4a64d09..63361b9` plus named Stage-D source files |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Packet retention | not-needed |
+| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` |
+| Review focus | architecture / security / state consistency |
+| Secret handling | metadata-only |
+| Verdict | `WITH_FIXES`（C/I/M=`0/3/0`） |
+| Disposition | accepted；Diagnostic/Auth Route/root-state fixes recorded in `38ea574…` and the subsequent root-state commit；fresh rereview pending |
+| Fallback | not-needed |
 
 ## Historical private-deployment Design Review
 
@@ -234,15 +277,15 @@
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | user message requesting the independent gpt-5.6-sol + max reviewer |
+| Authority source | explicit user request: 请子代理审核 |
 | Scope | read-only reviewer |
 | Active task id | `20260805-ghb-stage-d-pre-canary-hardening` |
-| Run ID | `20260805-stage-d-max-review` |
+| Run ID | `e3_design_rereview` |
 | Repo path | `/home/lsy/code/codex-workflow` |
-| Authorized roles | security / release / qa / mixed |
+| Authorized roles | architecture / security / state-consistency |
 | Max reviewers | 1 |
-| External model allowed | yes-with-standing-opt-in |
-| Expires | active task completion |
+| External model allowed | no；isolated local Codex subagent only |
+| Expires | reviewer completion |
 | Runtime policy status | allowed |
 | Runtime-enforced budget | hard-timeout + hard-turn-limit + hard-file-limit |
 
@@ -250,9 +293,11 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| mixed | preferred | `.agent-state/runs/20260805-stage-d-max-review/role-review/security/` | mixed / security / release-risk | NO-GO | accepted | E2H17–E2H19 fixed-locally; fresh remote confirmation pending |
+| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-rereview.md` | e3 design / security / state consistency | WITH_FIXES | accepted | three Important findings remediated in `38ea574…`; fresh rereview pending |
 
-## Historical e2 Final Evidence Ledger
+## Final Evidence Ledger
+
+以下 Ledger 是 e2 历史证据账本；`FAIL-TERMINAL` 行和文件顶部状态共同禁止复用 e2。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
@@ -260,22 +305,29 @@
 | runtime-immutability | S-scope | boundary | PASS / independently-reviewed | current source/runtime closure and canonical evidence replay | PASS | `docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md` | 仅支持进入 operator deployment；live 仍阻塞 |
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / TASK 10 PASS | E2H47 public deployment record plus independent private-state evidence reconstruction | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | 该行是执行前历史证据；后续 e2 Canary 已执行失败并 terminal |
-| e2-private-deployment-evidence | S-private-deployment | boundary | TASK 10 INDEPENDENT PASS | Task 9 immutable run plus fresh independent reconstruction of 12 files / 11 SHA entries / 11 typed leaves；C/I/M=`0/0/1` | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | PASS scope is only the exact deployment/run；F74 closed-scoped；Canary preparation eligible but Canary not authorized |
-| e2-transport-canary | S-canary | failure-path | TERMINAL FAIL | exactly one consumed authorization；1 attempt / 1 conservative model-call start / no retry；return code 2 | FAIL-TERMINAL | private execution report + Generation termination | no Screen/Formal/M0/Attestation；failure Receipt unavailable；not reusable by e3 |
+| e2-private-deployment-evidence | S-private-deployment | boundary | TASK 10 INDEPENDENT PASS | Task 9 immutable run plus fresh independent reconstruction of 12 files / 11 SHA entries / 11 typed leaves；C/I/M=`0/0/1` | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | historical row-time result：F74 closed-scoped；Canary preparation eligible but not yet authorized；later superseded by Task 12 terminal failure |
+| e2-transport-canary | S-canary | failure-path | TERMINAL FAIL | exactly one consumed authorization；1 attempt / 1 conservative model-call start / no retry；return code 2 | FAILED | private execution report + Generation termination | no Screen/Formal/M0/Attestation；failure Receipt unavailable；not reusable by e3 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
-## Handoff
+## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
 - Current live candidate：e3 design-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
-- Current written e3 design commit：`0c86cf288e952af26ad1ace9f7759d9d7b40d4b1`；只修改规格，不改变 Stage-D source closure。
-- 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
+- Current written e3 design commit：`38ea574f3e0ca2f4963f56be10a352d3e6397b75`；只修改规格，不改变 Stage-D source closure。
+- 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
 - Network policy digest：`sha256:704b7e76950276961b0b14b4eda527f4b1a1a80852b8d0523a263b0d0dc34fbe`
 - Egress guard digest：`sha256:bc782238899d159dc1f74721a1204c1757a3bea74618fdd1d070261204e7612d`
 - Historical route-contract review record（non-authorizing）canonical digest：`sha256:9f9207ffa45220e0e652aa2a486afe5177565151a9b49ac5e8afef09758eb828`
 - Conditional provider evidence spec：`docs/superpowers/specs/2026-08-04-stage-d-conditional-provider-evidence.md`
 - Canary materials template：`docs/evidence/20260804-ghb-stage-d-canary-materials-template.json`
+
+## Historical e2 Handoff References
+
+- Current artifact: e3 written design `38ea574f3e0ca2f4963f56be10a352d3e6397b75`.
+- Current gate: fresh isolated rereview pending.
+- Current authority: read-only review; no external-system authority.
+- Next transition: user decision after a blocking-finding-free review.
 - Canary materials contract：`docs/evidence/20260804-ghb-stage-d-canary-materials.md`
 - External pre-live intake：`docs/evidence/20260804-ghb-stage-d-canary-prelive-intake.md`
 - Canary scope decision：`docs/evidence/20260804-ghb-stage-d-canary-scope-decision.md`
@@ -295,3 +347,10 @@
 - Remaining：先完成 e3 规格复核；复核通过后仍只可另行授权编写实施计划。代码、implementation/evidence commits、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 均为后续独立门禁。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
+
+## Handoff
+
+- Current artifact: e3 written design `38ea574f3e0ca2f4963f56be10a352d3e6397b75`.
+- Current gate: fresh isolated rereview pending.
+- Current authority: read-only review; no external-system authority.
+- Next transition: user decision after a blocking-finding-free review.

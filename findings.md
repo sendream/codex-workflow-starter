@@ -90,8 +90,8 @@
 | F86 | 失败路径没有持久化闭合 Egress Receipt，导致拒绝计数、连接终态和精确 CONNECT/SNI 不能从现有工件重建 | S1 | accepted / e3-fix-required | e2 report 的 `egress_receipt_digest=null`；e3 设计要求成功和失败均绑定 closed receipt artifact |
 | F87 | 内层 Codex Bridge 已产生闭合 JSON 诊断，但外层重新按字符串分类，具体 stage/code 被压缩为 `provider/unknown_nonzero_exit` | S1 | accepted / e3-fix-required | `codex_bridge.py` failure output 与外层 failure taxonomy data flow |
 | F88 | bounded Home 的认证模式未作为授权、Endpoint Contract、Network Policy 和 Guard 的共同绑定字段，允许配置在结构完整时发生语义漂移 | S1 | accepted / e3-fix-required | e3 设计要求只输出 `chatgpt|api_key|unavailable` 安全元数据并做封闭对应关系 |
-| F89 | 根三文件顶部已更新为 e2 terminal，但后部 Current Gate/Ledger/Handoff/Reboot 仍保留 e2 未执行语义，可误导重复签发或执行 | S1 | resolved-in-root-state | 当前状态统一为 e2 consumed/failed/terminal、e3 design-only；pre-execution 内容显式标为 historical |
-| F90 | e3 初稿未闭合 Diagnostic Envelope、Receipt v2、Auth Route 跨层传播和 implementation/evidence 双提交顺序 | S1 | resolved-in-design / rereview-pending | 修订规格 commit `0c86cf2…` 定义 exact field sets、派生表、版本分派、原子持久化和 clean-commit evidence 顺序 |
+| F89 | 根三文件顶部已更新为 e2 terminal，但后部 Current Gate/Ledger/Handoff/Reboot 仍保留 e2 未执行语义，可误导重复签发或执行 | S1 | resolved-in-root-state / fresh-rereview-pending | e2 时间线改为明确 historical chronology；Matrix 使用 failure-terminal；当前 review Gate 为 read-only、无写授权 |
+| F90 | e3 初稿未闭合 Diagnostic Envelope、Receipt v2、Auth Route 跨层传播和 implementation/evidence 双提交顺序 | S1 | resolved-in-design / fresh-rereview-pending | `38ea574…` 冻结 Diagnostic registry/真值表/派生优先级、Bridge Route 全字段重算、Receipt v2 和 clean implementation→evidence 双提交顺序 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -124,7 +124,7 @@
 
 - Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
-- e3 Scheme A 只完成书面规格修订 `0c86cf2…`；当前下一步是隔离复核，不是实现、部署或 live 调用。
+- e3 Scheme A 只完成书面规格修订 `38ea574…`；当前下一步是 fresh 隔离复核，不是实现、部署或 live 调用。
 
 ## Errors / Failed Attempts
 
@@ -151,7 +151,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1/e2 均 terminal；e3 Scheme A 规格已修订，runtime 未实现，Screen/Formal/M0 继续阻塞
-- Next safe action：对精确规格提交 `0c86cf2…` 做隔离复核；通过并获得用户新授权后，最多进入书面实施计划，不得直接改代码或调用 Provider。
+- Next safe action：对精确规格提交 `38ea574…` 与后续根状态提交做 fresh 隔离复核；通过并获得用户新授权后，最多进入书面实施计划，不得直接改代码或调用 Provider。
 
 ## Knowledge Promotion
 

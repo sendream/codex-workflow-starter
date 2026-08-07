@@ -19,12 +19,12 @@
 ## e3 Scheme A design（review required before implementation）
 
 - Design：`docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
-- Revised design commit：`0c86cf288e952af26ad1ace9f7759d9d7b40d4b1`
+- Revised design commit：`38ea574f3e0ca2f4963f56be10a352d3e6397b75`
 - Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`
 - Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
 - Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
 - Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
-- 当前授权：design-only；审查修订已完成，等待隔离复核；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
+- 当前授权：review-only；两轮审查修订已完成，等待 fresh 隔离复核；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
@@ -57,7 +57,9 @@
 
 旧 `sha256:134b2b99…4bc0` permit 已过期且未消费，不能作为该 request 的 predecessor 或授权来源。
 
-## Historical e2 Behavior Scenarios（pre-execution snapshot）
+## Behavior Scenarios
+
+以下为 e2 pre-execution 历史快照，仅用于 traceability；当前 Gate 以文件顶部 e3 review-only 状态为准。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -66,7 +68,7 @@
 | S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
 | S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | bounded-review-pass |
 | S-private-deployment | client `997:988` private roots | source-bound Task 8 review and one authorized root-host verifier run completed | independently reconstruct the immutable root-owned evidence bundle from typed leaves | private Home shape, termination root, Authority probe and absent run targets are reconstructible without credential content | boundary | PASS closes F74 only for this deployment/run and does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package plus independent review | Task 10 PASS / F74 closed-scoped / Canary preparation eligible |
-| S-canary | external-system boundary | Task 10 bounded PASS permits preparation, but no fresh Attestation/package/user authorization exists | prepare a bounded request for one attempt, one model call and 120 seconds | request remains non-authorizing; startup is denied until every fresh predecessor exists | permission-deny | no retry; Task 11 authorization is not Canary authorization | e2-transport-canary | manual-gate | root-state request draft | prepared-not-authorized |
+| S-canary | external-system boundary | fresh Task 12 authorization was issued after the preparation-only checkpoint | execute the single authorized e2 Canary attempt | return code 2；failure non-retryable；Generation terminal；no Screen/Formal entry | failure-path | exactly one attempt；no replay or replacement authorization | e2-transport-canary | API response / termination record | execution summary plus Generation termination | failed-terminal |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
 ## Historical e2 pre-execution conclusion（non-authorizing）
@@ -191,19 +193,21 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 | E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external runner/verifier, exact Linux identity, isolated network, stable FD/path evidence, root-owned evidence pack | design-confirmed / complete |
 | E2H49 | implementation | execute E2H48 through TDD, source review, host execution, evidence review and non-authorizing Canary preparation gates | Tasks 0–11 complete；Task 9 immutable host run；Task 10 independent typed-leaf reconstruction；Task 11 bounded request only | historical row-time result: Task 11 preparation complete / Canary not authorized；later Task 12 result is recorded in Current phase |
 
-## Current Gate order
+## Historical e2 chronology and current e3 gate
 
-1. E2H25 对旧 `c7b7562` runtime 的 bounded PASS 保留为历史证据，不适用于当前 `698de2e` runtime。
-2. E2H41–E2H46 已提交、重绑、推送并允许进入 operator deployment。
-3. E2H47 已部署精确 `bd619065…`：公开 Source/Node/Deployment Record 复核通过，私有 `997:988` 目录因 reviewer 无遍历权限仍缺独立可重建 stdout/stderr/exit evidence。
-4. E2H48 规格已确认；E2H49 Tasks 0–8 已通过本地与隔离 source review。获得单独授权后，Task 9 仅执行一次 root-host 零模型 verifier，产生 root-owned 不可变证据包，退出码 0、stderr 为空、SHA256SUMS 重算 PASS。
-5. Task 10 fresh 隔离 reviewer 已对 verifier bytes、证据包、精确部署绑定和 11 个 typed leaves 给出 bounded PASS；F74 仅对此 deployment record/run 关闭，Canary preparation review eligible，但 Canary 仍未授权。
-6. Task 11/12 随后完成 fresh Authority、一次性 package 与用户授权；e2 只运行一次并以 return code 2 失败，Generation 已 terminal，禁止任何重试或重放。
-7. 当前只评审 e3 Scheme A 书面规格；修订规格提交为 `0c86cf2…`，尚未获得实施计划、代码、部署或 live 授权。
+1. 历史 E2H25 对旧 `c7b7562` runtime 的 bounded PASS 不适用于后续 runtime。
+2. 历史 E2H41–E2H46 完成提交、重绑、推送并进入 operator deployment。
+3. 历史 E2H47 部署了精确 `bd619065…`；公开部分通过，私有证据缺口随后由 E2H49 Tasks 9–10 关闭。
+4. 历史 E2H49 Task 9 只执行一次 root-host 零模型 verifier，退出码 0、stderr 为空；Task 10 随后对精确 deployment/run 给出 bounded PASS。
+5. 上述 Task 10 时间点仍未授权 Canary；该时间点状态后来由 Task 12 的新授权和唯一一次执行取代，不再是活动 Gate。
+6. 历史 Task 11/12 后来完成 fresh Authority、一次性 package 与用户授权；e2 只运行一次并以 return code 2 失败，Generation 已 terminal，禁止任何重试或重放。
+7. 当前只评审 e3 Scheme A 书面规格；修订规格提交为 `38ea574…`，尚未获得实施计划、代码、部署或 live 授权。
 8. 只有规格复核通过后，才可另行授权编写实施计划；实现、提交/推送、部署、Authority 与 Canary 仍分别需要后续授权。
 9. 未来 e3 Canary 若获授权，仍只允许一次；成功后也不能自动进入 Screen。
 
-## Historical e2 Verification Matrix
+## Verification Matrix
+
+以下矩阵保留 e2 历史证据映射；其中 e2 Canary 的最终状态已改为 `FAIL-TERMINAL`，不得作为新授权输入。
 
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|---|---|---|
@@ -212,8 +216,8 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 | route-readiness | S-zero-model | permission-deny | artifact | e2 host artifact, Sandbox, 0 calls | host-only readiness oracle | none | none | block | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` |
 | e2-pre-canary-hardening | S-hardening | failure-path | command / artifact | quotas, fake-upstream relay, wrong authority, SNI, direct-bypass and credential visibility probes | independent fake upstream and host observer | sast | none | block | E2H9-E2H11 artifacts |
 | e2-private-deployment-evidence | S-private-deployment | boundary | command / artifact | local zero-model TDD, exact source review, one immutable UID 997 verifier run, then independent evidence reconstruction | independent source reviewer plus typed-leaf evidence reviewer | none | root execution only after source-review PASS | block | `docs/superpowers/plans/2026-08-06-stage-d-private-deployment-evidence-closure.md` |
-| e2-transport-canary | S-canary | permission-deny | API response / manual note | exact one-time permit, isolated root, no retry, independent review | user authorization plus source-bound reviewer | none | block | current gate state |
-| screen-formal-gate | S-screen-formal | permission-deny | artifact | Screen then Formal gates remain closed until Canary and separate authorization | coordinator crosswalk and generation lease | none | none | block | coordinator state |
+| e2-transport-canary | S-canary | failure-terminal | API response / termination record | one-time permit consumed；return code 2；failure non-retryable；Generation terminal | execution summary plus termination record | none | historical only | Current phase and historical Task 12 record |
+| screen-formal-gate | S-screen-formal | permission-deny | artifact | e2 failure granted no Screen/Formal entry；e3 has no implementation or authorization | coordinator state plus root current phase | none | none | block | current e3 gate |
 
 ## Risks and stop conditions
 
