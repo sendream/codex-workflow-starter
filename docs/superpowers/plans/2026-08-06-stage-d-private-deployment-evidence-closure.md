@@ -563,15 +563,15 @@ git commit -m "docs(stage-d): record private evidence source review"
 - External root-owned evidence only: `/var/lib/ghb-stage-d/deployment-reviews/`
 - No tracked source changes before execution.
 
-- [ ] **Step 1: Recheck source and deployment binding immediately before execution.** Confirm exact implementation commit, reviewed file digests, Deployment Record digest, Runtime/Test Receipt zero diff and unchanged public Deployment Record.
+- [x] **Step 1: Recheck source and deployment binding immediately before execution.** Confirm exact implementation commit, reviewed file digests, Deployment Record digest, Runtime/Test Receipt zero diff and unchanged public Deployment Record.
 
-- [ ] **Step 2: Run exactly one root runner invocation.** The operator command must use the reviewer-produced source-review JSON and public Deployment Record. The runner creates its own unique run ID and prints only the final evidence directory plus SHA256SUMS file digest.
+- [x] **Step 2: Run exactly one root runner invocation.** The operator command must use the reviewer-produced source-review JSON and public Deployment Record. The runner creates its own unique run ID and prints only the final evidence directory plus SHA256SUMS file digest.
 
-- [ ] **Step 3: Verify no external action occurred.** Confirm the evidence schema reports only verifier-local non-invocation facts, exact replay/Canary targets absent and Deployment Record Canary blocked. Do not infer host-global provider history.
+- [x] **Step 3: Verify no external action occurred.** Confirm the evidence schema reports only verifier-local non-invocation facts, exact replay/Canary targets absent and Deployment Record Canary blocked. Do not infer host-global provider history.
 
-- [ ] **Step 4: Freeze the evidence directory.** Preserve root ownership, file mode `0444`, directory mode `0555`; copy neither Provider Home nor Authority private bytes into the bundle.
+- [x] **Step 4: Freeze the evidence directory.** Preserve root ownership, file mode `0444`, directory mode `0555`; copy neither Provider Home nor Authority private bytes into the bundle.
 
-- [ ] **Step 5: Stop on any nonzero or drift.** Preserve the failed immutable evidence package for review; do not retry in the same run ID, do not repair the deployed Generation in place and do not issue Canary authorization.
+- [x] **Step 5: Stop on any nonzero or drift.** Preserve the failed immutable evidence package for review; do not retry in the same run ID, do not repair the deployed Generation in place and do not issue Canary authorization.
 
 **Hard stop:** Task 9 is zero-model verification only. It does not authorize Task 10 conclusions until an independent reviewer reconstructs the bundle.
 

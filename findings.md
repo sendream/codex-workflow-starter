@@ -84,7 +84,7 @@
 | F71 | root-owned 只读 Git checkout 会触发 Git dubious-ownership，若依赖全局 `safe.directory` 会造成不可审计的 Host 状态 | S1 | resolved / deployed | `bd619065…` 部署只使用命令局部 `-c safe.directory=<resolved source>`；checkout clean、无 remote、只读 |
 | F72 | 测试夹具若写死短时 Authority Attestation 时间窗，会在自然时间推进后产生与实现无关的回归失败 | S2 | resolved-locally | `f2c7fb6`：测试生成新鲜一小时窗口；正式授权仍使用显式短时合同，不受该测试辅助函数影响 |
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
-| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / task-8-pass / task-9-entry-eligible-not-authorized / root-host-execution-blocked | Task 8 已精确 source-bound PASS，但不能替代 Task 9 私有主机证据或 Task 10 bundle reconstruction |
+| F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | open / task-9-host-run-pass-unreviewed / task-10-not-authorized | Task 9 已产生 root-owned 证据包，exit 0/stderr empty/SHA256SUMS PASS；只有 Task 10 独立重建 PASS 才能关闭 F74 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -107,6 +107,7 @@
 - E2H38 修复后，Authority 部署探针不再读取服务私有 Ledger，也不再把不可读路径编码为 `<unavailable>`；commit/abort 前后 Ledger Head 改由 Authority Socket `probe` 返回并绑定到交易事实。当时回归为 `356/355/1`，E2H25/F50/F51 曾由对应 runtime 的 source-bound review bounded 关闭；当前 runtime 变化后仍须重新部署和复核，短时 Attestation 也不得重用。
 - E2H47 已完成精确 `bd619065…` operator 部署：公开 Deployment Record、Source/Node、owner/mode 和 canonical digest 已复核。最新隔离 review 对公开部分无漂移，但因 UID 1000 无法遍历 UID 997 私有 roots，结论仍为 `INCONCLUSIVE`；这不是部署失败，而是 F74 的可移交证据缺口。
 - E2H49 Tasks 0–7 whole-branch review-clean 保持成立；Task 8 的 F82/F83 已按 `04a8479` / `fde39eb` TDD 修复并绑定 `b08dde75…`。fresh 隔离 reviewer 独立运行 F82 `40/40`、F83 `6/6`、RootRunner `64/64`、focused `40/40`、full `248/248` 两次及冻结边界检查，结论 `PASS`、C/I/M=`0/0/0`。Canonical record 为 `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review.json`，digest=`sha256:f64e561d…e457`。Task 9 not authorized，root-host execution blocked，F74 open。
+- Task 9 获得单独授权后仅执行一次：run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c`，证据包为 root-owned `0555/0444`，exit code `0`，stderr 0 bytes，stdout 是单行 canonical JSON，11 个 typed checks 被冻结 runner 合同重验为 success，SHA256SUMS digest=`sha256:541caabf…fafec`。这不是独立 Task 10 review；F74 保持 open，Canary blocked。
 
 ## Errors / Failed Attempts
 
@@ -131,7 +132,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：在获得单独授权后才可执行 Task 9 的 root-host 零模型 verifier；未授权前保持停止。F74 closure、Task 10 evidence reconstruction 和 Canary 均继续阻塞。
+- Next safe action：为 Task 10 准备只读 evidence handoff，并由新的隔离 reviewer 独立重算 typed leaves。Task 10 未授权；F74 和 Canary 均继续阻塞。
 
 ## Knowledge Promotion
 
