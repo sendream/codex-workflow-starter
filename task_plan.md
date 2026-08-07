@@ -7,14 +7,35 @@
 
 ## Current phase
 
-- 阶段：Successor e2 private deployment evidence closure complete（Canary preparation review eligible；Canary/Screen/Formal 继续阻塞）
+- 阶段：Successor e2 Canary authorization request prepared（Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-10-evidence-review-pass / f74-closed-scoped / canary-preparation-review-eligible / canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`task-11-preparation-complete / canary-request-prepared-not-authorized / fresh-authority-attestation-required / fresh-user-canary-authorization-required / screen-formal-blocked`
 - 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
 - 最新部署 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
-- Tasks 0–10 已按门禁闭合。Task 9 的唯一 root-host 零模型运行绑定 run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 与 SHA256SUMS digest=`sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`。Task 10 fresh 隔离 `gpt-5.6-sol/max` reviewer 不导入冻结 runner/verifier，自建标准库重算器，独立复算 12 个文件、11 条清单与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；review record digest=`sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`。唯一 Minor 是非证据的平台技能文件及相邻目录 metadata 只读访问，不触及凭据/Authority 私有内容且不参与证据推导。F74 仅对该 deployment record 与该 verifier run 关闭；Canary preparation review 现在可开始，但 Task 11、Canary、Screen、Formal、M0 与 Attestation 均未授权。
+- Tasks 0–11 已按门禁闭合。Task 9 的唯一 root-host 零模型运行绑定 run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 与 SHA256SUMS digest=`sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`。Task 10 fresh 隔离 `gpt-5.6-sol/max` reviewer 不导入冻结 runner/verifier，自建标准库重算器，独立复算 12 个文件、11 条清单与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；review record digest=`sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`。唯一 Minor 是非证据的平台技能文件及相邻目录 metadata 只读访问，不触及凭据/Authority 私有内容且不参与证据推导。F74 仅对该 deployment record 与该 verifier run 关闭。Task 11 preparation review 已获本轮授权并完成；Canary、Screen、Formal、M0 与 Attestation 均未授权。
+
+## Task 11 Canary authorization request（non-authorizing）
+
+本轮用户授权仅覆盖 Task 11 preparation review，不是 Canary 执行授权。当前 request 状态为
+`prepared-not-authorized`，没有签发 permit、没有刷新 Authority Attestation、没有 Provider/model call。
+
+| field | frozen request value |
+|---|---|
+| generation | `ghb-stage-d-g10-gpt-5p6-sol-high-e2` |
+| route | `gpt-5.6-sol` / `high` |
+| requested limit | exactly `1` Canary attempt / exactly `1` model call / `120` seconds / no retry |
+| runtime / source | `bd619065577d2d4d5c6d6fb2b0d54161f9146d50` / `sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a` |
+| deployment / binding / argv | `sha256:db9ba06a55591388676a454fc9b69ff79b4dd241076e3dadcab12044406fbbf8` / `sha256:df5c5551c27fdadc0f3a238aabe17329a7675f78502ed1f6250f3a982e4c464f` / `sha256:5a7787e60e04f4faf0a66c675688a1dd7cb891e0f02c9da867496e2f13bcb67e` |
+| CLI / bounded Home / configuration | `sha256:134063e133f0b4244fa3b251acf973d4fe4b4aeeacbdc135211bf480f59f1477` / `sha256:308743407637367f2ab004187ccd59f1b2c5ea759370448d7807d11e919a2e23` / `sha256:e592e555b3fa8906cec2c5b7c14a4f4e7c79e04114009b602efcdf1f96e59733` |
+| source review / host evidence / execution review | `sha256:f64e561ddd185cc54e2b1b1b5e019318d2553c8492d6a47c31627d197f5de457` / `sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec` / `sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928` |
+| fresh Authority Attestation | required and currently absent |
+| fresh one-time Canary package | not issued |
+| fresh explicit user Canary authorization | required and currently absent |
+| still denied | Provider call, Canary execution, Screen, Formal, M0, Instrument Attestation and production claims |
+
+旧 `sha256:134b2b99…4bc0` permit 已过期且未消费，不能作为该 request 的 predecessor 或授权来源。
 
 ## Behavior Scenarios
 
@@ -25,7 +46,7 @@
 | S-zero-model | host-only readiness | e2 route is prepared but no model call is permitted | construct route readiness and sandbox arguments | model_call_count remains zero and the live path is not authorized by readiness alone | permission-deny | no Provider/API call and no credential read | route-readiness | integration | readiness artifact | verified |
 | S-hardening | isolated fake upstream | candidate network namespace is unshared and only the guard socket is mounted | run positive relay plus wrong-authority and direct-bypass probes | approved fake relay works; disallowed destinations and direct host networking fail closed | failure-path | capacity, SNI, DNS, child/grandchild bypass remain hard gates | e2-pre-canary-hardening | integration | zero-model test artifacts | bounded-review-pass |
 | S-private-deployment | client `997:988` private roots | source-bound Task 8 review and one authorized root-host verifier run completed | independently reconstruct the immutable root-owned evidence bundle from typed leaves | private Home shape, termination root, Authority probe and absent run targets are reconstructible without credential content | boundary | PASS closes F74 only for this deployment/run and does not authorize Canary | e2-private-deployment-evidence | external-system | source-bound verifier package plus independent review | Task 10 PASS / F74 closed-scoped / Canary preparation eligible |
-| S-canary | external-system boundary | exact e2 permit was issued, remained unconsumed, and expired | attempt to start the Transport Canary with the expired package | startup is denied; Provider calls remain zero; a fresh same-source package is required | permission-deny | no retry; Provider Epoch unavailable is Canary-only evidence | e2-transport-canary | manual-gate | authorization artifact | expired-unconsumed |
+| S-canary | external-system boundary | Task 10 bounded PASS permits preparation, but no fresh Attestation/package/user authorization exists | prepare a bounded request for one attempt, one model call and 120 seconds | request remains non-authorizing; startup is denied until every fresh predecessor exists | permission-deny | no retry; Task 11 authorization is not Canary authorization | e2-transport-canary | manual-gate | root-state request draft | prepared-not-authorized |
 | S-screen-formal | external evaluation boundary | no successful e2 Canary and no separate Screen/Formal authorization exist | attempt Screen or Formal entry | phase gate blocks the attempt and preserves generation separation | permission-deny | no model call until explicit phase authorization | screen-formal-gate | contract | coordinator state | blocked |
 
 ## 当前结论
@@ -145,7 +166,7 @@ deployment-bound PASS。该 PASS 只允许开始新的 Canary preparation review
 | E2H46 | independent review | review exact pushed source for entry into operator deployment | isolated `gpt-5.6-sol/max`; source/digests/tests independently replayed; no Provider call | PASS for deployment entry only |
 | E2H47 | external-system/ops | deploy exact `bd619065…` Runtime and create a public deployment record | 48 host checks; source/binding/argv/deployment digests closed; Provider calls=0; Canary unexecuted | done / operator-supplied and publicly rechecked |
 | E2H48 | design | close the private-root evidence gap without changing the deployed Runtime | runtime-external runner/verifier, exact Linux identity, isolated network, stable FD/path evidence, root-owned evidence pack | design-confirmed / complete |
-| E2H49 | implementation | execute E2H48 through TDD, source review, host execution and evidence review gates | Tasks 0–10 complete；one Task 9 zero-model host run plus independent Task 10 reconstruction of 12 files / 11 manifest entries / 11 typed leaves | Task 10 PASS / F74 closed-scoped / Canary preparation review eligible |
+| E2H49 | implementation | execute E2H48 through TDD, source review, host execution, evidence review and non-authorizing Canary preparation gates | Tasks 0–11 complete；Task 9 immutable host run；Task 10 independent typed-leaf reconstruction；Task 11 bounded request only | Task 11 preparation complete / Canary not authorized |
 
 ## Gate order
 
@@ -154,9 +175,10 @@ deployment-bound PASS。该 PASS 只允许开始新的 Canary preparation review
 3. E2H47 已部署精确 `bd619065…`：公开 Source/Node/Deployment Record 复核通过，私有 `997:988` 目录因 reviewer 无遍历权限仍缺独立可重建 stdout/stderr/exit evidence。
 4. E2H48 规格已确认；E2H49 Tasks 0–8 已通过本地与隔离 source review。获得单独授权后，Task 9 仅执行一次 root-host 零模型 verifier，产生 root-owned 不可变证据包，退出码 0、stderr 为空、SHA256SUMS 重算 PASS。
 5. Task 10 fresh 隔离 reviewer 已对 verifier bytes、证据包、精确部署绑定和 11 个 typed leaves 给出 bounded PASS；F74 仅对此 deployment record/run 关闭，Canary preparation review eligible，但 Canary 仍未授权。
-6. Real Transport Canary 在新 permit 有效期内于独立 root 中运行；失败即停止且不得重试。
-7. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。
-8. Screen 成功并经独立复核后，再单独授权最多 120 次 Formal；只有成功 Formal 才支持受限 M1 claim。
+6. Task 11 已复核 predecessor 并准备 non-authorizing request；fresh Authority Attestation、一次性 package 与 fresh user Canary authorization 均缺失，因此不得启动 Canary。
+7. Real Transport Canary 仅能在未来新 permit 和独立明确授权有效期内于独立 root 中运行；失败即停止且不得重试。
+8. Canary 成功后再次独立复核，再单独授权最多 40 次 Screen。
+9. Screen 成功并经独立复核后，再单独授权最多 120 次 Formal；只有成功 Formal 才支持受限 M1 claim。
 
 ## Verification Matrix
 

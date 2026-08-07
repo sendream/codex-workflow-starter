@@ -618,15 +618,15 @@ git commit -m "docs(stage-d): close private deployment evidence review"
 - Modify only after Task 10 PASS: `progress.md`
 - Future external artifacts: fresh Authority Attestation and one-time Canary authorization package.
 
-- [ ] **Step 1: Confirm every predecessor remains current.** Require exact deployment record, Runtime/Test Receipt, source review and execution review digests with no source or private-state drift.
+- [x] **Step 1: Confirm every predecessor remains current.** Require exact deployment record, Runtime/Test Receipt, source review and execution review digests with no source or private-state drift.
 
-- [ ] **Step 2: Prepare a new authorization request.** The request may ask for one Canary attempt, one model call and the existing 120-second ceiling, but must not self-authorize.
+- [x] **Step 2: Prepare a new authorization request.** The request may ask for one Canary attempt, one model call and the existing 120-second ceiling, but must not self-authorize.
 
-- [ ] **Step 3: Require a fresh Authority Attestation.** Any expired or previously observed Attestation remains unusable; replay/canary absence from Task 9 is only an input fact.
+- [x] **Step 3: Require a fresh Authority Attestation.** Any expired or previously observed Attestation remains unusable; replay/canary absence from Task 9 is only an input fact.
 
-- [ ] **Step 4: Require fresh explicit user authorization.** Do not treat approval of this implementation plan, source review or private-state review as Canary authorization.
+- [x] **Step 4: Require fresh explicit user authorization.** Do not treat approval of this implementation plan, source review or private-state review as Canary authorization.
 
-- [ ] **Step 5: Stop.** Execution of a Provider Canary belongs to a separate, explicitly authorized plan/run and is not part of this implementation plan.
+- [x] **Step 5: Stop.** Execution of a Provider Canary belongs to a separate, explicitly authorized plan/run and is not part of this implementation plan.
 
 ## Verification Matrix
 

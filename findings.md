@@ -109,6 +109,7 @@
 - E2H49 Tasks 0–8 source closure 保持成立；Task 8 的 F82/F83 已按 `04a8479` / `fde39eb` TDD 修复并绑定 `b08dde75…`。fresh 隔离 reviewer 独立运行 F82 `40/40`、F83 `6/6`、RootRunner `64/64`、focused `40/40`、full `248/248` 两次及冻结边界检查，结论 `PASS`、C/I/M=`0/0/0`。Canonical source-review record 为 `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review.json`，digest=`sha256:f64e561d…e457`。
 - Task 9 获得单独授权后仅执行一次：run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c`，证据包为 root-owned `0555/0444`，exit code `0`，stderr 0 bytes，stdout 是单行 canonical JSON，11 个 typed checks 被冻结 runner 合同重验为 success，SHA256SUMS digest=`sha256:541caabf…fafec`。Task 9 单独结束时 F74 仍 open；该中间状态已由下一条 Task 10 bounded PASS 取代。
 - Task 10 获得单独授权后由 fresh 隔离 `gpt-5.6-sol/max` reviewer 执行。它未导入或执行证据包 runner/verifier，而是以标准库重算 12 个闭合文件、11 条 SHA entries、canonical schemas、source closure 与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；record digest=`sha256:d8c3b1d…3928`。Minor M-01 仅披露平台技能文件与相邻目录 metadata 的只读 over-read，未触及 Provider Home、credential 或 Authority private storage，未参与证据推导。F74 因而只对该 deployment/run 关闭；Canary 仍未授权。
+- Task 11 predecessor recheck 确认 Runtime/Test Receipt 无漂移，Task 8 source-review=`sha256:f64e561d…e457`、Task 9 evidence manifest=`sha256:541caabf…fafec`、Task 10 execution-review=`sha256:d8c3b1d…3928` 均保持一致。已在根状态准备 1 attempt / 1 model call / 120 seconds / no retry 的 non-authorizing request；fresh Authority Attestation、fresh one-time package 与 fresh explicit user Canary authorization 均仍缺失，旧 permit 不得复用。
 
 ## Errors / Failed Attempts
 
@@ -133,7 +134,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1 已 terminal；e2 运行链、零模型材料和受控 egress guard 已刷新，Screen/Formal 继续阻塞
-- Next safe action：仅在新的明确授权下进入 Task 11 Canary preparation review；准备 fresh Authority Attestation 与一次性授权请求，但不得签发或执行 Canary。Canary、Screen、Formal、M0 与 Attestation 结论继续阻塞。
+- Next safe action：由独立的新阶段明确授权是否生成 fresh Authority Attestation 和一次性 Canary package；当前 Task 11 preparation authorization 不覆盖签发或执行。Canary、Screen、Formal、M0 与 Attestation 结论继续阻塞。
 
 ## Knowledge Promotion
 

@@ -2,13 +2,13 @@
 
 ## Current Status
 
-- 当前阶段：Successor e2 private deployment evidence closure complete（Canary preparation review eligible；Canary/Screen/Formal 继续阻塞）
+- 当前阶段：Successor e2 Canary authorization request prepared（Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-10-evidence-review-pass / f74-closed-scoped / canary-preparation-review-eligible / canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`task-11-preparation-complete / canary-request-prepared-not-authorized / fresh-authority-attestation-required / fresh-user-canary-authorization-required / screen-formal-blocked`
 - Template scale：compact
-- Current focus：Task 10 bounded PASS 已关闭当前 deployment/run 的 F74；停在 Task 11 前
-- Next Action: 仅在单独授权后进入 Task 11 Canary preparation review；不得签发或执行 Canary
-- Blocked By：`task-11=not-authorized`、`canary=not-authorized`；Screen/Formal/M0 blocked
+- Current focus：Task 11 non-authorizing request 已准备；停在 fresh Attestation/package/Canary authorization 前
+- Next Action: 仅在新的阶段授权后生成 fresh Authority Attestation 与一次性 package；仍需另一次 fresh explicit user Canary authorization
+- Blocked By：`fresh-authority-attestation=missing`、`one-time-package=not-issued`、`canary-user-authorization=missing`；Screen/Formal/M0 blocked
 
 ## Completed
 
@@ -109,6 +109,7 @@
 | fresh isolated Task 8 source review against `b08dde75…` | PASS（C/I/M=`0/0/0`；F82 mutation `40/40`；F83 synthetic/real PGID `6/6`；RootRunner `64/64`；focused `40/40`；full `248/248` twice） | canonical record `docs/evidence/20260806-ghb-stage-d-e2-private-state-source-review.json`；SHA-256 `f64e561d…e457`；`TASK9_ENTRY_ELIGIBLE=YES`；Task 9 未执行 |
 | one authorized Task 9 root-host zero-model verifier run | PASS-unreviewed（run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c`；exit `0`；stderr `0` bytes；canonical stdout；11 typed checks；SHA256SUMS all OK） | root-owned evidence directory；SHA256SUMS digest `sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`；no retry；Task 10 still required |
 | fresh isolated Task 10 typed-leaf evidence reconstruction | PASS（C/I/M=`0/0/1`；12 closed files；11 SHA entries；11 typed leaves；source/FD/argv/identity/network/private-state/stdout-stderr-exit all reconstructed） | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md`；SHA-256 `d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`；F74 closed only for exact deployment/run；Canary not authorized |
+| Task 11 predecessor recheck and Canary request preparation | PASS-preparation-only（Runtime/Test Receipt zero drift；Task 8/9/10 digests current；request=`1 attempt / 1 model call / 120s / no retry`） | request recorded in `task_plan.md`；fresh Attestation missing；package not issued；fresh user Canary authorization missing；Provider/model calls=0 |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py RowWitnessArchitectureTests AdversarialMatrixCoverageTests -v` | PASS (`14/14`; `10.620s`) | Task 7 round 4：16 representative witnesses、fresh regressions、source/env/supervisor regressions；scoped max review PASS |
 | `PYTHONDONTWRITEBYTECODE=1 python3 docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py -q` | PASS twice (`229/229`; `0 failures/errors/skips`; `17.619s` / `17.328s`) | controller fresh serial repeats after Task 7 state closure |
 | `python3 -m py_compile docs/evidence/20260806-ghb-stage-d-e2-private-state-runner.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier.py docs/evidence/20260806-ghb-stage-d-e2-private-state-verifier-test.py` | PASS | runner/verifier/test syntax check |
@@ -135,6 +136,7 @@
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：Guard、worker/connection/byte/time quota、wrong-SNI、fake-upstream、IPv4/IPv6/UDP 直连矩阵已在本地验证；上一轮 max review 为 NO-GO，Canary 继续阻断。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
+- Task 11 只准备 non-authorizing request；当前用户授权范围没有扩展为 Canary authorization。没有刷新 Attestation、没有签发 package、没有创建 run target、没有调用 Provider/model。
 
 ## Review / Audit Boundary
 
@@ -183,7 +185,7 @@
 - Verdict：`CHANGES_REQUIRED`
 - Runtime/Test Receipt drift：none observed
 - Disposition：four S1 findings accepted into revised spec
-- Transition：Task 10 independent reconstruction PASS；F74 closed-scoped；Canary preparation review eligible；Canary not authorized
+- Transition：Task 11 preparation complete；request prepared-not-authorized；fresh Attestation/package/user Canary authorization missing
 
 ## Historical Isolated Reviewer
 
@@ -247,13 +249,13 @@
 | route-readiness | S-zero-model | permission-deny | PASS-local | zero-model readiness artifact; model_call_count=0; bounded-home credential probe | BLOCKED | `docs/evidence/20260805-ghb-stage-d-e2-route-readiness.json` | readiness 不是 Canary 授权；独立复核仍待完成 |
 | e2-pre-canary-hardening | S-hardening | failure-path | DEPLOYED / TASK 10 PASS | E2H47 public deployment record plus independent private-state evidence reconstruction | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | Runtime/private evidence closure complete for exact deployment/run；Provider 尚未调用；Canary 未授权 |
 | e2-private-deployment-evidence | S-private-deployment | boundary | TASK 10 INDEPENDENT PASS | Task 9 immutable run plus fresh independent reconstruction of 12 files / 11 SHA entries / 11 typed leaves；C/I/M=`0/0/1` | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | PASS scope is only the exact deployment/run；F74 closed-scoped；Canary preparation eligible but Canary not authorized |
-| e2-transport-canary | S-canary | permission-deny | PASS-bounded | package canonical `sha256:134b2b99…4bc0`; 1 attempt / 1 call / 120s; Provider calls=0 | BLOCKED | local untracked `/tmp/ghb-stage-d-e2-canary-authorization-package.json` | 授权准备已通过，但实际 Canary 未运行；permit 已过期且未消费，不支持 Screen/Formal/M0/生产 |
+| e2-transport-canary | S-canary | permission-deny | REQUEST PREPARED / NOT AUTHORIZED | predecessor digests current；requested bound=`1 attempt / 1 call / 120s / no retry`；fresh Attestation/package/user authorization absent | BLOCKED | `task_plan.md` | old permit expired-unconsumed；Task 11 does not authorize Canary；Provider calls=0 |
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 
 ## Handoff
 
 - Current deployed Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`
-- E2H49 local boundary：Tasks 0–10 complete；Task 9 root-owned evidence 已由 fresh 隔离 reviewer 独立重建并 bounded PASS。F74 closed-scoped；Task 11 与 Canary 均未授权。
+- E2H49 local boundary：Tasks 0–11 complete；Task 11 只形成 non-authorizing Canary request。F74 closed-scoped；fresh Attestation/package/user Canary authorization 均缺失，Canary blocked。
 - Current written design commit：`510b212e6bf9c44032ffba9e06ec4bad3854beb9`；后续修订只改 docs/root state，不改变 Stage-D source closure
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 `1c4c332` reviewer。
 - Current source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（已部署；精确 private-state evidence 与 fresh deployment-bound review 已 bounded PASS）
@@ -278,6 +280,6 @@
 - E2 Canary authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；file `sha256:d436f62706220da0530383d06fff7b7068c3368081d37286cfb2ba92714e166c`；未跟踪、未消费、未调用 Provider，现已过期。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：仅在新授权后进入 Task 11 Canary preparation review，刷新 predecessor/Authority 材料并准备一次性授权请求；本计划仍禁止签发或执行 Canary。Screen/Formal/M0/production 继续 blocked。
+- Remaining：新的阶段授权可生成 fresh Authority Attestation 与一次性 package，但仍不得把 package preparation 当成 Canary execution authorization；真实 Canary 需要之后单独、明确的一次性用户授权。Screen/Formal/M0/production 继续 blocked。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
