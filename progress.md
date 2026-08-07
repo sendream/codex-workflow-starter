@@ -2,13 +2,22 @@
 
 ## Current Status
 
-- 当前阶段：Task 12 fresh Canary package operator ready（Canary/Screen/Formal 继续阻塞）
+- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A 进入设计复核（新 Canary/Screen/Formal 继续阻塞）
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-12-operator-ready / user-package-authorization-granted / root-host-execution-required / canary-not-executed / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：Task 12 工具和合同已验证；等待一次交互式 root-host 运行生成 fresh Attestation 与未执行 package
-- Next Action: 用户运行冻结 operator；返回 `TASK12_RUN_ROOT` 与 verification JSON。不得启动 Canary
-- Blocked By：`fresh-authority-attestation=missing`、`one-time-package=not-issued`、`canary-user-authorization=missing`；Screen/Formal/M0 blocked
+- Current focus：评审 `docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
+- Next Action：用户确认书面规格后再编写实施计划；在此之前不改 runtime、不部署、不签发 permit、不调用 Provider
+
+## 2026-08-07 e2 terminal result and e3 decision
+
+- e2 一次性 authorization 已消费；真实 Canary 只启动 1 次，保守记录 1 次 model-call start，return code=`2`，结果失败且不可重试。
+- e2 已写入 Generation termination；任何新 nonce、root 或 package 都不能重放同代。
+- bounded Home 安全元数据显示 `auth_mode=chatgpt`；冻结 CLI 可观察到 ChatGPT backend 路由，而 e2 只允许 `api.openai.com:443`。
+- 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
+- 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
+- 当前仅完成设计文档；e3 代码、测试、部署、独立审核、Authority、授权和 Canary 均未开始。
+- Blocked By：`e3-written-design-review=pending`、`e3-implementation-plan=absent`、`e3-runtime=not-implemented`；新 Canary、Screen、Formal、M0 blocked
 
 ## Completed
 

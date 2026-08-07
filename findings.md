@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（deployed / Task 12 operator-ready / Canary unexecuted）
+- 当前状态：e2 已真实执行一次并 terminal；e3 Scheme A 仅完成设计草案，尚未实施或授权 Canary
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -86,6 +86,10 @@
 | F73 | 运维手册动态读取本地 `HEAD`，若 operator 未与 reviewer 的精确远端 SHA 交叉核对，可能部署未经审核的 docs/source 漂移 | S2 | resolved / deployed | E2H47 最终部署固定 `bd619065…`，并确认其相对 reviewed Runtime 仅包含 docs/root-state 变化；`tools/ghb_phase1b/` 无漂移 |
 | F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | resolved-scoped / task-10-independent-pass | fresh 隔离 reviewer 独立复算 12 个 evidence files、11 条 SHA256SUMS entries 和 11 个 typed leaves；仅对 deployment record `sha256:db9ba06a…fbbf8` 与 run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 关闭 |
 | F84 | fresh Authority/package 操作需要切换到 client `997:988`，普通用户或非交互 sudo 不能完成；若绕过该身份边界会使 Socket、Home 和 nonce 证据失效 | S1 | operator-ready / interactive-root-pending | Task 12 三段式脚本固定 deployed source、UID/GID/groups、私有输出、1/1/120 和 no-execute；普通用户及 `sudo -n` 负例均 fail closed |
+| F85 | e2 的 bounded Home 实际为 `auth_mode=chatgpt`，但 Network Policy/Guard 仅允许 `api.openai.com:443`；一次真实 Canary 在 Provider 阶段以 return code 2 失败，最强解释为认证模式与路由合同漂移 | S1 | accepted / e2-terminal / e3-design | e2 execution summary、termination record、零模型 auth metadata 与冻结 CLI route observation；不能升级为 Provider 已确认结论 |
+| F86 | 失败路径没有持久化闭合 Egress Receipt，导致拒绝计数、连接终态和精确 CONNECT/SNI 不能从现有工件重建 | S1 | accepted / e3-fix-required | e2 report 的 `egress_receipt_digest=null`；e3 设计要求成功和失败均绑定 closed receipt artifact |
+| F87 | 内层 Codex Bridge 已产生闭合 JSON 诊断，但外层重新按字符串分类，具体 stage/code 被压缩为 `provider/unknown_nonzero_exit` | S1 | accepted / e3-fix-required | `codex_bridge.py` failure output 与外层 failure taxonomy data flow |
+| F88 | bounded Home 的认证模式未作为授权、Endpoint Contract、Network Policy 和 Guard 的共同绑定字段，允许配置在结构完整时发生语义漂移 | S1 | accepted / e3-fix-required | e3 设计要求只输出 `chatgpt|api_key|unavailable` 安全元数据并做封闭对应关系 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |

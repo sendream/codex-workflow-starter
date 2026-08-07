@@ -7,27 +7,35 @@
 
 ## Current phase
 
-- 阶段：Task 12 fresh Canary package operation ready（Canary/Screen/Formal 继续阻塞）
+- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 ChatGPT 路由修复进入设计复核（新 Canary/Screen/Formal 继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`task-12-operator-ready / user-package-authorization-granted / root-host-execution-required / canary-not-executed / screen-formal-blocked`
-- 当前 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e2`（Canary authorization expired, unconsumed）
+- Lifecycle state：`e2-terminal-failed / e3-design-review / implementation-not-started / new-canary-not-authorized / screen-formal-blocked`
+- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（design-only；尚未进入代码、部署或授权）；e2 已消费一次授权并终止
 - 最新部署 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致
 - 当前 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
-- 当前测试：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；状态仍为 `prepared-not-authorized`
-- Tasks 0–11 已按门禁闭合。Task 9 的唯一 root-host 零模型运行绑定 run id=`20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 与 SHA256SUMS digest=`sha256:541caabf585f4d49c6de658392cafb4cc5d2f85d19234007372e8ce70e5fafec`。Task 10 fresh 隔离 `gpt-5.6-sol/max` reviewer 不导入冻结 runner/verifier，自建标准库重算器，独立复算 12 个文件、11 条清单与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；review record digest=`sha256:d8c3b1d9021046c340718bce6ee895fe11a3aeb66a4e49b69c06a8fda2a93928`。F74 仅对该 deployment record 与该 verifier run 关闭。Task 12 的零模型设计、计划、current-runtime pre-live review 投影及三段式 operator 已完成静态和回归验证；用户已授权签发但未授权执行 Canary。当前唯一前置项是交互式 root-host 运行，非交互 sudo 已按预期拒绝且没有触碰 Authority/Provider。
+- 最新冻结 e2 测试证据：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；它是历史前置证据，不适用于尚未实现的 e3
+- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A；当前只允许评审 e3 设计规格，不授权实现、部署或 Provider 调用。
 
-## Task 12 Fresh Authority and one-time package（authorized, not executed）
+## e3 Scheme A design（review required before implementation）
+
+- Design：`docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
+- Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`
+- Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
+- Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
+- Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
+- 当前授权：design-only；实施计划、代码、部署、Authority 刷新和 Canary 均未授权
+
+## Historical Task 12 e2 authorization and execution（terminal failure）
 
 - Design：`docs/superpowers/specs/2026-08-07-stage-d-fresh-canary-authorization-design.md`
 - Plan：`docs/superpowers/plans/2026-08-07-stage-d-fresh-canary-authorization.md`
 - Operator：`docs/evidence/20260807-ghb-stage-d-e2-authorize-not-execute.sh`
 - Current review digest：`sha256:cc1c2cd567f00b7b51ab802b8a4b82b4da0f49df307aa55e6f86821c0861fdd6`
-- 用户授权范围：刷新 Authority、签发并独立验证 1 attempt / 1 model call / 120 seconds
-  的短时 package；不执行 Canary。
-- 当前状态：operator 已验证并等待交互式 sudo；package 尚未签发，Provider calls=0，
-  `canary_executed=false`。
+- 最终授权范围：1 attempt / 1 conservative model-call start / 120 seconds / no retry。
+- 最终状态：package 已签发、独立验证并消费；e2 Canary return code=`2`、失败且不可重试；
+  Generation termination 已持久化。该历史包不能成为 e3 的授权来源。
 
-## Task 11 Canary authorization request（non-authorizing）
+## Historical Task 11 Canary authorization request（non-authorizing at creation time）
 
 本轮用户授权仅覆盖 Task 11 preparation review，不是 Canary 执行授权。当前 request 状态为
 `prepared-not-authorized`，没有签发 permit、没有刷新 Authority Attestation、没有 Provider/model call。
