@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current gate：Task 0 scoped review round 2 `FAIL`（High 4）；docs-only fix round 2，fresh rereview required
+- Current gate：Task 0 independent rereview round 2 `PASS`（Critical 0 / High 0 / Medium 0）；Task 0 complete / design-plan-reviewed
 - Authorization：`implementation-authorized=false / external-actions-authorized=false / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task 1 runtime、push、host/Home、Authority、Canary、Screen、Formal、M1/M2/DEP/probation/production
-- Next transition：完成本轮 docs gates 后请求 fresh independent Task 0 rereview；只有 fresh PASS 才可请求 Task 1 授权
+- Blocked：Task 1 runtime、push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production
+- Next transition：等待用户另行明确授权 Task 1；Task 0 PASS 不授予 implementation 或任何 external action
 
 ## Current design decisions
 
@@ -39,7 +39,7 @@
 
 ## Current Scope
 
-- In scope：e4 design/implementation plan、根三状态、历史归档、ignored Task 0 report。
+- In scope：Task 0 review PASS 的根三 closeout 状态与 ignored Task 0 report。
 - Out of scope：runtime/tests、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、permit、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
@@ -58,7 +58,7 @@
 | S-e3-auth-route | route reviewer | e3 route contract exists | inspect cross-layer binding | contract is historical-only | boundary | no live admission | e3-auth-route-contract | design-review | historical review | historical-pass |
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
-| S-e4-plan | workflow coordinator | round 2 found four plan gaps | apply docs-only fixes | plan stays blocked until fresh rereview | permission-deny | runtime and external writes absent | e4-plan-contract | design-review | docs gates | fix-round2 |
+| S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-screen-shadow | external evaluator | exact post-unlock e4 and all gates exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -77,13 +77,13 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | e3 permanently locked | live mutation tests | none | none | block | planned Task 1/8 tests |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
-| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；14/14/14；docs allowlist | validators plus fresh independent rereview | none | none | block | current design/plan/root state |
+| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；14/14/14；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-unlock closure；separate gates | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
-- Fresh Task 0 rereview 未给 PASS：不得请求 Task 1。
+- Task 0 review PASS 不构成 Task 1 授权；`implementation-authorized=false` 时不得开始实现。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、14/14/14 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。

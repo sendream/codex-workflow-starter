@@ -4,18 +4,19 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 0 review round 2 FAIL（High 4）
+- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 0 complete / design-plan-reviewed
 - Authority：plan-review-only；implementation/external actions 未授权；Provider/model calls=0
+- Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
 ## Current Findings
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
-| F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | fixed-in-design / implementation-not-authorized | 分离 `attempt_record_count` 与 `conservative_model_call_count`；Screen counted calls<=40、Generation<=41；每 slot attempts<=2/replacements<=1；第41 counted Screen call、第三 attempt、第二 replacement 负例 |
-| F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | fixed-in-design / implementation-not-authorized | Task 1 在 packet issuer/public coordinator/live boundary 最早入口建立 global lock，同时拒绝 e3/e4，早于 permit/ledger/Adapter/Popen；Task 9 只解除 e4，e3 永久 locked |
-| F112 | Task 9 若在 unlock 前重算摘要，最终代码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | fixed-in-plan / implementation-not-authorized | unlock 是最后一次代码编辑；随后从 post-unlock tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-unlock commit |
-| F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | fixed-in-root / validation-required | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/plan-review-only，snapshot 必须 complete；14/14/14 保持 |
+| F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | design-reviewed-closed / implementation-not-authorized | 分离 `attempt_record_count` 与 `conservative_model_call_count`；Screen counted calls<=40、Generation<=41；每 slot attempts<=2/replacements<=1；第41 counted Screen call、第三 attempt、第二 replacement 负例 |
+| F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | design-reviewed-closed / implementation-not-authorized | Task 1 在 packet issuer/public coordinator/live boundary 最早入口建立 global lock，同时拒绝 e3/e4，早于 permit/ledger/Adapter/Popen；Task 9 只解除 e4，e3 永久 locked |
+| F112 | Task 9 若在 unlock 前重算摘要，最终代码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed-closed / implementation-not-authorized | unlock 是最后一次代码编辑；随后从 post-unlock tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-unlock commit |
+| F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | design-reviewed-closed / implementation-not-authorized | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/plan-review-only，snapshot 必须 complete；14/14/14 保持 |
 
 ## Current Decisions
 
@@ -28,7 +29,7 @@
 
 ## Current Blockers
 
-- Fresh independent Task 0 rereview 尚未 PASS；Task 1 不可请求授权。
+- Task 0 independent rereview 已 PASS，但未授予 Task 1 implementation authority；Task 1 仍 blocked。
 - e4 runtime、global lock、ledger、Receipt v3、risk/decision contract 尚未实现。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -38,10 +39,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 0 docs-only fix round 2；plan review round 2 FAIL（High 4）已接受为 finding。
+- Current phase：Task 0 complete / design-plan-reviewed；round 2 PASS（Critical 0 / High 0 / Medium 0）。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`plan-review-only / implementation-authorized=false / external-actions-authorized=false`。
-- Next safe action：完成 docs gates 并请求 fresh Task 0 rereview；只有 fresh PASS 后才能另行请求 Task 1。
+- Next safe action：等待用户另行明确授权 Task 1；不得从 Task 0 PASS 推导 implementation/external authority。
 
 ## Historical provenance
 
@@ -56,4 +57,4 @@
 
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| Stage-D e4 Screen shadow contract | defer | updates | deferred | current e4 design and scoped review findings | local-review | after fresh Task 0 PASS and authorized implementation evidence | `progress.md` Final Evidence Ledger | plan findings are not stable starter/global knowledge；owner: main Codex |
+| Stage-D e4 Screen shadow contract | defer | updates | deferred | reviewed e4 design and implementation plan | independent-plan-review | after separately authorized implementation evidence | `progress.md` Final Evidence Ledger | plan findings are not stable starter/global knowledge；owner: main Codex |

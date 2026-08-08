@@ -4,12 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current phase：Task 0 scoped review round 2 `FAIL`（High 4）；docs-only fix round 2
+- Current phase：Task 0 complete / design-plan-reviewed
+- Independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=false / external-actions-authorized=false`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：完成 docs gates 并请求 fresh Task 0 rereview；Task 1 仍需另行授权
+- Next Action：等待用户另行明确授权 Task 1；当前 Task 1 未授权
 
 ## Round 2 fix state
 
@@ -18,13 +19,13 @@
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 只解除 e4。
 - H3：Task 9 unlock 改为最后一次代码编辑；全部派生摘要从 post-unlock tree 重算，fixture 在 runtime closure 外。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
-- 此处“已分离/已改”仅指文档合同，不表示 runtime implemented 或 review PASS。
+- 此处“已分离/已改”仅指已通过独立复审的文档合同，不表示 runtime implemented。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：plan fix round 2；runtime/freeze/source review 未建立。
+- e4：Task 0 design/plan review PASS；runtime/freeze/source review 未建立。
 - Task 1–15：均未授权、未执行。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -35,11 +36,11 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | review revised Task 0 e4 design/plan after docs-only fix round 2 |
+| Current operation | record Task 0 independent rereview PASS and close docs-only Task 0 |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | scoped review FAIL accepted for docs-only fix; no runtime implementation authorization |
-| Allowed write scope | none after fix commit; fresh rereview is read-only |
+| Authorization source | Task 0 closeout instruction records the review verdict; no runtime implementation authorization |
+| Allowed write scope | none after this closeout commit |
 | Prohibited actions | runtime/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | ask-user |
@@ -50,7 +51,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fix round 2 requires fresh independent rereview; this docs authorization does not start it |
+| Reason | fresh independent rereview completed against fix-round-2 commit `976bd47` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -69,22 +70,23 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | fresh fix-round-2 rereview after commit |
+| Review focus | fix-round-2 design/plan closure |
 | Secret handling | not-needed |
-| Verdict | not-needed |
-| Disposition | accepted |
-| Fallback | controller must separately authorize/start the fresh reviewer |
+| Verdict | PASS（Critical 0 / High 0 / Medium 0） |
+| Disposition | Task 0 complete / design-plan-reviewed |
+| Fallback | Task 1 requires separate explicit user authorization |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| not-needed | assessment-only | not-created | fresh round-2 reviewer not started in this authorization | not-needed | accepted | controller authorization/start required |
+| independent Task 0 reviewer | assessment-only | controller-supplied review result | fix-round-2 design/plan closure | PASS（Critical 0 / High 0 / Medium 0） | accepted | Task 1 implementation not authorized |
 
 ## Historical review summary
 
 - Round 0 commit `c8f9098668a9957b168533649b54d677d74806de`：FAIL（High 5 / Medium 3）。
 - Fix round 1 commit `4cdefb915d263e2d072b6a87d653253da8c167d4`：subsequent scoped review FAIL（High 4）。
+- Fix round 2 commit `976bd47dea2dad3756b856db5822ddaa12ba88d2`：independent rereview PASS（Critical 0 / High 0 / Medium 0）。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -103,7 +105,7 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
-| e4-plan-contract | S-e4-plan | permission-deny | REVIEW FAIL / FIX ROUND 2 | 4 High accepted into current docs | BLOCKED | current e4 design/plan/root state | fresh rereview required |
+| e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
@@ -117,7 +119,7 @@
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：plan review only；runtime/push/host/Authority/Canary/Screen=false。
+- Current authority：Task 0 design-plan-reviewed only；`implementation_authorized=false`；Task 1、runtime、push、host/Home、Authority、Provider/model、Canary、Screen=false/blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成 gates，提交 `docs(stage-d): close e4 plan review gaps`，然后请求 fresh independent rereview。
+- Next transition：提交 `docs(stage-d): record e4 plan review`；其后等待用户另行明确授权 Task 1。
