@@ -24,10 +24,19 @@ import tempfile
 import threading
 import time
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 try:  # Direct-file execution is the authorized Stage-D argv shape.
+    from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
+    from .auth_route import (
+        AUTH_ROUTE_CONTRACT_ID,
+        AUTH_ROUTE_RECORD_TYPE,
+        AuthRouteError,
+        build_auth_route_contract,
+        validate_auth_route_contract,
+    )
     from .case_contract import CaseContractError, parse_candidate_trial_output
     from .failure_taxonomy import classify_process_failure, diagnostic_bytes
     from .egress_guard import EGRESS_GUARD_PROXY_PORT
@@ -41,6 +50,17 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
     _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
     if str(_PACKAGE_ROOT) not in sys.path:
         sys.path.insert(0, str(_PACKAGE_ROOT))
+    from tools.ghb_phase1b.auth_metadata import (  # type: ignore[no-redef]
+        AUTH_CONTRACT_ID,
+        AUTH_METADATA_RECORD_TYPE,
+    )
+    from tools.ghb_phase1b.auth_route import (  # type: ignore[no-redef]
+        AUTH_ROUTE_CONTRACT_ID,
+        AUTH_ROUTE_RECORD_TYPE,
+        AuthRouteError,
+        build_auth_route_contract,
+        validate_auth_route_contract,
+    )
     from tools.ghb_phase1b.case_contract import (  # type: ignore[no-redef]
         CaseContractError,
         parse_candidate_trial_output,
@@ -82,6 +102,30 @@ _CLOSED_SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 
 class BridgeError(ValueError):
     """The Codex bridge could not produce a valid candidate response."""
+
+
+@dataclass(frozen=True, slots=True)
+class LiveBridgeRuntime:
+    codex_executable: str
+    codex_home: str
+    codex_binary_digest: str
+    codex_home_digest: str
+    timeout_seconds: float
+    model: str
+    reasoning_effort: str
+    experiment_generation: str
+    provider_id: str
+    endpoint_contract_digest: str
+    auth_mode: str
+    auth_metadata_digest: str
+    provider_home_digest: str
+    connect_host: str
+    connect_port: int
+    sni_host: str
+    path_observation: str
+    path_enforced: bool
+    credential_material: str
+    auth_route_contract_digest: str
 
 
 def _codex_runtime_read_root(executable: Path) -> Path:
@@ -564,22 +608,30 @@ def validate_codex_exec_argv(
 
 
 def validate_live_bridge_argv(
-    argv: list[str] | tuple[str, ...],
+    argv: Sequence[str],
     *,
     approved_executable: str,
     expected_entrypoint: Path,
     strict_route: bool = True,
-) -> tuple[str, str, str, str, str, str]:
+) -> LiveBridgeRuntime:
     """Validate the outer argv shape used by an authorized live bridge.
 
-    Returns the inner Codex executable/home, route and their declared digests.  The
-    source-root-bound entrypoint check prevents an arbitrary command from
-    hiding behind a packet that merely contains a plausible model string.
+    The source-root-bound entrypoint check prevents an arbitrary command from
+    hiding behind a packet that merely contains a plausible model string.  The
+    result is constructed only after the complete e3 route has been rebuilt by
+    the shared Auth Route owner and its self digest has been matched.
     """
 
-    if not isinstance(argv, (list, tuple)) or not argv or argv[0] != approved_executable:
+    if (
+        not isinstance(argv, Sequence)
+        or isinstance(argv, (str, bytes, bytearray))
+        or not argv
+        or type(approved_executable) is not str
+        or type(argv[0]) is not str
+        or argv[0] != approved_executable
+    ):
         raise BridgeError("live bridge argv executable is not bound")
-    entrypoint = Path(argv[1]) if len(argv) >= 2 else None
+    entrypoint = Path(argv[1]) if len(argv) >= 2 and type(argv[1]) is str else None
     if (
         entrypoint is None
         or not entrypoint.is_absolute()
@@ -589,7 +641,7 @@ def validate_live_bridge_argv(
         raise BridgeError("live bridge entrypoint is not source-bound")
     if "--codex-script" in argv:
         raise BridgeError("live bridge test seam is forbidden")
-    allowed = {
+    allowed = frozenset({
         "--codex-executable",
         "--codex-home",
         "--codex-binary-digest",
@@ -597,22 +649,34 @@ def validate_live_bridge_argv(
         "--timeout-seconds",
         "--model",
         "--reasoning-effort",
-    }
+        "--experiment-generation",
+        "--provider-id",
+        "--endpoint-contract-digest",
+        "--auth-mode",
+        "--auth-metadata-digest",
+        "--provider-home-digest",
+        "--connect-host",
+        "--connect-port",
+        "--sni-host",
+        "--path-observation",
+        "--path-enforced",
+        "--credential-material",
+        "--auth-route-contract-digest",
+    })
     position = 2
     values: dict[str, str] = {}
     while position < len(argv):
         flag = argv[position]
-        if flag not in allowed or position + 1 >= len(argv):
+        if type(flag) is not str or flag not in allowed or position + 1 >= len(argv):
             raise BridgeError("live bridge argv contains an unknown or incomplete flag")
         if flag in values:
             raise BridgeError("live bridge argv contains a duplicate flag")
         value = argv[position + 1]
-        if not isinstance(value, str) or not value:
+        if type(value) is not str or not value:
             raise BridgeError("live bridge argv contains an invalid value")
         values[flag] = value
         position += 2
-    required = tuple(allowed)  # all five are required in live mode
-    if any(flag not in values for flag in required):
+    if set(values) != allowed:
         raise BridgeError("live bridge argv is missing a closed digest/runtime flag")
     if not Path(values["--codex-executable"]).is_absolute():
         raise BridgeError("inner Codex executable must be absolute")
@@ -629,16 +693,82 @@ def validate_live_bridge_argv(
         values["--reasoning-effort"],
         require_active=strict_route,
     )
-    for flag in ("--codex-binary-digest", "--codex-home-digest"):
+    for flag in (
+        "--codex-binary-digest",
+        "--codex-home-digest",
+        "--endpoint-contract-digest",
+        "--auth-metadata-digest",
+        "--provider-home-digest",
+        "--auth-route-contract-digest",
+    ):
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", values[flag]):
             raise BridgeError(f"{flag} must be a sha256 digest")
-    return (
-        values["--codex-executable"],
-        values["--codex-home"],
-        values["--codex-binary-digest"],
-        values["--codex-home-digest"],
-        values["--model"],
-        values["--reasoning-effort"],
+    if values["--provider-home-digest"] != values["--codex-home-digest"]:
+        raise BridgeError("bridge provider home digest binding drifted")
+    raw_port = values["--connect-port"]
+    if re.fullmatch(r"[1-9][0-9]{0,4}", raw_port) is None:
+        raise BridgeError("bridge connect port is invalid")
+    connect_port = int(raw_port)
+    if connect_port > 65535:
+        raise BridgeError("bridge connect port is invalid")
+    raw_path_enforced = values["--path-enforced"]
+    if raw_path_enforced not in {"false", "true"}:
+        raise BridgeError("bridge path enforcement flag is invalid")
+    path_enforced = raw_path_enforced == "true"
+    try:
+        rebuilt_route = build_auth_route_contract(
+            provider_id=values["--provider-id"],
+            endpoint_contract_digest=values["--endpoint-contract-digest"],
+            auth_metadata={
+                "record_type": AUTH_METADATA_RECORD_TYPE,
+                "auth_contract_id": AUTH_CONTRACT_ID,
+                "auth_mode": values["--auth-mode"],
+                "auth_metadata_digest": values["--auth-metadata-digest"],
+            },
+            provider_home_digest=values["--provider-home-digest"],
+        )
+    except AuthRouteError as error:
+        raise BridgeError("live bridge Auth Route is invalid") from error
+    parsed_route: dict[str, object] = {
+        "record_type": AUTH_ROUTE_RECORD_TYPE,
+        "contract_id": AUTH_ROUTE_CONTRACT_ID,
+        "experiment_generation": values["--experiment-generation"],
+        "provider_id": values["--provider-id"],
+        "endpoint_contract_digest": values["--endpoint-contract-digest"],
+        "auth_mode": values["--auth-mode"],
+        "auth_metadata_digest": values["--auth-metadata-digest"],
+        "provider_home_digest": values["--provider-home-digest"],
+        "connect_host": values["--connect-host"],
+        "connect_port": connect_port,
+        "sni_host": values["--sni-host"],
+        "path_observation": values["--path-observation"],
+        "path_enforced": path_enforced,
+        "credential_material": values["--credential-material"],
+        "self_digest": values["--auth-route-contract-digest"],
+    }
+    if rebuilt_route != parsed_route:
+        raise BridgeError("live bridge Auth Route binding drifted")
+    return LiveBridgeRuntime(
+        codex_executable=values["--codex-executable"],
+        codex_home=values["--codex-home"],
+        codex_binary_digest=values["--codex-binary-digest"],
+        codex_home_digest=values["--codex-home-digest"],
+        timeout_seconds=timeout,
+        model=values["--model"],
+        reasoning_effort=values["--reasoning-effort"],
+        experiment_generation=values["--experiment-generation"],
+        provider_id=values["--provider-id"],
+        endpoint_contract_digest=values["--endpoint-contract-digest"],
+        auth_mode=values["--auth-mode"],
+        auth_metadata_digest=values["--auth-metadata-digest"],
+        provider_home_digest=values["--provider-home-digest"],
+        connect_host=values["--connect-host"],
+        connect_port=connect_port,
+        sni_host=values["--sni-host"],
+        path_observation=values["--path-observation"],
+        path_enforced=path_enforced,
+        credential_material=values["--credential-material"],
+        auth_route_contract_digest=values["--auth-route-contract-digest"],
     )
 
 
@@ -888,22 +1018,30 @@ def run_codex_bridge(
     *,
     codex_executable: str,
     codex_home: Path,
+    route_contract: Mapping[str, object],
     codex_script: Path | None = None,
     allow_test_seam: bool = False,
     codex_binary_digest: str | None = None,
     codex_home_digest: str | None = None,
-    model: str = BRIDGE_MODEL,
-    reasoning_effort: str = BRIDGE_REASONING_EFFORT,
-    timeout_seconds: float = 600.0,
+    model: str,
+    reasoning_effort: str,
+    timeout_seconds: float,
 ) -> bytes:
     """Invoke Codex once and return only the validated candidate JSON."""
 
+    try:
+        route = validate_auth_route_contract(route_contract)
+    except AuthRouteError as error:
+        raise BridgeError("live bridge Auth Route is invalid") from error
     channel_mode = derive_channel_mode(prompt)
     _validate_route(model, reasoning_effort)
     if type(timeout_seconds) not in {int, float} or not 0 < timeout_seconds <= _MAX_TIMEOUT_SECONDS:
         raise BridgeError("bridge timeout is outside the frozen bound")
     if not codex_home.is_absolute() or not codex_home.is_dir():
         raise BridgeError("Codex home must be an existing absolute directory")
+    actual_home_digest = digest_codex_home(codex_home)
+    if route["provider_home_digest"] != actual_home_digest:
+        raise BridgeError("bridge Auth Route provider home digest drifted")
     executable = Path(codex_executable)
     if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
         raise BridgeError("Codex executable is not an executable regular file")
@@ -920,7 +1058,7 @@ def run_codex_bridge(
     if codex_binary_digest is not None and codex_home_digest is not None:
         if digest_codex_binary(executable) != codex_binary_digest:
             raise BridgeError("approved Codex executable digest drifted")
-        if digest_codex_home(codex_home) != codex_home_digest:
+        if actual_home_digest != codex_home_digest:
             raise BridgeError("approved Codex home digest drifted")
 
     with tempfile.TemporaryDirectory(prefix="ghb-stage-d-codex-") as raw_tmp:
@@ -984,20 +1122,57 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--codex-home", required=True)
     parser.add_argument("--codex-binary-digest", required=True)
     parser.add_argument("--codex-home-digest", required=True)
-    parser.add_argument("--model", default=BRIDGE_MODEL)
-    parser.add_argument("--reasoning-effort", default=BRIDGE_REASONING_EFFORT)
-    parser.add_argument("--timeout-seconds", type=float, default=600.0)
-    args = parser.parse_args(argv)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--reasoning-effort", required=True)
+    parser.add_argument("--timeout-seconds", type=float, required=True)
+    parser.add_argument("--experiment-generation", required=True)
+    parser.add_argument("--provider-id", required=True)
+    parser.add_argument("--endpoint-contract-digest", required=True)
+    parser.add_argument("--auth-mode", required=True)
+    parser.add_argument("--auth-metadata-digest", required=True)
+    parser.add_argument("--provider-home-digest", required=True)
+    parser.add_argument("--connect-host", required=True)
+    parser.add_argument("--connect-port", type=int, required=True)
+    parser.add_argument("--sni-host", required=True)
+    parser.add_argument("--path-observation", required=True)
+    parser.add_argument("--path-enforced", choices=("false", "true"), required=True)
+    parser.add_argument("--credential-material", required=True)
+    parser.add_argument("--auth-route-contract-digest", required=True)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     try:
+        runtime = validate_live_bridge_argv(
+            (sys.executable, str(Path(__file__).resolve()), *raw_argv),
+            approved_executable=sys.executable,
+            expected_entrypoint=Path(__file__).resolve(),
+        )
+        args = parser.parse_args(raw_argv)
+        route_contract: dict[str, object] = {
+            "record_type": AUTH_ROUTE_RECORD_TYPE,
+            "contract_id": AUTH_ROUTE_CONTRACT_ID,
+            "experiment_generation": args.experiment_generation,
+            "provider_id": args.provider_id,
+            "endpoint_contract_digest": args.endpoint_contract_digest,
+            "auth_mode": args.auth_mode,
+            "auth_metadata_digest": args.auth_metadata_digest,
+            "provider_home_digest": args.provider_home_digest,
+            "connect_host": args.connect_host,
+            "connect_port": args.connect_port,
+            "sni_host": args.sni_host,
+            "path_observation": args.path_observation,
+            "path_enforced": args.path_enforced == "true",
+            "credential_material": args.credential_material,
+            "self_digest": args.auth_route_contract_digest,
+        }
         output = run_codex_bridge(
             sys.stdin.buffer.read(_MAX_PROMPT_BYTES + 1),
-            codex_executable=args.codex_executable,
-            codex_home=Path(args.codex_home),
-            codex_binary_digest=args.codex_binary_digest,
-            codex_home_digest=args.codex_home_digest,
-            model=args.model,
-            reasoning_effort=args.reasoning_effort,
-            timeout_seconds=args.timeout_seconds,
+            codex_executable=runtime.codex_executable,
+            codex_home=Path(runtime.codex_home),
+            route_contract=route_contract,
+            codex_binary_digest=runtime.codex_binary_digest,
+            codex_home_digest=runtime.codex_home_digest,
+            model=runtime.model,
+            reasoning_effort=runtime.reasoning_effort,
+            timeout_seconds=runtime.timeout_seconds,
         )
     except BridgeError as error:
         print(f"stage-d-codex-bridge: {error}", file=sys.stderr)
@@ -1016,6 +1191,7 @@ __all__ = [
     "BRIDGE_REASONING_EFFORT",
     "PROVIDER_HOME_ALLOWLIST",
     "BridgeError",
+    "LiveBridgeRuntime",
     "build_codex_argv",
     "canonical_candidate_output",
     "credential_permission_cli_overrides",

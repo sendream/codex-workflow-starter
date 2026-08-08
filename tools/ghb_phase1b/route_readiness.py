@@ -201,7 +201,7 @@ def check_route_readiness(
         and not workspace.is_symlink()
         and workspace.is_dir()
     )
-    argv_runtime: tuple[str, str, str, str, str, str] | None = None
+    argv_runtime = None
     if isinstance(approved_argv, (list, tuple)) and all(
         type(item) is str and bool(item) for item in approved_argv
     ):
@@ -224,10 +224,10 @@ def check_route_readiness(
             and "latest" not in str(argv_model).lower()
         )
         if argv_runtime is not None:
-            inner_executable, inner_home, _, _, _, _ = argv_runtime
             checks["argv_runtime"] = (
-                inner_executable == str(executable)
-                and inner_home == str(codex_home)
+                argv_runtime.codex_executable == str(executable)
+                and argv_runtime.codex_home == str(codex_home)
+                and argv_runtime.experiment_generation == experiment_generation
             )
     actual_binary_digest: str | None = None
     if checks["executable"]:
@@ -238,7 +238,7 @@ def check_route_readiness(
             checks["binary_digest"] = False
     if checks["argv_runtime"] and argv_runtime is not None and actual_binary_digest is not None:
         checks["binary_digest"] = checks["binary_digest"] and (
-            argv_runtime[2] == actual_binary_digest
+            argv_runtime.codex_binary_digest == actual_binary_digest
         )
     actual_home_digest: str | None = None
     if checks["codex_home"]:
@@ -251,7 +251,8 @@ def check_route_readiness(
             checks["home_digest"] = False
     if checks["argv_runtime"] and argv_runtime is not None and actual_home_digest is not None:
         checks["home_digest"] = checks["home_digest"] and (
-            argv_runtime[3] == actual_home_digest
+            argv_runtime.codex_home_digest == actual_home_digest
+            and argv_runtime.provider_home_digest == actual_home_digest
         )
     if checks["argv_shape"]:
         try:

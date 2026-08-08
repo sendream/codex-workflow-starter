@@ -12,8 +12,14 @@ from tools.ghb_phase1b.route_readiness import (
     write_readiness_report,
 )
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary, digest_codex_home
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
-from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.generation_contract import E3_SOL_HIGH_GENERATION
+
+
+_AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
 
 
 def _argv(
@@ -32,6 +38,17 @@ def _argv(
         home_digest = digest_codex_home(Path(codex_home))
     except (OSError, ValueError):
         home_digest = "sha256:" + "b" * 64
+    route = build_auth_route_contract(
+        provider_id="openai",
+        endpoint_contract_digest="sha256:" + "1" * 64,
+        auth_metadata={
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": _AUTH_METADATA_DIGEST,
+        },
+        provider_home_digest=home_digest,
+    )
     return [
         "/usr/bin/python3",
         bridge,
@@ -49,6 +66,32 @@ def _argv(
         effort,
         "--timeout-seconds",
         "600",
+        "--experiment-generation",
+        str(route["experiment_generation"]),
+        "--provider-id",
+        str(route["provider_id"]),
+        "--endpoint-contract-digest",
+        str(route["endpoint_contract_digest"]),
+        "--auth-mode",
+        str(route["auth_mode"]),
+        "--auth-metadata-digest",
+        str(route["auth_metadata_digest"]),
+        "--provider-home-digest",
+        str(route["provider_home_digest"]),
+        "--connect-host",
+        str(route["connect_host"]),
+        "--connect-port",
+        str(route["connect_port"]),
+        "--sni-host",
+        str(route["sni_host"]),
+        "--path-observation",
+        str(route["path_observation"]),
+        "--path-enforced",
+        "false",
+        "--credential-material",
+        str(route["credential_material"]),
+        "--auth-route-contract-digest",
+        str(route["self_digest"]),
     ]
 
 
@@ -77,7 +120,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -96,7 +139,7 @@ class RouteReadinessTests(unittest.TestCase):
                 codex_home=home,
                 model="gpt-5.6-sol",
                 reasoning_effort="high",
-                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
                 approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
                 workspace=workspace,
             )
@@ -116,7 +159,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -128,7 +171,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="latest",
             reasoning_effort="xhigh",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(model="latest", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -153,7 +196,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -169,7 +212,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(model="gpt-5.6-sol", effort="xhigh", codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )
@@ -191,7 +234,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(
                 codex_executable=str(other_executable),
                 codex_home=str(other_home),
@@ -209,7 +252,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-            experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+            experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=argv,
             workspace=workspace,
         )
@@ -227,7 +270,7 @@ class RouteReadinessTests(unittest.TestCase):
                 codex_home=home,
                 model="gpt-5.6-sol",
                 reasoning_effort="high",
-                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+                experiment_generation=E3_SOL_HIGH_GENERATION,
                 approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
                 workspace=workspace,
             )
@@ -241,7 +284,7 @@ class RouteReadinessTests(unittest.TestCase):
             codex_home=home,
             model="gpt-5.6-sol",
             reasoning_effort="high",
-                experiment_generation=SUCCESSOR_SOL_HIGH_GENERATION,
+                experiment_generation=E3_SOL_HIGH_GENERATION,
             approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
             workspace=workspace,
         )

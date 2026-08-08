@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import shutil
 import stat
 import sys
 import tempfile
@@ -27,6 +28,13 @@ from tools.ghb_phase1b.codex_bridge import (
     validate_codex_exec_argv,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
+
+
+_AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
+_ENDPOINT_DIGEST = "sha256:" + "1" * 64
 
 
 def _bundle(channel: str = "rpc") -> bytes:
@@ -59,6 +67,78 @@ def _candidate() -> bytes:
     ).encode("utf-8")
 
 
+def _route_contract(provider_home_digest: str) -> dict[str, object]:
+    return build_auth_route_contract(
+        provider_id="openai",
+        endpoint_contract_digest=_ENDPOINT_DIGEST,
+        auth_metadata={
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": _AUTH_METADATA_DIGEST,
+        },
+        provider_home_digest=provider_home_digest,
+    )
+
+
+def _live_bridge_argv(
+    *, codex_executable: str, codex_home: str, provider_home_digest: str
+) -> list[str]:
+    route = _route_contract(provider_home_digest)
+    return [
+        sys.executable,
+        str(Path(__file__).parents[1] / "codex_bridge.py"),
+        "--codex-executable",
+        codex_executable,
+        "--codex-home",
+        codex_home,
+        "--codex-binary-digest",
+        digest_codex_binary(Path(codex_executable)),
+        "--codex-home-digest",
+        provider_home_digest,
+        "--timeout-seconds",
+        "600",
+        "--model",
+        "gpt-5.6-sol",
+        "--reasoning-effort",
+        "high",
+        "--experiment-generation",
+        str(route["experiment_generation"]),
+        "--provider-id",
+        str(route["provider_id"]),
+        "--endpoint-contract-digest",
+        str(route["endpoint_contract_digest"]),
+        "--auth-mode",
+        str(route["auth_mode"]),
+        "--auth-metadata-digest",
+        str(route["auth_metadata_digest"]),
+        "--provider-home-digest",
+        str(route["provider_home_digest"]),
+        "--connect-host",
+        str(route["connect_host"]),
+        "--connect-port",
+        str(route["connect_port"]),
+        "--sni-host",
+        str(route["sni_host"]),
+        "--path-observation",
+        str(route["path_observation"]),
+        "--path-enforced",
+        "false",
+        "--credential-material",
+        str(route["credential_material"]),
+        "--auth-route-contract-digest",
+        str(route["self_digest"]),
+    ]
+
+
+def _bridge_route_kwargs(codex_home: Path) -> dict[str, object]:
+    return {
+        "route_contract": _route_contract(digest_codex_home(codex_home)),
+        "model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
+    }
+
+
 FAKE_CODEX = r'''
 import os
 import pathlib
@@ -77,6 +157,170 @@ else:
 
 
 class CodexBridgeTests(unittest.TestCase):
+    def _closed_live_argv(self) -> tuple[list[str], Path]:
+        root = Path(tempfile.mkdtemp(prefix="ghb-live-bridge-argv-test-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        executable = root / "codex"
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+        home = root / "codex-home"
+        home.mkdir()
+        auth = home / "auth.json"
+        auth.write_text("auth", encoding="utf-8")
+        auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        home_digest = digest_codex_home(home)
+        return (
+            _live_bridge_argv(
+                codex_executable=str(executable),
+                codex_home=str(home),
+                provider_home_digest=home_digest,
+            ),
+            root,
+        )
+
+    def test_live_bridge_argv_reconstructs_the_complete_e3_route(self) -> None:
+        argv, _ = self._closed_live_argv()
+
+        runtime = validate_live_bridge_argv(
+            argv,
+            approved_executable=sys.executable,
+            expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+        )
+
+        self.assertEqual(runtime.experiment_generation, "ghb-stage-d-g10-gpt-5p6-sol-high-e3")
+        self.assertEqual(runtime.provider_id, "openai")
+        self.assertEqual(runtime.connect_host, "chatgpt.com")
+        self.assertEqual(runtime.connect_port, 443)
+        self.assertEqual(runtime.sni_host, "chatgpt.com")
+        self.assertEqual(runtime.path_observation, "/backend-api")
+        self.assertIs(runtime.path_enforced, False)
+        self.assertEqual(runtime.credential_material, "excluded")
+        self.assertEqual(runtime.timeout_seconds, 600.0)
+
+    def test_live_bridge_argv_rejects_behavior_bearing_scalar_subclasses_before_spawn(self) -> None:
+        class _BehaviorString(str):
+            pass
+
+        argv, _ = self._closed_live_argv()
+        argv[argv.index("--connect-host") + 1] = _BehaviorString("chatgpt.com")
+        with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            with self.assertRaises(BridgeError):
+                validate_live_bridge_argv(
+                    argv,
+                    approved_executable=sys.executable,
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+        popen.assert_not_called()
+
+    def test_every_required_e3_route_flag_rejects_missing_duplicate_and_changed_values_before_spawn(self) -> None:
+        route_mutations = {
+            "--experiment-generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+            "--provider-id": "other-provider",
+            "--endpoint-contract-digest": "sha256:" + "2" * 64,
+            "--auth-mode": "api_key",
+            "--auth-metadata-digest": "sha256:" + "3" * 64,
+            "--provider-home-digest": "sha256:" + "4" * 64,
+            "--connect-host": "api.openai.com",
+            "--connect-port": "8443",
+            "--sni-host": "api.openai.com",
+            "--path-observation": "/v1/responses",
+            "--path-enforced": "true",
+            "--credential-material": "included",
+            "--auth-route-contract-digest": "sha256:" + "5" * 64,
+        }
+        for flag, changed_value in route_mutations.items():
+            for mutation in ("missing", "duplicate", "changed"):
+                with self.subTest(flag=flag, mutation=mutation):
+                    argv, _ = self._closed_live_argv()
+                    index = argv.index(flag)
+                    if mutation == "missing":
+                        del argv[index:index + 2]
+                    elif mutation == "duplicate":
+                        argv[index:index] = [flag, argv[index + 1]]
+                    else:
+                        argv[index + 1] = changed_value
+                    with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+                        with self.assertRaises(BridgeError):
+                            validate_live_bridge_argv(
+                                argv,
+                                approved_executable=sys.executable,
+                                expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                            )
+                    popen.assert_not_called()
+
+    def test_explicit_e3_route_drift_cases_fail_before_spawn(self) -> None:
+        cases = (
+            ("short-generation", "--experiment-generation", "e3"),
+            ("path-enforced", "--path-enforced", "true"),
+            ("api-connect-host", "--connect-host", "api.openai.com"),
+            ("api-sni-host", "--sni-host", "api.openai.com"),
+            ("historical-e2", "--experiment-generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e2"),
+        )
+        for name, flag, value in cases:
+            with self.subTest(name=name):
+                argv, _ = self._closed_live_argv()
+                argv[argv.index(flag) + 1] = value
+                with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+                    with self.assertRaises(BridgeError):
+                        validate_live_bridge_argv(
+                            argv,
+                            approved_executable=sys.executable,
+                            expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                        )
+                popen.assert_not_called()
+
+    def test_extra_live_bridge_flag_fails_before_spawn(self) -> None:
+        argv, _ = self._closed_live_argv()
+        argv.extend(("--unexpected", "value"))
+        with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            with self.assertRaises(BridgeError):
+                validate_live_bridge_argv(
+                    argv,
+                    approved_executable=sys.executable,
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+        popen.assert_not_called()
+
+    def test_historical_e2_bridge_argv_shape_fails_before_spawn(self) -> None:
+        argv, _ = self._closed_live_argv()
+        historical_argv = argv[:16]
+        with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            with self.assertRaises(BridgeError):
+                validate_live_bridge_argv(
+                    historical_argv,
+                    approved_executable=sys.executable,
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+        popen.assert_not_called()
+
+    def test_run_rejects_auth_route_drift_before_spawn(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            route = _route_contract(digest_codex_home(home))
+            route["connect_host"] = "api.openai.com"
+            with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+                with self.assertRaises(BridgeError):
+                    run_codex_bridge(
+                        _bundle(),
+                        codex_executable=str(executable),
+                        codex_home=home,
+                        route_contract=route,
+                        codex_binary_digest=digest_codex_binary(executable),
+                        codex_home_digest=digest_codex_home(home),
+                        model="gpt-5.6-sol",
+                        reasoning_effort="high",
+                        timeout_seconds=2,
+                    )
+            popen.assert_not_called()
+
     def test_live_bridge_forwards_only_the_closed_runtime_environment(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -130,6 +374,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_binary_digest=digest_codex_binary(executable),
                     codex_home_digest=digest_codex_home(home),
                     timeout_seconds=2,
+                    **_bridge_route_kwargs(home),
                 )
 
             self.assertEqual(
@@ -182,6 +427,7 @@ class CodexBridgeTests(unittest.TestCase):
                         codex_binary_digest=digest_codex_binary(executable),
                         codex_home_digest=digest_codex_home(home),
                         timeout_seconds=2,
+                        **_bridge_route_kwargs(home),
                     )
 
             self.assertFalse(marker.exists())
@@ -423,6 +669,7 @@ class CodexBridgeTests(unittest.TestCase):
                 codex_script=fake,
                 allow_test_seam=True,
                 timeout_seconds=2,
+                **_bridge_route_kwargs(home),
             )
         self.assertEqual(result, canonical_candidate_output(_candidate(), channel_mode="rpc"))
 
@@ -434,6 +681,9 @@ class CodexBridgeTests(unittest.TestCase):
             fake = root / "fake-codex.py"
             fake.write_text(FAKE_CODEX, encoding="utf-8")
             fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
             with self.assertRaises(BridgeError):
                 run_codex_bridge(
                     b"bad",
@@ -442,6 +692,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_script=fake,
                     allow_test_seam=True,
                     timeout_seconds=2,
+                    **_bridge_route_kwargs(home),
                 )
 
     def test_bridge_rejects_unbounded_provider_stderr(self) -> None:
@@ -470,6 +721,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_script=fake,
                     allow_test_seam=True,
                     timeout_seconds=2,
+                    **_bridge_route_kwargs(home),
                 )
             self.assertIn("stderr", str(context.exception).lower())
 
@@ -498,6 +750,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_script=fake,
                     allow_test_seam=True,
                     timeout_seconds=5,
+                    **_bridge_route_kwargs(home),
                 )
             self.assertLess(time.monotonic() - started, 2.0)
 
@@ -519,24 +772,15 @@ class CodexBridgeTests(unittest.TestCase):
             auth = home / "auth.json"
             auth.write_bytes(_candidate())
             auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
-            binary_digest = digest_codex_binary(fake)
             home_digest = digest_codex_home(home)
-            bridge = Path(__file__).parents[1] / "codex_bridge.py"
+            live_argv = _live_bridge_argv(
+                codex_executable=str(fake),
+                codex_home=str(home),
+                provider_home_digest=home_digest,
+            )
+            live_argv[live_argv.index("--timeout-seconds") + 1] = "2"
             adapter = CommandAdapter(
-                (
-                    sys.executable,
-                    str(bridge),
-                    "--codex-executable",
-                    str(fake),
-                    "--codex-home",
-                    str(home),
-                    "--codex-binary-digest",
-                    binary_digest,
-                    "--codex-home-digest",
-                    home_digest,
-                    "--timeout-seconds",
-                    "2",
-                ),
+                tuple(live_argv),
                 allowed_environment=frozenset(),
                 max_stdout_bytes=256 * 1024,
                 max_stderr_bytes=4096,
