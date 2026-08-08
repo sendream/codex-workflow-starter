@@ -33,6 +33,7 @@ from .transport_canary import (
     load_transport_canary_receipt,
 )
 from .manifest import ManifestError, validate_manifest
+from .external_execution_lock import assert_generation_execution_allowed
 
 
 class CoordinatorError(ValueError):
@@ -465,6 +466,13 @@ def run_screen(
     source_root: Path | None = None,
     transport_canary_report: object = None,
 ) -> Mapping[str, object]:
+    if type(adapter) is AuthorizedCommandAdapter:
+        generation = (
+            live_permit.boundary.get("experiment_generation")
+            if type(live_permit) is LiveRunPermit
+            else None
+        )
+        assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
     _validate_manifest(manifest)
     if type(adapter) is AuthorizedCommandAdapter:
         if type(live_permit) is not LiveRunPermit:
@@ -498,6 +506,13 @@ def run_formal(
     source_root: Path | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
+    if type(adapter) is AuthorizedCommandAdapter:
+        generation = (
+            live_permit.boundary.get("experiment_generation")
+            if type(live_permit) is LiveRunPermit
+            else None
+        )
+        assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
     _validate_manifest(manifest)
     screen_report_path = output_root / "screen" / "report.json"
     if not screen_report_path.is_file():
@@ -563,6 +578,12 @@ def run_authorized_screen(
     runtime_commit: str | None = None,
     runtime_artifacts: Mapping[str, object] | None = None,
 ) -> Mapping[str, object]:
+    generation = (
+        authorization_packet.get("experiment_generation")
+        if isinstance(authorization_packet, Mapping)
+        else None
+    )
+    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
     if allowed_environment:
         raise CoordinatorError(
             "live Stage-D environment allowlist is fixed empty and cannot be expanded"
@@ -617,6 +638,12 @@ def run_authorized_formal(
     runtime_artifacts: Mapping[str, object] | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
+    generation = (
+        authorization_packet.get("experiment_generation")
+        if isinstance(authorization_packet, Mapping)
+        else None
+    )
+    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
     if allowed_environment:
         raise CoordinatorError(
             "live Stage-D environment allowlist is fixed empty and cannot be expanded"

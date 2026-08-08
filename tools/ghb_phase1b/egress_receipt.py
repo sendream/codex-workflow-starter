@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .generation_contract import LIVE_SOL_HIGH_GENERATION
+from .external_execution_lock import E4_GENERATION
 
 
 class EgressReceiptError(ValueError):
@@ -25,6 +26,7 @@ class EgressReceiptError(ValueError):
 
 
 EGRESS_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v2"
+EGRESS_RECEIPT_V3_RECORD_TYPE = "stage_d_egress_guard_receipt_v3"
 EGRESS_RECEIPT_GUARD_ID = "stage-d-chatgpt-egress-guard-v2"
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -55,6 +57,16 @@ _FIELDS = frozenset(
         "limits",
         "counters",
         "self_digest",
+    }
+)
+_FIELDS_V3 = _FIELDS | frozenset(
+    {
+        "authorization_phase",
+        "trial_id_digest",
+        "call_index",
+        "schedule_digest",
+        "ledger_attempt_ordinal",
+        "evidence_root_digest",
     }
 )
 RECEIPT_LIMIT_FIELDS = frozenset(
@@ -158,6 +170,45 @@ class EgressReceiptValidation:
             self.artifact_file_digest
         ):
             raise EgressReceiptError("receipt validation artifact digest is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class EgressAttemptBindingV3:
+    experiment_generation: str
+    authorization_id: str
+    authorization_scope_digest: str
+    single_use_nonce_digest: str
+    boundary_digest: str
+    auth_route_contract_digest: str
+    authorization_phase: str
+    trial_id_digest: str
+    call_index: int
+    schedule_digest: str
+    ledger_attempt_ordinal: int
+    evidence_root_digest: str
+
+    def __post_init__(self) -> None:
+        if self.experiment_generation != E4_GENERATION:
+            raise EgressReceiptError("Receipt v3 experiment generation is invalid")
+        if type(self.authorization_id) is not str or not self.authorization_id:
+            raise EgressReceiptError("Receipt v3 authorization id is invalid")
+        if self.authorization_phase not in {"canary", "screen"}:
+            raise EgressReceiptError("Receipt v3 authorization phase is invalid")
+        if type(self.call_index) is not int or self.call_index < 1:
+            raise EgressReceiptError("Receipt v3 call index is invalid")
+        if type(self.ledger_attempt_ordinal) is not int or self.ledger_attempt_ordinal < 1:
+            raise EgressReceiptError("Receipt v3 ledger attempt ordinal is invalid")
+        for name in (
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
+            "boundary_digest",
+            "auth_route_contract_digest",
+            "trial_id_digest",
+            "schedule_digest",
+            "evidence_root_digest",
+        ):
+            if not _is_digest(getattr(self, name)):
+                raise EgressReceiptError(f"Receipt v3 {name.replace('_', ' ')} is invalid")
 
 
 def _canonical(value: object) -> bytes:
@@ -348,6 +399,122 @@ def persist_egress_receipt_v2(
             except OSError:
                 pass
         raise EgressReceiptError("receipt persistence failed") from None
+    finally:
+        for fd in (file_fd, directory_fd, root_fd):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+
+def persist_egress_receipt_v3(
+    root: Path, receipt: Mapping[str, object]
+) -> tuple[Path, str]:
+    """Persist one canonical dormant Receipt v3 without replacing any leaf."""
+
+    root_fd = directory_fd = file_fd = -1
+    temp_name: str | None = None
+    published_inode: tuple[int, int] | None = None
+    final_name = "guard-receipt-v3.json"
+    try:
+        payload = _canonical(receipt)
+        root_fd, _root_identity = open_safe_directory(root)
+        root_stat = os.fstat(root_fd)
+        if root_stat.st_uid != os.getuid() or stat.S_IMODE(root_stat.st_mode) & 0o077:
+            raise OSError
+        try:
+            os.mkdir("egress", 0o700, dir_fd=root_fd)
+        except FileExistsError:
+            pass
+        directory_fd = os.open(
+            "egress",
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
+        directory_stat = os.fstat(directory_fd)
+        named_directory = os.stat("egress", dir_fd=root_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISDIR(directory_stat.st_mode)
+            or directory_stat.st_uid != os.getuid()
+            or stat.S_IMODE(directory_stat.st_mode) != 0o700
+            or (directory_stat.st_dev, directory_stat.st_ino)
+            != (named_directory.st_dev, named_directory.st_ino)
+        ):
+            raise OSError
+        try:
+            os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+        token = secrets.token_hex(16)
+        if re.fullmatch(r"[0-9a-f]{32}", token) is None:
+            raise OSError
+        temp_name = f"guard-receipt-v3.{token}.tmp"
+        file_fd = os.open(
+            temp_name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+            dir_fd=directory_fd,
+        )
+        offset = 0
+        while offset < len(payload):
+            written = os.write(file_fd, payload[offset:])
+            if type(written) is not int or written <= 0:
+                raise OSError
+            offset += written
+        os.fsync(file_fd)
+        file_stat = os.fstat(file_fd)
+        if (
+            not stat.S_ISREG(file_stat.st_mode)
+            or file_stat.st_uid != os.getuid()
+            or stat.S_IMODE(file_stat.st_mode) != 0o600
+            or file_stat.st_nlink != 1
+            or file_stat.st_size != len(payload)
+        ):
+            raise OSError
+        os.close(file_fd)
+        file_fd = -1
+        os.link(
+            temp_name,
+            final_name,
+            src_dir_fd=directory_fd,
+            dst_dir_fd=directory_fd,
+            follow_symlinks=False,
+        )
+        published_inode = (file_stat.st_dev, file_stat.st_ino)
+        os.unlink(temp_name, dir_fd=directory_fd)
+        temp_name = None
+        committed = os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(committed.st_mode)
+            or committed.st_nlink != 1
+            or (committed.st_dev, committed.st_ino) != published_inode
+        ):
+            raise OSError
+        os.fsync(directory_fd)
+        published_inode = None
+        return root / "egress" / final_name, "sha256:" + hashlib.sha256(payload).hexdigest()
+    except Exception:
+        if published_inode is not None and directory_fd >= 0:
+            try:
+                candidate = os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
+                if (candidate.st_dev, candidate.st_ino) == published_inode:
+                    os.unlink(final_name, dir_fd=directory_fd)
+            except OSError:
+                pass
+        if temp_name is not None and directory_fd >= 0:
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except OSError:
+                pass
+        if directory_fd >= 0:
+            try:
+                os.fsync(directory_fd)
+            except OSError:
+                pass
+        raise EgressReceiptError("Receipt v3 persistence failed") from None
     finally:
         for fd in (file_fd, directory_fd, root_fd):
             if fd >= 0:
@@ -615,9 +782,84 @@ def validate_egress_receipt_v2(
     )
 
 
+def validate_egress_receipt_v3(
+    value: Mapping[str, object],
+    *,
+    expected_binding: EgressAttemptBindingV3,
+    expected_policy_digest: str,
+    expected_limits: Mapping[str, int],
+    artifact_bytes: bytes | None = None,
+) -> EgressReceiptValidation:
+    """Parse dormant v3 evidence without admitting it to live execution."""
+
+    if type(expected_binding) is not EgressAttemptBindingV3:
+        raise EgressReceiptError("expected Receipt v3 binding is invalid")
+    if not _is_digest(expected_policy_digest):
+        raise EgressReceiptError("expected policy digest is invalid")
+    expected_limits_snapshot = _snapshot_limits(expected_limits, expected=True)
+    if artifact_bytes is not None and type(artifact_bytes) is not bytes:
+        raise EgressReceiptError("receipt artifact bytes are invalid")
+    if type(value) is not dict:
+        raise EgressReceiptError("receipt must be an exact object")
+    snapshot = value.copy()
+    if not _has_exact_fields(snapshot, _FIELDS_V3):
+        raise EgressReceiptError("Receipt v3 fields are not closed")
+    if snapshot["record_type"] != EGRESS_RECEIPT_V3_RECORD_TYPE:
+        raise EgressReceiptError("Receipt v3 record type is invalid")
+    if snapshot["guard_id"] != EGRESS_RECEIPT_GUARD_ID:
+        raise EgressReceiptError("receipt guard identity drifted")
+    if not _is_digest(snapshot["guard_instance_id"]):
+        raise EgressReceiptError("receipt guard instance id is invalid")
+    binding_checks = (
+        ("experiment_generation", expected_binding.experiment_generation, False),
+        ("authorization_id", expected_binding.authorization_id, False),
+        ("authorization_scope_digest", expected_binding.authorization_scope_digest, True),
+        ("single_use_nonce_digest", expected_binding.single_use_nonce_digest, True),
+        ("boundary_digest", expected_binding.boundary_digest, True),
+        ("auth_route_contract_digest", expected_binding.auth_route_contract_digest, True),
+        ("authorization_phase", expected_binding.authorization_phase, False),
+        ("trial_id_digest", expected_binding.trial_id_digest, True),
+        ("call_index", expected_binding.call_index, False),
+        ("schedule_digest", expected_binding.schedule_digest, True),
+        ("ledger_attempt_ordinal", expected_binding.ledger_attempt_ordinal, False),
+        ("evidence_root_digest", expected_binding.evidence_root_digest, True),
+    )
+    for field, expected, digest_required in binding_checks:
+        candidate = snapshot[field]
+        if candidate != expected or (digest_required and not _is_digest(candidate)):
+            raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
+        if field in {"call_index", "ledger_attempt_ordinal"} and type(candidate) is not int:
+            raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
+        if field in {"experiment_generation", "authorization_id", "authorization_phase"} and type(candidate) is not str:
+            raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
+    if not _is_digest(snapshot["policy_digest"]) or snapshot["policy_digest"] != expected_policy_digest:
+        raise EgressReceiptError("receipt policy digest drifted")
+    if snapshot["state"] != "closed":
+        raise EgressReceiptError("receipt state is not closed")
+    limits = _snapshot_limits(snapshot["limits"], expected=False)
+    if limits != expected_limits_snapshot:
+        raise EgressReceiptError("receipt limits drifted")
+    counters = _snapshot_counters(snapshot["counters"])
+    _validate_counter_conservation(counters, limits)
+    if not _is_digest(snapshot["self_digest"]) or snapshot["self_digest"] != egress_receipt_self_digest(snapshot):
+        raise EgressReceiptError("receipt self digest is invalid")
+    artifact_file_digest: str | None = None
+    if artifact_bytes is not None:
+        if artifact_bytes != _canonical(snapshot):
+            raise EgressReceiptError("receipt artifact bytes are invalid")
+        artifact_file_digest = "sha256:" + hashlib.sha256(artifact_bytes).hexdigest()
+    return EgressReceiptValidation(
+        status=derive_egress_receipt_status(counters),
+        self_digest=str(snapshot["self_digest"]),
+        artifact_file_digest=artifact_file_digest,
+    )
+
+
 __all__ = [
     "EGRESS_RECEIPT_RECORD_TYPE",
+    "EGRESS_RECEIPT_V3_RECORD_TYPE",
     "EgressAttemptBinding",
+    "EgressAttemptBindingV3",
     "EgressReceiptError",
     "EgressReceiptValidation",
     "RECEIPT_COUNTER_FIELDS",
@@ -626,5 +868,7 @@ __all__ = [
     "egress_receipt_self_digest",
     "open_safe_directory",
     "persist_egress_receipt_v2",
+    "persist_egress_receipt_v3",
     "validate_egress_receipt_v2",
+    "validate_egress_receipt_v3",
 ]

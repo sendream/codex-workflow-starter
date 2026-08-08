@@ -31,6 +31,7 @@ from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
 from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
+from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
 
 
 def _digest(letter: str) -> str:
@@ -756,80 +757,24 @@ class LiveBoundaryTests(unittest.TestCase):
         with self.assertRaises(LiveBoundaryError):
             validate_canary_prelive_review(review, stage_digest=_digest("a"))
 
-    @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
-    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
-    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_scope_probe")
-    @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
     def test_runtime_only_review_uses_canary_preflight_without_inheriting_stage_c_m0(
         self,
-        _tree_check: mock.Mock,
-        scope_probe: mock.Mock,
-        old_preflight: mock.Mock,
-        authority_cls: mock.Mock,
     ) -> None:
-        authority_cls.return_value.verify_attestation.return_value = {
-            "attestation_ledger_head": _digest("a")
-        }
         packet = _packet()
-        review = {
-            "record_type": "stage_d_source_bound_prelive_review_v1",
-            "reviewer_id": "independent-runtime-reviewer",
-            "reviewed_head": "a" * 40,
-            "runtime_head": "b" * 40,
-            "source_digest": packet["stage_d_source_digest"],
-            "verdict": "PASS",
-            "scope": ["stage-d-runtime-closure"],
-            "model_calls": 0,
-            "credentials_read": False,
-            "permit_generated": False,
-            "authorization_generated": False,
-            "attestation_generated": False,
-            "non_authorizing": True,
-            "phase1b_readiness": {
-                "status": "canary-packet-preparation-only",
-                "can_prepare_single_use_canary_packet": True,
-                "can_authorize_or_run_canary": False,
-                "screen_formal": "hard-blocked",
-            },
-            "evidence": {
-                "template_status": "prepared-not-authorized",
-                "template_source_digest_matches": True,
-                "zero_model_tests": {"passed": 199, "failed": 0},
-            },
-            "limitations": ["local-only"],
-        }
-        packet["stage_d_prelive_review_digest"] = "sha256:" + hashlib.sha256(
-            json.dumps(review, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-        ).hexdigest()
-        packet["authorization_scope_digest"] = authorization_scope_digest(packet)
-        scope_probe.return_value = ReadScopeProbeResult(
-            passed=True, digest=_digest("7"), observations={}
-        )
         with mock.patch(
-            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
-            return_value=packet["codex_binary_digest"],
-        ), mock.patch(
-            "tools.ghb_phase1b.live_boundary.digest_codex_home",
-            return_value=packet["codex_home_digest"],
-        ), mock.patch(
-            "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
-            return_value={"digest": packet["codex_home_digest"]},
-        ), mock.patch(
-            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
-            return_value=packet["stage_d_source_digest"],
+            "tools.ghb_phase1b.live_boundary.validate_manifest"
+        ) as downstream, self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
         ):
-            permit = authorize_live_run(
+            authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
-                review=review,
+                review=_review(),
                 frozen=_frozen(),
                 source_root=Path.cwd(),
                 adapter_argv=tuple(packet["approved_argv"]),
-                runtime_commit=_runtime_commit(),
-                runtime_artifacts=_runtime_artifacts(),
             )
-        self.assertTrue(permit.boundary["preflight_digest"].startswith("sha256:"))
-        old_preflight.assert_not_called()
+        downstream.assert_not_called()
 
     def test_valid_packet_manifest_and_argv_are_bound(self) -> None:
         packet = _packet()
@@ -1004,7 +949,9 @@ class LiveBoundaryTests(unittest.TestCase):
 
     def test_runtime_artifacts_are_required_for_live_authorization(self) -> None:
         packet = _packet()
-        with self.assertRaises(LiveBoundaryError):
+        with self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
             authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
@@ -1021,7 +968,9 @@ class LiveBoundaryTests(unittest.TestCase):
     ) -> None:
         committed_digest.return_value = _digest("9")
         packet = _packet()
-        with self.assertRaises(LiveBoundaryError):
+        with self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
             authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
@@ -1032,7 +981,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
-        committed_digest.assert_called_once_with(Path.cwd(), _runtime_commit())
+        committed_digest.assert_not_called()
 
     def test_live_authorization_requires_external_attestation(self) -> None:
         packet = _packet()
@@ -1050,7 +999,9 @@ class LiveBoundaryTests(unittest.TestCase):
             "contract": artifacts["authority"]["contract"],
             "evidence": evidence,
         }
-        with self.assertRaises(LiveBoundaryError):
+        with self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
             authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
@@ -1070,7 +1021,9 @@ class LiveBoundaryTests(unittest.TestCase):
             "argv_mode": "unbounded",
         }
         with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
-            with self.assertRaises(LiveBoundaryError):
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
                 authorize_live_run(
                     manifest=_manifest(packet),
                     authorization_packet=packet,
@@ -1119,7 +1072,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.read_auth_metadata",
             return_value=drifted_metadata,
-        ) as auth_reader, self.assertRaises(LiveBoundaryError) as captured:
+        ) as auth_reader, self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
             authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
@@ -1130,19 +1085,16 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
-        self.assertEqual(captured.exception.failure_code, "auth_metadata_invalid")
-        auth_reader.assert_called_once_with(
-            Path("/opt/codex-home"),
-            provider_home_digest=packet["provider_home_digest"],
-            codex_home_digest=packet["codex_home_digest"],
-        )
+        auth_reader.assert_not_called()
 
     def test_authorize_rejects_stale_prelive_review_digest(self) -> None:
         packet = _packet()
         review = _review()
         review["review_record_digest"] = _digest("9")
         with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
-            with self.assertRaises(LiveBoundaryError):
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
                 authorize_live_run(
                     manifest=_manifest(packet),
                     authorization_packet=packet,
@@ -1159,7 +1111,9 @@ class LiveBoundaryTests(unittest.TestCase):
         packet["approved_argv"] = list(packet["approved_argv"])
         packet["approved_argv"][1] = "/tmp/codex_bridge.py"
         with mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"):
-            with self.assertRaises(LiveBoundaryError):
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
                 authorize_live_run(
                     manifest=_manifest(packet),
                     authorization_packet=packet,
@@ -1197,8 +1151,10 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
             return_value=packet["stage_d_source_digest"],
+        ), self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
         ):
-            permit = authorize_live_run(
+            authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
                 review=_review(),
@@ -1208,14 +1164,8 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
-        self.assertEqual(permit.boundary["authorization_id"], "approval-1")
-        self.assertRegex(
-            permit.boundary["read_scope_probe_digest"],
-            r"^sha256:[0-9a-f]{64}$",
-        )
-        self.assertRegex(permit.boundary_digest, r"^sha256:[0-9a-f]{64}$")
-        tree_check.assert_called_once()
-        preflight.assert_called_once()
+        tree_check.assert_not_called()
+        preflight.assert_not_called()
 
     @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
@@ -1246,8 +1196,10 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
             return_value=packet["stage_d_source_digest"],
+        ), self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
         ):
-            permit = authorize_live_run(
+            authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,
                 review=_review(),
@@ -1257,11 +1209,7 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
-        self.assertIsInstance(permit.boundary["approved_argv"], tuple)
-        self.assertIs(type(permit.boundary["authorization_id"]), str)
         self.assertEqual(hostile_authorization_id.callback_count, 0)
-        with self.assertRaises(TypeError):
-            permit.boundary["approved_argv"][0] = "/bin/sh"  # type: ignore[index]
 
     @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
     @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
@@ -1275,7 +1223,9 @@ class LiveBoundaryTests(unittest.TestCase):
             "decision": "phase1b_not_authorized",
         }
         packet = _packet()
-        with self.assertRaises(LiveBoundaryError):
+        with self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
             authorize_live_run(
                 manifest=_manifest(packet),
                 authorization_packet=packet,

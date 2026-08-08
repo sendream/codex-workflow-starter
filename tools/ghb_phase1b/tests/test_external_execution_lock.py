@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import importlib
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+E3 = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+E4 = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+DIGEST_A = "sha256:" + "a" * 64
+DIGEST_B = "sha256:" + "b" * 64
+
+
+class ExternalExecutionLockTests(unittest.TestCase):
+    def _module(self):
+        try:
+            return importlib.import_module("tools.ghb_phase1b.external_execution_lock")
+        except ModuleNotFoundError:
+            self.fail("external execution lock module is missing")
+
+    def _locked_root(self, raw: str):
+        lock = self._module()
+        root = Path(raw) / "authority"
+        root.mkdir(mode=0o700)
+        lock.create_external_execution_lock(
+            source_digest=DIGEST_A,
+            runtime_digest=DIGEST_B,
+            root=root,
+        )
+        return lock, root
+
+    def test_authority_record_is_canonical_private_and_locks_exact_e3_e4(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            lock, root = self._locked_root(raw)
+            record = lock.load_external_execution_lock(root=root)
+
+            self.assertEqual(record["record_type"], "stage_d_external_execution_lock_v1")
+            self.assertEqual(record["schema_version"], 1)
+            self.assertEqual(record["locked_generations"], [E3, E4])
+            self.assertEqual(record["permanently_locked_generations"], [E3])
+            self.assertEqual(record["source_digest"], DIGEST_A)
+            self.assertEqual(record["runtime_digest"], DIGEST_B)
+            self.assertEqual(record["revision"], 1)
+            self.assertEqual(record["self_digest"], lock.external_execution_lock_self_digest(record))
+            self.assertEqual(stat.S_IMODE((root / "external-execution-lock.json").stat().st_mode), 0o600)
+
+            for generation in (E3, E4):
+                with self.subTest(generation=generation), self.assertRaisesRegex(
+                    lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                ):
+                    lock.assert_generation_execution_allowed(generation, root=root)
+
+    def test_missing_corrupt_or_replaceable_authority_state_fails_closed(self) -> None:
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            missing = Path(raw) / "missing"
+            missing.mkdir(mode=0o700)
+            with self.assertRaisesRegex(
+                lock.ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
+                lock.assert_generation_execution_allowed(E4, root=missing)
+
+            _lock, root = self._locked_root(raw)
+            path = root / "external-execution-lock.json"
+            path.chmod(0o644)
+            with self.assertRaisesRegex(
+                lock.ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
+                lock.assert_generation_execution_allowed(E4, root=root)
+
+    def test_packet_issuance_seam_denies_before_pure_validator_for_both_generations(self) -> None:
+        authorization = importlib.import_module("tools.ghb_phase1b.authorization")
+        self.assertTrue(hasattr(authorization, "issue_authorization_packet"))
+        with tempfile.TemporaryDirectory() as raw:
+            lock, root = self._locked_root(raw)
+            with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
+                authorization, "validate_authorization_packet"
+            ) as validator:
+                for generation in (E3, E4):
+                    with self.subTest(generation=generation), self.assertRaisesRegex(
+                        lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                    ):
+                        authorization.issue_authorization_packet(
+                            {"experiment_generation": generation}
+                        )
+                validator.assert_not_called()
+
+    def test_public_authorized_coordinator_denies_before_permit_adapter_and_output(self) -> None:
+        coordinator = importlib.import_module("tools.ghb_phase1b.coordinator")
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            _lock, root = self._locked_root(raw)
+            output_root = Path(raw) / "output"
+            with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
+                coordinator, "authorize_live_run"
+            ) as permit, mock.patch.object(coordinator, "CommandAdapter") as adapter:
+                for generation in (E3, E4):
+                    with self.subTest(generation=generation), self.assertRaisesRegex(
+                        lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                    ):
+                        coordinator.run_authorized_screen(
+                            manifest={},
+                            review={},
+                            authorization_packet={"experiment_generation": generation},
+                            frozen=None,
+                            source_root=Path(raw),
+                            adapter_argv=(),
+                            output_root=output_root,
+                            projection_factory=lambda _trial, _root: b"x",
+                            evaluation_factory=lambda *_args: None,
+                        )
+                permit.assert_not_called()
+                adapter.assert_not_called()
+                self.assertFalse(output_root.exists())
+
+    def test_live_boundary_denies_before_manifest_permit_and_runtime_checks(self) -> None:
+        boundary = importlib.import_module("tools.ghb_phase1b.live_boundary")
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            _lock, root = self._locked_root(raw)
+            with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
+                boundary, "validate_manifest"
+            ) as manifest_spy, mock.patch.object(
+                boundary, "validate_live_boundary"
+            ) as permit_spy, mock.patch.object(
+                boundary, "assert_benchmark_tree_unchanged"
+            ) as runtime_spy:
+                for generation in (E3, E4):
+                    with self.subTest(generation=generation), self.assertRaisesRegex(
+                        lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                    ):
+                        boundary.authorize_live_run(
+                            manifest={},
+                            authorization_packet={"experiment_generation": generation},
+                            review={},
+                            frozen=None,
+                            source_root=Path(raw),
+                            adapter_argv=(),
+                        )
+                manifest_spy.assert_not_called()
+                permit_spy.assert_not_called()
+                runtime_spy.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

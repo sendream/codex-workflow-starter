@@ -27,6 +27,7 @@ from tools.ghb_phase1b.coordinator import (
 )
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.transport_canary import TransportCanaryResult
+from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
 
 
 class FakeRun:
@@ -132,7 +133,11 @@ class CoordinatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter, permit = authorized_adapter()
-            with self.assertRaises(CoordinatorError):
+            with mock.patch(
+                "tools.ghb_phase1b.coordinator._validate_transport_canary_report"
+            ) as canary_spy, self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
                 run_screen(
                     manifest=manifest(),
                     adapter=adapter,
@@ -142,6 +147,7 @@ class CoordinatorTests(unittest.TestCase):
                     projection_factory=projection,
                     evaluation_factory=evaluate,
                 )
+            canary_spy.assert_not_called()
             self.assertFalse((root / "screen").exists())
 
     def test_forged_passed_canary_mapping_is_rejected(self) -> None:

@@ -63,6 +63,7 @@ from tools.ghb_phase1b.egress_receipt import (
     EgressReceiptError,
     validate_egress_receipt_v2,
 )
+from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
 from tools.ghb_phase1b.transport_canary import (
     validate_historical_canary_evidence,
     validate_historical_persisted_transport_canary_report,
@@ -228,12 +229,13 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             ), mock.patch(
                 "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
                 side_effect=model_counter,
-            ) as model_invocation, self.assertRaises(LiveBoundaryError) as captured:
+            ) as model_invocation, self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
                 authority.return_value.verify_attestation.return_value = {
                     "attestation_ledger_head": _digest("a")
                 }
                 run_authorized_screen(**inputs)
-            self.assertEqual(captured.exception.failure_code, expected_code)
             adapter_popen.assert_not_called()
             bridge_popen.assert_not_called()
             model_invocation.assert_not_called()
@@ -361,7 +363,9 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
             side_effect=model_counter,
-        ) as model_invocation, self.assertRaises(LiveBoundaryError) as captured:
+        ) as model_invocation, self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ) as captured:
             authority.return_value.verify_attestation.return_value = {
                 "attestation_ledger_head": _digest("a")
             }
@@ -378,7 +382,6 @@ class StageDSecurityRegressionTests(unittest.TestCase):
                 runtime_commit=runtime_commit,
                 runtime_artifacts=artifacts,
             )
-        self.assertEqual(captured.exception.failure_code, "auth_metadata_invalid")
         self.assertNotIn(marker, str(captured.exception))
         adapter_popen.assert_not_called()
         bridge_popen.assert_not_called()

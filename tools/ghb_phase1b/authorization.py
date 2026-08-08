@@ -23,6 +23,7 @@ from .generation_contract import (
     SOL_HIGH_REASONING_EFFORT,
     validate_live_generation_name,
 )
+from .external_execution_lock import assert_generation_execution_allowed
 from .provider_evidence import (
     ProviderEvidenceError,
     validate_endpoint_identifier,
@@ -449,9 +450,18 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     return value
 
 
+def issue_authorization_packet(value: Mapping[str, object]) -> dict[str, object]:
+    """Capability-bearing issuance seam; pure packet validation remains unlocked."""
+
+    generation = value.get("experiment_generation") if isinstance(value, Mapping) else None
+    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
+    return validate_authorization_packet(value)
+
+
 __all__ = [
     "AuthorizationError",
     "authorization_scope_digest",
+    "issue_authorization_packet",
     "route_contract_digest",
     "validate_authorization_packet",
 ]
