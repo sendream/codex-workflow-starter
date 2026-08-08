@@ -155,7 +155,7 @@
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
 - Current phase：e1/e2 均 terminal；e3 Scheme A 规格已修订，runtime 未实现，Screen/Formal/M0 继续阻塞
-- Next safe action：由用户选择 Subagent-Driven 或 Inline 执行方式并另行授权；未授权前不改 runtime 或可执行验证源。获授权后也只执行本地/fake-upstream Task 0–12，不调用 Provider。
+- Next safe action：按已授权的 Subagent-Driven + TDD 流程执行本地/fake-upstream Task 0–12，并在 immutable implementation commit 停止；不调用 Provider。
 
 ## Knowledge Promotion
 

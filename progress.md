@@ -2,12 +2,12 @@
 
 ## Current Status
 
-- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A 书面设计和详细 TDD 实施计划已完成，等待用户决定是否授权执行计划
+- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A Task 0–12 已获准按 Subagent-Driven + TDD 开始本地/fake-upstream 零模型实施
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-complete / implementation-not-authorized / new-canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-authorized-local-zero-model / implementation-in-progress / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：等待用户是否另行授权执行 `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md`
-- Next Action：用户决定前不修改 runtime 或可执行验证源；如获授权，也只执行 Task 0–12 的本地/fake-upstream 零模型实现并在 immutable implementation commit 停止
+- Current focus：执行 `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` Task 0–12
+- Next Action：逐任务 RED→GREEN→独立 task review；完成后运行全量本地验证并在 immutable implementation commit 停止
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -17,7 +17,7 @@
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
 - 当前仅存在设计文档及五轮隔离设计审查记录；终局复核 `PASS`（C/I/M=`0/0/0`），其余 e3 阶段均未开始。
-- Blocked By：`e3-implementation=not-authorized`、`e3-runtime=not-implemented`；clean-checkout evidence、部署、新 Canary、Screen、Formal、M0 blocked
+- Blocked By：clean-checkout evidence、部署、新 Canary、Screen、Formal、M0 均未授权；本地实施不受阻塞
 
 ## Completed
 
@@ -165,14 +165,14 @@
 
 | item | value |
 |---|---|
-| Mode | plan-only |
+| Mode | implementation-authorized |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | explicit user approval to write the e3 implementation plan |
-| Allowed write scope | not-needed |
-| Prohibited actions | runtime/test code, implementation/evidence commit or push, run artifacts, deploy, Authority, Provider/Canary |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Write authorization | task |
+| Authorization source | explicit user approval on 2026-08-08 to continue with the recommended Subagent-Driven TDD plan |
+| Allowed write scope | `tools/ghb_phase1b/`, its tests, `task_plan.md`, `findings.md`, `progress.md`, and local commits through Task 12 |
+| Prohibited actions | push, clean-checkout evidence publication, deploy, Authority refresh, authorization issuance, Provider/API/model call, Canary, Screen, Formal, M0, Attestation, production |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Isolated Reviewer
 
@@ -351,5 +351,5 @@
 
 - Current artifact: e3 written design `6068e7ebc6402b98d071644a3026f57f436a4e81` plus Task 0–12 TDD implementation plan.
 - Current gate: written plan complete；implementation awaits separate explicit user authorization.
-- Current authority: plan-only; no runtime write or external-system authority.
-- Next transition: user selects an execution mode and explicitly authorizes plan execution, or keeps the implementation blocked.
+- Current authority: local/fake-upstream zero-model Task 0–12 implementation only; no external-system authority.
+- Next transition: finish reviewed local implementation and stop at the immutable implementation commit; later gates require separate authorization.

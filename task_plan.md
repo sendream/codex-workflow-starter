@@ -7,16 +7,16 @@
 
 ## Current phase
 
-- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 书面设计和详细 TDD 实施计划已完成，等待用户决定是否授权执行计划（后续阶段继续阻塞）
+- 阶段：e2 Canary 已失败并终止；方案 A 的 e3 Task 0–12 已获准按 Subagent-Driven + TDD 在本地/fake-upstream 实施（外部阶段继续阻塞）
 - Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-plan-complete / implementation-not-authorized / new-canary-not-authorized / screen-formal-blocked`
-- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（design+plan-only；尚未进入代码、部署或授权）；e2 已消费一次授权并终止
+- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-authorized-local-zero-model / implementation-in-progress / new-canary-not-authorized / screen-formal-blocked`
+- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（local implementation only；尚未部署或获得 live 授权）；e2 已消费一次授权并终止
 - 历史已部署 e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致；e3 尚无 runtime commit
 - 历史 e2 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 最新冻结 e2 测试证据：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；它是历史前置证据，不适用于尚未实现的 e3
-- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A 并授权编写 e3 计划；当前不授权执行计划、部署或 Provider 调用。
+- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A，并于 2026-08-08 授权执行 e3 Task 0–12；范围只含本地/fake-upstream 零模型实现和本地提交，不授权部署或 Provider 调用。
 
-## e3 Scheme A design and plan（implementation requires new authorization）
+## e3 Scheme A design and plan（local implementation authorized）
 
 - Design：`docs/superpowers/specs/2026-08-07-stage-d-e3-chatgpt-canary-remediation-design.md`
 - Plan：`docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md`
@@ -25,7 +25,7 @@
 - Auth/route：`chatgpt` → exact `chatgpt.com:443` / SNI `chatgpt.com`
 - Claim boundary：Guard 不做 TLS 解密，因此不声称强制 `/backend-api` path
 - Required fixes：auth-mode/route 机械绑定、失败 Egress Receipt 持久化、内层闭合诊断安全透传
-- 当前授权：plan-only；第五轮 fresh 隔离复核 `PASS`（C/I/M=`0/0/0`），用户随后明确授权编写计划；代码、测试修改、提交/推送、部署、Authority 和 live 阶段均未授权
+- 当前授权：Task 0–12 local implementation；采用 Subagent-Driven + TDD，可修改 `tools/ghb_phase1b/`、对应测试和根三文件并创建本地提交；push、部署、Authority、Provider/API/model 调用和所有 live 阶段均未授权
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
