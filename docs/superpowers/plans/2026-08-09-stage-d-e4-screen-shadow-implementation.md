@@ -8,9 +8,10 @@
 
 **Goal:** 在唯一最终冻结的 e4 candidate 上建立可审计的 1 Canary + 40 Screen shadow 路径并强制停止。
 
-**Architecture:** 先以 dormant APIs 建立 execution ledger、evidence、Formal deny、operator risk acceptance
-与 arm-specific decision contracts；每个提交保持完整 Stage-D GREEN。Task 9 最后一次性冻结 schedule、切换
-并 unlock e4；后续只产生独立 gate evidence，不再改 runtime。
+**Architecture:** Task 1 先在三个最早入口建立同时锁住 e3/e4 的 global external-execution lock，再以
+dormant APIs 建立 execution ledger、evidence、Formal deny、operator risk acceptance 与 arm-specific decision
+contracts；每个提交保持完整 Stage-D GREEN。Task 9 以最后一次代码编辑只解除 e4 lock，随后从 post-unlock
+tree 重算 closure 外摘要并运行全部 gates；后续只产生独立 gate evidence，不再改 runtime。
 
 **Tech Stack:** Python standard library、`unittest`、canonical JSON/SHA-256、POSIX fd/lock/fsync/atomic rename。
 
@@ -43,7 +44,7 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
 
 ### 0.2 Generation 与不变量
 
-- 当前 live candidate 只允许 e4；e3=`superseded-before-live / historical-parse-only`。
+- Task 1–8 无 live candidate：global external-execution lock 同时拒绝 e3/e4；Task 9 后只允许 e4。
 - e3 可被历史 parser 读取，但任何 live validator、permit、manifest、readiness、policy 或 receipt 都不得
   接受 e3 作为当前 Generation。
 - Task 9 是最终 runtime freeze。Task 10 起源码、runtime tests、starter-pack、benchmark 均只读。
@@ -51,6 +52,8 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
 - Formal 只保留 pure bundle/packet parser/validator；所有 execution/CLI/operator entrypoint 机械 hard deny，
   本轮不存在可消费的 Formal 120 permit。
 - 未提供真实业务项目路径；任何阶段都不得声称真实业务 production pilot。
+- Task 2–8 的每个 RED/GREEN/review gate 都继承 Task 1 global lock oracle：packet issuer、public coordinator、
+  live boundary 对 e3/e4 均在 permit/ledger/Adapter/Popen spies 前拒绝；任一提交缺少该 full-suite 证明即停止。
 
 ### 0.3 每阶段授权与停止
 
@@ -68,6 +71,7 @@ secret exposure、调用上限不可证明或缺少明确授权，立即停止�
 - Modify: `findings.md`
 - Modify: `progress.md`
 - Create ignored report: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-0-report.md`
+- Create non-authoritative archive: `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Forbidden: `tools/ghb_phase1b/**`, `starter-pack/**`, `experiments/generic-harness-benchmark/**`,
   existing/new `docs/evidence/*.json`
 
@@ -87,14 +91,31 @@ external PASS。
 ```bash
 python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json
 python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json
+PYTHONPATH=starter-pack/project/.agents/scripts python3 -c 'from pathlib import Path; from current_task_snapshot import load_current_task_snapshot; s=load_current_task_snapshot(Path(".")); assert s.source_status=="complete" and s.lifecycle_state=="plan-review-only" and s.risk_tier=="high" and s.impact_scope=="external-system" and s.task_id=="20260809-stage-d-e4-screen-shadow"'
 bash starter-pack/scripts/verify-workflow-self-check.sh
+wc -c task_plan.md findings.md progress.md
+test "$(wc -c < task_plan.md)" -lt 36000
+test "$(wc -c < findings.md)" -lt 36000
+test "$(wc -c < progress.md)" -lt 36000
+python3 - <<'PY'
+from pathlib import Path
+import hashlib, subprocess
+base = "4cdefb915d263e2d072b6a87d653253da8c167d4"
+archive = Path("docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md").read_bytes()
+for name in ("task_plan.md", "findings.md", "progress.md"):
+    marker = f"## {name} at {base}\n\n~~~~~markdown\n".encode()
+    archived = archive.split(marker, 1)[1].split(b"~~~~~\n", 1)[0]
+    assert archived == subprocess.check_output(["git", "show", f"{base}:{name}"])
+PY
 git diff --check
 git status --short
-git diff --name-only c89670bbdfed74d2e72394ef8a1e40346383ac7b
+git diff --name-only 4cdefb915d263e2d072b6a87d653253da8c167d4
+git diff --exit-code 4cdefb915d263e2d072b6a87d653253da8c167d4 -- tools/ghb_phase1b starter-pack experiments/generic-harness-benchmark docs/evidence
 ```
 
-另以 allowlist 检查 changed paths 只含五个 tracked 文档；检查 runtime/starter/benchmark/evidence JSON
-相对初始 HEAD 零差异。
+另以 allowlist 检查 changed paths 只含设计、计划、根三文件和一个历史归档；根三文件各 `<36000` bytes；
+归档 header 的 base commit/file digest/byte count 与 `4cdefb9` blobs 完全一致；检查
+runtime/starter/benchmark/evidence JSON 相对 round 2 base 零差异。
 
 **Commit**
 
@@ -108,7 +129,9 @@ git diff --name-only c89670bbdfed74d2e72394ef8a1e40346383ac7b
 Round 0 对 `c8f9098668a9957b168533649b54d677d74806de` 的 verdict 为 `FAIL`（High 5 / Medium 3）。
 Fix round 1 关闭 persistent ledger、Formal mechanical deny、operator risk claim、dormant migration order、
 arm-specific decisions、readiness v2 historical parser 与 root authority/count consistency；其独立提交为
-`docs(stage-d): harden e4 screen shadow plan`。fresh rereview 前 Task 1 不可请求授权。
+`docs(stage-d): harden e4 screen shadow plan`。Round 1 scoped review verdict 仍为 FAIL（High 4）：attempt/call
+accounting、global e3/e4 execution lock、post-unlock digest order、bounded root snapshot。Fix round 2 的独立提交
+为 `docs(stage-d): close e4 plan review gaps`；fresh rereview 前 Task 1 不可请求授权。
 
 **Allowed external actions**
 
@@ -118,49 +141,65 @@ arm-specific decisions、readiness v2 historical parser 与 root authority/count
 
 任一 validator 失败、出现非 allowlist path、状态提前 PASS，或需要改变 runtime 才能完成 Task 0。
 
-## Task 1：先建立持久 execution ledger、per-trial evidence 与 Receipt v3（dormant）
+## Task 1：先建立全局 execution lock、持久 ledger、per-trial evidence 与 Receipt v3
 
 **Files**
 
+- Create: `tools/ghb_phase1b/external_execution_lock.py`
 - Create: `tools/ghb_phase1b/execution_ledger.py`
 - Create: `tools/ghb_phase1b/trial_evidence.py`
 - Modify: `tools/ghb_phase1b/egress_receipt.py`
+- Modify: `tools/ghb_phase1b/authorization.py`
+- Modify: `tools/ghb_phase1b/coordinator.py`
+- Modify: `tools/ghb_phase1b/live_boundary.py`
+- Create: `tools/ghb_phase1b/tests/test_external_execution_lock.py`
 - Create: `tools/ghb_phase1b/tests/test_execution_ledger.py`
 - Create: `tools/ghb_phase1b/tests/test_trial_evidence.py`
 - Create: `tools/ghb_phase1b/tests/test_egress_receipt_v3.py`
-- Forbidden: generation switch、authorization/coordinator/Adapter live wiring、benchmark、evidence artifacts、starter-pack
+- Forbidden: e4 unlock/generation switch、Adapter/Guard invocation、benchmark、evidence artifacts、starter-pack
 
 **RED**
 
-先固定 authority-owned ledger v1 的 closed schema 和原子状态机。测试必须覆盖 generation+phase 唯一性、
-Screen `unopened→open→closed` 不可逆、40 Screen/41 generation-total cap、跨 permit/restart、reserve 后 crash、
-`invocation_started` 保守计数、单调 attempt ordinal、`replacement_of`、所有 typed failures 留痕、重复
-slot/root/ordinal、第 41 个 Screen 和第 42 个 total attempt。Receipt v3 与 unique evidence root 测试覆盖
+先证明 packet issuer、public coordinator、live boundary 的现有 e3/e4 路径尚未共享 authority-owned earliest
+execution lock。三个入口分别注入 permit/ledger/Adapter/Popen spies，e3/e4 都必须在所有 spy 前拒绝。
+再固定 ledger v1：测试分离 `attempt_record_count` 与 `conservative_model_call_count`，覆盖 generation+phase
+唯一性、Screen `unopened→open→closed` 不可逆、40 counted Screen/41 counted generation-total cap、跨
+permit/restart、reserve 后 crash、`invocation_started`/orphan 保守计数、单调 ordinal、所有 failure 留痕、
+每 slot 最多 2 attempts/1 replacement、replacement 仅允许持久 proof 的 `invocation_started=false` 原 attempt、
+第 41 个 counted Screen call、第 42 个 counted total call、第三个 attempt 和第二个 replacement。Receipt v3 与 unique evidence root 测试覆盖
 phase/trial/index/schedule/ledger-attempt binding。确认新模块/字段不存在而 RED；现有 full suite 保持 GREEN。
 
 **GREEN**
 
-实现 side-effect-bounded ledger API：同一锁内 reserve、pre-Popen `mark_invocation_started`、commit failure/
+先实现 global lock，并在三个最早入口同时接入；Task 1–8 lock set exact `{e3,e4}`，拒绝必须早于任何
+permit verify/consume、ledger reserve、Adapter/Guard 或子进程。record exact type
+`stage_d_external_execution_lock_v1`，含 locked/permanently-locked sets、source/runtime digest、revision/self
+digest，并用 owner/mode/inode checks、lock、fsync、atomic rename 更新；三个入口共享
+`assert_generation_execution_allowed()` 与 exact `generation-execution-locked`。再实现 side-effect-bounded ledger API：
+同一锁内 reserve、pre-Popen `mark_invocation_started`、commit failure/
 success、crash recovery、irreversible close，使用 inode/owner/mode checks、file+directory fsync 与 atomic rename。
-orphan reservation 不能证明未启动时按已调用计数；仅 committed `invocation_started=false` 的预注册 infra
-failure 可 replacement。实现 dormant Receipt v3/parser 和 evidence-root allocator，但不接入任何 live path。
+orphan reservation 不能证明未启动时增加 conservative call count；attempt records 单独计数。仅 committed
+`invocation_started=false`、`failure_stage=pre-popen`、`popen_attempted=false` 且具 persistent proof digest 的
+预注册 infra failure 可建立唯一 replacement。
+实现 dormant Receipt v3/parser 和 evidence-root allocator；除 earliest deny 外不接入 live execution。
 
 **Commands**
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools.ghb_phase1b.tests.test_execution_ledger tools.ghb_phase1b.tests.test_trial_evidence tools.ghb_phase1b.tests.test_egress_receipt_v3 -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools.ghb_phase1b.tests.test_external_execution_lock tools.ghb_phase1b.tests.test_execution_ledger tools.ghb_phase1b.tests.test_trial_evidence tools.ghb_phase1b.tests.test_egress_receipt_v3 -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
 git diff --check
 ```
 
 **Commit**
 
-`feat(stage-d): add dormant phase execution ledger`
+`feat(stage-d): lock external execution and add dormant ledger`
 
 **Review gate**
 
-独立 concurrency/evidence reviewer 从 crash snapshots 重放 ledger；确认 cap、failure retention、replacement 和
-closed phase 在 restart/permit change 后均 fail closed。Critical/Important=`0`。
+独立 concurrency/evidence reviewer 先证明三个 earliest-entry spies 全为 0，再从 crash snapshots 重放 ledger；
+确认 attempt/call 双计数、per-slot cap、failure retention、replacement 和 closed phase 在 restart/permit change
+后均 fail closed。Critical/Important=`0`。
 
 **Allowed external actions**
 
@@ -168,7 +207,8 @@ closed phase 在 restart/permit change 后均 fail closed。Critical/Important=`
 
 **Stop conditions**
 
-任何 ledger 更新非原子、orphan 不保守计数、failure 可丢失、closed 可重开、或 dormant API 被 live 调用。
+任何入口在 lock deny 前产生 side effect、e3/e4 任一可执行、ledger 更新非原子、attempt/call 混算、orphan
+不保守计数、单 slot 可第三次 attempt/第二次 replacement、failure 可丢失或 closed 可重开。
 
 ## Task 2：机械 hard-deny 本轮所有 Formal 执行入口
 
@@ -333,7 +373,7 @@ git diff --check
 
 测试 dormant e4 Route Contract v2、Readiness/Manifest v3、Canary report v3、persisted Canary receipt v2；
 e3/v2 records 由明确 historical parser 读取。特别覆盖 readiness v2 historical parse 可读但任何 current
-live validator 拒绝。测试此提交后 e4 public live entry 仍因 `live-generation-locked` 拒绝。
+live validator 拒绝。测试此提交后 e3/e4 public live entry 仍因 global external-execution lock 拒绝。
 
 **GREEN**
 
@@ -362,7 +402,7 @@ git diff --check
 
 **Stop conditions**
 
-任何 e4 live unlock、historical parser 被 live 调用、readiness v2 被 current validator 接受或 full suite 非 GREEN。
+任何 e3/e4 live unlock、historical parser 被 live 调用、readiness v2 被 current validator 接受或 full suite 非 GREEN。
 
 ## Task 6：建立 dormant Canary/Screen packet validators
 
@@ -402,7 +442,7 @@ git diff --check
 
 **Review gate**
 
-独立 authorization reviewer 证明 validation 无 side effects、e4 仍 locked、Formal 不可签发/消费。
+独立 authorization reviewer 证明 validation 无 side effects、e3/e4 仍 locked、Formal 不可签发/消费。
 
 **Allowed external actions**
 
@@ -410,7 +450,7 @@ git diff --check
 
 **Stop conditions**
 
-validator 有外部副作用、产生 executable permit、e4 被 unlock 或 Formal hard deny 被绕过。
+validator 有外部副作用、产生 executable permit、e3/e4 任一被 unlock 或 Formal hard deny 被绕过。
 
 ## Task 7：在 live lock 后纵向接入 dormant e4 Canary/Screen
 
@@ -431,7 +471,7 @@ validator 有外部副作用、产生 executable permit、e4 被 unlock 或 Form
 在 internal locked harness 中纵向覆盖：packet validate→ledger reserve→unique root→pre-Popen invocation mark→
 Adapter/Guard→Receipt v3→ledger commit/close。覆盖 40 roots/slots、all failures、crash recovery、permit change、
 restart、replacement、cap conservation、readiness v3、risk/decision digests、secret corpus。所有 public live
-entry 对 e4 仍返回 `live-generation-locked`；Formal 仍先返回 hard deny。
+entry 对 e3/e4 仍返回 global lock deny；Formal 仍先返回 hard deny。
 
 **GREEN**
 
@@ -453,7 +493,7 @@ git diff --check
 
 **Review gate**
 
-独立 vertical security review 重放 success/failure/crash，证明 ledger/receipt/root 一一对应、public e4 仍 locked、
+独立 vertical security review 重放 success/failure/crash，证明 ledger/receipt/root 一一对应、public e3/e4 仍 locked、
 Formal deny 最先执行。
 
 **Allowed external actions**
@@ -462,7 +502,7 @@ Formal deny 最先执行。
 
 **Stop conditions**
 
-任何 public e4 execution 可达、root/ledger/receipt 不一一对应、模板越界或 Formal spy 非零。
+任何 public e3/e4 execution 可达、root/ledger/receipt 不一一对应、模板越界或 Formal spy 非零。
 
 ## Task 8：封闭 dormant e4 跨层 mutation，保持 live locked
 
@@ -477,13 +517,15 @@ Formal deny 最先执行。
 
 构造跨层 matrix：generation/route/source/runtime/host/Authority/risk identity+method+time+artifact+review/
 predecessor/schedule/arm oracle inputs+exclusions+threshold/trial/root/receipt/ledger/cap/nonce 任一 mutation；e3
-injection、readiness v2 live injection、cross-permit/restart/crash/replacement、Screen 41st、total 42nd、closed
+injection、readiness v2 live injection、global lock bypass、cross-permit/restart/crash/replacement、第 41 个
+counted Screen call、第 42 个 counted generation call、单 slot 第三个 attempt/第二个 replacement、closed
 phase reopen、Formal public/CLI/operator call。每个 mutation 必须触达具体 fail-closed branch。
 
 **GREEN**
 
 只做关闭 mutation 所需的最小修复；不新增行为。所有攻击在出站前失败；orphan/不确定 invocation 按
-已调用计入 persistent ledger。所有 e4 public paths 仍 locked，Formal permit/ledger/Popen spies 为 0。
+已调用计入 conservative model-call counter。attempt records 独立守恒；所有 e3/e4 public paths 仍 locked，
+Formal permit/ledger/Popen spies 为 0。
 
 **Commands**
 
@@ -520,7 +562,7 @@ git diff --check
 - Modify: `tools/ghb_phase1b/manifest.py`
 - Modify: `tools/ghb_phase1b/transport_canary.py`
 - Modify: `tools/ghb_phase1b/coordinator.py`
-- Modify: generation/readiness non-secret fixtures whose digests necessarily bind final source
+- Create after unlock: runtime-closure-external schedule and derived-summary fixtures under `docs/evidence/`
 - Modify: `task_plan.md`, `findings.md`, `progress.md`
 - Create: one canonical non-secret e4 schedule/decision freeze record under `docs/evidence/`
 - Forbidden: benchmark changes；外部动作；Task 9 review 结束后的任何 runtime/test changes
@@ -533,10 +575,14 @@ constant 再补 bindings 会被测试抓住；Formal 始终 hard deny。
 
 **GREEN**
 
-同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests；机械重算 exact
-source/manifest/route/policy/guard/readiness/test receipt/ledger header；运行全部 validators；最后一处源码变化
-才把所有 live validators 从 locked 状态原子切到 e4。不得保留第二个 unlock flag 或兼容 live allowlist。
-Formal deny 不解锁。提交后 runtime immutable，Task 14 只能 validate/bind 此 schedule。
+同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests；确认 Task 1–8
+reviews/full suites；以最后一次代码编辑把 live validators 切到 e4，并只从 global lock 移除 e4，e3 永久
+historical/locked。不得保留第二个 unlock flag 或兼容 live allowlist，Formal deny 不解锁。unlock 后不得再改
+任何 runtime/test code；必须从 post-unlock tree 机械重算 source/runtime/materials/readiness/manifest/Test Receipt/
+route/policy/guard/ledger-header 全部摘要，把 schedule 与 derived-summary fixture 写在 runtime closure 外，再运行
+完整 suite、compileall、所有 validators 和零 drift checks。提交后再从 exact commit tree 重算 runtime/source
+closure bytes，并证明与 working-tree 生成的摘要逐项相等；review packet 绑定该 post-unlock commit，不让派生
+artifact 用 self-referential commit hash 代替 closure digest。Task 14 只能 validate/bind 此 schedule。
 
 **Commands**
 
@@ -556,8 +602,9 @@ git diff --exit-code 93f9997 -- experiments/generic-harness-benchmark
 
 **Review gate**
 
-独立 final source/security reviewer 从 commit 重建唯一 schedule 和全部 digests，证明 unlock 是最后变化、e3/
-readiness v2 live 拒绝、Formal hard deny、execution ledger cap 生效；C/I=`0` 后才可进入 Task 10。
+独立 final source/security reviewer 只从 post-unlock Task 9 commit 重建唯一 schedule 和全部摘要，证明 unlock
+是最后一次代码编辑、摘要产生在 unlock 之后且 fixture 在 runtime closure 外、e3/readiness v2 live 拒绝、
+Formal hard deny、双 ledger counters/caps 生效；任何 pre-unlock tree/review 一律无效。C/I=`0` 后才可进入 Task 10。
 
 **Allowed external actions**
 
@@ -565,8 +612,8 @@ readiness v2 live 拒绝、Formal hard deny、execution ledger cap 生效；C/I=
 
 **Stop conditions**
 
-任一 gate 失败、schedule 曾在 Task 9 外冻结/重冻、unlock 不是最后变化、benchmark drift、未解决 C/I，
-或 freeze 后仍需源码变化。
+任一 gate 失败、schedule 曾在 Task 9 外冻结/重冻、unlock 不是最后代码变化、任何摘要来自 pre-unlock tree、
+fixture 进入 runtime closure、benchmark drift、未解决 C/I，或 freeze 后仍需源码变化。
 
 ## Task 10：clean-checkout evidence 与独立源码复核
 
@@ -783,21 +830,24 @@ Task 9 schedule/decision digest 不完全相等。
 
 **RED**
 
-执行前验证第 41 个 Screen call、adaptive slot、重复 trial/root、index gap、wrong schedule、过期 risk acceptance、
+执行前验证第 41 个 counted Screen call、adaptive slot、重复 trial/root、index gap、wrong schedule、过期 risk acceptance、
 permit replay、runtime drift 都在出站前失败。任何 preflight 非 PASS 不启动 Screen。
 
 **GREEN**
 
 用户另行明确授权后只运行冻结的 40-slot schedule；每次调用先分配唯一 root 并检查剩余 cap。禁止 retry/
-追加；只有预注册的、可证明模型调用未开始的基础设施 replacement 规则可生效，且总 Screen 模型调用仍
-不超过 40。结束后关闭 workers，构造报告，独立 reviewer 重算 receipts、计数和所有 digests。
+追加；只有预注册且有持久 pre-Popen proof 的 `invocation_started=false` infrastructure failure 可在同一
+slot 建立一次 replacement。每 slot 最多两个 attempt records/一个 replacement，而总 Screen conservative
+model-call count 仍不超过 40。结束后关闭 workers，构造报告，独立 reviewer 分别重算 attempts、calls、
+receipts 与所有 digests。
 
 **Commands**
 
 执行 exact operator packet；每 attempt 前原子 reserve，Popen 前写 `invocation_started`，每个终态 commit
 Receipt/typed failure；每 slot 后运行 ledger/receipt/cap checkpoint。批次后运行 40-slot conservation、
 no-active-worker、permit consumption、risk-acceptance-window-at-start、runtime zero-diff 和 independent review
-validator。总轮次调用上限验证为 Canary `<=1` + Screen `<=40` = `<=41`。
+validator。负例固定第 41 个 counted Screen call、单 slot 第三个 attempt、第二个 replacement；总调用上限
+验证为 Canary conservative calls `<=1` + Screen conservative calls `<=40` = `<=41`。
 
 **Commit**
 

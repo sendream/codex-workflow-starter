@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** accepted design for a local implementation plan; runtime not implemented, external execution not authorized
+**Status:** Task 0 review round 2 fix; runtime not implemented, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -90,11 +90,22 @@ Task 9 之后禁止修改 `tools/ghb_phase1b/`、相关 runtime tests、benchmar
 live operator logic。若任何此类字节变化，所有 Task 9 之后的 evidence、push/host 绑定、Authority、
 permit 与 live 结果立即 stale，必须新建 successor generation；不得在 e4 内“补一个小修复”后继续。
 
-Task 1–8 全程维持 `live-generation-locked`：e3 已 historical-only，e4 的新对象只可由纯 parser、builder、
-validator 和 fake-upstream test 调用，任何 public live entrypoint 都必须拒绝 e4。每个中间提交都必须使
+Task 1 首先建立 authority-owned global external-execution lock，并在 packet issuer、public coordinator、
+live boundary 三个最早入口同时检查；检查必须早于 permit、ledger、Adapter、Guard 与 `Popen`。Task 1–8
+期间该锁同时拒绝 e3 与 e4：e3 即使旧路径仍存在也不可执行，e4 的新对象只可由纯 parser、builder、
+validator 和 fake-upstream test 调用。每个中间提交都必须使
 完整 Stage-D suite GREEN；不得提交“测试暂红、下一 Task 再接线”的半迁移状态。Task 9 才在一个提交内
-完成唯一一次 live Generation switch：冻结唯一 Screen schedule，切换所有 live validator 到 e4，并解除
-e4 live-generation lock。unlock 必须是该提交最后的行为；若此前任何 dormant 合同未复核，Task 9 停止。
+完成唯一一次 live Generation switch：冻结唯一 Screen schedule，切换所有 live validator 到 e4，并只把
+e4 从 global lock 中解除；e3 永久保留 historical/locked。unlock 必须是最后一次代码编辑；随后只能在
+runtime closure 外生成派生摘要、运行验证和提交，不能再改 runtime/test code。若此前任何 dormant 合同
+未复核，Task 9 停止。
+
+lock record 类型固定为 `stage_d_external_execution_lock_v1`，authority-owned state 至少包含
+`locked_generations={e3,e4}`、`permanently_locked_generations={e3}`、source/runtime digest、revision 和
+self digest；以 owner/mode/inode checks、同一互斥锁、file+directory fsync、atomic rename 更新。三个入口
+只能调用同一个 `assert_generation_execution_allowed()`，locked 时 exact deny
+`generation-execution-locked`。Task 9 只能在 source/runtime 全部代码编辑完成后原子移除 e4；任何操作都
+不得移除 e3，或创建绕开 global record 的第二套 allowlist。
 
 ## 5. e4 合同版本与历史读取
 
@@ -169,8 +180,14 @@ e4 live 以 authority-owned、持久、原子更新的
 Screen phase。Screen 从 `unopened` 单向进入 `open`，再进入 `closed`；`closed` 在任何新 permit、进程
 重启或主机重启后都不可重开。Canary 和 Screen 共享 generation 总上限 41，Screen 独立上限 40。
 
-Task 9 冻结的 40-slot schedule 预先写入 ledger header。每个实际尝试使用单调递增、不可复用的
-`attempt_ordinal`，并以原子事务完成：
+Task 9 冻结的 40-slot schedule 预先写入 ledger header。ledger 分离两个守恒量：
+
+- `attempt_record_count`：所有 reservation/attempt record 的数量；它不是模型调用数。每个 Screen slot
+  最多两个 attempt records（原 attempt + 最多一个 replacement），整个 Screen 最多 80 条 attempt records。
+- `conservative_model_call_count`：`invocation_started=true`，以及 crash/orphan 后无法持久证明未启动的 attempt
+  均计 1；Screen 上限 40，Generation 总上限为 Canary 1 + Screen 40 = 41。
+
+每个实际尝试使用单调递增、不可复用的 `attempt_ordinal`，并以原子事务完成：
 
 1. `reserve_attempt(slot_id, permit_digest, evidence_root_digest, replacement_of)`：持锁验证 generation、phase、
    schedule、permit、slot、Screen/total cap，追加 immutable `reserved` record 并 fsync；
@@ -178,14 +195,18 @@ Task 9 冻结的 40-slot schedule 预先写入 ledger header。每个实际尝�
 3. `commit_attempt(...)` 写入 success 或 typed failure、Receipt v3 digest、diagnostic digest 和终态；每一种
    validation/infra/provider/crash failure 都必须留下 record，不允许删除、覆盖或只写 aggregate；
 4. 进程重启时恢复 orphan reservation：无法证明 invocation 未开始的 reservation 按
-   `invocation_started=true` 计数并关闭其 attempt；只有已提交且明确 `invocation_started=false` 的预注册
-   infrastructure failure 才可建立 replacement，且新 attempt 必须带 `replacement_of=<prior ordinal>`。
+   `invocation_started=true` 计入 conservative call count 并关闭其 attempt；只有已提交、持久化
+   `invocation_started=false`、`failure_stage=pre-popen`、`popen_attempted=false`、带 typed infrastructure
+   failure 与完整 proof digest 的原 attempt
+   才可建立 replacement。每个 slot 最多一个 replacement；replacement 必须带
+   `replacement_of=<original ordinal>`，不能 replacement-of-replacement，也不能产生第三个 attempt record。
 
 reservation、transition、commit 和 phase close 使用同一 owner/mode/inode-checked lock、append/canonical
 snapshot、file+directory fsync 和 atomic rename 规则。跨 permit、跨 restart、crash window、replacement、
-第 41 个 Screen attempt、第 42 个 generation-total attempt、重复 ordinal/slot/root、closed phase reopen 都
-必须在出站前 fail closed。permit registry、execution ledger 与 Receipt 是相互校验的不同状态源，不能靠
-任一单独对象推导另两个对象已成功。
+第 41 个 counted Screen call、第 42 个 counted generation-total call、单 slot 第三个 attempt、第二个
+replacement、重复 ordinal/root、closed phase reopen 都必须在出站前 fail closed。pre-invocation attempt
+record 不消耗模型调用 cap，但仍永久保留并受 per-slot attempt/replacement cap。permit registry、execution
+ledger 与 Receipt 是相互校验的不同状态源，不能靠任一单独对象推导另两个对象已成功。
 
 ## 9. Per-trial Evidence Root 与 Egress Receipt v3
 
@@ -224,8 +245,9 @@ candidate output 来生成 threshold 或标签。
 
 Task 15 只执行该 schedule。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
-仅当预注册合同已定义、且证据证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行一次
-mechanical replacement；replacement 仍受总模型调用硬上限 40，原失败和 replacement 都保留，且
+仅当预注册合同已定义、且持久 proof 证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行
+一次 mechanical replacement；每 slot 最多两个 attempt records、最多一个 replacement；replacement 仍受
+总模型调用硬上限 40，原失败和 replacement 都保留，且
 独立 reviewer 必须判定其合同满足。无法证明未启动模型调用时按已消费计数并停止。
 
 Screen 报告必须证明：恰好 40 个预注册 slot，至多 40 次模型调用，trial/evidence-root/Receipt/permit/
@@ -239,17 +261,23 @@ Task 1–8 每个任务遵循 RED→GREEN→focused regression→full Stage-D GR
 Important 必须在进入下一任务前修复并复审。Minor 默认登记并后置，只有当 Minor 影响 admission、证据
 完整性、secret boundary、replay、调用上限或 claim truthfulness 时升级为 Important，当前任务内修复。
 
-Task 1–4 依次建立 dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
+Task 1–4 依次建立 global external-execution lock + dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
 schedule decision contract；Task 5–8 才建立 dormant e4 parser/validator/integration，且 live lock 始终保持。
-Task 9 在一个最终提交里先冻结 schedule/所有 digest，最后才切换并 unlock e4 live Generation。Task 9 是
-最后一次 runtime freeze。Task 10 以后：
+Task 9 先冻结 schedule，然后以最后一次代码编辑切换 live validators 并只解除 e4 lock；e3 仍永久 locked。
+unlock 后必须从 post-unlock tree 重新计算 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生
+摘要，摘要 fixture/record 位于 runtime closure 外，再运行完整 suite、compile 和 validators。独立 reviewer
+只接受包含这些 post-unlock 摘要的 Task 9 commit，不接受 unlock 前 tree 或摘要。派生摘要绑定的是 commit
+中 runtime/source closure 的 bytes；Task 9 提交后 reviewer 必须从 commit tree 再算并与 working-tree 生成值
+逐项相等，避免用 self-referential commit hash 代替 closure digest。Task 9 是最后一次 runtime
+freeze。Task 10 以后：
 
 - runtime、runtime tests、starter-pack 与 benchmark 全部只读；
 - evidence/root-state 提交不能夹带源码；
 - push、host、Authority、Canary、Screen admission、Screen execution 均为不同外部动作和 review gate；
 - 每个外部阶段只允许执行其任务明确列出的动作，前一阶段通过不推导后一阶段授权。
 
-Task 0 只允许本设计、配套 implementation plan、根三文件与 ignored SDD report；不允许修改 runtime、
+Task 0 只允许本设计、配套 implementation plan、根三文件、非当前 authority 的历史归档
+`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
 ## 12. 用户/运维唯一不可代理材料
@@ -277,7 +305,8 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 - e3 对象进入 e4 live admission，或 historical parser 被用作 live validator；
 - evidence root 不唯一、不安全、已存在或 Receipt v3 不可完整持久化；
 - operator risk acceptance 过期、身份/方法/raw artifact/review 不闭合，或被表述为 provider freshness/identity；
-- execution ledger reservation/commit/recovery 不原子、调用计数不确定、phase 已 closed 或试图跨 permit/restart 重开；
+- execution ledger reservation/commit/recovery 不原子、attempt/call 计数混淆、per-slot 两 attempt/一 replacement
+  或 Screen 40/Generation 41 counted-call cap 无法证明、phase 已 closed 或试图跨 permit/restart 重开；
 - 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
 - 缺少该阶段明确用户授权，permit 不存在/失效/已消费，或调用/时间上限无法强制；
 - Canary 非 PASS：e4 terminal，Screen 不得开始；
@@ -289,10 +318,11 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 ## 14. 验收标准
 
 设计实施完成的本地标准是：e4 live validator only、e3 historical-only/readiness-v2 historical parser、
-Receipt v3/per-trial root、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
+Receipt v3/per-trial root、global external-execution lock、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
 和 operator risk acceptance 均有正负 TDD 覆盖；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
-随后无 runtime delta。
+随后无 runtime delta。Task 9 review 只绑定 post-unlock commit；其派生摘要均从该 tree 重算，且摘要 fixture
+不进入 runtime closure。
 
 本轮外部终点的标准是：exact frozen e4 在各自独立授权下完成 1 Canary 和至多 40 Screen calls，
 Screen 证据被独立复核，随后记录 mandatory STOP。没有实际执行及证据前，任何文档不得把对应状态
