@@ -63,7 +63,7 @@
 
 ## Behavior Scenarios
 
-以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 e3 plan-only 状态为准。
+以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 `e3-local-implementation-complete` / immutable read-only stop 为准，未来 clean-checkout evidence 须另行授权。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|

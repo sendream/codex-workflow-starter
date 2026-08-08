@@ -279,32 +279,32 @@
 | Disposition | accepted |
 | Fallback | not-needed |
 
-## Reviewer Start Authority
+## Historical Reviewer Start Authority（Superseded / Complete）
 
 | item | value |
 |---|---|
-| Authority mode | task-authorized |
-| Authority source | explicit user request: 请子代理审核 |
+| Authority mode | historical `task-authorized`；consumed and no longer current |
+| Authority source | historical explicit user request: 请子代理审核 |
 | Scope | read-only reviewer |
 | Active task id | `20260805-ghb-stage-d-pre-canary-hardening` |
-| Run ID | `e3_design_rereview` |
+| Run ID | `e3_design_rereview`（historical / superseded） |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Authorized roles | architecture / security / state-consistency |
 | Max reviewers | 1 |
 | External model allowed | no；isolated local Codex subagent only |
-| Expires | reviewer completion |
-| Runtime policy status | allowed |
+| Expires | expired at reviewer completion |
+| Runtime policy status | historical run completed；no current authority |
 | Runtime-enforced budget | hard-timeout + hard-turn-limit + hard-file-limit |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 design / security / state consistency | PASS | accepted | no Critical / Important / Minor；written plan still requires explicit user authorization |
+| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | historical e3 design / security / state consistency | PASS | accepted | complete and superseded by the local implementation；no Critical / Important / Minor；the implementation authority is exhausted |
 
 ## Final Evidence Ledger
 
-以下 Ledger 同时保留 e2 历史结果和当前 e3 设计门；e2 `FAILED` 行的 notes 明确 terminal/no retry。
+以下 Ledger 同时保留 e2 历史结果和 e3 历史设计门记录；当前状态是 `e3-local-implementation-complete` / immutable read-only stop，e2 `FAILED` 行的 notes 明确 terminal/no retry。未来 clean-checkout evidence review 需新的单独授权。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
