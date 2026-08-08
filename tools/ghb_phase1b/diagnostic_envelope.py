@@ -57,6 +57,9 @@ _RECEIPT_STATUSES = frozenset(
         "missing",
     }
 )
+_POSTPROCESS_STATUSES = frozenset(
+    {"none", "candidate_output_invalid", "completion_authority_commit_failed"}
+)
 _CONFLICT_REASON_CODES = frozenset(
     {
         "diagnostic_on_zero_exit",
@@ -342,12 +345,15 @@ def derive_evidence_conflict(
     outer_process_fact: Mapping[str, object],
     inner_diagnostic: Mapping[str, object],
     receipt_status: str,
+    postprocess_status: str = "none",
 ) -> dict[str, object]:
     if (
         not _valid_outer_process_fact(outer_process_fact)
         or not _valid_inner_diagnostic(inner_diagnostic)
         or type(receipt_status) is not str
         or receipt_status not in _RECEIPT_STATUSES
+        or type(postprocess_status) is not str
+        or postprocess_status not in _POSTPROCESS_STATUSES
     ):
         return _closed_conflict({"unclassified_evidence_tuple"})
     outer = dict(outer_process_fact)
@@ -375,6 +381,15 @@ def derive_evidence_conflict(
             reasons.add("success_with_missing_or_invalid_receipt")
         elif receipt_status != "positive":
             reasons.add("success_with_nonpositive_receipt")
+    base_success = bool(
+        return_code == 0
+        and timed_out is False
+        and overflow is False
+        and status == "absent"
+        and receipt_status == "positive"
+    )
+    if postprocess_status != "none" and not base_success:
+        reasons.add("unclassified_evidence_tuple")
     return _closed_conflict(reasons)
 
 
@@ -393,17 +408,21 @@ def derive_canary_outcome(
     outer_process_fact: Mapping[str, object],
     inner_diagnostic: Mapping[str, object],
     receipt_status: str,
+    postprocess_status: str = "none",
 ) -> dict[str, object]:
     conflict = derive_evidence_conflict(
         outer_process_fact=outer_process_fact,
         inner_diagnostic=inner_diagnostic,
         receipt_status=receipt_status,
+        postprocess_status=postprocess_status,
     )
     valid = (
         _valid_outer_process_fact(outer_process_fact)
         and _valid_inner_diagnostic(inner_diagnostic)
         and type(receipt_status) is str
         and receipt_status in _RECEIPT_STATUSES
+        and type(postprocess_status) is str
+        and postprocess_status in _POSTPROCESS_STATUSES
     )
     outer = dict(outer_process_fact) if type(outer_process_fact) is dict else {}
     inner = dict(inner_diagnostic) if type(inner_diagnostic) is dict else {}
@@ -441,8 +460,23 @@ def derive_canary_outcome(
         derivation = "outer_fallback"
         failure = _outer_failure_tuple(outer)
     elif clean_success and inner["status"] == "absent":
-        derivation = "success"
-        failure = (None, None, None)
+        if postprocess_status == "none":
+            derivation = "success"
+            failure = (None, None, None)
+        elif postprocess_status == "candidate_output_invalid":
+            derivation = "outer_fallback"
+            failure = ("candidate_output", "candidate_output_invalid", False)
+        elif postprocess_status == "completion_authority_commit_failed":
+            derivation = "outer_fallback"
+            failure = (
+                "authority",
+                "completion_authority_commit_failed",
+                False,
+            )
+        else:  # pragma: no cover - exact registry gate above
+            derivation = "evidence_conflict"
+            conflict = _closed_conflict({"unclassified_evidence_tuple"})
+            failure = ("provider", "unknown_nonzero_exit", False)
     else:
         derivation = "evidence_conflict"
         conflict = _closed_conflict({"unclassified_evidence_tuple"})

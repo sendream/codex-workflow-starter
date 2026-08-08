@@ -94,6 +94,7 @@ def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str
         raise AdapterError("outer stderr artifact input is invalid")
     root_fd = -1
     file_fd = -1
+    bound_fd = -1
     temp_name: str | None = None
     published_inode: tuple[int, int] | None = None
     try:
@@ -138,8 +139,6 @@ def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str
             or staged.st_size != len(stderr)
         ):
             raise OSError
-        os.close(file_fd)
-        file_fd = -1
         os.link(
             temp_name,
             final_name,
@@ -151,15 +150,52 @@ def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str
         os.unlink(temp_name, dir_fd=root_fd)
         temp_name = None
         os.fsync(root_fd)
-        committed = os.stat(final_name, dir_fd=root_fd, follow_symlinks=False)
+        owned = os.fstat(file_fd)
         if (
-            not stat.S_ISREG(committed.st_mode)
-            or stat.S_IMODE(committed.st_mode) != 0o600
-            or committed.st_nlink != 1
-            or committed.st_size != len(stderr)
-            or (committed.st_dev, committed.st_ino) != published_inode
+            not stat.S_ISREG(owned.st_mode)
+            or stat.S_IMODE(owned.st_mode) != 0o600
+            or owned.st_nlink != 1
+            or owned.st_size != len(stderr)
+            or (owned.st_dev, owned.st_ino) != published_inode
         ):
             raise OSError
+        bound_fd = os.open(
+            final_name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
+        bound = os.fstat(bound_fd)
+        expected_identity = (
+            owned.st_dev,
+            owned.st_ino,
+            owned.st_mode,
+            owned.st_nlink,
+            owned.st_size,
+        )
+        if (
+            bound.st_dev,
+            bound.st_ino,
+            bound.st_mode,
+            bound.st_nlink,
+            bound.st_size,
+        ) != expected_identity:
+            raise OSError
+        # Rebind the pathname to the still-open owned descriptor immediately
+        # before success.  The second observation catches a replacement made
+        # after the first no-follow lookup; the later consumer repeats this
+        # descriptor/path identity check after reading.
+        for _ in range(2):
+            committed = os.stat(
+                final_name, dir_fd=root_fd, follow_symlinks=False
+            )
+            if (
+                committed.st_dev,
+                committed.st_ino,
+                committed.st_mode,
+                committed.st_nlink,
+                committed.st_size,
+            ) != expected_identity:
+                raise OSError
         published_inode = None
         return root / final_name, "sha256:" + hashlib.sha256(stderr).hexdigest()
     except Exception:
@@ -184,7 +220,7 @@ def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str
                 pass
         raise AdapterError("outer stderr persistence failed") from None
     finally:
-        for fd in (file_fd, root_fd):
+        for fd in (bound_fd, file_fd, root_fd):
             if fd >= 0:
                 try:
                     os.close(fd)

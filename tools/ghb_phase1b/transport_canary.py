@@ -13,8 +13,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping
 
-from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
+from .adapter import (
+    AgentRequest,
+    AgentRun,
+    AdapterError,
+    AuthorizedCommandAdapter,
+    _persist_outer_stderr_artifact,
+)
 from .case_contract import CaseContractError, parse_candidate_trial_output
+from .codex_bridge import BridgeError, validate_live_bridge_argv
 from .diagnostic_envelope import (
     build_outer_process_fact,
     derive_canary_outcome,
@@ -37,12 +44,14 @@ from .live_boundary import LiveRunPermit
 from .egress_guard import (
     EGRESS_GUARD_ID,
     EgressGuardError,
+    egress_guard_record,
 )
 from .egress_receipt import (
     EGRESS_RECEIPT_RECORD_TYPE,
     EgressAttemptBinding,
     EgressReceiptError,
     EgressReceiptValidation,
+    RECEIPT_LIMIT_FIELDS,
     open_safe_directory,
     validate_egress_receipt_v2,
 )
@@ -84,6 +93,24 @@ def _json_digest(value: object) -> str:
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return _digest(payload)
+
+
+def _require_exact_json_tree(value: object) -> None:
+    """Reject behavior-bearing JSON lookalikes before any callback can run."""
+
+    if type(value) is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise ValueError("transport canary JSON key type is invalid")
+            _require_exact_json_tree(item)
+        return
+    if type(value) is list:
+        for item in value:
+            _require_exact_json_tree(item)
+        return
+    if value is None or type(value) in {str, int, bool}:
+        return
+    raise ValueError("transport canary JSON value type is invalid")
 
 
 def _completion_reservation_binding(
@@ -394,7 +421,10 @@ def persist_transport_canary_receipt(
     if relative.is_absolute() or ".." in relative.parts:
         raise ValueError("transport canary report path is not relative")
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    validate_persisted_transport_canary_report(report)
+    validate_persisted_transport_canary_report(
+        report,
+        artifact_root=receipt_root,
+    )
     if report.get("report_digest") != value.report_digest:
         raise ValueError("transport canary receipt report digest drifted")
     report_bytes_digest = _digest(report_path.read_bytes())
@@ -496,7 +526,10 @@ def load_transport_canary_receipt(path: Path) -> TransportCanaryResult:
     if source["report_storage_status"] != "retained-in-receipt-root":
         raise ValueError("transport canary source record storage status is invalid")
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    validate_persisted_transport_canary_report(report)
+    validate_persisted_transport_canary_report(
+        report,
+        artifact_root=path.parent,
+    )
     if report["passed"] is True:
         try:
             validate_generation_completion_record(
@@ -560,6 +593,8 @@ def _validate_canary_egress_receipt(
     root: Path,
     expected_root_identity: tuple[int, int],
     expected_binding: EgressAttemptBinding,
+    expected_policy_digest: str,
+    expected_limits: Mapping[str, int],
 ) -> EgressReceiptValidation:
     """Require a canonical persisted artifact with positive closed facts."""
 
@@ -636,33 +671,73 @@ def _validate_canary_egress_receipt(
         raise EgressGuardError("transport canary egress receipt is invalid") from None
     if artifact != canonical:
         raise EgressGuardError("transport canary egress artifact bytes drifted")
-    limits = receipt.get("limits")
-    policy_digest = receipt.get("policy_digest")
-    if type(limits) is not dict or type(policy_digest) is not str:
-        raise EgressGuardError("transport canary egress receipt validation input is invalid")
     try:
         return validate_egress_receipt_v2(
             receipt,
             expected_binding=expected_binding,
-            expected_policy_digest=policy_digest,
-            expected_limits=limits,
+            expected_policy_digest=expected_policy_digest,
+            expected_limits=expected_limits,
             artifact_bytes=artifact,
         )
     except EgressReceiptError:
         raise EgressGuardError("transport canary egress receipt is invalid") from None
 
 
-def _read_outer_stderr_artifact(
-    run: AgentRun,
-    *,
-    root: Path,
-    expected_root_identity: tuple[int, int],
+def _expected_egress_receipt_contract(
+    permit: LiveRunPermit,
+) -> tuple[str, dict[str, int]]:
+    """Rebuild Receipt expectations without reading producer Receipt fields."""
+
+    if type(permit) is not LiveRunPermit:
+        raise ValueError("transport canary permit is invalid")
+    boundary = permit.boundary
+    approved = boundary.get("approved_argv")
+    approved_executable = boundary.get("approved_executable")
+    source_root = boundary.get("source_root")
+    if (
+        type(approved) is not tuple
+        or not approved
+        or any(type(item) is not str for item in approved)
+        or type(approved_executable) is not str
+        or type(source_root) is not str
+    ):
+        raise ValueError("transport canary approved route is invalid")
+    expected_entrypoint = (
+        Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py"
+    ).resolve()
+    try:
+        runtime = validate_live_bridge_argv(
+            approved,
+            approved_executable=approved_executable,
+            expected_entrypoint=expected_entrypoint,
+        )
+        route = runtime.auth_route_contract()
+        if route["self_digest"] != boundary.get("auth_route_contract_digest"):
+            raise ValueError("transport canary Auth Route digest drifted")
+        policy = egress_guard_record(auth_route_contract=route)
+    except (BridgeError, EgressGuardError, TypeError, ValueError):
+        raise ValueError("transport canary Receipt expectation rebuild failed") from None
+    host_socket = policy.get("host_socket")
+    policy_digest = policy.get("self_digest")
+    if type(host_socket) is not dict or type(policy_digest) is not str:
+        raise ValueError("transport canary Receipt expectation is invalid")
+    limits: dict[str, int] = {}
+    for field in RECEIPT_LIMIT_FIELDS:
+        value = host_socket.get(field)
+        if type(value) is not int or value < 1:
+            raise ValueError("transport canary Receipt limit is invalid")
+        limits[field] = value
+    return policy_digest, limits
+
+
+def _read_bound_outer_stderr_bytes(
+    *, root: Path, expected_root_identity: tuple[int, int] | None
 ) -> bytes:
     root_fd = -1
     fd = -1
     try:
         root_fd, root_identity = open_safe_directory(root)
-        if root_identity != expected_root_identity:
+        if expected_root_identity is not None and root_identity != expected_root_identity:
             raise OSError
         fd = os.open(
             "outer-stderr.bin",
@@ -688,21 +763,33 @@ def _read_outer_stderr_artifact(
                 raise OSError
             chunks.append(chunk)
         after = os.fstat(fd)
-        if (
+        descriptor_identity = (
             before.st_dev,
             before.st_ino,
+            before.st_mode,
             before.st_nlink,
             before.st_size,
-        ) != (
+        )
+        if descriptor_identity != (
             after.st_dev,
             after.st_ino,
+            after.st_mode,
             after.st_nlink,
             after.st_size,
         ):
             raise OSError
-        artifact = b"".join(chunks)
-        if artifact != run.stderr:
+        rebound = os.stat(
+            "outer-stderr.bin", dir_fd=root_fd, follow_symlinks=False
+        )
+        if descriptor_identity != (
+            rebound.st_dev,
+            rebound.st_ino,
+            rebound.st_mode,
+            rebound.st_nlink,
+            rebound.st_size,
+        ):
             raise OSError
+        artifact = b"".join(chunks)
         return artifact
     except (OSError, EgressReceiptError):
         raise ValueError("outer stderr artifact is unavailable or drifted") from None
@@ -711,6 +798,21 @@ def _read_outer_stderr_artifact(
             os.close(fd)
         if root_fd >= 0:
             os.close(root_fd)
+
+
+def _read_outer_stderr_artifact(
+    run: AgentRun,
+    *,
+    root: Path,
+    expected_root_identity: tuple[int, int],
+) -> bytes:
+    artifact = _read_bound_outer_stderr_bytes(
+        root=root,
+        expected_root_identity=expected_root_identity,
+    )
+    if type(run) is not AgentRun or artifact != run.stderr:
+        raise ValueError("outer stderr artifact is unavailable or drifted")
+    return artifact
 
 
 def _utc_now() -> str:
@@ -763,6 +865,7 @@ _LIVE_REPORT_FIELDS = _HISTORICAL_REPORT_FIELDS | frozenset(
         "inner_diagnostic",
         "evidence_conflict",
         "failure_derivation",
+        "postprocess_status",
         "egress_receipt_status",
         "egress_receipt_self_digest",
         "egress_artifact_file_digest",
@@ -779,7 +882,8 @@ def validate_historical_persisted_transport_canary_report(
 ) -> dict[str, object]:
     """Validate a canonical report without trusting a producer status field."""
 
-    if not isinstance(value, Mapping):
+    _require_exact_json_tree(value)
+    if type(value) is not dict:
         raise ValueError("transport canary report fields are not closed")
     report_fields = set(value)
     legacy_report = report_fields == _LEGACY_REPORT_FIELDS
@@ -952,14 +1056,18 @@ def validate_historical_persisted_transport_canary_report(
 def validate_persisted_transport_canary_report(
     value: object,
     *,
+    artifact_root: Path,
     expected_source_digest: str | None = None,
     expected_verification_source_digest: str | None = None,
     expected_source_record_digest: str | None = _HISTORICAL_SOURCE_RECORD_DIGEST,
 ) -> dict[str, object]:
     """Validate only the source-bound live e3/v2 report contract."""
 
-    if not isinstance(value, Mapping) or set(value) != _LIVE_REPORT_FIELDS:
+    _require_exact_json_tree(value)
+    if type(value) is not dict or set(value) != _LIVE_REPORT_FIELDS:
         raise ValueError("transport canary v2 report fields are not closed")
+    if type(artifact_root) is not type(Path()) or not artifact_root.is_absolute():
+        raise ValueError("transport canary v2 artifact root is invalid")
     report = dict(value)
     if report["record_type"] != "stage-d-transport-canary-v2":
         raise ValueError("transport canary v2 report type is invalid")
@@ -1028,9 +1136,22 @@ def validate_persisted_transport_canary_report(
         outer_process_fact=report["outer_process_fact"],
         inner_diagnostic=report["inner_diagnostic"],
         receipt_status=report["egress_receipt_status"],
+        postprocess_status=report["postprocess_status"],
     )
     if "unclassified_evidence_tuple" in outcome["evidence_conflict"]["reason_codes"]:
         raise ValueError("transport canary v2 evidence objects are malformed")
+    outer_stderr = _read_bound_outer_stderr_bytes(
+        root=artifact_root,
+        expected_root_identity=None,
+    )
+    rebuilt_outer = build_outer_process_fact(
+        return_code=report["outer_process_fact"]["return_code"],
+        timed_out=report["outer_process_fact"]["timed_out"],
+        overflow=report["outer_process_fact"]["overflow"],
+        stderr=outer_stderr,
+    )
+    if report["outer_process_fact"] != rebuilt_outer:
+        raise ValueError("transport canary v2 outer stderr artifact drifted")
     if report["outer_process_fact"]["return_code"] != report["return_code"]:
         raise ValueError("transport canary v2 outer return code drifted")
     if report["passed"] is False:
@@ -1042,25 +1163,15 @@ def validate_persisted_transport_canary_report(
     if report["evidence_conflict"] != outcome["evidence_conflict"]:
         raise ValueError("transport canary v2 evidence conflict drifted")
     derivation = report["failure_derivation"]
-    post_process_failure = (
-        report["failure_stage"], report["failure_code"], report["failure_retryable"]
-    ) in {
-        ("candidate_output", "candidate_output_invalid", False),
-        ("authority", "completion_authority_commit_failed", False),
-    }
-    if post_process_failure:
-        if outcome["passed"] is not True or derivation != "outer_fallback":
-            raise ValueError("transport canary v2 post-process derivation is invalid")
-    else:
-        for field in (
-            "passed",
-            "failure_derivation",
-            "failure_stage",
-            "failure_code",
-            "failure_retryable",
-        ):
-            if report[field] != outcome[field]:
-                raise ValueError(f"transport canary v2 {field} derivation drifted")
+    for field in (
+        "passed",
+        "failure_derivation",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+    ):
+        if report[field] != outcome[field]:
+            raise ValueError(f"transport canary v2 {field} derivation drifted")
     if report["passed"] is True:
         if any(
             report[field] is not None
@@ -1277,6 +1388,9 @@ def run_transport_canary(
         boundary_digest=permit.boundary_digest,
         auth_route_contract_digest=str(boundary["auth_route_contract_digest"]),
     )
+    expected_policy_digest, expected_receipt_limits = (
+        _expected_egress_receipt_contract(permit)
+    )
     request = AgentRequest(
         trial_id="stage-d-transport-canary",
         workspace=workspace,
@@ -1313,6 +1427,10 @@ def run_transport_canary(
             failure_retryable=False,
             invocation_started=False,
         )
+        try:
+            _persist_outer_stderr_artifact(root, run.stderr)
+        except AdapterError:
+            pass
     outer_stderr_valid = True
     try:
         outer_stderr = _read_outer_stderr_artifact(
@@ -1339,6 +1457,8 @@ def run_transport_canary(
             root=root,
             expected_root_identity=root_identity,
             expected_binding=expected_attempt_binding,
+            expected_policy_digest=expected_policy_digest,
+            expected_limits=expected_receipt_limits,
         )
         egress_receipt_status = validation.status
         egress_receipt_self_digest = validation.self_digest
@@ -1349,10 +1469,12 @@ def run_transport_canary(
         egress_receipt_status = "invalid"
         egress_receipt_self_digest = None
         egress_artifact_file_digest = None
+    postprocess_status = "none"
     outcome = derive_canary_outcome(
         outer_process_fact=outer_process_fact,
         inner_diagnostic=inner_diagnostic,
         receipt_status=egress_receipt_status,
+        postprocess_status=postprocess_status,
     )
     passed = bool(outcome["passed"])
     failure_derivation = outcome["failure_derivation"]
@@ -1364,11 +1486,19 @@ def run_transport_canary(
         try:
             parse_candidate_trial_output(run.stdout, channel_mode="rpc")
         except (CaseContractError, TypeError, ValueError):
-            passed = False
-            failure_derivation = "outer_fallback"
-            failure_stage = "candidate_output"
-            failure_code = "candidate_output_invalid"
-            failure_retryable = False
+            postprocess_status = "candidate_output_invalid"
+            outcome = derive_canary_outcome(
+                outer_process_fact=outer_process_fact,
+                inner_diagnostic=inner_diagnostic,
+                receipt_status=egress_receipt_status,
+                postprocess_status=postprocess_status,
+            )
+            passed = bool(outcome["passed"])
+            failure_derivation = outcome["failure_derivation"]
+            failure_stage = outcome["failure_stage"]
+            failure_code = outcome["failure_code"]
+            failure_retryable = outcome["failure_retryable"]
+            evidence_conflict = outcome["evidence_conflict"]
     failure_diagnostic = (
         None
         if passed
@@ -1400,6 +1530,7 @@ def run_transport_canary(
         "failure_code": failure_code,
         "failure_retryable": failure_retryable,
         "failure_derivation": failure_derivation,
+        "postprocess_status": postprocess_status,
         "failure_diagnostic": failure_diagnostic,
         "failure_diagnostic_status": (
             "none" if passed else ("available" if failure_diagnostic is not None else "not-retained")
@@ -1485,13 +1616,23 @@ def run_transport_canary(
                 root=generation_state_root_from_boundary(boundary),
             )
         except Exception:
-            passed = False
-            failure_stage = "authority"
-            failure_code = "completion_authority_commit_failed"
+            postprocess_status = "completion_authority_commit_failed"
+            outcome = derive_canary_outcome(
+                outer_process_fact=outer_process_fact,
+                inner_diagnostic=inner_diagnostic,
+                receipt_status=egress_receipt_status,
+                postprocess_status=postprocess_status,
+            )
+            passed = bool(outcome["passed"])
+            failure_derivation = outcome["failure_derivation"]
+            failure_stage = outcome["failure_stage"]
+            failure_code = outcome["failure_code"]
+            failure_retryable = outcome["failure_retryable"]
+            evidence_conflict = outcome["evidence_conflict"]
             failure_diagnostic = {
-                "stage": "authority",
-                "code": "completion_authority_commit_failed",
-                "retryable": False,
+                "stage": failure_stage,
+                "code": failure_code,
+                "retryable": failure_retryable,
             }
             failure_summary = _digest(
                 json.dumps(
@@ -1501,16 +1642,16 @@ def run_transport_canary(
                     ensure_ascii=False,
                 ).encode("utf-8")
             )
-            failure_retryable = False
-            failure_derivation = "outer_fallback"
             body.pop("report_digest", None)
             body.update(
                 {
-                    "passed": False,
+                    "passed": passed,
                     "failure_stage": failure_stage,
                     "failure_code": failure_code,
                     "failure_retryable": failure_retryable,
                     "failure_derivation": failure_derivation,
+                    "postprocess_status": postprocess_status,
+                    "evidence_conflict": evidence_conflict,
                     "failure_diagnostic": failure_diagnostic,
                     "failure_diagnostic_status": "available",
                     "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
@@ -1590,7 +1731,9 @@ def run_transport_canary(
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[report_digest] = result
     validate_persisted_transport_canary_report(
-        body, expected_source_digest=str(boundary["stage_d_source_digest"])
+        body,
+        artifact_root=root,
+        expected_source_digest=str(boundary["stage_d_source_digest"]),
     )
     _write_report(root, body)
     report_bytes_digest = _digest((root / "canary-report.json").read_bytes())

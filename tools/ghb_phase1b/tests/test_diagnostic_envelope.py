@@ -311,6 +311,11 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
             "invalid",
             "missing",
         )
+        postprocess_statuses = (
+            "none",
+            "candidate_output_invalid",
+            "completion_authority_commit_failed",
+        )
         accepted_raw = _wire(_valid_envelope())
         raw_for_inner = {
             "absent": b"",
@@ -324,8 +329,20 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
             "outer_fallback": 0,
             "success": 0,
         }
-        for return_code, timed_out, overflow, inner_status, receipt_status in itertools.product(
-            returns, booleans, booleans, inner_statuses, receipt_statuses
+        for (
+            return_code,
+            timed_out,
+            overflow,
+            inner_status,
+            receipt_status,
+            postprocess_status,
+        ) in itertools.product(
+            returns,
+            booleans,
+            booleans,
+            inner_statuses,
+            receipt_statuses,
+            postprocess_statuses,
         ):
             with self.subTest(
                 return_code=return_code,
@@ -333,6 +350,7 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
                 overflow=overflow,
                 inner_status=inner_status,
                 receipt_status=receipt_status,
+                postprocess_status=postprocess_status,
             ):
                 raw = raw_for_inner[inner_status]
                 outer = build_outer_process_fact(
@@ -346,6 +364,7 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
                     outer_process_fact=outer,
                     inner_diagnostic=inner,
                     receipt_status=receipt_status,
+                    postprocess_status=postprocess_status,
                 )
                 expected_outer_success = (
                     return_code == 0 and not timed_out and not overflow
@@ -359,13 +378,18 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
                 elif not expected_outer_success and inner_status in {"absent", "rejected"}:
                     expected_derivation = "outer_fallback"
                 elif expected_outer_success and inner_status == "absent":
-                    expected_derivation = "success"
+                    expected_derivation = (
+                        "success"
+                        if postprocess_status == "none"
+                        else "outer_fallback"
+                    )
                 else:  # pragma: no cover - the table should expose a specification gap
                     self.fail("the hand-derived table did not classify an evidence tuple")
                 outcome = derive_canary_outcome(
                     outer_process_fact=outer,
                     inner_diagnostic=inner,
                     receipt_status=receipt_status,
+                    postprocess_status=postprocess_status,
                 )
                 self.assertEqual(
                     set(outcome),
@@ -400,7 +424,7 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
                         outcome["failure_retryable"],
                     )
                 derivation_counts[expected_derivation] += 1
-        self.assertEqual(sum(derivation_counts.values()), 288)
+        self.assertEqual(sum(derivation_counts.values()), 864)
         self.assertTrue(all(count > 0 for count in derivation_counts.values()))
 
     def test_unclassified_or_malformed_evidence_fails_closed(self) -> None:
@@ -416,6 +440,7 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
             outer_process_fact=outer,
             inner_diagnostic=malformed_inner,
             receipt_status="positive",
+            postprocess_status="none",
         )
         self.assertEqual(outcome["failure_derivation"], "evidence_conflict")
         self.assertEqual(
@@ -423,6 +448,53 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
             {"status": "conflict", "reason_codes": ["unclassified_evidence_tuple"]},
         )
         self.assertFalse(outcome["passed"])
+
+    def test_postprocess_failure_is_a_closed_total_input_not_a_report_override(self) -> None:
+        outer = build_outer_process_fact(
+            return_code=0, timed_out=False, overflow=False, stderr=b""
+        )
+        inner = derive_inner_diagnostic(b"")
+        expected = {
+            "candidate_output_invalid": (
+                "candidate_output",
+                "candidate_output_invalid",
+                False,
+            ),
+            "completion_authority_commit_failed": (
+                "authority",
+                "completion_authority_commit_failed",
+                False,
+            ),
+        }
+        for status, failure in expected.items():
+            with self.subTest(status=status):
+                outcome = derive_canary_outcome(
+                    outer_process_fact=outer,
+                    inner_diagnostic=inner,
+                    receipt_status="positive",
+                    postprocess_status=status,
+                )
+                self.assertEqual(outcome["failure_derivation"], "outer_fallback")
+                self.assertEqual(
+                    (
+                        outcome["failure_stage"],
+                        outcome["failure_code"],
+                        outcome["failure_retryable"],
+                    ),
+                    failure,
+                )
+
+        malformed = derive_canary_outcome(
+            outer_process_fact=outer,
+            inner_diagnostic=inner,
+            receipt_status="positive",
+            postprocess_status="invented",
+        )
+        self.assertEqual(malformed["failure_derivation"], "evidence_conflict")
+        self.assertEqual(
+            malformed["evidence_conflict"]["reason_codes"],
+            ["unclassified_evidence_tuple"],
+        )
 
 
 if __name__ == "__main__":
