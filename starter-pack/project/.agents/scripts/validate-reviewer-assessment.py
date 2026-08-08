@@ -532,6 +532,7 @@ def validate(
     start_result = clean_cell(assessment.get("start_result", "")).lower()
     input_package = assessment.get("input_package", "")
     reviewer_tool = assessment.get("reviewer_tool", "")
+    review_mode = clean_cell(assessment.get("review_mode", "")).lower()
     packet_validator_status = clean_cell(assessment.get("packet_validator_status", "")).lower()
     packet_validator_command = assessment.get("packet_validator_command", "")
     packet_validator_exit_code = clean_cell(assessment.get("packet_validator_exit_code", "")).lower()
@@ -540,7 +541,6 @@ def validate(
     durable_review_summary = assessment.get("durable_review_summary", "")
     reviewer_verdict = clean_cell(assessment.get("verdict", "")).lower()
     reviewer_disposition = clean_cell(assessment.get("disposition", "")).lower()
-    review_focus = clean_cell(assessment.get("review_focus", "")).lower()
     reviewer_fallback = clean_cell(assessment.get("fallback", "")).lower()
     runtime_policy_status = clean_cell(assessment.get("runtime_policy_status", "")).lower()
     runtime_enforced_budget = assessment.get("runtime_enforced_budget", "")
@@ -590,11 +590,11 @@ def validate(
         and start_result == "task-authorized-started"
         and reviewer_verdict == "pass"
         and clean_cell(reviewer_tool).lower() == "fresh isolated codex subagent"
+        and review_mode == "direct-local-isolated"
         and runtime_policy_status == "allowed-local-only"
         and authority_external_allowed == "no"
         and authority_scope == "read-only reviewer"
         and parse_intish(authority_max_reviewers) == 1
-        and "direct" in review_focus
         and reviewer_fallback == "not-needed"
         and packet_explicitly_not_needed
     )

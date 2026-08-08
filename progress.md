@@ -215,6 +215,7 @@
 | Runtime policy status | allowed-local-only |
 | Start result | task-authorized-started |
 | Reviewer tool | fresh isolated Codex subagent |
+| Review mode | direct-local-isolated |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
 | Timeout policy | reviewer-timeout |

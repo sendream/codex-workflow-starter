@@ -1615,6 +1615,10 @@ not-needed
         "high-assessment-incomplete-pass",
         "high-assessment-local-durable-pass",
         "high-assessment-ordinary-started-pass-no-packet",
+        "high-assessment-local-mode-indirect",
+        "high-assessment-local-mode-redirection",
+        "high-assessment-local-mode-directly",
+        "high-assessment-local-mode-ordinary",
     }:
         task = """# Task Plan
 
@@ -1629,6 +1633,12 @@ not-needed
             "fresh isolated Codex subagent"
             if kind != "high-assessment-ordinary-started-pass-no-packet"
             else "Codex subagent"
+        )
+        review_mode = kind.removeprefix("high-assessment-local-mode-") if "local-mode-" in kind else "direct-local-isolated"
+        review_focus = (
+            f"{review_mode} source binding / evidence boundary"
+            if "local-mode-" in kind
+            else "direct source binding / evidence boundary"
         )
         progress = f"""# Progress
 
@@ -1658,6 +1668,7 @@ not-needed
 | Runtime policy status | allowed-local-only |
 | Start result | {start_result} |
 | Reviewer tool | {reviewer_tool} |
+| Review mode | {review_mode} |
 | Model policy | local-only |
 | Reasoning effort | high |
 | Timeout policy | reviewer-timeout |
@@ -1669,7 +1680,7 @@ not-needed
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | docs/evidence/source-review.json |
-| Review focus | direct source binding / evidence boundary |
+| Review focus | {review_focus} |
 | Secret handling | metadata-only |
 | Verdict | PASS |
 | Disposition | accepted |
@@ -2912,6 +2923,10 @@ not-needed
         "high-assessment-incomplete-pass",
         "high-assessment-local-durable-pass",
         "high-assessment-ordinary-started-pass-no-packet",
+        "high-assessment-local-mode-indirect",
+        "high-assessment-local-mode-redirection",
+        "high-assessment-local-mode-directly",
+        "high-assessment-local-mode-ordinary",
     }:
         write(root / "docs/evidence/source-review.json", "{}\n")
         run(["git", "init", "-q"], root)
@@ -11679,6 +11694,28 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        for review_mode in ("indirect", "redirection", "directly", "ordinary"):
+            fixture_root = tmp_root / f"reviewer-high-assessment-local-mode-{review_mode}"
+            reviewer_assessment_fixture(fixture_root, f"high-assessment-local-mode-{review_mode}")
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-reviewer-assessment.py"),
+                    "--root",
+                    str(fixture_root),
+                    "--strict-trigger",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"reviewer assessment validator rejects packet-free local review mode near-match: {review_mode}",
+                result.returncode != 0 and "started reviewer requires packet validator status = pass" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-high-concrete-input-no-summary", "high-concrete-input-no-summary")
         result = run(
