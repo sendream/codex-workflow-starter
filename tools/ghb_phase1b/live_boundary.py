@@ -14,7 +14,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Sequence
 
-from .authorization import AuthorizationError, validate_authorization_packet
+from .authorization import (
+    AuthorizationError,
+    validate_authorization_packet,
+    validate_dormant_e4_packet,
+)
 from .auth_metadata import AuthMetadataError, read_auth_metadata
 from .auth_route import (
     AuthRouteError,
@@ -547,6 +551,47 @@ def _freeze(value: object) -> object:
     raise LiveBoundaryError("live permit boundary contains a non-JSON scalar")
 
 
+def validate_dormant_e4_boundary(
+    *,
+    authorization_packet: object,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+) -> dict[str, object]:
+    """Bind a dormant e4 packet to its pure validation bundle.
+
+    This API deliberately returns no ``LiveRunPermit`` and performs no lock,
+    replay-registry, ledger, Adapter, or process operation.  Even a valid
+    Formal record remains mechanically non-executable this round.
+    """
+
+    try:
+        packet = validate_dormant_e4_packet(
+            authorization_packet,
+            validation_context=validation_context,
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
+        )
+    except AuthorizationError as error:
+        raise LiveBoundaryError(
+            str(error), failure_code="authorization_invalid"
+        ) from error
+    return {
+        "record_type": "stage_d_dormant_e4_boundary_v1",
+        "schema_version": 1,
+        "experiment_generation": packet["experiment_generation"],
+        "authorization_phase": packet["authorization_phase"],
+        "authorization_scope_digest": packet["authorization_scope_digest"],
+        "packet_digest": packet["self_digest"],
+        "manifest_digest": packet["manifest_digest"],
+        "schedule_digest": packet["schedule_digest"],
+        "decision_contracts_digest": packet["decision_contracts_digest"],
+        "ledger_header_digest": packet["ledger_header_digest"],
+        "execution_locked": True,
+        "permit_issued": False,
+    }
+
+
 def validate_live_boundary(
     *,
     manifest: Mapping[str, object],
@@ -995,5 +1040,6 @@ __all__ = [
     "authorize_live_run",
     "consume_live_permit",
     "validate_canary_prelive_review",
+    "validate_dormant_e4_boundary",
     "validate_live_boundary",
 ]

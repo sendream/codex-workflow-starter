@@ -606,10 +606,233 @@ def validate_manifest(value: Mapping[str, object]) -> dict[str, object]:
     return value
 
 
+_DORMANT_E4_MANIFEST_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "suite_generation",
+        "experiment_generation",
+        "model",
+        "reasoning_effort",
+        "authorization_phase",
+        "source_digest",
+        "runtime_digest",
+        "readiness_manifest_digest",
+        "endpoint_contract_digest",
+        "configuration_digest",
+        "resource_digest",
+        "provider_home_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "host_evidence_digest",
+        "authority_attestation_digest",
+        "schedule_digest",
+        "decision_contracts_digest",
+        "ledger_header_digest",
+        "execution_locked",
+        "self_digest",
+    }
+)
+_DORMANT_E4_MANIFEST_DIGEST_FIELDS = frozenset(
+    {
+        "source_digest",
+        "runtime_digest",
+        "readiness_manifest_digest",
+        "endpoint_contract_digest",
+        "configuration_digest",
+        "resource_digest",
+        "provider_home_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "host_evidence_digest",
+        "authority_attestation_digest",
+        "self_digest",
+    }
+)
+_DORMANT_E4_MANIFEST_ERROR = "dormant e4 phase manifest is invalid"
+
+
+class _InvalidDormantE4Manifest(Exception):
+    pass
+
+
+class _DuplicateDormantE4ManifestKey(Exception):
+    pass
+
+
+def _dormant_e4_exact_json_snapshot(value: object) -> object:
+    """Copy only exact built-in JSON without dispatching caller callbacks."""
+
+    if type(value) is dict:
+        snapshot: dict[str, object] = {}
+        for key, child in dict.items(value):
+            if type(key) is not str:
+                raise _InvalidDormantE4Manifest
+            snapshot[key] = _dormant_e4_exact_json_snapshot(child)
+        return snapshot
+    if type(value) is list:
+        return [
+            _dormant_e4_exact_json_snapshot(child)
+            for child in list.__iter__(value)
+        ]
+    if value is None or type(value) in {str, int, bool}:
+        return value
+    raise _InvalidDormantE4Manifest
+
+
+def _dormant_e4_canonical(value: object) -> bytes:
+    try:
+        return json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (RecursionError, TypeError, UnicodeError, ValueError):
+        raise ManifestError(_DORMANT_E4_MANIFEST_ERROR) from None
+
+
+def dormant_e4_manifest_self_digest(value: object) -> str:
+    """Digest an inert manifest projection without granting live admission."""
+
+    try:
+        snapshot = _dormant_e4_exact_json_snapshot(value)
+        if type(snapshot) is not dict or "self_digest" not in snapshot:
+            raise _InvalidDormantE4Manifest
+        body = snapshot.copy()
+        body.pop("self_digest")
+        return "sha256:" + hashlib.sha256(_dormant_e4_canonical(body)).hexdigest()
+    except ManifestError:
+        raise
+    except Exception:
+        raise ManifestError(_DORMANT_E4_MANIFEST_ERROR) from None
+
+
+def validate_dormant_e4_manifest(value: object) -> dict[str, object]:
+    """Validate the closed e4 phase manifest without admitting execution."""
+
+    try:
+        snapshot = _dormant_e4_exact_json_snapshot(value)
+        if type(snapshot) is not dict or set(snapshot) != _DORMANT_E4_MANIFEST_FIELDS:
+            raise _InvalidDormantE4Manifest
+        manifest = snapshot
+        fixed: dict[str, object] = {
+            "record_type": "stage_d_dormant_e4_phase_manifest_v1",
+            "schema_version": 1,
+            "suite_generation": "ghb-calibration-v2-g10",
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            "model": "gpt-5.6-sol",
+            "reasoning_effort": "high",
+            "execution_locked": True,
+        }
+        if any(
+            type(manifest[field]) is not type(expected)
+            or manifest[field] != expected
+            for field, expected in fixed.items()
+        ):
+            raise _InvalidDormantE4Manifest
+        phase = manifest["authorization_phase"]
+        if type(phase) is not str or phase not in {"canary", "screen", "formal"}:
+            raise _InvalidDormantE4Manifest
+        if any(
+            type(manifest[field]) is not str
+            or _DIGEST.fullmatch(manifest[field]) is None
+            for field in _DORMANT_E4_MANIFEST_DIGEST_FIELDS
+        ):
+            raise _InvalidDormantE4Manifest
+        for field in (
+            "schedule_digest",
+            "decision_contracts_digest",
+            "ledger_header_digest",
+        ):
+            item = manifest[field]
+            if item is not None and (
+                type(item) is not str or _DIGEST.fullmatch(item) is None
+            ):
+                raise _InvalidDormantE4Manifest
+        if phase == "canary":
+            if (
+                manifest["schedule_digest"] is not None
+                or manifest["decision_contracts_digest"] is not None
+                or manifest["ledger_header_digest"] is None
+            ):
+                raise _InvalidDormantE4Manifest
+        elif phase == "screen":
+            if any(
+                manifest[field] is None
+                for field in (
+                    "schedule_digest",
+                    "decision_contracts_digest",
+                    "ledger_header_digest",
+                )
+            ):
+                raise _InvalidDormantE4Manifest
+        elif (
+            manifest["schedule_digest"] is None
+            or manifest["decision_contracts_digest"] is None
+            or manifest["ledger_header_digest"] is not None
+        ):
+            raise _InvalidDormantE4Manifest
+        if manifest["self_digest"] != dormant_e4_manifest_self_digest(manifest):
+            raise _InvalidDormantE4Manifest
+        return manifest
+    except ManifestError:
+        raise
+    except Exception:
+        raise ManifestError(_DORMANT_E4_MANIFEST_ERROR) from None
+
+
+def dormant_e4_manifest_canonical_bytes(value: object) -> bytes:
+    """Return canonical bytes only for a validated dormant manifest."""
+
+    return _dormant_e4_canonical(validate_dormant_e4_manifest(value))
+
+
+def _closed_dormant_e4_manifest_object(
+    pairs: list[tuple[str, object]],
+) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, item in pairs:
+        if type(key) is not str or key in result:
+            raise _DuplicateDormantE4ManifestKey
+        result[key] = item
+    return result
+
+
+def parse_dormant_e4_manifest(payload: bytes) -> dict[str, object]:
+    """Parse exact canonical dormant manifest bytes without side effects."""
+
+    try:
+        if type(payload) is not bytes or not payload or len(payload) > 65536:
+            raise _InvalidDormantE4Manifest
+        decoded = json.loads(
+            payload.decode("utf-8"),
+            object_pairs_hook=_closed_dormant_e4_manifest_object,
+            parse_constant=lambda _value: (_ for _ in ()).throw(
+                _InvalidDormantE4Manifest()
+            ),
+        )
+        snapshot = _dormant_e4_exact_json_snapshot(decoded)
+        if type(snapshot) is not dict or _dormant_e4_canonical(snapshot) != payload:
+            raise _InvalidDormantE4Manifest
+        return validate_dormant_e4_manifest(snapshot)
+    except ManifestError:
+        raise
+    except Exception:
+        raise ManifestError(_DORMANT_E4_MANIFEST_ERROR) from None
+
+
 __all__ = [
     "ManifestError",
     "build_stage_d_manifest",
     "canonical_runtime_artifact_digest",
+    "dormant_e4_manifest_canonical_bytes",
+    "dormant_e4_manifest_self_digest",
+    "parse_dormant_e4_manifest",
+    "validate_dormant_e4_manifest",
     "validate_manifest",
     "validate_runtime_artifacts",
 ]

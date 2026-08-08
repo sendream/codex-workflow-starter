@@ -24,6 +24,7 @@ from tools.ghb_phase1b.live_boundary import (
     LiveBoundaryError,
     authorize_live_run,
     validate_canary_prelive_review,
+    validate_dormant_e4_boundary,
     validate_live_boundary,
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
@@ -32,6 +33,10 @@ from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
 from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
+from tools.ghb_phase1b.tests.test_authorization_packet import (
+    DORMANT_E4_VERIFICATION_TIME,
+    _dormant_packet_case,
+)
 
 
 def _digest(letter: str) -> str:
@@ -1236,6 +1241,91 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_commit=_runtime_commit(),
                 runtime_artifacts=_runtime_artifacts(),
             )
+
+
+class DormantE4LiveBoundaryTests(unittest.TestCase):
+    def test_pure_boundary_accepts_each_phase_but_never_unlocks_execution(self) -> None:
+        for phase in ("canary", "screen", "formal"):
+            packet, context, expected_scope = _dormant_packet_case(phase)
+            result = validate_dormant_e4_boundary(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
+            with self.subTest(phase=phase):
+                self.assertEqual(result["authorization_phase"], phase)
+                self.assertEqual(result["packet_digest"], packet["self_digest"])
+                self.assertEqual(
+                    result["manifest_digest"], context["manifest"]["self_digest"]
+                )
+                self.assertIs(result["execution_locked"], True)
+                self.assertIs(result["permit_issued"], False)
+
+    def test_pure_boundary_rejects_manifest_schedule_and_ledger_cross_binding(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        for field in (
+            "self_digest",
+            "schedule_digest",
+            "decision_contracts_digest",
+            "ledger_header_digest",
+        ):
+            candidate_context = dict(context)
+            candidate_manifest = dict(context["manifest"])
+            candidate_manifest[field] = "sha256:" + "0" * 64
+            candidate_context["manifest"] = candidate_manifest
+            with self.subTest(field=field), self.assertRaises(LiveBoundaryError):
+                validate_dormant_e4_boundary(
+                    authorization_packet=packet,
+                    validation_context=candidate_context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+                )
+
+    def test_pure_boundary_has_zero_issuance_consumption_ledger_and_adapter_calls(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("formal")
+        targets = (
+            "tools.ghb_phase1b.authorization.issue_authorization_packet",
+            "tools.ghb_phase1b.live_boundary.consume_live_permit",
+            "tools.ghb_phase1b.execution_ledger.create_execution_ledger",
+            "tools.ghb_phase1b.execution_ledger.reserve_attempt",
+            "tools.ghb_phase1b.adapter.AuthorizedCommandAdapter",
+            "subprocess.Popen",
+        )
+        patches = [mock.patch(target) for target in targets]
+        spies = [item.start() for item in patches]
+        try:
+            result = validate_dormant_e4_boundary(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIs(result["execution_locked"], True)
+        self.assertTrue(all(spy.call_count == 0 for spy in spies))
+
+    def test_public_live_authorization_still_denies_dormant_e4_before_validation(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_manifest"
+        ) as manifest_spy, mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_live_boundary"
+        ) as boundary_spy, self.assertRaisesRegex(
+            ExternalExecutionLockError, "^generation-execution-locked$"
+        ):
+            authorize_live_run(
+                manifest=context["manifest"],
+                authorization_packet=packet,
+                review={},
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=(),
+            )
+        manifest_spy.assert_not_called()
+        boundary_spy.assert_not_called()
 
 
 if __name__ == "__main__":

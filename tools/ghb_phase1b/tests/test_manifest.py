@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -16,10 +17,14 @@ from tools.ghb_phase1b.manifest import (
     ManifestError,
     build_stage_d_manifest,
     canonical_runtime_artifact_digest,
+    dormant_e4_manifest_canonical_bytes,
+    parse_dormant_e4_manifest,
+    validate_dormant_e4_manifest,
     validate_manifest,
     validate_runtime_artifacts,
 )
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
+from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
 
 
 AUTH_METADATA_DIGEST = (
@@ -525,6 +530,72 @@ class ManifestTests(unittest.TestCase):
         for token_shape in ("bearer ", "sk-", "access_token", "refresh_token", "id_token"):
             with self.subTest(token_shape=token_shape):
                 self.assertNotIn(token_shape, serialized)
+
+
+class DormantE4ManifestTests(unittest.TestCase):
+    def test_each_phase_manifest_is_closed_and_execution_locked(self) -> None:
+        for phase in ("canary", "screen", "formal"):
+            _packet, context, _expected_scope = _dormant_packet_case(phase)
+            result = validate_dormant_e4_manifest(context["manifest"])
+            with self.subTest(phase=phase):
+                self.assertEqual(result["authorization_phase"], phase)
+                self.assertIs(result["execution_locked"], True)
+                if phase == "canary":
+                    self.assertIsNone(result["schedule_digest"])
+                elif phase == "formal":
+                    self.assertIsNone(result["ledger_header_digest"])
+                else:
+                    self.assertIsNotNone(result["schedule_digest"])
+                    self.assertIsNotNone(result["ledger_header_digest"])
+
+    def test_manifest_rejects_e3_phase_and_type_drift_even_when_resigned(self) -> None:
+        _packet, context, _expected_scope = _dormant_packet_case("screen")
+        manifest = dict(context["manifest"])
+        mutations = (
+            ("experiment_generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e3"),
+            ("authorization_phase", "canary"),
+            ("schema_version", True),
+            ("execution_locked", 1),
+            ("schedule_digest", None),
+            ("ledger_header_digest", None),
+        )
+        for field, replacement in mutations:
+            candidate = dict(manifest)
+            candidate[field] = replacement
+            body = {
+                key: item for key, item in candidate.items() if key != "self_digest"
+            }
+            candidate["self_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            with self.subTest(field=field), self.assertRaises(ManifestError):
+                validate_dormant_e4_manifest(candidate)
+
+    def test_manifest_canonical_parser_round_trips_and_rejects_duplicate_json(self) -> None:
+        _packet, context, _expected_scope = _dormant_packet_case("screen")
+        manifest = context["manifest"]
+        canonical = dormant_e4_manifest_canonical_bytes(manifest)
+        self.assertEqual(parse_dormant_e4_manifest(canonical), manifest)
+        duplicate = canonical.replace(
+            b'"schema_version":1', b'"schema_version":1,"schema_version":1', 1
+        )
+        noncanonical = canonical.replace(
+            b'"schema_version":1', b'"schema_version": 1', 1
+        )
+        for payload in (duplicate, noncanonical):
+            with self.subTest(payload=payload[:80]), self.assertRaises(ManifestError):
+                parse_dormant_e4_manifest(payload)
+
+    def test_manifest_rejects_behavior_bearing_values_without_callbacks(self) -> None:
+        _packet, context, _expected_scope = _dormant_packet_case("screen")
+        manifest = dict(context["manifest"])
+        hostile = _BehaviorString(
+            "sha256:" + "0" * 64, str(manifest["source_digest"])
+        )
+        manifest["source_digest"] = hostile
+        with self.assertRaises(ManifestError):
+            validate_dormant_e4_manifest(manifest)
+        self.assertEqual(hostile.callback_count, 0)
 
 
 if __name__ == "__main__":
