@@ -172,14 +172,14 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
+| Mode | not-needed |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | explicit user approval on 2026-08-08 to continue with the recommended Subagent-Driven TDD plan |
-| Allowed write scope | `tools/ghb_phase1b/`, its tests, `task_plan.md`, `findings.md`, `progress.md`, and local commits through Task 12 |
+| Write authorization | none |
+| Authorization source | Task 0–12 local authority is exhausted at the immutable implementation stop; this reviewer-directed root-state reconciliation ends at its own commit |
+| Allowed write scope | none after this root-state reconciliation commit; future clean-checkout evidence requires a new explicit authorization |
 | Prohibited actions | push, clean-checkout evidence publication, deploy, Authority refresh, authorization issuance, Provider/API/model call, Canary, Screen, Formal, M0, Attestation, production |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
 ## Isolated Reviewer
 
@@ -187,28 +187,28 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh direct isolated rereview is the next external coordination step；packet-based role review is not started |
+| Reason | any future clean-checkout source-bound evidence requires a separately authorized review; neither the evidence nor that authorization exists now |
 | Authorization scope | none |
-| Authorization source | explicit user request recorded；exact reviewed Head must be committed first |
+| Authorization source | not-needed until a new explicit user authorization is recorded |
 | Start required | no |
-| Runtime policy status | allowed |
+| Runtime policy status | blocked-pending-new-authorization |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
 | Timeout policy | not-needed |
 | Runtime-enforced budget | not-needed |
-| Input package | exact committed e3 design/root-state range after this closure |
+| Input package | not-needed; no clean-checkout evidence package has been generated |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` |
-| Review focus | architecture / security / state consistency |
+| Durable review summary | not-needed |
+| Review focus | future source binding / evidence boundary / non-authorizing state |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
-| Disposition | accepted |
+| Disposition | pending-new-authorization |
 | Fallback | not-needed |
 
 ## Historical e3 Direct Blocker Review
@@ -317,7 +317,7 @@
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 | e3-diagnostic-contract | S-e3-diagnostic | contract | DESIGN REVIEW PASS | exact JSON types, rc identities, reason registries and total derivation independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no runtime or later-phase claim |
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
-| e3-plan-only-gate | S-e3-plan-gate | permission-deny | PLAN COMPLETE / VALIDATOR PASS | detailed Task 0–12 TDD plan；traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical plan checkpoint；its implementation restriction was superseded only by the later Task 0–12 local authorization |
+| e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | PLAN COMPLETE / VALIDATOR PASS | historical Task 0–12 TDD plan；traceability, reviewer assessment and active migration were machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical checkpoint；the later local implementation used a separate explicit authorization and is now complete |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL IMPLEMENTATION VERIFIED | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；compile/traceability/migration/self-check/benchmark-diff exit 0 | PASS | `tools/ghb_phase1b/` plus current root state | local/fake-upstream zero-model only；no clean-checkout evidence digest or external authorization |
 
 ## Historical e2 Handoff
