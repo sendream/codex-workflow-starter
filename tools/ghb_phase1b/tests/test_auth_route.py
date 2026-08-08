@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import unittest
+
+from tools.ghb_phase1b.auth_route import (
+    AuthRouteError,
+    auth_route_contract_digest,
+    build_auth_route_contract,
+    validate_auth_route_contract,
+)
+
+
+_AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
+_ENDPOINT_DIGEST = "sha256:" + "1" * 64
+_PROVIDER_HOME_DIGEST = "sha256:" + "2" * 64
+_ROUTE_DIGEST = (
+    "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a"
+)
+
+
+def _valid_auth_metadata() -> dict[str, object]:
+    return {
+        "record_type": "stage_d_codex_auth_metadata_v1",
+        "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+        "auth_mode": "chatgpt",
+        "auth_metadata_digest": _AUTH_METADATA_DIGEST,
+    }
+
+
+def _valid_contract() -> dict[str, object]:
+    return {
+        "record_type": "stage_d_auth_egress_route_contract_v1",
+        "contract_id": "stage-d-chatgpt-route-v1",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        "provider_id": "openai",
+        "endpoint_contract_digest": _ENDPOINT_DIGEST,
+        "auth_mode": "chatgpt",
+        "auth_metadata_digest": _AUTH_METADATA_DIGEST,
+        "provider_home_digest": _PROVIDER_HOME_DIGEST,
+        "connect_host": "chatgpt.com",
+        "connect_port": 443,
+        "sni_host": "chatgpt.com",
+        "path_observation": "/backend-api",
+        "path_enforced": False,
+        "credential_material": "excluded",
+        "self_digest": _ROUTE_DIGEST,
+    }
+
+
+def _replace_self_digest(value: dict[str, object]) -> dict[str, object]:
+    body = dict(value)
+    body.pop("self_digest", None)
+    encoded = json.dumps(
+        body,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    value["self_digest"] = "sha256:" + hashlib.sha256(encoded).hexdigest()
+    return value
+
+
+class AuthRouteTests(unittest.TestCase):
+    def test_builds_the_hand_checked_exact_e3_route(self) -> None:
+        contract = build_auth_route_contract(
+            provider_id="openai",
+            endpoint_contract_digest=_ENDPOINT_DIGEST,
+            auth_metadata=_valid_auth_metadata(),
+            provider_home_digest=_PROVIDER_HOME_DIGEST,
+        )
+
+        self.assertEqual(contract, _valid_contract())
+        self.assertEqual(contract["connect_host"], "chatgpt.com")
+        self.assertIs(contract["path_enforced"], False)
+        self.assertEqual(validate_auth_route_contract(contract), contract)
+
+    def test_digest_matches_the_hand_checked_canonical_fixture(self) -> None:
+        contract = _valid_contract()
+
+        self.assertEqual(auth_route_contract_digest(contract), _ROUTE_DIGEST)
+        contract["self_digest"] = "producer-supplied-value-is-not-trusted"
+        self.assertEqual(auth_route_contract_digest(contract), _ROUTE_DIGEST)
+
+    def test_missing_or_extra_fields_are_rejected(self) -> None:
+        valid = _valid_contract()
+        for field in tuple(valid):
+            with self.subTest(missing=field):
+                candidate = dict(valid)
+                del candidate[field]
+                if field != "self_digest":
+                    _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
+        candidate = _valid_contract()
+        candidate["allowed_connect_hosts"] = ["chatgpt.com"]
+        _replace_self_digest(candidate)
+        with self.assertRaises(AuthRouteError):
+            validate_auth_route_contract(candidate)
+
+    def test_every_fixed_route_value_fails_closed_when_drifted(self) -> None:
+        mutations: tuple[tuple[str, object], ...] = (
+            ("record_type", "stage_d_auth_egress_route_contract_v2"),
+            ("contract_id", "stage-d-chatgpt-route-v2"),
+            ("experiment_generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e2"),
+            ("provider_id", "other-provider"),
+            ("auth_mode", "api_key"),
+            ("connect_host", "other.example"),
+            ("connect_port", 8443),
+            ("sni_host", "other.example"),
+            ("path_observation", "/v1/responses"),
+            ("path_enforced", True),
+            ("credential_material", "included"),
+        )
+        for field, wrong_value in mutations:
+            with self.subTest(field=field):
+                candidate = _valid_contract()
+                candidate[field] = wrong_value
+                _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
+    def test_wildcard_and_second_host_are_rejected(self) -> None:
+        candidates: tuple[object, ...] = (
+            "*.openai.com",
+            ["chatgpt.com", "api.openai.com"],
+        )
+        for connect_host in candidates:
+            with self.subTest(connect_host=connect_host):
+                candidate = _valid_contract()
+                candidate["connect_host"] = connect_host
+                _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
+    def test_chatgpt_auth_cannot_be_combined_with_api_host(self) -> None:
+        candidate = _valid_contract()
+        candidate["connect_host"] = "api.openai.com"
+        candidate["sni_host"] = "api.openai.com"
+        _replace_self_digest(candidate)
+
+        with self.assertRaises(AuthRouteError):
+            validate_auth_route_contract(candidate)
+
+    def test_binding_digests_must_be_lowercase_sha256_values(self) -> None:
+        invalid_digests = (
+            ("endpoint_contract_digest", "sha256:" + "1" * 63),
+            ("auth_metadata_digest", "sha256:" + "G" * 64),
+            ("provider_home_digest", "2" * 64),
+        )
+        for field, wrong_value in invalid_digests:
+            with self.subTest(field=field):
+                candidate = _valid_contract()
+                candidate[field] = wrong_value
+                _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
+    def test_invalid_self_digest_is_rejected(self) -> None:
+        for wrong_value in ("not-a-digest", "sha256:" + "0" * 64):
+            with self.subTest(wrong_value=wrong_value):
+                candidate = _valid_contract()
+                candidate["self_digest"] = wrong_value
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
+    def test_builder_rejects_auth_metadata_that_is_not_self_consistent(self) -> None:
+        mutations: tuple[tuple[str, object], ...] = (
+            ("record_type", "stage_d_codex_auth_metadata_v2"),
+            ("auth_contract_id", "another-auth-contract"),
+            ("auth_mode", "api_key"),
+            ("auth_metadata_digest", "sha256:" + "0" * 64),
+            ("unexpected", "field"),
+        )
+        for field, wrong_value in mutations:
+            with self.subTest(field=field):
+                metadata = _valid_auth_metadata()
+                metadata[field] = wrong_value
+                with self.assertRaises(AuthRouteError):
+                    build_auth_route_contract(
+                        provider_id="openai",
+                        endpoint_contract_digest=_ENDPOINT_DIGEST,
+                        auth_metadata=metadata,
+                        provider_home_digest=_PROVIDER_HOME_DIGEST,
+                    )
+
+    def test_builder_rejects_invalid_explicit_bindings(self) -> None:
+        arguments = {
+            "provider_id": "openai",
+            "endpoint_contract_digest": _ENDPOINT_DIGEST,
+            "auth_metadata": _valid_auth_metadata(),
+            "provider_home_digest": _PROVIDER_HOME_DIGEST,
+        }
+        mutations = (
+            ("provider_id", "other-provider"),
+            ("endpoint_contract_digest", "invalid"),
+            ("provider_home_digest", "invalid"),
+        )
+        for field, wrong_value in mutations:
+            with self.subTest(field=field):
+                candidate = dict(arguments)
+                candidate[field] = wrong_value
+                with self.assertRaises(AuthRouteError):
+                    build_auth_route_contract(**candidate)
+
+    def test_non_canonical_json_values_are_rejected(self) -> None:
+        candidate = _valid_contract()
+        candidate["connect_port"] = float("nan")
+
+        with self.assertRaises(AuthRouteError):
+            auth_route_contract_digest(candidate)
+
+
+if __name__ == "__main__":
+    unittest.main()
