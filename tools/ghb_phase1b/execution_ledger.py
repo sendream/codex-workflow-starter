@@ -53,6 +53,10 @@ _RECOVERY_EPOCH_FIELDS = frozenset(
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
+_BOOT_ID = re.compile(rb"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\n?$")
+_PROC_STAT_INTEGER = re.compile(rb"^-?[0-9]+$")
+_PROC_STAT_POSITIVE_INTEGER = re.compile(rb"^[0-9]+$")
+_PROC_STATES = frozenset(b"RSDZTtXxKWPI")
 _FIELDS = frozenset(
     {
         "record_type",
@@ -157,6 +161,22 @@ def _namespace(experiment_generation: str, authorization_phase: str) -> str:
     return digest
 
 
+def _read_bounded_proc_file(fd: int, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        try:
+            chunk = os.read(fd, min(4096, max_bytes + 1 - total))
+        except InterruptedError:
+            continue
+        if not chunk:
+            return b"".join(chunks)
+        total += len(chunk)
+        if total > max_bytes:
+            raise OSError
+        chunks.append(chunk)
+
+
 def _read_boot_digest() -> str:
     fd = -1
     try:
@@ -164,9 +184,10 @@ def _read_boot_digest() -> str:
             "/proc/sys/kernel/random/boot_id",
             os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
         )
-        value = os.read(fd, 128).strip()
-        if not value or len(value) > 64:
+        payload = _read_bounded_proc_file(fd, 64)
+        if _BOOT_ID.fullmatch(payload) is None:
             raise OSError
+        value = payload[:-1] if payload.endswith(b"\n") else payload
         return "sha256:" + hashlib.sha256(value).hexdigest()
     except OSError as error:
         raise ExecutionLedgerError("worker boot identity is unavailable") from error
@@ -182,12 +203,25 @@ def _read_process_start_ticks(pid: int) -> int | None:
             f"/proc/{pid}/stat",
             os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
         )
-        payload = os.read(fd, 4097)
-        if len(payload) > 4096:
+        payload = _read_bounded_proc_file(fd, 4096)
+        if not payload.endswith(b"\n") or b"\n" in payload[:-1] or b"\r" in payload:
             raise OSError
-        end = payload.rfind(b") ")
-        fields = payload[end + 2 :].split() if end >= 0 else []
-        if len(fields) <= 19:
+        body = payload[:-1]
+        prefix = f"{pid} (".encode("ascii")
+        if not body.startswith(prefix):
+            raise OSError
+        end = body.rfind(b") ")
+        if end < len(prefix):
+            raise OSError
+        fields = body[end + 2 :].split(b" ")
+        if (
+            len(fields) < 20
+            or any(not field for field in fields)
+            or len(fields[0]) != 1
+            or fields[0][0] not in _PROC_STATES
+            or any(_PROC_STAT_INTEGER.fullmatch(field) is None for field in fields[1:])
+            or _PROC_STAT_POSITIVE_INTEGER.fullmatch(fields[19]) is None
+        ):
             raise OSError
         start_ticks = int(fields[19])
         if start_ticks < 1:

@@ -594,6 +594,166 @@ class ExecutionLedgerTests(unittest.TestCase):
                     authorization_phase="screen",
                 )
 
+    def test_proc_boot_identity_retries_eintr_and_short_reads_to_exact_eof(self) -> None:
+        ledger = self._module()
+        expected = ledger._read_boot_digest()
+        real_read = os.read
+        interrupted = False
+
+        def short_read(fd: int, count: int) -> bytes:
+            nonlocal interrupted
+            target = os.readlink(f"/proc/self/fd/{fd}")
+            if target == "/proc/sys/kernel/random/boot_id":
+                if not interrupted:
+                    interrupted = True
+                    raise InterruptedError
+                return real_read(fd, min(count, 3))
+            return real_read(fd, count)
+
+        with mock.patch.object(ledger.os, "read", side_effect=short_read):
+            self.assertEqual(ledger._read_boot_digest(), expected)
+
+        canonical = Path("/proc/sys/kernel/random/boot_id").read_bytes()
+        self.assertRegex(canonical, rb"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\n?$")
+        for invalid in (
+            canonical[:8],
+            canonical.rstrip(b"\n").upper() + b"\n",
+            canonical.rstrip(b"\n") + b"x\n",
+        ):
+            offsets: dict[int, int] = {}
+
+            def invalid_read(fd: int, count: int, *, payload: bytes = invalid) -> bytes:
+                target = os.readlink(f"/proc/self/fd/{fd}")
+                if target != "/proc/sys/kernel/random/boot_id":
+                    return real_read(fd, count)
+                offset = offsets.get(fd, 0)
+                chunk = payload[offset : offset + count]
+                offsets[fd] = offset + len(chunk)
+                return chunk
+
+            with self.subTest(invalid=invalid), mock.patch.object(
+                ledger.os,
+                "read",
+                side_effect=invalid_read,
+            ):
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger._read_boot_digest()
+
+    def test_proc_stat_identity_retries_short_reads_and_rejects_truncation_or_format_drift(self) -> None:
+        ledger = self._module()
+        pid = os.getpid()
+        expected = ledger._read_process_start_ticks(pid)
+        self.assertIsNotNone(expected)
+        real_read = os.read
+        interrupted = False
+
+        def short_read(fd: int, count: int) -> bytes:
+            nonlocal interrupted
+            target = os.readlink(f"/proc/self/fd/{fd}")
+            if target == f"/proc/{pid}/stat":
+                if not interrupted:
+                    interrupted = True
+                    raise InterruptedError
+                return real_read(fd, min(count, 7))
+            return real_read(fd, count)
+
+        with mock.patch.object(ledger.os, "read", side_effect=short_read):
+            self.assertEqual(ledger._read_process_start_ticks(pid), expected)
+
+        complete = Path(f"/proc/{pid}/stat").read_bytes()
+        end = complete.rfind(b") ")
+        fields = complete[end + 2 :].split()
+        field_22_offset = end + 2 + sum(len(field) + 1 for field in fields[:19])
+        partial_field_22 = complete[: field_22_offset + max(1, len(fields[19]) // 2)]
+        malformed = (
+            partial_field_22,
+            complete.replace(f"{pid} (".encode("ascii"), b"1 (", 1),
+            complete[:end] + b" " + complete[end + 1 :],
+            complete[:field_22_offset] + b"+1 " + b" ".join(fields[20:]) + b"\n",
+        )
+        for invalid in malformed:
+            offsets: dict[int, int] = {}
+
+            def invalid_read(fd: int, count: int, *, payload: bytes = invalid) -> bytes:
+                target = os.readlink(f"/proc/self/fd/{fd}")
+                if target != f"/proc/{pid}/stat":
+                    return real_read(fd, count)
+                offset = offsets.get(fd, 0)
+                chunk = payload[offset : offset + count]
+                offsets[fd] = offset + len(chunk)
+                return chunk
+
+            with self.subTest(invalid=invalid), mock.patch.object(
+                ledger.os,
+                "read",
+                side_effect=invalid_read,
+            ):
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger._read_process_start_ticks(pid)
+
+    def test_active_worker_proc_identity_early_eof_never_allows_recovery(self) -> None:
+        ledger = self._module()
+        pid = os.getpid()
+        complete_stat = Path(f"/proc/{pid}/stat").read_bytes()
+        end = complete_stat.rfind(b") ")
+        fields = complete_stat[end + 2 :].split()
+        field_22_offset = end + 2 + sum(len(field) + 1 for field in fields[:19])
+        corruptions = {
+            "/proc/sys/kernel/random/boot_id": Path(
+                "/proc/sys/kernel/random/boot_id"
+            ).read_bytes()[:8],
+            f"/proc/{pid}/stat": complete_stat[
+                : field_22_offset + max(1, len(fields[19]) // 2)
+            ],
+        }
+        real_read = os.read
+        real_close = os.close
+
+        for corrupt_path, corrupt_payload in corruptions.items():
+            with self.subTest(corrupt_path=corrupt_path), tempfile.TemporaryDirectory() as raw:
+                ledger, root, _snapshot = self._create(raw)
+                ledger.reserve_attempt(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                    slot_id="slot-001",
+                    permit_digest=OTHER_DIGEST,
+                    evidence_root_digest="sha256:" + "1" * 64,
+                )
+                offsets: dict[int, int] = {}
+
+                def corrupt_read(fd: int, count: int) -> bytes:
+                    target = os.readlink(f"/proc/self/fd/{fd}")
+                    if target != corrupt_path:
+                        return real_read(fd, count)
+                    offset = offsets.get(fd, 0)
+                    chunk = corrupt_payload[offset : offset + count]
+                    offsets[fd] = offset + len(chunk)
+                    return chunk
+
+                def tracked_close(fd: int) -> None:
+                    offsets.pop(fd, None)
+                    real_close(fd)
+
+                with mock.patch.object(ledger.os, "read", side_effect=corrupt_read), mock.patch.object(
+                    ledger.os,
+                    "close",
+                    side_effect=tracked_close,
+                ):
+                    with self.assertRaises(ledger.ExecutionLedgerError):
+                        ledger.recover_orphan_attempts(
+                            root=root,
+                            experiment_generation=E4,
+                            authorization_phase="screen",
+                        )
+                state = ledger.load_execution_ledger(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                )
+                self.assertEqual(state["attempts"][0]["state"], "reserved")
+                self.assertEqual(state["recovery_epochs"], [])
+
     def test_recovery_epoch_cannot_be_supplied_by_caller(self) -> None:
         ledger = self._module()
         self.assertNotIn(
