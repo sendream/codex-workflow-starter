@@ -75,6 +75,57 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
         self.assertEqual(captured.exception.args, (reason_code,))
         self.assertNotIn(raw.decode("utf-8", errors="ignore"), str(captured.exception))
 
+    def assertExceptionRetainsNoRaw(  # noqa: N802
+        self,
+        error: DiagnosticEnvelopeError,
+        *,
+        raw: bytes,
+        secret_marker: bytes,
+    ) -> None:
+        self.assertIsNone(error.__context__)
+        self.assertIsNone(error.__cause__)
+        traceback = error.__traceback__
+        self.assertIsNotNone(traceback)
+        inspected_library_frames = 0
+        while traceback is not None:
+            if traceback.tb_frame.f_globals.get("__name__") != (
+                "tools.ghb_phase1b.diagnostic_envelope"
+            ):
+                traceback = traceback.tb_next
+                continue
+            inspected_library_frames += 1
+            for name, value in traceback.tb_frame.f_locals.items():
+                with self.subTest(frame=traceback.tb_frame.f_code.co_name, local=name):
+                    self.assertIsNot(value, raw)
+                    if type(value) is bytes:
+                        self.assertNotIn(secret_marker, value)
+                        self.assertNotEqual(value, raw)
+                    elif type(value) is str:
+                        self.assertNotIn(secret_marker.decode("ascii"), value)
+            traceback = traceback.tb_next
+        self.assertGreaterEqual(inspected_library_frames, 2)
+
+    def test_malformed_json_and_utf8_errors_retain_no_raw_or_secret_anywhere(self) -> None:
+        secret = b"REVIEW_SECRET_MUST_NOT_SURVIVE"
+        cases = (
+            BRIDGE_FAILURE_PREFIX + b'{"detail":"' + secret + b'"\n',
+            BRIDGE_FAILURE_PREFIX + b'{"detail":"' + secret + b'\xff"}\n',
+        )
+        for raw in cases:
+            with self.subTest(raw_digest=hashlib.sha256(raw).hexdigest()):
+                try:
+                    parse_bridge_failure_stderr(raw)
+                except DiagnosticEnvelopeError as error:
+                    self.assertEqual(error.reason_code, "diagnostic_truncated")
+                    self.assertEqual(error.args, ("diagnostic_truncated",))
+                    self.assertExceptionRetainsNoRaw(
+                        error,
+                        raw=raw,
+                        secret_marker=secret,
+                    )
+                else:
+                    self.fail("malformed diagnostic was accepted")
+
     def test_build_and_wire_are_exact_canonical_redacted_and_bounded(self) -> None:
         evidence = FailureEvidence(
             "provider", "unknown_nonzero_exit", False, 7, 0, _EMPTY_DIGEST

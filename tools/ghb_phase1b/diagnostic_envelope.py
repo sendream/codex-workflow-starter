@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Mapping
+from typing import Mapping, NoReturn
 
 from .failure_taxonomy import FailureEvidence, validate_failure_tuple
 
@@ -177,20 +177,20 @@ def serialize_bridge_failure_envelope(envelope: Mapping[str, object]) -> bytes:
     return raw
 
 
-def parse_bridge_failure_stderr(raw: bytes) -> dict[str, object]:
-    """Parse the complete Bridge stderr or raise one fixed rejection code."""
+def _parse_bridge_failure_stderr(raw: object) -> dict[str, object] | str:
+    """Parse while retaining raw only in a frame that always returns normally."""
 
     if type(raw) is not bytes:
-        raise DiagnosticEnvelopeError("non_diagnostic_stderr")
+        return "non_diagnostic_stderr"
     if len(raw) > _MAX_WIRE_BYTES:
-        raise DiagnosticEnvelopeError("diagnostic_too_large")
+        return "diagnostic_too_large"
     if not raw.startswith(BRIDGE_FAILURE_PREFIX):
-        raise DiagnosticEnvelopeError("non_diagnostic_stderr")
+        return "non_diagnostic_stderr"
     framed = raw[len(BRIDGE_FAILURE_PREFIX) :]
     if framed.count(BRIDGE_FAILURE_PREFIX) or framed.count(b"\n") > 1:
-        raise DiagnosticEnvelopeError("multiple_diagnostics")
+        return "multiple_diagnostics"
     if not framed.endswith(b"\n") or not framed[:-1]:
-        raise DiagnosticEnvelopeError("diagnostic_truncated")
+        return "diagnostic_truncated"
     payload = framed[:-1]
     try:
         text = payload.decode("utf-8")
@@ -200,17 +200,39 @@ def parse_bridge_failure_stderr(raw: bytes) -> dict[str, object]:
             parse_constant=_reject_nonfinite,
         )
     except (_DuplicateKeyError, _NonFiniteNumberError):
-        raise DiagnosticEnvelopeError("diagnostic_noncanonical") from None
+        return "diagnostic_noncanonical"
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         if isinstance(error, json.JSONDecodeError) and error.msg == "Extra data":
-            raise DiagnosticEnvelopeError("multiple_diagnostics") from None
-        raise DiagnosticEnvelopeError("diagnostic_truncated") from None
+            return "multiple_diagnostics"
+        return "diagnostic_truncated"
     if type(value) is not dict:
-        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
-    validated = _validated_envelope(value, verify_digest=False)
+        return "diagnostic_schema_invalid"
+    try:
+        validated = _validated_envelope(value, verify_digest=False)
+    except DiagnosticEnvelopeError as error:
+        return error.reason_code
     if _canonical(validated) != payload:
-        raise DiagnosticEnvelopeError("diagnostic_noncanonical")
-    return _validated_envelope(validated, verify_digest=True)
+        return "diagnostic_noncanonical"
+    try:
+        return _validated_envelope(validated, verify_digest=True)
+    except DiagnosticEnvelopeError as error:
+        return error.reason_code
+
+
+def _raise_diagnostic_envelope_error(reason_code: str) -> NoReturn:
+    raise DiagnosticEnvelopeError(reason_code)
+
+
+def parse_bridge_failure_stderr(raw: bytes) -> dict[str, object]:
+    """Parse complete Bridge stderr without retaining rejected input."""
+
+    result = _parse_bridge_failure_stderr(raw)
+    if type(result) is str:
+        reason_code = result
+        del result
+        del raw
+        _raise_diagnostic_envelope_error(reason_code)
+    return result
 
 
 __all__ = [

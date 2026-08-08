@@ -1120,7 +1120,7 @@ class CodexBridgeTests(unittest.TestCase):
             (home / "auth.json").write_bytes(_candidate())
             (home / "auth.json").chmod(stat.S_IRUSR | stat.S_IWUSR)
             started = time.monotonic()
-            with self.assertRaises(BridgeError):
+            with self.assertRaises(BridgeError) as captured:
                 run_codex_bridge(
                     _bundle(),
                     codex_executable=sys.executable,
@@ -1131,6 +1131,37 @@ class CodexBridgeTests(unittest.TestCase):
                     **_bridge_route_kwargs(home),
                 )
             self.assertLess(time.monotonic() - started, 2.0)
+            self.assertIsNotNone(captured.exception.evidence)
+            self.assertIs(type(captured.exception.evidence.return_code), int)
+
+    def test_timeout_preserves_child_status_observed_during_termination(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            fake = root / "sleeping-codex.py"
+            fake.write_text(
+                "import time\n"
+                "time.sleep(10)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            (home / "auth.json").write_bytes(_candidate())
+            (home / "auth.json").chmod(stat.S_IRUSR | stat.S_IWUSR)
+            with self.assertRaises(BridgeError) as captured:
+                run_codex_bridge(
+                    _bundle(),
+                    codex_executable=sys.executable,
+                    codex_home=home,
+                    codex_script=fake,
+                    allow_test_seam=True,
+                    timeout_seconds=0.05,
+                    **_bridge_route_kwargs(home),
+                )
+        evidence = captured.exception.evidence
+        self.assertIsNotNone(evidence)
+        self.assertEqual((evidence.stage, evidence.code), ("protocol", "timeout"))
+        self.assertIs(type(evidence.return_code), int)
 
     def test_direct_live_bridge_cli_rejects_an_empty_environment_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

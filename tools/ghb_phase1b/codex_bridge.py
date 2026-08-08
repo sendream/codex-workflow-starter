@@ -1033,15 +1033,25 @@ def _run_bounded_process(
             if overflow.is_set():
                 _terminate_child_group(process, immediate=True)
                 terminated_for_overflow = True
-                return_code = process.poll()
+                observed_return_code = process.poll()
+                return_code = (
+                    observed_return_code
+                    if type(observed_return_code) is int
+                    else None
+                )
                 break
             return_code = process.poll()
             if return_code is not None:
                 break
             if time.monotonic() >= deadline:
                 timed_out = True
-                return_code = None
                 _terminate_child_group(process)
+                observed_return_code = process.poll()
+                return_code = (
+                    observed_return_code
+                    if type(observed_return_code) is int
+                    else None
+                )
                 break
             time.sleep(0.01)
     finally:
