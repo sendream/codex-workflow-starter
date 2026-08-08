@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
@@ -49,9 +50,35 @@ class AuthMetadataTests(unittest.TestCase):
         )
 
     def _assert_invalid(self, home: Path, **overrides: str) -> None:
-        with self.assertRaises(AuthMetadataError) as caught:
+        try:
             self._read(home, **overrides)
-        self.assertEqual(str(caught.exception), _ERROR_MESSAGE)
+        except AuthMetadataError as error:
+            if str(error) == _ERROR_MESSAGE:
+                return
+        except Exception:
+            pass
+        raise self.failureException("auth metadata did not fail with the fixed error") from None
+
+    def test_invalid_helper_does_not_render_secret_bearing_failures(self) -> None:
+        sentinel = "unexpected-super-secret-value"
+
+        for exception_type in (RuntimeError, AuthMetadataError):
+            with self.subTest(exception_type=exception_type.__name__):
+                class SecretBearingFailureCase(AuthMetadataTests):
+                    def runTest(self) -> None:
+                        self._assert_invalid(Path("."))
+
+                    def _read(self, home: Path, **overrides: str) -> dict[str, object]:
+                        raise exception_type(sentinel)
+
+                stream = io.StringIO()
+                result = unittest.TextTestRunner(stream=stream).run(
+                    SecretBearingFailureCase()
+                )
+                if result.wasSuccessful():
+                    self.fail("secret-safety fixture did not exercise the failure path")
+                if sentinel in stream.getvalue():
+                    self.fail("invalid-auth helper disclosed protected material")
 
     def test_valid_chatgpt_auth_returns_only_secret_safe_projection(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -60,17 +87,16 @@ class AuthMetadataTests(unittest.TestCase):
 
             result = self._read(home)
 
-        self.assertEqual(
-            result,
-            {
-                "record_type": "stage_d_codex_auth_metadata_v1",
-                "auth_contract_id": "codex-cli-0.146.0-chatgpt",
-                "auth_mode": "chatgpt",
-                "auth_metadata_digest": (
-                    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
-                ),
-            },
-        )
+        expected = {
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": (
+                "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+            ),
+        }
+        if result != expected:
+            self.fail("auth metadata projection did not match the safe contract")
         serialized = json.dumps(result, sort_keys=True)
         for secret in (
             "super-secret-access-token",
@@ -79,7 +105,8 @@ class AuthMetadataTests(unittest.TestCase):
             "secret-id-token",
             _BOUND_HOME_DIGEST,
         ):
-            self.assertNotIn(secret, serialized)
+            if secret in serialized:
+                self.fail("auth metadata projection disclosed protected material")
 
     def test_public_constants_and_digest_match_the_frozen_contract(self) -> None:
         self.assertEqual(AUTH_METADATA_RECORD_TYPE, "stage_d_codex_auth_metadata_v1")
@@ -94,6 +121,26 @@ class AuthMetadataTests(unittest.TestCase):
             ),
             "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
         )
+
+    def test_digest_ignores_home_binding_and_credential_like_fields(self) -> None:
+        expected = "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+        value = {
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "provider_home_digest": "sha256:" + "2" * 64,
+            "codex_home_digest": "sha256:" + "3" * 64,
+            "access_token": "digest-ownership-secret-one",
+            "account_id": "digest-ownership-secret-two",
+        }
+        first = auth_metadata_digest(value)
+        value["provider_home_digest"] = "sha256:" + "4" * 64
+        value["codex_home_digest"] = "sha256:" + "5" * 64
+        value["access_token"] = "digest-ownership-secret-three"
+        value["account_id"] = "digest-ownership-secret-four"
+        second = auth_metadata_digest(value)
+        if first != expected or second != expected:
+            self.fail("auth metadata digest included a non-owned field")
 
     def test_duplicate_top_level_key_is_rejected_without_secret_disclosure(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -166,7 +213,8 @@ class AuthMetadataTests(unittest.TestCase):
             with mock.patch("tools.ghb_phase1b.auth_metadata.os.read", side_effect=short_read):
                 result = self._read(home)
 
-        self.assertEqual(result["auth_mode"], "chatgpt")
+        if result.get("auth_mode") != "chatgpt":
+            self.fail("short reads changed the safe auth projection")
 
     def test_premature_eof_cannot_hide_unread_trailing_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -187,6 +235,63 @@ class AuthMetadataTests(unittest.TestCase):
 
             with mock.patch(
                 "tools.ghb_phase1b.auth_metadata.os.read", side_effect=premature_eof
+            ):
+                self._assert_invalid(home)
+
+    def test_same_inode_same_size_rewrite_during_read_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            auth_path = home / "auth.json"
+            original = json.dumps(_valid_auth(), separators=(",", ":")).encode("utf-8")
+            sentinel = b"super-secret-access-token"
+            replacement = original.replace(sentinel, b"x" * len(sentinel))
+            auth_path.write_bytes(original)
+            original_mtime_ns = auth_path.stat().st_mtime_ns
+            real_read = os.read
+            rewritten = False
+
+            def rewrite_after_read(fd: int, count: int) -> bytes:
+                nonlocal rewritten
+                chunk = real_read(fd, count)
+                if not rewritten:
+                    rewritten = True
+                    auth_path.write_bytes(replacement)
+                    os.utime(
+                        auth_path,
+                        ns=(original_mtime_ns + 1_000_000_000,) * 2,
+                    )
+                return chunk
+
+            with mock.patch(
+                "tools.ghb_phase1b.auth_metadata.os.read", side_effect=rewrite_after_read
+            ):
+                self._assert_invalid(home)
+
+    def test_auth_json_name_swap_during_read_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            auth_path = home / "auth.json"
+            parked_path = home / "opened-auth.json"
+            replacement_path = home / "replacement.json"
+            original = json.dumps(_valid_auth(), separators=(",", ":")).encode("utf-8")
+            sentinel = b"super-secret-access-token"
+            replacement = original.replace(sentinel, b"y" * len(sentinel))
+            auth_path.write_bytes(original)
+            replacement_path.write_bytes(replacement)
+            real_read = os.read
+            swapped = False
+
+            def swap_name_after_read(fd: int, count: int) -> bytes:
+                nonlocal swapped
+                chunk = real_read(fd, count)
+                if not swapped:
+                    swapped = True
+                    os.rename(auth_path, parked_path)
+                    os.rename(replacement_path, auth_path)
+                return chunk
+
+            with mock.patch(
+                "tools.ghb_phase1b.auth_metadata.os.read", side_effect=swap_name_after_read
             ):
                 self._assert_invalid(home)
 
@@ -216,7 +321,8 @@ class AuthMetadataTests(unittest.TestCase):
                 home = Path(raw)
                 value = _valid_auth()
                 tokens = value["tokens"]
-                self.assertIsInstance(tokens, dict)
+                if not isinstance(tokens, dict):
+                    self.fail("auth test fixture tokens are malformed")
                 if mutation == "missing":
                     del tokens["account_id"]
                 else:
@@ -255,7 +361,8 @@ class AuthMetadataTests(unittest.TestCase):
                 home = Path(raw)
                 value = _valid_auth()
                 tokens = value["tokens"]
-                self.assertIsInstance(tokens, dict)
+                if not isinstance(tokens, dict):
+                    self.fail("auth test fixture tokens are malformed")
                 tokens[field] = None
                 self._write_json(home, value)
                 self._assert_invalid(home)

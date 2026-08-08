@@ -94,16 +94,43 @@ def _read_bounded_auth_file(codex_home: Path) -> bytes:
             raise _InvalidAuthMetadata
         raw = b"".join(chunks)
         after = os.fstat(auth_fd)
+        directory_entry = os.stat(
+            "auth.json",
+            dir_fd=home_fd,
+            follow_symlinks=False,
+        )
         if (
             before.st_dev,
             before.st_ino,
+            before.st_mode,
             before.st_nlink,
             before.st_size,
+            before.st_ctime_ns,
+            before.st_mtime_ns,
         ) != (
             after.st_dev,
             after.st_ino,
+            after.st_mode,
             after.st_nlink,
             after.st_size,
+            after.st_ctime_ns,
+            after.st_mtime_ns,
+        ) or (
+            directory_entry.st_dev,
+            directory_entry.st_ino,
+            directory_entry.st_mode,
+            directory_entry.st_nlink,
+            directory_entry.st_size,
+            directory_entry.st_ctime_ns,
+            directory_entry.st_mtime_ns,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_mode,
+            after.st_nlink,
+            after.st_size,
+            after.st_ctime_ns,
+            after.st_mtime_ns,
         ) or total != before.st_size:
             raise _InvalidAuthMetadata
         return raw
