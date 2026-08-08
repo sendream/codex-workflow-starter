@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import os
 import signal
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -29,8 +31,9 @@ from tools.ghb_phase1b.codex_bridge import (
     validate_live_bridge_argv,
     validate_codex_exec_argv,
 )
-from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
 from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
+from tools.ghb_phase1b.diagnostic_envelope import parse_bridge_failure_stderr
+from tools.ghb_phase1b.failure_taxonomy import FailureEvidence
 
 
 _AUTH_METADATA_DIGEST = (
@@ -265,7 +268,7 @@ class CodexBridgeTests(unittest.TestCase):
         )
         for name, explicit_argv, hostile in attacks:
             with self.subTest(attack=name):
-                stderr = io.StringIO()
+                stderr = mock.Mock(buffer=io.BytesIO())
                 with mock.patch("sys.stderr", stderr), mock.patch(
                     "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
                     side_effect=BridgeError("unexpected spawn"),
@@ -273,12 +276,43 @@ class CodexBridgeTests(unittest.TestCase):
                     return_code = bridge_main(explicit_argv)
                 self.assertEqual(return_code, 2)
                 self.assertEqual(hostile.callback_count, 0)
+                diagnostic = parse_bridge_failure_stderr(stderr.buffer.getvalue())
                 self.assertEqual(
-                    stderr.getvalue(),
-                    "stage-d-codex-bridge: bridge argv input is invalid\n",
+                    (diagnostic["stage"], diagnostic["code"], diagnostic["retryable"]),
+                    ("launch", "process_launch_failed", False),
                 )
-                self.assertNotIn(hostile.marker, stderr.getvalue())
+                self.assertIsNone(diagnostic["codex_process_return_code"])
+                self.assertEqual(diagnostic["codex_stderr_byte_count"], 0)
+                self.assertNotIn(hostile.marker.encode(), stderr.buffer.getvalue())
                 popen.assert_not_called()
+
+    def test_main_emits_only_v2_for_structured_child_failure_without_raw_text(self) -> None:
+        argv, _ = self._closed_live_argv()
+        raw_stderr = b"provider secret=DO_NOT_LEAK"
+        evidence = FailureEvidence(
+            "provider",
+            "provider_rate_limited",
+            True,
+            17,
+            len(raw_stderr),
+            "sha256:" + hashlib.sha256(raw_stderr).hexdigest(),
+        )
+        stderr = mock.Mock(buffer=io.BytesIO())
+        stdin = mock.Mock(buffer=io.BytesIO(_bundle()))
+        stdout = mock.Mock(buffer=io.BytesIO())
+        with mock.patch("sys.stderr", stderr), mock.patch("sys.stdin", stdin), mock.patch(
+            "sys.stdout", stdout
+        ), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
+            side_effect=BridgeError("secret=DO_NOT_LEAK", evidence=evidence),
+        ):
+            return_code = bridge_main(argv[2:])
+        self.assertEqual(return_code, 2)
+        diagnostic = parse_bridge_failure_stderr(stderr.buffer.getvalue())
+        self.assertEqual(diagnostic["codex_process_return_code"], 17)
+        self.assertEqual(diagnostic["codex_stderr_byte_count"], len(raw_stderr))
+        self.assertNotIn(b"DO_NOT_LEAK", stderr.buffer.getvalue())
+        self.assertEqual(stdout.buffer.getvalue(), b"")
 
     def test_live_e3_argv_accepts_only_the_exact_120_second_timeout_before_spawn(self) -> None:
         for timeout in ("600", "119", "121", "900"):
@@ -1122,18 +1156,22 @@ class CodexBridgeTests(unittest.TestCase):
                 codex_home=str(home),
                 provider_home_digest=home_digest,
             )
-            adapter = CommandAdapter(
-                tuple(live_argv),
-                allowed_environment=frozenset(),
-                max_stdout_bytes=256 * 1024,
-                max_stderr_bytes=4096,
+            result = subprocess.run(
+                live_argv,
+                input=_bundle(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env={},
+                check=False,
+                timeout=5,
             )
-            result = adapter.run(
-                AgentRequest("bridge", root, _bundle(), 5, {})
-            )
-        self.assertEqual(result.return_code, 2)
-        self.assertEqual(result.failure_domain, "candidate")
-        self.assertIn(b"environment drifted", result.stderr)
+        self.assertEqual(result.returncode, 2)
+        diagnostic = parse_bridge_failure_stderr(result.stderr)
+        self.assertEqual(
+            (diagnostic["stage"], diagnostic["code"], diagnostic["retryable"]),
+            ("launch", "process_launch_failed", False),
+        )
+        self.assertIsNone(diagnostic["codex_process_return_code"])
         self.assertEqual(result.stdout, b"")
 
 

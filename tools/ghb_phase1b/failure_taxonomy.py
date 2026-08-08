@@ -18,6 +18,7 @@ FailureStage = Literal[
     "output_schema",
     "protocol",
     "candidate_output",
+    "authority",
     "none",
 ]
 
@@ -31,11 +32,36 @@ _STAGES = frozenset(
         "output_schema",
         "protocol",
         "candidate_output",
+        "authority",
         "none",
     }
 )
 _CODE = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+FAILURE_TUPLE_REGISTRY: frozenset[tuple[str, str, bool]] = frozenset(
+    {
+        ("launch", "process_launch_failed", False),
+        ("cli_argument", "invalid_cli_argument", False),
+        ("protocol", "timeout", True),
+        ("protocol", "output_limit_exceeded", False),
+        ("model_route", "model_unavailable", False),
+        ("authentication", "authentication_rejected", False),
+        ("provider", "provider_rate_limited", True),
+        ("output_schema", "output_schema_rejected", False),
+        ("candidate_output", "candidate_output_invalid", False),
+        ("authority", "completion_authority_commit_failed", False),
+        ("launch", "receipt_persistence_failed", False),
+        ("provider", "unknown_nonzero_exit", False),
+    }
+)
+
+
+def validate_failure_tuple(stage: str, code: str, retryable: bool) -> None:
+    if type(stage) is not str or type(code) is not str or type(retryable) is not bool:
+        raise ValueError("failure tuple must use exact built-in types")
+    if (stage, code, retryable) not in FAILURE_TUPLE_REGISTRY:
+        raise ValueError("failure tuple is not registered")
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,17 +74,22 @@ class FailureEvidence:
     raw_digest: str
 
     def __post_init__(self) -> None:
-        if self.stage not in _STAGES:
+        if type(self.stage) is not str or self.stage not in _STAGES:
             raise ValueError("failure stage is outside the closed registry")
-        if _CODE.fullmatch(self.code) is None:
+        if type(self.code) is not str or _CODE.fullmatch(self.code) is None:
             raise ValueError("failure code is not canonical")
         if type(self.retryable) is not bool:
             raise ValueError("failure retryable flag must be boolean")
+        if (self.stage, self.code) == ("none", "success"):
+            if self.retryable is not False:
+                raise ValueError("success cannot be retryable")
+        else:
+            validate_failure_tuple(self.stage, self.code, self.retryable)
         if self.return_code is not None and type(self.return_code) is not int:
             raise ValueError("failure return code must be an integer or null")
         if type(self.byte_count) is not int or self.byte_count < 0:
             raise ValueError("failure byte count must be a non-negative integer")
-        if _DIGEST.fullmatch(self.raw_digest) is None:
+        if type(self.raw_digest) is not str or _DIGEST.fullmatch(self.raw_digest) is None:
             raise ValueError("failure raw digest is invalid")
 
 
@@ -138,7 +169,9 @@ def summary_digest(evidence: FailureEvidence) -> str:
 __all__ = [
     "FailureEvidence",
     "FailureStage",
+    "FAILURE_TUPLE_REGISTRY",
     "classify_process_failure",
     "diagnostic_bytes",
     "summary_digest",
+    "validate_failure_tuple",
 ]

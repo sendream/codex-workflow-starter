@@ -5,13 +5,74 @@ import hashlib
 import unittest
 
 from tools.ghb_phase1b.failure_taxonomy import (
+    FAILURE_TUPLE_REGISTRY,
     FailureEvidence,
     classify_process_failure,
     diagnostic_bytes,
+    validate_failure_tuple,
 )
 
 
 class FailureTaxonomyTests(unittest.TestCase):
+    def test_closed_failure_tuple_registry_has_one_exact_retryability_per_pair(self) -> None:
+        expected = frozenset(
+            {
+                ("launch", "process_launch_failed", False),
+                ("cli_argument", "invalid_cli_argument", False),
+                ("protocol", "timeout", True),
+                ("protocol", "output_limit_exceeded", False),
+                ("model_route", "model_unavailable", False),
+                ("authentication", "authentication_rejected", False),
+                ("provider", "provider_rate_limited", True),
+                ("output_schema", "output_schema_rejected", False),
+                ("candidate_output", "candidate_output_invalid", False),
+                ("authority", "completion_authority_commit_failed", False),
+                ("launch", "receipt_persistence_failed", False),
+                ("provider", "unknown_nonzero_exit", False),
+            }
+        )
+        self.assertEqual(FAILURE_TUPLE_REGISTRY, expected)
+        for item in expected:
+            with self.subTest(item=item):
+                self.assertIsNone(validate_failure_tuple(*item))
+
+    def test_failure_tuple_validation_rejects_unknown_pair_and_retryability_drift(self) -> None:
+        cases = (
+            ("provider", "invented_failure", False),
+            ("launch", "unknown_nonzero_exit", False),
+            ("provider", "provider_rate_limited", False),
+        )
+        for item in cases:
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                validate_failure_tuple(*item)
+
+    def test_failure_tuple_validation_rejects_exact_type_subclasses_without_callbacks(self) -> None:
+        class HostileString(str):
+            def __new__(cls, value: str):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, value)
+                result.callbacks = 0
+                return result
+
+            def __hash__(self) -> int:
+                self.callbacks += 1
+                return super().__hash__()
+
+            def __eq__(self, other: object) -> bool:
+                self.callbacks += 1
+                return super().__eq__(other)
+
+        hostile_stage = HostileString("provider")
+        hostile_code = HostileString("unknown_nonzero_exit")
+        for item, hostile in (
+            ((hostile_stage, "unknown_nonzero_exit", False), hostile_stage),
+            (("provider", hostile_code, False), hostile_code),
+            (("provider", "unknown_nonzero_exit", 0), None),
+        ):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                validate_failure_tuple(*item)  # type: ignore[arg-type]
+            if hostile is not None:
+                self.assertEqual(hostile.callbacks, 0)
+
     def test_model_route_error_is_typed_and_redacted(self) -> None:
         raw = b"model gpt-5.6-sol is not available; credential=SECRET"
         evidence = classify_process_failure(stderr=raw, return_code=2, timed_out=False)

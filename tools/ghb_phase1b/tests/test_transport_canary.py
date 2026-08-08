@@ -1091,6 +1091,30 @@ class TransportCanaryTests(unittest.TestCase):
                 validate_persisted_transport_canary_report(report)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_report_uses_shared_registry_for_stage_pair_drift(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(2, False, b"", b"provider failed", 3, None, "candidate")
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            report["failure_stage"] = "authority"
+            diagnostic = dict(report["failure_diagnostic"])
+            diagnostic["stage"] = "authority"
+            report["failure_diagnostic"] = diagnostic
+            report["failure_summary_digest"] = _json_digest(diagnostic)
+            report["report_digest"] = _json_digest(
+                {key: value for key, value in report.items() if key != "report_digest"}
+            )
+            with self.assertRaisesRegex(ValueError, "failure tuple is not registered"):
+                validate_persisted_transport_canary_report(report)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_runtime_not_retained_failure_cannot_hide_classification(
         self, run: mock.Mock
     ) -> None:

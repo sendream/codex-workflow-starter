@@ -38,7 +38,12 @@ try:  # Direct-file execution is the authorized Stage-D argv shape.
         validate_auth_route_contract,
     )
     from .case_contract import CaseContractError, parse_candidate_trial_output
-    from .failure_taxonomy import classify_process_failure, diagnostic_bytes
+    from .diagnostic_envelope import (
+        DiagnosticEnvelopeError,
+        build_bridge_failure_envelope,
+        serialize_bridge_failure_envelope,
+    )
+    from .failure_taxonomy import FailureEvidence, classify_process_failure
     from .egress_guard import EGRESS_GUARD_PROXY_PORT
     from .generation_contract import SOL_HIGH_MODEL, SOL_HIGH_REASONING_EFFORT
     from .network_policy import (
@@ -65,9 +70,14 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
         CaseContractError,
         parse_candidate_trial_output,
     )
+    from tools.ghb_phase1b.diagnostic_envelope import (  # type: ignore[no-redef]
+        DiagnosticEnvelopeError,
+        build_bridge_failure_envelope,
+        serialize_bridge_failure_envelope,
+    )
     from tools.ghb_phase1b.failure_taxonomy import (  # type: ignore[no-redef]
+        FailureEvidence,
         classify_process_failure,
-        diagnostic_bytes,
     )
     from tools.ghb_phase1b.egress_guard import (  # type: ignore[no-redef]
         EGRESS_GUARD_PROXY_PORT,
@@ -103,6 +113,48 @@ _CLOSED_SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 
 class BridgeError(ValueError):
     """The Codex bridge could not produce a valid candidate response."""
+
+    def __init__(self, message: str, *, evidence: FailureEvidence | None = None) -> None:
+        self.evidence = evidence if type(evidence) is FailureEvidence else None
+        super().__init__(message)
+
+
+def _failure_evidence(
+    stage: str,
+    code: str,
+    retryable: bool,
+    *,
+    return_code: int | None,
+    stderr: bytes,
+) -> FailureEvidence:
+    return FailureEvidence(
+        stage,
+        code,
+        retryable,
+        return_code,
+        len(stderr),
+        "sha256:" + hashlib.sha256(stderr).hexdigest(),
+    )
+
+
+def _fallback_failure_evidence() -> FailureEvidence:
+    return _failure_evidence(
+        "launch",
+        "process_launch_failed",
+        False,
+        return_code=None,
+        stderr=b"",
+    )
+
+
+def _safe_failure_wire(evidence: FailureEvidence | None) -> bytes:
+    selected = evidence if type(evidence) is FailureEvidence else _fallback_failure_evidence()
+    try:
+        return serialize_bridge_failure_envelope(build_bridge_failure_envelope(selected))
+    except (DiagnosticEnvelopeError, TypeError, ValueError):
+        return serialize_bridge_failure_envelope(
+            build_bridge_failure_envelope(_fallback_failure_evidence())
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1138,17 +1190,22 @@ def run_codex_bridge(
             codex_home=codex_home,
             require_live_proxy=codex_script is None,
         )
-        process = subprocess.Popen(
-            argv,
-            cwd=Path.cwd(),
-            env=environment,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            shell=False,
-            close_fds=True,
-            start_new_session=True,
-        )
+        try:
+            process = subprocess.Popen(
+                argv,
+                cwd=Path.cwd(),
+                env=environment,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                shell=False,
+                close_fds=True,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise BridgeError(
+                "Codex process launch failed", evidence=_fallback_failure_evidence()
+            ) from error
         return_code, stderr, timed_out, stderr_overflow = _run_bounded_process(
             process, prompt, timeout_seconds=float(timeout_seconds)
         )
@@ -1157,18 +1214,44 @@ def run_codex_bridge(
         # later Oracle loading or output files.
         _terminate_child_group(process)
         if stderr_overflow:
-            raise BridgeError("Codex provider stderr exceeded the frozen bound")
+            raise BridgeError(
+                "Codex provider stderr exceeded the frozen bound",
+                evidence=_failure_evidence(
+                    "protocol",
+                    "output_limit_exceeded",
+                    False,
+                    return_code=return_code,
+                    stderr=stderr,
+                ),
+            )
         if timed_out:
-            raise BridgeError("Codex execution timed out")
+            raise BridgeError(
+                "Codex execution timed out",
+                evidence=_failure_evidence(
+                    "protocol", "timeout", True, return_code=return_code, stderr=stderr
+                ),
+            )
         if return_code != 0:
             evidence = classify_process_failure(
                 stderr=stderr or b"",
                 return_code=return_code,
                 timed_out=False,
             )
-            raise BridgeError(diagnostic_bytes(evidence).decode("utf-8"))
-        response = _read_regular_file_no_follow(output_path, max_bytes=_MAX_RESPONSE_BYTES)
-    return canonical_candidate_output(response, channel_mode=channel_mode)
+            raise BridgeError("Codex process failed", evidence=evidence)
+        try:
+            response = _read_regular_file_no_follow(output_path, max_bytes=_MAX_RESPONSE_BYTES)
+            return canonical_candidate_output(response, channel_mode=channel_mode)
+        except BridgeError as error:
+            raise BridgeError(
+                "Codex candidate output failed validation",
+                evidence=_failure_evidence(
+                    "candidate_output",
+                    "candidate_output_invalid",
+                    False,
+                    return_code=return_code,
+                    stderr=stderr,
+                ),
+            ) from error
 
 
 def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
@@ -1246,7 +1329,8 @@ def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
             timeout_seconds=runtime.timeout_seconds,
         )
     except BridgeError as error:
-        print(f"stage-d-codex-bridge: {error}", file=sys.stderr)
+        sys.stderr.buffer.write(_safe_failure_wire(error.evidence))
+        sys.stderr.buffer.flush()
         return 2
     sys.stdout.buffer.write(output)
     sys.stdout.buffer.flush()
