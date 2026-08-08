@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,10 +13,17 @@ from tools.ghb_phase1b.route_readiness import (
     check_route_readiness,
     write_readiness_report,
 )
-from tools.ghb_phase1b.codex_bridge import digest_codex_binary, digest_codex_home
+from tools.ghb_phase1b.codex_bridge import (
+    _closed_provider_environment,
+    digest_codex_binary,
+    digest_codex_home,
+)
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
+from tools.ghb_phase1b.materials import validate_materials_draft
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
 from tools.ghb_phase1b.generation_contract import E3_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.tests.test_materials import _valid_e3_materials
 
 
 _AUTH_METADATA_DIGEST = (
@@ -631,6 +640,66 @@ class RouteReadinessTests(unittest.TestCase):
         self.assertEqual(value["model_call_count"], 0)
         self.assertNotIn(_SECRET_SENTINEL, json.dumps(value, sort_keys=True))
         self.assertFalse((workspace / "screen").exists())
+
+    def test_real_secret_marker_is_absent_from_every_serialized_runtime_candidate(self) -> None:
+        executable, home, workspace = self._runtime()
+        argv = _argv(codex_executable=str(executable), codex_home=str(home))
+        provider_popen = mock.Mock(
+            name="marker_bridge_popen",
+            side_effect=AssertionError("marker projection must not start the Provider"),
+        )
+        bridge_subprocess = mock.Mock(wraps=subprocess)
+        bridge_subprocess.Popen = provider_popen
+        self.assertIn(
+            _SECRET_SENTINEL,
+            (home / "auth.json").read_text(encoding="utf-8"),
+        )
+        with mock.patch.dict(
+            os.environ,
+            {"TASK11_HOST_SECRET": _SECRET_SENTINEL},
+            clear=False,
+        ), mock.patch(
+            "tools.ghb_phase1b.route_readiness.run_credential_boundary_probe"
+        ) as probe, mock.patch(
+            "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
+            return_value=stage_d_source_digest(Path.cwd()),
+        ), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.subprocess", bridge_subprocess
+        ):
+            probe.return_value.passed = True
+            readiness = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation=E3_SOL_HIGH_GENERATION,
+                approved_argv=argv,
+                workspace=workspace,
+            )
+            materials = validate_materials_draft(_valid_e3_materials())
+            environment = _closed_provider_environment(
+                executable=executable,
+                codex_home=home,
+                require_live_proxy=False,
+            )
+            report_path = write_readiness_report(workspace / "marker-report", readiness)
+
+        candidates = {
+            "candidate_argv": argv,
+            "candidate_environment": environment,
+            "materials": materials,
+            "report": json.loads(report_path.read_text(encoding="utf-8")),
+        }
+        for label, candidate in candidates.items():
+            with self.subTest(label=label):
+                serialized = json.dumps(
+                    candidate,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+                self.assertNotIn(_SECRET_SENTINEL, serialized)
+                self.assertNotIn("TASK11_HOST_SECRET", serialized)
+        provider_popen.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -3,9 +3,10 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import unittest
-import tempfile
 import os
+import subprocess
+import tempfile
+import unittest
 from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
@@ -18,6 +19,7 @@ from tools.ghb_phase1b.authorization import (
 from tools.ghb_phase1b.codex_bridge import BridgeError, validate_live_bridge_argv
 from tools.ghb_phase1b.codex_bridge import digest_codex_home
 from tools.ghb_phase1b.auth_metadata import read_auth_metadata
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     verify_authority_deployment_evidence,
@@ -46,11 +48,13 @@ from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
 from tools.ghb_phase1b.materials import MaterialsError, validate_materials_draft
 from tools.ghb_phase1b.network_policy import (
     NetworkPolicyError,
+    network_policy_digest,
     network_policy_record,
     validate_network_policy_record,
 )
 from tools.ghb_phase1b.egress_guard import (
     EgressGuardError,
+    egress_guard_digest,
     egress_guard_record,
     validate_egress_guard_record,
 )
@@ -83,6 +87,15 @@ from tools.ghb_phase1b.tests.test_egress_receipt_v2 import (
 )
 
 
+class _ModelInvocationCounter:
+    def __init__(self) -> None:
+        self.count = 0
+
+    def __call__(self, *_args: object, **_kwargs: object) -> bytes:
+        self.count += 1
+        raise AssertionError("model invocation boundary must remain unreachable")
+
+
 class StageDSecurityRegressionTests(unittest.TestCase):
     def test_single_layer_mutations_fail_at_real_runtime_admission_with_closed_codes(self) -> None:
         def mutate_manifest(value: dict[str, object]) -> None:
@@ -99,7 +112,8 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         def mutate_bridge_route(value: dict[str, object]) -> None:
             packet = value["authorization_packet"]
             argv = packet["approved_argv"]
-            argv[argv.index("--connect-host") + 1] = "auth.chatgpt.com"
+            argv[1] = "/tmp/task11-drift/tools/ghb_phase1b/codex_bridge.py"
+            value["adapter_argv"] = tuple(argv)
             packet["authorization_scope_digest"] = authorization_scope_digest(packet)
 
         def mutate_boundary_binding(value: dict[str, object]) -> None:
@@ -135,7 +149,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             ("authorization", "authorization_invalid", mutate_authorization),
             ("boundary", "boundary_binding_invalid", mutate_boundary_binding),
             ("approved_argv", "approved_argv_invalid", mutate_boundary),
-            ("bridge_route", "authorization_invalid", mutate_bridge_route),
+            ("bridge_route", "bridge_route_invalid", mutate_bridge_route),
             ("materials", "runtime_materials_invalid", mutate_materials),
             ("auth_route", "auth_route_invalid", mutate_auth_route),
             ("network_policy", "network_policy_invalid", mutate_network_policy),
@@ -144,6 +158,19 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         )
         for layer, expected_code, mutate in cases:
             packet = _live_packet()
+            adapter_popen = mock.Mock(
+                name="outer_adapter_popen",
+                side_effect=AssertionError("outer adapter spawn must remain unreachable"),
+            )
+            bridge_popen = mock.Mock(
+                name="bridge_model_popen",
+                side_effect=AssertionError("bridge child spawn must remain unreachable"),
+            )
+            model_counter = _ModelInvocationCounter()
+            adapter_subprocess = mock.Mock(wraps=subprocess)
+            bridge_subprocess = mock.Mock(wraps=subprocess)
+            adapter_subprocess.Popen = adapter_popen
+            bridge_subprocess.Popen = bridge_popen
             inputs: dict[str, object] = {
                 "manifest": _manifest(packet),
                 "authorization_packet": packet,
@@ -195,20 +222,168 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             ), mock.patch(
                 "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority"
             ) as authority, mock.patch(
-                "tools.ghb_phase1b.coordinator.CommandAdapter"
-            ) as adapter, mock.patch(
-                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
-            ) as popen, mock.patch(
-                "tools.ghb_phase1b.codex_bridge.run_codex_bridge"
-            ) as provider, self.assertRaises(LiveBoundaryError) as captured:
+                "tools.ghb_phase1b.adapter.subprocess", adapter_subprocess
+            ), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess", bridge_subprocess
+            ), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
+                side_effect=model_counter,
+            ) as model_invocation, self.assertRaises(LiveBoundaryError) as captured:
                 authority.return_value.verify_attestation.return_value = {
                     "attestation_ledger_head": _digest("a")
                 }
                 run_authorized_screen(**inputs)
             self.assertEqual(captured.exception.failure_code, expected_code)
-            adapter.assert_not_called()
-            popen.assert_not_called()
-            provider.assert_not_called()
+            adapter_popen.assert_not_called()
+            bridge_popen.assert_not_called()
+            model_invocation.assert_not_called()
+            self.assertEqual(model_counter.count, 0)
+
+    def test_real_bounded_home_metadata_mutation_fails_at_live_admission(self) -> None:
+        marker = "task11-real-home-secret-marker"
+        home = Path(tempfile.mkdtemp(prefix="task11-live-home-"))
+        auth_path = home / "auth.json"
+        valid_auth = {
+            "OPENAI_API_KEY": None,
+            "auth_mode": "chatgpt",
+            "last_refresh": "2026-08-08T00:00:00Z",
+            "tokens": {
+                "access_token": marker,
+                "account_id": "task11-account",
+                "id_token": "task11-id-token",
+                "refresh_token": "task11-refresh-token",
+            },
+        }
+        auth_path.write_text(
+            json.dumps(valid_auth, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        auth_path.chmod(0o600)
+        original_home_digest = digest_codex_home(home)
+        original_metadata = read_auth_metadata(
+            home,
+            provider_home_digest=original_home_digest,
+            codex_home_digest=original_home_digest,
+        )
+
+        mutated_auth = copy.deepcopy(valid_auth)
+        mutated_auth["auth_mode"] = "api_key"
+        mutated_auth["OPENAI_API_KEY"] = "not-projected-api-key"
+        auth_path.write_text(
+            json.dumps(mutated_auth, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        auth_path.chmod(0o600)
+        mutated_home_digest = digest_codex_home(home)
+        self.assertNotEqual(original_home_digest, mutated_home_digest)
+
+        packet = _live_packet()
+        route = build_auth_route_contract(
+            provider_id="openai",
+            endpoint_contract_digest=str(packet["endpoint_digest"]),
+            auth_metadata=original_metadata,
+            provider_home_digest=mutated_home_digest,
+        )
+        argv = packet["approved_argv"]
+        replacements = {
+            "--codex-home": str(home),
+            "--codex-home-digest": mutated_home_digest,
+            "--provider-home-digest": mutated_home_digest,
+            "--auth-metadata-digest": str(original_metadata["auth_metadata_digest"]),
+            "--auth-route-contract-digest": str(route["self_digest"]),
+        }
+        for flag, replacement in replacements.items():
+            argv[argv.index(flag) + 1] = replacement
+        packet.update(
+            {
+                "codex_home_digest": mutated_home_digest,
+                "provider_home_digest": mutated_home_digest,
+                "auth_metadata_digest": original_metadata["auth_metadata_digest"],
+                "auth_route_contract_digest": route["self_digest"],
+            }
+        )
+        artifacts = copy.deepcopy(_runtime_artifacts())
+        artifacts["auth_route"] = route
+        configuration = artifacts["configuration"]
+        configuration["auth_route_contract_digest"] = route["self_digest"]
+        policy = network_policy_record(auth_route_contract=route)
+        guard = egress_guard_record(auth_route_contract=route)
+        configuration["network_policy"] = policy
+        configuration["network_policy_digest"] = network_policy_digest(policy)
+        configuration["egress_guard"] = guard
+        configuration["egress_guard_digest"] = egress_guard_digest(guard)
+        packet["configuration_digest"] = canonical_runtime_artifact_digest(
+            configuration
+        )
+        packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+        runtime_commit = _runtime_commit()
+        adapter_popen = mock.Mock(
+            name="outer_adapter_popen",
+            side_effect=AssertionError("outer adapter spawn must remain unreachable"),
+        )
+        bridge_popen = mock.Mock(
+            name="bridge_model_popen",
+            side_effect=AssertionError("bridge child spawn must remain unreachable"),
+        )
+        model_counter = _ModelInvocationCounter()
+        adapter_subprocess = mock.Mock(wraps=subprocess)
+        bridge_subprocess = mock.Mock(wraps=subprocess)
+        adapter_subprocess.Popen = adapter_popen
+        bridge_subprocess.Popen = bridge_popen
+
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+            return_value=packet["stage_d_source_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+            side_effect=(
+                packet["outer_executable_digest"],
+                packet["codex_binary_digest"],
+            ),
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.run_read_scope_probe",
+            return_value=ReadScopeProbeResult(
+                passed=True,
+                digest=_digest("7"),
+                observations={},
+            ),
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.run_read_only_preflight",
+            return_value={"authorized": True, "decision": "authorized"},
+        ), mock.patch(
+            "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority"
+        ) as authority, mock.patch(
+            "tools.ghb_phase1b.adapter.subprocess", adapter_subprocess
+        ), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.subprocess", bridge_subprocess
+        ), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
+            side_effect=model_counter,
+        ) as model_invocation, self.assertRaises(LiveBoundaryError) as captured:
+            authority.return_value.verify_attestation.return_value = {
+                "attestation_ledger_head": _digest("a")
+            }
+            run_authorized_screen(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+                output_root=Path(tempfile.mkdtemp(prefix="task11-home-admission-")),
+                projection_factory=lambda *_args: b"unreachable",
+                evaluation_factory=lambda *_args: None,
+                runtime_commit=runtime_commit,
+                runtime_artifacts=artifacts,
+            )
+        self.assertEqual(captured.exception.failure_code, "auth_metadata_invalid")
+        self.assertNotIn(marker, str(captured.exception))
+        adapter_popen.assert_not_called()
+        bridge_popen.assert_not_called()
+        model_invocation.assert_not_called()
+        self.assertEqual(model_counter.count, 0)
 
     def test_complete_e3_route_flows_from_materials_through_the_bridge_validator_without_spawn(self) -> None:
         with mock.patch(
