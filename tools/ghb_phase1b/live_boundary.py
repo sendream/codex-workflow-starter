@@ -467,7 +467,9 @@ def _freeze(value: object) -> object:
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(item) for item in value)
-    return value
+    if value is None or type(value) in {str, int, float, bool}:
+        return value
+    raise LiveBoundaryError("live permit boundary contains a non-JSON scalar")
 
 
 def validate_live_boundary(
@@ -598,7 +600,7 @@ def authorize_live_run(
         stage_digest = stage_d_source_digest(Path(source_root))
         if authorization_packet is None:
             raise LiveBoundaryError("explicit live authorization packet is required")
-        if not isinstance(runtime_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
+        if type(runtime_commit) is not str or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
             raise LiveBoundaryError("explicit Stage-D runtime commit is required")
         packet = validate_authorization_packet(authorization_packet)
         try:

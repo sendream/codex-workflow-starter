@@ -30,6 +30,17 @@ _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 _MODEL_DIGEST_KINDS = frozenset({"immutable-artifact", "route-contract"})
+_EXACT_PACKET_STRING_FIELDS = (
+    "suite_generation",
+    "experiment_generation",
+    "authorization_scope_digest",
+    "endpoint_digest",
+    "codex_home_digest",
+    "auth_mode",
+    "auth_metadata_digest",
+    "provider_home_digest",
+    "auth_route_contract_digest",
+)
 _FIELDS = frozenset(
     {
         "record_type",
@@ -164,6 +175,26 @@ def authorization_scope_digest(value: Mapping[str, object]) -> str:
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
+def _normalized_packet(value: Mapping[str, object]) -> dict[str, object]:
+    """Copy validated packet containers and scalars to exact JSON built-ins."""
+
+    try:
+        result = json.loads(
+            json.dumps(
+                dict(value),
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        )
+    except (RecursionError, TypeError, UnicodeError, ValueError):
+        raise AuthorizationError("authorization packet is not canonical JSON") from None
+    if type(result) is not dict:
+        raise AuthorizationError("authorization packet is not canonical JSON")
+    return result
+
+
 def _validate_authorization_window(value: Mapping[str, object], phase: str) -> None:
     start_text = value["authorization_valid_from_utc"]
     end_text = value["authorization_expires_at_utc"]
@@ -196,12 +227,23 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         raise AuthorizationError("authorization packet must be an object")
     if set(value) != _FIELDS:
         raise AuthorizationError("authorization packet fields are not closed")
+    for field in _EXACT_PACKET_STRING_FIELDS:
+        if type(value[field]) is not str:
+            raise AuthorizationError(f"authorization.{field} must be a string")
+    raw_argv = value["approved_argv"]
+    if (
+        type(raw_argv) is not list
+        or not raw_argv
+        or any(type(item) is not str or not item for item in raw_argv)
+    ):
+        raise AuthorizationError("approved_argv must be a non-empty string list")
+    value = _normalized_packet(value)
     if value["record_type"] != "stage_d_live_authorization":
         raise AuthorizationError("authorization packet type is invalid")
     if value["suite_generation"] != "ghb-calibration-v2-g10":
         raise AuthorizationError("authorization packet generation is invalid")
     try:
-        validate_live_generation_name(str(value["experiment_generation"]))
+        validate_live_generation_name(value["experiment_generation"])
     except (TypeError, ValueError) as error:
         raise AuthorizationError(str(error)) from error
     if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
@@ -213,12 +255,6 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     if not isinstance(outer_digest, str) or _DIGEST.fullmatch(outer_digest) is None:
         raise AuthorizationError("outer_executable_digest must be a sha256 digest")
     argv = value["approved_argv"]
-    if (
-        not isinstance(argv, list)
-        or not argv
-        or any(type(item) is not str or not item for item in argv)
-    ):
-        raise AuthorizationError("approved_argv must be a non-empty string list")
     if argv[0] != executable:
         raise AuthorizationError("approved_argv must start with approved executable")
     for field in (
@@ -234,13 +270,13 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         validate_endpoint_identifier(value["endpoint"], "authorization.endpoint")
     except ProviderEvidenceError as error:
         raise AuthorizationError(str(error)) from error
-    if _GENERATION.fullmatch(str(value["experiment_generation"])) is None:
+    if _GENERATION.fullmatch(value["experiment_generation"]) is None:
         raise AuthorizationError("experiment_generation is invalid")
     if (
-        _MODEL.fullmatch(str(value["requested_model"])) is None
-        or _MODEL.fullmatch(str(value["accepted_model"])) is None
-        or "latest" in str(value["requested_model"]).lower()
-        or "latest" in str(value["accepted_model"]).lower()
+        _MODEL.fullmatch(value["requested_model"]) is None
+        or _MODEL.fullmatch(value["accepted_model"]) is None
+        or "latest" in value["requested_model"].lower()
+        or "latest" in value["accepted_model"].lower()
         or value["requested_model"] != value["accepted_model"]
         or value["requested_model"] != SOL_HIGH_MODEL
     ):
@@ -279,9 +315,9 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
             )
         expected_route_digest = route_contract_digest(
             provider_id="openai",
-            endpoint=str(value["endpoint"]),
-            model=str(value["accepted_model"]),
-            reasoning_effort=str(value["reasoning_effort"]),
+            endpoint=value["endpoint"],
+            model=value["accepted_model"],
+            reasoning_effort=value["reasoning_effort"],
             provider_observation=value["provider_observation"],
         )
         if value["model_digest"] != expected_route_digest:
@@ -390,7 +426,7 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         raise AuthorizationError("Stage D trial caps drifted")
     if value["user_authorized"] is not True:
         raise AuthorizationError("live model execution requires explicit user authorization")
-    return dict(value)
+    return value
 
 
 __all__ = [

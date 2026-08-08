@@ -14,6 +14,10 @@ from tools.ghb_phase1b.authorization import (
     authorization_scope_digest,
     validate_authorization_packet,
 )
+from tools.ghb_phase1b.authority_deployment import (
+    AuthorityDeploymentContract,
+    verify_authority_deployment_evidence,
+)
 from tools.ghb_phase1b.manifest import (
     ManifestError,
     canonical_runtime_artifact_digest,
@@ -29,7 +33,7 @@ from tools.ghb_phase1b.transport_canary import (
     validate_persisted_transport_canary_report,
 )
 from tools.ghb_phase1b.tests.test_authorization_packet import _packet
-from tools.ghb_phase1b.tests.test_live_boundary import _runtime_artifacts
+from tools.ghb_phase1b.tests.test_live_boundary import _authority_bundle, _runtime_artifacts
 
 
 class StageDSecurityRegressionTests(unittest.TestCase):
@@ -39,6 +43,77 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")
         return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+    def _historical_e2_chain(self) -> tuple[dict[str, object], dict[str, object]]:
+        report = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        termination = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
+            ).read_text(encoding="utf-8")
+        )
+        source_record = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-source-record.json"
+            ).read_text(encoding="utf-8")
+        )
+        report["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
+        source_record["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
+        report["source_report_digest"] = self._json_digest(source_record)
+        pretermination = dict(report)
+        pretermination.pop("report_digest")
+        pretermination["generation_termination_digest"] = None
+        termination.update(
+            {
+                "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
+                "source_report_digest": report["source_report_digest"],
+                "failure_event_digest": self._json_digest(pretermination),
+            }
+        )
+        termination_body = dict(termination)
+        termination_body.pop("record_digest")
+        termination["record_digest"] = self._json_digest(termination_body)
+        report["generation_termination_digest"] = termination["record_digest"]
+        report_body = dict(report)
+        report_body.pop("report_digest")
+        report["report_digest"] = self._json_digest(report_body)
+        return report, termination
+
+    def _validate_historical_e2_chain(
+        self, report: dict[str, object], termination: dict[str, object]
+    ) -> None:
+        validate_persisted_transport_canary_report(
+            report,
+            expected_source_digest=report["stage_d_source_digest"],
+            expected_verification_source_digest=report["verification_source_digest"],
+            expected_source_record_digest=report["source_report_digest"],
+        )
+        validate_generation_termination_record(termination)
+        validate_historical_canary_evidence(
+            report,
+            termination,
+            expected_verification_source_digest=report["verification_source_digest"],
+            expected_source_record_digest=report["source_report_digest"],
+        )
+
+    def _historical_e2_authority_evidence(
+        self, *, source_digest: str
+    ) -> dict[str, object]:
+        contract_value, raw_evidence = _authority_bundle()
+        evidence = json.loads(json.dumps(raw_evidence))
+        attestation = evidence["operator_attestation"]
+        attestation["source_digest"] = source_digest
+        evidence_body = dict(evidence)
+        evidence_body.pop("digest")
+        evidence["digest"] = self._json_digest(evidence_body)
+        contract = AuthorityDeploymentContract.from_mapping(contract_value)
+        return verify_authority_deployment_evidence(evidence, contract=contract)
 
     def test_expired_canary_authorization_is_rejected(self) -> None:
         value = _packet()
@@ -112,83 +187,62 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             validate_runtime_artifacts(packet=value, runtime_artifacts=artifacts)
 
-    def test_e2_cannot_be_reopened_with_moved_replay_root_or_fresh_evidence(self) -> None:
+    def test_terminal_e2_gate_is_independent_of_route_and_fresh_evidence(self) -> None:
+        report, _termination = self._historical_e2_chain()
+        evidence = self._historical_e2_authority_evidence(
+            source_digest=str(report["stage_d_source_digest"])
+        )
         value = _packet()
         value["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
         value["single_use_nonce"] = "fresh-e3-shaped-nonce-for-revoked-e2"
         value["replay_registry_path"] = "/tmp/moved-e2-replay-root/fresh.used"
-        value["authority_deployment_evidence_digest"] = "sha256:" + "7" * 64
+        value["authority_deployment_evidence_digest"] = evidence["digest"]
         value["authorization_scope_digest"] = authorization_scope_digest(value)
-        with self.assertRaises(AuthorizationError):
+        compatible_route = {
+            "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
+            "self_digest": value["auth_route_contract_digest"],
+        }
+        with mock.patch(
+            "tools.ghb_phase1b.authorization.LIVE_SOL_HIGH_GENERATION",
+            SUCCESSOR_SOL_HIGH_GENERATION,
+        ), mock.patch(
+            "tools.ghb_phase1b.authorization.build_auth_route_contract",
+            return_value=compatible_route,
+        ) as route_builder, self.assertRaisesRegex(
+            AuthorizationError,
+            "^terminal Sol/high generation is revoked for new live calls$",
+        ):
+            validate_authorization_packet(value)
+        route_builder.assert_not_called()
+
+    def test_historical_e2_receipt_alone_cannot_be_an_e3_predecessor(self) -> None:
+        report, termination = self._historical_e2_chain()
+        self._validate_historical_e2_chain(report, termination)
+        value = _packet()
+        value["predecessor_receipt_digest"] = report["report_digest"]
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+        with self.assertRaisesRegex(
+            AuthorizationError, "^Canary authorization cannot have predecessor evidence$"
+        ):
             validate_authorization_packet(value)
 
-    def test_e2_receipt_and_attestation_digests_cannot_be_e3_predecessors(self) -> None:
-        termination = json.loads(
-            (
-                Path.cwd()
-                / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
-            ).read_text(encoding="utf-8")
+    def test_historical_e2_attestation_alone_cannot_be_an_e3_predecessor(self) -> None:
+        report, _termination = self._historical_e2_chain()
+        evidence = self._historical_e2_authority_evidence(
+            source_digest=str(report["stage_d_source_digest"])
         )
+        attestation_digest = self._json_digest(evidence["operator_attestation"])
         value = _packet()
-        value["predecessor_receipt_digest"] = termination["source_report_digest"]
-        value["predecessor_review_digest"] = termination["record_digest"]
+        value["predecessor_review_digest"] = attestation_digest
         value["authorization_scope_digest"] = authorization_scope_digest(value)
-        with self.assertRaises(AuthorizationError):
+        with self.assertRaisesRegex(
+            AuthorizationError, "^Canary authorization cannot have predecessor evidence$"
+        ):
             validate_authorization_packet(value)
 
     def test_historical_e2_report_parses_but_live_authorization_denies_e2(self) -> None:
-        report = json.loads(
-            (
-                Path.cwd()
-                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
-            ).read_text(encoding="utf-8")
-        )
-        termination = json.loads(
-            (
-                Path.cwd()
-                / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
-            ).read_text(encoding="utf-8")
-        )
-        source_record = json.loads(
-            (
-                Path.cwd()
-                / "docs/evidence/20260804-ghb-stage-d-transport-canary-source-record.json"
-            ).read_text(encoding="utf-8")
-        )
-        report["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
-        source_record["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION
-        report["source_report_digest"] = self._json_digest(source_record)
-        pretermination = dict(report)
-        pretermination.pop("report_digest")
-        pretermination["generation_termination_digest"] = None
-        termination.update(
-            {
-                "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
-                "source_report_digest": report["source_report_digest"],
-                "failure_event_digest": self._json_digest(pretermination),
-            }
-        )
-        termination_body = dict(termination)
-        termination_body.pop("record_digest")
-        termination["record_digest"] = self._json_digest(termination_body)
-        report["generation_termination_digest"] = termination["record_digest"]
-        report_body = dict(report)
-        report_body.pop("report_digest")
-        report["report_digest"] = self._json_digest(report_body)
-
-        validate_persisted_transport_canary_report(
-            report,
-            expected_source_digest=report["stage_d_source_digest"],
-            expected_verification_source_digest=report["verification_source_digest"],
-            expected_source_record_digest=report["source_report_digest"],
-        )
-        validate_generation_termination_record(termination)
-        validate_historical_canary_evidence(
-            report,
-            termination,
-            expected_verification_source_digest=report["verification_source_digest"],
-            expected_source_record_digest=report["source_report_digest"],
-        )
+        report, termination = self._historical_e2_chain()
+        self._validate_historical_e2_chain(report, termination)
 
         live_packet = _packet()
         live_packet["experiment_generation"] = SUCCESSOR_SOL_HIGH_GENERATION

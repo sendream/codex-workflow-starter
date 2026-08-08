@@ -42,6 +42,30 @@ AUTH_METADATA_DIGEST = (
 )
 
 
+class _BehaviorString(str):
+    marker = "live-attacker-controlled-text-must-not-leak"
+
+    def __new__(cls, underlying: str, spoofed: str) -> _BehaviorString:
+        value = super().__new__(cls, underlying)
+        value.spoofed = spoofed
+        value.callback_count = 0
+        return value
+
+    def __str__(self) -> str:
+        self.callback_count += 1
+        return self.spoofed
+
+    def __eq__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed == other
+
+    def __ne__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed != other
+
+    __hash__ = str.__hash__
+
+
 def _auth_route(endpoint_digest: str, home_digest: str) -> dict[str, object]:
     return build_auth_route_contract(
         provider_id="openai",
@@ -758,6 +782,39 @@ class LiveBoundaryTests(unittest.TestCase):
                     adapter_argv=tuple(packet["approved_argv"]),
                 )
 
+    def test_live_boundary_rejects_behavior_bearing_packet_route_scalars(self) -> None:
+        valid = _packet()
+        attacks = (
+            (
+                "experiment_generation",
+                "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+                valid["experiment_generation"],
+            ),
+            ("codex_home_digest", _digest("0"), valid["codex_home_digest"]),
+            (
+                "auth_route_contract_digest",
+                _digest("1"),
+                valid["auth_route_contract_digest"],
+            ),
+        )
+        for field, underlying, spoofed in attacks:
+            packet = _packet()
+            hostile = _BehaviorString(str(underlying), str(spoofed))
+            packet[field] = hostile
+            packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+            with self.subTest(field=field):
+                with self.assertRaises(LiveBoundaryError) as captured:
+                    validate_live_boundary(
+                        manifest=_manifest(valid),
+                        authorization_packet=packet,
+                        adapter_argv=tuple(packet["approved_argv"]),
+                    )
+                self.assertEqual(
+                    str(captured.exception), f"authorization.{field} must be a string"
+                )
+                self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+                self.assertEqual(hostile.callback_count, 0)
+
     def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
         packet = _packet()
         manifest = _manifest(packet)
@@ -980,6 +1037,9 @@ class LiveBoundaryTests(unittest.TestCase):
         }
         preflight.return_value = {"authorized": True, "decision": "authorized"}
         packet = _packet()
+        hostile_authorization_id = _BehaviorString("approval-1", "approval-1")
+        packet["authorization_id"] = hostile_authorization_id
+        packet["authorization_scope_digest"] = authorization_scope_digest(packet)
         with mock.patch(
             "tools.ghb_phase1b.live_boundary.digest_codex_binary",
             return_value=packet["codex_binary_digest"],
@@ -1004,6 +1064,8 @@ class LiveBoundaryTests(unittest.TestCase):
                 runtime_artifacts=_runtime_artifacts(),
             )
         self.assertIsInstance(permit.boundary["approved_argv"], tuple)
+        self.assertIs(type(permit.boundary["authorization_id"]), str)
+        self.assertEqual(hostile_authorization_id.callback_count, 0)
         with self.assertRaises(TypeError):
             permit.boundary["approved_argv"][0] = "/bin/sh"  # type: ignore[index]
 

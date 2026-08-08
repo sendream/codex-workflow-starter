@@ -20,6 +20,34 @@ AUTH_METADATA_DIGEST = (
 )
 
 
+class _BehaviorString(str):
+    marker = "attacker-controlled-text-must-not-leak"
+
+    def __new__(cls, underlying: str, spoofed: str) -> _BehaviorString:
+        value = super().__new__(cls, underlying)
+        value.spoofed = spoofed
+        value.callback_count = 0
+        return value
+
+    def __str__(self) -> str:
+        self.callback_count += 1
+        return self.spoofed
+
+    def __eq__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed == other
+
+    def __ne__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed != other
+
+    def lower(self) -> str:
+        self.callback_count += 1
+        return self.spoofed.lower()
+
+    __hash__ = str.__hash__
+
+
 def _packet() -> dict[str, object]:
     digest = "sha256:" + "c" * 64
     route = build_auth_route_contract(
@@ -187,6 +215,69 @@ class AuthorizationPacketTests(unittest.TestCase):
         value["stage_d_prelive_review_digest"] = "sha256:" + "d" * 64
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
+
+    def test_packet_rejects_behavior_bearing_route_and_scope_scalars(self) -> None:
+        valid = _packet()
+        attacks = (
+            (
+                "suite_generation",
+                "ghb-calibration-v1-g10",
+                valid["suite_generation"],
+            ),
+            (
+                "experiment_generation",
+                "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+                valid["experiment_generation"],
+            ),
+            (
+                "authorization_scope_digest",
+                "sha256:" + "0" * 64,
+                valid["authorization_scope_digest"],
+            ),
+            ("endpoint_digest", "sha256:" + "4" * 64, valid["endpoint_digest"]),
+            ("codex_home_digest", "sha256:" + "0" * 64, valid["codex_home_digest"]),
+            ("auth_mode", "api_key", valid["auth_mode"]),
+            (
+                "auth_metadata_digest",
+                "sha256:" + "1" * 64,
+                valid["auth_metadata_digest"],
+            ),
+            (
+                "provider_home_digest",
+                "sha256:" + "2" * 64,
+                valid["provider_home_digest"],
+            ),
+            (
+                "auth_route_contract_digest",
+                "sha256:" + "3" * 64,
+                valid["auth_route_contract_digest"],
+            ),
+        )
+        for field, underlying, spoofed in attacks:
+            value = _packet()
+            hostile = _BehaviorString(str(underlying), str(spoofed))
+            value[field] = hostile
+            if field != "authorization_scope_digest":
+                value["authorization_scope_digest"] = authorization_scope_digest(value)
+            with self.subTest(field=field):
+                with self.assertRaises(AuthorizationError) as captured:
+                    validate_authorization_packet(value)
+                self.assertEqual(
+                    str(captured.exception), f"authorization.{field} must be a string"
+                )
+                self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+                self.assertEqual(hostile.callback_count, 0)
+
+    def test_valid_noncritical_string_subclass_is_normalized_to_builtin(self) -> None:
+        value = _packet()
+        hostile = _BehaviorString("user-approval-1", "user-approval-1")
+        value["authorization_id"] = hostile
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+
+        result = validate_authorization_packet(value)
+
+        self.assertIs(type(result["authorization_id"]), str)
+        self.assertEqual(hostile.callback_count, 0)
 
     def test_scope_digest_binds_each_auth_route_field(self) -> None:
         mutations = {
