@@ -3,9 +3,9 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前状态：e2 已真实执行一次并 terminal；e3 source-only clean-checkout evidence 独立本地复核 `PASS`，仅可请求另行 push 授权；push、host-bound pre-live、部署和 Canary 均未授权
-- Local review stop：`local-source-evidence-review=pass / eligible-to-request-separate-push-authorization=true / push-authorized=false / host-bound-prelive-ready=false / canary-authorized=false`
+- Active task id：`20260809-stage-d-e4-screen-shadow`
+- 当前状态：e2 terminal；e3=`superseded-before-live / historical-parse-only`；e4 仅 design/plan，runtime、push、host、Authority、Canary、Screen 均未授权
+- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -99,6 +99,11 @@
 | F94 | e3 实施需同时修改认证、路由、Guard、Receipt 和 Diagnostic；继续堆入现有大文件会扩大可信计算基和回归耦合 | S1 | resolved-locally / local-source-review-pass / external-gates-blocked | Task 0–12 以单一职责合同模块和逐层 TDD 完成本地实施；source-only evidence 已获独立本地 PASS；host-bound/external gates 仍 blocked |
 | F95 | e3 本地实施与清洁检出证据、部署和 live 资格是不同对象；把本地测试结果直接升级会越过 source binding 和外部授权 | S1 | local-source-review-pass / push-request-eligible / external-gates-blocked | detached clean clone 已回放 `558/557/1` Test Receipt 和闭合 source manifest；独立 reviewer `PASS` 仅建立另行 push 授权请求资格，push、host-bound pre-live、部署与 live 资格均未建立 |
 | F96 | shared-writable `/tmp` 父链与 Authority pin 安全测试合同冲突，不能作为 source evidence clean clone 根 | S1 | resolved-in-procedure / independently-reviewed | 旧 `/tmp` 尝试 fail-closed 且未产生 tracked evidence；新 clone 使用 owner-controlled、非 group/world-writable 父链，原唯一失败测试和完整 Test Receipt 均通过独立本地复核 |
+| F97 | 当前 max-path audit 只支持 local source PASS；e3 若先 Canary 再加入 Screen phase code，其 receipt、source/manifest/route/Authority 绑定不能成为同代 Screen predecessor | S1 | accepted / e4-design | successor `ghb-stage-d-g10-gpt-5p6-sol-high-e4` 在任何新 Canary 前完成全部 runtime 变更并最终冻结；e3 标记 superseded-before-live/historical-parse-only |
+| F98 | `coordinator.run_screen()` 当前未给 live request 提供 required `evidence_root`，且 40 calls 若共享 root 会覆盖 `outer-stderr.bin`/receipt | S1 | accepted / implementation-not-authorized | e4 Task 2/6 要求 caller-provided unique per-trial roots 与 Receipt v3 的 phase/trial/index/schedule binding；当前未实现，不记录 PASS |
+| F99 | Provider epoch/catalog 在 ChatGPT path 不可得，不能把 route acceptance 伪称 backend identity verification | S1 | accepted / implementation-not-authorized | e4 使用 900 秒 phase-specific closed admission bundle；唯一允许 claim 为 `accepted-not-backend-verified`，Screen/Formal 各需 fresh independent review |
+| F100 | 本仓库没有真实业务项目路径、业务任务或 DEP/probation 材料，Screen 结果不能被称为生产试点 | S1 | accepted / hard-boundary | 本轮终点仅 1 Canary + 40 Screen shadow + independent review 后 STOP；Formal execution、M1/M2、DEP、probation、production blocked |
+| F101 | Screen/Formal phase 能力若在 Canary 后补代码会迫使重复冻结和重复 Canary | S1 | accepted / sequencing-gate | Task 1–8 实现 Canary/Screen/Formal admission 验证，Task 9 最终冻结；Formal 只本地测试、不执行，Task 9 后 runtime 零变化 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -127,11 +132,13 @@
 - Task 10 获得单独授权后由 fresh 隔离 `gpt-5.6-sol/max` reviewer 执行。它未导入或执行证据包 runner/verifier，而是以标准库重算 12 个闭合文件、11 条 SHA entries、canonical schemas、source closure 与 11 个 typed leaves，结论 `PASS`、C/I/M=`0/0/1`；record digest=`sha256:d8c3b1d…3928`。Minor M-01 仅披露平台技能文件与相邻目录 metadata 的只读 over-read，未触及 Provider Home、credential 或 Authority private storage，未参与证据推导。F74 因而只对该 deployment/run 关闭；Canary 仍未授权。
 - Task 11 predecessor recheck 确认 Runtime/Test Receipt 无漂移，Task 8 source-review=`sha256:f64e561d…e457`、Task 9 evidence manifest=`sha256:541caabf…fafec`、Task 10 execution-review=`sha256:d8c3b1d…3928` 均保持一致。已在根状态准备 1 attempt / 1 model call / 120 seconds / no retry 的 non-authorizing request；fresh Authority Attestation、fresh one-time package 与 fresh explicit user Canary authorization 均仍缺失，旧 permit 不得复用。
 
-## Current e2/e3 synthesis
+## Current e2/e3/e4 synthesis
 
 - Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
 - e3 Scheme A 已完成书面规格、Task 0–12 本地实施和 source-only clean-checkout evidence 独立本地复核；当前为 `local-source-evidence-review=pass` 且 `eligible-to-request-separate-push-authorization=true`，不是 push、host-bound pre-live、部署或 live 调用资格。
+- e3 从未 live，现由 e4 successor 取代并只保留 historical parser；这不会撤销其历史 source-only PASS，也不会把该 PASS 迁移成 e4 资格。
+- e4 当前仅有设计/计划：本轮目标是 exact frozen candidate 上 1 Canary + 40 Screen shadow + 独立复核，最多 41 calls 后 STOP；所有实现和外部状态仍未建立。
 
 ## Errors / Failed Attempts
 
@@ -153,12 +160,16 @@
 | D5 | 单次 Canary 失败不自动重试 | 防止 provider/环境漂移被错误归因或消耗未授权调用 |
 | D4 | WorkBuddyBench 后置到 M1 | 公开集不能替代 sealed/留出评估 |
 | D6 | e3 采用 Scheme A 的单一 ChatGPT Host/SNI 路由 | 与当前 bounded Home auth mode 一致；拒绝双 Host、通配域名和同代临时扩权 |
+| D7 | 为 Screen shadow 引入 e4；e3 只做历史解析 | phase code、Receipt v3 和 per-trial roots 会改变冻结合同；避免先 Canary 后改码导致重复 |
+| D8 | 本轮终点止于 Canary+Screen40+独立复核，最多 41 calls | 最短审查优先；没有真实业务项目路径，不能伪称 production pilot |
+| D9 | Provider epoch unavailable 时只接受 closed admission bundle 和 `accepted-not-backend-verified` | 保留 drift admission 能力而不伪造 backend identity |
+| D10 | Task 9 后 runtime immutable；Formal verifier 可实现但 Formal 不运行 | 保持同一候选跨 Canary/Screen，M1/M2/DEP/probation 继续独立阻塞 |
 
 ## Reboot Facts
 
-- Active task：`20260805-ghb-stage-d-pre-canary-hardening`
-- Current phase：e1/e2 均 terminal；e3 source-only clean-checkout evidence 独立 review `PASS`；push、host-bound pre-live、Screen/Formal/M0 继续阻塞
-- Next safe action：只可请求另行 push 授权；当前不得 push，不调用 Provider，不进入 host-bound pre-live。
+- Active task：`20260809-stage-d-e4-screen-shadow`
+- Current phase：e1/e2 terminal；e3 superseded-before-live/historical-parse-only；e4 plan-only；implementation 与所有外部动作未授权
+- Next safe action：Task 0 文档门禁与独立 design/plan review；Task 1 runtime 需另行授权，当前不得 push、host、Authority 或调用 Provider。
 
 ## Knowledge Promotion
 

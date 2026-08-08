@@ -7,15 +7,27 @@
 
 ## Current phase
 
-- 阶段：e2 Canary 已失败并终止；e3 source-only clean-checkout evidence 已获独立本地 `PASS`，仅可请求另行 push 授权（外部阶段继续阻塞）
-- Active task id: `20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-local-source-evidence-review-pass / eligible-to-request-separate-push-authorization / push-not-authorized / host-bound-prelive-not-established / new-canary-not-authorized / screen-formal-blocked`
-- Local review stop：`local-source-evidence-review=pass / eligible-to-request-separate-push-authorization=true / push-authorized=false / host-bound-prelive-ready=false / canary-authorized=false`
-- 当前 live candidate Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e3`（local source evidence review PASS；push、部署和 live 授权均未完成）；e2 已消费一次授权并终止
+- 阶段：e4 Screen shadow 设计与 Task 0–15 TDD 路线已获编写授权；当前仅执行 Task 0 文档规划，runtime 和全部外部阶段未授权
+- Active task id: `20260809-stage-d-e4-screen-shadow`
+- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-only / implementation-not-authorized / push-not-authorized / host-bound-not-established / canary-not-authorized / screen-not-authorized / formal-m1-m2-dep-probation-production-blocked`
+- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
+- 当前目标 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`（仅书面 candidate；尚无 e4 runtime/source freeze）；e3 只保留 `superseded-before-live / historical-parse-only`，不得新签 live authorization
 - 历史已部署 e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致；e3 尚无 deployed runtime commit
 - 历史 e2 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 最新冻结 e2 测试证据：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；它是历史前置证据，不适用于当前已获 local source review PASS 的 e3
-- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。用户已选择方案 A，并于 2026-08-08 授权执行 e3 Task 0–12；范围只含本地/fake-upstream 零模型实现和本地提交，不授权部署或 Provider 调用。
+- Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。e3 随后完成本地/fake-upstream 实施与 source-only review，但因 Screen phase code、per-trial evidence root 和 Receipt v3 尚需改变，现由 e4 在任何新 Canary 前统一重冻结。
+
+## e4 Screen shadow design and plan（Task 0 docs-only）
+
+- Design：`docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
+- Plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
+- Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
+- e3 disposition：`superseded-before-live / historical-parse-only`；不是 terminal failure，也不再接受 live authorization
+- 本轮终点：同一最终冻结 e4 上执行 1 Canary + 40-trial Screen shadow + 独立 Screen review 后强制 STOP；最多 41 次模型调用
+- Canary 前置：Task 1–8 完成所有 runtime/phase/Receipt v3/per-trial root 变更，Task 9 最终冻结，Task 10 clean evidence，Task 11 push，Task 12 host/Authority
+- Provider drift：epoch 不可得时使用 phase-specific closed admission bundle，最强 claim 仅 `accepted-not-backend-verified`
+- Formal：admission verifier 可在本地实现/测试，但本轮不执行 120；M1/M2/DEP/probation/production 全部 blocked
+- 当前权限：只允许 Task 0 五个 tracked 文档与 ignored SDD report；不允许 runtime/starter/benchmark/evidence JSON、push、host/Home、Authority、Provider 或模型调用
 
 ## e3 Scheme A design and plan（local implementation complete）
 
@@ -30,7 +42,7 @@
 - Task 12 本地验证：`compileall` exit 0；Stage-D full discovery `558/558 PASS`、`0 skipped`；traceability、active-task migration、repository self-check 均 exit 0；`git diff --exit-code 93f9997 -- experiments/generic-harness-benchmark` exit 0 且无输出。
 - 行为边界：本轮 Provider/API/model calls=`0`，没有 push、部署、Authority 刷新/操作、授权签发、Canary、Screen、Formal、M0 或 Instrument Attestation。
 - Source-only evidence：detached/no-remote/no-branch clean clone 生成并回放 Test Receipt `558 total / 557 executed / 1 skipped`；source digest=`sha256:7632b987…8d87`，manifest digest=`sha256:b10836b9…24ce`。独立 reviewer 已给出 `PASS`；该结论不构成 push、host-bound pre-live 或 live 资格。
-- 下一门：只可请求另行 push 授权；当前 push、host-bound pre-live、部署和 live readiness 均为 false。
+- Historical next gate before e4 supersession：当时只可请求另行 e3 push 授权；该门现已关闭，e3 不再是 live candidate。
 
 ## Historical Task 12 e2 authorization and execution（terminal failure）
 
@@ -65,7 +77,7 @@
 
 ## Behavior Scenarios
 
-以下表同时保留 e2 历史映射与当前 e3 acceptance；当前 Gate 以文件顶部 `e3-local-implementation-complete` / immutable read-only stop 为准，未来 clean-checkout evidence 须另行授权。
+以下表保留 e2/e3 历史映射并新增 e4 规划门。当前 Gate 以文件顶部 `e4-plan-only` 为准；Task 0 不建立 runtime 或外部资格。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -80,6 +92,9 @@
 | S-e3-auth-route | design reviewer | bounded Home is `chatgpt` while e2 allowed only the API Host | inspect the e3 Route Contract and cross-layer digest propagation | one full Generation/Host/SNI contract is reconstructed identically by Bridge, live boundary, Policy, Guard and Receipt | boundary | no dual Host or historical live admission | e3-auth-route-contract | design-review | e3 design plus isolated review record | review-passed |
 | S-e3-plan-checkpoint | workflow coordinator | e2 is terminal；e3 design review passed；user authorized a written plan only | write and validate the detailed TDD plan | at that historical checkpoint the plan was complete and implementation/external authority were absent | permission-deny | later local implementation required and received a separate authorization | e3-plan-checkpoint | contract | plan artifact, active-task validator and root state | historical-verified-local |
 | S-e3-local-implementation | local maintainer | the e3 design and Task 0–12 plan are authorized for local/fake-upstream zero-model work only | execute Tasks 0–12 and run the complete local closeout gates | runtime/tests/root state are committed locally; 558 tests pass with zero skips; benchmark baseline is unchanged; no external authority is created | contract | clean-checkout evidence and every live phase remain separately authorized and absent | e3-local-implementation | integration | fresh local commands and reviewed task commits | verified-local |
+| S-e4-plan | workflow coordinator | e3 never entered live and Screen phase code still requires runtime changes | freeze the e4 design and Task 0–15 TDD route before any Canary | e4 is plan-only; e3 is historical-parse-only; runtime and all external phases remain unauthorized | permission-deny | no runtime write, push, host, Authority or model call | e4-plan-contract | design-review | design, plan, root-state validators and docs diff | planned-local |
+| S-e4-screen-shadow | external evaluation boundary | one final e4 candidate must precede every live result | after separate freeze/source/push/host/Canary/admission gates, run at most 40 Screen trials and independently review them | the best claim is provider-backed Stage-D Screen shadow evidence; total Canary+Screen calls are at most 41; then STOP | boundary | no adaptive retry, no real-business production claim | e4-screen-shadow | future external-system | per-trial Receipt v3, report and independent review | blocked-not-run |
+| S-e4-post-screen-deny | release boundary | no real business path, Formal evidence, M2 protocol or probation evidence exists | attempt to infer later-phase eligibility from this design or future Screen result | Formal execution, M1/M2, DEP, probation and production remain blocked pending separate design/materials/authorization | permission-deny | Formal verifier code is not Formal execution authority | post-screen-deny | contract | root state and phase authorization | blocked |
 
 ## Historical e2 pre-execution conclusion（non-authorizing）
 
@@ -128,8 +143,8 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 
 ## Current Scope
 
-- Completed in scope：e3 Stage-D runtime/tests 的 Auth Metadata、Auth Route、Network Policy/Guard、Egress Receipt v2、Diagnostic Envelope/total derivation、Route Readiness、根状态，以及 source-only clean-checkout evidence 生成；全部仅在本地/fake-upstream 零模型边界内验证。
-- Out of scope：修改 G10/R21 benchmark、宣称 source review PASS、push、host-bound Materials/Readiness、部署、Authority 操作、Provider/API/model 调用、新 Canary、Screen/Formal、M0/M1/M2、Instrument Attestation、WorkBuddyBench、Evolver、生产发布。
+- Completed in current scope：仅 e4 design、Task 0–15 TDD implementation plan 与根状态同步；e3 本地实施/source review 作为历史证据保留。
+- Out of current scope：e4 runtime/tests、starter-pack、G10/R21 benchmark、evidence JSON、push、host/Home、部署、Authority、permit、Provider/API/model 调用、Canary、Screen/Formal、M0/M1/M2、DEP、probation、WorkBuddyBench、Evolver、生产发布。
 
 ## Historical e2 Execution Table
 
@@ -213,7 +228,8 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 6. 历史 Task 11/12 后来完成 fresh Authority、一次性 package 与用户授权；e2 只运行一次并以 return code 2 失败，Generation 已 terminal，禁止任何重试或重放。
 7. e3 Scheme A 书面规格、详细计划与 Task 0–12 本地/fake-upstream 零模型实施已完成；Task 12 以 `558/558`、`0 skipped`、仓库自检和 benchmark 零差异收口。
 8. source-only clean-checkout evidence 已生成并获独立本地 `PASS`；仅可请求另行 push 授权。push、host-bound pre-live、部署、Authority、Canary 和后续阶段仍各自需要单独授权。
-9. 未来 e3 Canary 若获授权，仍只允许一次；成功后也不能自动进入 Screen。
+9. e3 在 live 前被 e4 取代，只保留 historical parse；不得再为 e3 请求或签发 Canary。
+10. e4 必须先完成 Task 1–10 的 runtime 实施、最终冻结和 clean evidence，再依次请求 Task 11 push、Task 12 host/Authority、Task 13 Canary、Task 14 Screen admission 和 Task 15 Screen40；任一步不能推导下一步授权。
 
 ## Verification Matrix
 
@@ -233,6 +249,9 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | fixed contract identity/full Generation；Bridge reconstructs all route inputs；cross-layer digest equality | fresh isolated design reviewer | none | none | block | e3 design and rereview records |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | command / artifact | the historical detailed TDD plan has equal traceability coverage and records that implementation needed separate authorization | deterministic repository validators plus plan self-review | none | none | block | e3 implementation plan and `progress.md` current Validation |
 | e3-local-implementation | S-e3-local-implementation | contract | command | compileall exit 0；full discovery `558/558` with `0 skipped`；traceability/migration/self-check exit 0；G10/R21 baseline zero diff | fresh local closeout commands plus per-task independent reviews | none | none | block | Task 0–11 reports and `progress.md` current Validation |
+| e4-plan-contract | S-e4-plan | permission-deny | command / artifact | exact e4 Generation；e3 historical-only；Task 0–15 ordering；41-call ceiling；Formal/M2/production deny；docs-only scope | repository validators plus independent design/plan review | none | none | block | e4 design and implementation plan |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | future API response / receipts | Task 9 immutable candidate；Task 10 clean evidence；separate push/host/Canary/admission authorization；1 Canary + at most 40 unique Receipt v3 Screen calls；independent review | independent source, host, admission, Canary and Screen reviewers | none | operator actions only after exact separate authorization | block | not yet produced |
+| post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | mandatory STOP after Task 15；Formal execution/M1/M2/DEP/probation/production cannot be inferred | phase state and explicit authorization absence | none | none | block | e4 design and root current phase |
 
 ## Risks and stop conditions
 
@@ -241,6 +260,8 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 - Missing fresh authorization is a stop condition, not permission to fabricate a manifest or pass.
 - egress guard 本地合同、配额和零模型端到端负向矩阵已闭合；完整冻结测试为 `360/359/1`，Test Receipt 重放通过。operator 部署已完成；私有证据包和 fresh deployment-bound review 完成前，任何 live 启动仍必须拒绝。
 - Historical e1 and e2 Sol/high Canaries each ended in a terminal failure; do not retry either generation. e3 local source evidence review passed, but it still has no push, host-bound pre-live, deployment, permit, or live execution authority.
+- e3 is now `superseded-before-live / historical-parse-only`; all new runtime work targets e4 and all such changes must finish before the one e4 Canary, otherwise a new successor generation is required.
+- 本轮最远只到 1 Canary + 40 Screen shadow + 独立复核并 STOP；没有真实业务项目路径，不得声称 production pilot。Formal execution、M1/M2、DEP、probation 和 production 均 blocked。
 - Phase-scoped authorization is local fail-closed execution evidence; it does not prove a successful Provider call or authorize later phases.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.

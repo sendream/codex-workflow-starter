@@ -2,13 +2,21 @@
 
 ## Current Status
 
-- 当前阶段：e2 Canary 已失败并终止；e3 source-only clean-checkout evidence 独立本地复核 `PASS`，仅可请求另行 push 授权
-- Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-local-source-evidence-review-pass / eligible-to-request-separate-push-authorization / push-not-authorized / host-bound-prelive-not-established / new-canary-not-authorized / screen-formal-blocked`
-- Local review stop：`local-source-evidence-review=pass / eligible-to-request-separate-push-authorization=true / push-authorized=false / host-bound-prelive-ready=false / canary-authorized=false`
+- 当前阶段：e4 Screen shadow Task 0 design/plan 文档实施；runtime 与全部外部阶段未授权
+- Active task id：`20260809-stage-d-e4-screen-shadow`
+- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-only / implementation-not-authorized / external-actions-not-authorized / formal-m1-m2-dep-probation-production-blocked`
+- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
 - Template scale：compact
-- Current focus：local source review 已收口；停止在 push、host-bound pre-live 和所有 live 动作之前
-- Next Action：只可请求另行 push 授权；当前 `push-authorized=false`
+- Current focus：收口 e4 design、Task 0–15 严格 TDD plan、根状态与 Task 0 本地门禁
+- Next Action：Task 0 独立 design/plan review；Task 1 runtime 需用户另行授权
+
+## 2026-08-09 e4 Screen shadow Task 0
+
+- 目标 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`；e3 记为 `superseded-before-live / historical-parse-only`。
+- 设计终点：同一最终冻结 candidate 上 1 Canary + 40 Screen shadow + independent review，最多 41 模型调用，随后 mandatory STOP。
+- Task 1–8 在 Canary 前完成 Receipt v3、per-trial evidence root、Screen/Formal admission 与安全 mutation；Task 9 最终冻结，Task 10 clean evidence，Task 11 push，Task 12 host/Authority，Task 13 Canary，Task 14 fresh Screen admission，Task 15 Screen40。
+- Formal admission 可实现/零模型测试，但本轮不执行 Formal 120；M1/M2/DEP/probation/production blocked。
+- 当前 Task 0 只写设计、计划、根三文件与 ignored SDD report；没有 runtime、starter、benchmark、evidence JSON 或外部动作。
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -22,6 +30,7 @@
 
 ## Completed
 
+- e4 design 与 Task 0–15 implementation plan 已形成可验证草案；Task 0 validators/commit/review 在完成前不记 PASS。
 - e3 书面设计、五轮隔离设计审查、Task 0–12 详细 TDD 计划与本地/fake-upstream 零模型实施均已落地。
 - Task 0–11 的 Auth Metadata/Route、Network Policy/Guard、Receipt v2、Diagnostic Envelope/total derivation、readiness 与跨层变异闭包已逐任务独立复核；最后源码/测试提交为 `2aee474ba90eb763d247eb704484df0d206369f4`。
 - Task 12 fresh local closeout：`compileall` exit 0；`558/558 PASS`、`0 skipped`；traceability、active-task migration、repository self-check 和 G10/R21 benchmark 零差异检查均 exit 0。
@@ -164,26 +173,28 @@
 
 - e1 Canary：历史上已运行一次并失败；同代已终止，不重试。
 - e2 Canary：后来签发并消费了新的 Task 12 一次性授权；仅运行一次，return code=`2`、`passed=false`、不可重试，Generation termination 已持久化。E2H40 的更早 permit 仍是历史过期未消费工件。
-- 新 40-trial Screen：未运行。
-- Formal：Screen 前置条件未满足，阻塞。
-- M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
+- e3：从未进入 live，现为 `superseded-before-live / historical-parse-only`；不得再签发 live authorization。
+- e4 runtime/freeze/source review：未实现、未建立。
+- e4 push/host/Authority/Canary/Screen：均未授权、未运行；总模型调用为 0。
+- Formal：admission capability 尚未实现，本轮即使实现也不运行；Formal 120 阻塞。
+- M1/M2/DEP/probation/WorkBuddyBench/Evolver/Production：未建立，全部阻塞。
 - e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
-- e3：Scheme A 本地实施和 source-only clean-checkout evidence 独立 review 已 `PASS`，仅可请求另行 push 授权；push、host-bound pre-live、部署、Authority、permit 与 Provider/model 调用均未授权。
+- e4 最远终点：未来在各自独立授权和 gate 下完成 1 Canary + 40 Screen shadow + 独立 review 后强制 STOP；这不是实际业务生产试点。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | not-needed |
-| Current operation | record local source-evidence review and stop |
+| Mode | implementation-authorized |
+| Current operation | author Task 0 e4 design/implementation plan and root-state synchronization |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | user-confirmed source-only Scheme A and exact reviewer-owned PASS bytes |
-| Allowed write scope | review JSON plus root `task_plan.md` / `findings.md` / `progress.md` only |
-| Prohibited actions | push, host-bound Materials/Readiness, deploy, Authority refresh, authorization issuance, Provider/API/model call, Canary, Screen, Formal, M0, Attestation, production |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Write authorization | task |
+| Authorization source | explicit user authorization for exact e4 design/plan files, root three and ignored SDD report |
+| Allowed write scope | two e4 docs plus root `task_plan.md` / `findings.md` / `progress.md`; ignored Task 0 report |
+| Prohibited actions | runtime/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Reviewer Start Authority
 
@@ -326,7 +337,7 @@
 
 ## Final Evidence Ledger
 
-以下 Ledger 同时保留 e2 历史结果和 e3 历史设计门记录；当前状态是 `e3-local-source-evidence-review-pass / eligible-to-request-separate-push-authorization`，e2 `FAILED` 行的 notes 明确 terminal/no retry。push 和 host/live 资格均未建立。
+以下 Ledger 保留 e2/e3 历史结果并新增 e4 plan-only 门。e4 runtime 和外部 evidence 尚不存在；不得把计划状态记为相应 PASS。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
@@ -341,11 +352,14 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | PLAN COMPLETE / VALIDATOR PASS | historical Task 0–12 TDD plan；traceability, reviewer assessment and active migration were machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical checkpoint；the later local implementation used a separate explicit authorization and is now complete |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE REVIEW PASS | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；source-only receipt `558/557/1` independently replayed | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | source-only；eligible to request separate push authorization；no push or external authorization |
+| e4-plan-contract | S-e4-plan | permission-deny | PLAN DRAFT / VALIDATION PENDING | exact e4 Generation, Task 0–15 gates, 41-call ceiling and blocked later phases are documented | BLOCKED | e4 design and implementation plan | Task 0 review/commit pending；no runtime or external qualification |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no e4 freeze, push, host, Authority, Canary, Screen admission, receipts or review exists | BLOCKED | not produced | maximum future endpoint is Screen shadow review then STOP；not production |
+| post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | Formal execution/M1/M2/DEP/probation/production remain outside this round | BLOCKED | e4 design and root state | no later-phase inference from plan or future Screen result |
 
 ## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
-- Current live candidate：e3 local source evidence review `PASS`、仅可请求另行 push 授权；没有 push、host-bound pre-live、deployment 或 permit。
+- Historical row-time candidate：e3 当时只有 local source evidence review `PASS`；现已在 live 前被 e4 取代，不得使用该历史 handoff 请求 push 或 permit。
 - Current written e3 design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
@@ -373,13 +387,13 @@
 - Historical E2H40 authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；它在当时过期未消费，不能与后来已经消费并失败的 Task 12 authorization 混淆。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：push、host-bound pre-live、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 仍为后续独立门禁。
+- Historical row-time remaining：当时的 e3 push/host/Canary 门现已由 e4 successor 关闭；当前 e4 的 Task 1 implementation 到 Task 15 Screen STOP 均按新设计分别阻塞。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
 
 ## Handoff
 
-- Current artifact: e3 written design, reviewed local runtime/tests, canonical Test Receipt, source-only manifest, handoff, and local source-review record.
-- Current gate: `e3-local-source-evidence-review-pass / eligible-to-request-separate-push-authorization / push-not-authorized / host-bound-prelive-not-established / new-canary-not-authorized`.
-- Current authority: `push-authorized=false / host-bound-prelive-ready=false / canary-authorized=false`；no external-system authority exists.
-- Next transition: only request separate push authorization; do not infer push, deployment, host-bound pre-live, or live authority.
+- Current artifact: e4 design and Task 0–15 implementation plan draft plus synchronized root state；e3 source evidence is historical-only.
+- Current gate: `e4-plan-only / implementation-not-authorized / external-actions-not-authorized`.
+- Current authority: Task 0 docs-only；`runtime=false / push=false / host=false / Authority=false / Canary=false / Screen=false`.
+- Next transition: finish Task 0 validators and independent design/plan handoff；Task 1 runtime requires separate user authorization.
