@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping
 
-from .live_boundary import LiveRunPermit
+from .live_boundary import LiveRunPermit, assert_live_permit_active
 from .codex_bridge import BridgeError, digest_codex_binary, validate_live_bridge_argv
 from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
 from .sandbox_runtime import SandboxError, build_sandbox_argv
@@ -111,6 +111,48 @@ def _snapshot_agent_request(
         environment.copy(),
         attempt_binding,
     )
+
+
+def _derive_attempt_binding_from_permit(
+    permit: LiveRunPermit,
+) -> EgressAttemptBinding:
+    if type(permit) is not LiveRunPermit:
+        raise AdapterError("a sealed LiveRunPermit is required")
+    boundary = permit.boundary
+    nonce = boundary.get("single_use_nonce")
+    if type(nonce) is not str or not nonce:
+        raise AdapterError("live attempt binding is invalid")
+    try:
+        return EgressAttemptBinding(
+            experiment_generation=boundary.get("experiment_generation"),  # type: ignore[arg-type]
+            authorization_id=boundary.get("authorization_id"),  # type: ignore[arg-type]
+            authorization_scope_digest=boundary.get(
+                "authorization_scope_digest"
+            ),  # type: ignore[arg-type]
+            single_use_nonce_digest=(
+                "sha256:" + hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+            ),
+            boundary_digest=permit.boundary_digest,
+            auth_route_contract_digest=boundary.get(
+                "auth_route_contract_digest"
+            ),  # type: ignore[arg-type]
+        )
+    except (EgressReceiptError, UnicodeError) as error:
+        raise AdapterError("live attempt binding is invalid") from error
+
+
+def _validated_active_attempt_binding(permit: object) -> EgressAttemptBinding:
+    if type(permit) is not LiveRunPermit:
+        raise AdapterError("a sealed LiveRunPermit is required")
+    try:
+        permit._validate()
+    except Exception as error:
+        raise AdapterError("live permit integrity check failed") from error
+    try:
+        assert_live_permit_active(permit)
+    except Exception as error:
+        raise AdapterError("live permit is not active") from error
+    return _derive_attempt_binding_from_permit(permit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,18 +288,81 @@ class CommandAdapter:
                 pass
             process.wait(timeout=1)
 
-    def run(
+    def run(self, request: AgentRequest) -> AgentRun:
+        """Run a non-live command; live bridges require the authorized wrapper."""
+
+        return self._run_core(request, permit=None)
+
+    def _run_authorized(
         self,
         request: AgentRequest,
         *,
-        expected_attempt_binding: EgressAttemptBinding | None = None,
+        permit: LiveRunPermit,
     ) -> AgentRun:
-        """Run a command; live use is an internal Authorized adapter seam.
+        """Internal live seam whose authority is an exact sealed active permit."""
 
-        A raw live call cannot self-attest its attempt binding.  The public
-        Authorized wrapper supplies the independently derived expected value;
-        tests that exercise this internal seam must do so explicitly.
-        """
+        (*_request_fields, declared_attempt_binding) = _snapshot_agent_request(request)
+        expected_attempt_binding = _validated_active_attempt_binding(permit)
+        approved = permit.boundary.get("approved_argv")
+        if type(approved) is not tuple or tuple(self.argv) != approved:
+            raise AdapterError("adapter argv is not bound to the live permit")
+        if self.sandboxed is not True:
+            raise AdapterError("authorized live adapter requires the OS-level sandbox")
+        if (
+            type(declared_attempt_binding) is not EgressAttemptBinding
+            or declared_attempt_binding != expected_attempt_binding
+        ):
+            return self._attempt_binding_failure()
+        return self._run_core(request, permit=permit)
+
+    @staticmethod
+    def _attempt_binding_failure() -> AgentRun:
+        detail = b"egress attempt binding is invalid"
+        failure_stage, _failure_code, failure_summary, failure_retryable = (
+            _failure_fields(stderr=detail, return_code=None, launch_error=True)
+        )
+        return AgentRun(
+            None,
+            False,
+            b"",
+            detail,
+            0,
+            None,
+            "infra",
+            failure_stage,
+            "egress_attempt_binding_invalid",
+            failure_summary,
+            failure_retryable,
+            invocation_started=False,
+        )
+
+    @staticmethod
+    def _live_permit_failure() -> AgentRun:
+        detail = b"live egress requires an authorized permit"
+        failure_stage, _failure_code, failure_summary, failure_retryable = (
+            _failure_fields(stderr=detail, return_code=None, launch_error=True)
+        )
+        return AgentRun(
+            None,
+            False,
+            b"",
+            detail,
+            0,
+            None,
+            "infra",
+            failure_stage,
+            "egress_live_permit_required",
+            failure_summary,
+            failure_retryable,
+            invocation_started=False,
+        )
+
+    def _run_core(
+        self,
+        request: AgentRequest,
+        *,
+        permit: LiveRunPermit | None,
+    ) -> AgentRun:
 
         (
             _trial_id,
@@ -267,6 +372,7 @@ class CommandAdapter:
             request_environment,
             declared_attempt_binding,
         ) = _snapshot_agent_request(request)
+        expected_attempt_binding: EgressAttemptBinding | None = None
         if not workspace.is_dir():
             raise AdapterError("workspace must be a directory")
         environment = {
@@ -329,9 +435,20 @@ class CommandAdapter:
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")
             command = self.argv
+            live_bridge = len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
+            if live_bridge:
+                if permit is None:
+                    return self._live_permit_failure()
+                if self.sandboxed is not True:
+                    raise AdapterError(
+                        "authorized live adapter requires the OS-level sandbox"
+                    )
+                expected_attempt_binding = _validated_active_attempt_binding(permit)
+                approved = permit.boundary.get("approved_argv")
+                if type(approved) is not tuple or tuple(command) != approved:
+                    raise AdapterError("adapter argv is not bound to the live permit")
             if self.sandboxed:
                 try:
-                    live_bridge = len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
                     if live_bridge:
                         runtime = validate_live_bridge_argv(
                             command,
@@ -340,34 +457,12 @@ class CommandAdapter:
                         )
                         guard_route = runtime.auth_route_contract()
                         if (
-                            type(expected_attempt_binding) is not EgressAttemptBinding
-                            or type(declared_attempt_binding) is not EgressAttemptBinding
+                            type(declared_attempt_binding) is not EgressAttemptBinding
                             or declared_attempt_binding != expected_attempt_binding
                             or expected_attempt_binding.auth_route_contract_digest
                             != guard_route["self_digest"]
                         ):
-                            detail = b"egress attempt binding is invalid"
-                            failure_stage, _failure_code, failure_summary, failure_retryable = (
-                                _failure_fields(
-                                    stderr=detail,
-                                    return_code=None,
-                                    launch_error=True,
-                                )
-                            )
-                            return AgentRun(
-                                None,
-                                False,
-                                b"",
-                                detail,
-                                0,
-                                None,
-                                "infra",
-                                failure_stage,
-                                "egress_attempt_binding_invalid",
-                                failure_summary,
-                                failure_retryable,
-                                invocation_started=False,
-                            )
+                            return self._attempt_binding_failure()
                         guard = HostEgressGuard(
                             Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock",
                             auth_route_contract=guard_route,
@@ -700,8 +795,6 @@ class AuthorizedCommandAdapter:
             if state.calls >= state.max_calls:
                 raise AdapterError("authorized adapter live call cap exhausted")
             try:
-                from .live_boundary import assert_live_permit_active
-
                 assert_live_permit_active(self._permit)
                 source_root = state.source_root
                 if source_root is None:  # pragma: no cover - state invariant
@@ -719,27 +812,7 @@ class AuthorizedCommandAdapter:
                 raise
             except Exception as error:
                 raise AdapterError("live execution boundary recheck failed") from error
-            boundary = self._permit.boundary
-            nonce = boundary.get("single_use_nonce")
-            if type(nonce) is not str or not nonce:
-                raise AdapterError("live attempt binding is invalid")
-            try:
-                attempt_binding = EgressAttemptBinding(
-                    experiment_generation=boundary.get("experiment_generation"),  # type: ignore[arg-type]
-                    authorization_id=boundary.get("authorization_id"),  # type: ignore[arg-type]
-                    authorization_scope_digest=boundary.get(
-                        "authorization_scope_digest"
-                    ),  # type: ignore[arg-type]
-                    single_use_nonce_digest=(
-                        "sha256:" + hashlib.sha256(nonce.encode("utf-8")).hexdigest()
-                    ),
-                    boundary_digest=self._permit.boundary_digest,
-                    auth_route_contract_digest=boundary.get(
-                        "auth_route_contract_digest"
-                    ),  # type: ignore[arg-type]
-                )
-            except (EgressReceiptError, UnicodeError) as error:
-                raise AdapterError("live attempt binding is invalid") from error
+            attempt_binding = _derive_attempt_binding_from_permit(self._permit)
             object.__setattr__(self, "_execution_state", replace(state, calls=state.calls + 1))
         delegated_request = AgentRequest(
             trial_id=trial_id,
@@ -749,9 +822,9 @@ class AuthorizedCommandAdapter:
             environment=environment,
             attempt_binding=attempt_binding,
         )
-        return self._delegate.run(
+        return self._delegate._run_authorized(
             delegated_request,
-            expected_attempt_binding=attempt_binding,
+            permit=self._permit,
         )
 
 
