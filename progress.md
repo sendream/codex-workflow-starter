@@ -2,12 +2,12 @@
 
 ## Current Status
 
-- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A Task 0–12 本地/fake-upstream 零模型实施已收口
+- 当前阶段：e2 Canary 已失败并终止；e3 source-only clean-checkout evidence 已生成，等待独立本地复核
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-local-implementation-complete / clean-checkout-evidence-not-authorized / new-canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-local-source-evidence-generated / local-source-review-pending / push-not-authorized / host-bound-prelive-not-established / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：保留 Task 0–12 的 immutable local implementation boundary；不生成或执行外部工件
-- Next Action：停止当前执行；只有获得新的明确授权后，才可在 clean checkout 生成 source-bound evidence 并请求独立复核
+- Current focus：对 source-only evidence commit 做独立本地重算；不读取 host-bound Home/credentials，不执行任何外部或 live 动作
+- Next Action：独立 reviewer 从第二个 detached local clone 重算 source digest、Test Receipt 和改动白名单；review PASS 前不得推进 push 或 host-bound pre-live
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -17,13 +17,14 @@
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
 - e3 设计终局复核 `PASS`（C/I/M=`0/0/0`）；Task 0–11 已逐任务 TDD 实现并完成独立复核，Task 12 已执行全量本地收口。
-- Blocked By：clean-checkout evidence 及其独立复核尚未授权；部署、Authority、新 Canary、Screen、Formal、M0 均继续阻塞
+- Blocked By：local source review 尚未完成；push、host-bound pre-live、部署、Authority、新 Canary、Screen、Formal、M0 均继续阻塞
 
 ## Completed
 
 - e3 书面设计、五轮隔离设计审查、Task 0–12 详细 TDD 计划与本地/fake-upstream 零模型实施均已落地。
 - Task 0–11 的 Auth Metadata/Route、Network Policy/Guard、Receipt v2、Diagnostic Envelope/total derivation、readiness 与跨层变异闭包已逐任务独立复核；最后源码/测试提交为 `2aee474ba90eb763d247eb704484df0d206369f4`。
 - Task 12 fresh local closeout：`compileall` exit 0；`558/558 PASS`、`0 skipped`；traceability、active-task migration、repository self-check 和 G10/R21 benchmark 零差异检查均 exit 0。
+- source-only clean-checkout evidence：detached/no-remote/no-branch clone 中 Test Receipt emit + replay PASS，`558 total / 557 executed / 1 skipped`；source digest=`sha256:7632b987…8d87`，manifest digest=`sha256:b10836b9…24ce`；独立 review pending。
 - 本轮 Provider/API/model calls=`0`；没有 push、部署、Authority 刷新/操作、授权签发、Canary、Screen、Formal、M0 或 Instrument Attestation。
 
 ## Historical Completed
@@ -152,6 +153,7 @@
 |---|---|---|
 | `PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q tools/ghb_phase1b` | PASS / exit 0 | empty output |
 | `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v` | PASS / exit 0 | `558/558`；`0 skipped`；skip reason: none；`29.963s` |
+| clean-clone `emit_test_receipt()` + `validate_test_receipt_against_root()` | PASS / exit 0 | `558 total / 557 executed / 1 skipped`；canonical digest `sha256:03bf0b0f…16b0` |
 | `python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | PASS / exit 0 | `11/11/11` scenario/verification/ledger rows；zero errors/warnings |
 | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --format text` | PASS / exit 0 | all seven migration checks pass |
 | `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS / exit 0 | final root-state rerun；`Workflow source self-check passed` |
@@ -166,20 +168,38 @@
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
-- e3：Scheme A 修订规格、详细计划与 Task 0–12 本地实施已完成；没有 clean-checkout evidence、部署、Authority、permit 或 Provider/model 调用授权。
+- e3：Scheme A 本地实施和 source-only clean-checkout evidence 已完成生成；独立 review、push、host-bound pre-live、部署、Authority、permit 与 Provider/model 调用均未获资格或授权。
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
 | Mode | not-needed |
+| Current operation | review-only source-evidence replay |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | Task 0–12 local authority is exhausted at the immutable implementation stop; this reviewer-directed root-state reconciliation ends at its own commit |
-| Allowed write scope | none after this root-state reconciliation commit; future clean-checkout evidence requires a new explicit authorization |
-| Prohibited actions | push, clean-checkout evidence publication, deploy, Authority refresh, authorization issuance, Provider/API/model call, Canary, Screen, Formal, M0, Attestation, production |
+| Authorization source | Task 1 evidence-write authority is consumed；user-confirmed Task 2 scope is read-only local review |
+| Allowed write scope | none during Task 2 source review |
+| Prohibited actions | push, host-bound Materials/Readiness, deploy, Authority refresh, authorization issuance, Provider/API/model call, Canary, Screen, Formal, M0, Attestation, production |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
+
+## Reviewer Start Authority
+
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | user confirmed source-only Scheme A, including isolated local review |
+| Scope | read-only reviewer |
+| Active task id | `20260805-ghb-stage-d-pre-canary-hardening` |
+| Run ID | `e3_local_source_review` |
+| Repo path | `/home/lsy/code/codex-workflow` |
+| Authorized roles | source binding / evidence boundary / state consistency |
+| Max reviewers | 1 |
+| External model allowed | no；isolated local Codex subagent only |
+| Expires | reviewer completion |
+| Runtime policy status | allowed-local-only |
+| Runtime-enforced budget | hard-timeout 720 seconds；hard-turn-limit；hard-file-limit |
 
 ## Isolated Reviewer
 
@@ -187,29 +207,29 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | any future clean-checkout source-bound evidence requires a separately authorized review; neither the evidence nor that authorization exists now |
-| Authorization scope | none |
-| Authorization source | not-needed until a new explicit user authorization is recorded |
-| Start required | no |
-| Runtime policy status | blocked-pending-new-authorization |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
+| Reason | source-only evidence has been generated and must be independently replayed before any bounded PASS or push-eligibility claim |
+| Authorization scope | task |
+| Authorization source | user-confirmed source-only Scheme A |
+| Start required | yes |
+| Runtime policy status | allowed-local-only |
+| Start result | review-incomplete |
+| Reviewer tool | fresh isolated Codex subagent |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
-| Timeout policy | not-needed |
-| Runtime-enforced budget | not-needed |
-| Input package | not-needed; no clean-checkout evidence package has been generated |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout 720 seconds；hard-turn-limit；hard-file-limit；no external actions |
+| Input package | `docs/evidence/20260808-ghb-stage-d-e3-test-receipt.json` (`sha256:eed128f09cae5b4c7b8863e7828dd3d0b4e8d363a9a8584719bb426ad165bbd7`)；`docs/evidence/20260808-ghb-stage-d-e3-source-evidence.json` (`sha256:39406583d38c35db8cffc669db85ad2197befb0868bd1550c1df9003857c85fd`)；`docs/evidence/20260808-ghb-stage-d-e3-source-review-handoff.md` (`sha256:8fdddcb29144e3e12fd01e0805fba849e54699531fece723482004a421a77c2c`)；local review pending / local-only |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | not-needed |
-| Review focus | future source binding / evidence boundary / non-authorizing state |
+| Durable review summary | pending genuine reviewer PASS；no review record exists yet |
+| Review focus | direct parent / source binding / Test Receipt replay / path whitelist / non-authorizing state |
 | Secret handling | metadata-only |
-| Verdict | not-needed |
-| Disposition | pending-new-authorization |
-| Fallback | not-needed |
+| Verdict | pending |
+| Disposition | local-source-review-pending |
+| Fallback | after this evidence commit, the main controller must explicitly delegate the already-authorized read-only review with the exact commit as input |
 
 ## Historical e3 Direct Blocker Review
 
@@ -304,7 +324,7 @@
 
 ## Final Evidence Ledger
 
-以下 Ledger 同时保留 e2 历史结果和 e3 历史设计门记录；当前状态是 `e3-local-implementation-complete` / immutable read-only stop，e2 `FAILED` 行的 notes 明确 terminal/no retry。未来 clean-checkout evidence review 需新的单独授权。
+以下 Ledger 同时保留 e2 历史结果和 e3 历史设计门记录；当前状态是 `e3-local-source-evidence-generated / local-source-review-pending`，e2 `FAILED` 行的 notes 明确 terminal/no retry。review PASS、push 和 host/live 资格均未建立。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
@@ -318,12 +338,12 @@
 | e3-diagnostic-contract | S-e3-diagnostic | contract | DESIGN REVIEW PASS | exact JSON types, rc identities, reason registries and total derivation independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no runtime or later-phase claim |
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | PLAN COMPLETE / VALIDATOR PASS | historical Task 0–12 TDD plan；traceability, reviewer assessment and active migration were machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical checkpoint；the later local implementation used a separate explicit authorization and is now complete |
-| e3-local-implementation | S-e3-local-implementation | contract | LOCAL IMPLEMENTATION VERIFIED | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；compile/traceability/migration/self-check/benchmark-diff exit 0 | PASS | `tools/ghb_phase1b/` plus current root state | local/fake-upstream zero-model only；no clean-checkout evidence digest or external authorization |
+| e3-local-implementation | S-e3-local-implementation | contract | LOCAL IMPLEMENTATION VERIFIED | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；source-only receipt `558/557/1` generated and replayed in a clean clone | PASS | `tools/ghb_phase1b/` plus `docs/evidence/20260808-ghb-stage-d-e3-source-evidence.json` | local/fake-upstream zero-model only；source review pending；no push or external authorization |
 
 ## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
-- Current live candidate：e3 local implementation complete；没有 clean-checkout evidence commit、deployment 或 permit。
+- Current live candidate：e3 local source evidence generated、independent review pending；没有 push、host-bound pre-live、deployment 或 permit。
 - Current written e3 design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
@@ -351,13 +371,13 @@
 - Historical E2H40 authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；它在当时过期未消费，不能与后来已经消费并失败的 Task 12 authorization 混淆。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：本地 implementation commit 已收口；clean-checkout evidence 生成/复核、push、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 仍为后续独立门禁。
+- Remaining：独立 local source review、push、host-bound pre-live、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 仍为后续独立门禁。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
 
 ## Handoff
 
-- Current artifact: e3 written design, Task 0–12 TDD plan, reviewed local runtime/tests, and reconciled root state at one immutable implementation HEAD.
-- Current gate: local/fake-upstream zero-model implementation complete; clean-checkout evidence has not been authorized or generated.
-- Current authority: no further execution authority remains from Task 0–12; no external-system authority exists.
-- Next transition: only after a new explicit user authorization, generate source-bound evidence from a clean checkout and request independent review; do not infer deployment or live authority.
+- Current artifact: e3 written design, reviewed local runtime/tests, canonical Test Receipt, source-only manifest, and independent-review handoff.
+- Current gate: `e3-local-source-evidence-generated / local-source-review-pending / push-not-authorized / host-bound-prelive-not-established`.
+- Current authority: only the already-authorized isolated local review may proceed; no push or external-system authority exists.
+- Next transition: independently replay the exact evidence commit from a second detached local clone; do not infer push, deployment, host-bound pre-live, or live authority.

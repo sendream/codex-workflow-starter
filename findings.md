@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前状态：e2 已真实执行一次并 terminal；e3 Scheme A 已完成本地/fake-upstream 零模型 Task 0–12 实施，尚无 clean-checkout evidence、部署或 Canary 授权
+- 当前状态：e2 已真实执行一次并 terminal；e3 source-only clean-checkout evidence 已生成，独立本地复核 pending；push、host-bound pre-live、部署和 Canary 均未授权
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -87,16 +87,17 @@
 | F74 | 公开部署记录和 journal 不能替代 client `997:988` 私有目录内检查的 canonical stdout/stderr/exit code；reviewer 无权遍历 `0700` roots 时，operator 自报 PASS 仍不可独立重建 | S1 | resolved-scoped / task-10-independent-pass | fresh 隔离 reviewer 独立复算 12 个 evidence files、11 条 SHA256SUMS entries 和 11 个 typed leaves；仅对 deployment record `sha256:db9ba06a…fbbf8` 与 run `20260807T075918Z-172512d71ee247c298ac5d0b8aa3561c` 关闭 |
 | F84 | fresh Authority/package 操作需要切换到 client `997:988`，普通用户或非交互 sudo 不能完成；若绕过该身份边界会使 Socket、Home 和 nonce 证据失效 | S1 | historical-resolved / executed-once | Task 12 后来以精确 UID/GID/groups 完成签发、验证和一次 e2 执行；该 Generation 已 terminal，不能成为 e3 授权来源 |
 | F85 | e2 的 bounded Home 实际为 `auth_mode=chatgpt`，但 Network Policy/Guard 仅允许 `api.openai.com:443`；一次真实 Canary 在 Provider 阶段以 return code 2 失败，最强解释为认证模式与路由合同漂移 | S1 | accepted / e2-terminal / e3-design | e2 execution summary、termination record、零模型 auth metadata 与冻结 CLI route observation；不能升级为 Provider 已确认结论 |
-| F86 | 历史 e2 失败路径没有持久化闭合 Egress Receipt，导致拒绝计数、连接终态和精确 CONNECT/SNI 不能从现有 e2 工件重建 | S1 | resolved-locally-for-e3 / clean-checkout-evidence-pending | e2 report 的 `egress_receipt_digest=null` 保留为不可改写的历史缺口；e3 `egress_receipt.py`、Adapter 和 Transport Canary 已实现每个启动 attempt 的 closed Receipt v2 持久化，仅完成本地零模型验证 |
-| F87 | 历史 e2 的内层 Codex Bridge 诊断被外层字符串分类压缩为 `provider/unknown_nonzero_exit` | S1 | resolved-locally-for-e3 / clean-checkout-evidence-pending | e3 `diagnostic_envelope.py`、Bridge 和 Transport Canary 已共享闭合 taxonomy，从持久化 stderr artifact 重建 inner diagnostic 并总函数派生结果；e2 历史证据不回填 |
-| F88 | 历史 e2 未将 bounded Home 认证模式与授权、Endpoint Contract、Network Policy 和 Guard 共同绑定，允许语义漂移 | S1 | resolved-locally-for-e3 / clean-checkout-evidence-pending | e3 Auth Metadata/Route 合同已跨 materials、manifest、authorization、live boundary、Bridge、Policy、Guard、Receipt 和 readiness 机械传播；部署、Authority、Canary 和后续阶段仍需新授权 |
+| F86 | 历史 e2 失败路径没有持久化闭合 Egress Receipt，导致拒绝计数、连接终态和精确 CONNECT/SNI 不能从现有 e2 工件重建 | S1 | resolved-locally-for-e3 / local-source-evidence-generated / local-review-pending | e2 report 的 `egress_receipt_digest=null` 保留为不可改写的历史缺口；e3 `egress_receipt.py`、Adapter 和 Transport Canary 已实现每个启动 attempt 的 closed Receipt v2 持久化；host-bound/external gates 仍 blocked |
+| F87 | 历史 e2 的内层 Codex Bridge 诊断被外层字符串分类压缩为 `provider/unknown_nonzero_exit` | S1 | resolved-locally-for-e3 / local-source-evidence-generated / local-review-pending | e3 `diagnostic_envelope.py`、Bridge 和 Transport Canary 已共享闭合 taxonomy，从持久化 stderr artifact 重建 inner diagnostic 并总函数派生结果；e2 历史证据不回填，host-bound/external gates 仍 blocked |
+| F88 | 历史 e2 未将 bounded Home 认证模式与授权、Endpoint Contract、Network Policy 和 Guard 共同绑定，允许语义漂移 | S1 | resolved-locally-for-e3 / local-source-evidence-generated / local-review-pending | e3 Auth Metadata/Route 合同已跨 materials、manifest、authorization、live boundary、Bridge、Policy、Guard、Receipt 和 readiness 机械传播；host-bound pre-live、部署、Authority、Canary 和后续阶段仍 blocked |
 | F89 | 根三文件顶部已更新为 e2 terminal，但后部 Current Gate/Ledger/Handoff/Reboot 仍保留 e2 未执行语义，可误导重复签发或执行 | S1 | resolved-in-root-state / fresh-rereview-pending | e2 时间线改为明确 historical chronology；Matrix 使用标准 `failure-path`，Ledger 使用 `FAILED` + terminal/no retry notes；当前 review Gate 为 read-only、无写授权 |
 | F90 | e3 初稿未闭合 Diagnostic Envelope、Receipt v2、Auth Route 跨层传播和 implementation/evidence 双提交顺序 | S1 | resolved-in-design / fresh-rereview-pending | `6068e7e…` 冻结 Bridge/Codex rc 身份、JSON wire types、Diagnostic 总函数、Bridge Route 全字段重算、Receipt v2 和 clean implementation→evidence 双提交顺序，并明确计划也需另行授权 |
 | F91 | 标准三表曾仅承载历史 e2，且 e2 terminal Matrix 行单元格缺失被 parser 静默跳过，导致 migration validator 假 PASS | S1 | resolved-in-root-state / fresh-rereview-pending | e2 row 改为标准 `failure-path` 10 列；新增 3 个当前 e3 scenario/matrix/ledger acceptance；要求三表行数相同 |
 | F92 | blocker rereview 发现规格仍把书面计划写成当前授权，且重复 Handoff 指向旧设计提交 | S1 | resolved-in-docs / fresh-rereview-pending | `6068e7e…` 要求计划也需用户另行授权；根状态只保留一个 current Handoff 并绑定同一设计提交 |
 | F93 | final authority rereview 检查计划授权、唯一 Handoff、terminal notes 和审查轮次一致性 | S1 | resolved / independently-reviewed | `/root/e3_design_authority_review` 对 `84e6486..5e3933f` 给出 PASS，C/I/M=`0/0/0`；三表 `10/10/10`，migration/self-check PASS |
-| F94 | e3 实施需同时修改认证、路由、Guard、Receipt 和 Diagnostic；继续堆入现有大文件会扩大可信计算基和回归耦合 | S1 | resolved-locally / clean-checkout-evidence-pending | Task 0–12 以单一职责合同模块和逐层 TDD 完成本地实施；未包含 Provider、部署或后续阶段动作 |
-| F95 | e3 本地实施与清洁检出证据、部署和 live 资格是不同对象；把本地测试结果直接升级会越过 source binding 和外部授权 | S1 | local-implementation-complete / external-gates-blocked | Task 0–11 逐任务独立复核；Task 12 fresh `558/558`、`0 skipped`、compile/traceability/migration/self-check/benchmark-diff 全部 exit 0；Provider/API/model calls=0；尚未生成 clean-checkout evidence 或未来 digest/PASS |
+| F94 | e3 实施需同时修改认证、路由、Guard、Receipt 和 Diagnostic；继续堆入现有大文件会扩大可信计算基和回归耦合 | S1 | resolved-locally / local-source-evidence-generated / local-review-pending | Task 0–12 以单一职责合同模块和逐层 TDD 完成本地实施；source-only evidence 已生成；host-bound/external gates 仍 blocked |
+| F95 | e3 本地实施与清洁检出证据、部署和 live 资格是不同对象；把本地测试结果直接升级会越过 source binding 和外部授权 | S1 | source-evidence-generated / local-review-pending / external-gates-blocked | detached clean clone 已生成并回放 `558/557/1` Test Receipt 和闭合 source manifest；review PASS、push、host-bound pre-live、部署与 live 资格均未建立 |
+| F96 | shared-writable `/tmp` 父链与 Authority pin 安全测试合同冲突，不能作为 source evidence clean clone 根 | S1 | resolved-in-procedure / review-pending | 旧 `/tmp` 尝试 fail-closed 且未产生 tracked evidence；新 clone 使用 owner-controlled、非 group/world-writable 父链，原唯一失败测试和完整 Test Receipt 均通过 |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -129,7 +130,7 @@
 
 - Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
-- e3 Scheme A 已完成书面规格、Task 0–12 详细计划与本地/fake-upstream 零模型实施；当前停在 immutable implementation commit，等待未来单独授权的 clean-checkout evidence，不是部署或 live 调用资格。
+- e3 Scheme A 已完成书面规格、Task 0–12 本地实施和 source-only clean-checkout evidence 生成；当前为 `local-source-review-pending`，不是 push、host-bound pre-live、部署或 live 调用资格。
 
 ## Errors / Failed Attempts
 
@@ -155,8 +156,8 @@
 ## Reboot Facts
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
-- Current phase：e1/e2 均 terminal；e3 Scheme A 本地/fake-upstream 零模型实施已收口，clean-checkout evidence、Screen/Formal/M0 继续阻塞
-- Next safe action：停止本轮实施；若用户另行授权，再从 clean checkout 生成 source-bound evidence 并请求独立复核；不调用 Provider。
+- Current phase：e1/e2 均 terminal；e3 source-only clean-checkout evidence 已生成、独立 review pending；push、host-bound pre-live、Screen/Formal/M0 继续阻塞
+- Next safe action：独立 reviewer 只读重算已生成的 source-only evidence；不得重复生成 evidence，不调用 Provider，不进入 push 或 host-bound pre-live。
 
 ## Knowledge Promotion
 
