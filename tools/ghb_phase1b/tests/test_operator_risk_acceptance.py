@@ -4,6 +4,9 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import json
 import unittest
+from unittest import mock
+
+import tools.ghb_phase1b.operator_risk_acceptance as risk_module
 
 from tools.ghb_phase1b.operator_risk_acceptance import (
     OperatorRiskAcceptanceError,
@@ -66,7 +69,139 @@ def _resign(value: dict[str, object]) -> dict[str, object]:
     return value
 
 
+class _BehaviorStr(str):
+    callbacks = 0
+
+    def __hash__(self) -> int:
+        type(self).callbacks += 1
+        return super().__hash__()
+
+    def __eq__(self, other: object) -> bool:
+        type(self).callbacks += 1
+        return super().__eq__(other)
+
+
+class _DifferentHashBehaviorStr(_BehaviorStr):
+    def __hash__(self) -> int:
+        type(self).callbacks += 1
+        return 0
+
+
+class _SpoofedOpenBehaviorStr(str):
+    callbacks = 0
+
+    def __new__(cls, actual: str, target: str):
+        instance = super().__new__(cls, actual)
+        instance.target = target
+        return instance
+
+    def __hash__(self) -> int:
+        type(self).callbacks += 1
+        return hash(self.target)
+
+    def __eq__(self, other: object) -> bool:
+        type(self).callbacks += 1
+        return other == self.target
+
+
+class _BehaviorMapping(dict[str, object]):
+    callbacks = 0
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        type(self).callbacks += 1
+        return super().__iter__()
+
+    def __getitem__(self, key: str) -> object:
+        type(self).callbacks += 1
+        return super().__getitem__(key)
+
+    def keys(self):  # type: ignore[no-untyped-def,override]
+        type(self).callbacks += 1
+        return super().keys()
+
+    def items(self):  # type: ignore[no-untyped-def,override]
+        type(self).callbacks += 1
+        return super().items()
+
+
+class _BehaviorList(list[object]):
+    callbacks = 0
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        type(self).callbacks += 1
+        return super().__iter__()
+
+    def __len__(self) -> int:
+        type(self).callbacks += 1
+        return super().__len__()
+
+    def __getitem__(self, index):  # type: ignore[no-untyped-def,override]
+        type(self).callbacks += 1
+        return super().__getitem__(index)
+
+
+def _replace_with_behavior_key(
+    value: dict[str, object], field: str
+) -> dict[str, object]:
+    child = value.pop(field)
+    value[_BehaviorStr(field)] = child
+    _BehaviorStr.callbacks = 0
+    return value
+
+
+def _add_duplicate_equivalent_key(
+    value: dict[str, object], field: str
+) -> dict[str, object]:
+    value[_DifferentHashBehaviorStr(field)] = value[field]
+    _DifferentHashBehaviorStr.callbacks = 0
+    return value
+
+
+def _replace_with_spoofed_open_key(
+    value: dict[str, object], field: str
+) -> dict[str, object]:
+    child = value.pop(field)
+    value[_SpoofedOpenBehaviorStr(f"open-field-not-{field}", field)] = child
+    _SpoofedOpenBehaviorStr.callbacks = 0
+    return value
+
+
+def _build_arguments(bindings: object) -> dict[str, object]:
+    return {
+        "collector_identity_digest": _digest("a"),
+        "operator_identity_digest": _digest("b"),
+        "reviewer_identity_digest": _digest("c"),
+        "collected_at_utc": "2026-08-09T10:00:00Z",
+        "accepted_at_utc": "2026-08-09T10:00:10Z",
+        "not_after_utc": "2026-08-09T10:15:10Z",
+        "raw_nonsecret_artifact_digest": _digest("d"),
+        "acquisition_record_digest": _digest("e"),
+        "review_record_digest": _digest("f"),
+        "bindings": bindings,
+    }
+
+
 class OperatorRiskAcceptanceTests(unittest.TestCase):
+    def _assert_record_public_apis_reject_without_callbacks(
+        self, record: object, callback_type: type[_BehaviorStr]
+    ) -> None:
+        callbacks = (
+            lambda: operator_risk_acceptance_self_digest(record),  # type: ignore[arg-type]
+            lambda: validate_operator_risk_acceptance(record),  # type: ignore[arg-type]
+            lambda: operator_risk_acceptance_canonical_bytes(record),  # type: ignore[arg-type]
+            lambda: verify_operator_risk_acceptance(
+                record,  # type: ignore[arg-type]
+                now_utc=_NOW,
+                expected_authorization_phase="screen",
+                expected_bindings=_bindings(),
+            ),
+        )
+        for callback in callbacks:
+            callback_type.callbacks = 0
+            with self.assertRaises(OperatorRiskAcceptanceError):
+                callback()
+            self.assertEqual(callback_type.callbacks, 0)
+
     def test_screen_builder_emits_the_exact_closed_non_authorizing_record(self) -> None:
         record = _build()
 
@@ -310,6 +445,126 @@ class OperatorRiskAcceptanceTests(unittest.TestCase):
             ),
             parsed,
         )
+
+    def test_top_level_behavior_keys_are_rejected_before_any_callback(self) -> None:
+        self._assert_record_public_apis_reject_without_callbacks(
+            _replace_with_behavior_key(_build(), "record_type"),
+            _BehaviorStr,
+        )
+        self._assert_record_public_apis_reject_without_callbacks(
+            _add_duplicate_equivalent_key(_build(), "record_type"),
+            _DifferentHashBehaviorStr,
+        )
+        self._assert_record_public_apis_reject_without_callbacks(
+            _replace_with_spoofed_open_key(_build(), "record_type"),
+            _SpoofedOpenBehaviorStr,
+        )
+
+    def test_binding_behavior_keys_are_rejected_before_any_callback(self) -> None:
+        candidates = (
+            (
+                _replace_with_behavior_key(_bindings(), "source_digest"),
+                _BehaviorStr,
+            ),
+            (
+                _add_duplicate_equivalent_key(_bindings(), "source_digest"),
+                _DifferentHashBehaviorStr,
+            ),
+            (
+                _replace_with_spoofed_open_key(_bindings(), "source_digest"),
+                _SpoofedOpenBehaviorStr,
+            ),
+        )
+        for bindings, callback_type in candidates:
+            with self.subTest(callback_type=callback_type.__name__):
+                callback_type.callbacks = 0
+                with self.assertRaises(OperatorRiskAcceptanceError):
+                    build_screen_operator_risk_acceptance(
+                        **_build_arguments(bindings)  # type: ignore[arg-type]
+                    )
+                self.assertEqual(callback_type.callbacks, 0)
+
+                callback_type.callbacks = 0
+                with self.assertRaises(OperatorRiskAcceptanceError):
+                    verify_operator_risk_acceptance(
+                        _build(),
+                        now_utc=_NOW,
+                        expected_authorization_phase="screen",
+                        expected_bindings=bindings,
+                    )
+                self.assertEqual(callback_type.callbacks, 0)
+
+    def test_behavior_mappings_are_rejected_without_protocol_callbacks(self) -> None:
+        behavior_record = _BehaviorMapping(_build())
+        self._assert_record_public_apis_reject_without_callbacks(
+            behavior_record,
+            _BehaviorMapping,  # type: ignore[arg-type]
+        )
+
+        behavior_bindings = _BehaviorMapping(_bindings())
+        _BehaviorMapping.callbacks = 0
+        with self.assertRaises(OperatorRiskAcceptanceError):
+            build_screen_operator_risk_acceptance(
+                **_build_arguments(behavior_bindings)  # type: ignore[arg-type]
+            )
+        self.assertEqual(_BehaviorMapping.callbacks, 0)
+
+        _BehaviorMapping.callbacks = 0
+        with self.assertRaises(OperatorRiskAcceptanceError):
+            verify_operator_risk_acceptance(
+                _build(),
+                now_utc=_NOW,
+                expected_authorization_phase="screen",
+                expected_bindings=behavior_bindings,
+            )
+        self.assertEqual(_BehaviorMapping.callbacks, 0)
+
+    def test_parser_rejects_behavior_keys_from_decoder_without_callbacks(self) -> None:
+        record = _replace_with_behavior_key(_build(), "record_type")
+        payload = operator_risk_acceptance_canonical_bytes(_build())
+
+        _BehaviorStr.callbacks = 0
+        with mock.patch.object(risk_module.json, "loads", return_value=record):
+            with self.assertRaises(OperatorRiskAcceptanceError):
+                parse_operator_risk_acceptance(payload)
+        self.assertEqual(_BehaviorStr.callbacks, 0)
+
+    def test_nonexact_nested_json_values_are_rejected_without_callbacks(self) -> None:
+        record = _build()
+        record["claim"] = {
+            _BehaviorStr("claim"): record["claim"],
+        }
+        _BehaviorStr.callbacks = 0
+
+        self._assert_record_public_apis_reject_without_callbacks(
+            record,
+            _BehaviorStr,
+        )
+
+    def test_behavior_scalar_and_container_values_are_callback_free(self) -> None:
+        candidates = (
+            (_BehaviorStr(str(_build()["claim"])), _BehaviorStr),
+            (_BehaviorMapping({"claim": _build()["claim"]}), _BehaviorMapping),
+            (_BehaviorList([_build()["claim"]]), _BehaviorList),
+        )
+        for behavior_value, callback_type in candidates:
+            with self.subTest(callback_type=callback_type.__name__):
+                record = _build()
+                record["claim"] = behavior_value
+                callback_type.callbacks = 0
+                self._assert_record_public_apis_reject_without_callbacks(
+                    record,
+                    callback_type,  # type: ignore[arg-type]
+                )
+
+                arguments = _build_arguments(_bindings())
+                arguments["raw_nonsecret_artifact_digest"] = behavior_value
+                callback_type.callbacks = 0
+                with self.assertRaises(OperatorRiskAcceptanceError):
+                    build_screen_operator_risk_acceptance(
+                        **arguments  # type: ignore[arg-type]
+                    )
+                self.assertEqual(callback_type.callbacks, 0)
 
 
 if __name__ == "__main__":

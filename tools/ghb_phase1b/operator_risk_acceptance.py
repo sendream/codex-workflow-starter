@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 from typing import Mapping
 
@@ -101,6 +102,25 @@ class _DuplicateKey(Exception):
     """Internal duplicate JSON key sentinel."""
 
 
+def _snapshot_exact_json_tree(value: object) -> object:
+    """Copy exact built-in JSON without invoking mapping or key callbacks."""
+
+    if type(value) is dict:
+        snapshot: dict[str, object] = {}
+        for key, child in dict.items(value):
+            if type(key) is not str:
+                raise _InvalidOperatorRiskAcceptance
+            snapshot[key] = _snapshot_exact_json_tree(child)
+        return snapshot
+    if type(value) is list:
+        return [_snapshot_exact_json_tree(child) for child in list.__iter__(value)]
+    if value is None or type(value) in {str, int, bool}:
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    raise _InvalidOperatorRiskAcceptance
+
+
 def _canonical(value: object) -> bytes:
     try:
         return json.dumps(
@@ -139,9 +159,10 @@ def operator_risk_acceptance_self_digest(value: Mapping[str, object]) -> str:
     """Digest canonical record fields, excluding producer-supplied self_digest."""
 
     try:
-        if type(value) is not dict:
+        snapshot = _snapshot_exact_json_tree(value)
+        if type(snapshot) is not dict:
             raise _InvalidOperatorRiskAcceptance
-        body = value.copy()
+        body = snapshot.copy()
         body.pop("self_digest", None)
         return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
     except OperatorRiskAcceptanceError:
@@ -156,9 +177,10 @@ def validate_operator_risk_acceptance(
     """Validate the closed static record, including the bounded time interval."""
 
     try:
-        if type(value) is not dict or set(value) != _FIELDS:
+        snapshot = _snapshot_exact_json_tree(value)
+        if type(snapshot) is not dict or set(snapshot) != _FIELDS:
             raise _InvalidOperatorRiskAcceptance
-        record = value.copy()
+        record = snapshot
         exact_values: dict[str, object] = {
             "record_type": OPERATOR_RISK_ACCEPTANCE_RECORD_TYPE,
             "schema_version": 1,
@@ -247,9 +269,10 @@ def parse_operator_risk_acceptance(payload: bytes) -> dict[str, object]:
                 _InvalidOperatorRiskAcceptance()
             ),
         )
-        if type(decoded) is not dict or _canonical(decoded) != payload:
+        snapshot = _snapshot_exact_json_tree(decoded)
+        if type(snapshot) is not dict or _canonical(snapshot) != payload:
             raise _InvalidOperatorRiskAcceptance
-        return validate_operator_risk_acceptance(decoded)
+        return validate_operator_risk_acceptance(snapshot)
     except OperatorRiskAcceptanceError:
         raise
     except Exception:
@@ -266,6 +289,7 @@ def verify_operator_risk_acceptance(
     """Verify time and exact bindings without issuing or consuming authorization."""
 
     try:
+        bindings_snapshot = _snapshot_exact_json_tree(expected_bindings)
         record = validate_operator_risk_acceptance(value)
         if (
             type(now_utc) is not datetime
@@ -273,13 +297,13 @@ def verify_operator_risk_acceptance(
             or type(expected_authorization_phase) is not str
             or expected_authorization_phase not in {"screen", "formal"}
             or record["authorization_phase"] != expected_authorization_phase
-            or type(expected_bindings) is not dict
-            or set(expected_bindings) != _BINDING_FIELDS
+            or type(bindings_snapshot) is not dict
+            or set(bindings_snapshot) != _BINDING_FIELDS
         ):
             raise _InvalidOperatorRiskAcceptance
         if any(
-            not _is_digest(expected_bindings[field])
-            or record[field] != expected_bindings[field]
+            not _is_digest(bindings_snapshot[field])
+            or record[field] != bindings_snapshot[field]
             for field in _BINDING_FIELDS
         ):
             raise _InvalidOperatorRiskAcceptance
@@ -310,7 +334,8 @@ def build_screen_operator_risk_acceptance(
     """Build only Screen records from digest bindings; raw material is forbidden."""
 
     try:
-        if type(bindings) is not dict or set(bindings) != _BINDING_FIELDS:
+        bindings_snapshot = _snapshot_exact_json_tree(bindings)
+        if type(bindings_snapshot) is not dict or set(bindings_snapshot) != _BINDING_FIELDS:
             raise _InvalidOperatorRiskAcceptance
         record: dict[str, object] = {
             "record_type": OPERATOR_RISK_ACCEPTANCE_RECORD_TYPE,
@@ -333,7 +358,7 @@ def build_screen_operator_risk_acceptance(
             "review_record_digest": review_record_digest,
             "review_verdict": "accept-risk",
             "independence": True,
-            **bindings,
+            **bindings_snapshot,
             "self_digest": "",
         }
         record["self_digest"] = operator_risk_acceptance_self_digest(record)
