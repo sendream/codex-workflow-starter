@@ -10,7 +10,6 @@ from collections.abc import Mapping
 from .auth_metadata import (
     AUTH_CONTRACT_ID,
     AUTH_METADATA_RECORD_TYPE,
-    AuthMetadataError,
     auth_metadata_digest,
 )
 
@@ -92,7 +91,7 @@ def auth_route_contract_digest(value: Mapping[str, object]) -> str:
         body = dict(value)
         body.pop("self_digest", None)
         return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
-    except (AuthRouteError, _InvalidAuthRoute, TypeError, ValueError):
+    except Exception:
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 
@@ -142,15 +141,7 @@ def validate_auth_route_contract(
         if result["self_digest"] != auth_route_contract_digest(result):
             raise _InvalidAuthRoute
         return result
-    except (
-        AuthRouteError,
-        KeyError,
-        RecursionError,
-        TypeError,
-        UnicodeError,
-        ValueError,
-        _InvalidAuthRoute,
-    ):
+    except Exception:
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 
@@ -175,16 +166,7 @@ def build_auth_route_contract(
         }
         body["self_digest"] = auth_route_contract_digest(body)
         return validate_auth_route_contract(body)
-    except (
-        AuthMetadataError,
-        AuthRouteError,
-        KeyError,
-        RecursionError,
-        TypeError,
-        UnicodeError,
-        ValueError,
-        _InvalidAuthRoute,
-    ):
+    except Exception:
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 

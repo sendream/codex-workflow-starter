@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+from collections.abc import Callable, Iterator, Mapping
 
 from tools.ghb_phase1b.auth_route import (
     AuthRouteError,
@@ -65,7 +66,58 @@ def _replace_self_digest(value: dict[str, object]) -> dict[str, object]:
     return value
 
 
+def _replace_auth_metadata_digest(value: dict[str, object]) -> dict[str, object]:
+    projection = {
+        field: value[field]
+        for field in ("record_type", "auth_contract_id", "auth_mode")
+    }
+    encoded = json.dumps(
+        projection,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    value["auth_metadata_digest"] = "sha256:" + hashlib.sha256(encoded).hexdigest()
+    return value
+
+
+class _LookupFailureMapping(Mapping[str, object]):
+    def __init__(self, keys: tuple[str, ...]) -> None:
+        self._keys = keys
+
+    def __getitem__(self, key: str) -> object:
+        raise RuntimeError("controlled-sensitive-callback-text")
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._keys)
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+
 class AuthRouteTests(unittest.TestCase):
+    def _assert_callback_failure_is_normalized(
+        self, callback: Callable[[], object]
+    ) -> None:
+        try:
+            callback()
+        except AuthRouteError as error:
+            if str(error) != "Stage D auth route contract is invalid":
+                raise self.failureException(
+                    "public Mapping failure did not use the fixed error"
+                ) from None
+            if "controlled-sensitive-callback-text" in str(error):
+                raise self.failureException(
+                    "public Mapping failure disclosed callback text"
+                ) from None
+            return
+        except Exception:
+            raise self.failureException(
+                "public Mapping callback failure was not normalized"
+            ) from None
+        self.fail("public Mapping callback failure was accepted")
+
     def test_builds_the_hand_checked_exact_e3_route(self) -> None:
         contract = build_auth_route_contract(
             provider_id="openai",
@@ -125,6 +177,19 @@ class AuthRouteTests(unittest.TestCase):
                 with self.assertRaises(AuthRouteError):
                     validate_auth_route_contract(candidate)
 
+    def test_fixed_scalar_types_are_exact(self) -> None:
+        mutations: tuple[tuple[str, object], ...] = (
+            ("connect_port", 443.0),
+            ("path_enforced", 0),
+        )
+        for field, wrong_value in mutations:
+            with self.subTest(field=field):
+                candidate = _valid_contract()
+                candidate[field] = wrong_value
+                _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validate_auth_route_contract(candidate)
+
     def test_wildcard_and_second_host_are_rejected(self) -> None:
         candidates: tuple[object, ...] = (
             "*.openai.com",
@@ -169,11 +234,27 @@ class AuthRouteTests(unittest.TestCase):
                 with self.assertRaises(AuthRouteError):
                     validate_auth_route_contract(candidate)
 
-    def test_builder_rejects_auth_metadata_that_is_not_self_consistent(self) -> None:
+    def test_builder_rejects_self_consistent_wrong_auth_metadata_identity(self) -> None:
         mutations: tuple[tuple[str, object], ...] = (
             ("record_type", "stage_d_codex_auth_metadata_v2"),
             ("auth_contract_id", "another-auth-contract"),
             ("auth_mode", "api_key"),
+        )
+        for field, wrong_value in mutations:
+            with self.subTest(field=field):
+                metadata = _valid_auth_metadata()
+                metadata[field] = wrong_value
+                _replace_auth_metadata_digest(metadata)
+                with self.assertRaises(AuthRouteError):
+                    build_auth_route_contract(
+                        provider_id="openai",
+                        endpoint_contract_digest=_ENDPOINT_DIGEST,
+                        auth_metadata=metadata,
+                        provider_home_digest=_PROVIDER_HOME_DIGEST,
+                    )
+
+    def test_builder_rejects_auth_metadata_digest_mismatch_or_extra_field(self) -> None:
+        mutations: tuple[tuple[str, object], ...] = (
             ("auth_metadata_digest", "sha256:" + "0" * 64),
             ("unexpected", "field"),
         )
@@ -214,6 +295,26 @@ class AuthRouteTests(unittest.TestCase):
 
         with self.assertRaises(AuthRouteError):
             auth_route_contract_digest(candidate)
+
+    def test_public_mapping_callback_failures_use_the_fixed_error(self) -> None:
+        self._assert_callback_failure_is_normalized(
+            lambda: auth_route_contract_digest(
+                _LookupFailureMapping(("record_type",))
+            )
+        )
+        self._assert_callback_failure_is_normalized(
+            lambda: validate_auth_route_contract(
+                _LookupFailureMapping(tuple(_valid_contract()))
+            )
+        )
+        self._assert_callback_failure_is_normalized(
+            lambda: build_auth_route_contract(
+                provider_id="openai",
+                endpoint_contract_digest=_ENDPOINT_DIGEST,
+                auth_metadata=_LookupFailureMapping(tuple(_valid_auth_metadata())),
+                provider_home_digest=_PROVIDER_HOME_DIGEST,
+            )
+        )
 
 
 if __name__ == "__main__":
