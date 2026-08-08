@@ -26,6 +26,16 @@ AUTH_METADATA_DIGEST = (
     "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
 )
 CONFIG_EXAMPLE = Path(__file__).parents[1] / "config.example.json"
+FUTURE_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+
+
+class _HostileAuthMode:
+    def __init__(self) -> None:
+        self.str_calls = 0
+
+    def __str__(self) -> str:
+        self.str_calls += 1
+        return "chatgpt"
 
 
 class ManifestTests(unittest.TestCase):
@@ -269,6 +279,52 @@ class ManifestTests(unittest.TestCase):
         manifest = self._manifest(model_digest_kind="route-contract")
         self.assertEqual(manifest["model_digest_kind"], "route-contract")
         validate_manifest(manifest)
+
+    def test_future_live_alias_cannot_reuse_the_old_e3_route_digest(self) -> None:
+        existing = self._manifest()
+        existing["experiment_generation"] = FUTURE_GENERATION
+        with (
+            mock.patch(
+                "tools.ghb_phase1b.manifest.validate_live_generation_name",
+                return_value=FUTURE_GENERATION,
+            ),
+            mock.patch(
+                "tools.ghb_phase1b.manifest.LIVE_SOL_HIGH_GENERATION",
+                FUTURE_GENERATION,
+            ),
+        ):
+            with self.subTest(boundary="builder"), self.assertRaisesRegex(
+                ManifestError, "manifest generation drifted from auth route"
+            ):
+                self._manifest(experiment_generation=FUTURE_GENERATION)
+            with self.subTest(boundary="validator"), self.assertRaisesRegex(
+                ManifestError, "manifest generation drifted from auth route"
+            ):
+                validate_manifest(existing)
+
+    def test_validate_manifest_rejects_hostile_auth_mode_without_string_coercion(self) -> None:
+        manifest = self._manifest()
+        hostile = _HostileAuthMode()
+        manifest["auth_mode"] = hostile
+
+        with self.assertRaisesRegex(ManifestError, "manifest.auth_mode must be a string"):
+            validate_manifest(manifest)
+        self.assertEqual(hostile.str_calls, 0)
+
+    def test_builder_rejects_independent_auth_route_digest_drift(self) -> None:
+        with self.assertRaisesRegex(
+            ManifestError, "manifest auth route contract digest drifted"
+        ):
+            self._manifest(auth_route_contract_digest="sha256:" + "0" * 64)
+
+    def test_validate_manifest_rejects_post_build_auth_route_digest_tamper(self) -> None:
+        manifest = self._manifest()
+        manifest["auth_route_contract_digest"] = "sha256:" + "0" * 64
+
+        with self.assertRaisesRegex(
+            ManifestError, "manifest auth route contract digest drifted"
+        ):
+            validate_manifest(manifest)
 
     def test_runtime_artifacts_accept_one_valid_e3_auth_route(self) -> None:
         packet, artifacts = self._runtime_packet_and_artifacts()

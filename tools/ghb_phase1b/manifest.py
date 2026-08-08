@@ -308,6 +308,7 @@ def _require_digest(value: object, label: str) -> str:
 
 def _validate_manifest_auth_route_bindings(
     *,
+    experiment_generation: str,
     endpoint_digest: str,
     codex_home_digest: str,
     auth_mode: str,
@@ -332,6 +333,8 @@ def _validate_manifest_auth_route_bindings(
         route = validate_auth_route_contract(route)
     except AuthRouteError as error:
         raise ManifestError("manifest auth route bindings are invalid") from error
+    if route["experiment_generation"] != experiment_generation:
+        raise ManifestError("manifest generation drifted from auth route")
     if route["self_digest"] != auth_route_contract_digest:
         raise ManifestError("manifest auth route contract digest drifted")
 
@@ -400,6 +403,7 @@ def build_stage_d_manifest(
     ):
         _require_digest(value, label)
     _validate_manifest_auth_route_bindings(
+        experiment_generation=experiment_generation,
         endpoint_digest=endpoint_digest,
         codex_home_digest=codex_home_digest,
         auth_mode=auth_mode,
@@ -469,6 +473,9 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         raise ManifestError("Stage D reasoning effort is invalid")
     if value["model_digest_kind"] not in _MODEL_DIGEST_KINDS:
         raise ManifestError("manifest.model_digest_kind is invalid")
+    auth_mode = value["auth_mode"]
+    if type(auth_mode) is not str:
+        raise ManifestError("manifest.auth_mode must be a string")
     for field in (
         "review_digest", "attestation_digest", "verified_result_digest",
         "model_digest", "endpoint_digest", "configuration_digest",
@@ -480,9 +487,10 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     ):
         _require_digest(value[field], f"manifest.{field}")
     _validate_manifest_auth_route_bindings(
+        experiment_generation=str(value["experiment_generation"]),
         endpoint_digest=str(value["endpoint_digest"]),
         codex_home_digest=str(value["codex_home_digest"]),
-        auth_mode=str(value["auth_mode"]),
+        auth_mode=auth_mode,
         auth_metadata_digest=str(value["auth_metadata_digest"]),
         provider_home_digest=str(value["provider_home_digest"]),
         auth_route_contract_digest=str(value["auth_route_contract_digest"]),
