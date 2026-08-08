@@ -305,6 +305,8 @@ def digest_codex_home(path: Path) -> str:
     The digest intentionally excludes the mount path because the live
     namespace maps the approved home to a synthetic provider-only path.
     The source path remains bound separately in the approved argv.
+    This opaque whole-home integrity binding must not be interpreted as an
+    authentication-mode or identity projection.
     """
 
     records = _provider_home_records(Path(path))
