@@ -830,6 +830,74 @@ class EgressReceiptPersistenceTests(unittest.TestCase):
                 b"competitor",
             )
 
+    def test_replacement_after_successful_directory_fsync_fails_closed(self) -> None:
+        real_fsync = os.fsync
+        real_replace = os.replace
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "post-fsync-replacement"
+            root.mkdir()
+            calls = 0
+            published_inode: tuple[int, int] | None = None
+
+            def replace_after_directory_fsync(fd: int) -> None:
+                nonlocal calls, published_inode
+                calls += 1
+                real_fsync(fd)
+                if calls == 2:
+                    final = root / "egress" / "guard-receipt-v2.json"
+                    value = final.stat()
+                    published_inode = (value.st_dev, value.st_ino)
+                    replacement = root / "competitor"
+                    replacement.write_bytes(b"competitor-after-fsync")
+                    real_replace(replacement, final)
+
+            with mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.fsync",
+                side_effect=replace_after_directory_fsync,
+            ):
+                self._assert_fixed_failure(root)
+            final = root / "egress" / "guard-receipt-v2.json"
+            self.assertEqual(final.read_bytes(), b"competitor-after-fsync")
+            self.assertEqual(list(final.parent.glob("*.tmp")), [])
+            self.assertIsNotNone(published_inode)
+            self.assertNotIn(
+                published_inode,
+                {(entry.stat().st_dev, entry.stat().st_ino) for entry in final.parent.iterdir()},
+            )
+
+    def test_post_fsync_stat_failure_removes_own_publication(self) -> None:
+        real_fsync = os.fsync
+        real_stat = os.stat
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "post-fsync-stat-failure"
+            root.mkdir()
+            fsync_calls = 0
+            fail_post_fsync_stat = False
+
+            def arm_after_directory_fsync(fd: int) -> None:
+                nonlocal fsync_calls, fail_post_fsync_stat
+                fsync_calls += 1
+                real_fsync(fd)
+                if fsync_calls == 2:
+                    fail_post_fsync_stat = True
+
+            def fail_once_after_fsync(path: object, *args: object, **kwargs: object):
+                nonlocal fail_post_fsync_stat
+                if path == "guard-receipt-v2.json" and fail_post_fsync_stat:
+                    fail_post_fsync_stat = False
+                    raise OSError("sensitive post-fsync stat detail")
+                return real_stat(path, *args, **kwargs)
+
+            with mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.fsync",
+                side_effect=arm_after_directory_fsync,
+            ), mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.stat",
+                side_effect=fail_once_after_fsync,
+            ):
+                self._assert_fixed_failure(root)
+            self.assertEqual(list((root / "egress").iterdir()), [])
+
     def test_descriptor_walk_rejects_parent_swap_without_writing_attacker(self) -> None:
         real_open = os.open
         with tempfile.TemporaryDirectory() as raw:

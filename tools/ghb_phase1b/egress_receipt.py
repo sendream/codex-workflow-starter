@@ -310,6 +310,16 @@ def persist_egress_receipt_v2(
         ):
             raise OSError
         os.fsync(directory_fd)
+        committed_stat = os.stat(
+            final_name, dir_fd=directory_fd, follow_symlinks=False
+        )
+        if (
+            not stat.S_ISREG(committed_stat.st_mode)
+            or committed_stat.st_nlink != 1
+            or (committed_stat.st_dev, committed_stat.st_ino)
+            != published_inode
+        ):
+            raise OSError
         published_inode = None
         return (
             root / "egress" / final_name,
