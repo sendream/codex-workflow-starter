@@ -5,6 +5,7 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
     authorization_scope_digest,
@@ -14,8 +15,24 @@ from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
 
 
+AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
+
+
 def _packet() -> dict[str, object]:
     digest = "sha256:" + "c" * 64
+    route = build_auth_route_contract(
+        provider_id="openai",
+        endpoint_contract_digest=digest,
+        auth_metadata={
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": AUTH_METADATA_DIGEST,
+        },
+        provider_home_digest=digest,
+    )
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
@@ -65,6 +82,10 @@ def _packet() -> dict[str, object]:
         "resource_contract_digest": digest,
         "codex_binary_digest": digest,
         "codex_home_digest": digest,
+        "auth_mode": route["auth_mode"],
+        "auth_metadata_digest": route["auth_metadata_digest"],
+        "provider_home_digest": route["provider_home_digest"],
+        "auth_route_contract_digest": route["self_digest"],
         "stage_d_source_digest": digest,
         "stage_d_prelive_review_digest": digest,
         "authority_deployment_contract_digest": digest,
@@ -164,6 +185,43 @@ class AuthorizationPacketTests(unittest.TestCase):
     def test_scope_digest_binds_prelive_review_evidence(self) -> None:
         value = _packet()
         value["stage_d_prelive_review_digest"] = "sha256:" + "d" * 64
+        with self.assertRaises(AuthorizationError):
+            validate_authorization_packet(value)
+
+    def test_scope_digest_binds_each_auth_route_field(self) -> None:
+        mutations = {
+            "auth_mode": "api_key",
+            "auth_metadata_digest": "sha256:" + "1" * 64,
+            "provider_home_digest": "sha256:" + "2" * 64,
+            "auth_route_contract_digest": "sha256:" + "3" * 64,
+        }
+        for field, replacement in mutations.items():
+            value = _packet()
+            original = value["authorization_scope_digest"]
+            value[field] = replacement
+            with self.subTest(field=field):
+                self.assertNotEqual(original, authorization_scope_digest(value))
+
+    def test_each_auth_route_field_drift_is_rejected_after_scope_rebuild(self) -> None:
+        mutations = {
+            "auth_mode": "api_key",
+            "auth_metadata_digest": "sha256:" + "1" * 64,
+            "provider_home_digest": "sha256:" + "2" * 64,
+            "auth_route_contract_digest": "sha256:" + "3" * 64,
+        }
+        for field, replacement in mutations.items():
+            value = _packet()
+            value[field] = replacement
+            value["authorization_scope_digest"] = authorization_scope_digest(value)
+            with self.subTest(field=field), self.assertRaises(AuthorizationError):
+                validate_authorization_packet(value)
+
+    def test_approved_argv_home_digest_must_match_auth_route(self) -> None:
+        value = _packet()
+        argv = list(value["approved_argv"])
+        argv[argv.index("--codex-home-digest") + 1] = "sha256:" + "4" * 64
+        value["approved_argv"] = argv
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
             validate_authorization_packet(value)
 

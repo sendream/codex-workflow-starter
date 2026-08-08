@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 from pathlib import Path
 
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.authorization import AuthorizationError, authorization_scope_digest
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
@@ -27,13 +28,32 @@ from tools.ghb_phase1b.live_boundary import (
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
 from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
-from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
 
 
 def _digest(letter: str) -> str:
     return "sha256:" + letter * 64
+
+
+AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
+
+
+def _auth_route(endpoint_digest: str, home_digest: str) -> dict[str, object]:
+    return build_auth_route_contract(
+        provider_id="openai",
+        endpoint_contract_digest=endpoint_digest,
+        auth_metadata={
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": AUTH_METADATA_DIGEST,
+        },
+        provider_home_digest=home_digest,
+    )
 
 
 def _runtime_commit() -> str:
@@ -260,12 +280,15 @@ def _packet() -> dict[str, object]:
         "credential_material": "excluded",
     }
     endpoint_digest = canonical_runtime_artifact_digest(endpoint_artifact)
+    home_digest = _digest("f")
+    route = _auth_route(endpoint_digest, home_digest)
     configuration_artifact = {
         "record_type": "stage_d_configuration_contract_v1",
-        "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
+        "experiment_generation": LIVE_SOL_HIGH_GENERATION,
         "model": "gpt-5.6-sol",
         "reasoning_effort": "high",
         "endpoint_contract_digest": endpoint_digest,
+        "auth_route_contract_digest": route["self_digest"],
         "argv_mode": "closed",
         "codex_exec": {
             "ignore_user_config": True,
@@ -311,7 +334,7 @@ def _packet() -> dict[str, object]:
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-            "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
+            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
         "approved_executable": "/usr/bin/python3",
         "outer_executable_digest": digest,
         "approved_argv": [
@@ -324,7 +347,7 @@ def _packet() -> dict[str, object]:
             "--codex-binary-digest",
             digest,
             "--codex-home-digest",
-            _digest("f"),
+            home_digest,
             "--model",
             "gpt-5.6-sol",
             "--reasoning-effort",
@@ -343,7 +366,11 @@ def _packet() -> dict[str, object]:
         "configuration_digest": canonical_runtime_artifact_digest(configuration_artifact),
         "resource_contract_digest": canonical_runtime_artifact_digest(resource_artifact),
         "codex_binary_digest": digest,
-        "codex_home_digest": _digest("f"),
+        "codex_home_digest": home_digest,
+        "auth_mode": route["auth_mode"],
+        "auth_metadata_digest": route["auth_metadata_digest"],
+        "provider_home_digest": route["provider_home_digest"],
+        "auth_route_contract_digest": route["self_digest"],
         "stage_d_source_digest": source_digest,
         "stage_d_prelive_review_digest": _review_record_digest(),
         "authority_deployment_contract_digest": authority_contract["digest"],
@@ -384,10 +411,11 @@ def _runtime_artifacts() -> dict[str, object]:
         },
         "configuration": {
             "record_type": "stage_d_configuration_contract_v1",
-            "experiment_generation": SUCCESSOR_SOL_HIGH_GENERATION,
+            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "endpoint_contract_digest": "placeholder",
+            "auth_route_contract_digest": "placeholder",
             "argv_mode": "closed",
             "codex_exec": {
                 "ignore_user_config": True,
@@ -430,12 +458,18 @@ def _runtime_artifacts() -> dict[str, object]:
                 "missing_usage_action": "record-unavailable",
             },
         },
+        "auth_route": {},
         "authority": {
             "contract": authority_contract,
             "evidence": authority_evidence,
         },
     }
     artifacts["configuration"]["endpoint_contract_digest"] = canonical_runtime_artifact_digest(artifacts["endpoint"])
+    artifacts["auth_route"] = _auth_route(
+        artifacts["configuration"]["endpoint_contract_digest"],
+        str(_packet()["codex_home_digest"]),
+    )
+    artifacts["configuration"]["auth_route_contract_digest"] = artifacts["auth_route"]["self_digest"]
     return artifacts
 
 
@@ -453,6 +487,10 @@ def _manifest(packet: dict[str, object]) -> dict[str, object]:
         outer_executable_digest=str(packet["outer_executable_digest"]),
         codex_binary_digest=str(packet["codex_binary_digest"]),
         codex_home_digest=str(packet["codex_home_digest"]),
+        auth_mode=str(packet["auth_mode"]),
+        auth_metadata_digest=str(packet["auth_metadata_digest"]),
+        provider_home_digest=str(packet["provider_home_digest"]),
+        auth_route_contract_digest=str(packet["auth_route_contract_digest"]),
         stage_d_source_digest=str(packet["stage_d_source_digest"]),
         stage_d_prelive_review_digest=str(packet["stage_d_prelive_review_digest"]),
         authority_deployment_contract_digest=str(packet["authority_deployment_contract_digest"]),
@@ -662,6 +700,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
             return_value={"digest": packet["codex_home_digest"]},
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+            return_value=packet["stage_d_source_digest"],
         ):
             permit = authorize_live_run(
                 manifest=_manifest(packet),
@@ -688,6 +729,34 @@ class LiveBoundaryTests(unittest.TestCase):
         self.assertEqual(result["experiment_generation"], packet["experiment_generation"])
         self.assertEqual(result["model"], packet["accepted_model"])
         self.assertEqual(result["model_digest_kind"], "immutable-artifact")
+        for field in (
+            "auth_mode",
+            "auth_metadata_digest",
+            "provider_home_digest",
+            "auth_route_contract_digest",
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(result[field], packet[field])
+
+    def test_packet_manifest_auth_route_field_drift_is_rejected(self) -> None:
+        mutations = {
+            "auth_mode": "api_key",
+            "auth_metadata_digest": _digest("1"),
+            "provider_home_digest": _digest("2"),
+            "auth_route_contract_digest": _digest("3"),
+        }
+        packet = _packet()
+        for field, replacement in mutations.items():
+            manifest = _manifest(packet)
+            manifest[field] = replacement
+            with self.subTest(field=field), mock.patch(
+                "tools.ghb_phase1b.live_boundary.validate_manifest"
+            ), self.assertRaises(LiveBoundaryError):
+                validate_live_boundary(
+                    manifest=manifest,
+                    authorization_packet=packet,
+                    adapter_argv=tuple(packet["approved_argv"]),
+                )
 
     def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
         packet = _packet()
@@ -874,6 +943,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
             return_value={"digest": packet["codex_home_digest"]},
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+            return_value=packet["stage_d_source_digest"],
         ):
             permit = authorize_live_run(
                 manifest=_manifest(packet),
@@ -917,6 +989,9 @@ class LiveBoundaryTests(unittest.TestCase):
         ), mock.patch(
             "tools.ghb_phase1b.live_boundary.validate_provider_home_shape",
             return_value={"digest": packet["codex_home_digest"]},
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+            return_value=packet["stage_d_source_digest"],
         ):
             permit = authorize_live_run(
                 manifest=_manifest(packet),

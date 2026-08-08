@@ -9,6 +9,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Mapping
 
+from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
+from .auth_route import AuthRouteError, build_auth_route_contract
 from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from .generation_contract import (
     LIVE_SOL_HIGH_GENERATION,
@@ -48,6 +50,10 @@ _FIELDS = frozenset(
         "resource_contract_digest",
         "codex_binary_digest",
         "codex_home_digest",
+        "auth_mode",
+        "auth_metadata_digest",
+        "provider_home_digest",
+        "auth_route_contract_digest",
         "stage_d_source_digest",
         "stage_d_prelive_review_digest",
         "authority_deployment_contract_digest",
@@ -121,6 +127,10 @@ _SCOPE_FIELDS = (
     "resource_contract_digest",
     "codex_binary_digest",
     "codex_home_digest",
+    "auth_mode",
+    "auth_metadata_digest",
+    "provider_home_digest",
+    "auth_route_contract_digest",
     "stage_d_source_digest",
     "stage_d_prelive_review_digest",
     "authority_deployment_contract_digest",
@@ -246,6 +256,9 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         "resource_contract_digest",
         "codex_binary_digest",
         "codex_home_digest",
+        "auth_metadata_digest",
+        "provider_home_digest",
+        "auth_route_contract_digest",
         "stage_d_source_digest",
         "stage_d_prelive_review_digest",
         "authority_deployment_contract_digest",
@@ -285,6 +298,26 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         )
     except ProviderEvidenceError as error:
         raise AuthorizationError(str(error)) from error
+    if value["provider_home_digest"] != value["codex_home_digest"]:
+        raise AuthorizationError("provider_home_digest must equal codex_home_digest")
+    try:
+        auth_route = build_auth_route_contract(
+            provider_id="openai",
+            endpoint_contract_digest=value["endpoint_digest"],
+            auth_metadata={
+                "record_type": AUTH_METADATA_RECORD_TYPE,
+                "auth_contract_id": AUTH_CONTRACT_ID,
+                "auth_mode": value["auth_mode"],
+                "auth_metadata_digest": value["auth_metadata_digest"],
+            },
+            provider_home_digest=value["provider_home_digest"],
+        )
+    except AuthRouteError as error:
+        raise AuthorizationError("authorization auth route bindings are invalid") from error
+    if auth_route["experiment_generation"] != value["experiment_generation"]:
+        raise AuthorizationError("authorization generation drifted from auth route")
+    if auth_route["self_digest"] != value["auth_route_contract_digest"]:
+        raise AuthorizationError("authorization auth route contract digest drifted")
     _validate_authorization_window(value, phase)
     if phase != "canary":
         raise AuthorizationError(
@@ -347,6 +380,8 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         raise AuthorizationError("approved_argv model does not match packet")
     if _argv_value("--reasoning-effort") != value["reasoning_effort"]:
         raise AuthorizationError("approved_argv reasoning effort does not match packet")
+    if _argv_value("--codex-home-digest") != value["provider_home_digest"]:
+        raise AuthorizationError("approved_argv Provider Home digest does not match auth route")
     if "--codex-script" in argv or "--dangerously-bypass-approvals-and-sandbox" in argv:
         raise AuthorizationError("test or unsafe Codex bridge flags are forbidden")
     if "codex_bridge.py" not in argv_text:
