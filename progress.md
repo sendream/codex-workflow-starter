@@ -197,7 +197,7 @@
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Authorized roles | source binding / evidence boundary / state consistency |
 | Max reviewers | 1 |
-| External model allowed | no；isolated local Codex subagent only |
+| External model allowed | no |
 | Expires | reviewer completion |
 | Runtime policy status | allowed-local-only |
 | Runtime-enforced budget | hard-timeout 720 seconds；hard-turn-limit；hard-file-limit |
@@ -213,7 +213,7 @@
 | Authorization source | user-confirmed source-only Scheme A |
 | Start required | yes |
 | Runtime policy status | allowed-local-only |
-| Start result | review-incomplete |
+| Start result | task-authorized-started |
 | Reviewer tool | fresh isolated Codex subagent |
 | Model policy | `gpt-5.6-sol` |
 | Reasoning effort | `max` |
@@ -225,12 +225,12 @@
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json`；digest `sha256:8361ba3f219712422c90c69d3bbf6e2225e0082a9c8a033ab097c07141d7aba0` |
+| Durable review summary | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` |
 | Review focus | direct parent / source binding / Test Receipt replay / path whitelist / non-authorizing state |
 | Secret handling | metadata-only |
 | Verdict | `PASS` |
-| Disposition | local-source-evidence-review-pass / eligible-to-request-separate-push-authorization |
-| Fallback | none；stop before push or any host/live phase |
+| Disposition | accepted |
+| Fallback | not-needed |
 
 ## Historical e3 Direct Blocker Review
 
@@ -321,7 +321,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| architecture-security | preferred | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | historical e3 design / security / state consistency | PASS | accepted | complete and superseded by the local implementation；no Critical / Important / Minor；the implementation authority is exhausted |
+| source-evidence | assessment-only | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | direct parent / source binding / Test Receipt replay / non-authorizing state | PASS | accepted | none |
 
 ## Final Evidence Ledger
 

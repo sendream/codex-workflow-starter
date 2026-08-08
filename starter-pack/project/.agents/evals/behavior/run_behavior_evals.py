@@ -1611,6 +1611,75 @@ not-needed
 | Disposition | not-needed |
 | Fallback | not-needed |
 """
+    elif kind in {
+        "high-assessment-incomplete-pass",
+        "high-assessment-local-durable-pass",
+        "high-assessment-ordinary-started-pass-no-packet",
+    }:
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        start_result = "review-incomplete" if kind == "high-assessment-incomplete-pass" else "task-authorized-started"
+        reviewer_tool = (
+            "fresh isolated Codex subagent"
+            if kind != "high-assessment-ordinary-started-pass-no-packet"
+            else "Codex subagent"
+        )
+        progress = f"""# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | explicit user-authorized local source review |
+| Scope | read-only reviewer |
+| Active task id | local-source-review-fixture |
+| Run ID | local_source_review |
+| Repo path | /repo |
+| Authorized roles | source-evidence |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | reviewer completion |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | exact local source evidence required independent read-only review |
+| Authorization scope | task |
+| Authorization source | explicit user-authorized local source review |
+| Start required | yes |
+| Runtime policy status | allowed-local-only |
+| Start result | {start_result} |
+| Reviewer tool | {reviewer_tool} |
+| Model policy | local-only |
+| Reasoning effort | high |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + hard-turn-limit + hard-file-limit |
+| Input package | docs/evidence/source-review-handoff.md |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Packet retention | not-needed |
+| Durable review summary | docs/evidence/source-review.json |
+| Review focus | direct source binding / evidence boundary |
+| Secret handling | metadata-only |
+| Verdict | PASS |
+| Disposition | accepted |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| source-evidence | explicit local source review | docs/evidence/source-review.json | source binding | pass | accepted | none |
+"""
     elif kind == "release-preferred-missing":
         task = """# Task Plan
 
@@ -2839,6 +2908,14 @@ not-needed
 
     write(root / "task_plan.md", task)
     write(root / "progress.md", progress)
+    if kind in {
+        "high-assessment-incomplete-pass",
+        "high-assessment-local-durable-pass",
+        "high-assessment-ordinary-started-pass-no-packet",
+    }:
+        write(root / "docs/evidence/source-review.json", "{}\n")
+        run(["git", "init", "-q"], root)
+        run(["git", "add", "task_plan.md", "progress.md", "docs/evidence/source-review.json"], root)
 
 
 def workflow_routing_risk_fixture(root: Path) -> None:
@@ -11530,6 +11607,75 @@ def main() -> int:
         failures += expect(
             "reviewer assessment validator accepts assessment-only with not-needed input package",
             result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-high-assessment-incomplete-pass",
+            "high-assessment-incomplete-pass",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-assessment-incomplete-pass"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects incomplete start with pass verdict",
+            result.returncode != 0 and "incomplete reviewer start result cannot coexist with verdict = pass" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-high-assessment-local-durable-pass",
+            "high-assessment-local-durable-pass",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-assessment-local-durable-pass"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator accepts completed local durable assessment",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-high-assessment-ordinary-started-pass-no-packet",
+            "high-assessment-ordinary-started-pass-no-packet",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-assessment-ordinary-started-pass-no-packet"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects ordinary started pass with not-needed packet",
+            result.returncode != 0 and "started reviewer requires packet validator status = pass" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

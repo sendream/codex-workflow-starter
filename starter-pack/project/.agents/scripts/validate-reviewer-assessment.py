@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -303,6 +304,23 @@ def durable_review_summary_error(progress_path: Path, value: str) -> str | None:
     return None
 
 
+def durable_review_summary_is_tracked(progress_path: Path, value: str) -> bool:
+    root = progress_path.parent.resolve()
+    candidate = (root / clean_cell(value)).resolve()
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError:
+        return False
+    result = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--error-unmatch", "--", relative.as_posix()],
+        text=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode == 0
+
+
 def parse_intish(value: str) -> int | None:
     normalized = clean_cell(value).lower()
     match = re.search(r"\d+", normalized)
@@ -522,6 +540,8 @@ def validate(
     durable_review_summary = assessment.get("durable_review_summary", "")
     reviewer_verdict = clean_cell(assessment.get("verdict", "")).lower()
     reviewer_disposition = clean_cell(assessment.get("disposition", "")).lower()
+    review_focus = clean_cell(assessment.get("review_focus", "")).lower()
+    reviewer_fallback = clean_cell(assessment.get("fallback", "")).lower()
     runtime_policy_status = clean_cell(assessment.get("runtime_policy_status", "")).lower()
     runtime_enforced_budget = assessment.get("runtime_enforced_budget", "")
     authority = key_value_table(progress_text, "## Reviewer Start Authority")
@@ -554,6 +574,60 @@ def validate(
         and packet_retention == SUBMITTED_PACKET_RETENTION
         and started_result
     )
+    packet_explicitly_not_needed = all(
+        clean_cell(value).lower() == "not-needed"
+        for value in (
+            packet_validator_status,
+            packet_validator_command,
+            packet_validator_exit_code,
+            packet_validator_artifact,
+            packet_retention,
+        )
+    )
+    local_durable_completion_candidate = (
+        trigger_decision == "assessment-only"
+        and authorization_scope == "task"
+        and start_result == "task-authorized-started"
+        and reviewer_verdict == "pass"
+        and clean_cell(reviewer_tool).lower() == "fresh isolated codex subagent"
+        and runtime_policy_status == "allowed-local-only"
+        and authority_external_allowed == "no"
+        and authority_scope == "read-only reviewer"
+        and parse_intish(authority_max_reviewers) == 1
+        and "direct" in review_focus
+        and reviewer_fallback == "not-needed"
+        and packet_explicitly_not_needed
+    )
+    local_durable_completion = False
+
+    if start_result_is_incomplete(start_result) and reviewer_verdict == "pass":
+        errors.append("incomplete reviewer Start result cannot coexist with Verdict = pass")
+
+    if local_durable_completion_candidate:
+        local_completion_errors: list[str] = []
+        if reviewer_disposition not in RESOLVED_DISPOSITIONS:
+            local_completion_errors.append("completed local durable assessment requires a resolved Disposition")
+        if not has_concrete_input_package(input_package):
+            local_completion_errors.append("completed local durable assessment requires a concrete Input package")
+        durable_error = durable_review_summary_error(progress_path, durable_review_summary)
+        if durable_error:
+            local_completion_errors.append(durable_error)
+        elif not durable_review_summary_is_tracked(progress_path, durable_review_summary):
+            local_completion_errors.append("completed local durable assessment requires a tracked Durable review summary")
+        matching_role_rows = [
+            row
+            for row in role_rows
+            if clean_cell(row.get("packet", "")) == clean_cell(durable_review_summary)
+            and clean_cell(row.get("verdict", "")).lower() == "pass"
+            and clean_cell(row.get("disposition", "")).lower() in RESOLVED_DISPOSITIONS
+            and clean_cell(row.get("unresolved_risk", "")).lower() == "none"
+        ]
+        if len(matching_role_rows) != 1:
+            local_completion_errors.append(
+                "completed local durable assessment requires one matching PASS Role Review Summary row with no unresolved risk"
+            )
+        errors.extend(local_completion_errors)
+        local_durable_completion = not local_completion_errors
 
     if packet_retention == SUBMITTED_PACKET_RETENTION:
         if lifecycle_state not in SUBMITTED_LIFECYCLE_STATES:
@@ -680,7 +754,7 @@ def validate(
                 if role_count and max_reviewers is not None and role_count > max_reviewers:
                     errors.append("Role Review Summary reviewer count exceeds Reviewer Start Authority Max reviewers")
 
-        if (started_result or invalid_packet_result) and not submitted_packet_compaction:
+        if (started_result or invalid_packet_result) and not submitted_packet_compaction and not local_durable_completion:
             if is_placeholder(packet_validator_status, allow_not_needed=True):
                 errors.append("reviewer start/packet-invalid paths require Packet validator status")
             elif packet_validator_status not in PACKET_VALIDATOR_STATUSES:
