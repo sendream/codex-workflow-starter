@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import selectors
@@ -23,7 +24,13 @@ from .egress_guard import (
     EGRESS_GUARD_PROXY_PORT,
     EgressGuardError,
     HostEgressGuard,
-    validate_egress_guard_receipt,
+    egress_guard_record,
+)
+from .egress_receipt import (
+    EgressAttemptBinding,
+    EgressReceiptError,
+    RECEIPT_LIMIT_FIELDS,
+    validate_egress_receipt_v2,
 )
 from .failure_taxonomy import classify_process_failure, summary_digest
 
@@ -35,6 +42,7 @@ class AgentRequest:
     prompt: bytes
     timeout_seconds: float
     environment: Mapping[str, str]
+    attempt_binding: EgressAttemptBinding | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,11 +231,22 @@ class CommandAdapter:
             try:
                 if guard_route is None:  # pragma: no cover - construction invariant
                     raise EgressGuardError("egress guard Auth Route is unavailable")
-                validate_egress_guard_receipt(
-                    receipt, auth_route_contract=guard_route
+                if type(request.attempt_binding) is not EgressAttemptBinding:
+                    raise EgressGuardError("egress attempt binding is unavailable")
+                policy = egress_guard_record(auth_route_contract=guard_route)
+                host_socket = policy["host_socket"]
+                if type(host_socket) is not dict:  # pragma: no cover - record invariant
+                    raise EgressGuardError("egress guard limits are unavailable")
+                validate_egress_receipt_v2(
+                    receipt,
+                    expected_binding=request.attempt_binding,
+                    expected_policy_digest=str(policy["self_digest"]),
+                    expected_limits={
+                        field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
+                    },
                 )
-            except EgressGuardError as error:
-                receipt_error = error
+            except (EgressGuardError, EgressReceiptError) as error:
+                receipt_error = EgressGuardError(str(error))
             if close_error is not None or receipt_error is not None:
                 detail = "egress guard receipt was not closed and validated"
                 failure_stage, failure_code, failure_summary, failure_retryable = _failure_fields(
@@ -260,9 +279,38 @@ class CommandAdapter:
                             expected_entrypoint=Path(command[1]),
                         )
                         guard_route = runtime.auth_route_contract()
+                        attempt_binding = request.attempt_binding
+                        if (
+                            type(attempt_binding) is not EgressAttemptBinding
+                            or attempt_binding.auth_route_contract_digest
+                            != guard_route["self_digest"]
+                        ):
+                            detail = b"egress attempt binding is invalid"
+                            failure_stage, _failure_code, failure_summary, failure_retryable = (
+                                _failure_fields(
+                                    stderr=detail,
+                                    return_code=None,
+                                    launch_error=True,
+                                )
+                            )
+                            return AgentRun(
+                                None,
+                                False,
+                                b"",
+                                detail,
+                                0,
+                                None,
+                                "infra",
+                                failure_stage,
+                                "egress_attempt_binding_invalid",
+                                failure_summary,
+                                failure_retryable,
+                                invocation_started=False,
+                            )
                         guard = HostEgressGuard(
                             Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock",
                             auth_route_contract=guard_route,
+                            attempt_binding=attempt_binding,
                         )
                         guard.start()
                     command = build_sandbox_argv(
@@ -602,8 +650,29 @@ class AuthorizedCommandAdapter:
                 raise
             except Exception as error:
                 raise AdapterError("live execution boundary recheck failed") from error
+            boundary = self._permit.boundary
+            nonce = boundary.get("single_use_nonce")
+            if type(nonce) is not str or not nonce:
+                raise AdapterError("live attempt binding is invalid")
+            try:
+                attempt_binding = EgressAttemptBinding(
+                    experiment_generation=boundary.get("experiment_generation"),  # type: ignore[arg-type]
+                    authorization_id=boundary.get("authorization_id"),  # type: ignore[arg-type]
+                    authorization_scope_digest=boundary.get(
+                        "authorization_scope_digest"
+                    ),  # type: ignore[arg-type]
+                    single_use_nonce_digest=(
+                        "sha256:" + hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+                    ),
+                    boundary_digest=self._permit.boundary_digest,
+                    auth_route_contract_digest=boundary.get(
+                        "auth_route_contract_digest"
+                    ),  # type: ignore[arg-type]
+                )
+            except (EgressReceiptError, UnicodeError) as error:
+                raise AdapterError("live attempt binding is invalid") from error
             object.__setattr__(self, "_execution_state", replace(state, calls=state.calls + 1))
-        return self._delegate.run(request)
+        return self._delegate.run(replace(request, attempt_binding=attempt_binding))
 
 
 __all__ = [

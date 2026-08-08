@@ -22,6 +22,11 @@ from tools.ghb_phase1b.egress_guard import (
     egress_guard_record,
     validate_connect_authority,
 )
+from tools.ghb_phase1b.egress_receipt import (
+    EgressAttemptBinding,
+    EgressReceiptError,
+    validate_egress_receipt_v2,
+)
 from tools.ghb_phase1b.network_policy import (
     NetworkPolicyError,
     network_policy_cli_overrides,
@@ -54,6 +59,29 @@ def _valid_auth_route() -> dict[str, object]:
             "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a"
         ),
     }
+
+
+def _attempt_binding() -> EgressAttemptBinding:
+    return EgressAttemptBinding(
+        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        authorization_id="user-approval-1",
+        authorization_scope_digest="sha256:" + "4" * 64,
+        single_use_nonce_digest="sha256:" + "5" * 64,
+        boundary_digest="sha256:" + "6" * 64,
+        auth_route_contract_digest=str(_valid_auth_route()["self_digest"]),
+    )
+
+
+def _validate_receipt(value: dict[str, object]) -> None:
+    policy = egress_guard_record(auth_route_contract=_valid_auth_route())
+    host_socket = policy["host_socket"]
+    assert type(host_socket) is dict
+    validate_egress_receipt_v2(
+        value,
+        expected_binding=_attempt_binding(),
+        expected_policy_digest=str(policy["self_digest"]),
+        expected_limits={field: host_socket[field] for field in _RECEIPT_LIMIT_FIELDS},
+    )
 
 
 class EgressGuardTests(unittest.TestCase):
@@ -222,17 +250,23 @@ class EgressGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ghb-egress-route-") as raw:
             with self.assertRaises(TypeError):
                 HostEgressGuard(Path(raw) / "missing-route.sock")
+            with self.assertRaises(TypeError):
+                HostEgressGuard(
+                    Path(raw) / "missing-binding.sock",
+                    auth_route_contract=_valid_auth_route(),
+                )
             drifted = _valid_auth_route()
             drifted["self_digest"] = "sha256:" + "0" * 64
             with self.assertRaises(EgressGuardError):
                 HostEgressGuard(
                     Path(raw) / "drifted-route.sock",
                     auth_route_contract=drifted,
+                    attempt_binding=_attempt_binding(),
                 )
 
     def test_host_guard_denies_non_allowlisted_target_without_upstream_call(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("denied target connected"))
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=lambda *_: self.fail("denied target connected"))
             guard.start()
             try:
                 denied_requests = (
@@ -255,7 +289,7 @@ class EgressGuardTests(unittest.TestCase):
 
     def test_default_connector_rejects_non_global_dns_results(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding())
             with mock.patch(
                 "socket.getaddrinfo",
                 return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
@@ -277,6 +311,7 @@ class EgressGuardTests(unittest.TestCase):
             guard = HostEgressGuard(
                 Path(raw) / "guard.sock",
                 auth_route_contract=_valid_auth_route(),
+                attempt_binding=_attempt_binding(),
                 connector=lambda *_: self.fail("denied target connected"),
             )
             guard.start()
@@ -309,7 +344,7 @@ class EgressGuardTests(unittest.TestCase):
 
         clients: list[socket.socket] = []
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 for _ in range(EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS):
@@ -350,7 +385,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             byte_limit,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -379,7 +414,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_TOTAL_BYTES",
             total_limit,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 forwarded: list[bytes] = []
@@ -415,7 +450,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_CONNECTION_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -454,7 +489,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_CONNECTION_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -494,7 +529,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 for _ in range(EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS):
@@ -535,7 +570,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             len(hello) + 5,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -567,13 +602,11 @@ class EgressGuardTests(unittest.TestCase):
         receipt_method = getattr(guard, "receipt", lambda: None)
         receipt = receipt_method()
         self.assertIsInstance(receipt, dict)
-        validator = getattr(egress_guard_module, "validate_egress_guard_receipt", None)
-        self.assertTrue(callable(validator))
         with mock.patch(
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             len(hello) + 5,
         ):
-            validator(receipt, auth_route_contract=_valid_auth_route())
+            _validate_receipt(receipt)
         counters = receipt["counters"]
         self.assertEqual(receipt["state"], "closed")
         self.assertEqual(counters["connections_admitted"], 3)
@@ -591,56 +624,51 @@ class EgressGuardTests(unittest.TestCase):
         tampered = dict(receipt)
         tampered["counters"] = dict(counters)
         tampered["counters"]["bytes_total"] += 1
+        tampered["self_digest"] = egress_guard_module.egress_guard_receipt_digest(tampered)
         with mock.patch(
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             len(hello) + 5,
         ):
-            with self.assertRaises(EgressGuardError):
-                validator(tampered, auth_route_contract=_valid_auth_route())
+            with self.assertRaises(EgressReceiptError):
+                _validate_receipt(tampered)
 
     def test_receipt_rejects_policy_digest_drift_even_with_recomputed_self_digest(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding())
             receipt = guard.receipt()
         receipt["policy_digest"] = "sha256:" + "f" * 64
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
-        with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(
-                receipt, auth_route_contract=_valid_auth_route()
-            )
+        with self.assertRaises(EgressReceiptError):
+            _validate_receipt(receipt)
 
     def test_receipt_rejects_limit_drift_even_with_recomputed_self_digest(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding())
             receipt = guard.receipt()
         receipt["limits"] = dict(receipt["limits"])
         receipt["limits"]["max_connections"] += 1
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
-        with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(
-                receipt, auth_route_contract=_valid_auth_route()
-            )
+        with self.assertRaises(EgressReceiptError):
+            _validate_receipt(receipt)
 
     def test_receipt_rejects_every_policy_limit_drift(self) -> None:
         expected = egress_guard_record(auth_route_contract=_valid_auth_route())["host_socket"]
         for field in sorted(_RECEIPT_LIMIT_FIELDS):
             with self.subTest(field=field), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-                guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
+                guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding())
                 receipt = guard.receipt()
                 limits = dict(receipt["limits"])
                 original = limits[field]
                 limits[field] = original + 1
                 receipt["limits"] = limits
                 receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
-                with self.assertRaises(EgressGuardError):
-                    egress_guard_module.validate_egress_guard_receipt(
-                        receipt, auth_route_contract=_valid_auth_route()
-                    )
+                with self.assertRaises(EgressReceiptError):
+                    _validate_receipt(receipt)
                 self.assertEqual(expected[field], original)
 
     def test_receipt_rejects_closed_state_with_live_worker(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding())
             receipt = guard.receipt()
         receipt["state"] = "closed"
         receipt["counters"] = dict(receipt["counters"])
@@ -648,10 +676,8 @@ class EgressGuardTests(unittest.TestCase):
         receipt["counters"]["active_connections"] = 1
         receipt["counters"]["workers_alive"] = 1
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
-        with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(
-                receipt, auth_route_contract=_valid_auth_route()
-            )
+        with self.assertRaises(EgressReceiptError):
+            _validate_receipt(receipt)
 
     def test_host_guard_requires_exact_chatgpt_sni_after_connect(self) -> None:
         upstream_peers: list[socket.socket] = []
@@ -662,7 +688,7 @@ class EgressGuardTests(unittest.TestCase):
             return right
 
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -679,9 +705,7 @@ class EgressGuardTests(unittest.TestCase):
         receipt = guard.receipt()
         self.assertEqual(receipt["counters"]["tunnels_established"], 0)
         self.assertEqual(receipt["counters"]["requests_denied"], 1)
-        egress_guard_module.validate_egress_guard_receipt(
-            receipt, auth_route_contract=_valid_auth_route()
-        )
+        _validate_receipt(receipt)
 
         self.assertEqual(_tls_client_hello_sni(self._client_hello("chatgpt.com")), "chatgpt.com")
 
@@ -698,7 +722,7 @@ class EgressGuardTests(unittest.TestCase):
             return right
 
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
@@ -726,9 +750,7 @@ class EgressGuardTests(unittest.TestCase):
                 self.assertEqual(receipt["state"], "closed")
                 self.assertEqual(receipt["counters"]["active_connections"], 0)
                 self.assertEqual(receipt["counters"]["tunnels_established"], 0)
-                egress_guard_module.validate_egress_guard_receipt(
-                    receipt, auth_route_contract=_valid_auth_route()
-                )
+                _validate_receipt(receipt)
             finally:
                 release_connector.set()
                 client.close()
@@ -857,6 +879,7 @@ class EgressGuardTests(unittest.TestCase):
             guard = HostEgressGuard(
                 root / "guard.sock",
                 auth_route_contract=_valid_auth_route(),
+                attempt_binding=_attempt_binding(),
             )
             guard.start()
             try:

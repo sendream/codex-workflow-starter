@@ -13,9 +13,17 @@ from types import SimpleNamespace
 from types import MappingProxyType
 from unittest import mock
 
-from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b import adapter as adapter_module
+from tools.ghb_phase1b.adapter import (
+    AdapterError,
+    AgentRequest,
+    AgentRun,
+    AuthorizedCommandAdapter,
+    CommandAdapter,
+)
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.egress_guard import HostEgressGuard
+from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b import process_supervisor
 from tools.ghb_phase1b.sandbox_runtime import (
@@ -81,6 +89,23 @@ def _live_bridge_command(bridge: Path, executable: Path, home: Path) -> tuple[st
     )
 
 
+def _attempt_binding(
+    *, auth_route_contract_digest: str | None = None
+) -> EgressAttemptBinding:
+    return EgressAttemptBinding(
+        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        authorization_id="user-approval-1",
+        authorization_scope_digest="sha256:" + "4" * 64,
+        single_use_nonce_digest=(
+            "sha256:" + hashlib.sha256(b"sensitive-nonce-value").hexdigest()
+        ),
+        boundary_digest="sha256:" + "5" * 64,
+        auth_route_contract_digest=(
+            auth_route_contract_digest or str(_valid_auth_route()["self_digest"])
+        ),
+    )
+
+
 class AdapterTests(unittest.TestCase):
     def test_nonzero_result_carries_typed_redacted_failure_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -127,7 +152,14 @@ class AdapterTests(unittest.TestCase):
         permit = object.__new__(LiveRunPermit)
         boundary = {
             "approved_argv": argv,
-            "authorization_id": "approval",
+            "authorization_id": "user-approval-1",
+            "authorization_scope_digest": "sha256:" + "4" * 64,
+            "single_use_nonce": "sensitive-nonce-value",
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+            "auth_route_contract_digest": str(_valid_auth_route()["self_digest"]),
+            "source_root": str(Path.cwd()),
+            "approved_executable": argv[0],
+            "outer_executable_digest": "sha256:" + "6" * 64,
             "implementation_commit": "0" * 40,
             "runtime_commit": "0" * 40,
             "stage_d_source_digest": "sha256:" + "c" * 64,
@@ -238,12 +270,17 @@ class AdapterTests(unittest.TestCase):
             captured_routes: list[dict[str, object]] = []
 
             def guard_factory(
-                socket_path: Path, *, auth_route_contract: dict[str, object]
+                socket_path: Path,
+                *,
+                auth_route_contract: dict[str, object],
+                attempt_binding: EgressAttemptBinding,
             ) -> HostEgressGuard:
                 captured_routes.append(dict(auth_route_contract))
+                self.assertEqual(attempt_binding, _attempt_binding())
                 return HostEgressGuard(
                     socket_path,
                     auth_route_contract=auth_route_contract,
+                    attempt_binding=attempt_binding,
                 )
 
             with mock.patch(
@@ -260,13 +297,144 @@ class AdapterTests(unittest.TestCase):
                     max_stderr_bytes=4096,
                     sandboxed=True,
                 )
-                result = adapter.run(AgentRequest("receipt", workspace, b"{}", 2, {}))
+                result = adapter.run(
+                    AgentRequest(
+                        "receipt",
+                        workspace,
+                        b"{}",
+                        2,
+                        {},
+                        attempt_binding=_attempt_binding(),
+                    )
+                )
         self.assertEqual(result.return_code, 0)
         self.assertIsNotNone(result.egress_receipt)
         assert result.egress_receipt is not None
         self.assertEqual(result.egress_receipt["state"], "closed")
         self.assertIsNone(result.failure_domain)
         self.assertEqual(captured_routes, [_valid_auth_route()])
+
+    def test_sandboxed_live_run_without_attempt_binding_fails_before_guard_or_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("raise SystemExit(99)\n", encoding="utf-8")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+            command = _live_bridge_command(bridge, executable, home)
+            adapter = CommandAdapter(
+                command,
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+                sandboxed=True,
+            )
+            with mock.patch(
+                "tools.ghb_phase1b.adapter.HostEgressGuard"
+            ) as guard, mock.patch(
+                "tools.ghb_phase1b.adapter.subprocess.Popen"
+            ) as popen:
+                result = adapter.run(AgentRequest("missing-binding", root, b"{}", 2, {}))
+        self.assertEqual(result.failure_domain, "infra")
+        self.assertEqual(result.failure_code, "egress_attempt_binding_invalid")
+        self.assertFalse(result.invocation_started)
+        guard.assert_not_called()
+        popen.assert_not_called()
+
+    def test_sandboxed_live_run_rejects_route_drifted_binding_before_guard_or_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("raise SystemExit(99)\n", encoding="utf-8")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+            command = _live_bridge_command(bridge, executable, home)
+            adapter = CommandAdapter(
+                command,
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+                sandboxed=True,
+            )
+            request = AgentRequest(
+                "drifted-binding",
+                root,
+                b"{}",
+                2,
+                {},
+                attempt_binding=_attempt_binding(
+                    auth_route_contract_digest="sha256:" + "9" * 64
+                ),
+            )
+            with mock.patch(
+                "tools.ghb_phase1b.adapter.HostEgressGuard"
+            ) as guard, mock.patch(
+                "tools.ghb_phase1b.adapter.subprocess.Popen"
+            ) as popen:
+                result = adapter.run(request)
+        self.assertEqual(result.failure_domain, "infra")
+        self.assertEqual(result.failure_code, "egress_attempt_binding_invalid")
+        self.assertFalse(result.invocation_started)
+        guard.assert_not_called()
+        popen.assert_not_called()
+
+    def test_authorized_adapter_derives_attempt_binding_from_sealed_permit(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(
+            argv,
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+            sandboxed=True,
+        )
+        permit = self._permit(argv)
+        adapter = AuthorizedCommandAdapter(delegate, permit)
+        object.__setattr__(
+            adapter,
+            "_execution_state",
+            adapter_module._LiveExecutionState(
+                armed=True,
+                phase="canary",
+                max_calls=1,
+                source_root=Path.cwd(),
+            ),
+        )
+        expected = EgressAttemptBinding(
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+            authorization_id="user-approval-1",
+            authorization_scope_digest="sha256:" + "4" * 64,
+            single_use_nonce_digest=(
+                "sha256:" + hashlib.sha256(b"sensitive-nonce-value").hexdigest()
+            ),
+            boundary_digest=permit.boundary_digest,
+            auth_route_contract_digest=str(_valid_auth_route()["self_digest"]),
+        )
+        with tempfile.TemporaryDirectory() as raw, mock.patch(
+            "tools.ghb_phase1b.adapter.assert_live_permit_active"
+            if hasattr(adapter_module, "assert_live_permit_active")
+            else "tools.ghb_phase1b.live_boundary.assert_live_permit_active"
+        ), mock.patch(
+            "tools.ghb_phase1b.adapter.assert_benchmark_tree_unchanged"
+        ), mock.patch(
+            "tools.ghb_phase1b.adapter.stage_d_source_digest",
+            return_value=permit.stage_d_source_digest,
+        ), mock.patch(
+            "tools.ghb_phase1b.adapter.digest_codex_binary",
+            return_value="sha256:" + "6" * 64,
+        ), mock.patch.object(
+            CommandAdapter,
+            "run",
+            autospec=True,
+            return_value=AgentRun(0, False, b"", b"", 0, None, None),
+        ) as run:
+            adapter.run(AgentRequest("authorized", Path(raw), b"{}", 1, {}))
+        delegated_request = run.call_args.args[1]
+        self.assertEqual(delegated_request.attempt_binding, expected)
+        self.assertNotIn("sensitive-nonce-value", repr(delegated_request.attempt_binding))
 
     def test_sandboxed_live_run_without_complete_route_fails_before_process_start(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -306,7 +474,9 @@ class AdapterTests(unittest.TestCase):
             workspace.mkdir()
             command = _live_bridge_command(bridge, executable, home)
             guard = HostEgressGuard(
-                root / "guard.sock", auth_route_contract=_valid_auth_route()
+                root / "guard.sock",
+                auth_route_contract=_valid_auth_route(),
+                attempt_binding=_attempt_binding(),
             )
             guard.start()
             try:
@@ -363,7 +533,9 @@ class AdapterTests(unittest.TestCase):
             workspace.mkdir()
             command = _live_bridge_command(bridge, executable, home)
             guard = HostEgressGuard(
-                root / "guard.sock", auth_route_contract=_valid_auth_route()
+                root / "guard.sock",
+                auth_route_contract=_valid_auth_route(),
+                attempt_binding=_attempt_binding(),
             )
             guard.start()
             try:

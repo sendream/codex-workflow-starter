@@ -1,0 +1,448 @@
+"""Closed Egress Receipt v2 validation and total state derivation.
+
+The receipt is host evidence, not authorization and not a Provider-success
+claim.  Structural validation is deliberately completed before counters are
+interpreted so malformed evidence can never be promoted to a stronger state.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from typing import Mapping
+
+from .generation_contract import LIVE_SOL_HIGH_GENERATION
+
+
+class EgressReceiptError(ValueError):
+    """The attempt binding or Receipt v2 contract is invalid."""
+
+
+EGRESS_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v2"
+EGRESS_RECEIPT_GUARD_ID = "stage-d-chatgpt-egress-guard-v2"
+
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_STATUSES = frozenset(
+    {
+        "positive",
+        "policy_denied",
+        "guard_rejected",
+        "upstream_failure",
+        "no_connection",
+        "mixed",
+        "invalid",
+    }
+)
+_FIELDS = frozenset(
+    {
+        "record_type",
+        "guard_id",
+        "guard_instance_id",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "boundary_digest",
+        "auth_route_contract_digest",
+        "policy_digest",
+        "state",
+        "limits",
+        "counters",
+        "self_digest",
+    }
+)
+RECEIPT_LIMIT_FIELDS = frozenset(
+    {
+        "max_connections",
+        "max_concurrent_connections",
+        "max_bytes_per_connection",
+        "max_total_bytes",
+        "max_connection_seconds",
+        "shutdown_grace_seconds",
+    }
+)
+RECEIPT_COUNTER_FIELDS = frozenset(
+    {
+        "connections_admitted",
+        "connections_completed",
+        "active_connections",
+        "peak_active_connections",
+        "connections_rejected",
+        "total_connection_rejections",
+        "concurrency_rejections",
+        "total_byte_rejections",
+        "shutdown_rejections",
+        "requests_denied",
+        "tunnels_established",
+        "upstream_failures",
+        "bytes_client_to_upstream",
+        "bytes_upstream_to_client",
+        "bytes_total",
+        "max_connection_bytes",
+        "per_connection_byte_terminations",
+        "total_byte_terminations",
+        "connection_duration_terminations",
+        "shutdown_terminations",
+        "workers_alive",
+    }
+)
+_REJECTION_FIELDS = (
+    "total_connection_rejections",
+    "concurrency_rejections",
+    "total_byte_rejections",
+    "shutdown_rejections",
+)
+_TERMINATION_FIELDS = (
+    "per_connection_byte_terminations",
+    "total_byte_terminations",
+    "connection_duration_terminations",
+    "shutdown_terminations",
+)
+
+
+def _is_digest(value: object) -> bool:
+    return type(value) is str and _DIGEST.fullmatch(value) is not None
+
+
+def _has_exact_fields(
+    value: Mapping[object, object], fields: frozenset[str]
+) -> bool:
+    return all(type(key) is str for key in value) and set(value) == fields
+
+
+@dataclass(frozen=True, slots=True)
+class EgressAttemptBinding:
+    experiment_generation: str
+    authorization_id: str
+    authorization_scope_digest: str
+    single_use_nonce_digest: str
+    boundary_digest: str
+    auth_route_contract_digest: str
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.experiment_generation) is not str
+            or self.experiment_generation != LIVE_SOL_HIGH_GENERATION
+        ):
+            raise EgressReceiptError("attempt binding experiment generation is invalid")
+        if type(self.authorization_id) is not str or not self.authorization_id:
+            raise EgressReceiptError("attempt binding authorization id is invalid")
+        for name in (
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
+            "boundary_digest",
+            "auth_route_contract_digest",
+        ):
+            if not _is_digest(getattr(self, name)):
+                raise EgressReceiptError(f"attempt binding {name.replace('_', ' ')} is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class EgressReceiptValidation:
+    status: str
+    self_digest: str
+    artifact_file_digest: str | None
+
+    def __post_init__(self) -> None:
+        if type(self.status) is not str or self.status not in _STATUSES:
+            raise EgressReceiptError("receipt validation status is invalid")
+        if not _is_digest(self.self_digest):
+            raise EgressReceiptError("receipt validation self digest is invalid")
+        if self.artifact_file_digest is not None and not _is_digest(
+            self.artifact_file_digest
+        ):
+            raise EgressReceiptError("receipt validation artifact digest is invalid")
+
+
+def _canonical(value: object) -> bytes:
+    try:
+        return json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as error:
+        raise EgressReceiptError("receipt is not canonical JSON") from error
+
+
+def egress_receipt_self_digest(value: Mapping[str, object]) -> str:
+    if type(value) is not dict:
+        raise EgressReceiptError("receipt must be an exact object")
+    body = value.copy()
+    body.pop("self_digest", None)
+    return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
+
+
+def _negative_categories(counters: dict[str, int]) -> set[str]:
+    negative: set[str] = set()
+    if counters["requests_denied"] > 0:
+        negative.add("policy_denied")
+    if counters["connections_rejected"] > 0 or any(
+        counters[field] > 0 for field in _TERMINATION_FIELDS
+    ):
+        negative.add("guard_rejected")
+    if counters["upstream_failures"] > 0:
+        negative.add("upstream_failure")
+    return negative
+
+
+def _has_positive_tunnel_or_bytes(counters: dict[str, int]) -> bool:
+    return any(
+        counters[field] > 0
+        for field in (
+            "tunnels_established",
+            "bytes_client_to_upstream",
+            "bytes_upstream_to_client",
+            "bytes_total",
+            "max_connection_bytes",
+        )
+    )
+
+
+def _strict_positive(counters: dict[str, int]) -> bool:
+    return (
+        counters["connections_admitted"] >= 1
+        and counters["connections_completed"] == counters["connections_admitted"]
+        and counters["tunnels_established"] >= 1
+        and counters["bytes_total"] > 0
+        and not _negative_categories(counters)
+        and counters["active_connections"] == 0
+        and counters["workers_alive"] == 0
+    )
+
+
+def derive_egress_receipt_status(counters: Mapping[str, int]) -> str:
+    """Derive exactly one of the ordered seven Receipt v2 states."""
+
+    if type(counters) is not dict or not _has_exact_fields(
+        counters, RECEIPT_COUNTER_FIELDS
+    ):
+        return "invalid"
+    snapshot = counters.copy()
+    if any(type(value) is not int or value < 0 for value in snapshot.values()):
+        return "invalid"
+    negative = _negative_categories(snapshot)
+    positive_activity = _has_positive_tunnel_or_bytes(snapshot)
+    if len(negative) >= 2 or (positive_activity and negative):
+        return "mixed"
+    if negative == {"policy_denied"}:
+        return "policy_denied"
+    if negative == {"guard_rejected"}:
+        return "guard_rejected"
+    if negative == {"upstream_failure"}:
+        return "upstream_failure"
+    if _strict_positive(snapshot):
+        return "positive"
+    if all(value == 0 for value in snapshot.values()):
+        return "no_connection"
+    return "invalid"
+
+
+def _snapshot_limits(value: object, *, expected: bool) -> dict[str, int]:
+    prefix = "expected receipt" if expected else "receipt"
+    if type(value) is not dict:
+        raise EgressReceiptError(f"{prefix} limits must be an exact object")
+    if not _has_exact_fields(value, RECEIPT_LIMIT_FIELDS):
+        raise EgressReceiptError(f"{prefix} limits are not closed")
+    snapshot = value.copy()
+    if any(type(item) is not int or item < 1 for item in snapshot.values()):
+        raise EgressReceiptError(f"{prefix} limit is invalid")
+    if snapshot["max_concurrent_connections"] > snapshot["max_connections"]:
+        raise EgressReceiptError(f"{prefix} concurrency limit is invalid")
+    if snapshot["max_bytes_per_connection"] > snapshot["max_total_bytes"]:
+        raise EgressReceiptError(f"{prefix} byte limits are invalid")
+    return snapshot
+
+
+def _snapshot_counters(value: object) -> dict[str, int]:
+    if type(value) is not dict:
+        raise EgressReceiptError("receipt counters must be an exact object")
+    if not _has_exact_fields(value, RECEIPT_COUNTER_FIELDS):
+        raise EgressReceiptError("receipt counters are not closed")
+    snapshot = value.copy()
+    if any(type(item) is not int or item < 0 for item in snapshot.values()):
+        raise EgressReceiptError("receipt counter is invalid")
+    return snapshot
+
+
+def _validate_counter_conservation(
+    counters: dict[str, int], limits: dict[str, int]
+) -> None:
+    if counters["connections_admitted"] > limits["max_connections"]:
+        raise EgressReceiptError("receipt exceeded the connection limit")
+    if (
+        counters["connections_completed"] + counters["active_connections"]
+        != counters["connections_admitted"]
+    ):
+        raise EgressReceiptError("receipt connection counters diverged")
+    if counters["active_connections"] != 0 or counters["workers_alive"] != 0:
+        raise EgressReceiptError("closed receipt still has live work")
+    if (
+        counters["peak_active_connections"] > limits["max_concurrent_connections"]
+        or counters["peak_active_connections"] < counters["active_connections"]
+        or counters["peak_active_connections"] > counters["connections_admitted"]
+        or (
+            counters["connections_admitted"] > 0
+            and counters["peak_active_connections"] == 0
+        )
+    ):
+        raise EgressReceiptError("receipt concurrency counters diverged")
+    rejection_sum = sum(counters[field] for field in _REJECTION_FIELDS)
+    if counters["connections_rejected"] != rejection_sum:
+        raise EgressReceiptError("receipt rejection counters diverged")
+    if counters["bytes_total"] != (
+        counters["bytes_client_to_upstream"]
+        + counters["bytes_upstream_to_client"]
+    ):
+        raise EgressReceiptError("receipt byte counters diverged")
+    if counters["bytes_total"] > limits["max_total_bytes"]:
+        raise EgressReceiptError("receipt exceeded the total byte limit")
+    if (
+        counters["max_connection_bytes"] > limits["max_bytes_per_connection"]
+        or counters["max_connection_bytes"] > counters["bytes_total"]
+    ):
+        raise EgressReceiptError("receipt exceeded a connection byte limit")
+    if counters["bytes_total"] > (
+        counters["connections_admitted"] * counters["max_connection_bytes"]
+    ):
+        raise EgressReceiptError("receipt connection byte counters diverged")
+    if sum(counters[field] for field in _TERMINATION_FIELDS) > counters[
+        "connections_admitted"
+    ]:
+        raise EgressReceiptError("receipt termination counters diverged")
+    if (
+        counters["requests_denied"]
+        + counters["tunnels_established"]
+        + counters["upstream_failures"]
+        > counters["connections_admitted"]
+    ):
+        raise EgressReceiptError("receipt outcome counters diverged")
+
+
+def validate_egress_receipt_v2(
+    value: Mapping[str, object],
+    *,
+    expected_binding: EgressAttemptBinding,
+    expected_policy_digest: str,
+    expected_limits: Mapping[str, int],
+    artifact_bytes: bytes | None = None,
+) -> EgressReceiptValidation:
+    """Validate all structural facts before mechanically deriving status."""
+
+    if type(expected_binding) is not EgressAttemptBinding:
+        raise EgressReceiptError("expected attempt binding is invalid")
+    if not _is_digest(expected_policy_digest):
+        raise EgressReceiptError("expected policy digest is invalid")
+    expected_limits_snapshot = _snapshot_limits(expected_limits, expected=True)
+    if artifact_bytes is not None and type(artifact_bytes) is not bytes:
+        raise EgressReceiptError("receipt artifact bytes are invalid")
+
+    if type(value) is not dict:
+        raise EgressReceiptError("receipt must be an exact object")
+    snapshot = value.copy()
+    if not _has_exact_fields(snapshot, _FIELDS):
+        raise EgressReceiptError("receipt fields are not closed")
+    if (
+        type(snapshot["record_type"]) is not str
+        or snapshot["record_type"] != EGRESS_RECEIPT_RECORD_TYPE
+    ):
+        raise EgressReceiptError("receipt record type is invalid")
+    if (
+        type(snapshot["guard_id"]) is not str
+        or snapshot["guard_id"] != EGRESS_RECEIPT_GUARD_ID
+    ):
+        raise EgressReceiptError("receipt guard identity drifted")
+    if not _is_digest(snapshot["guard_instance_id"]):
+        raise EgressReceiptError("receipt guard instance id is invalid")
+
+    binding_checks = (
+        (
+            "experiment_generation",
+            expected_binding.experiment_generation,
+            "receipt experiment generation drifted",
+            False,
+        ),
+        (
+            "authorization_id",
+            expected_binding.authorization_id,
+            "receipt authorization id drifted",
+            False,
+        ),
+        (
+            "authorization_scope_digest",
+            expected_binding.authorization_scope_digest,
+            "receipt authorization scope digest drifted",
+            True,
+        ),
+        (
+            "single_use_nonce_digest",
+            expected_binding.single_use_nonce_digest,
+            "receipt single-use nonce digest drifted",
+            True,
+        ),
+        (
+            "boundary_digest",
+            expected_binding.boundary_digest,
+            "receipt boundary digest drifted",
+            True,
+        ),
+        (
+            "auth_route_contract_digest",
+            expected_binding.auth_route_contract_digest,
+            "receipt Auth Route digest drifted",
+            True,
+        ),
+    )
+    for field, expected_value, error_message, digest_required in binding_checks:
+        candidate = snapshot[field]
+        if type(candidate) is not str or (digest_required and not _is_digest(candidate)):
+            raise EgressReceiptError(error_message)
+        if candidate != expected_value:
+            raise EgressReceiptError(error_message)
+    if not _is_digest(snapshot["policy_digest"]):
+        raise EgressReceiptError("receipt policy digest is invalid")
+    if snapshot["policy_digest"] != expected_policy_digest:
+        raise EgressReceiptError("receipt policy digest drifted")
+    if type(snapshot["state"]) is not str or snapshot["state"] != "closed":
+        raise EgressReceiptError("receipt state is not closed")
+
+    limits = _snapshot_limits(snapshot["limits"], expected=False)
+    if limits != expected_limits_snapshot:
+        raise EgressReceiptError("receipt limits drifted")
+    counters = _snapshot_counters(snapshot["counters"])
+    _validate_counter_conservation(counters, limits)
+
+    if not _is_digest(snapshot["self_digest"]):
+        raise EgressReceiptError("receipt self digest is invalid")
+    if snapshot["self_digest"] != egress_receipt_self_digest(snapshot):
+        raise EgressReceiptError("receipt self digest is invalid")
+
+    artifact_file_digest: str | None = None
+    if artifact_bytes is not None:
+        if artifact_bytes != _canonical(snapshot):
+            raise EgressReceiptError("receipt artifact bytes are invalid")
+        artifact_file_digest = "sha256:" + hashlib.sha256(artifact_bytes).hexdigest()
+
+    status = derive_egress_receipt_status(counters)
+    return EgressReceiptValidation(
+        status=status,
+        self_digest=str(snapshot["self_digest"]),
+        artifact_file_digest=artifact_file_digest,
+    )
+
+
+__all__ = [
+    "EGRESS_RECEIPT_RECORD_TYPE",
+    "EgressAttemptBinding",
+    "EgressReceiptError",
+    "EgressReceiptValidation",
+    "RECEIPT_COUNTER_FIELDS",
+    "RECEIPT_LIMIT_FIELDS",
+    "derive_egress_receipt_status",
+    "egress_receipt_self_digest",
+    "validate_egress_receipt_v2",
+]

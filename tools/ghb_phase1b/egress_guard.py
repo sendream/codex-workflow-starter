@@ -17,6 +17,7 @@ import ipaddress
 import json
 import os
 import select
+import secrets
 import shutil
 import signal
 import socket
@@ -29,13 +30,28 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+if __package__:
+    from .egress_receipt import (
+        EGRESS_RECEIPT_RECORD_TYPE,
+        RECEIPT_COUNTER_FIELDS,
+        RECEIPT_LIMIT_FIELDS,
+        EgressAttemptBinding,
+        EgressReceiptError,
+        egress_receipt_self_digest,
+        validate_egress_receipt_v2,
+    )
+else:  # Standalone proxy-bridge child; HostEgressGuard fails closed below.
+    EGRESS_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v2"
+    RECEIPT_COUNTER_FIELDS = frozenset()
+    RECEIPT_LIMIT_FIELDS = frozenset()
+
 
 class EgressGuardError(ValueError):
     """The egress guard contract or runtime request is invalid."""
 
 
 EGRESS_GUARD_RECORD_TYPE = "stage_d_egress_guard_v2"
-EGRESS_GUARD_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v1"
+EGRESS_GUARD_RECEIPT_RECORD_TYPE = EGRESS_RECEIPT_RECORD_TYPE
 EGRESS_GUARD_ID = "stage-d-chatgpt-egress-guard-v2"
 EGRESS_GUARD_SOCKET_DEST = "/run/ghb-egress/guard.sock"
 EGRESS_GUARD_PROXY_PORT = 18080
@@ -65,37 +81,8 @@ class _ConnectionState:
     deadline_enforced: bool = False
 
 
-_RECEIPT_LIMIT_FIELDS = {
-    "max_connections",
-    "max_concurrent_connections",
-    "max_bytes_per_connection",
-    "max_total_bytes",
-    "max_connection_seconds",
-    "shutdown_grace_seconds",
-}
-_RECEIPT_COUNTER_FIELDS = {
-    "connections_admitted",
-    "connections_completed",
-    "active_connections",
-    "peak_active_connections",
-    "connections_rejected",
-    "total_connection_rejections",
-    "concurrency_rejections",
-    "total_byte_rejections",
-    "shutdown_rejections",
-    "requests_denied",
-    "tunnels_established",
-    "upstream_failures",
-    "bytes_client_to_upstream",
-    "bytes_upstream_to_client",
-    "bytes_total",
-    "max_connection_bytes",
-    "per_connection_byte_terminations",
-    "total_byte_terminations",
-    "connection_duration_terminations",
-    "shutdown_terminations",
-    "workers_alive",
-}
+_RECEIPT_LIMIT_FIELDS = RECEIPT_LIMIT_FIELDS
+_RECEIPT_COUNTER_FIELDS = RECEIPT_COUNTER_FIELDS
 
 
 def _canonical(value: object) -> bytes:
@@ -143,7 +130,10 @@ def egress_guard_digest(value: Mapping[str, object]) -> str:
 def egress_guard_receipt_digest(value: Mapping[str, object]) -> str:
     """Digest one runtime receipt without trusting its supplied self digest."""
 
-    return "sha256:" + hashlib.sha256(_canonical(_without_digest(value))).hexdigest()
+    try:
+        return egress_receipt_self_digest(value)
+    except EgressReceiptError as error:
+        raise EgressGuardError(str(error)) from error
 
 
 def egress_guard_record(
@@ -213,131 +203,30 @@ def validate_egress_guard_record(
 
 
 def validate_egress_guard_receipt(
-    value: Mapping[str, object], *, auth_route_contract: Mapping[str, object]
+    value: Mapping[str, object],
+    *,
+    auth_route_contract: Mapping[str, object],
+    attempt_binding: EgressAttemptBinding,
 ) -> None:
-    """Validate closed receipt fields, digest, and counter conservation rules."""
+    """Compatibility entry point backed by the closed Receipt v2 validator."""
 
-    if type(value) is not dict:
-        raise EgressGuardError("egress guard receipt must be an object")
-    if set(value) != {
-        "record_type",
-        "guard_id",
-        "policy_digest",
-        "state",
-        "limits",
-        "counters",
-        "self_digest",
-    }:
-        raise EgressGuardError("egress guard receipt fields are not closed")
-    if value["record_type"] != EGRESS_GUARD_RECEIPT_RECORD_TYPE:
-        raise EgressGuardError("egress guard receipt type is invalid")
-    if value["guard_id"] != EGRESS_GUARD_ID:
-        raise EgressGuardError("egress guard receipt identity drifted")
-    for field in ("policy_digest", "self_digest"):
-        digest = value[field]
-        if (
-            type(digest) is not str
-            or not digest.startswith("sha256:")
-            or len(digest) != 71
-            or any(char not in "0123456789abcdef" for char in digest[7:])
-        ):
-            raise EgressGuardError(f"egress guard receipt {field} is invalid")
-    if value["self_digest"] != egress_guard_receipt_digest(value):
-        raise EgressGuardError("egress guard receipt digest is invalid")
-    if value["state"] not in {"not_started", "running", "closing", "closed"}:
-        raise EgressGuardError("egress guard receipt state is invalid")
     route = _validated_route(auth_route_contract)
-    current_policy = egress_guard_record(auth_route_contract=route)
-    if value["policy_digest"] != current_policy["self_digest"]:
-        raise EgressGuardError("egress guard receipt policy digest drifted")
-    limits = value["limits"]
-    counters = value["counters"]
-    if not isinstance(limits, Mapping) or set(limits) != _RECEIPT_LIMIT_FIELDS:
-        raise EgressGuardError("egress guard receipt limits are not closed")
-    if not isinstance(counters, Mapping) or set(counters) != _RECEIPT_COUNTER_FIELDS:
-        raise EgressGuardError("egress guard receipt counters are not closed")
+    policy = egress_guard_record(auth_route_contract=route)
+    host_socket = policy["host_socket"]
+    if type(host_socket) is not dict:  # pragma: no cover - record invariant
+        raise EgressGuardError("egress guard policy limits are invalid")
     expected_limits = {
-        field: current_policy["host_socket"][field]
-        for field in _RECEIPT_LIMIT_FIELDS
+        field: host_socket[field] for field in _RECEIPT_LIMIT_FIELDS
     }
-    if dict(limits) != expected_limits:
-        raise EgressGuardError("egress guard receipt limits are not bound to current policy")
-    integer_limits = (
-        "max_connections",
-        "max_concurrent_connections",
-        "max_bytes_per_connection",
-        "max_total_bytes",
-    )
-    if any(type(limits[field]) is not int or limits[field] < 1 for field in integer_limits):
-        raise EgressGuardError("egress guard receipt integer limit is invalid")
-    for field in ("max_connection_seconds", "shutdown_grace_seconds"):
-        if type(limits[field]) not in {int, float} or limits[field] <= 0:
-            raise EgressGuardError("egress guard receipt time limit is invalid")
-    if limits["max_concurrent_connections"] > limits["max_connections"]:
-        raise EgressGuardError("egress guard receipt concurrency limit is invalid")
-    if limits["max_bytes_per_connection"] > limits["max_total_bytes"]:
-        raise EgressGuardError("egress guard receipt byte limits are invalid")
-    if any(type(counters[field]) is not int or counters[field] < 0 for field in counters):
-        raise EgressGuardError("egress guard receipt counter is invalid")
-    if counters["connections_admitted"] > limits["max_connections"]:
-        raise EgressGuardError("egress guard receipt exceeded the connection limit")
-    if (
-        counters["connections_completed"] + counters["active_connections"]
-        != counters["connections_admitted"]
-    ):
-        raise EgressGuardError("egress guard receipt connection counters diverged")
-    if (
-        counters["active_connections"] > limits["max_concurrent_connections"]
-        or counters["peak_active_connections"] > limits["max_concurrent_connections"]
-        or counters["peak_active_connections"] < counters["active_connections"]
-    ):
-        raise EgressGuardError("egress guard receipt concurrency counters diverged")
-    rejection_sum = sum(
-        counters[field]
-        for field in (
-            "total_connection_rejections",
-            "concurrency_rejections",
-            "total_byte_rejections",
-            "shutdown_rejections",
+    try:
+        validate_egress_receipt_v2(
+            value,
+            expected_binding=attempt_binding,
+            expected_policy_digest=str(policy["self_digest"]),
+            expected_limits=expected_limits,
         )
-    )
-    if counters["connections_rejected"] != rejection_sum:
-        raise EgressGuardError("egress guard receipt rejection counters diverged")
-    if counters["bytes_total"] != (
-        counters["bytes_client_to_upstream"] + counters["bytes_upstream_to_client"]
-    ):
-        raise EgressGuardError("egress guard receipt byte counters diverged")
-    if counters["bytes_total"] > limits["max_total_bytes"]:
-        raise EgressGuardError("egress guard receipt exceeded the total byte limit")
-    if counters["max_connection_bytes"] > limits["max_bytes_per_connection"]:
-        raise EgressGuardError("egress guard receipt exceeded a connection byte limit")
-    if counters["workers_alive"] > limits["max_concurrent_connections"]:
-        raise EgressGuardError("egress guard receipt worker count is invalid")
-    if value["state"] == "closed" and (
-        counters["active_connections"] != 0
-        or counters["workers_alive"] != 0
-        or counters["connections_completed"] != counters["connections_admitted"]
-    ):
-        raise EgressGuardError("closed egress guard receipt still has live work")
-    if value["state"] == "closing" and counters["workers_alive"] == 0:
-        raise EgressGuardError("closing egress guard receipt has no live worker")
-    if sum(
-        counters[field]
-        for field in (
-            "per_connection_byte_terminations",
-            "total_byte_terminations",
-            "connection_duration_terminations",
-            "shutdown_terminations",
-        )
-    ) > counters["connections_admitted"]:
-        raise EgressGuardError("egress guard receipt termination counters diverged")
-    if (
-        counters["requests_denied"]
-        + counters["tunnels_established"]
-        + counters["upstream_failures"]
-        > counters["connections_admitted"]
-    ):
-        raise EgressGuardError("egress guard receipt outcome counters diverged")
+    except EgressReceiptError as error:
+        raise EgressGuardError(str(error)) from error
 
 
 def validate_connect_authority(
@@ -502,12 +391,29 @@ class HostEgressGuard:
         socket_path: Path,
         *,
         auth_route_contract: Mapping[str, object],
+        attempt_binding: EgressAttemptBinding,
         connector: Callable[[str, int], socket.socket] | None = None,
     ) -> None:
+        if not __package__:
+            raise EgressGuardError("host guard requires package context")
         if not socket_path.is_absolute():
             raise EgressGuardError("guard socket path must be absolute")
         self.socket_path = socket_path
         self._auth_route_contract = _validated_route(auth_route_contract)
+        if type(attempt_binding) is not EgressAttemptBinding:
+            raise EgressGuardError("egress attempt binding is invalid")
+        if (
+            attempt_binding.auth_route_contract_digest
+            != self._auth_route_contract["self_digest"]
+        ):
+            raise EgressGuardError("egress attempt binding Auth Route drifted")
+        self._attempt_binding = attempt_binding
+        instance_token = secrets.token_bytes(16)
+        if type(instance_token) is not bytes or len(instance_token) != 16:
+            raise EgressGuardError("egress guard instance token is invalid")
+        self._guard_instance_id = (
+            "sha256:" + hashlib.sha256(instance_token).hexdigest()
+        )
         self._expected_sni = self._auth_route_contract["sni_host"]
         self._connector = connector or self._default_connector
         self._server: socket.socket | None = None
@@ -991,6 +897,17 @@ class HostEgressGuard:
         receipt: dict[str, object] = {
             "record_type": EGRESS_GUARD_RECEIPT_RECORD_TYPE,
             "guard_id": EGRESS_GUARD_ID,
+            "guard_instance_id": self._guard_instance_id,
+            "experiment_generation": self._attempt_binding.experiment_generation,
+            "authorization_id": self._attempt_binding.authorization_id,
+            "authorization_scope_digest": (
+                self._attempt_binding.authorization_scope_digest
+            ),
+            "single_use_nonce_digest": self._attempt_binding.single_use_nonce_digest,
+            "boundary_digest": self._attempt_binding.boundary_digest,
+            "auth_route_contract_digest": (
+                self._attempt_binding.auth_route_contract_digest
+            ),
             "policy_digest": self._policy_digest,
             "state": state,
             "limits": {

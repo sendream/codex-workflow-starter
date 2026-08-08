@@ -14,6 +14,7 @@ from tools.ghb_phase1b.egress_guard import (
     HostEgressGuard,
     run_proxy_bridge,
 )
+from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding
 from tools.ghb_phase1b.sandbox_runtime import build_sandbox_argv
 
 
@@ -35,6 +36,17 @@ def _valid_auth_route() -> dict[str, object]:
         "credential_material": "excluded",
         "self_digest": "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a",
     }
+
+
+def _attempt_binding() -> EgressAttemptBinding:
+    return EgressAttemptBinding(
+        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        authorization_id="user-approval-1",
+        authorization_scope_digest="sha256:" + "4" * 64,
+        single_use_nonce_digest="sha256:" + "5" * 64,
+        boundary_digest="sha256:" + "6" * 64,
+        auth_route_contract_digest=str(_valid_auth_route()["self_digest"]),
+    )
 
 
 def _live_command(bridge: Path, executable: Path, home: Path) -> tuple[str, ...]:
@@ -213,7 +225,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 def connector(_host: str, _port: int) -> socket.socket:
                     return socket.create_connection(("127.0.0.1", upstream_port), timeout=5)
 
-                guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+                guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
                 guard.start()
                 try:
                     command = _live_command(bridge, executable, home)
@@ -275,7 +287,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 left.close()
                 return right
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=connector)
             guard.start()
             try:
                 command = _live_command(bridge, executable, home)
@@ -339,7 +351,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             executable.chmod(0o700)
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("proxy was not expected"))
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=lambda *_: self.fail("proxy was not expected"))
             guard.start()
             try:
                 command = _live_command(bridge, executable, home)
@@ -467,6 +479,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             guard = HostEgressGuard(
                 root / "guard" / "guard.sock",
                 auth_route_contract=_valid_auth_route(),
+                attempt_binding=_attempt_binding(),
                 connector=lambda *_: self.fail("proxy was not expected"),
             )
             guard.start()
@@ -519,7 +532,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             executable.chmod(0o700)
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("denied target connected"))
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), attempt_binding=_attempt_binding(), connector=lambda *_: self.fail("denied target connected"))
             guard.start()
             try:
                 command = _live_command(bridge, executable, home)
