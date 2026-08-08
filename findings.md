@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 0 complete / design-plan-reviewed
-- Authority：plan-review-only；implementation/external actions 未授权；Provider/model calls=0
+- Authority：Task 1 local zero-model implementation authorized；external actions remain gate-blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -13,10 +13,10 @@
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
-| F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | design-reviewed-closed / implementation-not-authorized | 分离 `attempt_record_count` 与 `conservative_model_call_count`；Screen counted calls<=40、Generation<=41；每 slot attempts<=2/replacements<=1；第41 counted Screen call、第三 attempt、第二 replacement 负例 |
-| F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | design-reviewed-closed / implementation-not-authorized | Task 1 在 packet issuer/public coordinator/live boundary 最早入口建立 global lock，同时拒绝 e3/e4，早于 permit/ledger/Adapter/Popen；Task 9 只解除 e4，e3 永久 locked |
-| F112 | Task 9 若在 unlock 前重算摘要，最终代码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed-closed / implementation-not-authorized | unlock 是最后一次代码编辑；随后从 post-unlock tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-unlock commit |
-| F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | design-reviewed-closed / implementation-not-authorized | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/plan-review-only，snapshot 必须 complete；14/14/14 保持 |
+| F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | implementation-in-progress / Task 1 | 分离 `attempt_record_count` 与 `conservative_model_call_count`；Screen counted calls<=40、Generation<=41；每 slot attempts<=2/replacements<=1；第41 counted Screen call、第三 attempt、第二 replacement 负例 |
+| F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | implementation-in-progress / Task 1 | Task 1 在 packet issuer/public coordinator/live boundary 最早入口建立 global lock，同时拒绝 e3/e4，早于 permit/ledger/Adapter/Popen；Task 9 只解除 e4，e3 永久 locked |
+| F112 | Task 9 若在 unlock 前重算摘要，最终代码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed / future Task 9 | unlock 是最后一次代码编辑；随后从 post-unlock tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-unlock commit |
+| F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | closed | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/current lifecycle，snapshot complete；14/14/14 保持 |
 
 ## Current Decisions
 
@@ -29,8 +29,8 @@
 
 ## Current Blockers
 
-- Task 0 independent rereview 已 PASS，但未授予 Task 1 implementation authority；Task 1 仍 blocked。
-- e4 runtime、global lock、ledger、Receipt v3、risk/decision contract 尚未实现。
+- Task 1 已获本地零模型实施授权，正在建立 global lock、ledger、per-trial evidence 与 Receipt v3；独立 review 前不得进入 Task 2。
+- e4 后续 risk/decision contract、dormant wiring 与 final unlock 尚未实现。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -39,10 +39,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 0 complete / design-plan-reviewed；round 2 PASS（Critical 0 / High 0 / Medium 0）。
+- Current phase：Task 1 local zero-model implementation authorized / in progress；Task 0 round 2 review PASS（Critical 0 / High 0 / Medium 0）。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`plan-review-only / implementation-authorized=false / external-actions-authorized=false`。
-- Next safe action：等待用户另行明确授权 Task 1；不得从 Task 0 PASS 推导 implementation/external authority。
+- Current authority：`Task 1 implementation-authorized / external-actions-gate-blocked / model-calls=0`。
+- Next safe action：执行 Task 1 TDD，并在 commit 后交独立 concurrency/evidence reviewer；未通过不得进入 Task 2。
 
 ## Historical provenance
 

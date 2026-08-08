@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review-only`
-- Current gate：Task 0 independent rereview round 2 `PASS`（Critical 0 / High 0 / Medium 0）；Task 0 complete / design-plan-reviewed
-- Authorization：`implementation-authorized=false / external-actions-authorized=false / model-calls=0`
+- Lifecycle state：`implementation-in-progress`
+- Current gate：Task 0 independent rereview round 2 `PASS`（Critical 0 / High 0 / Medium 0）；Task 1 local zero-model TDD authorized / in progress
+- Authorization：`implementation-authorized=true / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task 1 runtime、push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production
-- Next transition：等待用户另行明确授权 Task 1；Task 0 PASS 不授予 implementation 或任何 external action
+- Blocked：push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据与独立 reviewer gate PASS 后才能执行
+- Next transition：按 reviewed plan 执行 Task 1 RED→GREEN→full Stage-D suite→独立 review；保持 global e3/e4 execution locked、Provider/model calls=0
 
 ## Current design decisions
 
@@ -39,8 +39,8 @@
 
 ## Current Scope
 
-- In scope：Task 0 review PASS 的根三 closeout 状态与 ignored Task 0 report。
-- Out of scope：runtime/tests、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、permit、
+- In scope：Task 1 授权文件中的 global execution lock、persistent ledger、per-trial evidence、Receipt v3、earliest-entry wiring 和零模型测试。
+- Out of scope：Task 2+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、permit、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -83,7 +83,7 @@
 
 ## Risks and stop conditions
 
-- Task 0 review PASS 不构成 Task 1 授权；`implementation-authorized=false` 时不得开始实现。
+- Task 1 已由用户本轮目标明确授权；Task 2+ 必须等前一 Task 独立 review PASS，禁止并行解锁或越过 review gate。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、14/14/14 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。

@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review-only`
-- Current phase：Task 0 complete / design-plan-reviewed
+- Lifecycle state：`implementation-in-progress`
+- Current phase：Task 1 local zero-model TDD authorized / in progress
 - Independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`implementation-authorized=false / external-actions-authorized=false`
+- Authorization：`implementation-authorized=true / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：等待用户另行明确授权 Task 1；当前 Task 1 未授权
+- Next Action：执行 Task 1 RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
 
 ## Round 2 fix state
 
@@ -25,8 +25,8 @@
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：Task 0 design/plan review PASS；runtime/freeze/source review 未建立。
-- Task 1–15：均未授权、未执行。
+- e4：Task 0 design/plan review PASS；Task 1 implementation in progress；freeze/source review 未建立。
+- Task 1：用户已授权本地零模型实施；Task 2–15 仍由顺序前置和独立 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -35,15 +35,15 @@
 
 | item | value |
 |---|---|
-| Mode | plan-only |
-| Current operation | record Task 0 independent rereview PASS and close docs-only Task 0 |
+| Mode | implementation-authorized |
+| Current operation | execute Task 1 global lock / ledger / per-trial evidence / Receipt v3 with TDD |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | Task 0 closeout instruction records the review verdict; no runtime implementation authorization |
-| Allowed write scope | none after this closeout commit |
-| Prohibited actions | runtime/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | ask-user |
+| Write authorization | task |
+| Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
+| Allowed write scope | Task 1 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
+| Prohibited actions | e4 unlock/generation switch, Task 2+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Isolated Reviewer
 
@@ -119,7 +119,7 @@
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：Task 0 design-plan-reviewed only；`implementation_authorized=false`；Task 1、runtime、push、host/Home、Authority、Provider/model、Canary、Screen=false/blocked。
+- Current authority：Task 1 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：提交 `docs(stage-d): record e4 plan review`；其后等待用户另行明确授权 Task 1。
+- Next transition：完成 Task 1 TDD 与独立 review；未获 PASS 不进入 Task 2。
