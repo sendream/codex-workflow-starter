@@ -134,6 +134,94 @@ class MaterialsTests(unittest.TestCase):
             value = validate_materials_draft(_valid_e3_materials())
             self.assertEqual(value["status"], "prepared-not-authorized")
 
+    def test_materials_reject_behavior_bearing_json_subclasses_before_callbacks(self) -> None:
+        class _BehaviorDict(dict[str, object]):
+            marker = "attacker-material-mapping-callback-must-not-leak"
+
+            def __init__(self, value: dict[str, object]) -> None:
+                super().__init__(value)
+                self.callback_count = 0
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def items(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().items()
+
+            def __getitem__(self, key):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(key)
+
+        class _BehaviorList(list[object]):
+            marker = "attacker-material-list-callback-must-not-leak"
+
+            def __init__(self, value: list[object]) -> None:
+                super().__init__(value)
+                self.callback_count = 0
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def __getitem__(self, key):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(key)
+
+        class _BehaviorString(str):
+            marker = "attacker-material-scalar-callback-must-not-leak"
+
+            def __new__(cls, value: str):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            def __ne__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__ne__(other)
+
+            def lower(self) -> str:
+                self.callback_count += 1
+                return super().lower()
+
+            __hash__ = str.__hash__
+
+        root_mapping = _BehaviorDict(_valid_e3_materials())
+        nested_mapping_value = _valid_e3_materials()
+        nested_mapping = _BehaviorDict(nested_mapping_value["contracts"])
+        nested_mapping_value["contracts"] = nested_mapping
+        nested_list_value = _valid_e3_materials()
+        nested_list = _BehaviorList(nested_list_value["runtime"]["approved_argv"])
+        nested_list_value["runtime"]["approved_argv"] = nested_list
+        nested_scalar_value = _valid_e3_materials()
+        nested_scalar = _BehaviorString("gpt-5.6-sol")
+        nested_scalar_value["identity"]["model"] = nested_scalar
+        attacks = (
+            ("root-mapping", root_mapping, root_mapping),
+            ("nested-mapping", nested_mapping_value, nested_mapping),
+            ("nested-list", nested_list_value, nested_list),
+            ("nested-scalar", nested_scalar_value, nested_scalar),
+        )
+        for name, value, hostile in attacks:
+            with self.subTest(name=name):
+                captured: MaterialsError | None = None
+                try:
+                    validate_materials_draft(value)
+                except MaterialsError as error:
+                    captured = error
+                self.assertEqual(hostile.callback_count, 0)
+                self.assertIsNotNone(captured)
+                self.assertEqual(
+                    str(captured),
+                    "materials input is not exact built-in JSON",
+                )
+                self.assertNotIn(hostile.marker, str(captured))
+
     def test_canonical_material_digest_is_deterministic_and_rejects_nan(self) -> None:
         first = {"b": 2, "a": ["x", 1]}
         second = {"a": ["x", 1], "b": 2}

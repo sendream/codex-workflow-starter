@@ -1135,7 +1135,7 @@ def run_codex_bridge(
     return canonical_candidate_output(response, channel_mode=channel_mode)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-executable", required=True)
     parser.add_argument("--codex-home", required=True)
@@ -1157,8 +1157,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--path-enforced", choices=("false", "true"), required=True)
     parser.add_argument("--credential-material", required=True)
     parser.add_argument("--auth-route-contract-digest", required=True)
-    raw_argv = list(sys.argv[1:] if argv is None else argv)
     try:
+        if argv is None:
+            system_argv = sys.argv
+            if type(system_argv) is not list or any(
+                type(item) is not str for item in list.__iter__(system_argv)
+            ):
+                raise BridgeError("bridge argv input is invalid")
+            raw_argv = list.__getitem__(system_argv, slice(1, None))
+        elif type(argv) is list:
+            if any(type(item) is not str for item in list.__iter__(argv)):
+                raise BridgeError("bridge argv input is invalid")
+            raw_argv = list.copy(argv)
+        elif type(argv) is tuple:
+            if any(type(item) is not str for item in tuple.__iter__(argv)):
+                raise BridgeError("bridge argv input is invalid")
+            raw_argv = [item for item in tuple.__iter__(argv)]
+        else:
+            raise BridgeError("bridge argv input is invalid")
         runtime = validate_live_bridge_argv(
             (sys.executable, str(Path(__file__).resolve()), *raw_argv),
             approved_executable=sys.executable,

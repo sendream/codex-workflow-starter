@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import signal
@@ -21,6 +22,7 @@ from tools.ghb_phase1b.codex_bridge import (
     derive_channel_mode,
     digest_codex_binary,
     digest_codex_home,
+    main as bridge_main,
     prepare_codex_home_snapshot,
     run_codex_bridge,
     _terminate_child_group,
@@ -196,6 +198,87 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIs(runtime.path_enforced, False)
         self.assertEqual(runtime.credential_material, "excluded")
         self.assertEqual(runtime.timeout_seconds, 120.0)
+
+    def test_main_rejects_explicit_argv_subclasses_before_copy_or_spawn(self) -> None:
+        class _BehaviorList(list[str]):
+            marker = "attacker-main-list-callback-must-not-leak"
+
+            def __init__(self, values: list[str]) -> None:
+                super().__init__(values)
+                self.callback_count = 0
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def __len__(self) -> int:
+                self.callback_count += 1
+                return super().__len__()
+
+            def __getitem__(self, key):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(key)
+
+        class _BehaviorTuple(tuple[str, ...]):
+            marker = "attacker-main-tuple-callback-must-not-leak"
+
+            def __new__(cls, values: tuple[str, ...]):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, values)
+                result.callback_count = 0
+                return result
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def __len__(self) -> int:
+                self.callback_count += 1
+                return super().__len__()
+
+            def __getitem__(self, key):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(key)
+
+        class _BehaviorString(str):
+            marker = "attacker-main-scalar-callback-must-not-leak"
+
+            def __new__(cls, value: str):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        list_scalar = _BehaviorString("--model")
+        tuple_scalar = _BehaviorString("--model")
+        hostile_list = _BehaviorList(["--model", "gpt-5.6-sol"])
+        hostile_tuple = _BehaviorTuple(("--model", "gpt-5.6-sol"))
+        attacks = (
+            ("list-subclass", hostile_list, hostile_list),
+            ("tuple-subclass", hostile_tuple, hostile_tuple),
+            ("list-scalar-subclass", [list_scalar, "gpt-5.6-sol"], list_scalar),
+            ("tuple-scalar-subclass", (tuple_scalar, "gpt-5.6-sol"), tuple_scalar),
+        )
+        for name, explicit_argv, hostile in attacks:
+            with self.subTest(attack=name):
+                stderr = io.StringIO()
+                with mock.patch("sys.stderr", stderr), mock.patch(
+                    "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                    side_effect=BridgeError("unexpected spawn"),
+                ) as popen:
+                    return_code = bridge_main(explicit_argv)
+                self.assertEqual(return_code, 2)
+                self.assertEqual(hostile.callback_count, 0)
+                self.assertEqual(
+                    stderr.getvalue(),
+                    "stage-d-codex-bridge: bridge argv input is invalid\n",
+                )
+                self.assertNotIn(hostile.marker, stderr.getvalue())
+                popen.assert_not_called()
 
     def test_live_e3_argv_accepts_only_the_exact_120_second_timeout_before_spawn(self) -> None:
         for timeout in ("600", "119", "121", "900"):

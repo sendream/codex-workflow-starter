@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from pathlib import Path
@@ -220,6 +221,23 @@ _FORBIDDEN_VALUE = re.compile(
 
 class MaterialsError(ValueError):
     """A non-secret materials draft is malformed or unsafe."""
+
+
+def _snapshot_exact_material_json(value: object) -> object:
+    if type(value) is dict:
+        snapshot: dict[str, object] = {}
+        for key, child in dict.items(value):
+            if type(key) is not str:
+                raise MaterialsError("materials input is not exact built-in JSON")
+            snapshot[key] = _snapshot_exact_material_json(child)
+        return snapshot
+    if type(value) is list:
+        return [_snapshot_exact_material_json(child) for child in list.__iter__(value)]
+    if value is None or type(value) in {str, int, bool}:
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    raise MaterialsError("materials input is not exact built-in JSON")
 
 
 def canonical_material_bytes(value: object) -> bytes:
@@ -783,7 +801,9 @@ def _validate_authorization_drafts(value: object) -> None:
 def _validate_materials(value: object, *, verify_host_artifacts: bool) -> dict[str, object]:
     """Validate materials, optionally checking host runtime entities."""
 
-    root = _require_mapping(value, "materials")
+    if type(value) is not dict:
+        raise MaterialsError("materials input is not exact built-in JSON")
+    root = _require_mapping(_snapshot_exact_material_json(value), "materials")
     _closed(root, _TOP_LEVEL_FIELDS, "materials")
     if root["record_type"] != MATERIALS_RECORD_TYPE or root["schema_version"] != MATERIALS_SCHEMA_VERSION:
         raise MaterialsError("materials record type or schema version is invalid")
