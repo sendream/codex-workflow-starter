@@ -35,6 +35,21 @@ _PRE_POPEN_FAILURES = frozenset({"validation_failure", "infrastructure_failure"}
 _STARTED_FAILURES = frozenset(
     {"validation_failure", "infrastructure_failure", "provider_failure"}
 )
+_WORKER_LEASE_FIELDS = (
+    "worker_session_digest",
+    "worker_boot_digest",
+    "worker_pid",
+    "worker_start_ticks",
+)
+_RECOVERY_EPOCH_FIELDS = frozenset(
+    {
+        "recovery_epoch_digest",
+        "worker_session_digest",
+        "worker_boot_digest",
+        "worker_pid",
+        "worker_start_ticks",
+    }
+)
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
@@ -55,6 +70,8 @@ _FIELDS = frozenset(
         "next_attempt_ordinal",
         "attempts",
         "recovery_epochs",
+        "dormant_only",
+        "external_monotonic_head_digest",
         "revision",
         "previous_revision_digest",
         "self_digest",
@@ -202,6 +219,34 @@ def _current_worker_lease() -> dict[str, object]:
     }
 
 
+def _new_recovery_epoch() -> dict[str, object]:
+    worker_lease = _current_worker_lease()
+    nonce = secrets.token_hex(32)
+    if re.fullmatch(r"[0-9a-f]{64}", nonce) is None:
+        raise ExecutionLedgerError("recovery epoch entropy is invalid")
+    recovery_epoch_digest = "sha256:" + hashlib.sha256(
+        _canonical({"worker_lease": worker_lease, "nonce": nonce})
+    ).hexdigest()
+    return {"recovery_epoch_digest": recovery_epoch_digest, **worker_lease}
+
+
+def _validate_recovery_epoch(value: object) -> dict[str, object]:
+    if type(value) is not dict or set(value) != _RECOVERY_EPOCH_FIELDS:
+        raise ExecutionLedgerError("execution ledger recovery epoch is invalid")
+    epoch = value.copy()
+    if (
+        not _is_digest(epoch["recovery_epoch_digest"])
+        or not _is_digest(epoch["worker_session_digest"])
+        or not _is_digest(epoch["worker_boot_digest"])
+        or type(epoch["worker_pid"]) is not int
+        or epoch["worker_pid"] < 1
+        or type(epoch["worker_start_ticks"]) is not int
+        or epoch["worker_start_ticks"] < 1
+    ):
+        raise ExecutionLedgerError("execution ledger recovery epoch is invalid")
+    return epoch
+
+
 def _worker_may_be_active(attempt: Mapping[str, object]) -> bool:
     try:
         if attempt["worker_boot_digest"] != _read_boot_digest():
@@ -210,6 +255,12 @@ def _worker_may_be_active(attempt: Mapping[str, object]) -> bool:
     except ExecutionLedgerError:
         return True
     return start_ticks is not None and start_ticks == attempt["worker_start_ticks"]
+
+
+def _worker_lease_matches(
+    attempt: Mapping[str, object], worker_lease: Mapping[str, object]
+) -> bool:
+    return all(attempt[field] == worker_lease[field] for field in _WORKER_LEASE_FIELDS)
 
 
 def _selected_root(root: Path | None) -> Path:
@@ -302,10 +353,7 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
         or attempt["worker_start_ticks"] < 1
         or (
             attempt["recovery_epoch"] is not None
-            and (
-                type(attempt["recovery_epoch"]) is not str
-                or _IDENTIFIER.fullmatch(attempt["recovery_epoch"]) is None
-            )
+            and not _is_digest(attempt["recovery_epoch"])
         )
     ):
         raise ExecutionLedgerError("execution ledger worker lease is invalid")
@@ -366,6 +414,8 @@ def _validate_state(value: object) -> dict[str, object]:
         or state["experiment_generation"] != E4_GENERATION
         or state["authorization_phase"] not in {"canary", "screen"}
         or state["phase_state"] not in {"unopened", "open", "closed"}
+        or state["dormant_only"] is not True
+        or state["external_monotonic_head_digest"] is not None
         or type(state["schedule_slots"]) is not list
         or not state["schedule_slots"]
         or len(set(state["schedule_slots"])) != len(state["schedule_slots"])
@@ -380,15 +430,13 @@ def _validate_state(value: object) -> dict[str, object]:
         or not _is_digest(state["self_digest"])
     ):
         raise ExecutionLedgerError("execution ledger is invalid")
-    if (
-        type(state["recovery_epochs"]) is not list
-        or len(set(state["recovery_epochs"])) != len(state["recovery_epochs"])
-        or any(
-            type(epoch) is not str or _IDENTIFIER.fullmatch(epoch) is None
-            for epoch in state["recovery_epochs"]
-        )
-    ):
+    if type(state["recovery_epochs"]) is not list:
         raise ExecutionLedgerError("execution ledger recovery epochs are invalid")
+    recovery_epochs = [_validate_recovery_epoch(epoch) for epoch in state["recovery_epochs"]]
+    recovery_epoch_digests = [epoch["recovery_epoch_digest"] for epoch in recovery_epochs]
+    if len(set(recovery_epoch_digests)) != len(recovery_epoch_digests):
+        raise ExecutionLedgerError("execution ledger recovery epochs are invalid")
+    state["recovery_epochs"] = recovery_epochs
     if state["revision"] == 1:
         if state["previous_revision_digest"] is not None:
             raise ExecutionLedgerError("execution ledger revision chain is invalid")
@@ -401,7 +449,7 @@ def _validate_state(value: object) -> dict[str, object]:
     attempts = [_validate_attempt(item, index) for index, item in enumerate(state["attempts"], 1)]
     if any(
         attempt["recovery_epoch"] is not None
-        and attempt["recovery_epoch"] not in state["recovery_epochs"]
+        and attempt["recovery_epoch"] not in recovery_epoch_digests
         for attempt in attempts
     ):
         raise ExecutionLedgerError("execution ledger recovery binding is invalid")
@@ -679,6 +727,8 @@ def create_execution_ledger(
             "next_attempt_ordinal": 1,
             "attempts": [],
             "recovery_epochs": [],
+            "dormant_only": True,
+            "external_monotonic_head_digest": None,
             "revision": 1,
             "previous_revision_digest": None,
             "self_digest": "",
@@ -777,6 +827,7 @@ def reserve_attempt(
                 or original["popen_attempted"] is not False
                 or original["failure_stage"] != "pre-popen"
                 or not _is_digest(original["proof_digest"])
+                or not _worker_lease_matches(original, worker_lease)
             ):
                 raise ExecutionLedgerError("execution ledger replacement proof is invalid")
         ordinal = int(state["next_attempt_ordinal"])
@@ -806,6 +857,8 @@ def reserve_attempt(
 
 
 def mark_invocation_started(*, root: Path | None, experiment_generation: str, authorization_phase: str, attempt_ordinal: int) -> dict[str, object]:
+    worker_lease = _current_worker_lease()
+
     def mutate(state: dict[str, object]) -> None:
         if state["phase_state"] != "open":
             raise ExecutionLedgerError("execution phase is not open")
@@ -814,6 +867,8 @@ def mark_invocation_started(*, root: Path | None, experiment_generation: str, au
         attempt = state["attempts"][attempt_ordinal - 1]
         if attempt["state"] != "reserved" or attempt["invocation_started"] is not None:
             raise ExecutionLedgerError("execution attempt cannot start")
+        if not _worker_lease_matches(attempt, worker_lease):
+            raise ExecutionLedgerError("execution attempt worker lease drifted")
         phase_cap = 1 if authorization_phase == "canary" else SCREEN_MODEL_CALL_CAP
         if state["conservative_model_call_count"] >= phase_cap or state["generation_conservative_model_call_count"] >= GENERATION_MODEL_CALL_CAP:
             raise ExecutionLedgerError("execution ledger model call cap exhausted")
@@ -838,12 +893,16 @@ def commit_attempt(
     receipt_digest: str | None,
     diagnostic_digest: str,
 ) -> dict[str, object]:
+    worker_lease = _current_worker_lease()
+
     def mutate(state: dict[str, object]) -> None:
         if state["phase_state"] != "open" or type(attempt_ordinal) is not int or not 1 <= attempt_ordinal <= len(state["attempts"]):
             raise ExecutionLedgerError("execution attempt cannot be committed")
         attempt = state["attempts"][attempt_ordinal - 1]
         if attempt["state"] != "reserved" or type(invocation_started) is not bool or type(popen_attempted) is not bool:
             raise ExecutionLedgerError("execution attempt cannot be committed")
+        if not _worker_lease_matches(attempt, worker_lease):
+            raise ExecutionLedgerError("execution attempt worker lease drifted")
         if attempt["invocation_started"] is True and invocation_started is not True:
             raise ExecutionLedgerError("invocation_started cannot be reverted")
         if attempt["invocation_started"] is None and invocation_started is True:
@@ -882,16 +941,18 @@ def recover_orphan_attempts(
     root: Path | None,
     experiment_generation: str,
     authorization_phase: str,
-    recovery_epoch: str,
 ) -> tuple[int, ...]:
-    if type(recovery_epoch) is not str or _IDENTIFIER.fullmatch(recovery_epoch) is None:
-        raise ExecutionLedgerError("recovery epoch is invalid")
+    recovery_epoch = _new_recovery_epoch()
+    recovery_epoch_digest = str(recovery_epoch["recovery_epoch_digest"])
     recovered: list[int] = []
 
     def mutate(state: dict[str, object]) -> None:
         if state["phase_state"] != "open":
             raise ExecutionLedgerError("execution phase is not open")
-        if recovery_epoch in state["recovery_epochs"]:
+        if any(
+            epoch["recovery_epoch_digest"] == recovery_epoch_digest
+            for epoch in state["recovery_epochs"]
+        ):
             raise ExecutionLedgerError("recovery epoch was already used")
         orphans = [attempt for attempt in state["attempts"] if attempt["state"] == "reserved"]
         if not orphans:
@@ -918,7 +979,7 @@ def recover_orphan_attempts(
                     "diagnostic_digest": "sha256:" + hashlib.sha256(
                         f"orphan:{attempt['attempt_ordinal']}".encode("ascii")
                     ).hexdigest(),
-                    "recovery_epoch": recovery_epoch,
+                    "recovery_epoch": recovery_epoch_digest,
                 }
             )
             recovered.append(int(attempt["attempt_ordinal"]))

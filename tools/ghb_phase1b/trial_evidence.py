@@ -598,13 +598,50 @@ def read_trial_evidence_file(
             or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
         ):
             raise OSError
-        payload = os.read(file_fd, max_bytes + 1)
+        chunks: list[bytes] = []
+        total = 0
+        while total < held.st_size:
+            try:
+                chunk = os.read(file_fd, min(65536, held.st_size - total))
+            except InterruptedError:
+                continue
+            if not chunk:
+                raise OSError
+            total += len(chunk)
+            if total > held.st_size or total > max_bytes:
+                raise OSError
+            chunks.append(chunk)
+        while True:
+            try:
+                trailing = os.read(file_fd, 1)
+                break
+            except InterruptedError:
+                continue
+        if trailing:
+            raise OSError
+        payload = b"".join(chunks)
         after = os.fstat(file_fd)
-        if len(payload) > max_bytes or (
+        if len(payload) != held.st_size or len(payload) > max_bytes or (
             held.st_dev,
             held.st_ino,
+            held.st_mode,
+            held.st_uid,
+            held.st_gid,
+            held.st_nlink,
             held.st_size,
-        ) != (after.st_dev, after.st_ino, after.st_size):
+            held.st_mtime_ns,
+            held.st_ctime_ns,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_mode,
+            after.st_uid,
+            after.st_gid,
+            after.st_nlink,
+            after.st_size,
+            after.st_mtime_ns,
+            after.st_ctime_ns,
+        ):
             raise OSError
         return payload
     except OSError as error:

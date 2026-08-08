@@ -63,6 +63,9 @@ class ExternalExecutionLockTests(unittest.TestCase):
             self.assertEqual(record["source_digest"], DIGEST_A)
             self.assertEqual(record["runtime_digest"], DIGEST_B)
             self.assertEqual(record["revision"], 1)
+            self.assertIs(record["dormant_only"], True)
+            self.assertIsNone(record["external_monotonic_head_digest"])
+            self.assertIsNone(record["external_anchor_authority_uid"])
             self.assertEqual(record["self_digest"], lock.external_execution_lock_self_digest(record))
             self.assertEqual(stat.S_IMODE((root / "external-execution-lock.json").stat().st_mode), 0o600)
 
@@ -71,6 +74,24 @@ class ExternalExecutionLockTests(unittest.TestCase):
                     lock.ExternalExecutionLockError, "^generation-execution-locked$"
                 ):
                     lock.assert_generation_execution_allowed(generation, root=root)
+
+    def test_unlock_prerequisite_requires_different_uid_external_monotonic_head(self) -> None:
+        lock = self._module()
+        self.assertTrue(hasattr(lock, "assert_external_monotonic_unlock_prerequisite"))
+        with self.assertRaises(lock.ExternalExecutionLockError):
+            lock.assert_external_monotonic_unlock_prerequisite(
+                external_monotonic_head_digest=None,
+                completion_authority_uid=os.getuid() + 1,
+            )
+        with self.assertRaises(lock.ExternalExecutionLockError):
+            lock.assert_external_monotonic_unlock_prerequisite(
+                external_monotonic_head_digest=DIGEST_A,
+                completion_authority_uid=os.getuid(),
+            )
+        lock.assert_external_monotonic_unlock_prerequisite(
+            external_monotonic_head_digest=DIGEST_A,
+            completion_authority_uid=os.getuid() + 1,
+        )
 
     def test_missing_corrupt_or_replaceable_authority_state_fails_closed(self) -> None:
         lock = self._module()

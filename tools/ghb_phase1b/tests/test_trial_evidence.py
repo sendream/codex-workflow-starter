@@ -8,6 +8,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 class TrialEvidenceTests(unittest.TestCase):
@@ -147,6 +148,123 @@ class TrialEvidenceTests(unittest.TestCase):
             os.link(artifact, allocated.root / "hardlinked.bin")
             with self.assertRaises(evidence.TrialEvidenceError):
                 evidence.read_trial_evidence_file(sealed, "artifact.bin")
+
+    def test_descriptor_read_handles_eintr_short_reads_eof_limits_and_post_read_drift(self) -> None:
+        evidence = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            generation_root = Path(raw) / "generation"
+            generation_root.mkdir(mode=0o700)
+            allocated = evidence.allocate_trial_evidence_root(
+                generation_root=generation_root,
+                authorization_phase="screen",
+                run_id="run-001",
+                call_index=1,
+                trial_id="trial-a",
+            )
+            artifact = allocated.root / "artifact.bin"
+            expected = b"bound evidence"
+            artifact.write_bytes(expected)
+            artifact.chmod(0o600)
+            sealed = evidence.seal_trial_evidence_root(allocated.root)
+            artifact_identity = (artifact.stat().st_dev, artifact.stat().st_ino)
+            real_read = os.read
+
+            short_calls = 0
+
+            def short_read(fd: int, count: int) -> bytes:
+                nonlocal short_calls
+                info = os.fstat(fd)
+                if (info.st_dev, info.st_ino) == artifact_identity:
+                    short_calls += 1
+                    return real_read(fd, min(count, 3))
+                return real_read(fd, count)
+
+            with mock.patch.object(evidence.os, "read", side_effect=short_read):
+                self.assertEqual(
+                    evidence.read_trial_evidence_file(sealed, "artifact.bin"),
+                    expected,
+                )
+            self.assertGreater(short_calls, 1)
+
+            interrupted = False
+
+            def interrupted_read(fd: int, count: int) -> bytes:
+                nonlocal interrupted
+                info = os.fstat(fd)
+                if (info.st_dev, info.st_ino) == artifact_identity and not interrupted:
+                    interrupted = True
+                    raise InterruptedError
+                return real_read(fd, count)
+
+            with mock.patch.object(evidence.os, "read", side_effect=interrupted_read):
+                self.assertEqual(
+                    evidence.read_trial_evidence_file(sealed, "artifact.bin"),
+                    expected,
+                )
+
+            def early_eof(fd: int, count: int) -> bytes:
+                info = os.fstat(fd)
+                if (info.st_dev, info.st_ino) == artifact_identity:
+                    return b""
+                return real_read(fd, count)
+
+            with mock.patch.object(evidence.os, "read", side_effect=early_eof):
+                with self.assertRaises(evidence.TrialEvidenceError):
+                    evidence.read_trial_evidence_file(sealed, "artifact.bin")
+
+            with self.assertRaises(evidence.TrialEvidenceError):
+                evidence.read_trial_evidence_file(
+                    sealed,
+                    "artifact.bin",
+                    max_bytes=len(expected) - 1,
+                )
+
+            drifted = False
+
+            def read_then_grow(fd: int, count: int) -> bytes:
+                nonlocal drifted
+                payload = real_read(fd, count)
+                info = os.fstat(fd)
+                if (info.st_dev, info.st_ino) == artifact_identity and not drifted:
+                    drifted = True
+                    with artifact.open("ab") as stream:
+                        stream.write(b"!")
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                return payload
+
+            with mock.patch.object(evidence.os, "read", side_effect=read_then_grow):
+                with self.assertRaises(evidence.TrialEvidenceError):
+                    evidence.read_trial_evidence_file(sealed, "artifact.bin")
+
+            artifact.write_bytes(expected)
+            artifact.chmod(0o600)
+            replaced = False
+
+            def read_then_replace_same_size(fd: int, count: int) -> bytes:
+                nonlocal replaced
+                payload = real_read(fd, count)
+                info = os.fstat(fd)
+                if (info.st_dev, info.st_ino) == artifact_identity and not replaced:
+                    replaced = True
+                    replacement = bytes([expected[0] ^ 1]) + expected[1:]
+                    with artifact.open("r+b") as stream:
+                        stream.write(replacement)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.utime(
+                        artifact,
+                        ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000),
+                    )
+                return payload
+
+            with mock.patch.object(
+                evidence.os,
+                "read",
+                side_effect=read_then_replace_same_size,
+            ):
+                with self.assertRaises(evidence.TrialEvidenceError):
+                    evidence.read_trial_evidence_file(sealed, "artifact.bin")
 
     def test_concurrent_duplicate_allocation_publishes_one_leaf_and_one_journal(self) -> None:
         evidence = self._module()

@@ -29,6 +29,9 @@ _FIELDS = frozenset(
         "permanently_locked_generations",
         "source_digest",
         "runtime_digest",
+        "dormant_only",
+        "external_monotonic_head_digest",
+        "external_anchor_authority_uid",
         "revision",
         "self_digest",
     }
@@ -137,6 +140,9 @@ def _validate_record(value: object) -> dict[str, object]:
         or record["schema_version"] != 1
         or record["locked_generations"] != [E3_GENERATION, E4_GENERATION]
         or record["permanently_locked_generations"] != [E3_GENERATION]
+        or record["dormant_only"] is not True
+        or record["external_monotonic_head_digest"] is not None
+        or record["external_anchor_authority_uid"] is not None
         or type(record["revision"]) is not int
         or record["revision"] < 1
     ):
@@ -215,6 +221,9 @@ def create_external_execution_lock(
             "permanently_locked_generations": [E3_GENERATION],
             "source_digest": source_digest,
             "runtime_digest": runtime_digest,
+            "dormant_only": True,
+            "external_monotonic_head_digest": None,
+            "external_anchor_authority_uid": None,
             "revision": 1,
             "self_digest": "",
         }
@@ -294,6 +303,23 @@ def assert_generation_execution_allowed(
         raise ExternalExecutionLockError(EXTERNAL_EXECUTION_LOCK_DENIAL)
 
 
+def assert_external_monotonic_unlock_prerequisite(
+    *,
+    external_monotonic_head_digest: str | None,
+    completion_authority_uid: int | None,
+) -> None:
+    """Pure Task-9 prerequisite hook; it never mutates or unlocks the lock."""
+
+    if (
+        type(external_monotonic_head_digest) is not str
+        or _DIGEST.fullmatch(external_monotonic_head_digest) is None
+        or type(completion_authority_uid) is not int
+        or completion_authority_uid < 0
+        or completion_authority_uid == os.getuid()
+    ):
+        raise ExternalExecutionLockError("external-monotonic-unlock-prerequisite-missing")
+
+
 __all__ = [
     "E3_GENERATION",
     "E4_GENERATION",
@@ -301,6 +327,7 @@ __all__ = [
     "EXTERNAL_EXECUTION_LOCK_RECORD_TYPE",
     "ExternalExecutionLockError",
     "assert_generation_execution_allowed",
+    "assert_external_monotonic_unlock_prerequisite",
     "callback_free_generation",
     "create_external_execution_lock",
     "external_execution_lock_self_digest",
