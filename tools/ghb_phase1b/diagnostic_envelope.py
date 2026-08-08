@@ -322,17 +322,46 @@ def _valid_inner_diagnostic(value: object) -> bool:
     status = value.get("status")
     envelope = value.get("envelope")
     reasons = value.get("reason_codes")
+    if type(status) is not str:
+        return False
     if status == "absent":
-        return envelope is None and reasons == []
+        return envelope is None and type(reasons) is list and not reasons
     if status == "rejected":
-        return envelope is None and _valid_reason_array(reasons, registry=_REASON_CODES) and bool(reasons)
-    if status != "accepted" or reasons != [] or type(envelope) is not dict:
+        return bool(
+            envelope is None
+            and _valid_reason_array(reasons, registry=_REASON_CODES)
+            and reasons
+        )
+    if (
+        status != "accepted"
+        or type(reasons) is not list
+        or reasons
+        or type(envelope) is not dict
+    ):
         return False
     try:
         _validated_envelope(envelope, verify_digest=True)
     except DiagnosticEnvelopeError:
         return False
     return True
+
+
+def validate_outer_process_fact(value: object) -> dict[str, object]:
+    """Return one exact outer fact or fail with a fixed schema error."""
+
+    if not _valid_outer_process_fact(value):
+        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
+    assert type(value) is dict
+    return dict(value)
+
+
+def validate_inner_diagnostic(value: object) -> dict[str, object]:
+    """Return one exact inner fact, including a verified envelope digest."""
+
+    if not _valid_inner_diagnostic(value):
+        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
+    assert type(value) is dict
+    return dict(value)
 
 
 def _closed_conflict(reasons: set[str]) -> dict[str, object]:
@@ -501,4 +530,6 @@ __all__ = [
     "derive_inner_diagnostic",
     "parse_bridge_failure_stderr",
     "serialize_bridge_failure_envelope",
+    "validate_inner_diagnostic",
+    "validate_outer_process_fact",
 ]

@@ -23,9 +23,12 @@ from .adapter import (
 from .case_contract import CaseContractError, parse_candidate_trial_output
 from .codex_bridge import BridgeError, validate_live_bridge_argv
 from .diagnostic_envelope import (
+    DiagnosticEnvelopeError,
     build_outer_process_fact,
     derive_canary_outcome,
     derive_inner_diagnostic,
+    validate_inner_diagnostic,
+    validate_outer_process_fact,
 )
 from .failure_taxonomy import validate_failure_tuple
 from .generation_termination import (
@@ -89,10 +92,13 @@ def _digest(value: bytes) -> str:
 
 
 def _json_digest(value: object) -> str:
-    payload = json.dumps(
+    return _digest(_canonical_json_bytes(value))
+
+
+def _canonical_json_bytes(value: object) -> bytes:
+    return json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
-    return _digest(payload)
 
 
 def _require_exact_json_tree(value: object) -> None:
@@ -1132,39 +1138,29 @@ def validate_persisted_transport_canary_report(
         raise ValueError("transport canary v2 call counts are invalid")
     if report["return_code"] is not None and type(report["return_code"]) is not int:
         raise ValueError("transport canary v2 return code is invalid")
+    try:
+        reported_outer = validate_outer_process_fact(report["outer_process_fact"])
+        reported_inner = validate_inner_diagnostic(report["inner_diagnostic"])
+    except DiagnosticEnvelopeError:
+        raise ValueError("transport canary v2 evidence objects are malformed")
     outer_stderr = _read_bound_outer_stderr_bytes(
         root=artifact_root,
         expected_root_identity=None,
     )
     rebuilt_inner = derive_inner_diagnostic(outer_stderr)
-    if report["inner_diagnostic"] != rebuilt_inner:
-        raise ValueError("transport canary v2 inner stderr artifact drifted")
-    reported_outer = report["outer_process_fact"]
-    if (
-        type(reported_outer) is not dict
-        or set(reported_outer)
-        != {
-            "return_code",
-            "timed_out",
-            "overflow",
-            "stderr_byte_count",
-            "stderr_digest",
-        }
-        or (
-            reported_outer["return_code"] is not None
-            and type(reported_outer["return_code"]) is not int
-        )
-        or type(reported_outer["timed_out"]) is not bool
-        or type(reported_outer["overflow"]) is not bool
+    if _canonical_json_bytes(reported_inner) != _canonical_json_bytes(
+        rebuilt_inner
     ):
-        raise ValueError("transport canary v2 evidence objects are malformed")
+        raise ValueError("transport canary v2 inner stderr artifact drifted")
     rebuilt_outer = build_outer_process_fact(
         return_code=reported_outer["return_code"],
         timed_out=reported_outer["timed_out"],
         overflow=reported_outer["overflow"],
         stderr=outer_stderr,
     )
-    if reported_outer != rebuilt_outer:
+    if _canonical_json_bytes(reported_outer) != _canonical_json_bytes(
+        rebuilt_outer
+    ):
         raise ValueError("transport canary v2 outer stderr artifact drifted")
     outcome = derive_canary_outcome(
         outer_process_fact=rebuilt_outer,

@@ -110,6 +110,18 @@ class _BehaviorList(list[object]):
         return super().__iter__()
 
 
+class _BehaviorDict(dict[str, object]):
+    callbacks = 0
+
+    def __iter__(self):
+        type(self).callbacks += 1
+        return super().__iter__()
+
+    def __eq__(self, other: object) -> bool:
+        type(self).callbacks += 1
+        return super().__eq__(other)
+
+
 class _TestCompletionAuthority:
     _test_only = True
     authority_id = "test-authority"
@@ -896,6 +908,150 @@ class TransportCanaryTests(unittest.TestCase):
                     report,
                     artifact_root=root,
                 )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_v2_validator_rejects_json_equal_outer_type_drift(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            for field, drifted in (
+                ("return_code", False),
+                ("timed_out", 0),
+                ("overflow", 0),
+                ("stderr_byte_count", False),
+            ):
+                mutated = json.loads(json.dumps(report))
+                mutated["outer_process_fact"][field] = drifted
+                mutated["report_digest"] = _json_digest(
+                    {
+                        key: value
+                        for key, value in mutated.items()
+                        if key != "report_digest"
+                    }
+                )
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    validate_persisted_transport_canary_report(
+                        mutated,
+                        artifact_root=root,
+                    )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_v2_validator_rejects_json_equal_inner_envelope_type_drift(
+        self, run: mock.Mock
+    ) -> None:
+        envelope = build_bridge_failure_envelope(
+            FailureEvidence(
+                "provider",
+                "unknown_nonzero_exit",
+                False,
+                2,
+                0,
+                "sha256:" + hashlib.sha256(b"").hexdigest(),
+            )
+        )
+        stderr = serialize_bridge_failure_envelope(envelope)
+
+        def failed(request: AgentRequest) -> AgentRun:
+            successful = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            _persist_outer_stderr_artifact(request.evidence_root, stderr)
+            return AgentRun(
+                2,
+                False,
+                b"",
+                stderr,
+                3,
+                None,
+                "candidate",
+                invocation_started=True,
+                egress_receipt_path=successful.egress_receipt_path,
+            )
+
+        run.side_effect = failed
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            for field, drifted in (
+                ("retryable", 0),
+                ("codex_process_return_code", False),
+                ("codex_stderr_byte_count", False),
+            ):
+                mutated = json.loads(json.dumps(report))
+                mutated["inner_diagnostic"]["envelope"][field] = drifted
+                mutated["report_digest"] = _json_digest(
+                    {
+                        key: value
+                        for key, value in mutated.items()
+                        if key != "report_digest"
+                    }
+                )
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    validate_persisted_transport_canary_report(
+                        mutated,
+                        artifact_root=root,
+                    )
+
+            invalid_digest = json.loads(json.dumps(report))
+            invalid_digest["inner_diagnostic"]["envelope"][
+                "diagnostic_digest"
+            ] = "sha256:" + "0" * 64
+            invalid_digest["report_digest"] = _json_digest(
+                {
+                    key: value
+                    for key, value in invalid_digest.items()
+                    if key != "report_digest"
+                }
+            )
+            with self.assertRaises(ValueError):
+                validate_persisted_transport_canary_report(
+                    invalid_digest,
+                    artifact_root=root,
+                )
+
+            for field, hostile in (
+                ("envelope", _BehaviorDict(report["inner_diagnostic"]["envelope"])),
+                ("reason_codes", _BehaviorList([])),
+            ):
+                mutated = json.loads(json.dumps(report))
+                mutated["report_digest"] = _json_digest(
+                    {
+                        key: value
+                        for key, value in mutated.items()
+                        if key != "report_digest"
+                    }
+                )
+                type(hostile).callbacks = 0
+                mutated["inner_diagnostic"][field] = hostile
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    validate_persisted_transport_canary_report(
+                        mutated,
+                        artifact_root=root,
+                    )
+                self.assertEqual(type(hostile).callbacks, 0)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_v2_validator_rebuilds_accepted_and_rejected_inner_from_empty_artifact(
