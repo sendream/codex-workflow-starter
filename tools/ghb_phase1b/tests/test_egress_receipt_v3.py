@@ -4,7 +4,10 @@ import importlib
 import json
 import tempfile
 import unittest
+import os
+import stat
 from pathlib import Path
+from unittest import mock
 
 
 E4 = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
@@ -80,6 +83,7 @@ class EgressReceiptV3Tests(unittest.TestCase):
     def _receipt(self, module, binding) -> dict[str, object]:
         value = {
             "record_type": module.EGRESS_RECEIPT_V3_RECORD_TYPE,
+            "schema_version": 3,
             "guard_id": "stage-d-chatgpt-egress-guard-v2",
             "guard_instance_id": "sha256:" + "2" * 64,
             "experiment_generation": binding.experiment_generation,
@@ -146,6 +150,27 @@ class EgressReceiptV3Tests(unittest.TestCase):
             with self.assertRaises(module.EgressReceiptError):
                 module.persist_egress_receipt_v3(root, receipt)
         self.assertEqual(module.EGRESS_RECEIPT_RECORD_TYPE, "stage_d_egress_guard_receipt_v2")
+
+    def test_v3_first_egress_directory_creation_syncs_trial_root_first(self) -> None:
+        module = self._symbols()
+        binding = self._binding(module)
+        receipt = self._receipt(module, binding)
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            root_identity = (root.stat().st_dev, root.stat().st_ino)
+            syncs: list[tuple[int, int, int]] = []
+            real_fsync = os.fsync
+
+            def record_sync(fd: int) -> None:
+                info = os.fstat(fd)
+                syncs.append((info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
+                real_fsync(fd)
+
+            with mock.patch.object(module.os, "fsync", side_effect=record_sync):
+                module.persist_egress_receipt_v3(root, receipt)
+            self.assertGreaterEqual(len(syncs), 3)
+            self.assertEqual(syncs[0][:2], root_identity)
+            self.assertEqual(syncs[0][2], stat.S_IFDIR)
 
 
 if __name__ == "__main__":

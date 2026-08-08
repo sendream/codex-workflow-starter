@@ -41,6 +41,17 @@ class ExternalExecutionLockError(ValueError):
     """External execution is locked or the authority record is unsafe."""
 
 
+def callback_free_generation(value: object) -> str | None:
+    """Read generation only from inert built-in JSON-object structure."""
+
+    if type(value) is not dict:
+        return None
+    if any(type(key) is not str for key in value):
+        return None
+    generation = dict.get(value, "experiment_generation")
+    return generation if type(generation) is str else None
+
+
 def _canonical(value: object) -> bytes:
     try:
         return json.dumps(
@@ -102,6 +113,10 @@ def _open_mutex(root_fd: int) -> int:
         ):
             raise OSError
         fcntl.flock(fd, fcntl.LOCK_EX)
+        locked = os.fstat(fd)
+        locked_name = os.stat(_MUTEX_NAME, dir_fd=root_fd, follow_symlinks=False)
+        if (locked.st_dev, locked.st_ino) != (locked_name.st_dev, locked_name.st_ino):
+            raise OSError
         return fd
     except OSError as error:
         try:
@@ -286,6 +301,7 @@ __all__ = [
     "EXTERNAL_EXECUTION_LOCK_RECORD_TYPE",
     "ExternalExecutionLockError",
     "assert_generation_execution_allowed",
+    "callback_free_generation",
     "create_external_execution_lock",
     "external_execution_lock_self_digest",
     "load_external_execution_lock",

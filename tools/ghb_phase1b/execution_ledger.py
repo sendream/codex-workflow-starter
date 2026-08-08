@@ -17,6 +17,7 @@ from .generation_termination import authority_root
 
 
 EXECUTION_LEDGER_RECORD_TYPE = "stage_d_generation_phase_execution_ledger_v1"
+EXECUTION_LEDGER_HEAD_RECORD_TYPE = "stage_d_generation_phase_execution_ledger_head_v1"
 SCREEN_MODEL_CALL_CAP = 40
 GENERATION_MODEL_CALL_CAP = 41
 SCREEN_ATTEMPT_RECORD_CAP = 80
@@ -53,7 +54,21 @@ _FIELDS = frozenset(
         "generation_conservative_model_call_count",
         "next_attempt_ordinal",
         "attempts",
+        "recovery_epochs",
         "revision",
+        "previous_revision_digest",
+        "self_digest",
+    }
+)
+_HEAD_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "experiment_generation",
+        "authorization_phase",
+        "revision",
+        "ledger_self_digest",
+        "history_file_digest",
         "self_digest",
     }
 )
@@ -72,6 +87,11 @@ _ATTEMPT_FIELDS = frozenset(
         "proof_digest",
         "receipt_digest",
         "diagnostic_digest",
+        "worker_session_digest",
+        "worker_boot_digest",
+        "worker_pid",
+        "worker_start_ticks",
+        "recovery_epoch",
     }
 )
 
@@ -103,6 +123,12 @@ def _self_digest(value: Mapping[str, object]) -> str:
     return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
 
 
+def _head_self_digest(value: Mapping[str, object]) -> str:
+    body = dict(value)
+    body.pop("self_digest", None)
+    return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
+
+
 def _namespace(experiment_generation: str, authorization_phase: str) -> str:
     if experiment_generation != E4_GENERATION:
         raise ExecutionLedgerError("execution ledger generation is invalid")
@@ -112,6 +138,78 @@ def _namespace(experiment_generation: str, authorization_phase: str) -> str:
         f"{experiment_generation}\0{authorization_phase}".encode("utf-8")
     ).hexdigest()
     return digest
+
+
+def _read_boot_digest() -> str:
+    fd = -1
+    try:
+        fd = os.open(
+            "/proc/sys/kernel/random/boot_id",
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        value = os.read(fd, 128).strip()
+        if not value or len(value) > 64:
+            raise OSError
+        return "sha256:" + hashlib.sha256(value).hexdigest()
+    except OSError as error:
+        raise ExecutionLedgerError("worker boot identity is unavailable") from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def _read_process_start_ticks(pid: int) -> int | None:
+    fd = -1
+    try:
+        fd = os.open(
+            f"/proc/{pid}/stat",
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        payload = os.read(fd, 4097)
+        if len(payload) > 4096:
+            raise OSError
+        end = payload.rfind(b") ")
+        fields = payload[end + 2 :].split() if end >= 0 else []
+        if len(fields) <= 19:
+            raise OSError
+        start_ticks = int(fields[19])
+        if start_ticks < 1:
+            raise OSError
+        return start_ticks
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise ExecutionLedgerError("worker process identity is unavailable") from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def _current_worker_lease() -> dict[str, object]:
+    boot_digest = _read_boot_digest()
+    pid = os.getpid()
+    start_ticks = _read_process_start_ticks(pid)
+    if start_ticks is None:
+        raise ExecutionLedgerError("worker process identity is unavailable")
+    session_digest = "sha256:" + hashlib.sha256(
+        f"{boot_digest}\0{pid}\0{start_ticks}".encode("ascii")
+    ).hexdigest()
+    return {
+        "worker_session_digest": session_digest,
+        "worker_boot_digest": boot_digest,
+        "worker_pid": pid,
+        "worker_start_ticks": start_ticks,
+    }
+
+
+def _worker_may_be_active(attempt: Mapping[str, object]) -> bool:
+    try:
+        if attempt["worker_boot_digest"] != _read_boot_digest():
+            return False
+        start_ticks = _read_process_start_ticks(int(attempt["worker_pid"]))
+    except ExecutionLedgerError:
+        return True
+    return start_ticks is not None and start_ticks == attempt["worker_start_ticks"]
 
 
 def _selected_root(root: Path | None) -> Path:
@@ -158,6 +256,10 @@ def _open_mutex(root_fd: int, name: str) -> int:
         ):
             raise OSError
         fcntl.flock(fd, fcntl.LOCK_EX)
+        locked = os.fstat(fd)
+        locked_name = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        if (locked.st_dev, locked.st_ino) != (locked_name.st_dev, locked_name.st_ino):
+            raise OSError
         return fd
     except OSError as error:
         try:
@@ -191,8 +293,24 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
     for field in ("outcome", "failure_stage"):
         if attempt[field] is not None and (type(attempt[field]) is not str or not attempt[field]):
             raise ExecutionLedgerError("execution ledger attempt outcome is invalid")
+    if (
+        not _is_digest(attempt["worker_session_digest"])
+        or not _is_digest(attempt["worker_boot_digest"])
+        or type(attempt["worker_pid"]) is not int
+        or attempt["worker_pid"] < 1
+        or type(attempt["worker_start_ticks"]) is not int
+        or attempt["worker_start_ticks"] < 1
+        or (
+            attempt["recovery_epoch"] is not None
+            and (
+                type(attempt["recovery_epoch"]) is not str
+                or _IDENTIFIER.fullmatch(attempt["recovery_epoch"]) is None
+            )
+        )
+    ):
+        raise ExecutionLedgerError("execution ledger worker lease is invalid")
     if attempt["state"] == "reserved":
-        if any(attempt[field] is not None for field in ("popen_attempted", "outcome", "failure_stage", "proof_digest", "receipt_digest", "diagnostic_digest")):
+        if any(attempt[field] is not None for field in ("popen_attempted", "outcome", "failure_stage", "proof_digest", "receipt_digest", "diagnostic_digest", "recovery_epoch")):
             raise ExecutionLedgerError("reserved execution attempt contains terminal facts")
         if attempt["invocation_started"] not in {None, True}:
             raise ExecutionLedgerError("reserved execution attempt start fact is invalid")
@@ -208,6 +326,7 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
                 or attempt["failure_stage"] != "pre-popen"
                 or not _is_digest(attempt["proof_digest"])
                 or attempt["receipt_digest"] is not None
+                or attempt["recovery_epoch"] is not None
             ):
                 raise ExecutionLedgerError("committed pre-Popen failure is invalid")
         elif attempt["popen_attempted"] is not True:
@@ -217,6 +336,7 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
                 attempt["failure_stage"] is not None
                 or attempt["proof_digest"] is not None
                 or not _is_digest(attempt["receipt_digest"])
+                or attempt["recovery_epoch"] is not None
             ):
                 raise ExecutionLedgerError("committed success is invalid")
         elif attempt["outcome"] == "crash_orphan_failure":
@@ -224,9 +344,14 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
                 attempt["failure_stage"] != "crash-orphan"
                 or attempt["proof_digest"] is not None
                 or attempt["receipt_digest"] is not None
+                or attempt["recovery_epoch"] is None
             ):
                 raise ExecutionLedgerError("committed orphan recovery is invalid")
-        elif attempt["outcome"] not in _STARTED_FAILURES or attempt["failure_stage"] is None:
+        elif (
+            attempt["outcome"] not in _STARTED_FAILURES
+            or attempt["failure_stage"] is None
+            or attempt["recovery_epoch"] is not None
+        ):
             raise ExecutionLedgerError("committed started failure is invalid")
     return attempt
 
@@ -255,11 +380,31 @@ def _validate_state(value: object) -> dict[str, object]:
         or not _is_digest(state["self_digest"])
     ):
         raise ExecutionLedgerError("execution ledger is invalid")
+    if (
+        type(state["recovery_epochs"]) is not list
+        or len(set(state["recovery_epochs"])) != len(state["recovery_epochs"])
+        or any(
+            type(epoch) is not str or _IDENTIFIER.fullmatch(epoch) is None
+            for epoch in state["recovery_epochs"]
+        )
+    ):
+        raise ExecutionLedgerError("execution ledger recovery epochs are invalid")
+    if state["revision"] == 1:
+        if state["previous_revision_digest"] is not None:
+            raise ExecutionLedgerError("execution ledger revision chain is invalid")
+    elif not _is_digest(state["previous_revision_digest"]):
+        raise ExecutionLedgerError("execution ledger revision chain is invalid")
     if state["self_digest"] != _self_digest(state):
         raise ExecutionLedgerError("execution ledger self digest is invalid")
     if type(state["attempts"]) is not list:
         raise ExecutionLedgerError("execution ledger attempts are invalid")
     attempts = [_validate_attempt(item, index) for index, item in enumerate(state["attempts"], 1)]
+    if any(
+        attempt["recovery_epoch"] is not None
+        and attempt["recovery_epoch"] not in state["recovery_epochs"]
+        for attempt in attempts
+    ):
+        raise ExecutionLedgerError("execution ledger recovery binding is invalid")
     counted = sum(attempt["invocation_started"] is True for attempt in attempts)
     if (
         state["attempt_record_count"] != len(attempts)
@@ -296,7 +441,7 @@ def _validate_state(value: object) -> dict[str, object]:
     return state
 
 
-def _read_state(root_fd: int, name: str) -> dict[str, object]:
+def _read_canonical_file(root_fd: int, name: str) -> tuple[object, bytes]:
     fd = -1
     try:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_fd)
@@ -318,7 +463,7 @@ def _read_state(root_fd: int, name: str) -> dict[str, object]:
         decoded = json.loads(payload.decode("utf-8"))
         if _canonical(decoded) != payload:
             raise ExecutionLedgerError("execution ledger is not canonical JSON")
-        return _validate_state(decoded)
+        return decoded, payload
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ExecutionLedgerError("execution ledger cannot be read safely") from error
     finally:
@@ -326,18 +471,81 @@ def _read_state(root_fd: int, name: str) -> dict[str, object]:
             os.close(fd)
 
 
-def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create: bool) -> dict[str, object]:
-    value = dict(state)
-    value["self_digest"] = _self_digest(value)
-    value = _validate_state(value)
-    payload = _canonical(value)
-    if create:
-        try:
-            os.stat(name, dir_fd=root_fd, follow_symlinks=False)
-        except FileNotFoundError:
-            pass
-        else:
-            raise ExecutionLedgerError("execution ledger namespace already exists")
+def _validate_head(value: object) -> dict[str, object]:
+    if type(value) is not dict or set(value) != _HEAD_FIELDS:
+        raise ExecutionLedgerError("execution ledger head is invalid")
+    head = value.copy()
+    if (
+        head["record_type"] != EXECUTION_LEDGER_HEAD_RECORD_TYPE
+        or head["schema_version"] != 1
+        or head["experiment_generation"] != E4_GENERATION
+        or head["authorization_phase"] not in {"canary", "screen"}
+        or type(head["revision"]) is not int
+        or head["revision"] < 1
+        or not _is_digest(head["ledger_self_digest"])
+        or not _is_digest(head["history_file_digest"])
+        or not _is_digest(head["self_digest"])
+        or head["self_digest"] != _head_self_digest(head)
+    ):
+        raise ExecutionLedgerError("execution ledger head is invalid")
+    return head
+
+
+def _artifact_names(name: str) -> tuple[str, str, re.Pattern[str]]:
+    namespace = name.removesuffix(".json")
+    return (
+        f"{namespace}.head.json",
+        namespace,
+        re.compile(rf"^{re.escape(namespace)}\.revision-(\d{{20}})\.json$"),
+    )
+
+
+def _read_state(root_fd: int, name: str) -> dict[str, object]:
+    head_name, _namespace_name, history_pattern = _artifact_names(name)
+    decoded, _snapshot_payload = _read_canonical_file(root_fd, name)
+    snapshot = _validate_state(decoded)
+    head_decoded, _head_payload = _read_canonical_file(root_fd, head_name)
+    head = _validate_head(head_decoded)
+    history_entries: list[tuple[int, str]] = []
+    for candidate in os.listdir(root_fd):
+        match = history_pattern.fullmatch(candidate)
+        if match is not None:
+            history_entries.append((int(match.group(1)), candidate))
+    history_entries.sort()
+    expected_revisions = list(range(1, int(head["revision"]) + 1))
+    if [revision for revision, _candidate in history_entries] != expected_revisions:
+        raise ExecutionLedgerError("execution ledger history is not contiguous")
+    previous_digest: str | None = None
+    latest: dict[str, object] | None = None
+    latest_payload = b""
+    for revision, candidate in history_entries:
+        history_decoded, history_payload = _read_canonical_file(root_fd, candidate)
+        history = _validate_state(history_decoded)
+        if (
+            history["revision"] != revision
+            or history["experiment_generation"] != snapshot["experiment_generation"]
+            or history["authorization_phase"] != snapshot["authorization_phase"]
+            or history["previous_revision_digest"] != previous_digest
+        ):
+            raise ExecutionLedgerError("execution ledger revision chain is invalid")
+        previous_digest = str(history["self_digest"])
+        latest = history
+        latest_payload = history_payload
+    if (
+        latest is None
+        or snapshot != latest
+        or head["revision"] != snapshot["revision"]
+        or head["experiment_generation"] != snapshot["experiment_generation"]
+        or head["authorization_phase"] != snapshot["authorization_phase"]
+        or head["ledger_self_digest"] != snapshot["self_digest"]
+        or head["history_file_digest"]
+        != "sha256:" + hashlib.sha256(latest_payload).hexdigest()
+    ):
+        raise ExecutionLedgerError("execution ledger snapshot/head/history diverged")
+    return snapshot
+
+
+def _publish_payload(root_fd: int, name: str, payload: bytes, *, replace: bool) -> None:
     temp_name = f".{name}.{secrets.token_hex(16)}.tmp"
     fd = -1
     try:
@@ -359,10 +567,19 @@ def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create
             raise OSError
         os.close(fd)
         fd = -1
-        os.replace(temp_name, name, src_dir_fd=root_fd, dst_dir_fd=root_fd)
+        if replace:
+            os.replace(temp_name, name, src_dir_fd=root_fd, dst_dir_fd=root_fd)
+        else:
+            os.link(
+                temp_name,
+                name,
+                src_dir_fd=root_fd,
+                dst_dir_fd=root_fd,
+                follow_symlinks=False,
+            )
+            os.unlink(temp_name, dir_fd=root_fd)
         temp_name = ""
         os.fsync(root_fd)
-        return _read_state(root_fd, name)
     except OSError as error:
         raise ExecutionLedgerError("execution ledger persistence failed") from error
     finally:
@@ -373,6 +590,35 @@ def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create
                 os.unlink(temp_name, dir_fd=root_fd)
             except OSError:
                 pass
+
+
+def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create: bool) -> dict[str, object]:
+    value = dict(state)
+    value["self_digest"] = _self_digest(value)
+    value = _validate_state(value)
+    payload = _canonical(value)
+    head_name, namespace, history_pattern = _artifact_names(name)
+    history_name = f"{namespace}.revision-{int(value['revision']):020d}.json"
+    if create and any(
+        candidate in {name, head_name} or history_pattern.fullmatch(candidate) is not None
+        for candidate in os.listdir(root_fd)
+    ):
+        raise ExecutionLedgerError("execution ledger namespace already exists")
+    _publish_payload(root_fd, history_name, payload, replace=False)
+    _publish_payload(root_fd, name, payload, replace=not create)
+    head: dict[str, object] = {
+        "record_type": EXECUTION_LEDGER_HEAD_RECORD_TYPE,
+        "schema_version": 1,
+        "experiment_generation": value["experiment_generation"],
+        "authorization_phase": value["authorization_phase"],
+        "revision": value["revision"],
+        "ledger_self_digest": value["self_digest"],
+        "history_file_digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+        "self_digest": "",
+    }
+    head["self_digest"] = _head_self_digest(head)
+    _publish_payload(root_fd, head_name, _canonical(head), replace=not create)
+    return _read_state(root_fd, name)
 
 
 def _locked(
@@ -432,7 +678,9 @@ def create_execution_ledger(
             "generation_conservative_model_call_count": generation_call_count_before_phase,
             "next_attempt_ordinal": 1,
             "attempts": [],
+            "recovery_epochs": [],
             "revision": 1,
+            "previous_revision_digest": None,
             "self_digest": "",
         }
         return _write_state(root_fd, name, state, create=True)
@@ -453,8 +701,10 @@ def _transition(
 ) -> dict[str, object]:
     def action(root_fd: int, name: str) -> dict[str, object]:
         state = _read_state(root_fd, name)
+        previous_revision_digest = state["self_digest"]
         mutate(state)
         state["revision"] = int(state["revision"]) + 1
+        state["previous_revision_digest"] = previous_revision_digest
         return _write_state(root_fd, name, state, create=False)
 
     return _locked(root, experiment_generation, authorization_phase, action)  # type: ignore[return-value]
@@ -480,6 +730,7 @@ def reserve_attempt(
     replacement_of: int | None = None,
 ) -> dict[str, object]:
     reserved: dict[str, object] = {}
+    worker_lease = _current_worker_lease()
 
     def mutate(state: dict[str, object]) -> None:
         nonlocal reserved
@@ -543,6 +794,8 @@ def reserve_attempt(
             "proof_digest": None,
             "receipt_digest": None,
             "diagnostic_digest": None,
+            **worker_lease,
+            "recovery_epoch": None,
         }
         state["attempts"].append(reserved)
         state["attempt_record_count"] = len(state["attempts"])
@@ -624,14 +877,30 @@ def commit_attempt(
     return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
 
 
-def recover_orphan_attempts(*, root: Path | None, experiment_generation: str, authorization_phase: str) -> tuple[int, ...]:
+def recover_orphan_attempts(
+    *,
+    root: Path | None,
+    experiment_generation: str,
+    authorization_phase: str,
+    recovery_epoch: str,
+) -> tuple[int, ...]:
+    if type(recovery_epoch) is not str or _IDENTIFIER.fullmatch(recovery_epoch) is None:
+        raise ExecutionLedgerError("recovery epoch is invalid")
     recovered: list[int] = []
 
     def mutate(state: dict[str, object]) -> None:
+        if state["phase_state"] != "open":
+            raise ExecutionLedgerError("execution phase is not open")
+        if recovery_epoch in state["recovery_epochs"]:
+            raise ExecutionLedgerError("recovery epoch was already used")
+        orphans = [attempt for attempt in state["attempts"] if attempt["state"] == "reserved"]
+        if not orphans:
+            raise ExecutionLedgerError("no orphan execution attempts exist")
+        if any(_worker_may_be_active(attempt) for attempt in orphans):
+            raise ExecutionLedgerError("orphan worker may still be active")
+        state["recovery_epochs"].append(recovery_epoch)
         phase_cap = 1 if authorization_phase == "canary" else SCREEN_MODEL_CALL_CAP
-        for attempt in state["attempts"]:
-            if attempt["state"] != "reserved":
-                continue
+        for attempt in orphans:
             if attempt["invocation_started"] is None:
                 if state["conservative_model_call_count"] >= phase_cap or state["generation_conservative_model_call_count"] >= GENERATION_MODEL_CALL_CAP:
                     raise ExecutionLedgerError("orphan recovery would exceed model call cap")
@@ -649,6 +918,7 @@ def recover_orphan_attempts(*, root: Path | None, experiment_generation: str, au
                     "diagnostic_digest": "sha256:" + hashlib.sha256(
                         f"orphan:{attempt['attempt_ordinal']}".encode("ascii")
                     ).hexdigest(),
+                    "recovery_epoch": recovery_epoch,
                 }
             )
             recovered.append(int(attempt["attempt_ordinal"]))

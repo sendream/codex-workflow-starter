@@ -47,7 +47,10 @@ from .generation_termination import (
     assert_generation_open,
     generation_state_root_from_boundary,
 )
-from .external_execution_lock import assert_generation_execution_allowed
+from .external_execution_lock import (
+    assert_generation_execution_allowed,
+    callback_free_generation,
+)
 
 
 LIVE_ADMISSION_FAILURE_CODES = frozenset(
@@ -668,12 +671,7 @@ def authorize_live_run(
     and manifest binding are all required independently.
     """
 
-    generation = (
-        authorization_packet.get("experiment_generation")
-        if isinstance(authorization_packet, Mapping)
-        else None
-    )
-    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
+    assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
     try:
         try:
             manifest = validate_manifest(manifest)

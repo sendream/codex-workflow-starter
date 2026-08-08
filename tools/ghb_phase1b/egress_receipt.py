@@ -61,6 +61,7 @@ _FIELDS = frozenset(
 )
 _FIELDS_V3 = _FIELDS | frozenset(
     {
+        "schema_version",
         "authorization_phase",
         "trial_id_digest",
         "call_index",
@@ -423,10 +424,14 @@ def persist_egress_receipt_v3(
         root_stat = os.fstat(root_fd)
         if root_stat.st_uid != os.getuid() or stat.S_IMODE(root_stat.st_mode) & 0o077:
             raise OSError
+        created_directory = False
         try:
             os.mkdir("egress", 0o700, dir_fd=root_fd)
+            created_directory = True
         except FileExistsError:
             pass
+        if created_directory:
+            os.fsync(root_fd)
         directory_fd = os.open(
             "egress",
             os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -806,6 +811,8 @@ def validate_egress_receipt_v3(
         raise EgressReceiptError("Receipt v3 fields are not closed")
     if snapshot["record_type"] != EGRESS_RECEIPT_V3_RECORD_TYPE:
         raise EgressReceiptError("Receipt v3 record type is invalid")
+    if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 3:
+        raise EgressReceiptError("Receipt v3 schema version is invalid")
     if snapshot["guard_id"] != EGRESS_RECEIPT_GUARD_ID:
         raise EgressReceiptError("receipt guard identity drifted")
     if not _is_digest(snapshot["guard_instance_id"]):

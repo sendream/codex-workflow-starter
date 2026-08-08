@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib
+import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 E4 = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
@@ -33,6 +36,31 @@ class ExecutionLedgerTests(unittest.TestCase):
         )
         ledger.open_execution_phase(root=root, experiment_generation=E4, authorization_phase="screen")
         return ledger, root, snapshot
+
+    def _reserve_in_crashed_worker(
+        self,
+        ledger,
+        root: Path,
+        reservations: tuple[tuple[str, str], ...],
+    ) -> None:
+        child = os.fork()
+        if child == 0:
+            try:
+                for slot_id, evidence_root_digest in reservations:
+                    ledger.reserve_attempt(
+                        root=root,
+                        experiment_generation=E4,
+                        authorization_phase="screen",
+                        slot_id=slot_id,
+                        permit_digest=OTHER_DIGEST,
+                        evidence_root_digest=evidence_root_digest,
+                    )
+            except BaseException:
+                os._exit(2)
+            os._exit(0)
+        _pid, status = os.waitpid(child, 0)
+        self.assertTrue(os.WIFEXITED(status))
+        self.assertEqual(os.WEXITSTATUS(status), 0)
 
     def test_attempt_records_and_conservative_calls_are_distinct_and_persistent(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -101,19 +129,17 @@ class ExecutionLedgerTests(unittest.TestCase):
     def test_reserved_orphan_is_conservatively_counted_and_closed_after_restart(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger, root, _snapshot = self._create(raw)
-            ledger.reserve_attempt(
-                root=root,
-                experiment_generation=E4,
-                authorization_phase="screen",
-                slot_id="slot-001",
-                permit_digest=OTHER_DIGEST,
-                evidence_root_digest="sha256:" + "1" * 64,
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                (("slot-001", "sha256:" + "1" * 64),),
             )
 
             recovered = ledger.recover_orphan_attempts(
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="screen",
+                recovery_epoch="recovery-001",
             )
             self.assertEqual(recovered, (1,))
             state = ledger.load_execution_ledger(root=root, experiment_generation=E4, authorization_phase="screen")
@@ -135,13 +161,10 @@ class ExecutionLedgerTests(unittest.TestCase):
     def test_only_proven_pre_popen_failure_gets_one_replacement_and_never_a_third_attempt(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger, root, _snapshot = self._create(raw, slots=("slot-001",))
-            ledger.reserve_attempt(
-                root=root,
-                experiment_generation=E4,
-                authorization_phase="screen",
-                slot_id="slot-001",
-                permit_digest=OTHER_DIGEST,
-                evidence_root_digest="sha256:" + "1" * 64,
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                (("slot-001", "sha256:" + "1" * 64),),
             )
             ledger.commit_attempt(
                 root=root,
@@ -365,15 +388,14 @@ class ExecutionLedgerTests(unittest.TestCase):
         slots = tuple(f"slot-{index:03d}" for index in range(1, 42))
         with tempfile.TemporaryDirectory() as raw:
             ledger, root, _snapshot = self._create(raw, slots=slots)
-            for index in range(1, 41):
-                ledger.reserve_attempt(
-                    root=root,
-                    experiment_generation=E4,
-                    authorization_phase="screen",
-                    slot_id=f"slot-{index:03d}",
-                    permit_digest=OTHER_DIGEST,
-                    evidence_root_digest="sha256:" + f"{index:064x}",
-                )
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                tuple(
+                    (f"slot-{index:03d}", "sha256:" + f"{index:064x}")
+                    for index in range(1, 41)
+                ),
+            )
             with self.assertRaises(ledger.ExecutionLedgerError):
                 ledger.reserve_attempt(
                     root=root,
@@ -387,6 +409,7 @@ class ExecutionLedgerTests(unittest.TestCase):
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="screen",
+                recovery_epoch="recovery-040",
             )
             self.assertEqual(len(recovered), 40)
             state = ledger.load_execution_ledger(
@@ -400,13 +423,10 @@ class ExecutionLedgerTests(unittest.TestCase):
     def test_cross_permit_duplicate_root_and_closed_reopen_fail_across_reload(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger, root, _snapshot = self._create(raw)
-            ledger.reserve_attempt(
-                root=root,
-                experiment_generation=E4,
-                authorization_phase="screen",
-                slot_id="slot-001",
-                permit_digest=OTHER_DIGEST,
-                evidence_root_digest="sha256:" + "1" * 64,
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                (("slot-001", "sha256:" + "1" * 64),),
             )
             with self.assertRaises(ledger.ExecutionLedgerError):
                 ledger.reserve_attempt(
@@ -430,6 +450,7 @@ class ExecutionLedgerTests(unittest.TestCase):
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="screen",
+                recovery_epoch="recovery-close",
             )
             ledger.close_execution_phase(root=root, experiment_generation=E4, authorization_phase="screen")
             with self.assertRaises(ledger.ExecutionLedgerError):
@@ -443,6 +464,160 @@ class ExecutionLedgerTests(unittest.TestCase):
                     schedule_digest=DIGEST,
                     permit_digest=OTHER_DIGEST,
                     generation_call_count_before_phase=1,
+                )
+
+    def test_named_mutex_replacement_during_flock_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            namespace = ledger._namespace(E4, "screen")
+            mutex = root / f".{namespace}.lock"
+
+            def replace_named_mutex(_fd: int, _operation: int) -> None:
+                mutex.unlink()
+                replacement = os.open(mutex, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+                os.close(replacement)
+
+            with mock.patch.object(ledger.fcntl, "flock", side_effect=replace_named_mutex):
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger.load_execution_ledger(
+                        root=root,
+                        experiment_generation=E4,
+                        authorization_phase="screen",
+                    )
+
+    def test_old_snapshot_restore_is_rejected_by_durable_history_and_head(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            namespace = ledger._namespace(E4, "screen")
+            snapshot_path = root / f"{namespace}.json"
+            old_snapshot = snapshot_path.read_bytes()
+            ledger.reserve_attempt(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+                slot_id="slot-001",
+                permit_digest=OTHER_DIGEST,
+                evidence_root_digest="sha256:" + "1" * 64,
+            )
+            snapshot_path.write_bytes(old_snapshot)
+            snapshot_path.chmod(0o600)
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.load_execution_ledger(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                )
+
+    def test_closed_snapshot_deletion_cannot_recreate_the_namespace(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            ledger.close_execution_phase(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+            )
+            namespace = ledger._namespace(E4, "screen")
+            (root / f"{namespace}.json").unlink()
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.create_execution_ledger(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                    schedule_slots=("slot-001",),
+                    schedule_digest=DIGEST,
+                    permit_digest=OTHER_DIGEST,
+                    generation_call_count_before_phase=1,
+                )
+
+    def test_head_snapshot_and_contiguous_hash_chained_history_are_required(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            namespace = ledger._namespace(E4, "screen")
+            head_path = root / f"{namespace}.head.json"
+            history_paths = sorted(root.glob(f"{namespace}.revision-*.json"))
+            self.assertTrue(head_path.is_file())
+            self.assertEqual(len(history_paths), 2)
+            first = json.loads(history_paths[0].read_text())
+            second = json.loads(history_paths[1].read_text())
+            head = json.loads(head_path.read_text())
+            self.assertIsNone(first["previous_revision_digest"])
+            self.assertEqual(second["previous_revision_digest"], first["self_digest"])
+            self.assertEqual(head["revision"], second["revision"])
+            history_paths[0].unlink()
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.load_execution_ledger(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                )
+
+    def test_active_worker_lease_blocks_orphan_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            ledger.reserve_attempt(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+                slot_id="slot-001",
+                permit_digest=OTHER_DIGEST,
+                evidence_root_digest="sha256:" + "1" * 64,
+            )
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.recover_orphan_attempts(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                    recovery_epoch="recovery-active",
+                )
+
+    def test_real_crash_recovery_is_single_use_and_two_restart_processes_compete_safely(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                (("slot-001", "sha256:" + "1" * 64),),
+            )
+            read_fd, write_fd = os.pipe()
+            children: list[int] = []
+            for index in (1, 2):
+                child = os.fork()
+                if child == 0:
+                    os.close(read_fd)
+                    try:
+                        ledger.recover_orphan_attempts(
+                            root=root,
+                            experiment_generation=E4,
+                            authorization_phase="screen",
+                            recovery_epoch=f"restart-{index}",
+                        )
+                    except ledger.ExecutionLedgerError:
+                        os.write(write_fd, b"E")
+                    else:
+                        os.write(write_fd, b"S")
+                    os.close(write_fd)
+                    os._exit(0)
+                children.append(child)
+            os.close(write_fd)
+            for child in children:
+                _pid, status = os.waitpid(child, 0)
+                self.assertEqual(os.WEXITSTATUS(status), 0)
+            outcomes = os.read(read_fd, 2)
+            os.close(read_fd)
+            self.assertCountEqual(outcomes, b"SE")
+            state = ledger.load_execution_ledger(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+            )
+            self.assertEqual(state["attempts"][0]["state"], "committed")
+            self.assertEqual(len(state["recovery_epochs"]), 1)
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.recover_orphan_attempts(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                    recovery_epoch=state["recovery_epochs"][0],
                 )
 
 

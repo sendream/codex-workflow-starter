@@ -33,7 +33,10 @@ from .transport_canary import (
     load_transport_canary_receipt,
 )
 from .manifest import ManifestError, validate_manifest
-from .external_execution_lock import assert_generation_execution_allowed
+from .external_execution_lock import (
+    assert_generation_execution_allowed,
+    callback_free_generation,
+)
 
 
 class CoordinatorError(ValueError):
@@ -578,12 +581,7 @@ def run_authorized_screen(
     runtime_commit: str | None = None,
     runtime_artifacts: Mapping[str, object] | None = None,
 ) -> Mapping[str, object]:
-    generation = (
-        authorization_packet.get("experiment_generation")
-        if isinstance(authorization_packet, Mapping)
-        else None
-    )
-    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
+    assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
     if allowed_environment:
         raise CoordinatorError(
             "live Stage-D environment allowlist is fixed empty and cannot be expanded"
@@ -638,12 +636,7 @@ def run_authorized_formal(
     runtime_artifacts: Mapping[str, object] | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
-    generation = (
-        authorization_packet.get("experiment_generation")
-        if isinstance(authorization_packet, Mapping)
-        else None
-    )
-    assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
+    assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
     if allowed_environment:
         raise CoordinatorError(
             "live Stage-D environment allowlist is fixed empty and cannot be expanded"

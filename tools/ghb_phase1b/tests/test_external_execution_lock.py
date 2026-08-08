@@ -5,6 +5,7 @@ import os
 import stat
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 from unittest import mock
 
@@ -13,6 +14,23 @@ E3 = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
 E4 = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 DIGEST_A = "sha256:" + "a" * 64
 DIGEST_B = "sha256:" + "b" * 64
+
+
+class BehaviorMapping(Mapping[str, object]):
+    def __init__(self) -> None:
+        self.callbacks = 0
+
+    def __getitem__(self, _key: str) -> object:
+        self.callbacks += 1
+        raise KeyError
+
+    def __iter__(self):
+        self.callbacks += 1
+        return iter(())
+
+    def __len__(self) -> int:
+        self.callbacks += 1
+        return 0
 
 
 class ExternalExecutionLockTests(unittest.TestCase):
@@ -71,6 +89,20 @@ class ExternalExecutionLockTests(unittest.TestCase):
                 lock.ExternalExecutionLockError, "^generation-execution-locked$"
             ):
                 lock.assert_generation_execution_allowed(E4, root=root)
+
+    def test_named_mutex_replacement_during_flock_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            lock, root = self._locked_root(raw)
+            mutex = root / ".external-execution-lock.lock"
+
+            def replace_named_mutex(_fd: int, _operation: int) -> None:
+                mutex.unlink()
+                replacement = os.open(mutex, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+                os.close(replacement)
+
+            with mock.patch.object(lock.fcntl, "flock", side_effect=replace_named_mutex):
+                with self.assertRaises(lock.ExternalExecutionLockError):
+                    lock.load_external_execution_lock(root=root)
 
     def test_packet_issuance_seam_denies_before_pure_validator_for_both_generations(self) -> None:
         authorization = importlib.import_module("tools.ghb_phase1b.authorization")
@@ -144,6 +176,64 @@ class ExternalExecutionLockTests(unittest.TestCase):
                 manifest_spy.assert_not_called()
                 permit_spy.assert_not_called()
                 runtime_spy.assert_not_called()
+
+    def test_behavior_mapping_is_denied_without_callbacks_at_all_three_earliest_seams(self) -> None:
+        authorization = importlib.import_module("tools.ghb_phase1b.authorization")
+        coordinator = importlib.import_module("tools.ghb_phase1b.coordinator")
+        boundary = importlib.import_module("tools.ghb_phase1b.live_boundary")
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            _lock, root = self._locked_root(raw)
+            with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
+                authorization, "validate_authorization_packet"
+            ) as validator, mock.patch.object(
+                coordinator, "authorize_live_run"
+            ) as permit, mock.patch.object(
+                coordinator, "CommandAdapter"
+            ) as adapter, mock.patch.object(
+                boundary, "validate_manifest"
+            ) as manifest:
+                issuer_value = BehaviorMapping()
+                with self.assertRaisesRegex(
+                    lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                ):
+                    authorization.issue_authorization_packet(issuer_value)
+                self.assertEqual(issuer_value.callbacks, 0)
+
+                coordinator_value = BehaviorMapping()
+                with self.assertRaisesRegex(
+                    lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                ):
+                    coordinator.run_authorized_screen(
+                        manifest={},
+                        review={},
+                        authorization_packet=coordinator_value,
+                        frozen=None,
+                        source_root=Path(raw),
+                        adapter_argv=(),
+                        output_root=Path(raw) / "output",
+                        projection_factory=lambda _trial, _root: b"x",
+                        evaluation_factory=lambda *_args: None,
+                    )
+                self.assertEqual(coordinator_value.callbacks, 0)
+
+                boundary_value = BehaviorMapping()
+                with self.assertRaisesRegex(
+                    lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                ):
+                    boundary.authorize_live_run(
+                        manifest={},
+                        authorization_packet=boundary_value,
+                        review={},
+                        frozen=None,
+                        source_root=Path(raw),
+                        adapter_argv=(),
+                    )
+                self.assertEqual(boundary_value.callbacks, 0)
+                validator.assert_not_called()
+                permit.assert_not_called()
+                adapter.assert_not_called()
+                manifest.assert_not_called()
 
 
 if __name__ == "__main__":
