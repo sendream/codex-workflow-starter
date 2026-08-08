@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 3 implementation/review complete；Task 4 local zero-model TDD authorized / in progress
-- Task 3 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
+- Current phase：Task 4 implementation/review complete；Task 5 local zero-model TDD authorized / in progress
+- Task 4 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：执行 Task 4 dormant arm-specific Screen decision RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
+- Next Action：执行 Task 5 dormant e4 generation/schema authority 与 historical parser RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
 
 ## Round 2 fix state
 
@@ -25,8 +25,8 @@
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：Task 0 design/plan review PASS；Task 1–3 implementation/review PASS；Task 4 implementation in progress；freeze/source review 未建立。
-- Task 4：依据用户本轮总授权进入本地零模型实施；Task 5–15 仍由顺序前置和独立 review gate 阻塞。
+- e4：Task 0 design/plan review PASS；Task 1–4 implementation/review PASS；Task 5 implementation in progress；freeze/source review 未建立。
+- Task 5：依据用户本轮总授权进入本地零模型实施；Task 6–15 仍由顺序前置和独立 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -36,12 +36,12 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | execute Task 4 dormant arm-specific Screen decision contract with TDD |
+| Current operation | execute Task 5 dormant e4 generation/schema authority and historical parser separation with TDD |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
-| Allowed write scope | Task 4 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
-| Prohibited actions | e4 unlock/generation switch, Task 5+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen execution, Formal execution, M1/M2/DEP/probation/production |
+| Allowed write scope | Task 5 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
+| Prohibited actions | e4 unlock/generation switch, Task 6+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen execution, Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -51,7 +51,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh independent max review completed against Task 3 final commit `1aafca8` |
+| Reason | fresh independent max review completed against Task 4 final commit `8754b99` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -70,17 +70,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | Task 3 dormant operator risk acceptance and provider claim boundary |
+| Review focus | Task 4 dormant arm-specific decision contracts and preregistration material |
 | Secret handling | not-needed |
 | Verdict | PASS（Critical 0 / High 0 / Medium 0） |
-| Disposition | Task 3 complete / implementation-reviewed |
-| Fallback | Task 4 remains dormant/local-only and external execution stays locked |
+| Disposition | Task 4 complete / implementation-reviewed |
+| Fallback | Task 5 remains dormant/local-only and external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 3 reviewer | assessment-only | controller-supplied review result | closed short-lived operator risk acceptance and provider claim boundary | PASS（Critical 0 / High 0 / Medium 0） | accepted | 900 seconds is risk acceptance only；no provider freshness/backend identity/live authority |
+| independent Task 4 reviewer | assessment-only | controller-supplied review result | 40-slot arm-specific decision/preregistration contract | PASS（Critical 0 / High 0 / Medium 0） | accepted | candidate schedule remains dormant；Task 9 alone may final-freeze and bind benchmark bytes |
 
 ## Historical review summary
 
@@ -119,7 +119,7 @@
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：Task 4 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
+- Current authority：Task 5 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成 Task 4 dormant arm-specific Screen decision TDD 与独立 review；未获 PASS 不进入 Task 5。
+- Next transition：完成 Task 5 dormant generation/schema authority 与 historical parser TDD 与独立 review；未获 PASS 不进入 Task 6。

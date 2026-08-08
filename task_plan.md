@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current gate：Task 3 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 4 local zero-model TDD authorized / in progress
+- Current gate：Task 4 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 5 local zero-model TDD authorized / in progress
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据与独立 reviewer gate PASS 后才能执行
-- Next transition：按 reviewed plan 执行 Task 4 dormant arm-specific Screen decision contract；保持 global e3/e4 execution locked、Provider/model calls=0
+- Next transition：按 reviewed plan 执行 Task 5 dormant e4 generation/schema authority 与 historical parser 分离；保持 global e3/e4 execution locked、Provider/model calls=0
 
 ## Current design decisions
 
@@ -39,8 +39,8 @@
 
 ## Current Scope
 
-- In scope：Task 4 授权文件中的 dormant arm-specific Screen decision contract、pure validators 和零模型测试。
-- Out of scope：Task 5+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、permit、
+- In scope：Task 5 授权文件中的 dormant e4 generation/schema authority、historical parser 分离和零模型测试。
+- Out of scope：Task 6+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、permit、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -83,7 +83,7 @@
 
 ## Risks and stop conditions
 
-- Task 3 已由独立 max review 以 Critical/High/Medium=`0/0/0` 收口；Task 4 依据本轮总授权进入本地零模型实施，Task 5+ 必须等前一 Task 独立 review PASS。
+- Task 4 已由独立 max review 以 Critical/High/Medium=`0/0/0` 收口；Task 5 依据本轮总授权进入本地零模型实施，Task 6+ 必须等前一 Task 独立 review PASS。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、14/14/14 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
