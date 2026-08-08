@@ -113,6 +113,32 @@ def _snapshot_agent_request(
     )
 
 
+def _snapshot_non_live_request(
+    request: AgentRequest,
+) -> tuple[str, Path, bytes, float, dict[str, str], None]:
+    workspace = request.workspace
+    if not workspace.is_dir():
+        raise AdapterError("workspace must be a directory")
+    timeout_seconds = request.timeout_seconds
+    if type(timeout_seconds) not in {int, float} or timeout_seconds <= 0:
+        raise AdapterError("timeout_seconds must be positive")
+    environment = request.environment
+    if not isinstance(environment, Mapping):
+        raise AdapterError("environment must be a mapping")
+    return (
+        "",
+        workspace,
+        request.prompt,
+        float(timeout_seconds),
+        dict(environment.items()),
+        None,
+    )
+
+
+def _is_live_bridge_argv(argv: tuple[str, ...]) -> bool:
+    return len(argv) >= 2 and Path(argv[1]).name == "codex_bridge.py"
+
+
 def _derive_attempt_binding_from_permit(
     permit: LiveRunPermit,
 ) -> EgressAttemptBinding:
@@ -291,6 +317,8 @@ class CommandAdapter:
     def run(self, request: AgentRequest) -> AgentRun:
         """Run a non-live command; live bridges require the authorized wrapper."""
 
+        if _is_live_bridge_argv(self.argv):
+            return self._live_permit_failure()
         return self._run_core(request, permit=None)
 
     def _run_authorized(
@@ -363,7 +391,15 @@ class CommandAdapter:
         *,
         permit: LiveRunPermit | None,
     ) -> AgentRun:
-
+        command = self.argv
+        live_bridge = _is_live_bridge_argv(command)
+        if live_bridge and permit is None:
+            return self._live_permit_failure()
+        snapshot = (
+            _snapshot_non_live_request(request)
+            if permit is None
+            else _snapshot_agent_request(request)
+        )
         (
             _trial_id,
             workspace,
@@ -371,7 +407,7 @@ class CommandAdapter:
             timeout_seconds,
             request_environment,
             declared_attempt_binding,
-        ) = _snapshot_agent_request(request)
+        ) = snapshot
         expected_attempt_binding: EgressAttemptBinding | None = None
         if not workspace.is_dir():
             raise AdapterError("workspace must be a directory")
@@ -434,11 +470,7 @@ class CommandAdapter:
 
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")
-            command = self.argv
-            live_bridge = len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
             if live_bridge:
-                if permit is None:
-                    return self._live_permit_failure()
                 if self.sandboxed is not True:
                     raise AdapterError(
                         "authorized live adapter requires the OS-level sandbox"

@@ -230,6 +230,87 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.token_usage, 10)
         self.assertIsNone(result.failure_domain)
 
+    def test_non_live_accepts_mapping_proxy_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = CommandAdapter(
+                (sys.executable, str(self._script(root))),
+                allowed_environment=frozenset({"VISIBLE"}),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+            )
+            result = adapter.run(
+                AgentRequest(
+                    "mapping-proxy",
+                    root,
+                    b'{}',
+                    2,
+                    MappingProxyType({"VISIBLE": "proxy", "SECRET": "hidden"}),
+                )
+            )
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(json.loads(result.stdout)["env_value"], "proxy")
+
+    def test_non_live_accepts_plain_agent_request_subclass(self) -> None:
+        class PlainRequest(AgentRequest):
+            pass
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            adapter = CommandAdapter(
+                (sys.executable, str(self._script(root))),
+                allowed_environment=frozenset({"VISIBLE"}),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+            )
+            result = adapter.run(
+                PlainRequest("subclass", root, b'{}', 2, {"VISIBLE": "plain"})
+            )
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(json.loads(result.stdout)["env_value"], "plain")
+
+    def test_non_live_behavior_mapping_uses_items_and_keeps_allowlist(self) -> None:
+        callbacks: list[str] = []
+
+        class BehaviorMapping(dict[str, str]):
+            def items(self):  # type: ignore[override]
+                callbacks.append("items")
+                return super().items()
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            script = root / "environment.py"
+            script.write_text(
+                "import json, os, sys\n"
+                "sys.stdin.buffer.read()\n"
+                "print(json.dumps({\n"
+                "  'visible': os.environ.get('VISIBLE'),\n"
+                "  'secret': os.environ.get('SECRET'),\n"
+                "}))\n",
+                encoding="utf-8",
+            )
+            adapter = CommandAdapter(
+                (sys.executable, str(script)),
+                allowed_environment=frozenset({"VISIBLE"}),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+            )
+            result = adapter.run(
+                AgentRequest(
+                    "behavior-mapping",
+                    root,
+                    b'{}',
+                    2,
+                    BehaviorMapping(VISIBLE="allowed", SECRET="blocked"),
+                )
+            )
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(callbacks, ["items"])
+        self.assertEqual(
+            json.loads(result.stdout),
+            {"visible": "allowed", "secret": None},
+        )
+
     def test_sandboxed_adapter_cannot_read_host_paths(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -665,7 +746,7 @@ class AdapterTests(unittest.TestCase):
             ),
         )
 
-    def test_command_and_authorized_run_reject_request_subclass_without_callbacks(self) -> None:
+    def test_live_public_and_authorized_run_reject_request_subclass_without_callbacks(self) -> None:
         callbacks: list[str] = []
 
         class BehaviorRequest(AgentRequest):
@@ -676,6 +757,22 @@ class AdapterTests(unittest.TestCase):
 
         raw_request = BehaviorRequest("subclass", Path.cwd(), b"{}", 1, {})
         callbacks.clear()
+        raw_live = CommandAdapter(
+            (sys.executable, "/tmp/codex_bridge.py"),
+            allowed_environment=frozenset(),
+            max_stdout_bytes=32,
+            max_stderr_bytes=32,
+            sandboxed=False,
+        )
+        with mock.patch("tools.ghb_phase1b.adapter.HostEgressGuard") as guard, mock.patch(
+            "tools.ghb_phase1b.adapter.subprocess.Popen"
+        ) as popen:
+            raw_result = raw_live.run(raw_request)
+        self.assertEqual(raw_result.failure_code, "egress_live_permit_required")
+        self.assertEqual(callbacks, [])
+        guard.assert_not_called()
+        popen.assert_not_called()
+
         delegate = CommandAdapter(
             ("/usr/bin/true",),
             allowed_environment=frozenset(),
@@ -683,16 +780,6 @@ class AdapterTests(unittest.TestCase):
             max_stderr_bytes=32,
             sandboxed=True,
         )
-        with mock.patch("tools.ghb_phase1b.adapter.HostEgressGuard") as guard, mock.patch(
-            "tools.ghb_phase1b.adapter.subprocess.Popen"
-        ) as popen, self.assertRaisesRegex(
-            AdapterError, "^adapter request must be an exact AgentRequest$"
-        ):
-            delegate.run(raw_request)
-        self.assertEqual(callbacks, [])
-        guard.assert_not_called()
-        popen.assert_not_called()
-
         authorized = AuthorizedCommandAdapter(delegate, self._permit(delegate.argv))
         callbacks.clear()
         with mock.patch("tools.ghb_phase1b.adapter.HostEgressGuard") as guard, mock.patch(
