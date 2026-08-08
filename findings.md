@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- 当前状态：e2 已真实执行一次并 terminal；e3 Scheme A 仅完成设计草案，尚未实施或授权 Canary
+- 当前状态：e2 已真实执行一次并 terminal；e3 Scheme A 已完成本地/fake-upstream 零模型 Task 0–12 实施，尚无 clean-checkout evidence、部署或 Canary 授权
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -95,7 +95,8 @@
 | F91 | 标准三表曾仅承载历史 e2，且 e2 terminal Matrix 行单元格缺失被 parser 静默跳过，导致 migration validator 假 PASS | S1 | resolved-in-root-state / fresh-rereview-pending | e2 row 改为标准 `failure-path` 10 列；新增 3 个当前 e3 scenario/matrix/ledger acceptance；要求三表行数相同 |
 | F92 | blocker rereview 发现规格仍把书面计划写成当前授权，且重复 Handoff 指向旧设计提交 | S1 | resolved-in-docs / fresh-rereview-pending | `6068e7e…` 要求计划也需用户另行授权；根状态只保留一个 current Handoff 并绑定同一设计提交 |
 | F93 | final authority rereview 检查计划授权、唯一 Handoff、terminal notes 和审查轮次一致性 | S1 | resolved / independently-reviewed | `/root/e3_design_authority_review` 对 `84e6486..5e3933f` 给出 PASS，C/I/M=`0/0/0`；三表 `10/10/10`，migration/self-check PASS |
-| F94 | e3 实施需同时修改认证、路由、Guard、Receipt 和 Diagnostic；继续堆入现有大文件会扩大可信计算基和回归耦合 | S1 | resolved-in-plan / implementation-not-authorized | Task 0–12 计划新增四个单一职责合同模块，逐层 TDD 集成并在本地 immutable implementation commit 停止；不含 Provider 或部署动作 |
+| F94 | e3 实施需同时修改认证、路由、Guard、Receipt 和 Diagnostic；继续堆入现有大文件会扩大可信计算基和回归耦合 | S1 | resolved-locally / clean-checkout-evidence-pending | Task 0–12 以单一职责合同模块和逐层 TDD 完成本地实施；未包含 Provider、部署或后续阶段动作 |
+| F95 | e3 本地实施与清洁检出证据、部署和 live 资格是不同对象；把本地测试结果直接升级会越过 source binding 和外部授权 | S1 | local-implementation-complete / external-gates-blocked | Task 0–11 逐任务独立复核；Task 12 fresh `558/558`、`0 skipped`、compile/traceability/migration/self-check/benchmark-diff 全部 exit 0；Provider/API/model calls=0；尚未生成 clean-checkout evidence 或未来 digest/PASS |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -128,7 +129,7 @@
 
 - Task 12 后续 fresh authorization 已签发、验证并消费；e2 仅执行一次，return code=`2`、失败且不可重试，termination 已持久化。
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
-- e3 Scheme A 已完成书面规格修订 `6068e7e…`、终局隔离复核和 Task 0–12 详细计划；当前等待用户决定是否授权执行计划，不是实现、部署或 live 调用。
+- e3 Scheme A 已完成书面规格、Task 0–12 详细计划与本地/fake-upstream 零模型实施；当前停在 immutable implementation commit，等待未来单独授权的 clean-checkout evidence，不是部署或 live 调用资格。
 
 ## Errors / Failed Attempts
 
@@ -154,8 +155,8 @@
 ## Reboot Facts
 
 - Active task：`20260805-ghb-stage-d-pre-canary-hardening`
-- Current phase：e1/e2 均 terminal；e3 Scheme A 规格已修订，runtime 未实现，Screen/Formal/M0 继续阻塞
-- Next safe action：按已授权的 Subagent-Driven + TDD 流程执行本地/fake-upstream Task 0–12，并在 immutable implementation commit 停止；不调用 Provider。
+- Current phase：e1/e2 均 terminal；e3 Scheme A 本地/fake-upstream 零模型实施已收口，clean-checkout evidence、Screen/Formal/M0 继续阻塞
+- Next safe action：停止本轮实施；若用户另行授权，再从 clean checkout 生成 source-bound evidence 并请求独立复核；不调用 Provider。
 
 ## Knowledge Promotion
 

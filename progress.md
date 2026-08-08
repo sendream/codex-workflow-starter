@@ -2,12 +2,12 @@
 
 ## Current Status
 
-- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A Task 0–12 已获准按 Subagent-Driven + TDD 开始本地/fake-upstream 零模型实施
+- 当前阶段：e2 Canary 已失败并终止；e3 Scheme A Task 0–12 本地/fake-upstream 零模型实施已收口
 - Active task id：`20260805-ghb-stage-d-pre-canary-hardening`
-- Lifecycle state：`e2-terminal-failed / e3-design-review-passed / implementation-authorized-local-zero-model / implementation-in-progress / new-canary-not-authorized / screen-formal-blocked`
+- Lifecycle state：`e2-terminal-failed / e3-local-implementation-complete / clean-checkout-evidence-not-authorized / new-canary-not-authorized / screen-formal-blocked`
 - Template scale：compact
-- Current focus：执行 `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` Task 0–12
-- Next Action：逐任务 RED→GREEN→独立 task review；完成后运行全量本地验证并在 immutable implementation commit 停止
+- Current focus：保留 Task 0–12 的 immutable local implementation boundary；不生成或执行外部工件
+- Next Action：停止当前执行；只有获得新的明确授权后，才可在 clean checkout 生成 source-bound evidence 并请求独立复核
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -16,12 +16,15 @@
 - bounded Home 安全元数据显示 `auth_mode=chatgpt`；冻结 CLI 可观察到 ChatGPT backend 路由，而 e2 只允许 `api.openai.com:443`。
 - 由于失败 Egress Receipt 未持久化，现有证据支持“路由合同漂移”为强解释，但不支持精确 denied CONNECT 或 Provider 服务失败主张。
 - 用户选择方案 A：提升 e3，精确绑定 `chatgpt.com:443` / SNI、认证模式、失败收据与诊断透传。
-- 当前仅存在设计文档及五轮隔离设计审查记录；终局复核 `PASS`（C/I/M=`0/0/0`），其余 e3 阶段均未开始。
-- Blocked By：clean-checkout evidence、部署、新 Canary、Screen、Formal、M0 均未授权；本地实施不受阻塞
+- e3 设计终局复核 `PASS`（C/I/M=`0/0/0`）；Task 0–11 已逐任务 TDD 实现并完成独立复核，Task 12 已执行全量本地收口。
+- Blocked By：clean-checkout evidence 及其独立复核尚未授权；部署、Authority、新 Canary、Screen、Formal、M0 均继续阻塞
 
 ## Completed
 
-- e3 书面设计修订、五轮隔离审查记录和 Task 0–12 详细 TDD 实施计划已落地；尚未执行任何实现修改。
+- e3 书面设计、五轮隔离设计审查、Task 0–12 详细 TDD 计划与本地/fake-upstream 零模型实施均已落地。
+- Task 0–11 的 Auth Metadata/Route、Network Policy/Guard、Receipt v2、Diagnostic Envelope/total derivation、readiness 与跨层变异闭包已逐任务独立复核；最后源码/测试提交为 `2aee474ba90eb763d247eb704484df0d206369f4`。
+- Task 12 fresh local closeout：`compileall` exit 0；`558/558 PASS`、`0 skipped`；traceability、active-task migration、repository self-check 和 G10/R21 benchmark 零差异检查均 exit 0。
+- 本轮 Provider/API/model calls=`0`；没有 push、部署、Authority 刷新/操作、授权签发、Canary、Screen、Formal、M0 或 Instrument Attestation。
 
 ## Historical Completed
 
@@ -147,8 +150,12 @@
 
 | command | result | evidence |
 |---|---|---|
-| `git diff --check` | PASS | current design/root-state review closure |
-| `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS / exit 0 | current repository contract check；only archived-task warnings remain |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q tools/ghb_phase1b` | PASS / exit 0 | empty output |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v` | PASS / exit 0 | `558/558`；`0 skipped`；skip reason: none；`29.963s` |
+| `python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | PASS / exit 0 | `11/11/11` scenario/verification/ledger rows；zero errors/warnings |
+| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --format text` | PASS / exit 0 | all seven migration checks pass |
+| `bash starter-pack/scripts/verify-workflow-self-check.sh` | PASS / exit 0 | final root-state rerun；`Workflow source self-check passed` |
+| `git diff --exit-code 93f9997 -- experiments/generic-harness-benchmark` | PASS / exit 0 | zero output；G10/R21 baseline unchanged |
 
 ## Current gate state
 
@@ -159,7 +166,7 @@
 - M1/M2/WorkBuddyBench/Evolver/Production：未建立或未开始。
 - e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
-- e3：Scheme A 修订规格及隔离复核已完成，Task 0–12 详细计划已写入；没有实现、测试工件、部署、Authority、permit 或 Provider/model 调用授权。
+- e3：Scheme A 修订规格、详细计划与 Task 0–12 本地实施已完成；没有 clean-checkout evidence、部署、Authority、permit 或 Provider/model 调用授权。
 
 ## Review / Audit Boundary
 
@@ -310,12 +317,13 @@
 | screen-formal-gate | S-screen-formal | permission-deny | MISSING | coordinator state; no authorization | BLOCKED | `task_plan.md` | Screen/Formal 继续硬阻断 |
 | e3-diagnostic-contract | S-e3-diagnostic | contract | DESIGN REVIEW PASS | exact JSON types, rc identities, reason registries and total derivation independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no runtime or later-phase claim |
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
-| e3-plan-only-gate | S-e3-plan-gate | permission-deny | PLAN COMPLETE / VALIDATOR PASS | detailed Task 0–12 TDD plan；traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | plan-only；implementation and every external phase remain unauthorized |
+| e3-plan-only-gate | S-e3-plan-gate | permission-deny | PLAN COMPLETE / VALIDATOR PASS | detailed Task 0–12 TDD plan；traceability, review authorization, reviewer assessment and active migration are machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical plan checkpoint；its implementation restriction was superseded only by the later Task 0–12 local authorization |
+| e3-local-implementation | S-e3-local-implementation | contract | LOCAL IMPLEMENTATION VERIFIED | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；compile/traceability/migration/self-check/benchmark-diff exit 0 | PASS | `tools/ghb_phase1b/` plus current root state | local/fake-upstream zero-model only；no clean-checkout evidence digest or external authorization |
 
 ## Historical e2 Handoff
 
 - Historical deployed e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；Stage-D runtime bytes 继承实现提交 `698de2e`；e2 已 terminal，不再是 live candidate。
-- Current live candidate：e3 design+plan-only；没有 runtime implementation commit、evidence commit、deployment 或 permit。
+- Current live candidate：e3 local implementation complete；没有 clean-checkout evidence commit、deployment 或 permit。
 - Current written e3 design commit：`6068e7ebc6402b98d071644a3026f57f436a4e81`；只修改规格，不改变 Stage-D source closure。
 - 旧 route-contract review 绑定 `f985ddc` / `sha256:11524dfa…`，已标为历史参考，不能替代当前 e3 fresh design rereview。
 - Historical e2 source digest：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`（只适用于已终止 e2）
@@ -343,13 +351,13 @@
 - Historical E2H40 authorization package：canonical `sha256:134b2b99870abe687cd36f5144d5f5d26b40e5b13deea751196b74337dca4bc0`；它在当时过期未消费，不能与后来已经消费并失败的 Task 12 authorization 混淆。
 - Live-client deployment runbook：`docs/evidence/20260806-ghb-stage-d-e2-live-client-runtime-runbook.md`。
 - Current deployment-entry source review：`docs/evidence/20260806-ghb-stage-d-e2-runtime-deployment-source-review.md`；reviewed HEAD `8bb6bc30...`，verdict PASS，仅限进入 operator root deployment。
-- Remaining：由用户另行选择并授权计划执行方式。代码、implementation/evidence commits、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 均为后续独立门禁。
+- Remaining：本地 implementation commit 已收口；clean-checkout evidence 生成/复核、push、部署、Authority、一次性 e3 Canary、Screen/Formal/M0/production 仍为后续独立门禁。
 
 完整历史进度保留于 [`docs/history/progress-20260804.md`](docs/history/progress-20260804.md)。
 
 ## Handoff
 
-- Current artifact: e3 written design `6068e7ebc6402b98d071644a3026f57f436a4e81` plus Task 0–12 TDD implementation plan.
-- Current gate: written plan complete；implementation awaits separate explicit user authorization.
-- Current authority: local/fake-upstream zero-model Task 0–12 implementation only; no external-system authority.
-- Next transition: finish reviewed local implementation and stop at the immutable implementation commit; later gates require separate authorization.
+- Current artifact: e3 written design, Task 0–12 TDD plan, reviewed local runtime/tests, and reconciled root state at one immutable implementation HEAD.
+- Current gate: local/fake-upstream zero-model implementation complete; clean-checkout evidence has not been authorized or generated.
+- Current authority: no further execution authority remains from Task 0–12; no external-system authority exists.
+- Next transition: only after a new explicit user authorization, generate source-bound evidence from a clean checkout and request independent review; do not infer deployment or live authority.
