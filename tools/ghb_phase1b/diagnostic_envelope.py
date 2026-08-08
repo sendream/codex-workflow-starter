@@ -41,6 +41,34 @@ _REASON_CODES = frozenset(
         "diagnostic_digest_invalid",
     }
 )
+_OUTER_FIELDS = frozenset(
+    {"return_code", "timed_out", "overflow", "stderr_byte_count", "stderr_digest"}
+)
+_INNER_FIELDS = frozenset({"status", "envelope", "reason_codes"})
+_RECEIPT_STATUSES = frozenset(
+    {
+        "positive",
+        "policy_denied",
+        "guard_rejected",
+        "upstream_failure",
+        "no_connection",
+        "mixed",
+        "invalid",
+        "missing",
+    }
+)
+_CONFLICT_REASON_CODES = frozenset(
+    {
+        "diagnostic_on_zero_exit",
+        "rejected_diagnostic_on_zero_exit",
+        "diagnostic_bridge_exit_code_mismatch",
+        "diagnostic_with_timeout",
+        "diagnostic_with_overflow",
+        "success_with_missing_or_invalid_receipt",
+        "success_with_nonpositive_receipt",
+        "unclassified_evidence_tuple",
+    }
+)
 
 
 class DiagnosticEnvelopeError(ValueError):
@@ -235,10 +263,208 @@ def parse_bridge_failure_stderr(raw: bytes) -> dict[str, object]:
     return result
 
 
+def build_outer_process_fact(
+    *, return_code: int | None, timed_out: bool, overflow: bool, stderr: bytes
+) -> dict[str, object]:
+    if return_code is not None and type(return_code) is not int:
+        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
+    if type(timed_out) is not bool or type(overflow) is not bool or type(stderr) is not bytes:
+        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
+    return {
+        "return_code": return_code,
+        "timed_out": timed_out,
+        "overflow": overflow,
+        "stderr_byte_count": len(stderr),
+        "stderr_digest": _digest(stderr),
+    }
+
+
+def derive_inner_diagnostic(outer_stderr: bytes) -> dict[str, object]:
+    if type(outer_stderr) is not bytes:
+        raise DiagnosticEnvelopeError("diagnostic_schema_invalid")
+    if not outer_stderr:
+        return {"status": "absent", "envelope": None, "reason_codes": []}
+    parsed = _parse_bridge_failure_stderr(outer_stderr)
+    if type(parsed) is str:
+        return {"status": "rejected", "envelope": None, "reason_codes": [parsed]}
+    return {"status": "accepted", "envelope": parsed, "reason_codes": []}
+
+
+def _valid_outer_process_fact(value: object) -> bool:
+    if type(value) is not dict or set(value) != _OUTER_FIELDS:
+        return False
+    return_code = value.get("return_code")
+    return bool(
+        (return_code is None or type(return_code) is int)
+        and type(value.get("timed_out")) is bool
+        and type(value.get("overflow")) is bool
+        and type(value.get("stderr_byte_count")) is int
+        and value["stderr_byte_count"] >= 0
+        and type(value.get("stderr_digest")) is str
+        and _DIGEST.fullmatch(value["stderr_digest"]) is not None
+    )
+
+
+def _valid_reason_array(value: object, *, registry: frozenset[str]) -> bool:
+    return bool(
+        type(value) is list
+        and all(type(item) is str and item in registry for item in value)
+        and value == sorted(set(value), key=lambda item: item.encode("utf-8"))
+    )
+
+
+def _valid_inner_diagnostic(value: object) -> bool:
+    if type(value) is not dict or set(value) != _INNER_FIELDS:
+        return False
+    status = value.get("status")
+    envelope = value.get("envelope")
+    reasons = value.get("reason_codes")
+    if status == "absent":
+        return envelope is None and reasons == []
+    if status == "rejected":
+        return envelope is None and _valid_reason_array(reasons, registry=_REASON_CODES) and bool(reasons)
+    if status != "accepted" or reasons != [] or type(envelope) is not dict:
+        return False
+    try:
+        _validated_envelope(envelope, verify_digest=True)
+    except DiagnosticEnvelopeError:
+        return False
+    return True
+
+
+def _closed_conflict(reasons: set[str]) -> dict[str, object]:
+    ordered = sorted(reasons, key=lambda item: item.encode("utf-8"))
+    return {"status": "conflict" if ordered else "none", "reason_codes": ordered}
+
+
+def derive_evidence_conflict(
+    *,
+    outer_process_fact: Mapping[str, object],
+    inner_diagnostic: Mapping[str, object],
+    receipt_status: str,
+) -> dict[str, object]:
+    if (
+        not _valid_outer_process_fact(outer_process_fact)
+        or not _valid_inner_diagnostic(inner_diagnostic)
+        or type(receipt_status) is not str
+        or receipt_status not in _RECEIPT_STATUSES
+    ):
+        return _closed_conflict({"unclassified_evidence_tuple"})
+    outer = dict(outer_process_fact)
+    inner = dict(inner_diagnostic)
+    return_code = outer["return_code"]
+    timed_out = outer["timed_out"]
+    overflow = outer["overflow"]
+    status = inner["status"]
+    reasons: set[str] = set()
+    if status == "accepted":
+        envelope = inner["envelope"]
+        assert type(envelope) is dict
+        if return_code == 0:
+            reasons.add("diagnostic_on_zero_exit")
+        if envelope["bridge_exit_code"] != return_code:
+            reasons.add("diagnostic_bridge_exit_code_mismatch")
+        if timed_out:
+            reasons.add("diagnostic_with_timeout")
+        if overflow:
+            reasons.add("diagnostic_with_overflow")
+    elif status == "rejected" and return_code == 0:
+        reasons.add("rejected_diagnostic_on_zero_exit")
+    if return_code == 0:
+        if receipt_status in {"missing", "invalid"}:
+            reasons.add("success_with_missing_or_invalid_receipt")
+        elif receipt_status != "positive":
+            reasons.add("success_with_nonpositive_receipt")
+    return _closed_conflict(reasons)
+
+
+def _outer_failure_tuple(outer: Mapping[str, object]) -> tuple[str, str, bool]:
+    if outer["timed_out"] is True:
+        return "protocol", "timeout", True
+    if outer["overflow"] is True:
+        return "protocol", "output_limit_exceeded", False
+    if outer["return_code"] is None:
+        return "launch", "process_launch_failed", False
+    return "provider", "unknown_nonzero_exit", False
+
+
+def derive_canary_outcome(
+    *,
+    outer_process_fact: Mapping[str, object],
+    inner_diagnostic: Mapping[str, object],
+    receipt_status: str,
+) -> dict[str, object]:
+    conflict = derive_evidence_conflict(
+        outer_process_fact=outer_process_fact,
+        inner_diagnostic=inner_diagnostic,
+        receipt_status=receipt_status,
+    )
+    valid = (
+        _valid_outer_process_fact(outer_process_fact)
+        and _valid_inner_diagnostic(inner_diagnostic)
+        and type(receipt_status) is str
+        and receipt_status in _RECEIPT_STATUSES
+    )
+    outer = dict(outer_process_fact) if type(outer_process_fact) is dict else {}
+    inner = dict(inner_diagnostic) if type(inner_diagnostic) is dict else {}
+    clean_success = bool(
+        valid
+        and outer["return_code"] == 0
+        and outer["timed_out"] is False
+        and outer["overflow"] is False
+    )
+    if conflict["status"] == "conflict":
+        derivation = "evidence_conflict"
+        reasons = conflict["reason_codes"]
+        failure = (
+            ("launch", "receipt_persistence_failed", False)
+            if "success_with_missing_or_invalid_receipt" in reasons
+            else (
+                _outer_failure_tuple(outer)
+                if _valid_outer_process_fact(outer)
+                else ("provider", "unknown_nonzero_exit", False)
+            )
+        )
+    elif receipt_status != "positive":
+        derivation = "receipt_failure"
+        failure = (
+            ("launch", "receipt_persistence_failed", False)
+            if receipt_status in {"missing", "invalid"}
+            else _outer_failure_tuple(outer)
+        )
+    elif not clean_success and inner["status"] == "accepted":
+        derivation = "accepted_inner"
+        envelope = inner["envelope"]
+        assert type(envelope) is dict
+        failure = (envelope["stage"], envelope["code"], envelope["retryable"])
+    elif not clean_success and inner["status"] in {"absent", "rejected"}:
+        derivation = "outer_fallback"
+        failure = _outer_failure_tuple(outer)
+    elif clean_success and inner["status"] == "absent":
+        derivation = "success"
+        failure = (None, None, None)
+    else:
+        derivation = "evidence_conflict"
+        conflict = _closed_conflict({"unclassified_evidence_tuple"})
+        failure = _outer_failure_tuple(outer)
+    return {
+        "passed": derivation == "success",
+        "failure_derivation": None if derivation == "success" else derivation,
+        "failure_stage": failure[0],
+        "failure_code": failure[1],
+        "failure_retryable": failure[2],
+        "evidence_conflict": conflict,
+    }
+
+
 __all__ = [
     "BRIDGE_FAILURE_PREFIX",
     "DiagnosticEnvelopeError",
+    "build_outer_process_fact",
     "build_bridge_failure_envelope",
+    "derive_canary_outcome",
+    "derive_evidence_conflict",
+    "derive_inner_diagnostic",
     "parse_bridge_failure_stderr",
     "serialize_bridge_failure_envelope",
 ]

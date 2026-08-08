@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import selectors
+import secrets
 import signal
 import stat
 import subprocess
@@ -86,6 +87,109 @@ class AdapterError(ValueError):
 
 
 _PATH_TYPE = type(Path())
+
+
+def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str]:
+    if type(root) is not _PATH_TYPE or type(stderr) is not bytes:
+        raise AdapterError("outer stderr artifact input is invalid")
+    root_fd = -1
+    file_fd = -1
+    temp_name: str | None = None
+    published_inode: tuple[int, int] | None = None
+    try:
+        root_fd, _root_identity = open_safe_directory(root)
+        root_stat = os.fstat(root_fd)
+        if stat.S_IMODE(root_stat.st_mode) != 0o700:
+            raise OSError
+        final_name = "outer-stderr.bin"
+        try:
+            os.stat(final_name, dir_fd=root_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+        temp_name = f"outer-stderr.{secrets.token_hex(16)}.tmp"
+        file_fd = os.open(
+            temp_name,
+            os.O_WRONLY
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
+            0o600,
+            dir_fd=root_fd,
+        )
+        offset = 0
+        view = memoryview(stderr)
+        while offset < len(view):
+            try:
+                written = os.write(file_fd, view[offset:])
+            except InterruptedError:
+                continue
+            if type(written) is not int or written <= 0:
+                raise OSError
+            offset += written
+        os.fsync(file_fd)
+        staged = os.fstat(file_fd)
+        if (
+            not stat.S_ISREG(staged.st_mode)
+            or stat.S_IMODE(staged.st_mode) != 0o600
+            or staged.st_nlink != 1
+            or staged.st_size != len(stderr)
+        ):
+            raise OSError
+        os.close(file_fd)
+        file_fd = -1
+        os.link(
+            temp_name,
+            final_name,
+            src_dir_fd=root_fd,
+            dst_dir_fd=root_fd,
+            follow_symlinks=False,
+        )
+        published_inode = (staged.st_dev, staged.st_ino)
+        os.unlink(temp_name, dir_fd=root_fd)
+        temp_name = None
+        os.fsync(root_fd)
+        committed = os.stat(final_name, dir_fd=root_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(committed.st_mode)
+            or stat.S_IMODE(committed.st_mode) != 0o600
+            or committed.st_nlink != 1
+            or committed.st_size != len(stderr)
+            or (committed.st_dev, committed.st_ino) != published_inode
+        ):
+            raise OSError
+        published_inode = None
+        return root / final_name, "sha256:" + hashlib.sha256(stderr).hexdigest()
+    except Exception:
+        if published_inode is not None and root_fd >= 0:
+            try:
+                candidate = os.stat(
+                    "outer-stderr.bin", dir_fd=root_fd, follow_symlinks=False
+                )
+                if (candidate.st_dev, candidate.st_ino) == published_inode:
+                    os.unlink("outer-stderr.bin", dir_fd=root_fd)
+            except OSError:
+                pass
+        if temp_name is not None and root_fd >= 0:
+            try:
+                os.unlink(temp_name, dir_fd=root_fd)
+            except OSError:
+                pass
+        if root_fd >= 0:
+            try:
+                os.fsync(root_fd)
+            except OSError:
+                pass
+        raise AdapterError("outer stderr persistence failed") from None
+    finally:
+        for fd in (file_fd, root_fd):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
 
 
 def _snapshot_agent_request(
@@ -489,14 +593,40 @@ class CommandAdapter:
         guard_route: dict[str, object] | None = None
 
         def finish(result: AgentRun) -> AgentRun:
+            def persist_result(value: AgentRun) -> AgentRun:
+                if permit is None:
+                    return value
+                try:
+                    if type(evidence_root) is not _PATH_TYPE:
+                        raise AdapterError("outer stderr persistence failed")
+                    _persist_outer_stderr_artifact(evidence_root, value.stderr)
+                    return value
+                except AdapterError:
+                    detail_bytes = b"outer stderr persistence failed"
+                    _stage, _code, detail_digest, _retryable = _failure_fields(
+                        stderr=detail_bytes,
+                        return_code=value.return_code,
+                        launch_error=True,
+                    )
+                    return replace(
+                        value,
+                        stderr=detail_bytes,
+                        failure_domain="infra",
+                        failure_stage="launch",
+                        failure_code="receipt_persistence_failed",
+                        failure_summary_digest=detail_digest,
+                        failure_retryable=False,
+                        egress_receipt=None,
+                        egress_receipt_path=None,
+                    )
             if guard is None:
-                return result
+                return persist_result(result)
             if result.invocation_started is not True:
                 try:
                     guard.close()
                 except EgressGuardError:
                     pass
-                return result
+                return persist_result(result)
             close_error: EgressGuardError | None = None
             try:
                 guard.close()
@@ -548,16 +678,18 @@ class CommandAdapter:
                     return_code=result.return_code,
                     launch_error=True,
                 )
-                return replace(
-                    result,
-                    stderr=detail_bytes,
-                    failure_domain="infra",
-                    failure_stage=failure_stage,
-                    failure_code="receipt_persistence_failed",
-                    failure_summary_digest=failure_summary,
-                    failure_retryable=failure_retryable,
-                    egress_receipt=None,
-                    egress_receipt_path=None,
+                return persist_result(
+                    replace(
+                        result,
+                        stderr=detail_bytes,
+                        failure_domain="infra",
+                        failure_stage=failure_stage,
+                        failure_code="receipt_persistence_failed",
+                        failure_summary_digest=failure_summary,
+                        failure_retryable=failure_retryable,
+                        egress_receipt=None,
+                        egress_receipt_path=None,
+                    )
                 )
             if close_error is not None or receipt_error is not None:
                 detail = "egress guard receipt was not closed and validated"
@@ -566,21 +698,25 @@ class CommandAdapter:
                     return_code=result.return_code,
                     launch_error=True,
                 )
-                return replace(
+                return persist_result(
+                    replace(
+                        result,
+                        stderr=(result.stderr + (detail + "\n").encode())[-self.max_stderr_bytes :],
+                        failure_domain="infra",
+                        failure_stage=failure_stage,
+                        failure_code=failure_code or "egress_receipt_invalid",
+                        failure_summary_digest=failure_summary,
+                        failure_retryable=failure_retryable,
+                        egress_receipt=None,
+                        egress_receipt_path=receipt_path,
+                    )
+                )
+            return persist_result(
+                replace(
                     result,
-                    stderr=(result.stderr + (detail + "\n").encode())[-self.max_stderr_bytes :],
-                    failure_domain="infra",
-                    failure_stage=failure_stage,
-                    failure_code=failure_code or "egress_receipt_invalid",
-                    failure_summary_digest=failure_summary,
-                    failure_retryable=failure_retryable,
                     egress_receipt=None,
                     egress_receipt_path=receipt_path,
                 )
-            return replace(
-                result,
-                egress_receipt=None,
-                egress_receipt_path=receipt_path,
             )
 
         try:

@@ -15,12 +15,12 @@ from typing import Mapping
 
 from .adapter import AgentRequest, AgentRun, AuthorizedCommandAdapter
 from .case_contract import CaseContractError, parse_candidate_trial_output
-from .failure_taxonomy import (
-    classify_process_failure,
-    diagnostic_bytes,
-    summary_digest,
-    validate_failure_tuple,
+from .diagnostic_envelope import (
+    build_outer_process_fact,
+    derive_canary_outcome,
+    derive_inner_diagnostic,
 )
+from .failure_taxonomy import validate_failure_tuple
 from .generation_termination import (
     abort_completion_authority,
     complete_generation_lease,
@@ -37,14 +37,14 @@ from .live_boundary import LiveRunPermit
 from .egress_guard import (
     EGRESS_GUARD_ID,
     EgressGuardError,
-    egress_guard_receipt_digest,
 )
 from .egress_receipt import (
     EGRESS_RECEIPT_RECORD_TYPE,
+    EgressAttemptBinding,
     EgressReceiptError,
-    RECEIPT_COUNTER_FIELDS,
-    RECEIPT_LIMIT_FIELDS,
+    EgressReceiptValidation,
     open_safe_directory,
+    validate_egress_receipt_v2,
 )
 
 
@@ -175,6 +175,13 @@ class TransportCanaryResult:
     finished_at_utc: str = ""
     generation_termination_digest: str | None = None
     egress_receipt_digest: str | None = None
+    failure_derivation: str | None = None
+    outer_process_fact: Mapping[str, object] | None = None
+    inner_diagnostic: Mapping[str, object] | None = None
+    evidence_conflict: Mapping[str, object] | None = None
+    egress_receipt_status: str = "missing"
+    egress_receipt_self_digest: str | None = None
+    egress_artifact_file_digest: str | None = None
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
@@ -354,6 +361,13 @@ def _result_from_canonical_report(report: Mapping[str, object]) -> TransportCana
         finished_at_utc=report["finished_at_utc"],
         generation_termination_digest=report["generation_termination_digest"],
         egress_receipt_digest=report.get("egress_receipt_digest"),
+        failure_derivation=report.get("failure_derivation"),
+        outer_process_fact=report.get("outer_process_fact"),
+        inner_diagnostic=report.get("inner_diagnostic"),
+        evidence_conflict=report.get("evidence_conflict"),
+        egress_receipt_status=str(report.get("egress_receipt_status", "missing")),
+        egress_receipt_self_digest=report.get("egress_receipt_self_digest"),
+        egress_artifact_file_digest=report.get("egress_artifact_file_digest"),
     )
 
 
@@ -540,79 +554,13 @@ def build_transport_canary_prompt(*, generation: str) -> bytes:
     ).encode("utf-8")
 
 
-def _failure_from_result(
-    result: AgentRun,
-    *,
-    receipt_failure: bool = False,
-) -> tuple[str | None, str | None, str | None, bool | None, dict[str, object] | None]:
-    if result.failure_code == "receipt_persistence_failed":
-        diagnostic = {
-            "schema": "stage-d-failure-v1",
-            "stage": "launch",
-            "code": "receipt_persistence_failed",
-            "retryable": False,
-            "return_code": result.return_code,
-            "byte_count": len(result.stderr),
-            "raw_digest": _digest(result.stderr),
-        }
-        return (
-            "launch",
-            "receipt_persistence_failed",
-            _digest(
-                json.dumps(
-                    diagnostic,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                ).encode("utf-8")
-            ),
-            False,
-            diagnostic,
-        )
-    if result.stderr_overflow or result.failure_code == "output_limit_exceeded":
-        evidence = classify_process_failure(
-            stderr=result.stderr,
-            return_code=result.return_code,
-            timed_out=False,
-            overflow=True,
-        )
-    elif result.timed_out:
-        evidence = classify_process_failure(
-            stderr=result.stderr, return_code=result.return_code, timed_out=True
-        )
-    elif receipt_failure:
-        evidence = classify_process_failure(
-            stderr=b"egress guard receipt invalid",
-            return_code=result.return_code,
-            timed_out=False,
-            launch_error=True,
-        )
-    elif result.return_code != 0:
-        evidence = classify_process_failure(
-            stderr=result.stderr, return_code=result.return_code, timed_out=False
-        )
-    else:
-        evidence = classify_process_failure(
-            stderr=b"candidate output contract invalid",
-            return_code=2,
-            timed_out=False,
-        )
-    diagnostic = json.loads(diagnostic_bytes(evidence))
-    return (
-        evidence.stage,
-        evidence.code,
-        summary_digest(evidence),
-        evidence.retryable,
-        diagnostic,
-    )
-
-
 def _validate_canary_egress_receipt(
     run: AgentRun,
     *,
     root: Path,
     expected_root_identity: tuple[int, int],
-) -> str:
+    expected_binding: EgressAttemptBinding,
+) -> EgressReceiptValidation:
     """Require a canonical persisted artifact with positive closed facts."""
 
     expected_path = root / "egress" / "guard-receipt-v2.json"
@@ -688,35 +636,81 @@ def _validate_canary_egress_receipt(
         raise EgressGuardError("transport canary egress receipt is invalid") from None
     if artifact != canonical:
         raise EgressGuardError("transport canary egress artifact bytes drifted")
-    if receipt.get("self_digest") != egress_guard_receipt_digest(receipt):
-        raise EgressGuardError("transport canary egress receipt digest is invalid")
-    if receipt.get("state") != "closed":
-        raise EgressGuardError("transport canary egress receipt is not closed")
-    counters = receipt.get("counters")
     limits = receipt.get("limits")
-    if (
-        type(counters) is not dict
-        or any(type(key) is not str for key in counters)
-        or set(counters) != RECEIPT_COUNTER_FIELDS
-        or any(type(value) is not int or value < 0 for value in counters.values())
-        or type(limits) is not dict
-        or any(type(key) is not str for key in limits)
-        or set(limits) != RECEIPT_LIMIT_FIELDS
-        or any(type(value) is not int or value < 1 for value in limits.values())
-    ):
-        raise EgressGuardError("transport canary egress receipt counters are invalid")
-    if (
-        counters["connections_admitted"] < 1
-        or counters["connections_completed"] != counters["connections_admitted"]
-        or counters["tunnels_established"] < 1
-        or counters["requests_denied"] != 0
-        or counters["upstream_failures"] != 0
-        or counters["bytes_total"] < 1
-        or counters["active_connections"] != 0
-        or counters["workers_alive"] != 0
-    ):
-        raise EgressGuardError("transport canary egress receipt lacks positive success facts")
-    return _digest(artifact)
+    policy_digest = receipt.get("policy_digest")
+    if type(limits) is not dict or type(policy_digest) is not str:
+        raise EgressGuardError("transport canary egress receipt validation input is invalid")
+    try:
+        return validate_egress_receipt_v2(
+            receipt,
+            expected_binding=expected_binding,
+            expected_policy_digest=policy_digest,
+            expected_limits=limits,
+            artifact_bytes=artifact,
+        )
+    except EgressReceiptError:
+        raise EgressGuardError("transport canary egress receipt is invalid") from None
+
+
+def _read_outer_stderr_artifact(
+    run: AgentRun,
+    *,
+    root: Path,
+    expected_root_identity: tuple[int, int],
+) -> bytes:
+    root_fd = -1
+    fd = -1
+    try:
+        root_fd, root_identity = open_safe_directory(root)
+        if root_identity != expected_root_identity:
+            raise OSError
+        fd = os.open(
+            "outer-stderr.bin",
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
+        before = os.fstat(fd)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or stat.S_IMODE(before.st_mode) != 0o600
+            or before.st_nlink != 1
+            or before.st_size > 64 * 1024
+        ):
+            raise OSError
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 64 * 1024:
+                raise OSError
+            chunks.append(chunk)
+        after = os.fstat(fd)
+        if (
+            before.st_dev,
+            before.st_ino,
+            before.st_nlink,
+            before.st_size,
+        ) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_nlink,
+            after.st_size,
+        ):
+            raise OSError
+        artifact = b"".join(chunks)
+        if artifact != run.stderr:
+            raise OSError
+        return artifact
+    except (OSError, EgressReceiptError):
+        raise ValueError("outer stderr artifact is unavailable or drifted") from None
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        if root_fd >= 0:
+            os.close(root_fd)
 
 
 def _utc_now() -> str:
@@ -725,7 +719,7 @@ def _utc_now() -> str:
     )
 
 
-_REPORT_FIELDS = frozenset(
+_HISTORICAL_REPORT_FIELDS = frozenset(
     {
         "record_type",
         "experiment_generation",
@@ -762,10 +756,21 @@ _REPORT_FIELDS = frozenset(
         "report_digest",
     }
 )
-_LEGACY_REPORT_FIELDS = _REPORT_FIELDS - {"egress_receipt_digest"}
+_LEGACY_REPORT_FIELDS = _HISTORICAL_REPORT_FIELDS - {"egress_receipt_digest"}
+_LIVE_REPORT_FIELDS = _HISTORICAL_REPORT_FIELDS | frozenset(
+    {
+        "outer_process_fact",
+        "inner_diagnostic",
+        "evidence_conflict",
+        "failure_derivation",
+        "egress_receipt_status",
+        "egress_receipt_self_digest",
+        "egress_artifact_file_digest",
+    }
+)
 
 
-def validate_persisted_transport_canary_report(
+def validate_historical_persisted_transport_canary_report(
     value: object,
     *,
     expected_source_digest: str | None = None,
@@ -778,7 +783,7 @@ def validate_persisted_transport_canary_report(
         raise ValueError("transport canary report fields are not closed")
     report_fields = set(value)
     legacy_report = report_fields == _LEGACY_REPORT_FIELDS
-    if report_fields != _REPORT_FIELDS and not legacy_report:
+    if report_fields != _HISTORICAL_REPORT_FIELDS and not legacy_report:
         raise ValueError("transport canary report fields are not closed")
     if value["record_type"] != "stage-d-transport-canary-v1":
         raise ValueError("transport canary report type is invalid")
@@ -944,6 +949,204 @@ def validate_persisted_transport_canary_report(
     return dict(value)
 
 
+def validate_persisted_transport_canary_report(
+    value: object,
+    *,
+    expected_source_digest: str | None = None,
+    expected_verification_source_digest: str | None = None,
+    expected_source_record_digest: str | None = _HISTORICAL_SOURCE_RECORD_DIGEST,
+) -> dict[str, object]:
+    """Validate only the source-bound live e3/v2 report contract."""
+
+    if not isinstance(value, Mapping) or set(value) != _LIVE_REPORT_FIELDS:
+        raise ValueError("transport canary v2 report fields are not closed")
+    report = dict(value)
+    if report["record_type"] != "stage-d-transport-canary-v2":
+        raise ValueError("transport canary v2 report type is invalid")
+    if (
+        type(report["experiment_generation"]) is not str
+        or not report["experiment_generation"].endswith("-e3")
+        or _GENERATION.fullmatch(report["experiment_generation"]) is None
+    ):
+        raise ValueError("transport canary v2 generation is invalid")
+    if report["authorization_phase"] != "canary":
+        raise ValueError("transport canary v2 phase is invalid")
+    if type(report["authorization_id"]) is not str or not report["authorization_id"]:
+        raise ValueError("transport canary v2 authorization identity is invalid")
+    if report["model"] != "gpt-5.6-sol" or report["reasoning_effort"] != "high":
+        raise ValueError("transport canary v2 route is invalid")
+    for field in (
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "output_digest",
+        "prompt_digest",
+        "manifest_digest",
+        "boundary_digest",
+        "stage_d_source_digest",
+        "verification_source_digest",
+        "report_digest",
+    ):
+        if type(report[field]) is not str or re.fullmatch(
+            r"sha256:[0-9a-f]{64}", report[field]
+        ) is None:
+            raise ValueError(f"transport canary v2 {field} is invalid")
+    if expected_source_digest is not None and report["stage_d_source_digest"] != expected_source_digest:
+        raise ValueError("transport canary v2 source digest drifted")
+    if (
+        expected_verification_source_digest is not None
+        and report["verification_source_digest"] != expected_verification_source_digest
+    ):
+        raise ValueError("transport canary v2 verification source digest drifted")
+    if (
+        report["evidence_mode"] != "runtime"
+        or report["historical_projection_version"] is not None
+        or report["source_report_digest"] is not None
+    ):
+        raise ValueError("transport canary v2 evidence mode is invalid")
+    timestamps: dict[str, datetime] = {}
+    for field in ("started_at_utc", "finished_at_utc"):
+        if type(report[field]) is not str or not report[field].endswith("Z"):
+            raise ValueError(f"transport canary v2 {field} is invalid")
+        try:
+            timestamps[field] = datetime.fromisoformat(report[field][:-1] + "+00:00")
+        except ValueError:
+            raise ValueError(f"transport canary v2 {field} is invalid") from None
+    if timestamps["finished_at_utc"] < timestamps["started_at_utc"]:
+        raise ValueError("transport canary v2 finished before it started")
+    if type(report["passed"]) is not bool:
+        raise ValueError("transport canary v2 passed flag is invalid")
+    if (
+        type(report["attempt_count"]) is not int
+        or report["attempt_count"] != 1
+        or type(report["model_call_count"]) is not int
+        or report["model_call_count"] not in {0, 1}
+    ):
+        raise ValueError("transport canary v2 call counts are invalid")
+    if report["return_code"] is not None and type(report["return_code"]) is not int:
+        raise ValueError("transport canary v2 return code is invalid")
+    outcome = derive_canary_outcome(
+        outer_process_fact=report["outer_process_fact"],
+        inner_diagnostic=report["inner_diagnostic"],
+        receipt_status=report["egress_receipt_status"],
+    )
+    if "unclassified_evidence_tuple" in outcome["evidence_conflict"]["reason_codes"]:
+        raise ValueError("transport canary v2 evidence objects are malformed")
+    if report["outer_process_fact"]["return_code"] != report["return_code"]:
+        raise ValueError("transport canary v2 outer return code drifted")
+    if report["passed"] is False:
+        validate_failure_tuple(
+            report["failure_stage"],
+            report["failure_code"],
+            report["failure_retryable"],
+        )
+    if report["evidence_conflict"] != outcome["evidence_conflict"]:
+        raise ValueError("transport canary v2 evidence conflict drifted")
+    derivation = report["failure_derivation"]
+    post_process_failure = (
+        report["failure_stage"], report["failure_code"], report["failure_retryable"]
+    ) in {
+        ("candidate_output", "candidate_output_invalid", False),
+        ("authority", "completion_authority_commit_failed", False),
+    }
+    if post_process_failure:
+        if outcome["passed"] is not True or derivation != "outer_fallback":
+            raise ValueError("transport canary v2 post-process derivation is invalid")
+    else:
+        for field in (
+            "passed",
+            "failure_derivation",
+            "failure_stage",
+            "failure_code",
+            "failure_retryable",
+        ):
+            if report[field] != outcome[field]:
+                raise ValueError(f"transport canary v2 {field} derivation drifted")
+    if report["passed"] is True:
+        if any(
+            report[field] is not None
+            for field in (
+                "failure_derivation",
+                "failure_stage",
+                "failure_code",
+                "failure_retryable",
+                "failure_diagnostic",
+                "failure_summary_digest",
+                "generation_termination_digest",
+            )
+        ) or report["failure_diagnostic_status"] != "none" or report["failure_diagnostic_closure"] != "not-applicable":
+            raise ValueError("passed transport canary v2 contains failure evidence")
+    else:
+        if (
+            derivation not in {
+                "evidence_conflict",
+                "receipt_failure",
+                "accepted_inner",
+                "outer_fallback",
+            }
+            or type(report["failure_stage"]) is not str
+            or type(report["failure_code"]) is not str
+            or type(report["failure_retryable"]) is not bool
+            or type(report["failure_diagnostic"]) is not dict
+            or report["failure_diagnostic_status"] != "available"
+            or report["failure_diagnostic_closure"] != "redacted-diagnostic-digest-bound"
+            or type(report["failure_summary_digest"]) is not str
+            or type(report["generation_termination_digest"]) is not str
+        ):
+            raise ValueError("failed transport canary v2 lacks closed evidence")
+        if _json_digest(report["failure_diagnostic"]) != report["failure_summary_digest"]:
+            raise ValueError("transport canary v2 failure diagnostic digest drifted")
+        if report["failure_diagnostic"] != {
+            "stage": report["failure_stage"],
+            "code": report["failure_code"],
+            "retryable": report["failure_retryable"],
+        }:
+            raise ValueError("transport canary v2 failure diagnostic drifted")
+        if re.fullmatch(
+            r"sha256:[0-9a-f]{64}", report["generation_termination_digest"]
+        ) is None:
+            raise ValueError("transport canary v2 termination digest is invalid")
+    receipt_status = report["egress_receipt_status"]
+    if receipt_status not in {
+        "positive",
+        "policy_denied",
+        "guard_rejected",
+        "upstream_failure",
+        "no_connection",
+        "mixed",
+        "invalid",
+        "missing",
+    }:
+        raise ValueError("transport canary v2 receipt status is invalid")
+    for field in (
+        "egress_receipt_self_digest",
+        "egress_artifact_file_digest",
+        "egress_receipt_digest",
+    ):
+        candidate = report[field]
+        if candidate is not None and (
+            type(candidate) is not str
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", candidate) is None
+        ):
+            raise ValueError(f"transport canary v2 {field} is invalid")
+    if receipt_status == "missing":
+        if any(report[field] is not None for field in (
+            "egress_receipt_self_digest", "egress_artifact_file_digest", "egress_receipt_digest"
+        )):
+            raise ValueError("missing receipt has digest evidence")
+    elif receipt_status != "invalid":
+        if (
+            report["egress_receipt_self_digest"] is None
+            or report["egress_artifact_file_digest"] is None
+            or report["egress_receipt_digest"] != report["egress_artifact_file_digest"]
+        ):
+            raise ValueError("validated receipt lacks closed digests")
+    body = dict(report)
+    supplied = body.pop("report_digest")
+    if _json_digest(body) != supplied:
+        raise ValueError("transport canary v2 report digest is not self-consistent")
+    return report
+
+
 def validate_historical_canary_evidence(
     report: Mapping[str, object],
     termination: Mapping[str, object],
@@ -953,7 +1156,7 @@ def validate_historical_canary_evidence(
 ) -> None:
     """Rebuild the normalized report-to-termination provenance chain."""
 
-    validate_persisted_transport_canary_report(
+    validate_historical_persisted_transport_canary_report(
         report,
         expected_source_digest=str(report["stage_d_source_digest"]),
         expected_verification_source_digest=expected_verification_source_digest,
@@ -1065,15 +1268,24 @@ def run_transport_canary(
         phase="canary", source_root=source_root, evidence_root=root
     )
     workspace = root / "workspace"
+    nonce_digest = _digest(single_use_nonce.encode("utf-8"))
+    expected_attempt_binding = EgressAttemptBinding(
+        experiment_generation=experiment_generation,
+        authorization_id=authorization_id,
+        authorization_scope_digest=str(boundary["authorization_scope_digest"]),
+        single_use_nonce_digest=nonce_digest,
+        boundary_digest=permit.boundary_digest,
+        auth_route_contract_digest=str(boundary["auth_route_contract_digest"]),
+    )
     request = AgentRequest(
         trial_id="stage-d-transport-canary",
         workspace=workspace,
         prompt=prompt,
         timeout_seconds=120,
         environment={},
+        attempt_binding=expected_attempt_binding,
         evidence_root=root,
     )
-    nonce_digest = _digest(single_use_nonce.encode("utf-8"))
     reservation_token = prepare_completion_authority(
         _completion_reservation_binding(
             generation=experiment_generation,
@@ -1101,97 +1313,78 @@ def run_transport_canary(
             failure_retryable=False,
             invocation_started=False,
         )
-    passed = False
-    failure_stage: str | None = None
-    failure_code: str | None = None
-    failure_summary: str | None = None
-    failure_retryable: bool | None = None
-    failure_diagnostic: dict[str, object] | None = None
-    egress_receipt_digest_value: str | None = None
-    egress_receipt_valid = False
+    outer_stderr_valid = True
     try:
-        egress_receipt_digest_value = _validate_canary_egress_receipt(
+        outer_stderr = _read_outer_stderr_artifact(
             run, root=root, expected_root_identity=root_identity
         )
-        egress_receipt_valid = True
-    except (EgressGuardError, TypeError, ValueError):
-        # Receipt failure is a hard boundary failure.  It must never be
-        # converted into a successful canary merely because the candidate
-        # returned a valid-looking payload.
-        egress_receipt_valid = False
-
-    priority_failure = bool(
-        run.failure_code == "receipt_persistence_failed"
-        or run.stderr_overflow
-        or run.failure_code == "output_limit_exceeded"
-        or run.timed_out
-        or not egress_receipt_valid
+    except ValueError:
+        outer_stderr = run.stderr
+        outer_stderr_valid = False
+    outer_process_fact = build_outer_process_fact(
+        return_code=run.return_code,
+        timed_out=run.timed_out,
+        overflow=run.stderr_overflow,
+        stderr=outer_stderr,
     )
-    if priority_failure:
-        (
-            failure_stage,
-            failure_code,
-            failure_summary,
-            failure_retryable,
-            failure_diagnostic,
-        ) = _failure_from_result(
+    inner_diagnostic = derive_inner_diagnostic(outer_stderr)
+    egress_receipt_status = (
+        "missing" if run.egress_receipt_path is None else "invalid"
+    )
+    egress_receipt_self_digest: str | None = None
+    egress_artifact_file_digest: str | None = None
+    try:
+        validation = _validate_canary_egress_receipt(
             run,
-            receipt_failure=not egress_receipt_valid,
+            root=root,
+            expected_root_identity=root_identity,
+            expected_binding=expected_attempt_binding,
         )
-
-    candidate_output_valid = False
-    if failure_stage is None and run.stdout and not run.timed_out:
+        egress_receipt_status = validation.status
+        egress_receipt_self_digest = validation.self_digest
+        egress_artifact_file_digest = validation.artifact_file_digest
+    except (EgressGuardError, EgressReceiptError, TypeError, ValueError):
+        pass
+    if not outer_stderr_valid:
+        egress_receipt_status = "invalid"
+        egress_receipt_self_digest = None
+        egress_artifact_file_digest = None
+    outcome = derive_canary_outcome(
+        outer_process_fact=outer_process_fact,
+        inner_diagnostic=inner_diagnostic,
+        receipt_status=egress_receipt_status,
+    )
+    passed = bool(outcome["passed"])
+    failure_derivation = outcome["failure_derivation"]
+    failure_stage = outcome["failure_stage"]
+    failure_code = outcome["failure_code"]
+    failure_retryable = outcome["failure_retryable"]
+    evidence_conflict = outcome["evidence_conflict"]
+    if passed:
         try:
             parse_candidate_trial_output(run.stdout, channel_mode="rpc")
-            candidate_output_valid = True
         except (CaseContractError, TypeError, ValueError):
-            evidence = classify_process_failure(
-                stderr=b"candidate output contract invalid",
-                return_code=2,
-                timed_out=False,
-            )
-            (
-                failure_stage,
-                failure_code,
-                failure_summary,
-                failure_retryable,
-                failure_diagnostic,
-            ) = (
-                evidence.stage,
-                evidence.code,
-                summary_digest(evidence),
-                evidence.retryable,
-                json.loads(diagnostic_bytes(evidence)),
-            )
-    if candidate_output_valid and (
-        run.return_code == 0
-        and not run.timed_out
-        and run.failure_domain is None
-        and egress_receipt_valid
-    ):
-        passed = True
-    elif failure_stage is None:
-        (
-            failure_stage,
-            failure_code,
-            failure_summary,
-            failure_retryable,
-            failure_diagnostic,
-        ) = _failure_from_result(
-            run,
-            receipt_failure=(
-                run.failure_domain == "infra"
-                or (
-                    candidate_output_valid
-                    and run.return_code == 0
-                    and not egress_receipt_valid
-                )
-            ),
-        )
+            passed = False
+            failure_derivation = "outer_fallback"
+            failure_stage = "candidate_output"
+            failure_code = "candidate_output_invalid"
+            failure_retryable = False
+    failure_diagnostic = (
+        None
+        if passed
+        else {
+            "stage": failure_stage,
+            "code": failure_code,
+            "retryable": failure_retryable,
+        }
+    )
+    failure_summary = (
+        None if failure_diagnostic is None else _json_digest(failure_diagnostic)
+    )
     model_call_count = int(bool(run.invocation_started))
     finished_at_utc = _utc_now()
     body = {
-        "record_type": "stage-d-transport-canary-v1",
+        "record_type": "stage-d-transport-canary-v2",
         "experiment_generation": experiment_generation,
         "authorization_id": authorization_id,
         "authorization_phase": "canary",
@@ -1206,6 +1399,7 @@ def run_transport_canary(
         "failure_stage": failure_stage,
         "failure_code": failure_code,
         "failure_retryable": failure_retryable,
+        "failure_derivation": failure_derivation,
         "failure_diagnostic": failure_diagnostic,
         "failure_diagnostic_status": (
             "none" if passed else ("available" if failure_diagnostic is not None else "not-retained")
@@ -1227,7 +1421,13 @@ def run_transport_canary(
         "manifest_digest": permit.manifest_digest,
         "boundary_digest": permit.boundary_digest,
         "stage_d_source_digest": boundary.get("stage_d_source_digest"),
-        "egress_receipt_digest": egress_receipt_digest_value,
+        "outer_process_fact": outer_process_fact,
+        "inner_diagnostic": inner_diagnostic,
+        "evidence_conflict": evidence_conflict,
+        "egress_receipt_status": egress_receipt_status,
+        "egress_receipt_self_digest": egress_receipt_self_digest,
+        "egress_artifact_file_digest": egress_artifact_file_digest,
+        "egress_receipt_digest": egress_artifact_file_digest,
         "verification_source_digest": boundary.get("stage_d_source_digest"),
         "evidence_mode": "runtime",
         "historical_projection_version": None,
@@ -1280,7 +1480,7 @@ def run_transport_canary(
                 experiment_generation,
                 report_digest=report_digest,
                 report_bytes_digest=report_bytes_digest,
-                egress_receipt_digest=str(egress_receipt_digest_value),
+                egress_receipt_digest=str(egress_artifact_file_digest),
                 reservation_token=reservation_token,
                 root=generation_state_root_from_boundary(boundary),
             )
@@ -1302,6 +1502,7 @@ def run_transport_canary(
                 ).encode("utf-8")
             )
             failure_retryable = False
+            failure_derivation = "outer_fallback"
             body.pop("report_digest", None)
             body.update(
                 {
@@ -1309,6 +1510,7 @@ def run_transport_canary(
                     "failure_stage": failure_stage,
                     "failure_code": failure_code,
                     "failure_retryable": failure_retryable,
+                    "failure_derivation": failure_derivation,
                     "failure_diagnostic": failure_diagnostic,
                     "failure_diagnostic_status": "available",
                     "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
@@ -1376,7 +1578,14 @@ def run_transport_canary(
         started_at_utc=started_at_utc,
         finished_at_utc=finished_at_utc,
         generation_termination_digest=body["generation_termination_digest"],
-        egress_receipt_digest=egress_receipt_digest_value,
+        egress_receipt_digest=egress_artifact_file_digest,
+        failure_derivation=failure_derivation,
+        outer_process_fact=outer_process_fact,
+        inner_diagnostic=inner_diagnostic,
+        evidence_conflict=evidence_conflict,
+        egress_receipt_status=egress_receipt_status,
+        egress_receipt_self_digest=egress_receipt_self_digest,
+        egress_artifact_file_digest=egress_artifact_file_digest,
     )
     with _RECEIPT_LOCK:
         _ISSUED_RECEIPTS[report_digest] = result
@@ -1401,5 +1610,6 @@ __all__ = [
     "load_transport_canary_receipt",
     "persist_transport_canary_receipt",
     "run_transport_canary",
+    "validate_historical_persisted_transport_canary_report",
     "validate_persisted_transport_canary_report",
 ]

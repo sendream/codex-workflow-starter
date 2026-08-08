@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import unittest
 
 from tools.ghb_phase1b.diagnostic_envelope import (
     BRIDGE_FAILURE_PREFIX,
     DiagnosticEnvelopeError,
+    build_outer_process_fact,
     build_bridge_failure_envelope,
+    derive_canary_outcome,
+    derive_evidence_conflict,
+    derive_inner_diagnostic,
     parse_bridge_failure_stderr,
     serialize_bridge_failure_envelope,
 )
-from tools.ghb_phase1b.failure_taxonomy import FailureEvidence
+from tools.ghb_phase1b.failure_taxonomy import FailureEvidence, validate_failure_tuple
 
 
 _EMPTY_DIGEST = "sha256:" + hashlib.sha256(b"").hexdigest()
@@ -228,6 +233,196 @@ class DiagnosticEnvelopeTests(unittest.TestCase):
         oversized["padding"] = "x" * 4096
         with self.assertRaises(DiagnosticEnvelopeError):
             serialize_bridge_failure_envelope(oversized)
+
+    def test_outer_process_fact_and_inner_diagnostic_have_exact_closed_shapes(self) -> None:
+        stderr = _wire(_valid_envelope())
+        outer = build_outer_process_fact(
+            return_code=2,
+            timed_out=False,
+            overflow=False,
+            stderr=stderr,
+        )
+        self.assertEqual(
+            outer,
+            {
+                "return_code": 2,
+                "timed_out": False,
+                "overflow": False,
+                "stderr_byte_count": len(stderr),
+                "stderr_digest": "sha256:" + hashlib.sha256(stderr).hexdigest(),
+            },
+        )
+        self.assertEqual(
+            derive_inner_diagnostic(b""),
+            {"status": "absent", "envelope": None, "reason_codes": []},
+        )
+        self.assertEqual(
+            derive_inner_diagnostic(stderr),
+            {"status": "accepted", "envelope": _valid_envelope(), "reason_codes": []},
+        )
+        self.assertEqual(
+            derive_inner_diagnostic(b"not-a-diagnostic"),
+            {
+                "status": "rejected",
+                "envelope": None,
+                "reason_codes": ["non_diagnostic_stderr"],
+            },
+        )
+
+    def test_evidence_conflict_reasons_are_accumulated_sorted_and_unique(self) -> None:
+        stderr = _wire(_valid_envelope())
+        conflict = derive_evidence_conflict(
+            outer_process_fact=build_outer_process_fact(
+                return_code=0,
+                timed_out=True,
+                overflow=True,
+                stderr=stderr,
+            ),
+            inner_diagnostic=derive_inner_diagnostic(stderr),
+            receipt_status="missing",
+        )
+        self.assertEqual(conflict["status"], "conflict")
+        self.assertEqual(
+            conflict["reason_codes"],
+            [
+                "diagnostic_bridge_exit_code_mismatch",
+                "diagnostic_on_zero_exit",
+                "diagnostic_with_overflow",
+                "diagnostic_with_timeout",
+                "success_with_missing_or_invalid_receipt",
+            ],
+        )
+        self.assertEqual(
+            conflict["reason_codes"],
+            sorted(set(conflict["reason_codes"]), key=lambda item: item.encode("utf-8")),
+        )
+
+    def test_total_derivation_covers_the_complete_evidence_cartesian_product(self) -> None:
+        returns = (0, 2, None)
+        booleans = (False, True)
+        inner_statuses = ("absent", "accepted", "rejected")
+        receipt_statuses = (
+            "positive",
+            "policy_denied",
+            "guard_rejected",
+            "upstream_failure",
+            "no_connection",
+            "mixed",
+            "invalid",
+            "missing",
+        )
+        accepted_raw = _wire(_valid_envelope())
+        raw_for_inner = {
+            "absent": b"",
+            "accepted": accepted_raw,
+            "rejected": b"not-a-diagnostic",
+        }
+        derivation_counts = {
+            "evidence_conflict": 0,
+            "receipt_failure": 0,
+            "accepted_inner": 0,
+            "outer_fallback": 0,
+            "success": 0,
+        }
+        for return_code, timed_out, overflow, inner_status, receipt_status in itertools.product(
+            returns, booleans, booleans, inner_statuses, receipt_statuses
+        ):
+            with self.subTest(
+                return_code=return_code,
+                timed_out=timed_out,
+                overflow=overflow,
+                inner_status=inner_status,
+                receipt_status=receipt_status,
+            ):
+                raw = raw_for_inner[inner_status]
+                outer = build_outer_process_fact(
+                    return_code=return_code,
+                    timed_out=timed_out,
+                    overflow=overflow,
+                    stderr=raw,
+                )
+                inner = derive_inner_diagnostic(raw)
+                conflict = derive_evidence_conflict(
+                    outer_process_fact=outer,
+                    inner_diagnostic=inner,
+                    receipt_status=receipt_status,
+                )
+                expected_outer_success = (
+                    return_code == 0 and not timed_out and not overflow
+                )
+                if conflict["reason_codes"]:
+                    expected_derivation = "evidence_conflict"
+                elif receipt_status != "positive":
+                    expected_derivation = "receipt_failure"
+                elif not expected_outer_success and inner_status == "accepted":
+                    expected_derivation = "accepted_inner"
+                elif not expected_outer_success and inner_status in {"absent", "rejected"}:
+                    expected_derivation = "outer_fallback"
+                elif expected_outer_success and inner_status == "absent":
+                    expected_derivation = "success"
+                else:  # pragma: no cover - the table should expose a specification gap
+                    self.fail("the hand-derived table did not classify an evidence tuple")
+                outcome = derive_canary_outcome(
+                    outer_process_fact=outer,
+                    inner_diagnostic=inner,
+                    receipt_status=receipt_status,
+                )
+                self.assertEqual(
+                    set(outcome),
+                    {
+                        "passed",
+                        "failure_derivation",
+                        "failure_stage",
+                        "failure_code",
+                        "failure_retryable",
+                        "evidence_conflict",
+                    },
+                )
+                self.assertEqual(
+                    outcome["failure_derivation"],
+                    None if expected_derivation == "success" else expected_derivation,
+                )
+                self.assertEqual(outcome["evidence_conflict"], conflict)
+                self.assertIs(outcome["passed"], expected_derivation == "success")
+                if expected_derivation == "success":
+                    self.assertEqual(
+                        (
+                            outcome["failure_stage"],
+                            outcome["failure_code"],
+                            outcome["failure_retryable"],
+                        ),
+                        (None, None, None),
+                    )
+                else:
+                    validate_failure_tuple(
+                        outcome["failure_stage"],
+                        outcome["failure_code"],
+                        outcome["failure_retryable"],
+                    )
+                derivation_counts[expected_derivation] += 1
+        self.assertEqual(sum(derivation_counts.values()), 288)
+        self.assertTrue(all(count > 0 for count in derivation_counts.values()))
+
+    def test_unclassified_or_malformed_evidence_fails_closed(self) -> None:
+        outer = build_outer_process_fact(
+            return_code=2, timed_out=False, overflow=False, stderr=b""
+        )
+        malformed_inner = {
+            "status": "invented",
+            "envelope": None,
+            "reason_codes": [],
+        }
+        outcome = derive_canary_outcome(
+            outer_process_fact=outer,
+            inner_diagnostic=malformed_inner,
+            receipt_status="positive",
+        )
+        self.assertEqual(outcome["failure_derivation"], "evidence_conflict")
+        self.assertEqual(
+            outcome["evidence_conflict"],
+            {"status": "conflict", "reason_codes": ["unclassified_evidence_tuple"]},
+        )
+        self.assertFalse(outcome["passed"])
 
 
 if __name__ == "__main__":

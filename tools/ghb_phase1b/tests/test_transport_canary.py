@@ -16,8 +16,20 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from tools.ghb_phase1b.adapter import AgentRequest, AgentRun, AdapterError, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.adapter import (
+    AgentRequest,
+    AgentRun,
+    AdapterError,
+    AuthorizedCommandAdapter,
+    CommandAdapter,
+    _persist_outer_stderr_artifact,
+)
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary
+from tools.ghb_phase1b.diagnostic_envelope import (
+    build_bridge_failure_envelope,
+    serialize_bridge_failure_envelope,
+)
+from tools.ghb_phase1b.failure_taxonomy import FailureEvidence
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.coordinator import _json_digest
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
@@ -43,6 +55,7 @@ from tools.ghb_phase1b.transport_canary import (
     load_transport_canary_receipt,
     persist_transport_canary_receipt,
     run_transport_canary,
+    validate_historical_persisted_transport_canary_report,
     validate_persisted_transport_canary_report,
 )
 import tools.ghb_phase1b.transport_canary as transport_canary_module
@@ -99,7 +112,9 @@ def _candidate() -> bytes:
     ).encode("utf-8")
 
 
-def _closed_egress_receipt() -> dict[str, object]:
+def _closed_egress_receipt(
+    attempt_binding: object | None = None,
+) -> dict[str, object]:
     limits = {
         "max_connections": 8,
         "max_concurrent_connections": 4,
@@ -136,6 +151,16 @@ def _closed_egress_receipt() -> dict[str, object]:
         "limits": limits,
         "counters": counters,
     }
+    if attempt_binding is not None:
+        for field in (
+            "experiment_generation",
+            "authorization_id",
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
+            "boundary_digest",
+            "auth_route_contract_digest",
+        ):
+            receipt[field] = getattr(attempt_binding, field)
     receipt["self_digest"] = egress_guard_receipt_digest(receipt)
     return receipt
 
@@ -143,10 +168,13 @@ def _closed_egress_receipt() -> dict[str, object]:
 def _successful_run(
     request: AgentRequest | None = None, *, wall_ms: int = 3
 ) -> AgentRun:
-    receipt = _closed_egress_receipt()
+    receipt = _closed_egress_receipt(
+        request.attempt_binding if request is not None else None
+    )
     receipt_path = None
     if request is not None:
         assert request.evidence_root is not None
+        _persist_outer_stderr_artifact(request.evidence_root, b"")
         receipt_path, _artifact_digest = persist_egress_receipt_v2(
             request.evidence_root, receipt
         )
@@ -277,6 +305,221 @@ class TransportCanaryTests(unittest.TestCase):
     def test_agent_run_defaults_to_not_started(self) -> None:
         value = AgentRun(0, False, b"", b"", 0, None, None)
         self.assertFalse(value.invocation_started)
+
+    def test_outer_stderr_artifact_is_atomic_exact_and_no_clobber(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            root.mkdir(mode=0o700)
+            path, digest = _persist_outer_stderr_artifact(root, b"bounded-stderr")
+            self.assertEqual(path, root / "outer-stderr.bin")
+            self.assertEqual(path.read_bytes(), b"bounded-stderr")
+            self.assertEqual(
+                digest,
+                "sha256:" + hashlib.sha256(b"bounded-stderr").hexdigest(),
+            )
+            with self.assertRaises(AdapterError):
+                _persist_outer_stderr_artifact(root, b"replacement")
+            self.assertEqual(path.read_bytes(), b"bounded-stderr")
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_e3_success_report_binds_outer_inner_conflict_and_receipt_facts(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+            outer_stderr_exists = (root / "outer-stderr.bin").is_file()
+        self.assertTrue(result.passed)
+        self.assertEqual(report["record_type"], "stage-d-transport-canary-v2")
+        self.assertEqual(
+            report["outer_process_fact"],
+            {
+                "return_code": 0,
+                "timed_out": False,
+                "overflow": False,
+                "stderr_byte_count": 0,
+                "stderr_digest": "sha256:" + hashlib.sha256(b"").hexdigest(),
+            },
+        )
+        self.assertEqual(
+            report["inner_diagnostic"],
+            {"status": "absent", "envelope": None, "reason_codes": []},
+        )
+        self.assertEqual(
+            report["evidence_conflict"],
+            {"status": "none", "reason_codes": []},
+        )
+        self.assertEqual(report["failure_derivation"], None)
+        self.assertEqual(report["egress_receipt_status"], "positive")
+        self.assertEqual(
+            report["egress_artifact_file_digest"], report["egress_receipt_digest"]
+        )
+        self.assertTrue(outer_stderr_exists)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_e3_accepts_inner_envelope_without_reclassifying_bridge_stderr_text(
+        self, run: mock.Mock
+    ) -> None:
+        envelope = build_bridge_failure_envelope(
+            FailureEvidence(
+                "authentication",
+                "authentication_rejected",
+                False,
+                1,
+                0,
+                "sha256:" + hashlib.sha256(b"").hexdigest(),
+            )
+        )
+        stderr = serialize_bridge_failure_envelope(envelope)
+
+        def failed(request: AgentRequest) -> AgentRun:
+            successful = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            _persist_outer_stderr_artifact(request.evidence_root, stderr)
+            return AgentRun(
+                2,
+                False,
+                b"",
+                stderr,
+                3,
+                None,
+                "candidate",
+                invocation_started=True,
+                egress_receipt_path=successful.egress_receipt_path,
+            )
+
+        run.side_effect = failed
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+        self.assertFalse(result.passed)
+        self.assertEqual(report["failure_derivation"], "accepted_inner")
+        self.assertEqual(
+            (result.failure_stage, result.failure_code, result.failure_retryable),
+            ("authentication", "authentication_rejected", False),
+        )
+        self.assertEqual(report["inner_diagnostic"]["status"], "accepted")
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_e3_rejected_inner_uses_closed_outer_fallback_not_stderr_text(
+        self, run: mock.Mock
+    ) -> None:
+        stderr = b"api key SECRET must never influence classification"
+
+        def failed(request: AgentRequest) -> AgentRun:
+            successful = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            _persist_outer_stderr_artifact(request.evidence_root, stderr)
+            return AgentRun(
+                2,
+                False,
+                b"",
+                stderr,
+                3,
+                None,
+                "candidate",
+                "authentication",
+                "authentication_rejected",
+                None,
+                False,
+                invocation_started=True,
+                egress_receipt_path=successful.egress_receipt_path,
+            )
+
+        run.side_effect = failed
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["failure_derivation"], "outer_fallback")
+        self.assertEqual(report["inner_diagnostic"]["status"], "rejected")
+        self.assertEqual(
+            (result.failure_stage, result.failure_code, result.failure_retryable),
+            ("provider", "unknown_nonzero_exit", False),
+        )
+
+    def test_live_v2_and_historical_v1_reports_have_separate_validators(self) -> None:
+        historical = json.loads(
+            (
+                Path.cwd()
+                / "docs/evidence/20260804-ghb-stage-d-transport-canary-result.json"
+            ).read_text(encoding="utf-8")
+        )
+        validate_historical_persisted_transport_canary_report(
+            historical,
+            expected_source_digest=historical["stage_d_source_digest"],
+            expected_verification_source_digest=historical["verification_source_digest"],
+        )
+        with self.assertRaises(ValueError):
+            validate_persisted_transport_canary_report(
+                historical,
+                expected_source_digest=historical["stage_d_source_digest"],
+            )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_v2_report_rejects_self_consistent_malformed_evidence_objects(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=root,
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+            report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
+        malformed_outer = dict(report["outer_process_fact"])
+        malformed_outer["producer_status"] = "pass"
+        diagnostic = {
+            "stage": "provider",
+            "code": "unknown_nonzero_exit",
+            "retryable": False,
+        }
+        report.update(
+            {
+                "passed": False,
+                "outer_process_fact": malformed_outer,
+                "evidence_conflict": {
+                    "status": "conflict",
+                    "reason_codes": ["unclassified_evidence_tuple"],
+                },
+                "failure_derivation": "evidence_conflict",
+                "failure_stage": "provider",
+                "failure_code": "unknown_nonzero_exit",
+                "failure_retryable": False,
+                "failure_diagnostic": diagnostic,
+                "failure_diagnostic_status": "available",
+                "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
+                "failure_summary_digest": _json_digest(diagnostic),
+                "generation_termination_digest": "sha256:" + "1" * 64,
+            }
+        )
+        report["report_digest"] = _json_digest(
+            {key: value for key, value in report.items() if key != "report_digest"}
+        )
+        with self.assertRaises(ValueError):
+            validate_persisted_transport_canary_report(report)
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_phase_entry_freezes_exact_private_evidence_root_into_request(
@@ -430,7 +673,7 @@ class TransportCanaryTests(unittest.TestCase):
         )
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
-    def test_overflow_precedes_receipt_invalid_and_malformed_stdout(
+    def test_receipt_invalid_precedes_overflow_and_malformed_stdout(
         self, run: mock.Mock
     ) -> None:
         run.return_value = AgentRun(
@@ -447,7 +690,7 @@ class TransportCanaryTests(unittest.TestCase):
             )
         self.assertEqual(
             (result.failure_stage, result.failure_code, result.failure_retryable),
-            ("protocol", "output_limit_exceeded", False),
+            ("launch", "receipt_persistence_failed", False),
         )
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
@@ -559,7 +802,7 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertTrue((root / "canary-report.json").is_file())
             self.assertFalse((root / "screen").exists())
             report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
-            self.assertEqual(report["record_type"], "stage-d-transport-canary-v1")
+            self.assertEqual(report["record_type"], "stage-d-transport-canary-v2")
             self.assertEqual(report["egress_receipt_digest"], result.egress_receipt_digest)
             self.assertIsNotNone(report["egress_receipt_digest"])
             self.assertEqual(
@@ -804,10 +1047,10 @@ class TransportCanaryTests(unittest.TestCase):
         def malformed(request: AgentRequest) -> AgentRun:
             persisted = _successful_run(request)
             return AgentRun(
-                2,
+                0,
                 False,
                 b"not-json",
-                b"secret=hidden",
+                b"",
                 3,
                 None,
                 "candidate",
@@ -835,6 +1078,9 @@ class TransportCanaryTests(unittest.TestCase):
     ) -> None:
         def overflow(request: AgentRequest) -> AgentRun:
             persisted = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            _persist_outer_stderr_artifact(request.evidence_root, b"x" * 32)
             return AgentRun(
                 -15,
                 False,
@@ -962,7 +1208,7 @@ class TransportCanaryTests(unittest.TestCase):
             ).read_text(encoding="utf-8")
         )
         with self.assertRaises(ValueError):
-            validate_persisted_transport_canary_report(
+            validate_historical_persisted_transport_canary_report(
                 report,
                 expected_source_digest=report["stage_d_source_digest"],
                 expected_verification_source_digest="sha256:" + "0" * 64,
@@ -981,7 +1227,7 @@ class TransportCanaryTests(unittest.TestCase):
                 / "docs/evidence/20260804-ghb-stage-d-generation-termination.json"
             ).read_text(encoding="utf-8")
         )
-        validate_persisted_transport_canary_report(
+        validate_historical_persisted_transport_canary_report(
             report,
             expected_source_digest=report["stage_d_source_digest"],
             expected_verification_source_digest=report["verification_source_digest"],
