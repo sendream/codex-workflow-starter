@@ -36,6 +36,8 @@ from .codex_bridge import (
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
+from .auth_route import AuthRouteError, validate_auth_route_contract
+from .generation_contract import LIVE_SOL_HIGH_GENERATION
 
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
@@ -70,7 +72,7 @@ _IDENTITY_FIELDS = frozenset(
     }
 )
 _CONTRACT_FIELDS = frozenset({"artifact", "digest"})
-_CONTRACT_NAMES = ("endpoint", "configuration", "resource")
+_CONTRACT_NAMES = ("endpoint", "configuration", "resource", "auth_route")
 _AUTH_PHASES = ("canary", "screen", "formal")
 _AUTH_FIELDS = frozenset(
     {
@@ -117,6 +119,7 @@ _CONFIGURATION_ARTIFACT_FIELDS = frozenset(
         "model",
         "reasoning_effort",
         "endpoint_contract_digest",
+        "auth_route_contract_digest",
         "argv_mode",
         "codex_exec",
         "outer_sandbox",
@@ -154,7 +157,7 @@ _RESOURCE_ARTIFACT_FIELDS = frozenset(
 )
 
 _EXPECTED_SUITE_GENERATION = "ghb-calibration-v2-g10"
-_EXPECTED_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
+_EXPECTED_EXPERIMENT_GENERATION = LIVE_SOL_HIGH_GENERATION
 _EXPECTED_MODEL = "gpt-5.6-sol"
 _EXPECTED_REASONING_EFFORT = "high"
 _EXPECTED_FROZEN_BENCHMARK = "021ed4e0196d7149084f905453fae443510cf14e"
@@ -461,10 +464,50 @@ def _validate_resource_artifact(value: object) -> None:
     _validate_token_accounting(artifact["token_accounting"], "contracts.resource.artifact.token_accounting")
 
 
-def _validate_contracts(value: object) -> None:
+def _validate_auth_route_artifact(
+    value: object,
+    *,
+    endpoint_contract: Mapping[str, object],
+    configuration_contract: Mapping[str, object],
+    identity: Mapping[str, object],
+    runtime: Mapping[str, object],
+) -> None:
+    try:
+        route = validate_auth_route_contract(_require_mapping(value, "contracts.auth_route.artifact"))
+    except (AuthRouteError, MaterialsError) as error:
+        raise MaterialsError("auth route contract is invalid") from error
+    endpoint = _require_mapping(endpoint_contract["artifact"], "contracts.endpoint.artifact")
+    configuration = _require_mapping(
+        configuration_contract["artifact"], "contracts.configuration.artifact"
+    )
+    provider_home = _require_mapping(runtime["provider_home"], "runtime.provider_home")
+    if route["experiment_generation"] != identity["experiment_generation"]:
+        raise MaterialsError("auth route generation drifted from identity")
+    if route["experiment_generation"] != configuration["experiment_generation"]:
+        raise MaterialsError("auth route generation drifted from configuration")
+    if route["provider_id"] != endpoint["provider_id"]:
+        raise MaterialsError("auth route provider drifted from endpoint")
+    if route["endpoint_contract_digest"] != endpoint_contract["digest"]:
+        raise MaterialsError("auth route endpoint digest drifted")
+    if route["endpoint_contract_digest"] != configuration["endpoint_contract_digest"]:
+        raise MaterialsError("auth route endpoint configuration binding drifted")
+    if configuration["auth_route_contract_digest"] != route["self_digest"]:
+        raise MaterialsError("configuration auth route digest is not bound")
+    if route["provider_home_digest"] != runtime["codex_home_digest"]:
+        raise MaterialsError("auth route Home digest drifted from runtime")
+    if route["provider_home_digest"] != provider_home["digest"]:
+        raise MaterialsError("auth route Provider Home digest drifted")
+
+
+def _validate_contracts(
+    value: object,
+    *,
+    identity: Mapping[str, object],
+    runtime: Mapping[str, object],
+) -> None:
     contracts = _require_mapping(value, "contracts")
     if set(contracts) != set(_CONTRACT_NAMES):
-        raise MaterialsError("contracts must contain endpoint/configuration/resource")
+        raise MaterialsError("contracts must contain endpoint/configuration/resource/auth_route")
     for name in _CONTRACT_NAMES:
         contract = _require_mapping(contracts[name], f"contracts.{name}")
         _closed(contract, _CONTRACT_FIELDS, f"contracts.{name}")
@@ -476,14 +519,29 @@ def _validate_contracts(value: object) -> None:
         else:
             canonical_material_bytes(artifact)
             _validate_digest(digest, f"contracts.{name}.digest")
-            if digest != canonical_material_digest(artifact):
+            if name == "auth_route":
+                if digest != _require_mapping(artifact, "contracts.auth_route.artifact").get(
+                    "self_digest"
+                ):
+                    raise MaterialsError("contracts.auth_route.digest does not match route self_digest")
+            elif digest != canonical_material_digest(artifact):
                 raise MaterialsError(f"contracts.{name}.digest does not match artifact")
             if name == "endpoint":
                 _validate_endpoint_artifact(artifact)
             elif name == "configuration":
                 _validate_configuration_artifact(artifact, contracts["endpoint"])
-            else:
+            elif name == "resource":
                 _validate_resource_artifact(artifact)
+    auth_route = contracts["auth_route"]
+    if auth_route["artifact"] is None:
+        raise MaterialsError("auth route contract is required")
+    _validate_auth_route_artifact(
+        auth_route["artifact"],
+        endpoint_contract=contracts["endpoint"],
+        configuration_contract=contracts["configuration"],
+        identity=identity,
+        runtime=runtime,
+    )
 
 
 def _validate_identity(value: object) -> None:
@@ -700,7 +758,11 @@ def _validate_materials(value: object, *, verify_host_artifacts: bool) -> dict[s
         raise MaterialsError("materials draft must remain prepared-not-authorized")
     _scan_non_secret(root)
     _validate_identity(root["identity"])
-    _validate_contracts(root["contracts"])
+    _validate_contracts(
+        root["contracts"],
+        identity=_require_mapping(root["identity"], "identity"),
+        runtime=_require_mapping(root["runtime"], "runtime"),
+    )
     _validate_runtime(root["runtime"], verify_host_artifacts=verify_host_artifacts)
     _validate_authorization_drafts(root["authorization_drafts"])
     preflight = _require_mapping(root["preflight"], "preflight")

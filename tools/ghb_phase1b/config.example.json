@@ -1,12 +1,34 @@
 {
   "record_type": "stage_d_live_config_example",
   "suite_generation": "ghb-calibration-v2-g10",
+  "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
   "approved_executable": "/usr/bin/false",
   "outer_executable_digest": "operator-supplied-at-live-authorization",
   "approved_argv": ["/usr/bin/false"],
   "requested_model": "operator-supplied-at-live-authorization",
   "accepted_model": "operator-supplied-at-live-authorization",
   "endpoint": "operator-supplied-at-live-authorization",
+  "auth_mode": "chatgpt",
+  "auth_metadata_digest": "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+  "provider_home_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "auth_route_contract_digest": "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a",
+  "auth_route_contract": {
+    "record_type": "stage_d_auth_egress_route_contract_v1",
+    "contract_id": "stage-d-chatgpt-route-v1",
+    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+    "provider_id": "openai",
+    "endpoint_contract_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "auth_mode": "chatgpt",
+    "auth_metadata_digest": "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+    "provider_home_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "connect_host": "chatgpt.com",
+    "connect_port": 443,
+    "sni_host": "chatgpt.com",
+    "path_observation": "/backend-api",
+    "path_enforced": false,
+    "credential_material": "excluded",
+    "self_digest": "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a"
+  },
   "provider_observation": {
     "provider_epoch": {
       "availability": "unavailable",
@@ -27,5 +49,5 @@
   "token_accounting": "measured-or-unavailable",
   "screen_trial_cap": 40,
   "formal_trial_cap": 120,
-  "credentials": "never store credentials in this file"
+  "credential_material": "excluded"
 }

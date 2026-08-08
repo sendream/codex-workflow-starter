@@ -17,15 +17,87 @@ from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 
 
 TEMPLATE = Path(__file__).parents[3] / "docs/evidence/20260804-ghb-stage-d-canary-materials-template.json"
+E3_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+AUTH_METADATA_DIGEST = (
+    "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+)
+AUTH_ROUTE_DIGEST = (
+    "sha256:637201adbc77e768b0b3843d7f08278be5fb5443c4294665bba5f0e600351759"
+)
+
+
+def _route_digest(value: dict[str, object]) -> str:
+    body = dict(value)
+    body.pop("self_digest", None)
+    return canonical_material_digest(body)
+
+
+def _valid_e3_materials() -> dict[str, object]:
+    value = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    value["identity"]["experiment_generation"] = E3_GENERATION
+    value["identity"]["stage_d_source_digest"] = stage_d_source_digest(Path.cwd())
+    route = {
+        "record_type": "stage_d_auth_egress_route_contract_v1",
+        "contract_id": "stage-d-chatgpt-route-v1",
+        "experiment_generation": E3_GENERATION,
+        "provider_id": "openai",
+        "endpoint_contract_digest": value["contracts"]["endpoint"]["digest"],
+        "auth_mode": "chatgpt",
+        "auth_metadata_digest": AUTH_METADATA_DIGEST,
+        "provider_home_digest": value["runtime"]["codex_home_digest"],
+        "connect_host": "chatgpt.com",
+        "connect_port": 443,
+        "sni_host": "chatgpt.com",
+        "path_observation": "/backend-api",
+        "path_enforced": False,
+        "credential_material": "excluded",
+        "self_digest": AUTH_ROUTE_DIGEST,
+    }
+    value["contracts"]["auth_route"] = {
+        "artifact": route,
+        "digest": AUTH_ROUTE_DIGEST,
+    }
+    configuration = value["contracts"]["configuration"]["artifact"]
+    configuration["experiment_generation"] = E3_GENERATION
+    configuration["auth_route_contract_digest"] = AUTH_ROUTE_DIGEST
+    value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
+    return value
+
+
+def _rebind_auth_route(value: dict[str, object]) -> None:
+    route = value["contracts"]["auth_route"]["artifact"]
+    route["endpoint_contract_digest"] = value["contracts"]["endpoint"]["digest"]
+    route["provider_home_digest"] = value["runtime"]["codex_home_digest"]
+    route["self_digest"] = _route_digest(route)
+    value["contracts"]["auth_route"]["digest"] = route["self_digest"]
+    configuration = value["contracts"]["configuration"]["artifact"]
+    configuration["auth_route_contract_digest"] = route["self_digest"]
+    value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
 
 
 class MaterialsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        source_digest = stage_d_source_digest(Path.cwd())
+        fixture_head = json.loads(TEMPLATE.read_text(encoding="utf-8"))["identity"][
+            "runtime_implementation_head"
+        ]
+        self._source_at_commit = mock.patch(
+            "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
+            side_effect=lambda commit: (
+                source_digest if commit == fixture_head else "sha256:" + "0" * 64
+            ),
+        )
+        self._source_at_commit.start()
+
+    def tearDown(self) -> None:
+        self._source_at_commit.stop()
+
     def test_draft_validation_is_credential_free(self) -> None:
         with mock.patch(
             "tools.ghb_phase1b.materials.digest_codex_home",
             side_effect=AssertionError("draft validation must not read Home bytes"),
         ):
-            value = load_materials_template(TEMPLATE)
+            value = validate_materials_draft(_valid_e3_materials())
             self.assertEqual(value["status"], "prepared-not-authorized")
 
     def test_canonical_material_digest_is_deterministic_and_rejects_nan(self) -> None:
@@ -36,16 +108,46 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             canonical_material_bytes({"value": math.nan})
 
-    def test_committed_template_is_a_non_authorizing_draft(self) -> None:
-        value = load_materials_template(TEMPLATE)
+    def test_valid_e3_materials_are_a_non_authorizing_draft(self) -> None:
+        value = _valid_e3_materials()
         result = validate_materials_draft(value)
         self.assertEqual(result["status"], "prepared-not-authorized")
         self.assertEqual(result["identity"]["stage_d_source_digest"], stage_d_source_digest(Path.cwd()))
+        self.assertEqual(
+            result["contracts"]["configuration"]["artifact"]["auth_route_contract_digest"],
+            result["contracts"]["auth_route"]["artifact"]["self_digest"],
+        )
         self.assertFalse(result["authorization_drafts"]["canary"]["user_authorized"])
         self.assertIsNone(result["authorization_drafts"]["canary"]["authorization_scope_digest"])
 
+    def test_missing_fourth_contract_is_rejected(self) -> None:
+        value = _valid_e3_materials()
+        del value["contracts"]["auth_route"]
+        with self.assertRaisesRegex(MaterialsError, "endpoint/configuration/resource/auth_route"):
+            validate_materials_draft(value)
+
+    def test_configuration_auth_route_digest_mismatch_is_rejected(self) -> None:
+        value = _valid_e3_materials()
+        configuration = value["contracts"]["configuration"]["artifact"]
+        configuration["auth_route_contract_digest"] = "sha256:" + "f" * 64
+        value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
+        with self.assertRaisesRegex(MaterialsError, "configuration auth route digest"):
+            validate_materials_draft(value)
+
+    def test_e2_auth_route_object_is_rejected_after_digest_recomputation(self) -> None:
+        value = _valid_e3_materials()
+        route = value["contracts"]["auth_route"]["artifact"]
+        route["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e2"
+        route["self_digest"] = _route_digest(route)
+        value["contracts"]["auth_route"]["digest"] = route["self_digest"]
+        configuration = value["contracts"]["configuration"]["artifact"]
+        configuration["auth_route_contract_digest"] = route["self_digest"]
+        value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
+        with self.assertRaisesRegex(MaterialsError, "auth route contract is invalid"):
+            validate_materials_draft(value)
+
     def test_contract_digest_drift_is_rejected(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["contracts"]["configuration"]["artifact"] = {
             "record_type": "stage_d_configuration_contract_v1",
             "model": "gpt-5.6-sol",
@@ -54,7 +156,7 @@ class MaterialsTests(unittest.TestCase):
             validate_materials_draft(value)
 
     def test_contract_semantics_reject_secret_like_and_wrong_shape_artifacts(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["contracts"]["endpoint"]["artifact"] = {"client_secret": "opaque"}
         value["contracts"]["endpoint"]["digest"] = canonical_material_digest(
             value["contracts"]["endpoint"]["artifact"]
@@ -63,7 +165,7 @@ class MaterialsTests(unittest.TestCase):
             validate_materials_draft(value)
 
     def test_conditional_provider_observation_is_explicit(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         endpoint = {
             "record_type": "stage_d_endpoint_contract_v2",
             "endpoint": "openai-public-api-v1",
@@ -95,9 +197,7 @@ class MaterialsTests(unittest.TestCase):
         value["contracts"]["configuration"]["artifact"]["endpoint_contract_digest"] = value[
             "contracts"
         ]["endpoint"]["digest"]
-        value["contracts"]["configuration"]["digest"] = canonical_material_digest(
-            value["contracts"]["configuration"]["artifact"]
-        )
+        _rebind_auth_route(value)
         result = validate_materials_draft(value)
         self.assertEqual(
             result["contracts"]["endpoint"]["artifact"]["provider_observation"]["provider_epoch"]["availability"],
@@ -105,7 +205,7 @@ class MaterialsTests(unittest.TestCase):
         )
 
     def test_provider_epoch_literal_placeholder_is_rejected(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         endpoint = {
             "record_type": "stage_d_endpoint_contract_v2",
             "endpoint": "openai-public-api-v1",
@@ -132,7 +232,7 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["contracts"]["endpoint"]["artifact"] = {
             "record_type": "unexpected",
             "endpoint": "logical-endpoint",
@@ -144,7 +244,7 @@ class MaterialsTests(unittest.TestCase):
             validate_materials_draft(value)
 
     def test_token_accounting_does_not_allow_estimation_or_wall_time(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["token_accounting"] = {
             "mode": "unavailable",
             "source": "wall-time-estimate",
@@ -154,7 +254,7 @@ class MaterialsTests(unittest.TestCase):
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["token_accounting"] = {
             "mode": "measured",
             "source": "provider-explicit-usage-channel",
@@ -165,7 +265,7 @@ class MaterialsTests(unittest.TestCase):
             validate_materials_draft(value)
 
     def test_fixed_generation_schedule_and_hard_stops_are_closed(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["identity"]["experiment_generation"] = "wrong-generation"
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
@@ -180,25 +280,25 @@ class MaterialsTests(unittest.TestCase):
             (15, "max"),
         )
         for index, replacement in mutations:
-            value = load_materials_template(TEMPLATE)
+            value = _valid_e3_materials()
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
                     validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["provider_home"]["digest"] = "sha256:" + "0" * 64
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["outer_executable_digest"] = "sha256:" + "0" * 64
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
     def test_populated_argv_rejects_unresolved_cli_or_home_paths(self) -> None:
         for index, replacement in ((3, "/bin/sh"), (5, "/")):
-            value = load_materials_template(TEMPLATE)
+            value = _valid_e3_materials()
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
@@ -212,13 +312,13 @@ class MaterialsTests(unittest.TestCase):
             "codex_home_digest": None,
         }
         for field, replacement in mutations.items():
-            value = load_materials_template(TEMPLATE)
+            value = _valid_e3_materials()
             value["runtime"][field] = replacement
             with self.subTest(field=field):
                 with self.assertRaises(MaterialsError):
                     validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["provider_home"]["digest"] = None
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
@@ -231,63 +331,63 @@ class MaterialsTests(unittest.TestCase):
             (5, "/"),
         )
         for index, replacement in mutations:
-            value = load_materials_template(TEMPLATE)
+            value = _valid_e3_materials()
             value["runtime"]["approved_argv"][index] = replacement
             with self.subTest(index=index):
                 with self.assertRaises(MaterialsError):
                     validate_materials_draft(value)
 
     def test_hard_stops_explicitly_require_external_authority_deployment(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         self.assertIn(
             "missing external Completion Authority deployment evidence and cross-UID/GID probe/prepare/commit/verify/abort/restart/reject matrix",
             value["hard_stops"],
         )
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["schedule_digests"]["extra"] = value["runtime"]["schedule_digests"]["screen"]
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["hard_stops"] = value["hard_stops"][:-1]
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
     def test_materials_draft_keeps_authorization_id_empty(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["authorization_drafts"]["canary"]["authorization_id"] = "draft-id"
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
     def test_identity_and_schedule_digests_are_bound(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["identity"]["runtime_implementation_head"] = "0" * 40
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["identity"]["runtime_implementation_head"] = "31b4e9cdaf368c38615dc8a818350b59ac6ea64b"
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["identity"]["stage_d_source_digest"] = "sha256:" + "0" * 64
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["schedule_digests"]["screen"] = "sha256:" + "0" * 64
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
     def test_authorization_or_secret_material_is_rejected(self) -> None:
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["authorization_drafts"]["canary"]["user_authorized"] = True
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)
 
-        value = load_materials_template(TEMPLATE)
+        value = _valid_e3_materials()
         value["runtime"]["provider_home"]["api_key"] = "sk-test"
         with self.assertRaises(MaterialsError):
             validate_materials_draft(value)

@@ -32,6 +32,12 @@ from .authority_deployment import (
     AuthorityDeploymentError,
     verify_authority_deployment_binding,
 )
+from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
+from .auth_route import (
+    AuthRouteError,
+    build_auth_route_contract,
+    validate_auth_route_contract,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -77,9 +83,11 @@ def validate_runtime_artifacts(
             raise ManifestError("external authority attestation requires a pinned runtime commit")
         if not isinstance(packet.get("stage_d_source_digest"), str):
             raise ManifestError("external authority attestation requires a pinned source digest")
-    if set(runtime_artifacts) != {"endpoint", "configuration", "resource", "authority"}:
+    if set(runtime_artifacts) != {
+        "endpoint", "configuration", "resource", "auth_route", "authority"
+    }:
         raise ManifestError("runtime artifact fields are not closed")
-    for name in ("endpoint", "configuration", "resource"):
+    for name in ("endpoint", "configuration", "resource", "auth_route"):
         value = runtime_artifacts[name]
         if not isinstance(value, Mapping) or not value:
             raise ManifestError(f"runtime {name} contract must be a non-empty object")
@@ -87,6 +95,12 @@ def validate_runtime_artifacts(
     _validate_endpoint_runtime_artifact(endpoint, packet)
     _validate_configuration_runtime_artifact(runtime_artifacts["configuration"], packet)
     _validate_resource_runtime_artifact(runtime_artifacts["resource"])
+    route = _validate_auth_route_runtime_artifact(
+        runtime_artifacts["auth_route"],
+        packet=packet,
+        endpoint=endpoint,
+        configuration=runtime_artifacts["configuration"],
+    )
     authority = runtime_artifacts["authority"]
     if not isinstance(authority, Mapping) or set(authority) != {"contract", "evidence"}:
         raise ManifestError("runtime authority artifact fields are not closed")
@@ -118,6 +132,7 @@ def validate_runtime_artifacts(
         result[f"{name}_digest"] = digest
     result["authority_deployment_contract_digest"] = str(binding["contract_digest"])
     result["authority_deployment_evidence_digest"] = str(evidence_digest)
+    result["auth_route_contract_digest"] = str(route["self_digest"])
     return result
 
 
@@ -163,7 +178,7 @@ def _validate_configuration_runtime_artifact(
         raise ManifestError("runtime configuration contract must be an object")
     expected = {
         "record_type", "experiment_generation", "model", "reasoning_effort",
-        "endpoint_contract_digest", "argv_mode", "codex_exec", "outer_sandbox",
+        "endpoint_contract_digest", "auth_route_contract_digest", "argv_mode", "codex_exec", "outer_sandbox",
         "environment_allowlist", "provider_home_policy", "network_policy",
         "network_policy_digest", "egress_guard", "egress_guard_digest",
     }
@@ -176,6 +191,8 @@ def _validate_configuration_runtime_artifact(
         raise ManifestError("runtime configuration route drifted")
     if value["endpoint_contract_digest"] != packet.get("endpoint_digest"):
         raise ManifestError("runtime configuration endpoint binding drifted")
+    if value["auth_route_contract_digest"] != packet.get("auth_route_contract_digest"):
+        raise ManifestError("runtime configuration auth route binding drifted")
     if value["argv_mode"] != "closed" or value["outer_sandbox"] != "bubblewrap-read-scope-v1":
         raise ManifestError("runtime configuration execution boundary drifted")
     if value["environment_allowlist"] != []:
@@ -248,10 +265,75 @@ def _validate_resource_runtime_artifact(value: object) -> None:
         raise ManifestError("runtime token accounting contract drifted")
 
 
+def _validate_auth_route_runtime_artifact(
+    value: object,
+    *,
+    packet: Mapping[str, object],
+    endpoint: Mapping[str, object],
+    configuration: Mapping[str, object],
+) -> dict[str, object]:
+    try:
+        route = validate_auth_route_contract(value)  # type: ignore[arg-type]
+    except (AuthRouteError, TypeError, ValueError) as error:
+        raise ManifestError("runtime auth route contract is invalid") from error
+    comparisons = {
+        "experiment_generation": packet.get("experiment_generation"),
+        "auth_mode": packet.get("auth_mode"),
+        "auth_metadata_digest": packet.get("auth_metadata_digest"),
+        "provider_home_digest": packet.get("provider_home_digest"),
+    }
+    for field, expected in comparisons.items():
+        if route[field] != expected:
+            raise ManifestError(f"runtime auth route {field} drifted")
+    if route["provider_id"] != endpoint.get("provider_id"):
+        raise ManifestError("runtime auth route provider drifted")
+    if route["endpoint_contract_digest"] != packet.get("endpoint_digest"):
+        raise ManifestError("runtime auth route endpoint digest drifted")
+    if route["endpoint_contract_digest"] != configuration.get("endpoint_contract_digest"):
+        raise ManifestError("runtime auth route endpoint configuration binding drifted")
+    if route["provider_home_digest"] != packet.get("codex_home_digest"):
+        raise ManifestError("runtime auth route Home digest drifted")
+    if route["self_digest"] != packet.get("auth_route_contract_digest"):
+        raise ManifestError("runtime auth route digest drifted")
+    if route["self_digest"] != configuration.get("auth_route_contract_digest"):
+        raise ManifestError("runtime configuration auth route binding drifted")
+    return route
+
+
 def _require_digest(value: object, label: str) -> str:
     if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
         raise ManifestError(f"{label} must be a sha256 digest")
     return value
+
+
+def _validate_manifest_auth_route_bindings(
+    *,
+    endpoint_digest: str,
+    codex_home_digest: str,
+    auth_mode: str,
+    auth_metadata_digest: str,
+    provider_home_digest: str,
+    auth_route_contract_digest: str,
+) -> None:
+    if provider_home_digest != codex_home_digest:
+        raise ManifestError("provider_home_digest must equal codex_home_digest")
+    try:
+        route = build_auth_route_contract(
+            provider_id="openai",
+            endpoint_contract_digest=endpoint_digest,
+            auth_metadata={
+                "record_type": AUTH_METADATA_RECORD_TYPE,
+                "auth_contract_id": AUTH_CONTRACT_ID,
+                "auth_mode": auth_mode,
+                "auth_metadata_digest": auth_metadata_digest,
+            },
+            provider_home_digest=provider_home_digest,
+        )
+        route = validate_auth_route_contract(route)
+    except AuthRouteError as error:
+        raise ManifestError("manifest auth route bindings are invalid") from error
+    if route["self_digest"] != auth_route_contract_digest:
+        raise ManifestError("manifest auth route contract digest drifted")
 
 
 def build_stage_d_manifest(
@@ -268,6 +350,10 @@ def build_stage_d_manifest(
     outer_executable_digest: str,
     codex_binary_digest: str,
     codex_home_digest: str,
+    auth_mode: str,
+    auth_metadata_digest: str,
+    provider_home_digest: str,
+    auth_route_contract_digest: str,
     stage_d_source_digest: str,
     stage_d_prelive_review_digest: str,
     authority_deployment_contract_digest: str = "sha256:" + "0" * 64,
@@ -304,12 +390,23 @@ def build_stage_d_manifest(
         ("outer_executable_digest", outer_executable_digest),
         ("codex_binary_digest", codex_binary_digest),
         ("codex_home_digest", codex_home_digest),
+        ("auth_metadata_digest", auth_metadata_digest),
+        ("provider_home_digest", provider_home_digest),
+        ("auth_route_contract_digest", auth_route_contract_digest),
         ("stage_d_source_digest", stage_d_source_digest),
         ("stage_d_prelive_review_digest", stage_d_prelive_review_digest),
         ("authority_deployment_contract_digest", authority_deployment_contract_digest),
         ("authority_deployment_evidence_digest", authority_deployment_evidence_digest),
     ):
         _require_digest(value, label)
+    _validate_manifest_auth_route_bindings(
+        endpoint_digest=endpoint_digest,
+        codex_home_digest=codex_home_digest,
+        auth_mode=auth_mode,
+        auth_metadata_digest=auth_metadata_digest,
+        provider_home_digest=provider_home_digest,
+        auth_route_contract_digest=auth_route_contract_digest,
+    )
     return {
         "record_type": "phase1b-experiment-manifest",
         "manifest_version": 1,
@@ -329,6 +426,10 @@ def build_stage_d_manifest(
         "outer_executable_digest": outer_executable_digest,
         "codex_binary_digest": codex_binary_digest,
         "codex_home_digest": codex_home_digest,
+        "auth_mode": auth_mode,
+        "auth_metadata_digest": auth_metadata_digest,
+        "provider_home_digest": provider_home_digest,
+        "auth_route_contract_digest": auth_route_contract_digest,
         "stage_d_source_digest": stage_d_source_digest,
         "stage_d_prelive_review_digest": stage_d_prelive_review_digest,
         "authority_deployment_contract_digest": authority_deployment_contract_digest,
@@ -344,6 +445,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "endpoint_digest", "configuration_digest", "provider_observation",
         "resource_contract_digest", "trial_cap",
         "reasoning_effort", "outer_executable_digest", "codex_binary_digest", "codex_home_digest",
+        "auth_mode", "auth_metadata_digest", "provider_home_digest", "auth_route_contract_digest",
         "stage_d_source_digest", "stage_d_prelive_review_digest",
         "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
     }
@@ -372,10 +474,19 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "model_digest", "endpoint_digest", "configuration_digest",
         "resource_contract_digest",
         "outer_executable_digest", "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
+        "auth_metadata_digest", "provider_home_digest", "auth_route_contract_digest",
         "stage_d_prelive_review_digest",
         "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
     ):
         _require_digest(value[field], f"manifest.{field}")
+    _validate_manifest_auth_route_bindings(
+        endpoint_digest=str(value["endpoint_digest"]),
+        codex_home_digest=str(value["codex_home_digest"]),
+        auth_mode=str(value["auth_mode"]),
+        auth_metadata_digest=str(value["auth_metadata_digest"]),
+        provider_home_digest=str(value["provider_home_digest"]),
+        auth_route_contract_digest=str(value["auth_route_contract_digest"]),
+    )
     try:
         validate_provider_observation(
             value["provider_observation"],
