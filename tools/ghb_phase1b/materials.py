@@ -591,7 +591,10 @@ def _validate_token_accounting(value: object, label: str) -> None:
 
 
 def _validate_approved_argv(
-    runtime: Mapping[str, object], *, verify_host_artifacts: bool = False
+    runtime: Mapping[str, object],
+    *,
+    auth_route: Mapping[str, object],
+    verify_host_artifacts: bool = False,
 ) -> None:
     """Validate the closed, non-authorizing Sol/high bridge route.
 
@@ -604,20 +607,41 @@ def _validate_approved_argv(
     """
 
     argv = runtime["approved_argv"]
-    if not isinstance(argv, list) or len(argv) != 16:
+    if type(argv) is not list or len(argv) != 42:
         raise MaterialsError("runtime.approved_argv must use the closed bridge shape")
     if any(type(item) is not str or not item for item in argv):
         raise MaterialsError("runtime.approved_argv contains an invalid item")
-    if verify_host_artifacts:
-        try:
-            validate_live_bridge_argv(
-                argv,
-                approved_executable=_EXPECTED_OUTER_EXECUTABLE,
-                expected_entrypoint=_REPOSITORY_ROOT / "tools" / "ghb_phase1b" / "codex_bridge.py",
-                strict_route=True,
-            )
-        except BridgeError as error:
-            raise MaterialsError(str(error)) from error
+    try:
+        route = validate_auth_route_contract(auth_route)
+        bridge_runtime = validate_live_bridge_argv(
+            argv,
+            approved_executable=_EXPECTED_OUTER_EXECUTABLE,
+            expected_entrypoint=(
+                _REPOSITORY_ROOT / "tools" / "ghb_phase1b" / "codex_bridge.py"
+                if verify_host_artifacts
+                else Path(argv[1])
+            ),
+            strict_route=True,
+        )
+    except (AuthRouteError, BridgeError) as error:
+        raise MaterialsError("runtime approved argv Auth Route is invalid") from error
+    argv_route = {
+        "experiment_generation": bridge_runtime.experiment_generation,
+        "provider_id": bridge_runtime.provider_id,
+        "endpoint_contract_digest": bridge_runtime.endpoint_contract_digest,
+        "auth_mode": bridge_runtime.auth_mode,
+        "auth_metadata_digest": bridge_runtime.auth_metadata_digest,
+        "provider_home_digest": bridge_runtime.provider_home_digest,
+        "connect_host": bridge_runtime.connect_host,
+        "connect_port": bridge_runtime.connect_port,
+        "sni_host": bridge_runtime.sni_host,
+        "path_observation": bridge_runtime.path_observation,
+        "path_enforced": bridge_runtime.path_enforced,
+        "credential_material": bridge_runtime.credential_material,
+        "self_digest": bridge_runtime.auth_route_contract_digest,
+    }
+    if any(argv_route[field] != route[field] for field in argv_route):
+        raise MaterialsError("runtime approved argv Auth Route does not match materials")
     if argv[0] != _EXPECTED_OUTER_EXECUTABLE:
         raise MaterialsError("runtime.approved_argv outer executable drifted")
     bridge = Path(argv[1])
@@ -697,7 +721,12 @@ def _validate_approved_argv(
             raise MaterialsError("runtime outer executable content digest drifted")
 
 
-def _validate_runtime(value: object, *, verify_host_artifacts: bool = False) -> None:
+def _validate_runtime(
+    value: object,
+    *,
+    auth_route: Mapping[str, object],
+    verify_host_artifacts: bool = False,
+) -> None:
     runtime = _require_mapping(value, "runtime")
     _closed(runtime, _RUNTIME_FIELDS, "runtime")
     if runtime["screen_trial_cap"] != 40 or runtime["formal_trial_cap"] != 120:
@@ -719,7 +748,11 @@ def _validate_runtime(value: object, *, verify_host_artifacts: bool = False) -> 
     if home["content_status"] != "excluded":
         raise MaterialsError("Provider Home content must remain excluded")
     _validate_digest(home["digest"], "runtime.provider_home.digest")
-    _validate_approved_argv(runtime, verify_host_artifacts=verify_host_artifacts)
+    _validate_approved_argv(
+        runtime,
+        auth_route=auth_route,
+        verify_host_artifacts=verify_host_artifacts,
+    )
     _validate_token_accounting(runtime["token_accounting"], "runtime.token_accounting")
 
 
@@ -763,7 +796,16 @@ def _validate_materials(value: object, *, verify_host_artifacts: bool) -> dict[s
         identity=_require_mapping(root["identity"], "identity"),
         runtime=_require_mapping(root["runtime"], "runtime"),
     )
-    _validate_runtime(root["runtime"], verify_host_artifacts=verify_host_artifacts)
+    contracts = _require_mapping(root["contracts"], "contracts")
+    auth_route_contract = _require_mapping(contracts["auth_route"], "contracts.auth_route")
+    auth_route = _require_mapping(
+        auth_route_contract["artifact"], "contracts.auth_route.artifact"
+    )
+    _validate_runtime(
+        root["runtime"],
+        auth_route=auth_route,
+        verify_host_artifacts=verify_host_artifacts,
+    )
     _validate_authorization_drafts(root["authorization_drafts"])
     preflight = _require_mapping(root["preflight"], "preflight")
     _closed(preflight, _PREFLIGHT_FIELDS, "preflight")

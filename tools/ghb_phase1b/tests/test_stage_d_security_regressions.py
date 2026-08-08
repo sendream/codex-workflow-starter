@@ -14,6 +14,7 @@ from tools.ghb_phase1b.authorization import (
     authorization_scope_digest,
     validate_authorization_packet,
 )
+from tools.ghb_phase1b.codex_bridge import validate_live_bridge_argv
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     verify_authority_deployment_evidence,
@@ -21,22 +22,83 @@ from tools.ghb_phase1b.authority_deployment import (
 from tools.ghb_phase1b.manifest import (
     ManifestError,
     canonical_runtime_artifact_digest,
+    validate_manifest,
     validate_runtime_artifacts,
 )
 from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.generation_termination import (
     validate_generation_termination_record,
 )
-from tools.ghb_phase1b.live_boundary import LiveRunPermit, consume_live_permit, _PERMIT_SEAL, _canonical_digest
+from tools.ghb_phase1b.live_boundary import (
+    LiveRunPermit,
+    consume_live_permit,
+    validate_live_boundary,
+    _PERMIT_SEAL,
+    _canonical_digest,
+)
+from tools.ghb_phase1b.materials import validate_materials_draft
 from tools.ghb_phase1b.transport_canary import (
     validate_historical_canary_evidence,
     validate_persisted_transport_canary_report,
 )
 from tools.ghb_phase1b.tests.test_authorization_packet import _packet
-from tools.ghb_phase1b.tests.test_live_boundary import _authority_bundle, _runtime_artifacts
+from tools.ghb_phase1b.tests.test_live_boundary import (
+    _authority_bundle,
+    _manifest,
+    _runtime_artifacts,
+)
+from tools.ghb_phase1b.tests.test_materials import _valid_e3_materials
 
 
 class StageDSecurityRegressionTests(unittest.TestCase):
+    def test_complete_e3_route_flows_from_materials_through_the_bridge_validator_without_spawn(self) -> None:
+        with mock.patch(
+            "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
+            return_value=stage_d_source_digest(Path.cwd()),
+        ):
+            materials = validate_materials_draft(_valid_e3_materials())
+        runtime_materials = materials["runtime"]
+        contracts = materials["contracts"]
+        route = contracts["auth_route"]["artifact"]
+        packet = _packet()
+        packet.update(
+            {
+                "experiment_generation": route["experiment_generation"],
+                "approved_executable": runtime_materials["approved_argv"][0],
+                "approved_argv": list(runtime_materials["approved_argv"]),
+                "outer_executable_digest": runtime_materials["outer_executable_digest"],
+                "codex_binary_digest": runtime_materials["codex_binary_digest"],
+                "codex_home_digest": runtime_materials["codex_home_digest"],
+                "endpoint_digest": route["endpoint_contract_digest"],
+                "configuration_digest": contracts["configuration"]["digest"],
+                "resource_contract_digest": contracts["resource"]["digest"],
+                "auth_mode": route["auth_mode"],
+                "auth_metadata_digest": route["auth_metadata_digest"],
+                "provider_home_digest": route["provider_home_digest"],
+                "auth_route_contract_digest": route["self_digest"],
+            }
+        )
+        packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+
+        with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            manifest = validate_manifest(_manifest(packet))
+            authorized = validate_authorization_packet(packet)
+            boundary = validate_live_boundary(
+                manifest=manifest,
+                authorization_packet=authorized,
+                adapter_argv=tuple(authorized["approved_argv"]),
+            )
+            bridge_runtime = validate_live_bridge_argv(
+                authorized["approved_argv"],
+                approved_executable=str(authorized["approved_executable"]),
+                expected_entrypoint=Path(authorized["approved_argv"][1]),
+            )
+
+        self.assertEqual(boundary["auth_route_contract_digest"], route["self_digest"])
+        self.assertEqual(bridge_runtime.auth_route_contract_digest, route["self_digest"])
+        popen.assert_not_called()
+
     @staticmethod
     def _json_digest(value: object) -> str:
         payload = json.dumps(

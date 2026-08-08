@@ -61,6 +61,36 @@ def _valid_e3_materials() -> dict[str, object]:
     configuration["experiment_generation"] = E3_GENERATION
     configuration["auth_route_contract_digest"] = AUTH_ROUTE_DIGEST
     value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
+    value["runtime"]["approved_argv"].extend(
+        [
+            "--experiment-generation",
+            str(route["experiment_generation"]),
+            "--provider-id",
+            str(route["provider_id"]),
+            "--endpoint-contract-digest",
+            str(route["endpoint_contract_digest"]),
+            "--auth-mode",
+            str(route["auth_mode"]),
+            "--auth-metadata-digest",
+            str(route["auth_metadata_digest"]),
+            "--provider-home-digest",
+            str(route["provider_home_digest"]),
+            "--connect-host",
+            str(route["connect_host"]),
+            "--connect-port",
+            str(route["connect_port"]),
+            "--sni-host",
+            str(route["sni_host"]),
+            "--path-observation",
+            str(route["path_observation"]),
+            "--path-enforced",
+            "false",
+            "--credential-material",
+            str(route["credential_material"]),
+            "--auth-route-contract-digest",
+            str(route["self_digest"]),
+        ]
+    )
     return value
 
 
@@ -73,6 +103,10 @@ def _rebind_auth_route(value: dict[str, object]) -> None:
     configuration = value["contracts"]["configuration"]["artifact"]
     configuration["auth_route_contract_digest"] = route["self_digest"]
     value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
+    argv = value["runtime"]["approved_argv"]
+    argv[argv.index("--endpoint-contract-digest") + 1] = route["endpoint_contract_digest"]
+    argv[argv.index("--provider-home-digest") + 1] = route["provider_home_digest"]
+    argv[argv.index("--auth-route-contract-digest") + 1] = route["self_digest"]
 
 
 class MaterialsTests(unittest.TestCase):
@@ -119,6 +153,18 @@ class MaterialsTests(unittest.TestCase):
         )
         self.assertFalse(result["authorization_drafts"]["canary"]["user_authorized"])
         self.assertIsNone(result["authorization_drafts"]["canary"]["authorization_scope_digest"])
+
+    def test_materials_reject_semantic_argv_route_drift_with_a_rebuilt_digest(self) -> None:
+        value = _valid_e3_materials()
+        argv = value["runtime"]["approved_argv"]
+        route = dict(value["contracts"]["auth_route"]["artifact"])
+        route["connect_host"] = "api.openai.com"
+        route["self_digest"] = _route_digest(route)
+        argv[argv.index("--connect-host") + 1] = "api.openai.com"
+        argv[argv.index("--auth-route-contract-digest") + 1] = route["self_digest"]
+
+        with self.assertRaisesRegex(MaterialsError, "approved argv Auth Route"):
+            validate_materials_draft(value)
 
     def test_missing_fourth_contract_is_rejected(self) -> None:
         value = _valid_e3_materials()

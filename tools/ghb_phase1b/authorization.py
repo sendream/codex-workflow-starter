@@ -11,7 +11,12 @@ from typing import Mapping
 
 from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
 from .auth_route import AuthRouteError, build_auth_route_contract
-from .codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
+from .codex_bridge import (
+    BRIDGE_MODEL,
+    BRIDGE_REASONING_EFFORT,
+    BridgeError,
+    validate_live_bridge_argv,
+)
 from .generation_contract import (
     LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
@@ -395,33 +400,48 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
         raise AuthorizationError("authorization scope digest drifted")
     if value["token_accounting"] not in {"measured", "unavailable"}:
         raise AuthorizationError("token_accounting must be measured or unavailable")
-    argv_text = "\x00".join(argv)
-    required_flags = (
-        "--codex-executable",
-        "--codex-home",
-        "--codex-binary-digest",
-        "--codex-home-digest",
-        "--timeout-seconds",
-        "--model",
-        "--reasoning-effort",
-    )
-    if any(argv.count(flag) != 1 for flag in required_flags):
-        raise AuthorizationError("approved_argv is not the closed Codex bridge shape")
-    def _argv_value(flag: str) -> str:
-        index = argv.index(flag)
-        if index + 1 >= len(argv):
-            raise AuthorizationError(f"approved_argv is missing a value for {flag}")
-        return argv[index + 1]
-    if _argv_value("--model") != value["accepted_model"]:
+    bridge_entrypoint = Path(argv[1]) if len(argv) > 1 else Path(".")
+    if (
+        not bridge_entrypoint.is_absolute()
+        or ".." in bridge_entrypoint.parts
+        or not bridge_entrypoint.as_posix().endswith(
+            "/tools/ghb_phase1b/codex_bridge.py"
+        )
+    ):
+        raise AuthorizationError("approved_argv bridge entrypoint is not structurally bound")
+    try:
+        bridge_runtime = validate_live_bridge_argv(
+            argv,
+            approved_executable=executable,
+            expected_entrypoint=bridge_entrypoint,
+        )
+    except BridgeError as error:
+        raise AuthorizationError("approved_argv Auth Route is invalid") from error
+    if bridge_runtime.model != value["accepted_model"]:
         raise AuthorizationError("approved_argv model does not match packet")
-    if _argv_value("--reasoning-effort") != value["reasoning_effort"]:
+    if bridge_runtime.reasoning_effort != value["reasoning_effort"]:
         raise AuthorizationError("approved_argv reasoning effort does not match packet")
-    if _argv_value("--codex-home-digest") != value["provider_home_digest"]:
+    if bridge_runtime.codex_binary_digest != value["codex_binary_digest"]:
+        raise AuthorizationError("approved_argv Codex binary digest does not match packet")
+    if bridge_runtime.codex_home_digest != value["provider_home_digest"]:
         raise AuthorizationError("approved_argv Provider Home digest does not match auth route")
-    if "--codex-script" in argv or "--dangerously-bypass-approvals-and-sandbox" in argv:
-        raise AuthorizationError("test or unsafe Codex bridge flags are forbidden")
-    if "codex_bridge.py" not in argv_text:
-        raise AuthorizationError("approved_argv must invoke the Stage-D Codex bridge")
+    argv_route = {
+        "experiment_generation": bridge_runtime.experiment_generation,
+        "provider_id": bridge_runtime.provider_id,
+        "endpoint_contract_digest": bridge_runtime.endpoint_contract_digest,
+        "auth_mode": bridge_runtime.auth_mode,
+        "auth_metadata_digest": bridge_runtime.auth_metadata_digest,
+        "provider_home_digest": bridge_runtime.provider_home_digest,
+        "connect_host": bridge_runtime.connect_host,
+        "connect_port": bridge_runtime.connect_port,
+        "sni_host": bridge_runtime.sni_host,
+        "path_observation": bridge_runtime.path_observation,
+        "path_enforced": bridge_runtime.path_enforced,
+        "credential_material": bridge_runtime.credential_material,
+        "self_digest": bridge_runtime.auth_route_contract_digest,
+    }
+    if any(argv_route[field] != auth_route[field] for field in argv_route):
+        raise AuthorizationError("approved_argv Auth Route does not match authorization")
     if value["screen_trial_cap"] != 40 or value["formal_trial_cap"] != 120:
         raise AuthorizationError("Stage D trial caps drifted")
     if value["user_authorized"] is not True:

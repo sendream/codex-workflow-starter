@@ -92,6 +92,7 @@ _MAX_PROMPT_BYTES = 4 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 256 * 1024
 _MAX_PROVIDER_STDERR_BYTES = 64 * 1024
 _MAX_TIMEOUT_SECONDS = 900.0
+_LIVE_TIMEOUT_SECONDS = 120.0
 _MAX_DIGEST_FILE_BYTES = 512 * 1024 * 1024
 _MAX_HOME_FILE_BYTES = 64 * 1024 * 1024
 _MAX_HOME_TOTAL_BYTES = 128 * 1024 * 1024
@@ -622,16 +623,13 @@ def validate_live_bridge_argv(
     the shared Auth Route owner and its self digest has been matched.
     """
 
-    if (
-        not isinstance(argv, Sequence)
-        or isinstance(argv, (str, bytes, bytearray))
-        or not argv
-        or type(approved_executable) is not str
-        or type(argv[0]) is not str
-        or argv[0] != approved_executable
-    ):
+    if type(argv) not in {list, tuple}:
+        raise BridgeError("live bridge argv must be an exact list or tuple")
+    if any(type(item) is not str for item in argv):
+        raise BridgeError("live bridge argv contains a non-string item")
+    if not argv or type(approved_executable) is not str or argv[0] != approved_executable:
         raise BridgeError("live bridge argv executable is not bound")
-    entrypoint = Path(argv[1]) if len(argv) >= 2 and type(argv[1]) is str else None
+    entrypoint = Path(argv[1]) if len(argv) >= 2 else None
     if (
         entrypoint is None
         or not entrypoint.is_absolute()
@@ -682,12 +680,9 @@ def validate_live_bridge_argv(
         raise BridgeError("inner Codex executable must be absolute")
     if not Path(values["--codex-home"]).is_absolute():
         raise BridgeError("inner Codex home must be absolute")
-    try:
-        timeout = float(values["--timeout-seconds"])
-    except (TypeError, ValueError) as error:
-        raise BridgeError("bridge timeout is invalid") from error
-    if not 0 < timeout <= _MAX_TIMEOUT_SECONDS:
-        raise BridgeError("bridge timeout is outside the frozen bound")
+    if values["--timeout-seconds"] != "120":
+        raise BridgeError("live bridge timeout must be exactly 120 seconds")
+    timeout = _LIVE_TIMEOUT_SECONDS
     _validate_route(
         values["--model"],
         values["--reasoning-effort"],
@@ -778,11 +773,11 @@ def _validate_route(
     *,
     require_active: bool = True,
 ) -> None:
-    if not isinstance(model, str) or _MODEL_PATTERN.fullmatch(model) is None:
+    if type(model) is not str or _MODEL_PATTERN.fullmatch(model) is None:
         raise BridgeError("model route is invalid")
     if model.lower() == "latest" or "latest" in model.lower():
         raise BridgeError("floating latest model routes are forbidden")
-    if reasoning_effort not in _REASONING_EFFORTS:
+    if type(reasoning_effort) is not str or reasoning_effort not in _REASONING_EFFORTS:
         raise BridgeError("reasoning effort is invalid")
     if require_active and (model != BRIDGE_MODEL or reasoning_effort != BRIDGE_REASONING_EFFORT):
         raise BridgeError("bridge route is not the active Sol/high contract")
@@ -1029,8 +1024,30 @@ def run_codex_bridge(
 ) -> bytes:
     """Invoke Codex once and return only the validated candidate JSON."""
 
+    if type(route_contract) is not dict:
+        raise BridgeError("live bridge Route input is invalid")
+    route_snapshot: dict[str, object] = {}
+    for key, value in dict.items(route_contract):
+        if type(key) is not str or type(value) not in {str, int, bool}:
+            raise BridgeError("live bridge Route input is invalid")
+        route_snapshot[key] = value
+    path_type = type(Path())
+    direct_scalars_valid = (
+        type(prompt) is bytes
+        and type(codex_executable) is str
+        and type(codex_home) is path_type
+        and (codex_script is None or type(codex_script) is path_type)
+        and type(allow_test_seam) is bool
+        and (codex_binary_digest is None or type(codex_binary_digest) is str)
+        and (codex_home_digest is None or type(codex_home_digest) is str)
+        and type(model) is str
+        and type(reasoning_effort) is str
+        and type(timeout_seconds) in {int, float}
+    )
+    if not direct_scalars_valid:
+        raise BridgeError("live bridge direct scalar inputs are invalid")
     try:
-        route = validate_auth_route_contract(route_contract)
+        route = validate_auth_route_contract(route_snapshot)
     except AuthRouteError as error:
         raise BridgeError("live bridge Auth Route is invalid") from error
     channel_mode = derive_channel_mode(prompt)
@@ -1051,6 +1068,8 @@ def run_codex_bridge(
         raise BridgeError("Codex test script is invalid")
     if codex_script is not None and allow_test_seam is not True:
         raise BridgeError("Codex test seam is disabled outside explicit tests")
+    if codex_script is None and float(timeout_seconds) != _LIVE_TIMEOUT_SECONDS:
+        raise BridgeError("live bridge timeout must be exactly 120 seconds")
     if (codex_binary_digest is None) != (codex_home_digest is None):
         raise BridgeError("Codex binary and home digests must be supplied together")
     if codex_script is None and codex_binary_digest is None:

@@ -28,7 +28,7 @@ from tools.ghb_phase1b.codex_bridge import (
     validate_codex_exec_argv,
 )
 from tools.ghb_phase1b.adapter import AgentRequest, CommandAdapter
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
 
 
 _AUTH_METADATA_DIGEST = (
@@ -97,7 +97,7 @@ def _live_bridge_argv(
         "--codex-home-digest",
         provider_home_digest,
         "--timeout-seconds",
-        "600",
+        "120",
         "--model",
         "gpt-5.6-sol",
         "--reasoning-effort",
@@ -195,7 +195,81 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertEqual(runtime.path_observation, "/backend-api")
         self.assertIs(runtime.path_enforced, False)
         self.assertEqual(runtime.credential_material, "excluded")
-        self.assertEqual(runtime.timeout_seconds, 600.0)
+        self.assertEqual(runtime.timeout_seconds, 120.0)
+
+    def test_live_e3_argv_accepts_only_the_exact_120_second_timeout_before_spawn(self) -> None:
+        for timeout in ("600", "119", "121", "900"):
+            argv, _ = self._closed_live_argv()
+            argv[argv.index("--timeout-seconds") + 1] = timeout
+            with self.subTest(timeout=timeout), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as popen, self.assertRaisesRegex(
+                BridgeError, "^live bridge timeout must be exactly 120 seconds$"
+            ):
+                validate_live_bridge_argv(
+                    argv,
+                    approved_executable=sys.executable,
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+            popen.assert_not_called()
+
+    def test_live_run_rejects_non_120_timeouts_at_the_last_pre_spawn_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            for timeout in (600, 119, 121, 900):
+                with self.subTest(timeout=timeout), mock.patch(
+                    "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                    side_effect=BridgeError("unexpected spawn"),
+                ) as popen, self.assertRaisesRegex(
+                    BridgeError, "^live bridge timeout must be exactly 120 seconds$"
+                ):
+                    run_codex_bridge(
+                        _bundle(),
+                        codex_executable=sys.executable,
+                        codex_home=home,
+                        route_contract=_route_contract(digest_codex_home(home)),
+                        model="gpt-5.6-sol",
+                        reasoning_effort="high",
+                        timeout_seconds=timeout,
+                    )
+                popen.assert_not_called()
+
+    def test_behavior_bearing_argv_sequence_is_rejected_without_callbacks(self) -> None:
+        class _BehaviorSequence(list[str]):
+            def __init__(self, values: list[str]) -> None:
+                super().__init__(values)
+                self.callback_count = 0
+
+            def __len__(self) -> int:
+                self.callback_count += 1
+                return super().__len__()
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def __getitem__(self, index):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(index)
+
+        argv, _ = self._closed_live_argv()
+        hostile = _BehaviorSequence(argv)
+        with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            with self.assertRaisesRegex(
+                BridgeError, "^live bridge argv must be an exact list or tuple$"
+            ):
+                validate_live_bridge_argv(
+                    hostile,
+                    approved_executable=sys.executable,
+                    expected_entrypoint=Path(__file__).parents[1] / "codex_bridge.py",
+                )
+        self.assertEqual(hostile.callback_count, 0)
+        popen.assert_not_called()
 
     def test_live_bridge_argv_rejects_behavior_bearing_scalar_subclasses_before_spawn(self) -> None:
         class _BehaviorString(str):
@@ -306,7 +380,11 @@ class CodexBridgeTests(unittest.TestCase):
             executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
             route = _route_contract(digest_codex_home(home))
             route["connect_host"] = "api.openai.com"
-            with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
+            route["self_digest"] = auth_route_contract_digest(route)
+            with mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                side_effect=BridgeError("unexpected spawn"),
+            ) as popen:
                 with self.assertRaises(BridgeError):
                     run_codex_bridge(
                         _bundle(),
@@ -320,6 +398,158 @@ class CodexBridgeTests(unittest.TestCase):
                         timeout_seconds=2,
                     )
             popen.assert_not_called()
+
+    def test_run_rejects_behavior_bearing_route_mapping_without_callbacks_or_leakage(self) -> None:
+        class _BehaviorMapping(dict[str, object]):
+            marker = "attacker-route-callback-must-not-run"
+
+            def __init__(self, value: dict[str, object]) -> None:
+                super().__init__(value)
+                self.callback_count = 0
+
+            def __iter__(self):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__iter__()
+
+            def __getitem__(self, key):  # type: ignore[no-untyped-def]
+                self.callback_count += 1
+                return super().__getitem__(key)
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            fake = root / "fake-codex.py"
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            hostile = _BehaviorMapping(_route_contract(digest_codex_home(home)))
+            with mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                side_effect=BridgeError("unexpected spawn"),
+            ) as popen:
+                with self.assertRaises(BridgeError) as captured:
+                    run_codex_bridge(
+                        _bundle(),
+                        codex_executable=sys.executable,
+                        codex_home=home,
+                        route_contract=hostile,
+                        codex_script=fake,
+                        allow_test_seam=True,
+                        model="gpt-5.6-sol",
+                        reasoning_effort="high",
+                        timeout_seconds=2,
+                    )
+            self.assertEqual(str(captured.exception), "live bridge Route input is invalid")
+            self.assertNotIn(_BehaviorMapping.marker, str(captured.exception))
+            self.assertEqual(hostile.callback_count, 0)
+            popen.assert_not_called()
+
+    def test_run_rejects_behavior_bearing_route_scalar_without_callbacks_or_leakage(self) -> None:
+        class _BehaviorString(str):
+            marker = "attacker-route-scalar-callback-must-not-run"
+
+            def __new__(cls, value: str):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            fake = root / "fake-codex.py"
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            route = _route_contract(digest_codex_home(home))
+            hostile = _BehaviorString("openai")
+            route["provider_id"] = hostile
+            with mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                side_effect=BridgeError("unexpected spawn"),
+            ) as popen:
+                with self.assertRaises(BridgeError) as captured:
+                    run_codex_bridge(
+                        _bundle(),
+                        codex_executable=sys.executable,
+                        codex_home=home,
+                        route_contract=route,
+                        codex_script=fake,
+                        allow_test_seam=True,
+                        model="gpt-5.6-sol",
+                        reasoning_effort="high",
+                        timeout_seconds=2,
+                    )
+            self.assertEqual(str(captured.exception), "live bridge Route input is invalid")
+            self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+            self.assertEqual(hostile.callback_count, 0)
+            popen.assert_not_called()
+
+    def test_run_rejects_behavior_bearing_direct_route_scalars_at_the_last_pre_spawn_gate(self) -> None:
+        class _BehaviorString(str):
+            marker = "attacker-model-callback-must-not-run"
+
+            def __new__(cls, value: str):  # type: ignore[no-untyped-def]
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def lower(self) -> str:
+                self.callback_count += 1
+                return super().lower()
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            home = root / "home"
+            home.mkdir()
+            auth = home / "auth.json"
+            auth.write_bytes(_candidate())
+            auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            fake = root / "fake-codex.py"
+            fake.write_text(FAKE_CODEX, encoding="utf-8")
+            attacks = (
+                ("codex_executable", _BehaviorString(sys.executable)),
+                ("model", _BehaviorString("gpt-5.6-sol")),
+                ("reasoning_effort", _BehaviorString("high")),
+            )
+            for field, hostile in attacks:
+                with self.subTest(field=field):
+                    kwargs = {
+                        "codex_executable": sys.executable,
+                        "codex_home": home,
+                        "route_contract": _route_contract(digest_codex_home(home)),
+                        "codex_script": fake,
+                        "allow_test_seam": True,
+                        "model": "gpt-5.6-sol",
+                        "reasoning_effort": "high",
+                        "timeout_seconds": 2,
+                    }
+                    kwargs[field] = hostile
+                    with mock.patch(
+                        "tools.ghb_phase1b.codex_bridge.subprocess.Popen",
+                        side_effect=BridgeError("unexpected spawn"),
+                    ) as popen:
+                        with self.assertRaisesRegex(
+                            BridgeError, "^live bridge direct scalar inputs are invalid$"
+                        ):
+                            run_codex_bridge(_bundle(), **kwargs)
+                    self.assertEqual(hostile.callback_count, 0)
+                    popen.assert_not_called()
 
     def test_live_bridge_forwards_only_the_closed_runtime_environment(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -373,7 +603,7 @@ class CodexBridgeTests(unittest.TestCase):
                     codex_home=home,
                     codex_binary_digest=digest_codex_binary(executable),
                     codex_home_digest=digest_codex_home(home),
-                    timeout_seconds=2,
+                    timeout_seconds=120,
                     **_bridge_route_kwargs(home),
                 )
 
@@ -426,7 +656,7 @@ class CodexBridgeTests(unittest.TestCase):
                         codex_home=home,
                         codex_binary_digest=digest_codex_binary(executable),
                         codex_home_digest=digest_codex_home(home),
-                        timeout_seconds=2,
+                        timeout_seconds=120,
                         **_bridge_route_kwargs(home),
                     )
 
@@ -778,7 +1008,6 @@ class CodexBridgeTests(unittest.TestCase):
                 codex_home=str(home),
                 provider_home_digest=home_digest,
             )
-            live_argv[live_argv.index("--timeout-seconds") + 1] = "2"
             adapter = CommandAdapter(
                 tuple(live_argv),
                 allowed_environment=frozenset(),

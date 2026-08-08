@@ -5,7 +5,7 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
     authorization_scope_digest,
@@ -83,7 +83,33 @@ def _packet() -> dict[str, object]:
             "--reasoning-effort",
             "high",
             "--timeout-seconds",
-            "600",
+            "120",
+            "--experiment-generation",
+            str(route["experiment_generation"]),
+            "--provider-id",
+            str(route["provider_id"]),
+            "--endpoint-contract-digest",
+            str(route["endpoint_contract_digest"]),
+            "--auth-mode",
+            str(route["auth_mode"]),
+            "--auth-metadata-digest",
+            str(route["auth_metadata_digest"]),
+            "--provider-home-digest",
+            str(route["provider_home_digest"]),
+            "--connect-host",
+            str(route["connect_host"]),
+            "--connect-port",
+            str(route["connect_port"]),
+            "--sni-host",
+            str(route["sni_host"]),
+            "--path-observation",
+            str(route["path_observation"]),
+            "--path-enforced",
+            "false",
+            "--credential-material",
+            str(route["credential_material"]),
+            "--auth-route-contract-digest",
+            str(route["self_digest"]),
         ],
         "requested_model": "gpt-5.6-sol",
         "accepted_model": "gpt-5.6-sol",
@@ -137,6 +163,62 @@ def _packet() -> dict[str, object]:
 
 
 class AuthorizationPacketTests(unittest.TestCase):
+    def test_approved_argv_requires_a_structurally_bound_bridge_entrypoint(self) -> None:
+        value = _packet()
+        argv = list(value["approved_argv"])
+        argv[1] = "/tmp/not-the-stage-d-bridge.py"
+        value["approved_argv"] = argv
+        value["authorization_scope_digest"] = authorization_scope_digest(value)
+
+        with self.assertRaisesRegex(AuthorizationError, "bridge entrypoint"):
+            validate_authorization_packet(value)
+
+    def test_every_semantic_argv_route_drift_is_rejected_after_route_digest_rebuild(self) -> None:
+        mutations: tuple[tuple[str, str, object], ...] = (
+            ("--experiment-generation", "experiment_generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e2"),
+            ("--provider-id", "provider_id", "other-provider"),
+            ("--endpoint-contract-digest", "endpoint_contract_digest", "sha256:" + "1" * 64),
+            ("--auth-mode", "auth_mode", "api_key"),
+            ("--auth-metadata-digest", "auth_metadata_digest", "sha256:" + "2" * 64),
+            ("--provider-home-digest", "provider_home_digest", "sha256:" + "3" * 64),
+            ("--connect-host", "connect_host", "api.openai.com"),
+            ("--connect-port", "connect_port", 8443),
+            ("--sni-host", "sni_host", "api.openai.com"),
+            ("--path-observation", "path_observation", "/v1/responses"),
+            ("--path-enforced", "path_enforced", True),
+            ("--credential-material", "credential_material", "included"),
+        )
+        for flag, field, replacement in mutations:
+            value = _packet()
+            argv = list(value["approved_argv"])
+            route = {
+                "record_type": "stage_d_auth_egress_route_contract_v1",
+                "contract_id": "stage-d-chatgpt-route-v1",
+                "experiment_generation": argv[argv.index("--experiment-generation") + 1],
+                "provider_id": argv[argv.index("--provider-id") + 1],
+                "endpoint_contract_digest": argv[argv.index("--endpoint-contract-digest") + 1],
+                "auth_mode": argv[argv.index("--auth-mode") + 1],
+                "auth_metadata_digest": argv[argv.index("--auth-metadata-digest") + 1],
+                "provider_home_digest": argv[argv.index("--provider-home-digest") + 1],
+                "connect_host": argv[argv.index("--connect-host") + 1],
+                "connect_port": int(argv[argv.index("--connect-port") + 1]),
+                "sni_host": argv[argv.index("--sni-host") + 1],
+                "path_observation": argv[argv.index("--path-observation") + 1],
+                "path_enforced": argv[argv.index("--path-enforced") + 1] == "true",
+                "credential_material": argv[argv.index("--credential-material") + 1],
+            }
+            route[field] = replacement
+            argv[argv.index(flag) + 1] = (
+                "true" if replacement is True else "false" if replacement is False else str(replacement)
+            )
+            argv[argv.index("--auth-route-contract-digest") + 1] = auth_route_contract_digest(route)
+            value["approved_argv"] = argv
+            value["authorization_scope_digest"] = authorization_scope_digest(value)
+            with self.subTest(flag=flag), self.assertRaisesRegex(
+                AuthorizationError, "approved_argv.*Auth Route"
+            ):
+                validate_authorization_packet(value)
+
     def _phase_packet(self, phase: str) -> dict[str, object]:
         value = _packet()
         value.update(

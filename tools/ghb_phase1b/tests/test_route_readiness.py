@@ -65,7 +65,7 @@ def _argv(
         "--reasoning-effort",
         effort,
         "--timeout-seconds",
-        "600",
+        "120",
         "--experiment-generation",
         str(route["experiment_generation"]),
         "--provider-id",

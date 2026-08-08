@@ -493,7 +493,7 @@ def validate_live_boundary(
     except (AuthorizationError, ManifestError, TypeError, KeyError) as error:
         raise LiveBoundaryError(str(error)) from error
 
-    if not isinstance(adapter_argv, (tuple, list)) or any(
+    if type(adapter_argv) not in {tuple, list} or any(
         type(item) is not str or not item for item in adapter_argv
     ):
         raise LiveBoundaryError("adapter_argv must be a non-empty string sequence")
@@ -622,30 +622,44 @@ def authorize_live_run(
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
         expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
         try:
-            (
-                inner_executable,
-                inner_home,
-                binary_digest,
-                home_digest,
-                argv_model,
-                argv_effort,
-            ) = validate_live_bridge_argv(
+            bridge_runtime = validate_live_bridge_argv(
                 adapter_argv,
                 approved_executable=str(packet["approved_executable"]),
                 expected_entrypoint=expected_entrypoint,
             )
         except BridgeError as error:
             raise LiveBoundaryError(str(error)) from error
-        if binary_digest != packet["codex_binary_digest"] or home_digest != packet["codex_home_digest"]:
+        if (
+            bridge_runtime.codex_binary_digest != packet["codex_binary_digest"]
+            or bridge_runtime.codex_home_digest != packet["codex_home_digest"]
+        ):
             raise LiveBoundaryError("bridge argv digest binding drifted")
         if digest_codex_binary(Path(packet["approved_executable"])) != packet["outer_executable_digest"]:
             raise LiveBoundaryError("approved outer executable digest drifted")
-        if argv_model != packet["accepted_model"] or argv_effort != packet["reasoning_effort"]:
+        if (
+            bridge_runtime.model != packet["accepted_model"]
+            or bridge_runtime.reasoning_effort != packet["reasoning_effort"]
+        ):
             raise LiveBoundaryError("bridge argv route binding drifted")
-        if digest_codex_binary(Path(inner_executable)) != binary_digest:
+        argv_route_bindings = {
+            "experiment_generation": bridge_runtime.experiment_generation,
+            "auth_mode": bridge_runtime.auth_mode,
+            "auth_metadata_digest": bridge_runtime.auth_metadata_digest,
+            "provider_home_digest": bridge_runtime.provider_home_digest,
+            "auth_route_contract_digest": bridge_runtime.auth_route_contract_digest,
+        }
+        if any(argv_route_bindings[field] != packet[field] for field in argv_route_bindings):
+            raise LiveBoundaryError("bridge argv Auth Route binding drifted")
+        if (
+            digest_codex_binary(Path(bridge_runtime.codex_executable))
+            != bridge_runtime.codex_binary_digest
+        ):
             raise LiveBoundaryError("approved Codex executable digest drifted")
-        validate_provider_home_shape(Path(inner_home))
-        if digest_codex_home(Path(inner_home)) != home_digest:
+        validate_provider_home_shape(Path(bridge_runtime.codex_home))
+        if (
+            digest_codex_home(Path(bridge_runtime.codex_home))
+            != bridge_runtime.codex_home_digest
+        ):
             raise LiveBoundaryError("approved Codex home digest drifted")
         read_scope_probe: ReadScopeProbeResult = run_read_scope_probe(Path(source_root))
         if review.get("record_type") in {
