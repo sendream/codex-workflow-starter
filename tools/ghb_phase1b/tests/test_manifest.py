@@ -38,6 +38,34 @@ class _HostileAuthMode:
         return "chatgpt"
 
 
+class _BehaviorString(str):
+    marker = "attacker-controlled-text-must-not-leak"
+
+    def __new__(cls, underlying: str, spoofed: str) -> _BehaviorString:
+        value = super().__new__(cls, underlying)
+        value.spoofed = spoofed
+        value.callback_count = 0
+        return value
+
+    def __str__(self) -> str:
+        self.callback_count += 1
+        return self.spoofed
+
+    def __eq__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed == other
+
+    def __ne__(self, other: object) -> bool:
+        self.callback_count += 1
+        return self.spoofed != other
+
+    def lower(self) -> str:
+        self.callback_count += 1
+        return self.spoofed.lower()
+
+    __hash__ = str.__hash__
+
+
 class ManifestTests(unittest.TestCase):
     def _frozen(self) -> FrozenInputs:
         digest = "sha256:" + "a" * 64
@@ -310,6 +338,53 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ManifestError, "manifest.auth_mode must be a string"):
             validate_manifest(manifest)
         self.assertEqual(hostile.str_calls, 0)
+
+    def test_manifest_boundaries_reject_behavior_bearing_string_subclasses(self) -> None:
+        digest = "sha256:" + "b" * 64
+        route_digest = (
+            "sha256:ae30984593ca4ca380c913908be00d2bac3102d0ab6edbf4d467cd2206114c04"
+        )
+        attacks = (
+            (
+                "experiment_generation",
+                FUTURE_GENERATION,
+                LIVE_SOL_HIGH_GENERATION,
+            ),
+            ("codex_home_digest", "sha256:" + "0" * 64, digest),
+            ("auth_route_contract_digest", "sha256:" + "0" * 64, route_digest),
+        )
+        for field, underlying, spoofed in attacks:
+            with self.subTest(boundary="builder", field=field):
+                hostile = _BehaviorString(underlying, spoofed)
+                with self.assertRaises(ManifestError) as captured:
+                    self._manifest(**{field: hostile})
+                self.assertEqual(str(captured.exception), f"{field} must be a string")
+                self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+                self.assertEqual(hostile.callback_count, 0)
+
+            with self.subTest(boundary="validator", field=field):
+                manifest = self._manifest()
+                hostile = _BehaviorString(underlying, spoofed)
+                manifest[field] = hostile
+                with self.assertRaises(ManifestError) as captured:
+                    validate_manifest(manifest)
+                self.assertEqual(
+                    str(captured.exception), f"manifest.{field} must be a string"
+                )
+                self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+                self.assertEqual(hostile.callback_count, 0)
+
+    def test_builder_canonicalizes_nested_validated_strings_to_builtins(self) -> None:
+        digest = "sha256:" + "b" * 64
+        observation = self._provider_observation(digest)
+        nested = _BehaviorString("provider-epoch-1", "provider-epoch-1")
+        observation["provider_epoch"]["value"] = nested
+
+        manifest = self._manifest(provider_observation=observation)
+
+        projected = manifest["provider_observation"]["provider_epoch"]["value"]
+        self.assertIs(type(projected), str)
+        self.assertEqual(projected, "provider-epoch-1")
 
     def test_builder_rejects_independent_auth_route_digest_drift(self) -> None:
         with self.assertRaisesRegex(

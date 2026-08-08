@@ -301,8 +301,16 @@ def _validate_auth_route_runtime_artifact(
 
 
 def _require_digest(value: object, label: str) -> str:
-    if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
+    if type(value) is not str:
+        raise ManifestError(f"{label} must be a string")
+    if _DIGEST.fullmatch(value) is None:
         raise ManifestError(f"{label} must be a sha256 digest")
+    return value
+
+
+def _require_string(value: object, label: str) -> str:
+    if type(value) is not str:
+        raise ManifestError(f"{label} must be a string")
     return value
 
 
@@ -364,7 +372,16 @@ def build_stage_d_manifest(
     trial_cap: int = 120,
     model_digest_kind: str = "immutable-artifact",
 ) -> dict[str, object]:
-    if trial_cap != 120:
+    for label, value in (
+        ("experiment_generation", experiment_generation),
+        ("model", model),
+        ("reasoning_effort", reasoning_effort),
+        ("auth_mode", auth_mode),
+        ("model_digest_kind", model_digest_kind),
+        ("frozen.generation", frozen.generation),
+    ):
+        _require_string(value, label)
+    if type(trial_cap) is not int or trial_cap != 120:
         raise ManifestError("Stage D trial_cap is fixed at 120")
     try:
         validate_live_generation_name(experiment_generation)
@@ -400,6 +417,9 @@ def build_stage_d_manifest(
         ("stage_d_prelive_review_digest", stage_d_prelive_review_digest),
         ("authority_deployment_contract_digest", authority_deployment_contract_digest),
         ("authority_deployment_evidence_digest", authority_deployment_evidence_digest),
+        ("frozen.review_digest", frozen.review_digest),
+        ("frozen.result_digest", frozen.result_digest),
+        ("frozen.attestation_digest", frozen.attestation_digest),
     ):
         _require_digest(value, label)
     _validate_manifest_auth_route_bindings(
@@ -411,7 +431,7 @@ def build_stage_d_manifest(
         provider_home_digest=provider_home_digest,
         auth_route_contract_digest=auth_route_contract_digest,
     )
-    return {
+    manifest = {
         "record_type": "phase1b-experiment-manifest",
         "manifest_version": 1,
         "suite_generation": frozen.generation,
@@ -440,6 +460,15 @@ def build_stage_d_manifest(
         "authority_deployment_evidence_digest": authority_deployment_evidence_digest,
         "trial_cap": 120,
     }
+    return json.loads(
+        json.dumps(
+            manifest,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+    )
 
 
 def validate_manifest(value: Mapping[str, object]) -> None:
@@ -455,6 +484,20 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     }
     if set(value) != expected:
         raise ManifestError("Stage D manifest fields are not closed")
+    for field in (
+        "record_type",
+        "suite_generation",
+        "experiment_generation",
+        "model",
+        "model_digest_kind",
+        "reasoning_effort",
+        "auth_mode",
+    ):
+        _require_string(value[field], f"manifest.{field}")
+    if type(value["manifest_version"]) is not int:
+        raise ManifestError("manifest.manifest_version must be an integer")
+    if type(value["trial_cap"]) is not int:
+        raise ManifestError("manifest.trial_cap must be an integer")
     if value["record_type"] != "phase1b-experiment-manifest" or value["manifest_version"] != 1:
         raise ManifestError("Stage D manifest identity is invalid")
     if value["suite_generation"] != "ghb-calibration-v2-g10":
@@ -462,20 +505,18 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     if value["trial_cap"] != 120:
         raise ManifestError("Stage D trial_cap is invalid")
     try:
-        validate_live_generation_name(str(value["experiment_generation"]))
+        validate_live_generation_name(value["experiment_generation"])
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
     if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
         raise ManifestError("manifest.experiment_generation is not the active Sol/high generation")
-    if _MODEL.fullmatch(str(value["model"])) is None or "latest" in str(value["model"]).lower() or value["model"] != SOL_HIGH_MODEL:
+    if _MODEL.fullmatch(value["model"]) is None or "latest" in value["model"].lower() or value["model"] != SOL_HIGH_MODEL:
         raise ManifestError("manifest.model is invalid")
     if value["reasoning_effort"] not in _EFFORTS or value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:
         raise ManifestError("Stage D reasoning effort is invalid")
     if value["model_digest_kind"] not in _MODEL_DIGEST_KINDS:
         raise ManifestError("manifest.model_digest_kind is invalid")
     auth_mode = value["auth_mode"]
-    if type(auth_mode) is not str:
-        raise ManifestError("manifest.auth_mode must be a string")
     for field in (
         "review_digest", "attestation_digest", "verified_result_digest",
         "model_digest", "endpoint_digest", "configuration_digest",
@@ -487,13 +528,13 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     ):
         _require_digest(value[field], f"manifest.{field}")
     _validate_manifest_auth_route_bindings(
-        experiment_generation=str(value["experiment_generation"]),
-        endpoint_digest=str(value["endpoint_digest"]),
-        codex_home_digest=str(value["codex_home_digest"]),
+        experiment_generation=value["experiment_generation"],
+        endpoint_digest=value["endpoint_digest"],
+        codex_home_digest=value["codex_home_digest"],
         auth_mode=auth_mode,
-        auth_metadata_digest=str(value["auth_metadata_digest"]),
-        provider_home_digest=str(value["provider_home_digest"]),
-        auth_route_contract_digest=str(value["auth_route_contract_digest"]),
+        auth_metadata_digest=value["auth_metadata_digest"],
+        provider_home_digest=value["provider_home_digest"],
+        auth_route_contract_digest=value["auth_route_contract_digest"],
     )
     try:
         validate_provider_observation(
