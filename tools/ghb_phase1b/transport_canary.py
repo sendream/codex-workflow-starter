@@ -1132,27 +1132,49 @@ def validate_persisted_transport_canary_report(
         raise ValueError("transport canary v2 call counts are invalid")
     if report["return_code"] is not None and type(report["return_code"]) is not int:
         raise ValueError("transport canary v2 return code is invalid")
+    outer_stderr = _read_bound_outer_stderr_bytes(
+        root=artifact_root,
+        expected_root_identity=None,
+    )
+    rebuilt_inner = derive_inner_diagnostic(outer_stderr)
+    if report["inner_diagnostic"] != rebuilt_inner:
+        raise ValueError("transport canary v2 inner stderr artifact drifted")
+    reported_outer = report["outer_process_fact"]
+    if (
+        type(reported_outer) is not dict
+        or set(reported_outer)
+        != {
+            "return_code",
+            "timed_out",
+            "overflow",
+            "stderr_byte_count",
+            "stderr_digest",
+        }
+        or (
+            reported_outer["return_code"] is not None
+            and type(reported_outer["return_code"]) is not int
+        )
+        or type(reported_outer["timed_out"]) is not bool
+        or type(reported_outer["overflow"]) is not bool
+    ):
+        raise ValueError("transport canary v2 evidence objects are malformed")
+    rebuilt_outer = build_outer_process_fact(
+        return_code=reported_outer["return_code"],
+        timed_out=reported_outer["timed_out"],
+        overflow=reported_outer["overflow"],
+        stderr=outer_stderr,
+    )
+    if reported_outer != rebuilt_outer:
+        raise ValueError("transport canary v2 outer stderr artifact drifted")
     outcome = derive_canary_outcome(
-        outer_process_fact=report["outer_process_fact"],
-        inner_diagnostic=report["inner_diagnostic"],
+        outer_process_fact=rebuilt_outer,
+        inner_diagnostic=rebuilt_inner,
         receipt_status=report["egress_receipt_status"],
         postprocess_status=report["postprocess_status"],
     )
     if "unclassified_evidence_tuple" in outcome["evidence_conflict"]["reason_codes"]:
         raise ValueError("transport canary v2 evidence objects are malformed")
-    outer_stderr = _read_bound_outer_stderr_bytes(
-        root=artifact_root,
-        expected_root_identity=None,
-    )
-    rebuilt_outer = build_outer_process_fact(
-        return_code=report["outer_process_fact"]["return_code"],
-        timed_out=report["outer_process_fact"]["timed_out"],
-        overflow=report["outer_process_fact"]["overflow"],
-        stderr=outer_stderr,
-    )
-    if report["outer_process_fact"] != rebuilt_outer:
-        raise ValueError("transport canary v2 outer stderr artifact drifted")
-    if report["outer_process_fact"]["return_code"] != report["return_code"]:
+    if rebuilt_outer["return_code"] != report["return_code"]:
         raise ValueError("transport canary v2 outer return code drifted")
     if report["passed"] is False:
         validate_failure_tuple(

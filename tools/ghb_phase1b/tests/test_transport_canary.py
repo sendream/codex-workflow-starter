@@ -271,6 +271,49 @@ def _with_outer_artifact(result: AgentRun):
     return run
 
 
+def _rederive_report_with_inner(
+    report: dict[str, object], inner: dict[str, object]
+) -> dict[str, object]:
+    mutated = dict(report)
+    mutated["inner_diagnostic"] = inner
+    outcome = transport_canary_module.derive_canary_outcome(
+        outer_process_fact=mutated["outer_process_fact"],
+        inner_diagnostic=inner,
+        receipt_status=mutated["egress_receipt_status"],
+        postprocess_status=mutated["postprocess_status"],
+    )
+    mutated.update(outcome)
+    if outcome["passed"] is True:
+        mutated.update(
+            {
+                "failure_diagnostic": None,
+                "failure_diagnostic_status": "none",
+                "failure_diagnostic_closure": "not-applicable",
+                "failure_summary_digest": None,
+                "generation_termination_digest": None,
+            }
+        )
+    else:
+        diagnostic = {
+            "stage": outcome["failure_stage"],
+            "code": outcome["failure_code"],
+            "retryable": outcome["failure_retryable"],
+        }
+        mutated.update(
+            {
+                "failure_diagnostic": diagnostic,
+                "failure_diagnostic_status": "available",
+                "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
+                "failure_summary_digest": _json_digest(diagnostic),
+                "generation_termination_digest": "sha256:" + "7" * 64,
+            }
+        )
+    mutated["report_digest"] = _json_digest(
+        {key: value for key, value in mutated.items() if key != "report_digest"}
+    )
+    return mutated
+
+
 def _permit(generation: str = GENERATION) -> LiveRunPermit:
     registry_dir = Path(
         os.environ.get("GHB_STAGE_D_TERMINATION_ROOT", tempfile.gettempdir())
@@ -851,6 +894,110 @@ class TransportCanaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_persisted_transport_canary_report(
                     report,
+                    artifact_root=root,
+                )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_v2_validator_rebuilds_accepted_and_rejected_inner_from_empty_artifact(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            accepted = {
+                "status": "accepted",
+                "envelope": build_bridge_failure_envelope(
+                    FailureEvidence(
+                        "provider",
+                        "unknown_nonzero_exit",
+                        False,
+                        2,
+                        0,
+                        "sha256:" + hashlib.sha256(b"").hexdigest(),
+                    )
+                ),
+                "reason_codes": [],
+            }
+            rejected = {
+                "status": "rejected",
+                "envelope": None,
+                "reason_codes": ["non_diagnostic_stderr"],
+            }
+            for claimed in (accepted, rejected):
+                mutated = _rederive_report_with_inner(report, claimed)
+                with self.subTest(status=claimed["status"]), self.assertRaises(
+                    ValueError
+                ):
+                    validate_persisted_transport_canary_report(
+                        mutated,
+                        artifact_root=root,
+                    )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_v2_validator_rejects_claimed_absent_inner_for_diagnostic_artifact(
+        self, run: mock.Mock
+    ) -> None:
+        envelope = build_bridge_failure_envelope(
+            FailureEvidence(
+                "provider",
+                "unknown_nonzero_exit",
+                False,
+                2,
+                0,
+                "sha256:" + hashlib.sha256(b"").hexdigest(),
+            )
+        )
+        stderr = serialize_bridge_failure_envelope(envelope)
+
+        def failed(request: AgentRequest) -> AgentRun:
+            successful = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            _persist_outer_stderr_artifact(request.evidence_root, stderr)
+            return AgentRun(
+                2,
+                False,
+                b"",
+                stderr,
+                3,
+                None,
+                "candidate",
+                invocation_started=True,
+                egress_receipt_path=successful.egress_receipt_path,
+            )
+
+        run.side_effect = failed
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            mutated = _rederive_report_with_inner(
+                report,
+                {"status": "absent", "envelope": None, "reason_codes": []},
+            )
+            with self.assertRaises(ValueError):
+                validate_persisted_transport_canary_report(
+                    mutated,
                     artifact_root=root,
                 )
 
