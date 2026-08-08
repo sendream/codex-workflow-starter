@@ -17,6 +17,9 @@ from .auth_metadata import (
 AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v1"
 AUTH_ROUTE_CONTRACT_ID = "stage-d-chatgpt-route-v1"
 AUTH_ROUTE_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+_DORMANT_E4_AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v2"
+_DORMANT_E4_AUTH_ROUTE_CONTRACT_ID = "stage-d-chatgpt-route-v2"
+_DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 
 _ERROR_MESSAGE = "Stage D auth route contract is invalid"
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -54,6 +57,12 @@ _FIXED_VALUES: dict[str, object] = {
     "path_observation": "/backend-api",
     "path_enforced": False,
     "credential_material": "excluded",
+}
+_DORMANT_E4_FIXED_VALUES: dict[str, object] = {
+    **_FIXED_VALUES,
+    "record_type": _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE,
+    "contract_id": _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID,
+    "experiment_generation": _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION,
 }
 
 
@@ -145,6 +154,50 @@ def validate_auth_route_contract(
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 
+def _validate_exact_auth_route_contract(
+    value: object, *, fixed_values: Mapping[str, object]
+) -> dict[str, object]:
+    """Validate an exact-builtins route without invoking caller callbacks."""
+
+    try:
+        if type(value) is not dict or set(value) != _FIELDS:
+            raise _InvalidAuthRoute
+        result = dict(value)
+        for field, expected_value in fixed_values.items():
+            if (
+                type(result[field]) is not type(expected_value)
+                or result[field] != expected_value
+            ):
+                raise _InvalidAuthRoute
+        for field in (
+            "endpoint_contract_digest",
+            "auth_metadata_digest",
+            "provider_home_digest",
+            "self_digest",
+        ):
+            if not _is_digest(result[field]):
+                raise _InvalidAuthRoute
+        if result["self_digest"] != auth_route_contract_digest(result):
+            raise _InvalidAuthRoute
+        return result
+    except Exception:
+        raise AuthRouteError(_ERROR_MESSAGE) from None
+
+
+def validate_dormant_e4_auth_route_contract(value: object) -> dict[str, object]:
+    """Validate the dormant e4/v2 route without admitting a live call."""
+
+    return _validate_exact_auth_route_contract(
+        value, fixed_values=_DORMANT_E4_FIXED_VALUES
+    )
+
+
+def parse_historical_auth_route_contract(value: object) -> dict[str, object]:
+    """Parse the superseded e3/v1 route for audit use only."""
+
+    return _validate_exact_auth_route_contract(value, fixed_values=_FIXED_VALUES)
+
+
 def build_auth_route_contract(
     *,
     provider_id: str,
@@ -177,5 +230,7 @@ __all__ = [
     "AuthRouteError",
     "auth_route_contract_digest",
     "build_auth_route_contract",
+    "parse_historical_auth_route_contract",
+    "validate_dormant_e4_auth_route_contract",
     "validate_auth_route_contract",
 ]

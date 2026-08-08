@@ -9,6 +9,8 @@ from tools.ghb_phase1b.auth_route import (
     AuthRouteError,
     auth_route_contract_digest,
     build_auth_route_contract,
+    parse_historical_auth_route_contract,
+    validate_dormant_e4_auth_route_contract,
     validate_auth_route_contract,
 )
 
@@ -50,6 +52,18 @@ def _valid_contract() -> dict[str, object]:
         "credential_material": "excluded",
         "self_digest": _ROUTE_DIGEST,
     }
+
+
+def _valid_e4_contract() -> dict[str, object]:
+    value = _valid_contract()
+    value.update(
+        {
+            "record_type": "stage_d_auth_egress_route_contract_v2",
+            "contract_id": "stage-d-chatgpt-route-v2",
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        }
+    )
+    return _replace_self_digest(value)
 
 
 def _replace_self_digest(value: dict[str, object]) -> dict[str, object]:
@@ -97,6 +111,45 @@ class _LookupFailureMapping(Mapping[str, object]):
 
 
 class AuthRouteTests(unittest.TestCase):
+    def test_e4_route_v2_is_dormant_and_e3_route_v1_is_historical(self) -> None:
+        e4 = _valid_e4_contract()
+        historical = _valid_contract()
+
+        self.assertEqual(validate_dormant_e4_auth_route_contract(e4), e4)
+        self.assertEqual(parse_historical_auth_route_contract(historical), historical)
+        with self.assertRaises(AuthRouteError):
+            validate_dormant_e4_auth_route_contract(historical)
+        with self.assertRaises(AuthRouteError):
+            parse_historical_auth_route_contract(e4)
+        with self.assertRaises(AuthRouteError):
+            validate_auth_route_contract(e4)
+
+    def test_dormant_and_historical_routes_are_closed_and_canonical(self) -> None:
+        for validator, baseline in (
+            (validate_dormant_e4_auth_route_contract, _valid_e4_contract()),
+            (parse_historical_auth_route_contract, _valid_contract()),
+        ):
+            with self.subTest(validator=validator.__name__, mutation="extra"):
+                candidate = dict(baseline)
+                candidate["execution_allowed"] = True
+                _replace_self_digest(candidate)
+                with self.assertRaises(AuthRouteError):
+                    validator(candidate)
+            with self.subTest(validator=validator.__name__, mutation="digest"):
+                candidate = dict(baseline)
+                candidate["self_digest"] = "sha256:" + "0" * 64
+                with self.assertRaises(AuthRouteError):
+                    validator(candidate)
+
+    def test_new_route_boundaries_reject_mapping_callbacks(self) -> None:
+        hostile = _LookupFailureMapping(tuple(_valid_contract()))
+        for validator in (
+            validate_dormant_e4_auth_route_contract,
+            parse_historical_auth_route_contract,
+        ):
+            with self.subTest(validator=validator.__name__):
+                self._assert_callback_failure_is_normalized(lambda: validator(hostile))
+
     def _assert_callback_failure_is_normalized(
         self, callback: Callable[[], object]
     ) -> None:

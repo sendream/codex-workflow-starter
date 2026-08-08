@@ -58,9 +58,13 @@ from tools.ghb_phase1b.transport_canary import (
     build_transport_canary_prompt,
     is_issued_transport_canary_receipt,
     load_transport_canary_receipt,
+    parse_historical_transport_canary_receipt,
+    parse_historical_transport_canary_report,
     persist_transport_canary_receipt,
     run_transport_canary,
     validate_historical_persisted_transport_canary_report,
+    validate_dormant_e4_transport_canary_receipt,
+    validate_dormant_e4_transport_canary_report,
     validate_persisted_transport_canary_report,
 )
 import tools.ghb_phase1b.transport_canary as transport_canary_module
@@ -168,6 +172,60 @@ def _candidate() -> bytes:
         },
         separators=(",", ":"),
     ).encode("utf-8")
+
+
+def _dormant_e4_canary_report() -> dict[str, object]:
+    value: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-v3",
+        "schema_version": 3,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        "authorization_id": "auth-e4-canary",
+        "authorization_phase": "canary",
+        "authorization_scope_digest": "sha256:" + "1" * 64,
+        "single_use_nonce_digest": "sha256:" + "2" * 64,
+        "model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
+        "manifest_digest": "sha256:" + "3" * 64,
+        "boundary_digest": "sha256:" + "4" * 64,
+        "auth_route_contract_digest": "sha256:" + "5" * 64,
+        "generation_phase_ledger_digest": "sha256:" + "6" * 64,
+        "ledger_attempt_ordinal": 1,
+        "egress_receipt_digest": "sha256:" + "7" * 64,
+        "started_at_utc": "2026-08-09T00:00:00Z",
+        "finished_at_utc": "2026-08-09T00:00:01Z",
+        "passed": True,
+        "attempt_count": 1,
+        "model_call_count": 1,
+        "failure_stage": None,
+        "failure_code": None,
+        "failure_retryable": None,
+    }
+    value["report_digest"] = _json_digest(value)
+    return value
+
+
+def _dormant_e4_canary_receipt() -> dict[str, object]:
+    report = _dormant_e4_canary_report()
+    value: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-receipt-v2",
+        "schema_version": 2,
+        "experiment_generation": report["experiment_generation"],
+        "authorization_id": report["authorization_id"],
+        "authorization_phase": report["authorization_phase"],
+        "manifest_digest": report["manifest_digest"],
+        "boundary_digest": report["boundary_digest"],
+        "auth_route_contract_digest": report["auth_route_contract_digest"],
+        "generation_phase_ledger_digest": report["generation_phase_ledger_digest"],
+        "ledger_attempt_ordinal": report["ledger_attempt_ordinal"],
+        "egress_receipt_digest": report["egress_receipt_digest"],
+        "report_digest": report["report_digest"],
+        "report_bytes_digest": "sha256:" + "8" * 64,
+        "passed": report["passed"],
+        "attempt_count": report["attempt_count"],
+        "model_call_count": report["model_call_count"],
+    }
+    value["receipt_digest"] = _json_digest(value)
+    return value
 
 
 def _closed_egress_receipt(
@@ -385,6 +443,50 @@ def _adapter(permit: LiveRunPermit) -> AuthorizedCommandAdapter:
 
 
 class TransportCanaryTests(unittest.TestCase):
+    def test_dormant_e4_report_v3_and_receipt_v2_are_pure_closed_records(self) -> None:
+        report = _dormant_e4_canary_report()
+        receipt = _dormant_e4_canary_receipt()
+
+        self.assertEqual(validate_dormant_e4_transport_canary_report(report), report)
+        self.assertEqual(validate_dormant_e4_transport_canary_receipt(receipt), receipt)
+        for validator, baseline, digest_field in (
+            (validate_dormant_e4_transport_canary_report, report, "report_digest"),
+            (validate_dormant_e4_transport_canary_receipt, receipt, "receipt_digest"),
+        ):
+            with self.subTest(validator=validator.__name__, mutation="extra"):
+                candidate = dict(baseline)
+                candidate["execution_allowed"] = True
+                candidate[digest_field] = _json_digest(
+                    {key: item for key, item in candidate.items() if key != digest_field}
+                )
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+            with self.subTest(validator=validator.__name__, mutation="pass-without-call"):
+                candidate = dict(baseline)
+                candidate["model_call_count"] = 0
+                candidate[digest_field] = _json_digest(
+                    {key: item for key, item in candidate.items() if key != digest_field}
+                )
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+            with self.subTest(validator=validator.__name__, mutation="digest"):
+                candidate = dict(baseline)
+                candidate[digest_field] = "sha256:" + "0" * 64
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+
+    def test_dormant_canary_parsers_reject_behavior_bearing_json_without_callbacks(self) -> None:
+        for validator, baseline in (
+            (validate_dormant_e4_transport_canary_report, _dormant_e4_canary_report()),
+            (validate_dormant_e4_transport_canary_receipt, _dormant_e4_canary_receipt()),
+        ):
+            _BehaviorDict.callbacks = 0
+            hostile = _BehaviorDict(baseline)
+            with self.subTest(validator=validator.__name__):
+                with self.assertRaises(ValueError):
+                    validator(hostile)
+                self.assertEqual(_BehaviorDict.callbacks, 0)
+
     def setUp(self) -> None:
         self._termination_root = tempfile.TemporaryDirectory()
         self._termination_env = mock.patch.dict(
@@ -1476,6 +1578,20 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertFalse((root / "screen").exists())
             report = json.loads((root / "canary-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["record_type"], "stage-d-transport-canary-v2")
+            self.assertEqual(parse_historical_transport_canary_report(report), report)
+            with self.assertRaises(ValueError):
+                validate_dormant_e4_transport_canary_report(report)
+            malformed_historical = dict(report)
+            malformed_historical["attempt_count"] = True
+            malformed_historical["report_digest"] = _json_digest(
+                {
+                    key: value
+                    for key, value in malformed_historical.items()
+                    if key != "report_digest"
+                }
+            )
+            with self.assertRaises(ValueError):
+                parse_historical_transport_canary_report(malformed_historical)
             self.assertEqual(report["egress_receipt_digest"], result.egress_receipt_digest)
             self.assertIsNotNone(report["egress_receipt_digest"])
             self.assertEqual(
@@ -1510,6 +1626,21 @@ class TransportCanaryTests(unittest.TestCase):
             )
             receipt_text = receipt_path.read_text(encoding="utf-8")
             self.assertNotIn(permit.boundary["single_use_nonce"], receipt_text)
+            receipt = json.loads(receipt_text)
+            self.assertEqual(parse_historical_transport_canary_receipt(receipt), receipt)
+            with self.assertRaises(ValueError):
+                validate_dormant_e4_transport_canary_receipt(receipt)
+            malformed_historical = dict(receipt)
+            malformed_historical["model_call_count"] = True
+            malformed_historical["receipt_digest"] = _json_digest(
+                {
+                    key: value
+                    for key, value in malformed_historical.items()
+                    if key != "receipt_digest"
+                }
+            )
+            with self.assertRaises(ValueError):
+                parse_historical_transport_canary_receipt(malformed_historical)
             import tools.ghb_phase1b.transport_canary as transport_canary
 
             with transport_canary._RECEIPT_LOCK:

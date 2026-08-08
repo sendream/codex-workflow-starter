@@ -69,6 +69,7 @@ READINESS_MANIFEST_FIELDS = HISTORICAL_READINESS_MANIFEST_FIELDS | frozenset(
         "model_call_count",
     }
 )
+_E4_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 _ROUTE_READINESS_FIELDS = frozenset(
     {
         "record_type",
@@ -416,6 +417,103 @@ def _validate_readiness_manifest(
     return dict(value)
 
 
+def _validate_pure_current_shape_readiness_manifest(
+    value: object,
+    *,
+    record_type: str,
+    schema_version: int,
+    generation: str,
+) -> dict[str, object]:
+    """Validate a v2/v3 manifest record without filesystem or Git access."""
+
+    if type(value) is not dict or set(value) != READINESS_MANIFEST_FIELDS:
+        raise ReadinessManifestError("readiness manifest fields are not closed")
+    result = dict(value)
+    expected: dict[str, object] = {
+        "record_type": record_type,
+        "schema_version": schema_version,
+        "experiment_generation": generation,
+        "credential_boundary": True,
+        "status": "prepared-not-authorized",
+        "provider_calls": 0,
+        "credentials_read": False,
+        "canary_authorized": False,
+        "screen_authorized": False,
+        "formal_authorized": False,
+        "model_call_count": 0,
+    }
+    if any(
+        type(result[field]) is not type(expected_value)
+        or result[field] != expected_value
+        for field, expected_value in expected.items()
+    ):
+        raise ReadinessManifestError("readiness manifest type or fixed value is invalid")
+    for field in ("implementation_head", "runtime_commit"):
+        if type(result[field]) is not str or _COMMIT.fullmatch(result[field]) is None:
+            raise ReadinessManifestError(f"readiness manifest {field} is invalid")
+    for field in (
+        "source_digest",
+        "test_receipt_digest",
+        "route_readiness_digest",
+        "run_manifest_digest",
+        "authority_deployment_digest",
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "digest",
+    ):
+        if type(result[field]) is not str:
+            raise ReadinessManifestError(f"readiness manifest {field} is invalid")
+        _digest(result[field], f"readiness manifest {field}")
+    for field in (
+        "test_receipt_path",
+        "route_readiness_path",
+        "run_manifest_path",
+        "authority_deployment_path",
+    ):
+        if type(result[field]) is not str:
+            raise ReadinessManifestError(f"readiness manifest {field} is invalid")
+        _path(result[field], field)
+    for field in ("test_count", "executed_count", "skip_count"):
+        if type(result[field]) is not int or result[field] < 0:
+            raise ReadinessManifestError(f"readiness manifest {field} is invalid")
+    if (
+        result["test_count"] < 1
+        or result["executed_count"] + result["skip_count"] != result["test_count"]
+        or type(result["test_command"]) is not str
+        or not result["test_command"]
+    ):
+        raise ReadinessManifestError("readiness manifest test closure is invalid")
+    body = dict(result)
+    supplied = body.pop("digest")
+    if canonical_readiness_manifest_digest(body) != supplied:
+        raise ReadinessManifestError("readiness manifest digest is not self-consistent")
+    return result
+
+
+def validate_dormant_e4_readiness_manifest(value: object) -> dict[str, object]:
+    """Validate dormant e4 readiness manifest v3 without live admission."""
+
+    return _validate_pure_current_shape_readiness_manifest(
+        value,
+        record_type="stage-d-readiness-manifest-v3",
+        schema_version=3,
+        generation=_E4_SOL_HIGH_GENERATION,
+    )
+
+
+def parse_historical_readiness_manifest(value: object) -> dict[str, object]:
+    """Parse superseded e3 readiness manifest v2 for audit use only."""
+
+    return _validate_pure_current_shape_readiness_manifest(
+        value,
+        record_type="stage-d-readiness-manifest-v2",
+        schema_version=2,
+        generation=LIVE_SOL_HIGH_GENERATION,
+    )
+
+
 def validate_readiness_manifest(
     value: object,
     *,
@@ -475,6 +573,8 @@ __all__ = [
     "READINESS_MANIFEST_FIELDS",
     "ReadinessManifestError",
     "canonical_readiness_manifest_digest",
+    "parse_historical_readiness_manifest",
+    "validate_dormant_e4_readiness_manifest",
     "validate_historical_readiness_manifest",
     "validate_readiness_manifest",
 ]

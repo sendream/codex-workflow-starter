@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import stat
 import subprocess
@@ -10,7 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 from tools.ghb_phase1b.route_readiness import (
+    ROUTE_READINESS_CHECKS,
     check_route_readiness,
+    parse_historical_route_readiness,
+    validate_dormant_e4_route_readiness,
     write_readiness_report,
 )
 from tools.ghb_phase1b.codex_bridge import (
@@ -51,6 +55,58 @@ class _BehaviorTuple(tuple[str, ...]):
     def __iter__(self):
         self.callback_count += 1
         raise RuntimeError("approved argv callback must not run")
+
+
+class _BehaviorDict(dict[str, object]):
+    def __init__(self, value: dict[str, object]) -> None:
+        super().__init__(value)
+        self.callback_count = 0
+
+    def __iter__(self):
+        self.callback_count += 1
+        raise RuntimeError("readiness mapping callback must not run")
+
+    def items(self):
+        self.callback_count += 1
+        raise RuntimeError("readiness mapping callback must not run")
+
+
+def _readiness_digest(value: dict[str, object]) -> str:
+    body = {key: item for key, item in value.items() if key != "digest"}
+    payload = json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _e4_readiness() -> dict[str, object]:
+    checks = {key: True for key in ROUTE_READINESS_CHECKS}
+    value: dict[str, object] = {
+        "record_type": "stage-d-route-readiness-v3",
+        "schema_version": 3,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        "model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
+        "auth_metadata_digest": "sha256:" + "1" * 64,
+        "auth_route_contract_digest": "sha256:" + "2" * 64,
+        "network_policy_digest": "sha256:" + "3" * 64,
+        "egress_guard_digest": "sha256:" + "4" * 64,
+        "passed": True,
+        "checks": checks,
+        "failure_code": None,
+        "model_call_count": 0,
+    }
+    value["digest"] = _readiness_digest(value)
+    return value
+
+
+def _historical_e3_readiness() -> dict[str, object]:
+    value = _e4_readiness()
+    value.pop("schema_version")
+    value["record_type"] = "stage-d-route-readiness-v2"
+    value["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+    value["digest"] = _readiness_digest(value)
+    return value
 
 
 def _auth_document(*, auth_mode: str = "chatgpt") -> str:
@@ -145,6 +201,39 @@ def _argv(
 
 
 class RouteReadinessTests(unittest.TestCase):
+    def test_readiness_v2_is_historical_while_dormant_e4_requires_v3(self) -> None:
+        e4 = _e4_readiness()
+        historical = _historical_e3_readiness()
+
+        self.assertEqual(validate_dormant_e4_route_readiness(e4), e4)
+        self.assertEqual(parse_historical_route_readiness(historical), historical)
+        with self.assertRaises(ValueError):
+            validate_dormant_e4_route_readiness(historical)
+        with self.assertRaises(ValueError):
+            parse_historical_route_readiness(e4)
+
+    def test_readiness_parsers_are_closed_canonical_and_callback_free(self) -> None:
+        for validator, baseline in (
+            (validate_dormant_e4_route_readiness, _e4_readiness()),
+            (parse_historical_route_readiness, _historical_e3_readiness()),
+        ):
+            with self.subTest(validator=validator.__name__, mutation="extra"):
+                candidate = dict(baseline)
+                candidate["execution_allowed"] = True
+                candidate["digest"] = _readiness_digest(candidate)
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+            with self.subTest(validator=validator.__name__, mutation="digest"):
+                candidate = dict(baseline)
+                candidate["digest"] = "sha256:" + "0" * 64
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+            hostile = _BehaviorDict(baseline)
+            with self.subTest(validator=validator.__name__, mutation="callback"):
+                with self.assertRaises(ValueError):
+                    validator(hostile)
+                self.assertEqual(hostile.callback_count, 0)
+
     def _runtime(self) -> tuple[Path, Path, Path]:
         root = Path(tempfile.mkdtemp(prefix="ghb-route-readiness-test-"))
         executable = root / "codex"

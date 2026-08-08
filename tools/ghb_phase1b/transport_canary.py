@@ -877,6 +877,345 @@ _LIVE_REPORT_FIELDS = _HISTORICAL_REPORT_FIELDS | frozenset(
         "egress_artifact_file_digest",
     }
 )
+_DORMANT_E4_REPORT_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_phase",
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "model",
+        "reasoning_effort",
+        "manifest_digest",
+        "boundary_digest",
+        "auth_route_contract_digest",
+        "generation_phase_ledger_digest",
+        "ledger_attempt_ordinal",
+        "egress_receipt_digest",
+        "started_at_utc",
+        "finished_at_utc",
+        "passed",
+        "attempt_count",
+        "model_call_count",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+        "report_digest",
+    }
+)
+_DORMANT_E4_RECEIPT_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_phase",
+        "manifest_digest",
+        "boundary_digest",
+        "auth_route_contract_digest",
+        "generation_phase_ledger_digest",
+        "ledger_attempt_ordinal",
+        "egress_receipt_digest",
+        "report_digest",
+        "report_bytes_digest",
+        "passed",
+        "attempt_count",
+        "model_call_count",
+        "receipt_digest",
+    }
+)
+_E3_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+_E4_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+_SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _require_digest_fields(value: dict[str, object], fields: tuple[str, ...]) -> None:
+    for field in fields:
+        if type(value[field]) is not str or _SHA256.fullmatch(value[field]) is None:
+            raise ValueError("transport canary record digest is invalid")
+
+
+def _parse_utc(value: object) -> datetime:
+    if type(value) is not str or not value.endswith("Z"):
+        raise ValueError("transport canary record timestamp is invalid")
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        raise ValueError("transport canary record timestamp is invalid") from None
+    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
+        raise ValueError("transport canary record timestamp is invalid")
+    return parsed
+
+
+def validate_dormant_e4_transport_canary_report(
+    value: object,
+) -> dict[str, object]:
+    """Validate a dormant e4 Canary report without reading artifacts."""
+
+    _require_exact_json_tree(value)
+    if type(value) is not dict or set(value) != _DORMANT_E4_REPORT_FIELDS:
+        raise ValueError("transport canary v3 report fields are not closed")
+    report = dict(value)
+    expected: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-v3",
+        "schema_version": 3,
+        "experiment_generation": _E4_SOL_HIGH_GENERATION,
+        "authorization_phase": "canary",
+        "model": "gpt-5.6-sol",
+        "reasoning_effort": "high",
+        "attempt_count": 1,
+    }
+    if any(
+        type(report[field]) is not type(expected_value)
+        or report[field] != expected_value
+        for field, expected_value in expected.items()
+    ):
+        raise ValueError("transport canary v3 fixed binding is invalid")
+    if type(report["authorization_id"]) is not str or not report["authorization_id"]:
+        raise ValueError("transport canary v3 authorization identity is invalid")
+    _require_digest_fields(
+        report,
+        (
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
+            "manifest_digest",
+            "boundary_digest",
+            "auth_route_contract_digest",
+            "generation_phase_ledger_digest",
+            "egress_receipt_digest",
+            "report_digest",
+        ),
+    )
+    if type(report["ledger_attempt_ordinal"]) is not int or report["ledger_attempt_ordinal"] < 1:
+        raise ValueError("transport canary v3 ledger ordinal is invalid")
+    if type(report["model_call_count"]) is not int or report["model_call_count"] not in {0, 1}:
+        raise ValueError("transport canary v3 model call count is invalid")
+    if type(report["passed"]) is not bool:
+        raise ValueError("transport canary v3 passed flag is invalid")
+    if report["passed"] is True and report["model_call_count"] != 1:
+        raise ValueError("passed transport canary v3 lacks one model call")
+    started = _parse_utc(report["started_at_utc"])
+    finished = _parse_utc(report["finished_at_utc"])
+    if finished < started:
+        raise ValueError("transport canary v3 finished before it started")
+    if report["passed"] is True:
+        if any(
+            report[field] is not None
+            for field in ("failure_stage", "failure_code", "failure_retryable")
+        ):
+            raise ValueError("passed transport canary v3 contains failure evidence")
+    else:
+        if (
+            type(report["failure_stage"]) is not str
+            or not report["failure_stage"]
+            or type(report["failure_code"]) is not str
+            or not report["failure_code"]
+            or type(report["failure_retryable"]) is not bool
+        ):
+            raise ValueError("failed transport canary v3 lacks failure evidence")
+        validate_failure_tuple(
+            report["failure_stage"],
+            report["failure_code"],
+            report["failure_retryable"],
+        )
+    body = dict(report)
+    supplied = body.pop("report_digest")
+    if supplied != _json_digest(body):
+        raise ValueError("transport canary v3 report digest is invalid")
+    return report
+
+
+def validate_dormant_e4_transport_canary_receipt(
+    value: object,
+) -> dict[str, object]:
+    """Validate a dormant e4 persisted receipt without reading files."""
+
+    _require_exact_json_tree(value)
+    if type(value) is not dict or set(value) != _DORMANT_E4_RECEIPT_FIELDS:
+        raise ValueError("transport canary receipt v2 fields are not closed")
+    receipt = dict(value)
+    expected: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-receipt-v2",
+        "schema_version": 2,
+        "experiment_generation": _E4_SOL_HIGH_GENERATION,
+        "authorization_phase": "canary",
+        "attempt_count": 1,
+    }
+    if any(
+        type(receipt[field]) is not type(expected_value)
+        or receipt[field] != expected_value
+        for field, expected_value in expected.items()
+    ):
+        raise ValueError("transport canary receipt v2 fixed binding is invalid")
+    if type(receipt["authorization_id"]) is not str or not receipt["authorization_id"]:
+        raise ValueError("transport canary receipt v2 authorization identity is invalid")
+    _require_digest_fields(
+        receipt,
+        (
+            "manifest_digest",
+            "boundary_digest",
+            "auth_route_contract_digest",
+            "generation_phase_ledger_digest",
+            "egress_receipt_digest",
+            "report_digest",
+            "report_bytes_digest",
+            "receipt_digest",
+        ),
+    )
+    if type(receipt["ledger_attempt_ordinal"]) is not int or receipt["ledger_attempt_ordinal"] < 1:
+        raise ValueError("transport canary receipt v2 ledger ordinal is invalid")
+    if type(receipt["passed"]) is not bool:
+        raise ValueError("transport canary receipt v2 passed flag is invalid")
+    if type(receipt["model_call_count"]) is not int or receipt["model_call_count"] not in {0, 1}:
+        raise ValueError("transport canary receipt v2 model call count is invalid")
+    if receipt["passed"] is True and receipt["model_call_count"] != 1:
+        raise ValueError("passed transport canary receipt v2 lacks one model call")
+    body = dict(receipt)
+    supplied = body.pop("receipt_digest")
+    if supplied != _json_digest(body):
+        raise ValueError("transport canary receipt v2 digest is invalid")
+    return receipt
+
+
+def parse_historical_transport_canary_report(value: object) -> dict[str, object]:
+    """Parse an e3/v2 report structurally for audit use only."""
+
+    _require_exact_json_tree(value)
+    if type(value) is not dict or set(value) != _LIVE_REPORT_FIELDS:
+        raise ValueError("historical transport canary v2 fields are not closed")
+    report = dict(value)
+    if (
+        report["record_type"] != "stage-d-transport-canary-v2"
+        or report["experiment_generation"] != _E3_SOL_HIGH_GENERATION
+        or report["authorization_phase"] != "canary"
+        or report["model"] != "gpt-5.6-sol"
+        or report["reasoning_effort"] != "high"
+    ):
+        raise ValueError("historical transport canary v2 binding is invalid")
+    if type(report["authorization_id"]) is not str or not report["authorization_id"]:
+        raise ValueError("historical transport canary v2 authorization is invalid")
+    _require_digest_fields(
+        report,
+        (
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
+            "output_digest",
+            "prompt_digest",
+            "manifest_digest",
+            "boundary_digest",
+            "stage_d_source_digest",
+            "verification_source_digest",
+            "report_digest",
+        ),
+    )
+    if (
+        type(report["passed"]) is not bool
+        or type(report["attempt_count"]) is not int
+        or report["attempt_count"] != 1
+        or type(report["model_call_count"]) is not int
+        or report["model_call_count"] not in {0, 1}
+        or (report["passed"] is True and report["model_call_count"] != 1)
+    ):
+        raise ValueError("historical transport canary v2 summary is invalid")
+    started = _parse_utc(report["started_at_utc"])
+    finished = _parse_utc(report["finished_at_utc"])
+    if finished < started:
+        raise ValueError("historical transport canary v2 finished before it started")
+    if report["passed"] is True:
+        if any(
+            report[field] is not None
+            for field in ("failure_stage", "failure_code", "failure_retryable")
+        ):
+            raise ValueError("historical passed transport canary contains failure evidence")
+    elif (
+        type(report["failure_stage"]) is not str
+        or type(report["failure_code"]) is not str
+        or type(report["failure_retryable"]) is not bool
+    ):
+        raise ValueError("historical failed transport canary lacks failure evidence")
+    else:
+        validate_failure_tuple(
+            report["failure_stage"], report["failure_code"], report["failure_retryable"]
+        )
+    if type(report["report_digest"]) is not str or _SHA256.fullmatch(report["report_digest"]) is None:
+        raise ValueError("historical transport canary v2 digest is invalid")
+    body = dict(report)
+    supplied = body.pop("report_digest")
+    if supplied != _json_digest(body):
+        raise ValueError("historical transport canary v2 digest is invalid")
+    return report
+
+
+def parse_historical_transport_canary_receipt(value: object) -> dict[str, object]:
+    """Parse an e3/v1 persisted receipt structurally for audit use only."""
+
+    _require_exact_json_tree(value)
+    if type(value) is not dict or set(value) != _RECEIPT_FIELDS:
+        raise ValueError("historical transport canary receipt fields are not closed")
+    receipt = dict(value)
+    if (
+        receipt["record_type"] != "stage-d-transport-canary-receipt-v1"
+        or receipt["experiment_generation"] != _E3_SOL_HIGH_GENERATION
+        or receipt["authorization_phase"] != "canary"
+        or receipt["model"] != "gpt-5.6-sol"
+        or receipt["reasoning_effort"] != "high"
+    ):
+        raise ValueError("historical transport canary receipt binding is invalid")
+    if type(receipt["authorization_id"]) is not str or not receipt["authorization_id"]:
+        raise ValueError("historical transport canary receipt authorization is invalid")
+    _require_digest_fields(
+        receipt,
+        (
+            "manifest_digest",
+            "boundary_digest",
+            "prompt_digest",
+            "output_digest",
+            "report_digest",
+            "report_bytes_digest",
+            "source_record_digest",
+            "receipt_digest",
+        ),
+    )
+    if (
+        type(receipt["passed"]) is not bool
+        or type(receipt["attempt_count"]) is not int
+        or receipt["attempt_count"] != 1
+        or type(receipt["model_call_count"]) is not int
+        or receipt["model_call_count"] not in {0, 1}
+        or (receipt["passed"] is True and receipt["model_call_count"] != 1)
+    ):
+        raise ValueError("historical transport canary receipt summary is invalid")
+    started = _parse_utc(receipt["started_at_utc"])
+    finished = _parse_utc(receipt["finished_at_utc"])
+    if finished < started:
+        raise ValueError("historical transport canary receipt finished before it started")
+    if receipt["passed"] is True:
+        if any(
+            receipt[field] is not None
+            for field in ("failure_stage", "failure_code", "failure_retryable")
+        ):
+            raise ValueError("historical passed receipt contains failure evidence")
+    elif (
+        type(receipt["failure_stage"]) is not str
+        or type(receipt["failure_code"]) is not str
+        or type(receipt["failure_retryable"]) is not bool
+    ):
+        raise ValueError("historical failed receipt lacks failure evidence")
+    else:
+        validate_failure_tuple(
+            receipt["failure_stage"],
+            receipt["failure_code"],
+            receipt["failure_retryable"],
+        )
+    if type(receipt["receipt_digest"]) is not str or _SHA256.fullmatch(receipt["receipt_digest"]) is None:
+        raise ValueError("historical transport canary receipt digest is invalid")
+    body = dict(receipt)
+    supplied = body.pop("receipt_digest")
+    if supplied != _json_digest(body):
+        raise ValueError("historical transport canary receipt digest is invalid")
+    return receipt
 
 
 def validate_historical_persisted_transport_canary_report(
@@ -1769,8 +2108,12 @@ __all__ = [
     "consume_transport_canary_receipt",
     "is_issued_transport_canary_receipt",
     "load_transport_canary_receipt",
+    "parse_historical_transport_canary_receipt",
+    "parse_historical_transport_canary_report",
     "persist_transport_canary_receipt",
     "run_transport_canary",
     "validate_historical_persisted_transport_canary_report",
+    "validate_dormant_e4_transport_canary_receipt",
+    "validate_dormant_e4_transport_canary_report",
     "validate_persisted_transport_canary_report",
 ]

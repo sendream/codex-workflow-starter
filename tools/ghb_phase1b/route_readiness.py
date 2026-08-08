@@ -91,6 +91,28 @@ ROUTE_READINESS_CHECKS = frozenset(
         "credential_boundary",
     }
 )
+_HISTORICAL_ROUTE_READINESS_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "model",
+        "reasoning_effort",
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "passed",
+        "checks",
+        "failure_code",
+        "model_call_count",
+        "digest",
+    }
+)
+_DORMANT_E4_ROUTE_READINESS_FIELDS = _HISTORICAL_ROUTE_READINESS_FIELDS | {
+    "schema_version"
+}
+_SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+_E4_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +190,96 @@ def _digest(value: object) -> str:
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _validate_pure_route_readiness(
+    value: object,
+    *,
+    record_type: str,
+    schema_version: int | None,
+    generation: str,
+) -> dict[str, object]:
+    """Validate one exact-builtins readiness record without host probes."""
+
+    fields = (
+        _HISTORICAL_ROUTE_READINESS_FIELDS
+        if schema_version is None
+        else _DORMANT_E4_ROUTE_READINESS_FIELDS
+    )
+    if type(value) is not dict or set(value) != fields:
+        raise ValueError("route readiness record is invalid")
+    result = dict(value)
+    expected: dict[str, object] = {
+        "record_type": record_type,
+        "experiment_generation": generation,
+        "model": SOL_HIGH_MODEL,
+        "reasoning_effort": SOL_HIGH_REASONING_EFFORT,
+        "model_call_count": 0,
+    }
+    if schema_version is not None:
+        expected["schema_version"] = schema_version
+    if any(
+        type(result[field]) is not type(expected_value)
+        or result[field] != expected_value
+        for field, expected_value in expected.items()
+    ):
+        raise ValueError("route readiness record is invalid")
+    for field in (
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "digest",
+    ):
+        if type(result[field]) is not str or _SHA256.fullmatch(result[field]) is None:
+            raise ValueError("route readiness record is invalid")
+    checks = result["checks"]
+    if (
+        type(checks) is not dict
+        or set(checks) != ROUTE_READINESS_CHECKS
+        or any(type(key) is not str for key in checks)
+        or any(type(item) is not bool for item in checks.values())
+    ):
+        raise ValueError("route readiness record is invalid")
+    if type(result["passed"]) is not bool:
+        raise ValueError("route readiness record is invalid")
+    if result["passed"] is True:
+        if result["failure_code"] is not None or any(item is not True for item in checks.values()):
+            raise ValueError("route readiness record is invalid")
+    elif (
+        type(result["failure_code"]) is not str
+        or not result["failure_code"]
+        or all(item is True for item in checks.values())
+    ):
+        raise ValueError("route readiness record is invalid")
+    body = dict(result)
+    supplied = body.pop("digest")
+    if supplied != _digest(body):
+        raise ValueError("route readiness record is invalid")
+    result["checks"] = dict(checks)
+    return result
+
+
+def validate_dormant_e4_route_readiness(value: object) -> dict[str, object]:
+    """Validate e4 readiness v3 without admitting or probing a live route."""
+
+    return _validate_pure_route_readiness(
+        value,
+        record_type="stage-d-route-readiness-v3",
+        schema_version=3,
+        generation=_E4_SOL_HIGH_GENERATION,
+    )
+
+
+def parse_historical_route_readiness(value: object) -> dict[str, object]:
+    """Parse e3 readiness v2 for audit use only."""
+
+    return _validate_pure_route_readiness(
+        value,
+        record_type="stage-d-route-readiness-v2",
+        schema_version=None,
+        generation=LIVE_SOL_HIGH_GENERATION,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -629,5 +741,7 @@ __all__ = [
     "ROUTE_READINESS_CHECKS",
     "RouteReadiness",
     "check_route_readiness",
+    "parse_historical_route_readiness",
+    "validate_dormant_e4_route_readiness",
     "write_readiness_report",
 ]

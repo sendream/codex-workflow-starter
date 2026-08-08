@@ -12,6 +12,8 @@ from tools.ghb_phase1b.readiness_manifest import (
     READINESS_MANIFEST_FIELDS,
     ReadinessManifestError,
     canonical_readiness_manifest_digest,
+    parse_historical_readiness_manifest,
+    validate_dormant_e4_readiness_manifest,
     validate_historical_readiness_manifest,
     validate_readiness_manifest,
 )
@@ -54,7 +56,64 @@ def _manifest() -> dict[str, object]:
     return body
 
 
+def _e4_manifest() -> dict[str, object]:
+    value = _manifest()
+    value["record_type"] = "stage-d-readiness-manifest-v3"
+    value["schema_version"] = 3
+    value["experiment_generation"] = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+    value["digest"] = canonical_readiness_manifest_digest(
+        {key: item for key, item in value.items() if key != "digest"}
+    )
+    return value
+
+
+class _BehaviorManifest(dict[str, object]):
+    def __init__(self, value: dict[str, object]) -> None:
+        super().__init__(value)
+        self.callback_count = 0
+
+    def __iter__(self):
+        self.callback_count += 1
+        raise RuntimeError("manifest mapping callback must not run")
+
+    def items(self):
+        self.callback_count += 1
+        raise RuntimeError("manifest mapping callback must not run")
+
+
 class ReadinessManifestTests(unittest.TestCase):
+    def test_e3_v2_manifest_is_historical_and_dormant_e4_requires_v3(self) -> None:
+        historical = _manifest()
+        e4 = _e4_manifest()
+
+        self.assertEqual(parse_historical_readiness_manifest(historical), historical)
+        self.assertEqual(validate_dormant_e4_readiness_manifest(e4), e4)
+        with self.assertRaises(ReadinessManifestError):
+            validate_dormant_e4_readiness_manifest(historical)
+        with self.assertRaises(ReadinessManifestError):
+            parse_historical_readiness_manifest(e4)
+        with self.assertRaises(ReadinessManifestError):
+            validate_readiness_manifest(e4)
+
+    def test_new_manifest_boundaries_are_closed_canonical_and_callback_free(self) -> None:
+        for validator, baseline in (
+            (validate_dormant_e4_readiness_manifest, _e4_manifest()),
+            (parse_historical_readiness_manifest, _manifest()),
+        ):
+            with self.subTest(validator=validator.__name__, mutation="extra"):
+                candidate = dict(baseline)
+                candidate["execution_allowed"] = True
+                candidate["digest"] = canonical_readiness_manifest_digest(
+                    {key: item for key, item in candidate.items() if key != "digest"}
+                )
+                with self.assertRaises(ReadinessManifestError):
+                    validator(candidate)
+            hostile = _BehaviorManifest(baseline)
+            with self.subTest(validator=validator.__name__, mutation="callback"):
+                with self.assertRaises(ReadinessManifestError):
+                    validator(hostile)
+                self.assertEqual(hostile.callback_count, 0)
+
     def test_root_validation_rejects_ancestor_runtime_even_when_source_matches(self) -> None:
         value = _manifest()
         current = "c" * 40
