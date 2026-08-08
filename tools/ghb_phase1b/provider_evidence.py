@@ -20,6 +20,13 @@ PROVIDER_EPOCH_UNAVAILABLE_SOURCE = (
 )
 CATALOG_UNAVAILABLE_SOURCE = "openai-public-surface-does-not-expose-catalog-id"
 CATALOG_OPERATOR_OBSERVED_SOURCE = "operator-observed"
+OPERATOR_RISK_PROVIDER_EVIDENCE_STATUS = "backend-and-epoch-unavailable"
+OPERATOR_RISK_ACCEPTANCE_CLAIM = (
+    "short-lived-same-route-risk-accepted-not-provider-freshness-or-backend-identity"
+)
+OPERATOR_RISK_COLLECTION_METHOD = (
+    "same-frozen-route-nonsecret-host-operator-facts-v1"
+)
 
 
 class ProviderEvidenceError(ValueError):
@@ -147,12 +154,53 @@ def validate_profile_validity(value: object, label: str = "profile_validity") ->
     return dict(value)
 
 
+def validate_operator_risk_provider_boundary(
+    *,
+    provider_evidence_status: object,
+    claim: object,
+    collection_method: object,
+) -> dict[str, str]:
+    """Close the e4 risk claim without asserting provider freshness or identity."""
+
+    expected = {
+        "provider_evidence_status": OPERATOR_RISK_PROVIDER_EVIDENCE_STATUS,
+        "claim": OPERATOR_RISK_ACCEPTANCE_CLAIM,
+        "collection_method": OPERATOR_RISK_COLLECTION_METHOD,
+    }
+    supplied = {
+        "provider_evidence_status": provider_evidence_status,
+        "claim": claim,
+        "collection_method": collection_method,
+    }
+    if any(
+        type(supplied[field]) is not str or supplied[field] != expected_value
+        for field, expected_value in expected.items()
+    ):
+        raise ProviderEvidenceError("operator risk provider boundary is invalid")
+    return expected
+
+
+def validate_retained_nonsecret_acquisition_artifact_digest(value: object) -> str:
+    """Accept only the digest binding, never raw acquisition or credential bytes."""
+
+    if type(value) is not str or _DIGEST.fullmatch(value) is None:
+        raise ProviderEvidenceError(
+            "retained non-secret acquisition artifact must be bound by sha256 digest"
+        )
+    return value
+
+
 __all__ = [
     "CATALOG_OPERATOR_OBSERVED_SOURCE",
     "CATALOG_UNAVAILABLE_SOURCE",
+    "OPERATOR_RISK_ACCEPTANCE_CLAIM",
+    "OPERATOR_RISK_COLLECTION_METHOD",
+    "OPERATOR_RISK_PROVIDER_EVIDENCE_STATUS",
     "PROVIDER_EPOCH_UNAVAILABLE_SOURCE",
     "ProviderEvidenceError",
     "validate_endpoint_identifier",
+    "validate_operator_risk_provider_boundary",
     "validate_profile_validity",
     "validate_provider_observation",
+    "validate_retained_nonsecret_acquisition_artifact_digest",
 ]

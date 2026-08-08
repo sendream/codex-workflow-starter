@@ -63,7 +63,13 @@ Transport Canary 允许：
 
 但必须保留状态、来源、观察时间和本地 Catalog digest（若有），并把结果主张限制为“受控 Bridge/运行边界可执行性”。不能据此声称 Provider 后端稳定、跨时间模型一致或获得性能结论。
 
-Screen/Formal 必须拥有 provider_epoch.availability=available，或者未来实现并独立验证等价的 Provider drift bundle。当前方案不实现替代 bundle，因此 Screen/Formal 继续 blocked。
+本规格原先要求 Screen/Formal 拥有 `provider_epoch.availability=available`，或实现并独立验证等价的
+Provider drift bundle。该 **Screen phase statement** 对 e4 已由
+`2026-08-09-stage-d-e4-screen-shadow-design.md` 的 short-lived same-route operator risk acceptance 合同取代；
+其 exact claim 只能是
+`short-lived-same-route-risk-accepted-not-provider-freshness-or-backend-identity`，900 秒只限制 operator risk
+acceptance 的使用窗口，不表示 Provider freshness、backend identity 或 epoch 可得。Formal execution 仍然
+blocked；e4 本轮只允许 dormant pure parse/validate。
 
 ## 本地授权窗口
 
