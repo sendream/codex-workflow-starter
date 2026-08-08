@@ -263,6 +263,19 @@ def reviewer_assessment(rows: list[dict[str, str]]) -> dict[str, str]:
     return assessment
 
 
+def duplicate_reviewer_assessment_items(rows: list[dict[str, str]]) -> list[str]:
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for row in rows:
+        item = normalize_key(row.get("item", ""))
+        if not item:
+            continue
+        if item in seen:
+            duplicates.add(item)
+        seen.add(item)
+    return sorted(duplicates)
+
+
 def key_value_table(markdown_text: str, heading: str) -> dict[str, str]:
     values: dict[str, str] = {}
     for row in extract_table(markdown_text, heading):
@@ -520,6 +533,11 @@ def validate(
     narrative_claims = narrative_reviewer_pass_claims(progress_text)
 
     rows = extract_table(progress_text, "## Isolated Reviewer")
+    duplicate_assessment_items = duplicate_reviewer_assessment_items(rows)
+    errors.extend(
+        f"Isolated Reviewer table contains duplicate item: {item}"
+        for item in duplicate_assessment_items
+    )
     assessment = reviewer_assessment(rows)
     assessment_present = bool(assessment)
     trigger_decision = clean_cell(assessment.get("trigger_decision", "")).lower()

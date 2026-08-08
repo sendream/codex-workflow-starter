@@ -1619,6 +1619,9 @@ not-needed
         "high-assessment-local-mode-redirection",
         "high-assessment-local-mode-directly",
         "high-assessment-local-mode-ordinary",
+        "high-assessment-duplicate-mode-ordinary-direct",
+        "high-assessment-duplicate-mode-direct-ordinary",
+        "high-assessment-duplicate-mode-direct-direct",
     }:
         task = """# Task Plan
 
@@ -1640,6 +1643,11 @@ not-needed
             if "local-mode-" in kind
             else "direct source binding / evidence boundary"
         )
+        review_mode_rows = {
+            "high-assessment-duplicate-mode-ordinary-direct": "| Review mode | ordinary |\n| Review mode | direct-local-isolated |",
+            "high-assessment-duplicate-mode-direct-ordinary": "| Review mode | direct-local-isolated |\n| Review mode | ordinary |",
+            "high-assessment-duplicate-mode-direct-direct": "| Review mode | direct-local-isolated |\n| Review mode | direct-local-isolated |",
+        }.get(kind, f"| Review mode | {review_mode} |")
         progress = f"""# Progress
 
 ## Reviewer Start Authority
@@ -1668,7 +1676,7 @@ not-needed
 | Runtime policy status | allowed-local-only |
 | Start result | {start_result} |
 | Reviewer tool | {reviewer_tool} |
-| Review mode | {review_mode} |
+{review_mode_rows}
 | Model policy | local-only |
 | Reasoning effort | high |
 | Timeout policy | reviewer-timeout |
@@ -2927,6 +2935,9 @@ not-needed
         "high-assessment-local-mode-redirection",
         "high-assessment-local-mode-directly",
         "high-assessment-local-mode-ordinary",
+        "high-assessment-duplicate-mode-ordinary-direct",
+        "high-assessment-duplicate-mode-direct-ordinary",
+        "high-assessment-duplicate-mode-direct-direct",
     }:
         write(root / "docs/evidence/source-review.json", "{}\n")
         run(["git", "init", "-q"], root)
@@ -11713,6 +11724,35 @@ def main() -> int:
             failures += expect(
                 f"reviewer assessment validator rejects packet-free local review mode near-match: {review_mode}",
                 result.returncode != 0 and "started reviewer requires packet validator status = pass" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
+        for duplicate_mode_case in (
+            "ordinary-direct",
+            "direct-ordinary",
+            "direct-direct",
+        ):
+            fixture_root = tmp_root / f"reviewer-high-assessment-duplicate-mode-{duplicate_mode_case}"
+            reviewer_assessment_fixture(
+                fixture_root,
+                f"high-assessment-duplicate-mode-{duplicate_mode_case}",
+            )
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-reviewer-assessment.py"),
+                    "--root",
+                    str(fixture_root),
+                    "--strict-trigger",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"reviewer assessment validator rejects duplicate Review mode rows: {duplicate_mode_case}",
+                result.returncode != 0 and "isolated reviewer table contains duplicate item: review_mode" in result.stdout.lower(),
                 result.stdout,
                 result.stderr,
             )
