@@ -44,6 +44,25 @@ class DecisionContractTests(unittest.TestCase):
             schedule_digest=DIGEST,
         )
 
+    def _preregistration(self):
+        return self._api("screen_decision_preregistration")(
+            task_id="K-O01",
+            arm="incumbent",
+        )
+
+    def _assert_schema_version_paths_reject_non_ints(self, paths) -> None:
+        validator = self._api("validate_screen_decision_preregistration")
+        for path in paths:
+            for replacement in (True, 1.0):
+                value = copy.deepcopy(self._preregistration())
+                cursor = value
+                for part in path[:-1]:
+                    cursor = cursor[part]
+                cursor[path[-1]] = replacement
+                with self.subTest(path=path, replacement=type(replacement).__name__):
+                    with self.assertRaises(ValueError):
+                        validator(value)
+
     def test_contract_is_closed_and_binds_all_preregistered_inputs(self) -> None:
         value = self._contract()
 
@@ -227,6 +246,65 @@ class DecisionContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validator(hostile)
         self.assertEqual(hostile.callbacks, 0)
+
+    def test_root_preregistration_schema_version_requires_exact_int(self) -> None:
+        self._assert_schema_version_paths_reject_non_ints(
+            [("schema_version",)]
+        )
+
+    def test_input_schema_version_requires_exact_int(self) -> None:
+        self._assert_schema_version_paths_reject_non_ints(
+            [("input_schema", "schema_version")]
+        )
+
+    def test_top_level_threshold_schema_version_requires_exact_int(self) -> None:
+        self._assert_schema_version_paths_reject_non_ints(
+            [("threshold", "schema_version")]
+        )
+
+    def test_all_approved_evaluator_schema_versions_require_exact_int(self) -> None:
+        self._assert_schema_version_paths_reject_non_ints(
+            [
+                ("approved_evaluator_inputs", 0, "schema_version"),
+                ("approved_evaluator_inputs", 1, "schema_version"),
+            ]
+        )
+
+    def test_all_approved_oracle_schema_versions_require_exact_int(self) -> None:
+        self._assert_schema_version_paths_reject_non_ints(
+            [
+                ("approved_oracle_inputs", 0, "schema_version"),
+                ("approved_oracle_inputs", 1, "schema_version"),
+            ]
+        )
+
+    def test_nested_policy_threshold_versions_reject_drift_after_json_round_trip(self) -> None:
+        canonical = self._api("screen_decision_preregistration_canonical_bytes")
+        value = json.loads(
+            canonical(task_id="K-O01", arm="incumbent").decode("utf-8")
+        )
+        self.assertEqual(
+            self._api("validate_screen_decision_preregistration")(value),
+            self._preregistration(),
+        )
+        self._assert_schema_version_paths_reject_non_ints(
+            [
+                (
+                    "approved_evaluator_inputs",
+                    1,
+                    "content",
+                    "threshold",
+                    "schema_version",
+                ),
+                (
+                    "approved_oracle_inputs",
+                    1,
+                    "content",
+                    "threshold",
+                    "schema_version",
+                ),
+            ]
+        )
 
     def test_actual_threshold_and_oracle_content_are_arm_specific_and_digest_sensitive(self) -> None:
         preregistration = self._api("screen_decision_preregistration")

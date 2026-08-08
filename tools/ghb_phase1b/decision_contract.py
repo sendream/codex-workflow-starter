@@ -154,6 +154,25 @@ def _canonical(value: object) -> bytes:
         raise ScreenDecisionContractError(_ERROR_MESSAGE) from None
 
 
+def _exact_json_equal(left: object, right: object) -> bool:
+    """Compare sanitized JSON recursively without Python numeric coercion."""
+
+    if type(left) is not type(right):
+        return False
+    if type(left) is dict:
+        if set(left) != set(right):
+            return False
+        return all(_exact_json_equal(left[key], right[key]) for key in left)
+    if type(left) is list:
+        if len(left) != len(right):
+            return False
+        return all(
+            _exact_json_equal(left_item, right_item)
+            for left_item, right_item in zip(left, right, strict=True)
+        )
+    return left == right
+
+
 def _digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(_canonical(value)).hexdigest()
 
@@ -272,7 +291,7 @@ def validate_screen_decision_preregistration(value: object) -> dict[str, object]
         ):
             raise _InvalidScreenDecisionContract
         expected = _preregistration_content(record["task_id"], record["arm"])
-        if record != expected:
+        if not _exact_json_equal(record, expected):
             raise _InvalidScreenDecisionContract
         schema = record["input_schema"]
         if type(schema) is not dict or set(schema) != _INPUT_SCHEMA_FIELDS:
