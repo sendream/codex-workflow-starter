@@ -71,6 +71,48 @@ class AdapterError(ValueError):
     """The command adapter contract is invalid."""
 
 
+_PATH_TYPE = type(Path())
+
+
+def _snapshot_agent_request(
+    request: AgentRequest,
+) -> tuple[str, Path, bytes, float, dict[str, str], EgressAttemptBinding | None]:
+    if type(request) is not AgentRequest:
+        raise AdapterError("adapter request must be an exact AgentRequest")
+    trial_id = request.trial_id
+    workspace = request.workspace
+    prompt = request.prompt
+    timeout_seconds = request.timeout_seconds
+    environment = request.environment
+    attempt_binding = request.attempt_binding
+    if (
+        type(trial_id) is not str
+        or not trial_id
+        or type(workspace) is not _PATH_TYPE
+        or type(prompt) is not bytes
+        or type(timeout_seconds) not in {int, float}
+        or timeout_seconds <= 0
+        or type(environment) is not dict
+        or any(
+            type(key) is not str or type(value) is not str
+            for key, value in environment.items()
+        )
+        or (
+            attempt_binding is not None
+            and type(attempt_binding) is not EgressAttemptBinding
+        )
+    ):
+        raise AdapterError("agent request fields are invalid")
+    return (
+        trial_id,
+        workspace,
+        prompt,
+        float(timeout_seconds),
+        environment.copy(),
+        attempt_binding,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _LiveExecutionState:
     armed: bool = False
@@ -204,14 +246,32 @@ class CommandAdapter:
                 pass
             process.wait(timeout=1)
 
-    def run(self, request: AgentRequest) -> AgentRun:
-        if not request.workspace.is_dir():
+    def run(
+        self,
+        request: AgentRequest,
+        *,
+        expected_attempt_binding: EgressAttemptBinding | None = None,
+    ) -> AgentRun:
+        """Run a command; live use is an internal Authorized adapter seam.
+
+        A raw live call cannot self-attest its attempt binding.  The public
+        Authorized wrapper supplies the independently derived expected value;
+        tests that exercise this internal seam must do so explicitly.
+        """
+
+        (
+            _trial_id,
+            workspace,
+            prompt,
+            timeout_seconds,
+            request_environment,
+            declared_attempt_binding,
+        ) = _snapshot_agent_request(request)
+        if not workspace.is_dir():
             raise AdapterError("workspace must be a directory")
-        if type(request.timeout_seconds) not in {int, float} or request.timeout_seconds <= 0:
-            raise AdapterError("timeout_seconds must be positive")
         environment = {
             key: value
-            for key, value in request.environment.items()
+            for key, value in request_environment.items()
             if key in self.allowed_environment
         }
         started = time.monotonic()
@@ -231,7 +291,7 @@ class CommandAdapter:
             try:
                 if guard_route is None:  # pragma: no cover - construction invariant
                     raise EgressGuardError("egress guard Auth Route is unavailable")
-                if type(request.attempt_binding) is not EgressAttemptBinding:
+                if type(expected_attempt_binding) is not EgressAttemptBinding:
                     raise EgressGuardError("egress attempt binding is unavailable")
                 policy = egress_guard_record(auth_route_contract=guard_route)
                 host_socket = policy["host_socket"]
@@ -239,7 +299,7 @@ class CommandAdapter:
                     raise EgressGuardError("egress guard limits are unavailable")
                 validate_egress_receipt_v2(
                     receipt,
-                    expected_binding=request.attempt_binding,
+                    expected_binding=expected_attempt_binding,
                     expected_policy_digest=str(policy["self_digest"]),
                     expected_limits={
                         field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
@@ -279,10 +339,11 @@ class CommandAdapter:
                             expected_entrypoint=Path(command[1]),
                         )
                         guard_route = runtime.auth_route_contract()
-                        attempt_binding = request.attempt_binding
                         if (
-                            type(attempt_binding) is not EgressAttemptBinding
-                            or attempt_binding.auth_route_contract_digest
+                            type(expected_attempt_binding) is not EgressAttemptBinding
+                            or type(declared_attempt_binding) is not EgressAttemptBinding
+                            or declared_attempt_binding != expected_attempt_binding
+                            or expected_attempt_binding.auth_route_contract_digest
                             != guard_route["self_digest"]
                         ):
                             detail = b"egress attempt binding is invalid"
@@ -310,12 +371,12 @@ class CommandAdapter:
                         guard = HostEgressGuard(
                             Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock",
                             auth_route_contract=guard_route,
-                            attempt_binding=attempt_binding,
+                            attempt_binding=expected_attempt_binding,
                         )
                         guard.start()
                     command = build_sandbox_argv(
                         command,
-                        workspace=request.workspace,
+                        workspace=workspace,
                         egress_guard=(
                             guard.binding(proxy_port=EGRESS_GUARD_PROXY_PORT)
                             if guard is not None
@@ -332,7 +393,7 @@ class CommandAdapter:
                     return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),
-                cwd=request.workspace,
+                cwd=workspace,
                 env=environment,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -363,7 +424,7 @@ class CommandAdapter:
                 continue
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, name)
-        pending_prompt = memoryview(request.prompt)
+        pending_prompt = memoryview(prompt)
         prompt_offset = 0
         if process.stdin is not None:
             os.set_blocking(process.stdin.fileno(), False)
@@ -372,7 +433,7 @@ class CommandAdapter:
             else:
                 process.stdin.close()
         try:
-            deadline = time.monotonic() + float(request.timeout_seconds)
+            deadline = time.monotonic() + timeout_seconds
             while selector.get_map():
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -613,6 +674,14 @@ class AuthorizedCommandAdapter:
             )
 
     def run(self, request: AgentRequest) -> AgentRun:
+        (
+            trial_id,
+            workspace,
+            prompt,
+            timeout_seconds,
+            environment,
+            _declared_attempt_binding,
+        ) = _snapshot_agent_request(request)
         try:
             self._permit._validate()
         except Exception as error:
@@ -672,7 +741,18 @@ class AuthorizedCommandAdapter:
             except (EgressReceiptError, UnicodeError) as error:
                 raise AdapterError("live attempt binding is invalid") from error
             object.__setattr__(self, "_execution_state", replace(state, calls=state.calls + 1))
-        return self._delegate.run(replace(request, attempt_binding=attempt_binding))
+        delegated_request = AgentRequest(
+            trial_id=trial_id,
+            workspace=workspace,
+            prompt=prompt,
+            timeout_seconds=timeout_seconds,
+            environment=environment,
+            attempt_binding=attempt_binding,
+        )
+        return self._delegate.run(
+            delegated_request,
+            expected_attempt_binding=attempt_binding,
+        )
 
 
 __all__ = [
