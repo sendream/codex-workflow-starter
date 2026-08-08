@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 import json
 import unittest
 from unittest import mock
@@ -138,6 +138,36 @@ class _BehaviorList(list[object]):
     def __getitem__(self, index):  # type: ignore[no-untyped-def,override]
         type(self).callbacks += 1
         return super().__getitem__(index)
+
+
+class _RejectingTz(tzinfo):
+    callbacks = 0
+
+    def __ne__(self, other: object) -> bool:
+        type(self).callbacks += 1
+        return True
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        type(self).callbacks += 1
+        return timedelta(0)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        return timedelta(0)
+
+
+class _SpoofUtcTz(tzinfo):
+    callbacks = 0
+
+    def __ne__(self, other: object) -> bool:
+        type(self).callbacks += 1
+        return False
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        type(self).callbacks += 1
+        return timedelta(0)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        return timedelta(0)
 
 
 def _replace_with_behavior_key(
@@ -565,6 +595,27 @@ class OperatorRiskAcceptanceTests(unittest.TestCase):
                         **arguments  # type: ignore[arg-type]
                     )
                 self.assertEqual(callback_type.callbacks, 0)
+
+    def test_custom_datetime_tzinfo_is_rejected_without_callbacks(self) -> None:
+        for timezone_type in (_RejectingTz, _SpoofUtcTz):
+            with self.subTest(timezone_type=timezone_type.__name__):
+                now_utc = datetime(
+                    2026,
+                    8,
+                    9,
+                    10,
+                    5,
+                    tzinfo=timezone_type(),
+                )
+                timezone_type.callbacks = 0
+                with self.assertRaises(OperatorRiskAcceptanceError):
+                    verify_operator_risk_acceptance(
+                        _build(),
+                        now_utc=now_utc,
+                        expected_authorization_phase="screen",
+                        expected_bindings=_bindings(),
+                    )
+                self.assertEqual(timezone_type.callbacks, 0)
 
 
 if __name__ == "__main__":

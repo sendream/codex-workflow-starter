@@ -293,7 +293,7 @@ def verify_operator_risk_acceptance(
         record = validate_operator_risk_acceptance(value)
         if (
             type(now_utc) is not datetime
-            or now_utc.tzinfo != timezone.utc
+            or now_utc.tzinfo is not timezone.utc
             or type(expected_authorization_phase) is not str
             or expected_authorization_phase not in {"screen", "formal"}
             or record["authorization_phase"] != expected_authorization_phase
