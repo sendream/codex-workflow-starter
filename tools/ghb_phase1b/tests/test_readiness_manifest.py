@@ -12,14 +12,16 @@ from tools.ghb_phase1b.readiness_manifest import (
     READINESS_MANIFEST_FIELDS,
     ReadinessManifestError,
     canonical_readiness_manifest_digest,
+    validate_historical_readiness_manifest,
     validate_readiness_manifest,
 )
 
 
 def _manifest() -> dict[str, object]:
     body: dict[str, object] = {
-        "record_type": "stage-d-readiness-manifest-v1",
-        "schema_version": 1,
+        "record_type": "stage-d-readiness-manifest-v2",
+        "schema_version": 2,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
         "implementation_head": "a" * 40,
         "runtime_commit": "b" * 40,
         "source_digest": "sha256:" + "1" * 64,
@@ -35,6 +37,10 @@ def _manifest() -> dict[str, object]:
         "run_manifest_digest": "sha256:" + "3" * 64,
         "authority_deployment_path": "docs/evidence/20260805-ghb-stage-d-authority-deployment-evidence.json",
         "authority_deployment_digest": "sha256:" + "5" * 64,
+        "auth_metadata_digest": "sha256:" + "6" * 64,
+        "auth_route_contract_digest": "sha256:" + "7" * 64,
+        "network_policy_digest": "sha256:" + "8" * 64,
+        "egress_guard_digest": "sha256:" + "9" * 64,
         "credential_boundary": True,
         "status": "prepared-not-authorized",
         "provider_calls": 0,
@@ -42,6 +48,7 @@ def _manifest() -> dict[str, object]:
         "canary_authorized": False,
         "screen_authorized": False,
         "formal_authorized": False,
+        "model_call_count": 0,
     }
     body["digest"] = canonical_readiness_manifest_digest(body)
     return body
@@ -67,7 +74,7 @@ class ReadinessManifestTests(unittest.TestCase):
             with self.assertRaises(ReadinessManifestError):
                 validate_readiness_manifest(value, root=__import__("pathlib").Path.cwd())
 
-    def test_tracked_e2_readiness_manifest_is_closed(self) -> None:
+    def test_tracked_e2_readiness_manifest_is_historical_parse_only(self) -> None:
         path = (
             __import__("pathlib").Path(__file__).parents[2]
             / ".."
@@ -76,7 +83,9 @@ class ReadinessManifestTests(unittest.TestCase):
             / "20260805-ghb-stage-d-e2-readiness-manifest.json"
         ).resolve()
         value = json.loads(path.read_text(encoding="utf-8"))
-        validate_readiness_manifest(value, root=path.parents[2], _verify_test_receipt=False)
+        validate_historical_readiness_manifest(value)
+        with self.assertRaises(ReadinessManifestError):
+            validate_readiness_manifest(value)
 
     def test_valid_manifest_is_closed_and_recomputable(self) -> None:
         value = _manifest()
@@ -97,6 +106,33 @@ class ReadinessManifestTests(unittest.TestCase):
         )
         with self.assertRaises(ReadinessManifestError):
             validate_readiness_manifest(value)
+
+    def test_live_manifest_requires_route_bindings_and_zero_model(self) -> None:
+        baseline = _manifest()
+        expected = {
+            "expected_experiment_generation": baseline["experiment_generation"],
+            "expected_auth_metadata_digest": baseline["auth_metadata_digest"],
+            "expected_auth_route_contract_digest": baseline["auth_route_contract_digest"],
+            "expected_network_policy_digest": baseline["network_policy_digest"],
+            "expected_egress_guard_digest": baseline["egress_guard_digest"],
+        }
+        mutations = (
+            ("experiment_generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e2"),
+            ("auth_metadata_digest", "sha256:" + "a" * 64),
+            ("auth_route_contract_digest", "sha256:" + "a" * 64),
+            ("network_policy_digest", "sha256:" + "a" * 64),
+            ("egress_guard_digest", "sha256:" + "a" * 64),
+            ("model_call_count", 1),
+        )
+        for field, replacement in mutations:
+            with self.subTest(field=field):
+                value = _manifest()
+                value[field] = replacement
+                value["digest"] = canonical_readiness_manifest_digest(
+                    {key: item for key, item in value.items() if key != "digest"}
+                )
+                with self.assertRaises(ReadinessManifestError):
+                    validate_readiness_manifest(value, **expected)
 
     def test_head_drift_is_rejected(self) -> None:
         value = _manifest()
@@ -132,7 +168,9 @@ class ReadinessManifestTests(unittest.TestCase):
             )
             (root / manifest_name).write_text(json.dumps(manifest, separators=(",", ":")))
             with self.assertRaises(ReadinessManifestError):
-                validate_readiness_manifest(json.loads((root / manifest_name).read_text()), root=root)
+                validate_historical_readiness_manifest(
+                    json.loads((root / manifest_name).read_text()), root=root
+                )
 
     def test_root_validation_rejects_runtime_commit_source_digest_drift(self) -> None:
         source = (
@@ -159,7 +197,7 @@ class ReadinessManifestTests(unittest.TestCase):
                 {key: item for key, item in manifest.items() if key != "digest"}
             )
             with self.assertRaises(ReadinessManifestError):
-                validate_readiness_manifest(manifest, root=root)
+                validate_historical_readiness_manifest(manifest, root=root)
 
 
 if __name__ == "__main__":

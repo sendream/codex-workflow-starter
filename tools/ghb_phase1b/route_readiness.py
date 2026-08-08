@@ -21,6 +21,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from .auth_metadata import AuthMetadataError, read_auth_metadata
+from .auth_route import (
+    AuthRouteError,
+    build_auth_route_contract,
+    validate_auth_route_contract,
+)
 from .codex_bridge import (
     BridgeError,
     build_codex_argv,
@@ -30,7 +36,12 @@ from .codex_bridge import (
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
-from .network_policy import NetworkPolicyError
+from .network_policy import (
+    NetworkPolicyError,
+    network_policy_digest,
+    network_policy_record,
+    validate_network_policy_record,
+)
 from .egress_guard import (
     EgressGuardError,
     egress_guard_digest,
@@ -54,6 +65,31 @@ from .sandbox_runtime import (
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+ROUTE_READINESS_CHECKS = frozenset(
+    {
+        "generation_shape",
+        "model_shape",
+        "effort_shape",
+        "executable",
+        "codex_home",
+        "home_shape",
+        "home_digest",
+        "configuration",
+        "node_runtime",
+        "workspace",
+        "argv_shape",
+        "argv_runtime",
+        "argv_route",
+        "auth_metadata",
+        "auth_route",
+        "auth_route_cross_layer",
+        "network_policy_v2",
+        "egress_guard_v2",
+        "sandbox_contract",
+        "binary_digest",
+        "credential_boundary",
+    }
+)
 
 
 def _digest(value: object) -> str:
@@ -68,6 +104,10 @@ class RouteReadiness:
     experiment_generation: str
     model: str
     reasoning_effort: str
+    auth_metadata_digest: str | None
+    auth_route_contract_digest: str | None
+    network_policy_digest: str | None
+    egress_guard_digest: str | None
     passed: bool
     checks: Mapping[str, bool]
     failure_code: str | None
@@ -85,6 +125,8 @@ class RouteReadiness:
             raise ValueError("readiness passed must be boolean")
         if not isinstance(self.checks, Mapping) or not self.checks:
             raise ValueError("readiness checks must be a non-empty mapping")
+        if set(self.checks) != ROUTE_READINESS_CHECKS:
+            raise ValueError("readiness checks are not closed")
         if any(type(value) is not bool for value in self.checks.values()):
             raise ValueError("readiness checks must be boolean")
         if self.passed and self.failure_code is not None:
@@ -95,6 +137,24 @@ class RouteReadiness:
             raise ValueError("route readiness must be zero-model")
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.digest):
             raise ValueError("readiness digest is invalid")
+        for value in (
+            self.auth_metadata_digest,
+            self.auth_route_contract_digest,
+            self.network_policy_digest,
+            self.egress_guard_digest,
+        ):
+            if value is not None and re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
+                raise ValueError("readiness binding digest is invalid")
+        if self.passed and any(
+            value is None
+            for value in (
+                self.auth_metadata_digest,
+                self.auth_route_contract_digest,
+                self.network_policy_digest,
+                self.egress_guard_digest,
+            )
+        ):
+            raise ValueError("passed readiness requires complete route bindings")
 
 
 def _route_value(argv: Sequence[str], flag: str) -> str | None:
@@ -117,14 +177,17 @@ def _failure_code(checks: Mapping[str, bool]) -> str | None:
         ("codex_home", "codex_home_missing"),
         ("home_shape", "codex_home_shape_invalid"),
         ("home_digest", "home_digest_unavailable"),
-        ("configuration", "configuration_unavailable"),
-        ("node_runtime", "node_runtime_unavailable"),
         ("workspace", "workspace_missing"),
         ("argv_shape", "argv_invalid"),
         ("argv_runtime", "argv_runtime_mismatch"),
         ("argv_route", "argv_route_mismatch"),
-        ("network_policy", "network_policy_invalid"),
-        ("egress_guard", "egress_guard_invalid"),
+        ("auth_metadata", "auth_metadata_invalid"),
+        ("auth_route", "auth_route_invalid"),
+        ("auth_route_cross_layer", "auth_route_cross_layer_mismatch"),
+        ("configuration", "configuration_unavailable"),
+        ("node_runtime", "node_runtime_unavailable"),
+        ("network_policy_v2", "network_policy_invalid"),
+        ("egress_guard_v2", "egress_guard_invalid"),
         ("binary_digest", "binary_digest_unavailable"),
         ("sandbox_contract", "sandbox_unavailable"),
         ("credential_boundary", "credential_boundary_unproven"),
@@ -163,8 +226,11 @@ def check_route_readiness(
         "argv_route": False,
         "argv_shape": False,
         "argv_runtime": False,
-        "network_policy": False,
-        "egress_guard": False,
+        "auth_metadata": False,
+        "auth_route": False,
+        "auth_route_cross_layer": False,
+        "network_policy_v2": False,
+        "egress_guard_v2": False,
         "sandbox_contract": False,
         "binary_digest": False,
         "home_digest": False,
@@ -248,39 +314,93 @@ def check_route_readiness(
             actual_home_digest = digest_codex_home(codex_home)
             checks["home_digest"] = bool(actual_home_digest)
         except (OSError, ValueError):
+            checks["home_shape"] = False
             checks["home_digest"] = False
-    if checks["argv_runtime"] and argv_runtime is not None and actual_home_digest is not None:
-        checks["home_digest"] = checks["home_digest"] and (
-            argv_runtime.codex_home_digest == actual_home_digest
-            and argv_runtime.provider_home_digest == actual_home_digest
+    auth_metadata: dict[str, object] | None = None
+    route_contract: dict[str, object] | None = None
+    policy_digest_value: str | None = None
+    guard_digest_value: str | None = None
+    if checks["home_digest"] and actual_home_digest is not None:
+        try:
+            auth_metadata = read_auth_metadata(
+                codex_home,
+                provider_home_digest=actual_home_digest,
+                codex_home_digest=actual_home_digest,
+            )
+            checks["auth_metadata"] = True
+        except AuthMetadataError:
+            checks["auth_metadata"] = False
+    if checks["auth_metadata"] and auth_metadata is not None and argv_runtime is not None:
+        try:
+            route_contract = validate_auth_route_contract(
+                build_auth_route_contract(
+                    provider_id=argv_runtime.provider_id,
+                    endpoint_contract_digest=argv_runtime.endpoint_contract_digest,
+                    auth_metadata=auth_metadata,
+                    provider_home_digest=actual_home_digest,
+                )
+            )
+            checks["auth_route"] = True
+        except AuthRouteError:
+            checks["auth_route"] = False
+    if route_contract is not None and argv_runtime is not None:
+        checks["auth_route_cross_layer"] = all(
+            (
+                argv_runtime.experiment_generation == route_contract["experiment_generation"],
+                argv_runtime.provider_id == route_contract["provider_id"],
+                argv_runtime.endpoint_contract_digest == route_contract["endpoint_contract_digest"],
+                argv_runtime.auth_mode == route_contract["auth_mode"],
+                argv_runtime.auth_metadata_digest == route_contract["auth_metadata_digest"],
+                argv_runtime.codex_home_digest == actual_home_digest,
+                argv_runtime.provider_home_digest == route_contract["provider_home_digest"],
+                argv_runtime.connect_host == route_contract["connect_host"],
+                argv_runtime.connect_port == route_contract["connect_port"],
+                argv_runtime.sni_host == route_contract["sni_host"],
+                argv_runtime.path_observation == route_contract["path_observation"],
+                argv_runtime.path_enforced is route_contract["path_enforced"],
+                argv_runtime.credential_material == route_contract["credential_material"],
+                argv_runtime.auth_route_contract_digest == route_contract["self_digest"],
+            )
         )
-    if checks["argv_shape"]:
+    if checks["auth_route_cross_layer"] and route_contract is not None:
         try:
             inner_argv = build_codex_argv(
                 codex_executable=str(executable),
                 codex_home=codex_home,
                 schema_path=Path("/tmp/ghb-stage-d-readiness-schema.json"),
                 output_path=Path("/tmp/ghb-stage-d-readiness-output.json"),
+                auth_route_contract=route_contract,
                 model=model,
                 reasoning_effort=reasoning_effort,
             )
             validate_codex_exec_argv(
                 inner_argv,
+                auth_route_contract=route_contract,
                 expected_codex_home=codex_home,
             )
-            checks["network_policy"] = True
+            policy = network_policy_record(auth_route_contract=route_contract)
+            validate_network_policy_record(
+                policy, auth_route_contract=route_contract
+            )
+            policy_digest_value = network_policy_digest(policy)
+            checks["network_policy_v2"] = True
         except (BridgeError, NetworkPolicyError, OSError, ValueError):
-            checks["network_policy"] = False
-    try:
-        guard_record = egress_guard_record()
-        validate_egress_guard_record(guard_record)
-        checks["egress_guard"] = egress_guard_digest(guard_record) == guard_record["self_digest"]
-    except (EgressGuardError, TypeError, ValueError):
-        checks["egress_guard"] = False
+            checks["network_policy_v2"] = False
+        try:
+            guard_record = egress_guard_record(auth_route_contract=route_contract)
+            validate_egress_guard_record(
+                guard_record, auth_route_contract=route_contract
+            )
+            guard_digest_value = egress_guard_digest(guard_record)
+            checks["egress_guard_v2"] = (
+                guard_digest_value == guard_record["self_digest"]
+            )
+        except (EgressGuardError, TypeError, ValueError):
+            checks["egress_guard_v2"] = False
     # Codex Home is the bound configuration root for the zero-model gate.  A
     # Node shebang additionally requires a visible executable Node runtime;
     # non-Node test executables intentionally do not invent that dependency.
-    checks["configuration"] = checks["home_digest"]
+    checks["configuration"] = checks["home_digest"] and checks["auth_metadata"]
     requires_node = False
     if checks["executable"]:
         try:
@@ -309,7 +429,11 @@ def check_route_readiness(
             "argv_shape",
             "argv_runtime",
             "argv_route",
-            "network_policy",
+            "auth_metadata",
+            "auth_route",
+            "auth_route_cross_layer",
+            "network_policy_v2",
+            "egress_guard_v2",
             "node_runtime",
         )
     ):
@@ -323,6 +447,11 @@ def check_route_readiness(
         checks["executable"]
         and checks["codex_home"]
         and checks["argv_runtime"]
+        and checks["auth_route_cross_layer"]
+        and checks["network_policy_v2"]
+        and checks["egress_guard_v2"]
+        and route_contract is not None
+        and guard_digest_value is not None
         and checks["workspace"]
         and sandbox_available()
     ):
@@ -341,9 +470,13 @@ def check_route_readiness(
                         tuple(approved_argv),
                         workspace=workspace,
                         egress_guard={
-                            "socket_path": socket_path,
+                            "record_type": "stage_d_egress_guard_v2",
+                            "socket_path": str(socket_path),
                             "proxy_port": 18080,
-                            "digest": egress_guard_digest(),
+                            "auth_route_contract_digest": route_contract[
+                                "self_digest"
+                            ],
+                            "digest": guard_digest_value,
                         },
                     )
             checks["sandbox_contract"] = True
@@ -352,10 +485,18 @@ def check_route_readiness(
     failure_code = _failure_code(checks)
     passed = failure_code is None and all(checks.values())
     body = {
-        "record_type": "stage-d-route-readiness-v1",
+        "record_type": "stage-d-route-readiness-v2",
         "experiment_generation": experiment_generation,
         "model": model,
         "reasoning_effort": reasoning_effort,
+        "auth_metadata_digest": (
+            auth_metadata["auth_metadata_digest"] if auth_metadata is not None else None
+        ),
+        "auth_route_contract_digest": (
+            route_contract["self_digest"] if route_contract is not None else None
+        ),
+        "network_policy_digest": policy_digest_value,
+        "egress_guard_digest": guard_digest_value,
         "passed": passed,
         "checks": dict(sorted(checks.items())),
         "failure_code": failure_code,
@@ -365,6 +506,10 @@ def check_route_readiness(
         experiment_generation=experiment_generation,
         model=model,
         reasoning_effort=reasoning_effort,
+        auth_metadata_digest=body["auth_metadata_digest"],  # type: ignore[arg-type]
+        auth_route_contract_digest=body["auth_route_contract_digest"],  # type: ignore[arg-type]
+        network_policy_digest=policy_digest_value,
+        egress_guard_digest=guard_digest_value,
         passed=passed,
         checks=body["checks"],  # type: ignore[arg-type]
         failure_code=failure_code,
@@ -381,10 +526,14 @@ def write_readiness_report(root: Path, readiness: RouteReadiness) -> Path:
         raise FileExistsError("readiness root must be new")
     root.mkdir(parents=True)
     body = {
-        "record_type": "stage-d-route-readiness-v1",
+        "record_type": "stage-d-route-readiness-v2",
         "experiment_generation": readiness.experiment_generation,
         "model": readiness.model,
         "reasoning_effort": readiness.reasoning_effort,
+        "auth_metadata_digest": readiness.auth_metadata_digest,
+        "auth_route_contract_digest": readiness.auth_route_contract_digest,
+        "network_policy_digest": readiness.network_policy_digest,
+        "egress_guard_digest": readiness.egress_guard_digest,
         "passed": readiness.passed,
         "checks": dict(sorted(readiness.checks.items())),
         "failure_code": readiness.failure_code,
@@ -399,4 +548,9 @@ def write_readiness_report(root: Path, readiness: RouteReadiness) -> Path:
     return path
 
 
-__all__ = ["RouteReadiness", "check_route_readiness", "write_readiness_report"]
+__all__ = [
+    "ROUTE_READINESS_CHECKS",
+    "RouteReadiness",
+    "check_route_readiness",
+    "write_readiness_report",
+]

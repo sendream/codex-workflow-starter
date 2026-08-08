@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,9 @@ from tools.ghb_phase1b.schedule import build_screen_schedule
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BENCHMARK_ROOT = REPO_ROOT / "experiments" / "generic-harness-benchmark"
+RUNNER_ROOT = BENCHMARK_ROOT / "runner"
+if str(RUNNER_ROOT) not in sys.path:
+    sys.path.insert(0, str(RUNNER_ROOT))
 
 
 def _o01_response() -> bytes:
@@ -59,6 +63,29 @@ def _o01_trial():
 
 
 class G10WiringTests(unittest.TestCase):
+    def test_projection_factory_binds_the_frozen_runner_import_root(self) -> None:
+        trial = _o01_trial()
+        original_path = list(sys.path)
+        saved_shared = {
+            name: module
+            for name, module in tuple(sys.modules.items())
+            if name == "shared" or name.startswith("shared.")
+        }
+        try:
+            sys.path[:] = [item for item in sys.path if item != str(RUNNER_ROOT)]
+            for name in saved_shared:
+                sys.modules.pop(name, None)
+            payload = build_g10_projection_factory(BENCHMARK_ROOT)(
+                trial, Path(tempfile.mkdtemp())
+            )
+            self.assertIn(b"stage-d-task-bundle-v1", payload)
+        finally:
+            sys.path[:] = original_path
+            for name in tuple(sys.modules):
+                if name == "shared" or name.startswith("shared."):
+                    sys.modules.pop(name, None)
+            sys.modules.update(saved_shared)
+
     def test_projection_factory_rebuilds_label_free_trial_bundle(self) -> None:
         trial = _o01_trial()
         factory = build_g10_projection_factory(BENCHMARK_ROOT)
@@ -66,6 +93,24 @@ class G10WiringTests(unittest.TestCase):
         self.assertIn(b"stage-d-task-bundle-v1", payload)
         self.assertNotIn(b"K-O01-positive", payload)
         self.assertNotIn(b"incumbent", payload)
+
+    def test_projection_factory_never_projects_runtime_credentials_or_route_labels(self) -> None:
+        trial = _o01_trial()
+        payload = build_g10_projection_factory(BENCHMARK_ROOT)(
+            trial, Path(tempfile.mkdtemp())
+        )
+        for forbidden in (
+            b"credential_material",
+            b"access_token",
+            b"refresh_token",
+            b"OPENAI_API_KEY",
+            b"auth_metadata_digest",
+            b"auth_route_contract_digest",
+            b"/backend-api",
+            b"chatgpt.com",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, payload)
 
     def test_evaluation_factory_runs_host_bundle_and_ignores_candidate_status(self) -> None:
         trial = _o01_trial()

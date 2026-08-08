@@ -14,7 +14,7 @@ from tools.ghb_phase1b.authorization import (
     authorization_scope_digest,
     validate_authorization_packet,
 )
-from tools.ghb_phase1b.codex_bridge import validate_live_bridge_argv
+from tools.ghb_phase1b.codex_bridge import BridgeError, validate_live_bridge_argv
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     verify_authority_deployment_evidence,
@@ -31,15 +31,32 @@ from tools.ghb_phase1b.generation_termination import (
     validate_generation_termination_record,
 )
 from tools.ghb_phase1b.live_boundary import (
+    LiveBoundaryError,
     LiveRunPermit,
     consume_live_permit,
     validate_live_boundary,
     _PERMIT_SEAL,
     _canonical_digest,
 )
-from tools.ghb_phase1b.materials import validate_materials_draft
+from tools.ghb_phase1b.materials import MaterialsError, validate_materials_draft
+from tools.ghb_phase1b.network_policy import (
+    NetworkPolicyError,
+    network_policy_record,
+    validate_network_policy_record,
+)
+from tools.ghb_phase1b.egress_guard import (
+    EgressGuardError,
+    egress_guard_record,
+    validate_egress_guard_record,
+)
+from tools.ghb_phase1b.egress_receipt import (
+    EgressAttemptBinding,
+    EgressReceiptError,
+    validate_egress_receipt_v2,
+)
 from tools.ghb_phase1b.transport_canary import (
     validate_historical_canary_evidence,
+    validate_historical_persisted_transport_canary_report,
     validate_persisted_transport_canary_report,
 )
 from tools.ghb_phase1b.tests.test_authorization_packet import _packet
@@ -49,6 +66,11 @@ from tools.ghb_phase1b.tests.test_live_boundary import (
     _runtime_artifacts,
 )
 from tools.ghb_phase1b.tests.test_materials import _valid_e3_materials
+from tools.ghb_phase1b.tests.test_egress_receipt_v2 import (
+    _binding as _receipt_binding,
+    _limits as _receipt_limits,
+    _receipt as _receipt_v2,
+)
 
 
 class StageDSecurityRegressionTests(unittest.TestCase):
@@ -150,12 +172,22 @@ class StageDSecurityRegressionTests(unittest.TestCase):
     def _validate_historical_e2_chain(
         self, report: dict[str, object], termination: dict[str, object]
     ) -> None:
-        validate_persisted_transport_canary_report(
+        validate_historical_persisted_transport_canary_report(
             report,
             expected_source_digest=report["stage_d_source_digest"],
             expected_verification_source_digest=report["verification_source_digest"],
             expected_source_record_digest=report["source_report_digest"],
         )
+        with self.assertRaises(ValueError):
+            validate_persisted_transport_canary_report(
+                report,
+                artifact_root=Path.cwd(),
+                expected_source_digest=report["stage_d_source_digest"],
+                expected_verification_source_digest=report[
+                    "verification_source_digest"
+                ],
+                expected_source_record_digest=report["source_report_digest"],
+            )
         validate_generation_termination_record(termination)
         validate_historical_canary_evidence(
             report,
@@ -163,6 +195,156 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             expected_verification_source_digest=report["verification_source_digest"],
             expected_source_record_digest=report["source_report_digest"],
         )
+
+    def test_cross_layer_route_mutations_fail_before_provider_spawn(self) -> None:
+        packet = _packet()
+        manifest = _manifest(packet)
+        route = {
+            "record_type": "stage_d_auth_egress_route_contract_v1",
+            "contract_id": "stage-d-chatgpt-route-v1",
+            "experiment_generation": packet["experiment_generation"],
+            "provider_id": "openai",
+            "endpoint_contract_digest": packet["endpoint_digest"],
+            "auth_mode": packet["auth_mode"],
+            "auth_metadata_digest": packet["auth_metadata_digest"],
+            "provider_home_digest": packet["provider_home_digest"],
+            "connect_host": "chatgpt.com",
+            "connect_port": 443,
+            "sni_host": "chatgpt.com",
+            "path_observation": "/backend-api",
+            "path_enforced": False,
+            "credential_material": "excluded",
+            "self_digest": packet["auth_route_contract_digest"],
+        }
+        policy = network_policy_record(auth_route_contract=route)
+        guard = egress_guard_record(auth_route_contract=route)
+
+        def materials_mutation() -> None:
+            value = _valid_e3_materials()
+            value["contracts"]["auth_route"]["artifact"]["path_enforced"] = True
+            with mock.patch(
+                "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
+                return_value=stage_d_source_digest(Path.cwd()),
+            ):
+                validate_materials_draft(value)
+
+        def manifest_mutation() -> None:
+            value = dict(manifest)
+            value["auth_route_contract_digest"] = "sha256:" + "0" * 64
+            validate_manifest(value)
+
+        def authorization_mutation() -> None:
+            value = json.loads(json.dumps(packet))
+            value["auth_route_contract_digest"] = "sha256:" + "0" * 64
+            value["authorization_scope_digest"] = authorization_scope_digest(value)
+            validate_authorization_packet(value)
+
+        def boundary_mutation() -> None:
+            argv = list(packet["approved_argv"])
+            argv[argv.index("--path-enforced") + 1] = "true"
+            validate_live_boundary(
+                manifest=manifest,
+                authorization_packet=packet,
+                adapter_argv=argv,
+            )
+
+        def bridge_mutation() -> None:
+            argv = list(packet["approved_argv"])
+            argv[argv.index("--connect-host") + 1] = "auth.chatgpt.com"
+            validate_live_bridge_argv(
+                argv,
+                approved_executable=str(packet["approved_executable"]),
+                expected_entrypoint=Path(argv[1]),
+            )
+
+        def policy_mutation() -> None:
+            value = json.loads(json.dumps(policy))
+            value["allowed_domains"] = ["chatgpt.com", "auth.chatgpt.com"]
+            validate_network_policy_record(value, auth_route_contract=route)
+
+        def guard_mutation() -> None:
+            value = json.loads(json.dumps(guard))
+            value["allowed_targets"].append(
+                {"scheme": "https", "host": "auth.chatgpt.com", "port": 443}
+            )
+            validate_egress_guard_record(value, auth_route_contract=route)
+
+        def receipt_mutation() -> None:
+            value = _receipt_v2()
+            expected = _receipt_binding()
+            drifted = EgressAttemptBinding(
+                experiment_generation=expected.experiment_generation,
+                authorization_id=expected.authorization_id,
+                authorization_scope_digest=expected.authorization_scope_digest,
+                single_use_nonce_digest=expected.single_use_nonce_digest,
+                boundary_digest=expected.boundary_digest,
+                auth_route_contract_digest="sha256:" + "0" * 64,
+            )
+            validate_egress_receipt_v2(
+                value,
+                expected_binding=drifted,
+                expected_policy_digest=str(value["policy_digest"]),
+                expected_limits=_receipt_limits(),
+            )
+
+        cases = (
+            ("materials_invalid", materials_mutation, MaterialsError),
+            ("manifest_invalid", manifest_mutation, ManifestError),
+            ("authorization_invalid", authorization_mutation, AuthorizationError),
+            ("boundary_invalid", boundary_mutation, LiveBoundaryError),
+            ("approved_argv_invalid", bridge_mutation, BridgeError),
+            ("network_policy_invalid", policy_mutation, NetworkPolicyError),
+            ("egress_guard_invalid", guard_mutation, EgressGuardError),
+            ("receipt_binding_invalid", receipt_mutation, EgressReceiptError),
+        )
+        with mock.patch(
+            "tools.ghb_phase1b.adapter.CommandAdapter.run"
+        ) as adapter_run, mock.patch(
+            "tools.ghb_phase1b.codex_bridge.run_codex_bridge"
+        ) as provider:
+            for failure_code, operation, error_type in cases:
+                with self.subTest(failure_code=failure_code), self.assertRaises(
+                    error_type
+                ):
+                    operation()
+            provider.assert_not_called()
+            adapter_run.assert_not_called()
+
+    def test_route_claim_is_observational_and_credential_free_across_layers(self) -> None:
+        secret = "task11-raw-credential-sentinel"
+        with mock.patch(
+            "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
+            return_value=stage_d_source_digest(Path.cwd()),
+        ):
+            materials = validate_materials_draft(_valid_e3_materials())
+        packet = _packet()
+        manifest = validate_manifest(_manifest(packet))
+        boundary = validate_live_boundary(
+            manifest=manifest,
+            authorization_packet=packet,
+            adapter_argv=tuple(packet["approved_argv"]),
+        )
+        route = materials["contracts"]["auth_route"]["artifact"]
+        self.assertEqual(route["path_observation"], "/backend-api")
+        self.assertIs(route["path_enforced"], False)
+        serialized = json.dumps(
+            {
+                "materials": materials,
+                "manifest": manifest,
+                "authorization": validate_authorization_packet(packet),
+                "boundary": boundary,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        self.assertNotIn(secret, serialized)
+        for credential_key in (
+            "access_token",
+            "refresh_token",
+            "id_token",
+            "OPENAI_API_KEY",
+        ):
+            self.assertNotIn(credential_key, serialized)
 
     def _historical_e2_authority_evidence(
         self, *, source_digest: str

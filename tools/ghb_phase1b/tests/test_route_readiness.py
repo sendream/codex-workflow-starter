@@ -20,6 +20,25 @@ from tools.ghb_phase1b.generation_contract import E3_SOL_HIGH_GENERATION
 _AUTH_METADATA_DIGEST = (
     "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
 )
+_SECRET_SENTINEL = "task11-secret-must-never-cross-readiness"
+
+
+def _auth_document(*, auth_mode: str = "chatgpt") -> str:
+    return json.dumps(
+        {
+            "OPENAI_API_KEY": None,
+            "auth_mode": auth_mode,
+            "last_refresh": "2026-08-08T00:00:00Z",
+            "tokens": {
+                "access_token": _SECRET_SENTINEL,
+                "account_id": "task11-account",
+                "id_token": "task11-id-token",
+                "refresh_token": "task11-refresh-token",
+            },
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
 def _argv(
@@ -104,11 +123,148 @@ class RouteReadinessTests(unittest.TestCase):
         home = root / "codex-home"
         home.mkdir()
         auth = home / "auth.json"
-        auth.write_text("auth", encoding="utf-8")
+        auth.write_text(_auth_document(), encoding="utf-8")
         auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
         workspace = root / "workspace"
         workspace.mkdir()
         return executable, home, workspace
+
+    def test_readiness_rebuilds_auth_route_policy_and_guard_without_model_call(self) -> None:
+        executable, home, workspace = self._runtime()
+        with mock.patch(
+            "tools.ghb_phase1b.route_readiness.run_credential_boundary_probe"
+        ) as probe, mock.patch(
+            "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+        ) as provider:
+            probe.return_value.passed = True
+            result = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation=E3_SOL_HIGH_GENERATION,
+                approved_argv=_argv(
+                    codex_executable=str(executable), codex_home=str(home)
+                ),
+                workspace=workspace,
+            )
+        self.assertTrue(result.passed)
+        self.assertEqual(result.model_call_count, 0)
+        self.assertEqual(
+            {
+                "auth_metadata",
+                "auth_route",
+                "auth_route_cross_layer",
+                "network_policy_v2",
+                "egress_guard_v2",
+            },
+            {
+                name
+                for name, passed in result.checks.items()
+                if name
+                in {
+                    "auth_metadata",
+                    "auth_route",
+                    "auth_route_cross_layer",
+                    "network_policy_v2",
+                    "egress_guard_v2",
+                }
+                and passed
+            },
+        )
+        self.assertEqual(result.auth_metadata_digest, _AUTH_METADATA_DIGEST)
+        self.assertRegex(result.auth_route_contract_digest or "", r"^sha256:[0-9a-f]{64}$")
+        self.assertRegex(result.network_policy_digest or "", r"^sha256:[0-9a-f]{64}$")
+        self.assertRegex(result.egress_guard_digest or "", r"^sha256:[0-9a-f]{64}$")
+        self.assertNotIn(_SECRET_SENTINEL, repr(result))
+        provider.assert_not_called()
+
+    def test_bounded_home_auth_mode_drift_has_one_closed_failure(self) -> None:
+        executable, home, workspace = self._runtime()
+        (home / "auth.json").write_text(_auth_document(auth_mode="api_key"), encoding="utf-8")
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation=E3_SOL_HIGH_GENERATION,
+            approved_argv=_argv(codex_executable=str(executable), codex_home=str(home)),
+            workspace=workspace,
+        )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "auth_metadata_invalid")
+        self.assertEqual(result.model_call_count, 0)
+        self.assertNotIn(_SECRET_SENTINEL, repr(result))
+
+    def test_path_enforcement_or_second_host_is_rejected_before_provider(self) -> None:
+        executable, home, workspace = self._runtime()
+        base = _argv(codex_executable=str(executable), codex_home=str(home))
+        for flag, replacement in (
+            ("--path-enforced", "true"),
+            ("--connect-host", "auth.chatgpt.com"),
+        ):
+            with self.subTest(flag=flag), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as provider:
+                argv = list(base)
+                argv[argv.index(flag) + 1] = replacement
+                result = check_route_readiness(
+                    executable=executable,
+                    codex_home=home,
+                    model="gpt-5.6-sol",
+                    reasoning_effort="high",
+                    experiment_generation=E3_SOL_HIGH_GENERATION,
+                    approved_argv=argv,
+                    workspace=workspace,
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(result.failure_code, "argv_invalid")
+                self.assertEqual(result.model_call_count, 0)
+                provider.assert_not_called()
+
+    def test_shared_policy_and_guard_mutations_fail_with_closed_codes(self) -> None:
+        executable, home, workspace = self._runtime()
+        cases = (
+            (
+                "network_policy_record",
+                "network_policy_invalid",
+                {
+                    "record_type": "stage_d_openai_network_policy_v2",
+                    "policy_id": "stage-d-canary-chatgpt-endpoint-only-v2",
+                    "auth_route_contract_digest": "sha256:" + "0" * 64,
+                },
+            ),
+            (
+                "egress_guard_record",
+                "egress_guard_invalid",
+                {
+                    "record_type": "stage_d_egress_guard_v2",
+                    "guard_id": "stage-d-chatgpt-egress-guard-v2",
+                    "auth_route_contract_digest": "sha256:" + "0" * 64,
+                },
+            ),
+        )
+        for owner, failure_code, mutated in cases:
+            with self.subTest(owner=owner), mock.patch(
+                f"tools.ghb_phase1b.route_readiness.{owner}", return_value=mutated
+            ), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as provider:
+                result = check_route_readiness(
+                    executable=executable,
+                    codex_home=home,
+                    model="gpt-5.6-sol",
+                    reasoning_effort="high",
+                    experiment_generation=E3_SOL_HIGH_GENERATION,
+                    approved_argv=_argv(
+                        codex_executable=str(executable), codex_home=str(home)
+                    ),
+                    workspace=workspace,
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(result.failure_code, failure_code)
+                self.assertEqual(result.model_call_count, 0)
+                provider.assert_not_called()
 
     def test_provider_home_extra_history_is_rejected_before_readiness_pass(self) -> None:
         executable, home, workspace = self._runtime()
@@ -290,8 +446,9 @@ class RouteReadinessTests(unittest.TestCase):
         )
         report_path = write_readiness_report(workspace / "readiness", result)
         value = json.loads(report_path.read_text(encoding="utf-8"))
-        self.assertEqual(value["record_type"], "stage-d-route-readiness-v1")
+        self.assertEqual(value["record_type"], "stage-d-route-readiness-v2")
         self.assertEqual(value["model_call_count"], 0)
+        self.assertNotIn(_SECRET_SENTINEL, json.dumps(value, sort_keys=True))
         self.assertFalse((workspace / "screen").exists())
 
 

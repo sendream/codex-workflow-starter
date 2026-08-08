@@ -9,6 +9,7 @@ authorization gate.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -29,12 +30,43 @@ class G10WiringError(ValueError):
     """The zero-model G10 coordinator wiring cannot proceed safely."""
 
 
+def _bind_runner_import_root(benchmark_root: Path) -> Path:
+    """Bind the frozen benchmark runner modules for focused zero-model use."""
+
+    root = Path(benchmark_root)
+    runner = root / "runner"
+    shared = runner / "shared"
+    if (
+        not root.is_absolute()
+        or root.is_symlink()
+        or not root.is_dir()
+        or runner.is_symlink()
+        or not runner.is_dir()
+        or shared.is_symlink()
+        or not shared.is_dir()
+    ):
+        raise G10WiringError("Benchmark runner import root is unavailable")
+    runner_text = str(runner)
+    loaded = sys.modules.get("shared")
+    if loaded is not None:
+        module_file = getattr(loaded, "__file__", None)
+        if type(module_file) is not str:
+            raise G10WiringError("Benchmark shared module is not source-bound")
+        try:
+            Path(module_file).resolve().relative_to(shared.resolve())
+        except (OSError, ValueError):
+            raise G10WiringError("Benchmark shared module is not source-bound") from None
+    if runner_text not in sys.path:
+        sys.path.insert(0, runner_text)
+    return root
+
+
 def build_g10_projection_factory(
     benchmark_root: Path,
 ) -> Callable[[object, Path], bytes]:
     """Return a read-only Projection factory for coordinator injection."""
 
-    root = Path(benchmark_root).resolve()
+    root = _bind_runner_import_root(Path(benchmark_root).resolve())
 
     def project(trial: object, _workspace: Path) -> bytes:
         task_id = getattr(trial, "task_id", None)
@@ -102,7 +134,7 @@ def build_g10_evaluation_factory(
 ) -> Callable[[object, AgentRequest, AgentRun, Path], TrialEvaluation]:
     """Return an independent Host/Oracle evaluator factory for fake or live Runs."""
 
-    root = Path(benchmark_root).resolve()
+    root = _bind_runner_import_root(Path(benchmark_root).resolve())
 
     def evaluate(
         trial: object,

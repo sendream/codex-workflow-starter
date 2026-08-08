@@ -10,6 +10,8 @@ from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Mapping
 
+from .generation_contract import LIVE_SOL_HIGH_GENERATION
+from .route_readiness import ROUTE_READINESS_CHECKS
 from .test_receipt import (
     TestReceiptError,
     validate_test_receipt,
@@ -28,7 +30,7 @@ class ReadinessManifestError(ValueError):
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _RELATIVE_PATH = re.compile(r"^[^/].*$")
-READINESS_MANIFEST_FIELDS = frozenset(
+HISTORICAL_READINESS_MANIFEST_FIELDS = frozenset(
     {
         "record_type",
         "schema_version",
@@ -54,6 +56,33 @@ READINESS_MANIFEST_FIELDS = frozenset(
         "canary_authorized",
         "screen_authorized",
         "formal_authorized",
+        "digest",
+    }
+)
+READINESS_MANIFEST_FIELDS = HISTORICAL_READINESS_MANIFEST_FIELDS | frozenset(
+    {
+        "experiment_generation",
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "model_call_count",
+    }
+)
+_ROUTE_READINESS_FIELDS = frozenset(
+    {
+        "record_type",
+        "experiment_generation",
+        "model",
+        "reasoning_effort",
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "passed",
+        "checks",
+        "failure_code",
+        "model_call_count",
         "digest",
     }
 )
@@ -133,7 +162,9 @@ def _source_digest_at_commit(root: Path, commit: str) -> str:
     return "sha256:" + digest.hexdigest()
 
 
-def _validate_runtime_binding(root: Path, value: Mapping[str, object]) -> None:
+def _validate_runtime_binding(
+    root: Path, value: Mapping[str, object], *, require_current: bool
+) -> None:
     implementation = str(value["implementation_head"])
     runtime = str(value["runtime_commit"])
     if implementation != runtime:
@@ -152,26 +183,81 @@ def _validate_runtime_binding(root: Path, value: Mapping[str, object]) -> None:
     current_source = _source_digest_at_commit(root, current_head)
     if value["source_digest"] != runtime_source:
         raise ReadinessManifestError("readiness source digest is not bound to runtime commit")
-    if value["source_digest"] != current_source:
+    if require_current and value["source_digest"] != current_source:
         raise ReadinessManifestError("readiness source digest is stale for current HEAD")
 
 
-def validate_readiness_manifest(
+def _validate_live_route_readiness(value: object) -> dict[str, object]:
+    if type(value) is not dict or set(value) != _ROUTE_READINESS_FIELDS:
+        raise ReadinessManifestError("route readiness artifact fields are not closed")
+    route = dict(value)
+    if route["record_type"] != "stage-d-route-readiness-v2":
+        raise ReadinessManifestError("route readiness artifact type is not live e3")
+    if route["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
+        raise ReadinessManifestError("route readiness generation is not live e3")
+    if route["model"] != "gpt-5.6-sol" or route["reasoning_effort"] != "high":
+        raise ReadinessManifestError("route readiness model route drifted")
+    for field in (
+        "auth_metadata_digest",
+        "auth_route_contract_digest",
+        "network_policy_digest",
+        "egress_guard_digest",
+        "digest",
+    ):
+        _digest(route[field], f"route readiness {field}")
+    checks = route["checks"]
+    if (
+        type(checks) is not dict
+        or set(checks) != ROUTE_READINESS_CHECKS
+        or any(value is not True for value in checks.values())
+    ):
+        raise ReadinessManifestError("route readiness checks are not complete")
+    if (
+        route["passed"] is not True
+        or route["failure_code"] is not None
+        or route["model_call_count"] != 0
+    ):
+        raise ReadinessManifestError("route readiness is not a zero-model pass")
+    body = dict(route)
+    supplied = body.pop("digest")
+    if canonical_readiness_manifest_digest(body) != supplied:
+        raise ReadinessManifestError("route readiness artifact body digest is invalid")
+    return route
+
+
+def _validate_readiness_manifest(
     value: object,
     *,
     root: Path | None = None,
     expected_implementation_head: str | None = None,
     expected_runtime_commit: str | None = None,
     expected_source_digest: str | None = None,
+    expected_experiment_generation: str | None = None,
+    expected_auth_metadata_digest: str | None = None,
+    expected_auth_route_contract_digest: str | None = None,
+    expected_network_policy_digest: str | None = None,
+    expected_egress_guard_digest: str | None = None,
     _verify_test_receipt: bool = True,
+    _historical: bool = False,
 ) -> dict[str, object]:
     """Validate one closed, non-authorizing readiness manifest."""
 
-    if not isinstance(value, Mapping):
+    if type(value) is not dict:
         raise ReadinessManifestError("readiness manifest must be an object")
-    if set(value) != READINESS_MANIFEST_FIELDS:
+    fields = (
+        HISTORICAL_READINESS_MANIFEST_FIELDS
+        if _historical
+        else READINESS_MANIFEST_FIELDS
+    )
+    if set(value) != fields:
         raise ReadinessManifestError("readiness manifest fields are not closed")
-    if value["record_type"] != "stage-d-readiness-manifest-v1" or value["schema_version"] != 1:
+    expected_type = (
+        "stage-d-readiness-manifest-v1"
+        if _historical
+        else "stage-d-readiness-manifest-v2"
+    )
+    expected_version = 1 if _historical else 2
+    if value["record_type"] != expected_type or value["schema_version"] != expected_version:
         raise ReadinessManifestError("readiness manifest type or version is invalid")
     for field in ("implementation_head", "runtime_commit"):
         if not isinstance(value[field], str) or _COMMIT.fullmatch(value[field]) is None:
@@ -183,6 +269,18 @@ def validate_readiness_manifest(
         "digest",
     ):
         _digest(value[field], f"readiness manifest {field}")
+    if not _historical:
+        if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
+            raise ReadinessManifestError("readiness manifest generation is not live e3")
+        for field in (
+            "auth_metadata_digest",
+            "auth_route_contract_digest",
+            "network_policy_digest",
+            "egress_guard_digest",
+        ):
+            _digest(value[field], f"readiness manifest {field}")
+        if value["model_call_count"] != 0:
+            raise ReadinessManifestError("readiness manifest is not zero-model")
     _path(value["route_readiness_path"], "route_readiness_path")
     _path(value["run_manifest_path"], "run_manifest_path")
     _path(value["authority_deployment_path"], "authority_deployment_path")
@@ -214,12 +312,21 @@ def validate_readiness_manifest(
         raise ReadinessManifestError("readiness manifest runtime commit drifted")
     if expected_source_digest is not None and value["source_digest"] != expected_source_digest:
         raise ReadinessManifestError("readiness manifest source digest drifted")
+    for expected, field in (
+        (expected_experiment_generation, "experiment_generation"),
+        (expected_auth_metadata_digest, "auth_metadata_digest"),
+        (expected_auth_route_contract_digest, "auth_route_contract_digest"),
+        (expected_network_policy_digest, "network_policy_digest"),
+        (expected_egress_guard_digest, "egress_guard_digest"),
+    ):
+        if not _historical and expected is not None and value[field] != expected:
+            raise ReadinessManifestError(f"readiness manifest {field} drifted")
     body = {key: item for key, item in value.items() if key != "digest"}
     if canonical_readiness_manifest_digest(body) != value["digest"]:
         raise ReadinessManifestError("readiness manifest digest is not self-consistent")
     if root is not None:
         base = Path(root).resolve()
-        _validate_runtime_binding(base, value)
+        _validate_runtime_binding(base, value, require_current=not _historical)
         for field in ("route_readiness_path", "run_manifest_path", "test_receipt_path"):
             candidate = base / str(value[field])
             if candidate.is_symlink() or not candidate.is_file():
@@ -239,6 +346,20 @@ def validate_readiness_manifest(
         route_actual = canonical_readiness_manifest_digest(route_body)
         if route_supplied != route_actual or route_actual != value["route_readiness_digest"]:
             raise ReadinessManifestError("route readiness artifact body digest is invalid")
+        if not _historical:
+            route = _validate_live_route_readiness(route)
+            for field in (
+                "experiment_generation",
+                "auth_metadata_digest",
+                "auth_route_contract_digest",
+                "network_policy_digest",
+                "egress_guard_digest",
+                "model_call_count",
+            ):
+                if route[field] != value[field]:
+                    raise ReadinessManifestError(
+                        f"route readiness and manifest drifted at {field}"
+                    )
         test_receipt_path = base / str(value["test_receipt_path"])
         test_receipt = json.loads(test_receipt_path.read_text(encoding="utf-8"))
         try:
@@ -295,9 +416,65 @@ def validate_readiness_manifest(
     return dict(value)
 
 
+def validate_readiness_manifest(
+    value: object,
+    *,
+    root: Path | None = None,
+    expected_implementation_head: str | None = None,
+    expected_runtime_commit: str | None = None,
+    expected_source_digest: str | None = None,
+    expected_experiment_generation: str | None = None,
+    expected_auth_metadata_digest: str | None = None,
+    expected_auth_route_contract_digest: str | None = None,
+    expected_network_policy_digest: str | None = None,
+    expected_egress_guard_digest: str | None = None,
+    _verify_test_receipt: bool = True,
+) -> dict[str, object]:
+    """Validate only the current non-authorizing e3 readiness manifest."""
+
+    return _validate_readiness_manifest(
+        value,
+        root=root,
+        expected_implementation_head=expected_implementation_head,
+        expected_runtime_commit=expected_runtime_commit,
+        expected_source_digest=expected_source_digest,
+        expected_experiment_generation=expected_experiment_generation,
+        expected_auth_metadata_digest=expected_auth_metadata_digest,
+        expected_auth_route_contract_digest=expected_auth_route_contract_digest,
+        expected_network_policy_digest=expected_network_policy_digest,
+        expected_egress_guard_digest=expected_egress_guard_digest,
+        _verify_test_receipt=_verify_test_receipt,
+        _historical=False,
+    )
+
+
+def validate_historical_readiness_manifest(
+    value: object,
+    *,
+    root: Path | None = None,
+    expected_implementation_head: str | None = None,
+    expected_runtime_commit: str | None = None,
+    expected_source_digest: str | None = None,
+    _verify_test_receipt: bool = True,
+) -> dict[str, object]:
+    """Parse and close a v1 readiness artifact without reopening live admission."""
+
+    return _validate_readiness_manifest(
+        value,
+        root=root,
+        expected_implementation_head=expected_implementation_head,
+        expected_runtime_commit=expected_runtime_commit,
+        expected_source_digest=expected_source_digest,
+        _verify_test_receipt=_verify_test_receipt,
+        _historical=True,
+    )
+
+
 __all__ = [
+    "HISTORICAL_READINESS_MANIFEST_FIELDS",
     "READINESS_MANIFEST_FIELDS",
     "ReadinessManifestError",
     "canonical_readiness_manifest_digest",
+    "validate_historical_readiness_manifest",
     "validate_readiness_manifest",
 ]
