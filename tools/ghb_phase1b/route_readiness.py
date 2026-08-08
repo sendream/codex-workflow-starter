@@ -48,6 +48,7 @@ from .egress_guard import (
     egress_guard_record,
     validate_egress_guard_record,
 )
+from .egress_receipt import EgressReceiptError, open_safe_directory
 from .generation_contract import (
     LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
@@ -90,6 +91,76 @@ ROUTE_READINESS_CHECKS = frozenset(
         "credential_boundary",
     }
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _RuntimePathBinding:
+    path: Path
+    kind: str
+    identity: tuple[int, int, int, int]
+
+
+def _bind_runtime_directory(path: Path) -> _RuntimePathBinding | None:
+    descriptor = -1
+    try:
+        descriptor, _ = open_safe_directory(path)
+        value = os.fstat(descriptor)
+        if not stat.S_ISDIR(value.st_mode):
+            return None
+        return _RuntimePathBinding(
+            path=path,
+            kind="directory",
+            identity=(value.st_dev, value.st_ino, value.st_mode, value.st_nlink),
+        )
+    except (EgressReceiptError, OSError, TypeError, ValueError):
+        return None
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _bind_runtime_executable(path: Path) -> _RuntimePathBinding | None:
+    parent_fd = -1
+    descriptor = -1
+    try:
+        if type(path) is not type(Path()) or not path.is_absolute() or path.name in {"", ".", ".."}:
+            return None
+        parent_fd, _ = open_safe_directory(path.parent)
+        descriptor = os.open(
+            path.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=parent_fd,
+        )
+        value = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(value.st_mode)
+            or value.st_nlink != 1
+            or value.st_mode & 0o111 == 0
+        ):
+            return None
+        return _RuntimePathBinding(
+            path=path,
+            kind="executable",
+            identity=(value.st_dev, value.st_ino, value.st_mode, value.st_nlink),
+        )
+    except (EgressReceiptError, OSError, TypeError, ValueError):
+        return None
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if parent_fd >= 0:
+            os.close(parent_fd)
+
+
+def _runtime_binding_is_current(binding: _RuntimePathBinding | None) -> bool:
+    if binding is None:
+        return False
+    rebound = (
+        _bind_runtime_executable(binding.path)
+        if binding.kind == "executable"
+        else _bind_runtime_directory(binding.path)
+    )
+    return rebound is not None and rebound.identity == binding.identity
 
 
 def _digest(value: object) -> str:
@@ -241,49 +312,37 @@ def check_route_readiness(
     executable = Path(executable)
     codex_home = Path(codex_home)
     workspace = Path(workspace)
+    executable_binding = _bind_runtime_executable(executable)
+    home_binding = _bind_runtime_directory(codex_home)
+    workspace_binding = _bind_runtime_directory(workspace)
     try:
         validate_live_generation_name(experiment_generation)
         checks["generation_shape"] = experiment_generation == LIVE_SOL_HIGH_GENERATION
     except ValueError:
         checks["generation_shape"] = False
-    if (
-        executable.is_absolute()
-        and not executable.is_symlink()
-        and executable.is_file()
-        and os.access(executable, os.X_OK)
-    ):
-        try:
-            stat_result = executable.stat()
-            checks["executable"] = stat.S_ISREG(stat_result.st_mode) and stat_result.st_nlink == 1
-        except OSError:
-            checks["executable"] = False
-    checks["codex_home"] = bool(
-        codex_home.is_absolute()
-        and not codex_home.is_symlink()
-        and codex_home.is_dir()
-    )
-    checks["workspace"] = bool(
-        workspace.is_absolute()
-        and not workspace.is_symlink()
-        and workspace.is_dir()
-    )
+    checks["executable"] = executable_binding is not None
+    checks["codex_home"] = home_binding is not None
+    checks["workspace"] = workspace_binding is not None
     argv_runtime = None
-    if isinstance(approved_argv, (list, tuple)) and all(
-        type(item) is str and bool(item) for item in approved_argv
-    ):
+    safe_argv: tuple[str, ...] | None = None
+    if type(approved_argv) in {list, tuple}:
+        candidate_argv = tuple(approved_argv)
+        if all(type(item) is str and bool(item) for item in candidate_argv):
+            safe_argv = candidate_argv
+    if safe_argv is not None:
         try:
             expected_entrypoint = Path(__file__).resolve().parent / "codex_bridge.py"
             argv_runtime = validate_live_bridge_argv(
-                approved_argv,
-                approved_executable=str(approved_argv[0]),
+                safe_argv,
+                approved_executable=safe_argv[0],
                 expected_entrypoint=expected_entrypoint,
                 strict_route=False,
             )
             checks["argv_shape"] = True
         except (BridgeError, IndexError):
             checks["argv_shape"] = False
-        argv_model = _route_value(approved_argv, "--model")
-        argv_effort = _route_value(approved_argv, "--reasoning-effort")
+        argv_model = _route_value(safe_argv, "--model")
+        argv_effort = _route_value(safe_argv, "--reasoning-effort")
         checks["argv_route"] = checks["argv_shape"] and (
             argv_model == model
             and argv_effort == reasoning_effort
@@ -415,6 +474,15 @@ def check_route_readiness(
         and Path(node_path).is_file()
         and os.access(node_path, os.X_OK)
     )
+    checks["executable"] = checks["executable"] and _runtime_binding_is_current(
+        executable_binding
+    )
+    checks["codex_home"] = checks["codex_home"] and _runtime_binding_is_current(
+        home_binding
+    )
+    checks["workspace"] = checks["workspace"] and _runtime_binding_is_current(
+        workspace_binding
+    )
     if all(
         checks[key]
         for key in (
@@ -467,7 +535,7 @@ def check_route_readiness(
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
                     listener.bind(str(socket_path))
                     build_sandbox_argv(
-                        tuple(approved_argv),
+                        safe_argv,
                         workspace=workspace,
                         egress_guard={
                             "record_type": "stage_d_egress_guard_v2",
@@ -482,6 +550,15 @@ def check_route_readiness(
             checks["sandbox_contract"] = True
         except (SandboxError, OSError):
             checks["sandbox_contract"] = False
+    checks["executable"] = checks["executable"] and _runtime_binding_is_current(
+        executable_binding
+    )
+    checks["codex_home"] = checks["codex_home"] and _runtime_binding_is_current(
+        home_binding
+    )
+    checks["workspace"] = checks["workspace"] and _runtime_binding_is_current(
+        workspace_binding
+    )
     failure_code = _failure_code(checks)
     passed = failure_code is None and all(checks.values())
     body = {

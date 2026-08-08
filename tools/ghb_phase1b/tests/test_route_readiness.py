@@ -23,6 +23,27 @@ _AUTH_METADATA_DIGEST = (
 _SECRET_SENTINEL = "task11-secret-must-never-cross-readiness"
 
 
+class _BehaviorList(list[str]):
+    def __init__(self, values: list[str]) -> None:
+        super().__init__(values)
+        self.callback_count = 0
+
+    def __iter__(self):
+        self.callback_count += 1
+        raise RuntimeError("approved argv callback must not run")
+
+
+class _BehaviorTuple(tuple[str, ...]):
+    def __new__(cls, values: list[str]):
+        value = super().__new__(cls, values)
+        value.callback_count = 0
+        return value
+
+    def __iter__(self):
+        self.callback_count += 1
+        raise RuntimeError("approved argv callback must not run")
+
+
 def _auth_document(*, auth_mode: str = "chatgpt") -> str:
     return json.dumps(
         {
@@ -178,6 +199,166 @@ class RouteReadinessTests(unittest.TestCase):
         self.assertRegex(result.egress_guard_digest or "", r"^sha256:[0-9a-f]{64}$")
         self.assertNotIn(_SECRET_SENTINEL, repr(result))
         provider.assert_not_called()
+
+    def test_readiness_rejects_any_symlinked_runtime_ancestor(self) -> None:
+        executable, home, workspace = self._runtime()
+        root = executable.parent
+        alias = root.with_name(root.name + "-alias")
+        alias.symlink_to(root, target_is_directory=True)
+        cases = (
+            (
+                "executable",
+                alias / executable.name,
+                home,
+                workspace,
+                "executable_missing",
+            ),
+            (
+                "codex_home",
+                executable,
+                alias / home.name,
+                workspace,
+                "codex_home_missing",
+            ),
+            (
+                "workspace",
+                executable,
+                home,
+                alias / workspace.name,
+                "workspace_missing",
+            ),
+        )
+        for label, selected_executable, selected_home, selected_workspace, code in cases:
+            with self.subTest(label=label), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as provider:
+                result = check_route_readiness(
+                    executable=selected_executable,
+                    codex_home=selected_home,
+                    model="gpt-5.6-sol",
+                    reasoning_effort="high",
+                    experiment_generation=E3_SOL_HIGH_GENERATION,
+                    approved_argv=_argv(
+                        codex_executable=str(selected_executable),
+                        codex_home=str(selected_home),
+                    ),
+                    workspace=selected_workspace,
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(result.failure_code, code)
+                self.assertEqual(result.model_call_count, 0)
+                provider.assert_not_called()
+
+    def test_readiness_rejects_runtime_identity_replacement(self) -> None:
+        executable, home, workspace = self._runtime()
+        original_digest = digest_codex_binary(executable)
+
+        def replace_executable(_path: Path) -> str:
+            displaced = executable.with_name("codex-old")
+            executable.rename(displaced)
+            executable.write_text("#!/bin/sh\nexit 9\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            return original_digest
+
+        with mock.patch(
+            "tools.ghb_phase1b.route_readiness.digest_codex_binary",
+            side_effect=replace_executable,
+        ), mock.patch(
+            "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+        ) as provider:
+            result = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation=E3_SOL_HIGH_GENERATION,
+                approved_argv=_argv(
+                    codex_executable=str(executable), codex_home=str(home)
+                ),
+                workspace=workspace,
+            )
+        self.assertFalse(result.passed)
+        self.assertEqual(result.failure_code, "executable_missing")
+        self.assertEqual(result.model_call_count, 0)
+        provider.assert_not_called()
+
+    def test_readiness_rejects_home_or_workspace_identity_replacement(self) -> None:
+        for target in ("codex_home", "workspace"):
+            executable, home, workspace = self._runtime()
+            approved = _argv(
+                codex_executable=str(executable), codex_home=str(home)
+            )
+            original_home_digest = digest_codex_home(home)
+
+            def replace_home(_path: Path) -> str:
+                displaced = home.with_name("home-old")
+                home.rename(displaced)
+                home.mkdir()
+                auth = home / "auth.json"
+                auth.write_text(_auth_document(), encoding="utf-8")
+                auth.chmod(stat.S_IRUSR | stat.S_IWUSR)
+                return original_home_digest
+
+            def replace_workspace(*_args, **_kwargs):
+                displaced = workspace.with_name("workspace-old")
+                workspace.rename(displaced)
+                workspace.mkdir()
+                return ("sandbox",)
+
+            patches = (
+                mock.patch(
+                    "tools.ghb_phase1b.route_readiness.digest_codex_home",
+                    side_effect=replace_home,
+                )
+                if target == "codex_home"
+                else mock.patch(
+                    "tools.ghb_phase1b.route_readiness.build_sandbox_argv",
+                    side_effect=replace_workspace,
+                )
+            )
+            with self.subTest(target=target), patches, mock.patch(
+                "tools.ghb_phase1b.route_readiness.run_credential_boundary_probe"
+            ) as probe, mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as provider:
+                probe.return_value.passed = True
+                result = check_route_readiness(
+                    executable=executable,
+                    codex_home=home,
+                    model="gpt-5.6-sol",
+                    reasoning_effort="high",
+                    experiment_generation=E3_SOL_HIGH_GENERATION,
+                    approved_argv=approved,
+                    workspace=workspace,
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(
+                    result.failure_code,
+                    "codex_home_missing" if target == "codex_home" else "workspace_missing",
+                )
+                self.assertEqual(result.model_call_count, 0)
+                provider.assert_not_called()
+
+    def test_behavior_bearing_approved_argv_is_rejected_without_callbacks(self) -> None:
+        executable, home, workspace = self._runtime()
+        base = _argv(codex_executable=str(executable), codex_home=str(home))
+        for hostile in (_BehaviorList(base), _BehaviorTuple(base)):
+            with self.subTest(kind=type(hostile).__name__), mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as provider:
+                result = check_route_readiness(
+                    executable=executable,
+                    codex_home=home,
+                    model="gpt-5.6-sol",
+                    reasoning_effort="high",
+                    experiment_generation=E3_SOL_HIGH_GENERATION,
+                    approved_argv=hostile,
+                    workspace=workspace,
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(result.failure_code, "argv_invalid")
+                self.assertEqual(hostile.callback_count, 0)
+                provider.assert_not_called()
 
     def test_bounded_home_auth_mode_drift_has_one_closed_failure(self) -> None:
         executable, home, workspace = self._runtime()

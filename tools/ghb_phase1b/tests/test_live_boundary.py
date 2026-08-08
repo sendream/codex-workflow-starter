@@ -687,6 +687,26 @@ def _composite_review() -> dict[str, object]:
 
 
 class LiveBoundaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._auth_metadata_patch = mock.patch(
+            "tools.ghb_phase1b.live_boundary.read_auth_metadata",
+            return_value={
+                "record_type": "stage_d_codex_auth_metadata_v1",
+                "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+                "auth_mode": "chatgpt",
+                "auth_metadata_digest": AUTH_METADATA_DIGEST,
+            },
+        )
+        self._auth_metadata_patch.start()
+        self.addCleanup(self._auth_metadata_patch.stop)
+
+    def test_live_admission_failure_code_registry_is_closed_and_message_compatible(self) -> None:
+        error = LiveBoundaryError("unchanged message", failure_code="manifest_invalid")
+        self.assertEqual(str(error), "unchanged message")
+        self.assertEqual(error.failure_code, "manifest_invalid")
+        with self.assertRaisesRegex(ValueError, "failure code is not registered"):
+            LiveBoundaryError("message", failure_code="invented")
+
     def test_canary_prelive_review_accepts_runtime_only_pass_without_m0_claim(self) -> None:
         review = {
             "record_type": "stage_d_source_bound_prelive_review_v1",
@@ -1061,6 +1081,61 @@ class LiveBoundaryTests(unittest.TestCase):
                     runtime_commit=_runtime_commit(),
                     runtime_artifacts=artifacts,
                 )
+
+    @mock.patch("tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority")
+    @mock.patch("tools.ghb_phase1b.live_boundary.run_read_only_preflight")
+    @mock.patch("tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged")
+    def test_authorize_rebuilds_bounded_home_auth_metadata_before_permit(
+        self,
+        _tree_check: mock.Mock,
+        preflight: mock.Mock,
+        authority_cls: mock.Mock,
+    ) -> None:
+        authority_cls.return_value.verify_attestation.return_value = {
+            "attestation_ledger_head": _digest("a")
+        }
+        preflight.return_value = {"authorized": True, "decision": "authorized"}
+        packet = _packet()
+        drifted_metadata = {
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-api-key",
+            "auth_mode": "api_key",
+            "auth_metadata_digest": _digest("1"),
+        }
+        with mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+            side_effect=(
+                packet["outer_executable_digest"],
+                packet["codex_binary_digest"],
+            ),
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.digest_codex_home",
+            return_value=packet["codex_home_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.validate_provider_home_shape"
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+            return_value=packet["stage_d_source_digest"],
+        ), mock.patch(
+            "tools.ghb_phase1b.live_boundary.read_auth_metadata",
+            return_value=drifted_metadata,
+        ) as auth_reader, self.assertRaises(LiveBoundaryError) as captured:
+            authorize_live_run(
+                manifest=_manifest(packet),
+                authorization_packet=packet,
+                review=_review(),
+                frozen=_frozen(),
+                source_root=Path.cwd(),
+                adapter_argv=tuple(packet["approved_argv"]),
+                runtime_commit=_runtime_commit(),
+                runtime_artifacts=_runtime_artifacts(),
+            )
+        self.assertEqual(captured.exception.failure_code, "auth_metadata_invalid")
+        auth_reader.assert_called_once_with(
+            Path("/opt/codex-home"),
+            provider_home_digest=packet["provider_home_digest"],
+            codex_home_digest=packet["codex_home_digest"],
+        )
 
     def test_authorize_rejects_stale_prelive_review_digest(self) -> None:
         packet = _packet()

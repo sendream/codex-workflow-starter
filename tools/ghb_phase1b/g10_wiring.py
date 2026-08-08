@@ -9,7 +9,10 @@ authorization gate.
 
 from __future__ import annotations
 
+import os
+import stat
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -19,6 +22,7 @@ from .case_runner import execute_case_bundle
 from .coordinator import TrialEvaluation
 from .evaluator import evaluate_host_observation
 from .executors import execute_fresh_case
+from .egress_receipt import EgressReceiptError, open_safe_directory
 from .projection import (
     CandidateTrialProjection,
     build_candidate_trial_projection,
@@ -30,22 +34,93 @@ class G10WiringError(ValueError):
     """The zero-model G10 coordinator wiring cannot proceed safely."""
 
 
-def _bind_runner_import_root(benchmark_root: Path) -> Path:
+def _directory_identity(descriptor: int) -> tuple[int, int, int]:
+    value = os.fstat(descriptor)
+    if not stat.S_ISDIR(value.st_mode):
+        raise G10WiringError("Benchmark runner import root is unavailable")
+    return value.st_dev, value.st_ino, value.st_mode
+
+
+@dataclass(frozen=True, slots=True)
+class _RunnerSourceBinding:
+    root: Path
+    root_identity: tuple[int, int, int]
+    runner_identity: tuple[int, int, int]
+    shared_identity: tuple[int, int, int]
+
+    def validate(self) -> Path:
+        try:
+            root_fd, _ = open_safe_directory(self.root)
+            try:
+                root_identity = _directory_identity(root_fd)
+                runner_fd = os.open(
+                    "runner",
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    dir_fd=root_fd,
+                )
+                try:
+                    runner_identity = _directory_identity(runner_fd)
+                    shared_fd = os.open(
+                        "shared",
+                        os.O_RDONLY
+                        | os.O_DIRECTORY
+                        | os.O_NOFOLLOW
+                        | os.O_CLOEXEC,
+                        dir_fd=runner_fd,
+                    )
+                    try:
+                        shared_identity = _directory_identity(shared_fd)
+                    finally:
+                        os.close(shared_fd)
+                finally:
+                    os.close(runner_fd)
+            finally:
+                os.close(root_fd)
+        except (EgressReceiptError, G10WiringError, OSError):
+            raise G10WiringError("Benchmark runner source identity drifted") from None
+        if (
+            root_identity != self.root_identity
+            or runner_identity != self.runner_identity
+            or shared_identity != self.shared_identity
+        ):
+            raise G10WiringError("Benchmark runner source identity drifted")
+        return self.root
+
+
+def _bind_runner_import_root(benchmark_root: Path) -> _RunnerSourceBinding:
     """Bind the frozen benchmark runner modules for focused zero-model use."""
 
     root = Path(benchmark_root)
+    if not root.is_absolute():
+        raise G10WiringError("Benchmark runner import root is unavailable")
+    try:
+        root_fd, _ = open_safe_directory(root)
+        try:
+            root_identity = _directory_identity(root_fd)
+            runner_fd = os.open(
+                "runner",
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=root_fd,
+            )
+            try:
+                runner_identity = _directory_identity(runner_fd)
+                shared_fd = os.open(
+                    "shared",
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    dir_fd=runner_fd,
+                )
+                try:
+                    shared_identity = _directory_identity(shared_fd)
+                finally:
+                    os.close(shared_fd)
+            finally:
+                os.close(runner_fd)
+        finally:
+            os.close(root_fd)
+    except (EgressReceiptError, G10WiringError, OSError):
+        raise G10WiringError("Benchmark runner import root is unavailable") from None
     runner = root / "runner"
     shared = runner / "shared"
-    if (
-        not root.is_absolute()
-        or root.is_symlink()
-        or not root.is_dir()
-        or runner.is_symlink()
-        or not runner.is_dir()
-        or shared.is_symlink()
-        or not shared.is_dir()
-    ):
-        raise G10WiringError("Benchmark runner import root is unavailable")
     runner_text = str(runner)
     loaded = sys.modules.get("shared")
     if loaded is not None:
@@ -58,7 +133,12 @@ def _bind_runner_import_root(benchmark_root: Path) -> Path:
             raise G10WiringError("Benchmark shared module is not source-bound") from None
     if runner_text not in sys.path:
         sys.path.insert(0, runner_text)
-    return root
+    return _RunnerSourceBinding(
+        root=root,
+        root_identity=root_identity,
+        runner_identity=runner_identity,
+        shared_identity=shared_identity,
+    )
 
 
 def build_g10_projection_factory(
@@ -66,9 +146,10 @@ def build_g10_projection_factory(
 ) -> Callable[[object, Path], bytes]:
     """Return a read-only Projection factory for coordinator injection."""
 
-    root = _bind_runner_import_root(Path(benchmark_root).resolve())
+    binding = _bind_runner_import_root(Path(benchmark_root))
 
     def project(trial: object, _workspace: Path) -> bytes:
+        root = binding.validate()
         task_id = getattr(trial, "task_id", None)
         arm = getattr(trial, "arm", None)
         if not isinstance(task_id, str) or not isinstance(arm, str):
@@ -134,7 +215,7 @@ def build_g10_evaluation_factory(
 ) -> Callable[[object, AgentRequest, AgentRun, Path], TrialEvaluation]:
     """Return an independent Host/Oracle evaluator factory for fake or live Runs."""
 
-    root = _bind_runner_import_root(Path(benchmark_root).resolve())
+    binding = _bind_runner_import_root(Path(benchmark_root))
 
     def evaluate(
         trial: object,
@@ -142,6 +223,7 @@ def build_g10_evaluation_factory(
         result: AgentRun,
         trial_root: Path,
     ) -> TrialEvaluation:
+        root = binding.validate()
         task_id = getattr(trial, "task_id", None)
         arm = getattr(trial, "arm", None)
         if not isinstance(task_id, str) or not isinstance(arm, str):

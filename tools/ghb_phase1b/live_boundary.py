@@ -15,6 +15,13 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from .authorization import AuthorizationError, validate_authorization_packet
+from .auth_metadata import AuthMetadataError, read_auth_metadata
+from .auth_route import (
+    AuthRouteError,
+    build_auth_route_contract,
+    validate_auth_route_contract,
+)
+from .authority_deployment import AuthorityDeploymentError
 from .codex_bridge import (
     BridgeError,
     digest_codex_binary,
@@ -30,6 +37,8 @@ from .frozen_inputs import (
     stage_d_source_digest_at_commit,
 )
 from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
+from .network_policy import NetworkPolicyError
+from .egress_guard import EgressGuardError
 from .preflight import PreflightError, run_read_only_preflight
 from .sandbox_runtime import ReadScopeProbeResult, SandboxError, run_read_scope_probe
 from .generation_termination import (
@@ -40,8 +49,58 @@ from .generation_termination import (
 )
 
 
+LIVE_ADMISSION_FAILURE_CODES = frozenset(
+    {
+        "live_admission_invalid",
+        "manifest_invalid",
+        "authorization_invalid",
+        "boundary_binding_invalid",
+        "approved_argv_invalid",
+        "source_binding_invalid",
+        "runtime_materials_invalid",
+        "auth_route_invalid",
+        "network_policy_invalid",
+        "egress_guard_invalid",
+        "authority_receipt_invalid",
+        "bridge_route_invalid",
+        "runtime_identity_invalid",
+        "auth_metadata_invalid",
+        "review_invalid",
+        "preflight_invalid",
+    }
+)
+
+
 class LiveBoundaryError(ValueError):
     """The live execution inputs do not describe one authorized run."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        failure_code: str = "live_admission_invalid",
+    ) -> None:
+        if type(message) is not str or not message:
+            raise TypeError("live boundary error message must be a non-empty string")
+        if failure_code not in LIVE_ADMISSION_FAILURE_CODES:
+            raise ValueError("live admission failure code is not registered")
+        super().__init__(message)
+        self.failure_code = failure_code
+
+
+def _runtime_artifact_failure_code(error: ManifestError) -> str:
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, AuthRouteError):
+            return "auth_route_invalid"
+        if isinstance(cause, NetworkPolicyError):
+            return "network_policy_invalid"
+        if isinstance(cause, EgressGuardError):
+            return "egress_guard_invalid"
+        if isinstance(cause, AuthorityDeploymentError):
+            return "authority_receipt_invalid"
+        cause = cause.__cause__
+    return "runtime_materials_invalid"
 
 
 _PERMIT_SEAL = object()
@@ -486,20 +545,34 @@ def validate_live_boundary(
     """
 
     if authorization_packet is None:
-        raise LiveBoundaryError("explicit live authorization packet is required")
+        raise LiveBoundaryError(
+            "explicit live authorization packet is required",
+            failure_code="authorization_invalid",
+        )
     try:
         packet = validate_authorization_packet(authorization_packet)
+    except (AuthorizationError, TypeError, KeyError) as error:
+        raise LiveBoundaryError(
+            str(error), failure_code="authorization_invalid"
+        ) from error
+    try:
         manifest = validate_manifest(manifest)
-    except (AuthorizationError, ManifestError, TypeError, KeyError) as error:
-        raise LiveBoundaryError(str(error)) from error
+    except (ManifestError, TypeError, KeyError) as error:
+        raise LiveBoundaryError(str(error), failure_code="manifest_invalid") from error
 
     if type(adapter_argv) not in {tuple, list} or any(
         type(item) is not str or not item for item in adapter_argv
     ):
-        raise LiveBoundaryError("adapter_argv must be a non-empty string sequence")
+        raise LiveBoundaryError(
+            "adapter_argv must be a non-empty string sequence",
+            failure_code="approved_argv_invalid",
+        )
     approved_argv = packet["approved_argv"]
     if tuple(adapter_argv) != tuple(approved_argv):
-        raise LiveBoundaryError("adapter argv does not match the authorization packet")
+        raise LiveBoundaryError(
+            "adapter argv does not match the authorization packet",
+            failure_code="approved_argv_invalid",
+        )
 
     for field in (
         "suite_generation",
@@ -524,9 +597,15 @@ def validate_live_boundary(
         "authority_deployment_evidence_digest",
     ):
         if packet[field] != manifest[field]:
-            raise LiveBoundaryError(f"authorization and manifest drifted at {field}")
+            raise LiveBoundaryError(
+                f"authorization and manifest drifted at {field}",
+                failure_code="boundary_binding_invalid",
+            )
     if packet["accepted_model"] != manifest["model"]:
-        raise LiveBoundaryError("authorization and manifest drifted at model")
+        raise LiveBoundaryError(
+            "authorization and manifest drifted at model",
+            failure_code="boundary_binding_invalid",
+        )
 
     return {
         "record_type": "stage-d-live-boundary-v1",
@@ -589,7 +668,12 @@ def authorize_live_run(
     """
 
     try:
-        manifest = validate_manifest(manifest)
+        try:
+            manifest = validate_manifest(manifest)
+        except (ManifestError, TypeError, KeyError) as error:
+            raise LiveBoundaryError(
+                str(error), failure_code="manifest_invalid"
+            ) from error
         boundary = validate_live_boundary(
             manifest=manifest,
             authorization_packet=authorization_packet,
@@ -612,12 +696,17 @@ def authorize_live_run(
             raise LiveBoundaryError(str(error)) from error
         if committed_runtime_digest != stage_digest:
             raise LiveBoundaryError("Stage-D runtime commit is not bound to current source closure")
-        validate_runtime_artifacts(
-            packet=packet,
-            runtime_artifacts=runtime_artifacts,
-            require_external_attestation=True,
-            runtime_commit=runtime_commit,
-        )
+        try:
+            validate_runtime_artifacts(
+                packet=packet,
+                runtime_artifacts=runtime_artifacts,
+                require_external_attestation=True,
+                runtime_commit=runtime_commit,
+            )
+        except ManifestError as error:
+            raise LiveBoundaryError(
+                str(error), failure_code=_runtime_artifact_failure_code(error)
+            ) from error
         if packet["stage_d_source_digest"] != stage_digest:
             raise LiveBoundaryError("authorization Stage-D source digest drifted")
         expected_entrypoint = (Path(source_root) / "tools" / "ghb_phase1b" / "codex_bridge.py").resolve()
@@ -628,7 +717,9 @@ def authorize_live_run(
                 expected_entrypoint=expected_entrypoint,
             )
         except BridgeError as error:
-            raise LiveBoundaryError(str(error)) from error
+            raise LiveBoundaryError(
+                str(error), failure_code="bridge_route_invalid"
+            ) from error
         if (
             bridge_runtime.codex_binary_digest != packet["codex_binary_digest"]
             or bridge_runtime.codex_home_digest != packet["codex_home_digest"]
@@ -661,6 +752,48 @@ def authorize_live_run(
             != bridge_runtime.codex_home_digest
         ):
             raise LiveBoundaryError("approved Codex home digest drifted")
+        try:
+            current_auth_metadata = read_auth_metadata(
+                Path(bridge_runtime.codex_home),
+                provider_home_digest=str(packet["provider_home_digest"]),
+                codex_home_digest=str(packet["codex_home_digest"]),
+            )
+        except AuthMetadataError as error:
+            raise LiveBoundaryError(
+                str(error), failure_code="auth_metadata_invalid"
+            ) from error
+        if (
+            current_auth_metadata["auth_mode"] != packet["auth_mode"]
+            or current_auth_metadata["auth_metadata_digest"]
+            != packet["auth_metadata_digest"]
+        ):
+            raise LiveBoundaryError(
+                "bounded Home auth metadata drifted",
+                failure_code="auth_metadata_invalid",
+            )
+        try:
+            current_auth_route = validate_auth_route_contract(
+                build_auth_route_contract(
+                    provider_id=bridge_runtime.provider_id,
+                    endpoint_contract_digest=bridge_runtime.endpoint_contract_digest,
+                    auth_metadata=current_auth_metadata,
+                    provider_home_digest=str(packet["provider_home_digest"]),
+                )
+            )
+        except AuthRouteError as error:
+            raise LiveBoundaryError(
+                str(error), failure_code="auth_route_invalid"
+            ) from error
+        if (
+            current_auth_route["self_digest"]
+            != packet["auth_route_contract_digest"]
+            or current_auth_route["self_digest"]
+            != bridge_runtime.auth_route_contract_digest
+        ):
+            raise LiveBoundaryError(
+                "bounded Home Auth Route drifted",
+                failure_code="auth_route_invalid",
+            )
         read_scope_probe: ReadScopeProbeResult = run_read_scope_probe(Path(source_root))
         if review.get("record_type") in {
             "stage_d_source_bound_prelive_review_v1",
@@ -690,8 +823,9 @@ def authorize_live_run(
                 _preflight_review(review, stage_digest=stage_digest),
                 _preflight_manifest(manifest),
             )
+    except LiveBoundaryError:
+        raise
     except (
-        LiveBoundaryError,
         FrozenInputError,
         PreflightError,
         ManifestError,
@@ -700,7 +834,19 @@ def authorize_live_run(
         TypeError,
         BridgeError,
     ) as error:
-        raise LiveBoundaryError(str(error)) from error
+        if isinstance(error, FrozenInputError):
+            code = "source_binding_invalid"
+        elif isinstance(error, PreflightError):
+            code = "preflight_invalid"
+        elif isinstance(error, BridgeError):
+            code = "bridge_route_invalid"
+        elif isinstance(error, (SandboxError, OSError)):
+            code = "runtime_identity_invalid"
+        elif isinstance(error, ManifestError):
+            code = "manifest_invalid"
+        else:
+            code = "live_admission_invalid"
+        raise LiveBoundaryError(str(error), failure_code=code) from error
     if preflight.get("authorized") is not True or preflight.get("decision") != "authorized":
         raise LiveBoundaryError("frozen Phase 1B preflight did not authorize this run")
 

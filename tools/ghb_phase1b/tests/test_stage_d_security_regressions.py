@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import unittest
@@ -15,6 +16,8 @@ from tools.ghb_phase1b.authorization import (
     validate_authorization_packet,
 )
 from tools.ghb_phase1b.codex_bridge import BridgeError, validate_live_bridge_argv
+from tools.ghb_phase1b.codex_bridge import digest_codex_home
+from tools.ghb_phase1b.auth_metadata import read_auth_metadata
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     verify_authority_deployment_evidence,
@@ -38,6 +41,8 @@ from tools.ghb_phase1b.live_boundary import (
     _PERMIT_SEAL,
     _canonical_digest,
 )
+from tools.ghb_phase1b.coordinator import run_authorized_screen
+from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
 from tools.ghb_phase1b.materials import MaterialsError, validate_materials_draft
 from tools.ghb_phase1b.network_policy import (
     NetworkPolicyError,
@@ -61,8 +66,13 @@ from tools.ghb_phase1b.transport_canary import (
 )
 from tools.ghb_phase1b.tests.test_authorization_packet import _packet
 from tools.ghb_phase1b.tests.test_live_boundary import (
+    _digest,
+    _frozen,
     _authority_bundle,
     _manifest,
+    _packet as _live_packet,
+    _review,
+    _runtime_commit,
     _runtime_artifacts,
 )
 from tools.ghb_phase1b.tests.test_materials import _valid_e3_materials
@@ -74,6 +84,132 @@ from tools.ghb_phase1b.tests.test_egress_receipt_v2 import (
 
 
 class StageDSecurityRegressionTests(unittest.TestCase):
+    def test_single_layer_mutations_fail_at_real_runtime_admission_with_closed_codes(self) -> None:
+        def mutate_manifest(value: dict[str, object]) -> None:
+            value["manifest"]["record_type"] = "stage_d_manifest_wrong"
+
+        def mutate_authorization(value: dict[str, object]) -> None:
+            packet = value["authorization_packet"]
+            packet["user_authorized"] = False
+            packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+
+        def mutate_boundary(value: dict[str, object]) -> None:
+            value["adapter_argv"] = tuple(value["adapter_argv"]) + ("--extra",)
+
+        def mutate_bridge_route(value: dict[str, object]) -> None:
+            packet = value["authorization_packet"]
+            argv = packet["approved_argv"]
+            argv[argv.index("--connect-host") + 1] = "auth.chatgpt.com"
+            packet["authorization_scope_digest"] = authorization_scope_digest(packet)
+
+        def mutate_boundary_binding(value: dict[str, object]) -> None:
+            drifted = copy.deepcopy(value["authorization_packet"])
+            drifted["provider_observation"]["catalog_snapshot"]["digest"] = (
+                "sha256:" + "1" * 64
+            )
+            value["manifest"] = _manifest(drifted)
+
+        def mutate_materials(value: dict[str, object]) -> None:
+            value["runtime_artifacts"]["configuration"]["argv_mode"] = "unbounded"
+
+        def mutate_auth_route(value: dict[str, object]) -> None:
+            value["runtime_artifacts"]["auth_route"]["path_enforced"] = True
+
+        def mutate_network_policy(value: dict[str, object]) -> None:
+            value["runtime_artifacts"]["configuration"]["network_policy"][
+                "allowed_domains"
+            ].append("auth.chatgpt.com")
+
+        def mutate_guard(value: dict[str, object]) -> None:
+            value["runtime_artifacts"]["configuration"]["egress_guard"][
+                "allowed_targets"
+            ].append({"scheme": "https", "host": "auth.chatgpt.com", "port": 443})
+
+        def mutate_receipt(value: dict[str, object]) -> None:
+            value["runtime_artifacts"]["authority"]["evidence"]["digest"] = (
+                "sha256:" + "0" * 64
+            )
+
+        cases = (
+            ("manifest", "manifest_invalid", mutate_manifest),
+            ("authorization", "authorization_invalid", mutate_authorization),
+            ("boundary", "boundary_binding_invalid", mutate_boundary_binding),
+            ("approved_argv", "approved_argv_invalid", mutate_boundary),
+            ("bridge_route", "authorization_invalid", mutate_bridge_route),
+            ("materials", "runtime_materials_invalid", mutate_materials),
+            ("auth_route", "auth_route_invalid", mutate_auth_route),
+            ("network_policy", "network_policy_invalid", mutate_network_policy),
+            ("egress_guard", "egress_guard_invalid", mutate_guard),
+            ("authority_receipt", "authority_receipt_invalid", mutate_receipt),
+        )
+        for layer, expected_code, mutate in cases:
+            packet = _live_packet()
+            inputs: dict[str, object] = {
+                "manifest": _manifest(packet),
+                "authorization_packet": packet,
+                "review": _review(),
+                "frozen": _frozen(),
+                "source_root": Path.cwd(),
+                "adapter_argv": tuple(packet["approved_argv"]),
+                "output_root": Path(tempfile.mkdtemp(prefix="task11-admission-")),
+                "projection_factory": lambda *_args: b"unreachable",
+                "evaluation_factory": lambda *_args: None,
+                "runtime_commit": _runtime_commit(),
+                "runtime_artifacts": copy.deepcopy(_runtime_artifacts()),
+            }
+            mutate(inputs)
+            with self.subTest(layer=layer, code=expected_code), mock.patch(
+                "tools.ghb_phase1b.live_boundary.assert_benchmark_tree_unchanged"
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.stage_d_source_digest_at_commit",
+                return_value=packet["stage_d_source_digest"],
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.digest_codex_binary",
+                side_effect=(
+                    packet["outer_executable_digest"],
+                    packet["codex_binary_digest"],
+                ),
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.digest_codex_home",
+                return_value=packet["codex_home_digest"],
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.validate_provider_home_shape"
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.read_auth_metadata",
+                return_value={
+                    "record_type": "stage_d_codex_auth_metadata_v1",
+                    "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+                    "auth_mode": "chatgpt",
+                    "auth_metadata_digest": packet["auth_metadata_digest"],
+                },
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.run_read_scope_probe",
+                return_value=ReadScopeProbeResult(
+                    passed=True,
+                    digest=_digest("7"),
+                    observations={},
+                ),
+            ), mock.patch(
+                "tools.ghb_phase1b.live_boundary.run_read_only_preflight",
+                return_value={"authorized": True, "decision": "authorized"},
+            ), mock.patch(
+                "tools.ghb_phase1b.authority_deployment.ExternalCompletionAuthority"
+            ) as authority, mock.patch(
+                "tools.ghb_phase1b.coordinator.CommandAdapter"
+            ) as adapter, mock.patch(
+                "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+            ) as popen, mock.patch(
+                "tools.ghb_phase1b.codex_bridge.run_codex_bridge"
+            ) as provider, self.assertRaises(LiveBoundaryError) as captured:
+                authority.return_value.verify_attestation.return_value = {
+                    "attestation_ledger_head": _digest("a")
+                }
+                run_authorized_screen(**inputs)
+            self.assertEqual(captured.exception.failure_code, expected_code)
+            adapter.assert_not_called()
+            popen.assert_not_called()
+            provider.assert_not_called()
+
     def test_complete_e3_route_flows_from_materials_through_the_bridge_validator_without_spawn(self) -> None:
         with mock.patch(
             "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
@@ -312,6 +448,31 @@ class StageDSecurityRegressionTests(unittest.TestCase):
 
     def test_route_claim_is_observational_and_credential_free_across_layers(self) -> None:
         secret = "task11-raw-credential-sentinel"
+        home = Path(tempfile.mkdtemp(prefix="task11-auth-projection-"))
+        auth_document = {
+            "OPENAI_API_KEY": None,
+            "auth_mode": "chatgpt",
+            "last_refresh": "2026-08-08T00:00:00Z",
+            "tokens": {
+                "access_token": secret,
+                "account_id": "task11-account",
+                "id_token": "task11-id-token",
+                "refresh_token": "task11-refresh-token",
+            },
+        }
+        auth_path = home / "auth.json"
+        auth_path.write_text(
+            json.dumps(auth_document, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        auth_path.chmod(0o600)
+        home_digest = digest_codex_home(home)
+        auth_metadata = read_auth_metadata(
+            home,
+            provider_home_digest=home_digest,
+            codex_home_digest=home_digest,
+        )
+        self.assertIn(secret, auth_path.read_text(encoding="utf-8"))
         with mock.patch(
             "tools.ghb_phase1b.materials._stage_d_source_digest_at_commit",
             return_value=stage_d_source_digest(Path.cwd()),
@@ -333,6 +494,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
                 "manifest": manifest,
                 "authorization": validate_authorization_packet(packet),
                 "boundary": boundary,
+                "auth_metadata": auth_metadata,
             },
             sort_keys=True,
             separators=(",", ":"),

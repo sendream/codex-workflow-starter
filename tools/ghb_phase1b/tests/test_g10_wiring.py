@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 from tools.ghb_phase1b.adapter import AgentRequest, AgentRun
 from tools.ghb_phase1b.g10_wiring import (
@@ -63,6 +66,56 @@ def _o01_trial():
 
 
 class G10WiringTests(unittest.TestCase):
+    def test_public_factories_reject_symlinked_source_roots_before_resolution(self) -> None:
+        builders = (
+            build_g10_projection_factory,
+            build_g10_evaluation_factory,
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            raw_root = Path(raw)
+            direct = raw_root / "benchmark-link"
+            direct.symlink_to(BENCHMARK_ROOT, target_is_directory=True)
+            ancestor = raw_root / "ancestor"
+            ancestor.symlink_to(BENCHMARK_ROOT.parent, target_is_directory=True)
+            inherited = ancestor / BENCHMARK_ROOT.name
+            for builder in builders:
+                for source in (direct, inherited):
+                    with self.subTest(builder=builder.__name__, source=source), self.assertRaisesRegex(
+                        ValueError, "^Benchmark runner import root is unavailable$"
+                    ):
+                        builder(source)
+
+    def test_projection_factory_rejects_source_identity_replacement_before_projection(self) -> None:
+        original_path = list(sys.path)
+        saved_shared = {
+            name: module
+            for name, module in tuple(sys.modules.items())
+            if name == "shared" or name.startswith("shared.")
+        }
+        try:
+            for name in saved_shared:
+                sys.modules.pop(name, None)
+            with tempfile.TemporaryDirectory() as raw:
+                root = Path(raw) / "benchmark"
+                (root / "runner" / "shared").mkdir(parents=True)
+                factory = build_g10_projection_factory(root)
+                displaced = root.with_name("benchmark-old")
+                os.rename(root, displaced)
+                (root / "runner" / "shared").mkdir(parents=True)
+                with mock.patch(
+                    "tools.ghb_phase1b.g10_wiring.build_candidate_trial_projection"
+                ) as projection, self.assertRaisesRegex(
+                    ValueError, "^Benchmark runner source identity drifted$"
+                ):
+                    factory(SimpleNamespace(task_id="K-O01", arm="incumbent"), Path(raw))
+                projection.assert_not_called()
+        finally:
+            sys.path[:] = original_path
+            for name in tuple(sys.modules):
+                if name == "shared" or name.startswith("shared."):
+                    sys.modules.pop(name, None)
+            sys.modules.update(saved_shared)
+
     def test_projection_factory_binds_the_frozen_runner_import_root(self) -> None:
         trial = _o01_trial()
         original_path = list(sys.path)
