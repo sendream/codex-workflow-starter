@@ -66,6 +66,43 @@ class _BehaviorString(str):
     __hash__ = str.__hash__
 
 
+class _ThrowingString(str):
+    marker = "nested-live-attacker-exception-must-not-leak"
+
+    def __new__(cls, underlying: str) -> _ThrowingString:
+        value = super().__new__(cls, underlying)
+        value.callback_count = 0
+        return value
+
+    def __str__(self) -> str:
+        self.callback_count += 1
+        raise RuntimeError(self.marker)
+
+    def __eq__(self, other: object) -> bool:
+        return str(self) == other
+
+    def __ne__(self, other: object) -> bool:
+        return str(self) != other
+
+    __hash__ = str.__hash__
+
+
+class _BehaviorMapping(dict[str, object]):
+    marker = "nested-mapping-callback-must-not-run"
+
+    def __init__(self, value: dict[str, object]) -> None:
+        super().__init__(value)
+        self.callback_count = 0
+
+    def __eq__(self, other: object) -> bool:
+        self.callback_count += 1
+        return True
+
+    def __ne__(self, other: object) -> bool:
+        self.callback_count += 1
+        return False
+
+
 def _auth_route(endpoint_digest: str, home_digest: str) -> dict[str, object]:
     return build_auth_route_contract(
         provider_id="openai",
@@ -814,6 +851,55 @@ class LiveBoundaryTests(unittest.TestCase):
                 )
                 self.assertNotIn(_BehaviorString.marker, str(captured.exception))
                 self.assertEqual(hostile.callback_count, 0)
+
+    def test_live_boundary_compares_the_normalized_manifest_snapshot(self) -> None:
+        packet = _packet()
+        manifest = _manifest(packet)
+        observation = json.loads(json.dumps(manifest["provider_observation"]))
+        observation["catalog_snapshot"]["digest"] = _digest("0")
+        hostile = _BehaviorMapping(observation)
+        manifest["provider_observation"] = hostile
+
+        with self.assertRaises(LiveBoundaryError) as captured:
+            validate_live_boundary(
+                manifest=manifest,
+                authorization_packet=packet,
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
+
+        self.assertEqual(
+            str(captured.exception),
+            "authorization and manifest drifted at provider_observation",
+        )
+        self.assertNotIn(_BehaviorMapping.marker, str(captured.exception))
+        self.assertEqual(hostile.callback_count, 0)
+
+    def test_live_boundary_rejects_nested_behavior_bearing_manifest_digests(self) -> None:
+        packet = _packet()
+        expected = packet["provider_observation"]["catalog_snapshot"]["digest"]
+        attacks = (
+            _BehaviorString(_digest("0"), expected),
+            _ThrowingString(_digest("0")),
+        )
+        for hostile in attacks:
+            manifest = _manifest(packet)
+            manifest["provider_observation"]["catalog_snapshot"]["digest"] = hostile
+
+            with self.subTest(kind=type(hostile).__name__), self.assertRaises(
+                LiveBoundaryError
+            ) as captured:
+                validate_live_boundary(
+                    manifest=manifest,
+                    authorization_packet=packet,
+                    adapter_argv=tuple(packet["approved_argv"]),
+                )
+
+            self.assertEqual(
+                str(captured.exception),
+                "Stage D manifest contains a non-JSON scalar",
+            )
+            self.assertNotIn(type(hostile).marker, str(captured.exception))
+            self.assertEqual(hostile.callback_count, 0)
 
     def test_experiment_generation_and_model_drift_are_rejected(self) -> None:
         packet = _packet()

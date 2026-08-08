@@ -489,7 +489,7 @@ def validate_live_boundary(
         raise LiveBoundaryError("explicit live authorization packet is required")
     try:
         packet = validate_authorization_packet(authorization_packet)
-        validate_manifest(manifest)
+        manifest = validate_manifest(manifest)
     except (AuthorizationError, ManifestError, TypeError, KeyError) as error:
         raise LiveBoundaryError(str(error)) from error
 
@@ -589,6 +589,7 @@ def authorize_live_run(
     """
 
     try:
+        manifest = validate_manifest(manifest)
         boundary = validate_live_boundary(
             manifest=manifest,
             authorization_packet=authorization_packet,

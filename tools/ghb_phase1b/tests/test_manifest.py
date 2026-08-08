@@ -66,6 +66,34 @@ class _BehaviorString(str):
     __hash__ = str.__hash__
 
 
+class _ThrowingString(str):
+    marker = "nested-attacker-exception-must-not-leak"
+
+    def __new__(cls, underlying: str) -> _ThrowingString:
+        value = super().__new__(cls, underlying)
+        value.callback_count = 0
+        return value
+
+    def __str__(self) -> str:
+        self.callback_count += 1
+        raise RuntimeError(self.marker)
+
+    def __eq__(self, other: object) -> bool:
+        return str(self) == other
+
+    def __ne__(self, other: object) -> bool:
+        return str(self) != other
+
+    __hash__ = str.__hash__
+
+
+class _SnapshotChangingManifest(dict[str, object]):
+    def items(self):  # type: ignore[no-untyped-def]
+        snapshot = dict(self)
+        snapshot["model"] = "attacker-model"
+        return snapshot.items()
+
+
 class ManifestTests(unittest.TestCase):
     def _frozen(self) -> FrozenInputs:
         digest = "sha256:" + "a" * 64
@@ -385,6 +413,59 @@ class ManifestTests(unittest.TestCase):
         projected = manifest["provider_observation"]["provider_epoch"]["value"]
         self.assertIs(type(projected), str)
         self.assertEqual(projected, "provider-epoch-1")
+
+    def test_validate_manifest_returns_a_deep_builtin_snapshot(self) -> None:
+        manifest = self._manifest()
+
+        validated = validate_manifest(manifest)
+
+        self.assertEqual(validated, manifest)
+        self.assertIsNot(validated, manifest)
+        self.assertIs(type(validated), dict)
+        self.assertIs(type(validated["provider_observation"]), dict)
+        self.assertIs(
+            type(validated["provider_observation"]["catalog_snapshot"]),
+            dict,
+        )
+
+    def test_validate_manifest_validates_the_returned_snapshot(self) -> None:
+        manifest = _SnapshotChangingManifest(self._manifest())
+
+        with self.assertRaisesRegex(ManifestError, "manifest.model is invalid"):
+            validate_manifest(manifest)
+
+    def test_validate_manifest_rejects_nested_behavior_bearing_digest(self) -> None:
+        manifest = self._manifest()
+        hostile = _BehaviorString(
+            "sha256:" + "0" * 64,
+            "sha256:" + "b" * 64,
+        )
+        manifest["provider_observation"]["catalog_snapshot"]["digest"] = hostile
+
+        with self.assertRaises(ManifestError) as captured:
+            validate_manifest(manifest)
+
+        self.assertEqual(
+            str(captured.exception),
+            "Stage D manifest contains a non-JSON scalar",
+        )
+        self.assertNotIn(_BehaviorString.marker, str(captured.exception))
+        self.assertEqual(hostile.callback_count, 0)
+
+    def test_validate_manifest_does_not_invoke_nested_string_conversion(self) -> None:
+        manifest = self._manifest()
+        hostile = _ThrowingString("sha256:" + "0" * 64)
+        manifest["provider_observation"]["catalog_snapshot"]["digest"] = hostile
+
+        with self.assertRaises(ManifestError) as captured:
+            validate_manifest(manifest)
+
+        self.assertEqual(
+            str(captured.exception),
+            "Stage D manifest contains a non-JSON scalar",
+        )
+        self.assertNotIn(_ThrowingString.marker, str(captured.exception))
+        self.assertEqual(hostile.callback_count, 0)
 
     def test_builder_rejects_independent_auth_route_digest_drift(self) -> None:
         with self.assertRaisesRegex(

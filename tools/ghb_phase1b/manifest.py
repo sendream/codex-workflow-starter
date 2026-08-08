@@ -314,6 +314,42 @@ def _require_string(value: object, label: str) -> str:
     return value
 
 
+def _normalized_manifest_snapshot(value: Mapping[str, object]) -> dict[str, object]:
+    """Copy one manifest into inert built-in JSON values."""
+
+    def normalize(item: object) -> object:
+        if isinstance(item, Mapping):
+            result: dict[str, object] = {}
+            for key, child in item.items():
+                if type(key) is not str:
+                    raise ManifestError("Stage D manifest contains a non-JSON object key")
+                result[key] = normalize(child)
+            return result
+        if isinstance(item, (list, tuple)):
+            return [normalize(child) for child in item]
+        if item is None or type(item) in {str, int, float, bool}:
+            return item
+        raise ManifestError("Stage D manifest contains a non-JSON scalar")
+
+    try:
+        normalized = normalize(value)
+        payload = json.dumps(
+            normalized,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        snapshot = json.loads(payload)
+    except ManifestError:
+        raise
+    except Exception:
+        raise ManifestError("Stage D manifest is not canonical JSON") from None
+    if type(snapshot) is not dict:
+        raise ManifestError("Stage D manifest must be an object")
+    return snapshot
+
+
 def _validate_manifest_auth_route_bindings(
     *,
     experiment_generation: str,
@@ -471,7 +507,9 @@ def build_stage_d_manifest(
     )
 
 
-def validate_manifest(value: Mapping[str, object]) -> None:
+def validate_manifest(value: Mapping[str, object]) -> dict[str, object]:
+    if not isinstance(value, Mapping):
+        raise ManifestError("Stage D manifest must be an object")
     expected = {
         "record_type", "manifest_version", "suite_generation", "experiment_generation", "review_digest",
         "attestation_digest", "verified_result_digest", "model", "model_digest", "model_digest_kind",
@@ -482,22 +520,44 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         "stage_d_source_digest", "stage_d_prelive_review_digest",
         "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
     }
-    if set(value) != expected:
-        raise ManifestError("Stage D manifest fields are not closed")
-    for field in (
-        "record_type",
-        "suite_generation",
-        "experiment_generation",
-        "model",
-        "model_digest_kind",
-        "reasoning_effort",
-        "auth_mode",
-    ):
-        _require_string(value[field], f"manifest.{field}")
-    if type(value["manifest_version"]) is not int:
-        raise ManifestError("manifest.manifest_version must be an integer")
-    if type(value["trial_cap"]) is not int:
-        raise ManifestError("manifest.trial_cap must be an integer")
+    digest_fields = (
+        "review_digest", "attestation_digest", "verified_result_digest",
+        "model_digest", "endpoint_digest", "configuration_digest",
+        "resource_contract_digest",
+        "outer_executable_digest", "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
+        "auth_metadata_digest", "provider_home_digest", "auth_route_contract_digest",
+        "stage_d_prelive_review_digest",
+        "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
+    )
+
+    def require_shape(candidate: Mapping[str, object]) -> None:
+        try:
+            if set(candidate) != expected:
+                raise ManifestError("Stage D manifest fields are not closed")
+            for field in (
+                "record_type",
+                "suite_generation",
+                "experiment_generation",
+                "model",
+                "model_digest_kind",
+                "reasoning_effort",
+                "auth_mode",
+            ):
+                _require_string(candidate[field], f"manifest.{field}")
+            if type(candidate["manifest_version"]) is not int:
+                raise ManifestError("manifest.manifest_version must be an integer")
+            if type(candidate["trial_cap"]) is not int:
+                raise ManifestError("manifest.trial_cap must be an integer")
+            for field in digest_fields:
+                _require_digest(candidate[field], f"manifest.{field}")
+        except ManifestError:
+            raise
+        except Exception:
+            raise ManifestError("Stage D manifest structure is invalid") from None
+
+    require_shape(value)
+    value = _normalized_manifest_snapshot(value)
+    require_shape(value)
     if value["record_type"] != "phase1b-experiment-manifest" or value["manifest_version"] != 1:
         raise ManifestError("Stage D manifest identity is invalid")
     if value["suite_generation"] != "ghb-calibration-v2-g10":
@@ -517,16 +577,6 @@ def validate_manifest(value: Mapping[str, object]) -> None:
     if value["model_digest_kind"] not in _MODEL_DIGEST_KINDS:
         raise ManifestError("manifest.model_digest_kind is invalid")
     auth_mode = value["auth_mode"]
-    for field in (
-        "review_digest", "attestation_digest", "verified_result_digest",
-        "model_digest", "endpoint_digest", "configuration_digest",
-        "resource_contract_digest",
-        "outer_executable_digest", "codex_binary_digest", "codex_home_digest", "stage_d_source_digest",
-        "auth_metadata_digest", "provider_home_digest", "auth_route_contract_digest",
-        "stage_d_prelive_review_digest",
-        "authority_deployment_contract_digest", "authority_deployment_evidence_digest",
-    ):
-        _require_digest(value[field], f"manifest.{field}")
     _validate_manifest_auth_route_bindings(
         experiment_generation=value["experiment_generation"],
         endpoint_digest=value["endpoint_digest"],
@@ -543,6 +593,7 @@ def validate_manifest(value: Mapping[str, object]) -> None:
         )
     except ProviderEvidenceError as error:
         raise ManifestError(str(error)) from error
+    return value
 
 
 __all__ = [
