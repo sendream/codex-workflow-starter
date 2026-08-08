@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 1 local zero-model TDD authorized / in progress
-- Independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
+- Current phase：Task 1 implementation/review complete；Task 2 local zero-model TDD authorized / in progress
+- Task 1 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：执行 Task 1 RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
+- Next Action：执行 Task 2 Formal public/CLI/operator earliest hard deny RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
 
 ## Round 2 fix state
 
@@ -19,14 +19,14 @@
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 只解除 e4。
 - H3：Task 9 unlock 改为最后一次代码编辑；全部派生摘要从 post-unlock tree 重算，fixture 在 runtime closure 外。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
-- 此处“已分离/已改”仅指已通过独立复审的文档合同，不表示 runtime implemented。
+- H1/H2 的 Task 1 runtime 已由独立 max review 收口；H3/H4 仍为后续任务合同。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：Task 0 design/plan review PASS；Task 1 implementation in progress；freeze/source review 未建立。
-- Task 1：用户已授权本地零模型实施；Task 2–15 仍由顺序前置和独立 review gate 阻塞。
+- e4：Task 0 design/plan review PASS；Task 1 implementation/review PASS；Task 2 implementation in progress；freeze/source review 未建立。
+- Task 2：依据用户本轮总授权进入本地零模型实施；Task 3–15 仍由顺序前置和独立 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -36,12 +36,12 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | execute Task 1 global lock / ledger / per-trial evidence / Receipt v3 with TDD |
+| Current operation | execute Task 2 Formal public/CLI/operator earliest hard deny with TDD |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
-| Allowed write scope | Task 1 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
-| Prohibited actions | e4 unlock/generation switch, Task 2+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
+| Allowed write scope | Task 2 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
+| Prohibited actions | e4 unlock/generation switch, Task 3+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -51,7 +51,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh independent rereview completed against fix-round-2 commit `976bd47` |
+| Reason | fresh independent max review completed against Task 1 final commit `3079a63` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -70,17 +70,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | fix-round-2 design/plan closure |
+| Review focus | Task 1 global lock / ledger / evidence / dormant Receipt v3 closure |
 | Secret handling | not-needed |
 | Verdict | PASS（Critical 0 / High 0 / Medium 0） |
-| Disposition | Task 0 complete / design-plan-reviewed |
-| Fallback | Task 1 requires separate explicit user authorization |
+| Disposition | Task 1 complete / implementation-reviewed |
+| Fallback | Task 2 remains local-only and external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 0 reviewer | assessment-only | controller-supplied review result | fix-round-2 design/plan closure | PASS（Critical 0 / High 0 / Medium 0） | accepted | Task 1 implementation not authorized |
+| independent Task 1 reviewer | assessment-only | controller-supplied review result | global lock / ledger / evidence / dormant Receipt v3 | PASS（Critical 0 / High 0 / Medium 0） | accepted | different-UID external monotonic anchor deferred to Task 9 prerequisite；current state remains dormant/locked |
 
 ## Historical review summary
 
@@ -100,7 +100,7 @@
 | e2-pre-canary-hardening | S-hardening | failure-path | HISTORICAL PASS | zero-model hardening | PASS | `docs/evidence/20260805-ghb-stage-d-network-policy-hardening.md` | later e2 outcome still failed |
 | e2-private-deployment-evidence | S-private-deployment | boundary | HISTORICAL PASS | typed-leaf reconstruction | PASS | `docs/evidence/20260806-ghb-stage-d-e2-private-state-execution-review.md` | scoped to old deployment/run |
 | e2-transport-canary | S-canary | failure-path | TERMINAL FAIL | one conservative call start；return code 2 | FAILED | generation termination record | no retry；not reusable |
-| screen-formal-gate | S-screen-formal | permission-deny | BLOCKED | no current authorization | BLOCKED | current root state | no execution |
+| screen-formal-gate | S-screen-formal | permission-deny | TASK 1 LOCK PASS | earliest e3/e4 lock spies=0；Formal-specific deny pending Task 2 | BLOCKED | Task 1 commits through `3079a63` plus independent max review | no execution |
 | e3-diagnostic-contract | S-e3-diagnostic | contract | HISTORICAL REVIEW PASS | diagnostic contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design/history only |
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
@@ -114,12 +114,12 @@
 - Required before commit：root byte counts `<36000` each；snapshot `source_status=complete` with task/lifecycle/risk/
   impact exact；traceability `14/14/14`；active-task state validator PASS；archive base blobs reproduce recorded bytes/SHA-256；
   one full repository self-check；diffcheck and forbidden-scope zero diff。
-- Validation only proves Task 0 documentation consistency。它不建立 runtime、external 或 production PASS。
+- Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：Task 1 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
+- Current authority：Task 2 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成 Task 1 TDD 与独立 review；未获 PASS 不进入 Task 2。
+- Next transition：完成 Task 2 Formal earliest hard-deny TDD 与独立 review；未获 PASS 不进入 Task 3。
