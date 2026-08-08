@@ -19,6 +19,16 @@ from tools.ghb_phase1b.generation_contract import (
 
 
 class GenerationContractTests(unittest.TestCase):
+    def test_e3_is_the_only_live_sol_high_generation(self) -> None:
+        self.assertEqual(
+            LIVE_SOL_HIGH_GENERATION,
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        )
+        self.assertEqual(
+            validate_live_generation_name(LIVE_SOL_HIGH_GENERATION),
+            LIVE_SOL_HIGH_GENERATION,
+        )
+
     def test_sol_high_generation_is_explicit_and_capped(self) -> None:
         self.assertEqual(SOL_HIGH_CONTRACT.experiment_generation, LIVE_SOL_HIGH_GENERATION)
         self.assertEqual(SOL_HIGH_CONTRACT.model, SOL_HIGH_MODEL)
@@ -28,15 +38,17 @@ class GenerationContractTests(unittest.TestCase):
         self.assertEqual(HISTORICAL_SOL_HIGH_CONTRACT.experiment_generation, SOL_HIGH_GENERATION)
         self.assertEqual(HISTORICAL_SOL_HIGH_CONTRACT.status, "historical-terminal")
 
-    def test_active_generation_template_is_successor_and_e1_template_is_terminal(self) -> None:
+    def test_e2_template_remains_successor_evidence_and_e1_template_is_terminal(self) -> None:
         root = Path(__file__).parents[3] / "docs" / "evidence"
-        active = json.loads(
+        successor = json.loads(
             (root / "20260804-ghb-stage-d-sol-high-generation-e2-template.json").read_text(
                 encoding="utf-8"
             )
         )
-        self.assertEqual(active["experiment_generation"], LIVE_SOL_HIGH_GENERATION)
-        self.assertEqual(active["status"], "prepared-not-authorized")
+        self.assertEqual(
+            successor["experiment_generation"], SUCCESSOR_SOL_HIGH_GENERATION
+        )
+        self.assertEqual(successor["status"], "prepared-not-authorized")
         historical = json.loads(
             (root / "20260804-ghb-stage-d-sol-high-generation-template.json").read_text(
                 encoding="utf-8"
@@ -62,14 +74,6 @@ class GenerationContractTests(unittest.TestCase):
 
     def test_sol_high_name_is_valid(self) -> None:
         self.assertEqual(validate_generation_name(SOL_HIGH_GENERATION), SOL_HIGH_GENERATION)
-
-    def test_terminal_e1_is_not_eligible_for_a_new_live_call(self) -> None:
-        with self.assertRaises(ValueError):
-            validate_live_generation_name(SOL_HIGH_GENERATION)
-        self.assertEqual(
-            validate_live_generation_name(SUCCESSOR_SOL_HIGH_GENERATION),
-            SUCCESSOR_SOL_HIGH_GENERATION,
-        )
 
     def test_committed_template_is_not_an_authorization_or_fake_pass(self) -> None:
         path = Path(__file__).parents[3] / "docs" / "evidence" / "20260804-ghb-stage-d-sol-high-generation-e2-template.json"

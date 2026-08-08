@@ -9,6 +9,10 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+from tools.ghb_phase1b.generation_contract import (
+    validate_generation_name,
+    validate_live_generation_name,
+)
 from tools.ghb_phase1b.generation_termination import (
     GenerationTerminationError,
     GenerationTerminatedError,
@@ -78,6 +82,15 @@ class _ForgedExternalCompletionAuthority(generation_termination.ExternalCompleti
 
 
 class GenerationTerminationTests(unittest.TestCase):
+    def test_e1_and_e2_are_terminal_parse_only_generations(self) -> None:
+        for generation in (
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e1",
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e2",
+        ):
+            self.assertEqual(validate_generation_name(generation), generation)
+            with self.assertRaisesRegex(ValueError, "terminal"):
+                validate_live_generation_name(generation)
+
     def test_install_rejects_process_local_authority(self) -> None:
         with self.assertRaises(GenerationTerminationError):
             generation_termination.install_completion_authority(_TestCompletionAuthority())
