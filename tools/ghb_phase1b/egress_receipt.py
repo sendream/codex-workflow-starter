@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import secrets
+import stat
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Mapping
 
 from .generation_contract import LIVE_SOL_HIGH_GENERATION
@@ -175,6 +179,173 @@ def egress_receipt_self_digest(value: Mapping[str, object]) -> str:
     body = value.copy()
     body.pop("self_digest", None)
     return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
+
+
+def persist_egress_receipt_v2(
+    root: Path, receipt: Mapping[str, object]
+) -> tuple[Path, str]:
+    """Persist one canonical Receipt v2 through directory-relative syscalls."""
+
+    root_fd = -1
+    directory_fd = -1
+    file_fd = -1
+    temp_name: str | None = None
+    reserved_final_inode: tuple[int, int] | None = None
+    try:
+        if (
+            type(root) is not type(Path())
+            or not root.is_absolute()
+            or root.is_symlink()
+            or root.resolve() != root
+        ):
+            raise OSError
+        payload = _canonical(receipt)
+        root_fd = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        root_stat = os.fstat(root_fd)
+        if not stat.S_ISDIR(root_stat.st_mode):
+            raise OSError
+        try:
+            os.mkdir("egress", 0o700, dir_fd=root_fd)
+        except FileExistsError:
+            pass
+        directory_fd = os.open(
+            "egress",
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
+        directory_stat = os.fstat(directory_fd)
+        if (
+            not stat.S_ISDIR(directory_stat.st_mode)
+            or stat.S_IMODE(directory_stat.st_mode) != 0o700
+        ):
+            raise OSError
+        final_name = "guard-receipt-v2.json"
+        try:
+            os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+
+        token = secrets.token_hex(16)
+        if re.fullmatch(r"[0-9a-f]{32}", token) is None:
+            raise OSError
+        temp_name = f"guard-receipt-v2.{token}.tmp"
+        file_fd = os.open(
+            temp_name,
+            os.O_WRONLY
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
+            0o600,
+            dir_fd=directory_fd,
+        )
+        offset = 0
+        view = memoryview(payload)
+        while offset < len(view):
+            try:
+                written = os.write(file_fd, view[offset:])
+            except InterruptedError:
+                continue
+            if type(written) is not int or written <= 0:
+                raise OSError
+            offset += written
+        os.fsync(file_fd)
+        file_stat = os.fstat(file_fd)
+        if (
+            not stat.S_ISREG(file_stat.st_mode)
+            or stat.S_IMODE(file_stat.st_mode) != 0o600
+            or file_stat.st_nlink != 1
+            or file_stat.st_size != len(payload)
+        ):
+            raise OSError
+        os.close(file_fd)
+        file_fd = -1
+
+        # Recheck immediately before the atomic directory-relative replace.
+        # A concurrently inserted destination is never overwritten.
+        try:
+            os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+        reservation_fd = os.open(
+            final_name,
+            os.O_WRONLY
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
+            0o600,
+            dir_fd=directory_fd,
+        )
+        try:
+            reservation_stat = os.fstat(reservation_fd)
+            if (
+                not stat.S_ISREG(reservation_stat.st_mode)
+                or stat.S_IMODE(reservation_stat.st_mode) != 0o600
+                or reservation_stat.st_nlink != 1
+            ):
+                raise OSError
+            reserved_final_inode = (
+                reservation_stat.st_dev,
+                reservation_stat.st_ino,
+            )
+        finally:
+            os.close(reservation_fd)
+        os.replace(
+            temp_name,
+            final_name,
+            src_dir_fd=directory_fd,
+            dst_dir_fd=directory_fd,
+        )
+        reserved_final_inode = None
+        temp_name = None
+        final_stat = os.stat(
+            final_name, dir_fd=directory_fd, follow_symlinks=False
+        )
+        if (
+            not stat.S_ISREG(final_stat.st_mode)
+            or final_stat.st_nlink != 1
+            or (final_stat.st_dev, final_stat.st_ino)
+            != (file_stat.st_dev, file_stat.st_ino)
+        ):
+            raise OSError
+        os.fsync(directory_fd)
+        return (
+            root / "egress" / final_name,
+            "sha256:" + hashlib.sha256(payload).hexdigest(),
+        )
+    except Exception:
+        if temp_name is not None and directory_fd >= 0:
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except OSError:
+                pass
+        if reserved_final_inode is not None and directory_fd >= 0:
+            try:
+                candidate = os.stat(
+                    "guard-receipt-v2.json",
+                    dir_fd=directory_fd,
+                    follow_symlinks=False,
+                )
+                if (candidate.st_dev, candidate.st_ino) == reserved_final_inode:
+                    os.unlink("guard-receipt-v2.json", dir_fd=directory_fd)
+            except OSError:
+                pass
+        raise EgressReceiptError("receipt persistence failed") from None
+    finally:
+        for fd in (file_fd, directory_fd, root_fd):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
 
 
 def _negative_categories(counters: dict[str, int]) -> set[str]:
@@ -444,5 +615,6 @@ __all__ = [
     "RECEIPT_LIMIT_FIELDS",
     "derive_egress_receipt_status",
     "egress_receipt_self_digest",
+    "persist_egress_receipt_v2",
     "validate_egress_receipt_v2",
 ]

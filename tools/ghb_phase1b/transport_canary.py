@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -33,14 +34,37 @@ from .generation_termination import (
 from .generation_contract import validate_generation_name, validate_live_generation_name
 from .live_boundary import LiveRunPermit
 from .egress_guard import (
+    EGRESS_GUARD_ID,
     EgressGuardError,
     egress_guard_receipt_digest,
-    validate_egress_guard_receipt,
+)
+from .egress_receipt import (
+    EGRESS_RECEIPT_RECORD_TYPE,
+    RECEIPT_COUNTER_FIELDS,
+    RECEIPT_LIMIT_FIELDS,
 )
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
+_EGRESS_RECEIPT_FIELDS = frozenset(
+    {
+        "record_type",
+        "guard_id",
+        "guard_instance_id",
+        "experiment_generation",
+        "authorization_id",
+        "authorization_scope_digest",
+        "single_use_nonce_digest",
+        "boundary_digest",
+        "auth_route_contract_digest",
+        "policy_digest",
+        "state",
+        "limits",
+        "counters",
+        "self_digest",
+    }
+)
 # This is a closed failure taxonomy for the transport-canary report.  The
 # process classifier is the producer, but persisted historical evidence must
 # not accept an arbitrary re-written label merely because its self-digest was
@@ -57,6 +81,7 @@ _FAILURE_CLASSIFICATIONS = frozenset(
         ("output_schema", "output_schema_rejected"),
         ("candidate_output", "candidate_output_invalid"),
         ("authority", "completion_authority_commit_failed"),
+        ("launch", "receipt_persistence_failed"),
         ("provider", "unknown_nonzero_exit"),
     }
 )
@@ -71,6 +96,7 @@ _FAILURE_RETRYABILITY = {
     "output_schema_rejected": False,
     "candidate_output_invalid": False,
     "completion_authority_commit_failed": False,
+    "receipt_persistence_failed": False,
     "unknown_nonzero_exit": False,
 }
 # The only historical canary currently admitted is bound to a public,
@@ -550,12 +576,43 @@ def _failure_from_result(
     *,
     receipt_failure: bool = False,
 ) -> tuple[str | None, str | None, str | None, bool | None, dict[str, object] | None]:
+    if result.failure_code == "receipt_persistence_failed":
+        diagnostic = {
+            "schema": "stage-d-failure-v1",
+            "stage": "launch",
+            "code": "receipt_persistence_failed",
+            "retryable": False,
+            "return_code": result.return_code,
+            "byte_count": len(result.stderr),
+            "raw_digest": _digest(result.stderr),
+        }
+        return (
+            "launch",
+            "receipt_persistence_failed",
+            _digest(
+                json.dumps(
+                    diagnostic,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ),
+            False,
+            diagnostic,
+        )
     if receipt_failure:
         evidence = classify_process_failure(
             stderr=b"egress guard receipt invalid",
             return_code=result.return_code,
             timed_out=False,
             launch_error=True,
+        )
+    elif result.stderr_overflow or result.failure_code == "output_limit_exceeded":
+        evidence = classify_process_failure(
+            stderr=result.stderr,
+            return_code=result.return_code,
+            timed_out=False,
+            overflow=True,
         )
     elif result.timed_out:
         evidence = classify_process_failure(
@@ -582,17 +639,86 @@ def _failure_from_result(
 
 
 def _validate_canary_egress_receipt(
-    receipt: Mapping[str, object] | None,
+    run: AgentRun,
+    *,
+    root: Path,
 ) -> str:
-    """Require closed, current-policy and positive guard facts for success."""
+    """Require a canonical persisted artifact with positive closed facts."""
 
-    if not isinstance(receipt, Mapping):
-        raise EgressGuardError("transport canary egress receipt is missing")
-    validate_egress_guard_receipt(receipt)
+    expected_path = root / "egress" / "guard-receipt-v2.json"
+    if type(run.egress_receipt_path) is not type(Path()) or run.egress_receipt_path != expected_path:
+        raise EgressGuardError("transport canary egress artifact path is invalid")
+    fd = -1
+    try:
+        fd = os.open(
+            run.egress_receipt_path,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        file_stat = os.fstat(fd)
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink != 1:
+            raise EgressGuardError("transport canary egress artifact is unsafe")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 1024 * 1024:
+                raise EgressGuardError("transport canary egress artifact is too large")
+            chunks.append(chunk)
+        artifact = b"".join(chunks)
+    except OSError:
+        raise EgressGuardError("transport canary egress artifact is unavailable") from None
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    try:
+        receipt = json.loads(artifact)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise EgressGuardError("transport canary egress artifact is invalid") from None
+    if type(receipt) is not dict:
+        raise EgressGuardError("transport canary egress receipt is invalid")
+    if (
+        any(type(key) is not str for key in receipt)
+        or set(receipt) != _EGRESS_RECEIPT_FIELDS
+        or receipt.get("record_type") != EGRESS_RECEIPT_RECORD_TYPE
+        or receipt.get("guard_id") != EGRESS_GUARD_ID
+    ):
+        raise EgressGuardError("transport canary egress receipt schema is invalid")
+    historical_receipt = run.egress_receipt
+    if historical_receipt is not None and (
+        type(historical_receipt) is not dict or historical_receipt != receipt
+    ):
+        raise EgressGuardError("transport canary in-memory receipt drifted")
+    try:
+        canonical = json.dumps(
+            receipt,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError):
+        raise EgressGuardError("transport canary egress receipt is invalid") from None
+    if artifact != canonical:
+        raise EgressGuardError("transport canary egress artifact bytes drifted")
+    if receipt.get("self_digest") != egress_guard_receipt_digest(receipt):
+        raise EgressGuardError("transport canary egress receipt digest is invalid")
     if receipt.get("state") != "closed":
         raise EgressGuardError("transport canary egress receipt is not closed")
     counters = receipt.get("counters")
-    if not isinstance(counters, Mapping):  # pragma: no cover - validator already checks
+    limits = receipt.get("limits")
+    if (
+        type(counters) is not dict
+        or any(type(key) is not str for key in counters)
+        or set(counters) != RECEIPT_COUNTER_FIELDS
+        or any(type(value) is not int or value < 0 for value in counters.values())
+        or type(limits) is not dict
+        or any(type(key) is not str for key in limits)
+        or set(limits) != RECEIPT_LIMIT_FIELDS
+        or any(type(value) is not int or value < 1 for value in limits.values())
+    ):
         raise EgressGuardError("transport canary egress receipt counters are invalid")
     if (
         counters["connections_admitted"] < 1
@@ -605,7 +731,7 @@ def _validate_canary_egress_receipt(
         or counters["workers_alive"] != 0
     ):
         raise EgressGuardError("transport canary egress receipt lacks positive success facts")
-    return egress_guard_receipt_digest(receipt)
+    return _digest(artifact)
 
 
 def _utc_now() -> str:
@@ -903,6 +1029,15 @@ def run_transport_canary(
         raise ValueError("transport canary requires the sealed AuthorizedCommandAdapter")
     if adapter.permit is not permit:
         raise ValueError("transport canary permit is not the adapter permit")
+    if type(root) is not type(Path()):
+        raise TypeError("transport canary root must be an exact Path")
+    root = Path(root)
+    if (
+        not root.is_absolute()
+        or root.is_symlink()
+        or root.resolve(strict=False) != root
+    ):
+        raise ValueError("transport canary root is unsafe")
     validate_live_generation_name(experiment_generation)
     permit._validate()
     boundary = permit.boundary
@@ -916,7 +1051,6 @@ def run_transport_canary(
     single_use_nonce = boundary.get("single_use_nonce")
     if not isinstance(single_use_nonce, str) or not single_use_nonce:
         raise ValueError("transport canary single-use nonce is missing")
-    root = Path(root)
     if root.exists():
         raise FileExistsError("transport canary root must be new")
     # Reserve the external completion authority before any adapter/provider
@@ -926,7 +1060,9 @@ def run_transport_canary(
     started_at_utc = _utc_now()
     prompt = build_transport_canary_prompt(generation=experiment_generation)
     adapter._begin_live_execution(phase="canary", source_root=source_root)
-    root.mkdir(parents=True)
+    root.mkdir(mode=0o700, parents=True)
+    if root.is_symlink() or stat.S_IMODE(root.stat().st_mode) != 0o700:
+        raise ValueError("transport canary root is not private")
     workspace = root / "workspace"
     workspace.mkdir()
     request = AgentRequest(
@@ -935,6 +1071,7 @@ def run_transport_canary(
         prompt=prompt,
         timeout_seconds=120,
         environment={},
+        evidence_root=root,
     )
     nonce_digest = _digest(single_use_nonce.encode("utf-8"))
     reservation_token = prepare_completion_authority(
@@ -973,7 +1110,7 @@ def run_transport_canary(
     egress_receipt_digest_value: str | None = None
     egress_receipt_valid = False
     try:
-        egress_receipt_digest_value = _validate_canary_egress_receipt(run.egress_receipt)
+        egress_receipt_digest_value = _validate_canary_egress_receipt(run, root=root)
         egress_receipt_valid = True
     except (EgressGuardError, TypeError, ValueError):
         # Receipt failure is a hard boundary failure.  It must never be

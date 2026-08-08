@@ -30,6 +30,7 @@ from .egress_receipt import (
     EgressAttemptBinding,
     EgressReceiptError,
     RECEIPT_LIMIT_FIELDS,
+    persist_egress_receipt_v2,
     validate_egress_receipt_v2,
 )
 from .failure_taxonomy import classify_process_failure, summary_digest
@@ -43,6 +44,7 @@ class AgentRequest:
     timeout_seconds: float
     environment: Mapping[str, str]
     attempt_binding: EgressAttemptBinding | None = None
+    evidence_root: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +67,16 @@ class AgentRun:
     # A caller must explicitly attest that the child process was launched.
     # The safe default prevents omitted fields from inflating model-call facts.
     invocation_started: bool = False
+    stderr_overflow: bool = False
+    egress_receipt_path: Path | None = None
+
+    def __post_init__(self) -> None:
+        if type(self.stderr_overflow) is not bool:
+            raise AdapterError("agent run stderr overflow flag is invalid")
+        if self.egress_receipt_path is not None and type(
+            self.egress_receipt_path
+        ) is not type(Path()):
+            raise AdapterError("agent run egress receipt path is invalid")
 
 
 class AdapterError(ValueError):
@@ -76,7 +88,15 @@ _PATH_TYPE = type(Path())
 
 def _snapshot_agent_request(
     request: AgentRequest,
-) -> tuple[str, Path, bytes, float, dict[str, str], EgressAttemptBinding | None]:
+) -> tuple[
+    str,
+    Path,
+    bytes,
+    float,
+    dict[str, str],
+    EgressAttemptBinding | None,
+    Path | None,
+]:
     if type(request) is not AgentRequest:
         raise AdapterError("adapter request must be an exact AgentRequest")
     trial_id = request.trial_id
@@ -85,6 +105,7 @@ def _snapshot_agent_request(
     timeout_seconds = request.timeout_seconds
     environment = request.environment
     attempt_binding = request.attempt_binding
+    evidence_root = request.evidence_root
     if (
         type(trial_id) is not str
         or not trial_id
@@ -101,6 +122,7 @@ def _snapshot_agent_request(
             attempt_binding is not None
             and type(attempt_binding) is not EgressAttemptBinding
         )
+        or (evidence_root is not None and type(evidence_root) is not _PATH_TYPE)
     ):
         raise AdapterError("agent request fields are invalid")
     return (
@@ -110,12 +132,13 @@ def _snapshot_agent_request(
         float(timeout_seconds),
         environment.copy(),
         attempt_binding,
+        evidence_root,
     )
 
 
 def _snapshot_non_live_request(
     request: AgentRequest,
-) -> tuple[str, Path, bytes, float, dict[str, str], None]:
+) -> tuple[str, Path, bytes, float, dict[str, str], None, None]:
     workspace = request.workspace
     if not workspace.is_dir():
         raise AdapterError("workspace must be a directory")
@@ -131,6 +154,7 @@ def _snapshot_non_live_request(
         request.prompt,
         float(timeout_seconds),
         dict(environment.items()),
+        None,
         None,
     )
 
@@ -329,7 +353,9 @@ class CommandAdapter:
     ) -> AgentRun:
         """Internal live seam whose authority is an exact sealed active permit."""
 
-        (*_request_fields, declared_attempt_binding) = _snapshot_agent_request(request)
+        (*_request_fields, declared_attempt_binding, declared_evidence_root) = (
+            _snapshot_agent_request(request)
+        )
         expected_attempt_binding = _validated_active_attempt_binding(permit)
         approved = permit.boundary.get("approved_argv")
         if type(approved) is not tuple or tuple(self.argv) != approved:
@@ -341,7 +367,39 @@ class CommandAdapter:
             or declared_attempt_binding != expected_attempt_binding
         ):
             return self._attempt_binding_failure()
+        if not self._valid_live_evidence_root(declared_evidence_root):
+            return self._evidence_root_failure()
         return self._run_core(request, permit=permit)
+
+    @staticmethod
+    def _valid_live_evidence_root(root: Path | None) -> bool:
+        return bool(
+            type(root) is _PATH_TYPE
+            and root.is_absolute()
+            and not root.is_symlink()
+            and root.is_dir()
+        )
+
+    @staticmethod
+    def _evidence_root_failure() -> AgentRun:
+        detail = b"egress evidence root is invalid"
+        failure_stage, _failure_code, failure_summary, failure_retryable = (
+            _failure_fields(stderr=detail, return_code=None, launch_error=True)
+        )
+        return AgentRun(
+            None,
+            False,
+            b"",
+            detail,
+            0,
+            None,
+            "infra",
+            failure_stage,
+            "egress_evidence_root_invalid",
+            failure_summary,
+            failure_retryable,
+            invocation_started=False,
+        )
 
     @staticmethod
     def _attempt_binding_failure() -> AgentRun:
@@ -407,6 +465,7 @@ class CommandAdapter:
             timeout_seconds,
             request_environment,
             declared_attempt_binding,
+            evidence_root,
         ) = snapshot
         expected_attempt_binding: EgressAttemptBinding | None = None
         if not workspace.is_dir():
@@ -423,14 +482,25 @@ class CommandAdapter:
         def finish(result: AgentRun) -> AgentRun:
             if guard is None:
                 return result
+            if result.invocation_started is not True:
+                try:
+                    guard.close()
+                except EgressGuardError:
+                    pass
+                return result
             close_error: EgressGuardError | None = None
             try:
                 guard.close()
             except EgressGuardError as error:
                 close_error = error
-            receipt = guard.receipt()
+            try:
+                receipt = guard.receipt()
+            except Exception:
+                receipt = None
             receipt_error: EgressGuardError | None = None
             try:
+                if type(receipt) is not dict:
+                    raise EgressGuardError("egress guard receipt is unavailable")
                 if guard_route is None:  # pragma: no cover - construction invariant
                     raise EgressGuardError("egress guard Auth Route is unavailable")
                 if type(expected_attempt_binding) is not EgressAttemptBinding:
@@ -449,6 +519,37 @@ class CommandAdapter:
                 )
             except (EgressGuardError, EgressReceiptError) as error:
                 receipt_error = EgressGuardError(str(error))
+            try:
+                if not self._valid_live_evidence_root(evidence_root):
+                    raise EgressReceiptError("receipt persistence failed")
+                if type(receipt) is not dict:
+                    raise EgressReceiptError("receipt persistence failed")
+                receipt_path, _receipt_digest = persist_egress_receipt_v2(
+                    evidence_root, receipt
+                )
+            except Exception:
+                detail_bytes = b"receipt persistence failed"
+                (
+                    failure_stage,
+                    _failure_code,
+                    failure_summary,
+                    failure_retryable,
+                ) = _failure_fields(
+                    stderr=detail_bytes,
+                    return_code=result.return_code,
+                    launch_error=True,
+                )
+                return replace(
+                    result,
+                    stderr=detail_bytes,
+                    failure_domain="infra",
+                    failure_stage=failure_stage,
+                    failure_code="receipt_persistence_failed",
+                    failure_summary_digest=failure_summary,
+                    failure_retryable=failure_retryable,
+                    egress_receipt=None,
+                    egress_receipt_path=None,
+                )
             if close_error is not None or receipt_error is not None:
                 detail = "egress guard receipt was not closed and validated"
                 failure_stage, failure_code, failure_summary, failure_retryable = _failure_fields(
@@ -464,9 +565,14 @@ class CommandAdapter:
                     failure_code=failure_code or "egress_receipt_invalid",
                     failure_summary_digest=failure_summary,
                     failure_retryable=failure_retryable,
-                    egress_receipt=receipt,
+                    egress_receipt=None,
+                    egress_receipt_path=receipt_path,
                 )
-            return replace(result, egress_receipt=receipt)
+            return replace(
+                result,
+                egress_receipt=None,
+                egress_receipt_path=receipt_path,
+            )
 
         try:
             supervisor = Path(__file__).with_name("process_supervisor.py")
@@ -678,7 +784,7 @@ class CommandAdapter:
                 return_code=process.returncode,
                 overflow=True,
             )
-            return finish(AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields, invocation_started=True))
+            return finish(AgentRun(process.returncode, False, stdout, stderr, wall_ms, None, "candidate", *fields, invocation_started=True, stderr_overflow=(len(buffers["stderr"]) > self.max_stderr_bytes)))
         return_code = process.returncode
         failure = None if return_code == 0 else "candidate"
         fields = _failure_fields(
@@ -695,6 +801,7 @@ class CommandAdapter:
             failure,
             *fields,
             invocation_started=True,
+            stderr_overflow=False,
         ))
 
 
@@ -808,6 +915,7 @@ class AuthorizedCommandAdapter:
             timeout_seconds,
             environment,
             _declared_attempt_binding,
+            evidence_root,
         ) = _snapshot_agent_request(request)
         try:
             self._permit._validate()
@@ -853,6 +961,7 @@ class AuthorizedCommandAdapter:
             timeout_seconds=timeout_seconds,
             environment=environment,
             attempt_binding=attempt_binding,
+            evidence_root=evidence_root,
         )
         return self._delegate._run_authorized(
             delegated_request,

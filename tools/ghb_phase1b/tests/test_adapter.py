@@ -22,8 +22,8 @@ from tools.ghb_phase1b.adapter import (
     CommandAdapter,
 )
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
-from tools.ghb_phase1b.egress_guard import HostEgressGuard
-from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding
+from tools.ghb_phase1b.egress_guard import EgressGuardError, HostEgressGuard
+from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding, EgressReceiptError
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b import process_supervisor
 from tools.ghb_phase1b.sandbox_runtime import (
@@ -125,6 +125,29 @@ def _forged_binding(
 
 
 class AdapterTests(unittest.TestCase):
+    def test_agent_run_new_fields_are_exact_and_historical_defaults_are_compatible(self) -> None:
+        historical = AgentRun(0, False, b"", b"", 0, None, None)
+        self.assertFalse(historical.stderr_overflow)
+        self.assertIsNone(historical.egress_receipt_path)
+        self.assertIsNone(historical.egress_receipt)
+        with self.assertRaisesRegex(AdapterError, "stderr overflow flag"):
+            AgentRun(0, False, b"", b"", 0, None, None, stderr_overflow=1)  # type: ignore[arg-type]
+
+        class PathSubclass(type(Path())):
+            pass
+
+        with self.assertRaisesRegex(AdapterError, "egress receipt path"):
+            AgentRun(
+                0,
+                False,
+                b"",
+                b"",
+                0,
+                None,
+                None,
+                egress_receipt_path=PathSubclass("/tmp/receipt"),
+            )
+
     def test_nonzero_result_carries_typed_redacted_failure_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -385,6 +408,7 @@ class AdapterTests(unittest.TestCase):
                 2,
                 {},
                 attempt_binding=expected_binding,
+                evidence_root=root,
             )
 
             def guard_factory(
@@ -430,11 +454,200 @@ class AdapterTests(unittest.TestCase):
                     permit=permit,
                 )
         self.assertEqual(result.return_code, 0)
-        self.assertIsNotNone(result.egress_receipt)
-        assert result.egress_receipt is not None
-        self.assertEqual(result.egress_receipt["state"], "closed")
+        self.assertIsNone(result.egress_receipt)
         self.assertIsNone(result.failure_domain)
+        self.assertEqual(
+            result.egress_receipt_path,
+            root / "egress" / "guard-receipt-v2.json",
+        )
         self.assertEqual(captured_routes, [_valid_auth_route()])
+
+    def test_every_started_live_exit_persists_before_return(self) -> None:
+        rows = (
+            ("success", "print('{}')\n", 2, 4096, 4096, 0, False, False),
+            ("provider", "import sys\nsys.stderr.write('provider failed')\nraise SystemExit(2)\n", 2, 4096, 4096, 2, False, False),
+            ("timeout", "import time\ntime.sleep(2)\n", 0.05, 4096, 4096, None, True, False),
+            ("stderr-overflow", "import sys\nsys.stderr.write('x' * 10000)\n", 2, 4096, 32, "nonzero", False, True),
+            ("candidate-output", "print('not-candidate-json')\n", 2, 4096, 4096, 0, False, False),
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            base = Path(raw)
+            for name, source, timeout, stdout_limit, stderr_limit, code, timed_out, stderr_overflow in rows:
+                with self.subTest(name=name):
+                    root = base / name
+                    root.mkdir()
+                    workspace = root / "workspace"
+                    workspace.mkdir()
+                    evidence = root / "evidence"
+                    evidence.mkdir()
+                    bridge = root / "codex_bridge.py"
+                    bridge.write_text(source, encoding="utf-8")
+                    home = root / "home"
+                    home.mkdir()
+                    executable = root / "codex"
+                    executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    command = _live_bridge_command(bridge, executable, home)
+                    permit = self._permit(command)
+                    binding = adapter_module._derive_attempt_binding_from_permit(permit)
+                    adapter = CommandAdapter(
+                        command,
+                        allowed_environment=frozenset(),
+                        max_stdout_bytes=stdout_limit,
+                        max_stderr_bytes=stderr_limit,
+                        sandboxed=True,
+                    )
+                    request = AgentRequest(
+                        name,
+                        workspace,
+                        b"{}",
+                        timeout,
+                        {},
+                        attempt_binding=binding,
+                        evidence_root=evidence,
+                    )
+                    with mock.patch(
+                        "tools.ghb_phase1b.adapter.build_sandbox_argv",
+                        side_effect=lambda value, **_: tuple(value),
+                    ), mock.patch(
+                        "tools.ghb_phase1b.adapter.assert_live_permit_active"
+                    ):
+                        result = adapter._run_authorized(request, permit=permit)
+                    self.assertTrue(result.invocation_started)
+                    if code == "nonzero":
+                        self.assertNotEqual(result.return_code, 0)
+                    else:
+                        self.assertEqual(result.return_code, code)
+                    self.assertEqual(result.timed_out, timed_out)
+                    self.assertIs(result.stderr_overflow, stderr_overflow)
+                    self.assertEqual(
+                        result.egress_receipt_path,
+                        evidence / "egress" / "guard-receipt-v2.json",
+                    )
+                    self.assertTrue(result.egress_receipt_path.is_file())
+
+    def test_live_missing_or_drifted_evidence_root_never_starts(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("print('{}')\n", encoding="utf-8")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            command = _live_bridge_command(bridge, executable, home)
+            permit = self._permit(command)
+            binding = adapter_module._derive_attempt_binding_from_permit(permit)
+            adapter = CommandAdapter(
+                command,
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+                sandboxed=True,
+            )
+            for evidence_root in (None, Path("relative"), root / "missing"):
+                request = AgentRequest(
+                    "invalid-root", root, b"{}", 1, {},
+                    attempt_binding=binding,
+                    evidence_root=evidence_root,
+                )
+                with self.subTest(evidence_root=evidence_root), mock.patch(
+                    "tools.ghb_phase1b.adapter.HostEgressGuard"
+                ) as guard, mock.patch(
+                    "tools.ghb_phase1b.adapter.subprocess.Popen"
+                ) as popen, mock.patch(
+                    "tools.ghb_phase1b.adapter.assert_live_permit_active"
+                ):
+                    result = adapter._run_authorized(request, permit=permit)
+                self.assertFalse(result.invocation_started)
+                self.assertEqual(result.failure_code, "egress_evidence_root_invalid")
+                self.assertIsNone(result.egress_receipt_path)
+                guard.assert_not_called()
+                popen.assert_not_called()
+
+    def test_guard_close_failure_still_snapshots_and_persists(self) -> None:
+        original_close = HostEgressGuard.close
+        events: list[str] = []
+
+        def close_then_fail(guard: HostEgressGuard) -> None:
+            original_close(guard)
+            events.append("close")
+            raise EgressGuardError("sensitive guard detail")
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            evidence = root / "evidence"
+            evidence.mkdir()
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("print('{}')\n", encoding="utf-8")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            command = _live_bridge_command(bridge, executable, home)
+            permit = self._permit(command)
+            binding = adapter_module._derive_attempt_binding_from_permit(permit)
+            adapter = CommandAdapter(command, allowed_environment=frozenset(), max_stdout_bytes=4096, max_stderr_bytes=4096, sandboxed=True)
+            real_persist = adapter_module.persist_egress_receipt_v2
+
+            def persist(*args: object, **kwargs: object):
+                events.append("persist")
+                return real_persist(*args, **kwargs)
+
+            with mock.patch.object(HostEgressGuard, "close", autospec=True, side_effect=close_then_fail), mock.patch(
+                "tools.ghb_phase1b.adapter.persist_egress_receipt_v2", side_effect=persist
+            ), mock.patch(
+                "tools.ghb_phase1b.adapter.build_sandbox_argv", side_effect=lambda value, **_: tuple(value)
+            ), mock.patch("tools.ghb_phase1b.adapter.assert_live_permit_active"):
+                result = adapter._run_authorized(
+                    AgentRequest("close", workspace, b"{}", 2, {}, attempt_binding=binding, evidence_root=evidence),
+                    permit=permit,
+                )
+        self.assertTrue(result.invocation_started)
+        self.assertEqual(events, ["close", "persist"])
+        self.assertEqual(result.failure_code, "process_launch_failed")
+        self.assertEqual(
+            result.egress_receipt_path,
+            evidence / "egress" / "guard-receipt-v2.json",
+        )
+
+    def test_receipt_persistence_failure_overrides_started_success_with_fixed_error(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            evidence = root / "evidence"
+            evidence.mkdir()
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("print('{}')\n", encoding="utf-8")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            command = _live_bridge_command(bridge, executable, home)
+            permit = self._permit(command)
+            binding = adapter_module._derive_attempt_binding_from_permit(permit)
+            adapter = CommandAdapter(command, allowed_environment=frozenset(), max_stdout_bytes=4096, max_stderr_bytes=4096, sandboxed=True)
+            with mock.patch(
+                "tools.ghb_phase1b.adapter.persist_egress_receipt_v2",
+                side_effect=EgressReceiptError("secret filesystem path"),
+            ), mock.patch(
+                "tools.ghb_phase1b.adapter.build_sandbox_argv", side_effect=lambda value, **_: tuple(value)
+            ), mock.patch("tools.ghb_phase1b.adapter.assert_live_permit_active"):
+                result = adapter._run_authorized(
+                    AgentRequest("persist-fail", workspace, b"{}", 2, {}, attempt_binding=binding, evidence_root=evidence),
+                    permit=permit,
+                )
+        self.assertTrue(result.invocation_started)
+        self.assertEqual(result.failure_domain, "infra")
+        self.assertEqual(result.failure_stage, "launch")
+        self.assertEqual(result.failure_code, "receipt_persistence_failed")
+        self.assertFalse(result.failure_retryable)
+        self.assertEqual(result.stderr, b"receipt persistence failed")
+        self.assertNotIn(b"secret", result.stderr)
+        self.assertIsNone(result.egress_receipt_path)
+        self.assertIsNone(result.egress_receipt)
 
     def test_public_raw_live_fails_even_with_perfect_binding_before_guard_or_launch(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
