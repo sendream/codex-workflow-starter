@@ -1603,6 +1603,230 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertFalse(is_issued_transport_canary_receipt(forged))
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_historical_transport_parsers_reject_all_reviewed_field_mutations(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            receipt = json.loads(
+                (root / "canary-receipt.json").read_text(encoding="utf-8")
+            )
+
+        self.assertEqual(parse_historical_transport_canary_report(report), report)
+        self.assertEqual(parse_historical_transport_canary_receipt(receipt), receipt)
+        report_mutations: dict[str, object] = {
+            "return_code": False,
+            "failure_diagnostic": {
+                "stage": "provider",
+                "code": "unknown_nonzero_exit",
+                "retryable": False,
+            },
+            "failure_diagnostic_status": "available",
+            "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
+            "failure_summary_digest": "sha256:" + "9" * 64,
+            "egress_receipt_digest": None,
+            "evidence_mode": "historical-normalized-projection",
+            "historical_projection_version": (
+                "stage-d-transport-canary-historical-normalization-v1"
+            ),
+            "source_report_digest": "sha256:" + "a" * 64,
+            "generation_termination_digest": "sha256:" + "b" * 64,
+            "outer_process_fact": {
+                **report["outer_process_fact"],
+                "return_code": 2,
+            },
+            "inner_diagnostic": {
+                "status": "rejected",
+                "envelope": None,
+                "reason_codes": ["non_diagnostic_stderr"],
+            },
+            "evidence_conflict": {
+                "status": "conflict",
+                "reason_codes": ["diagnostic_on_zero_exit"],
+            },
+            "failure_derivation": "outer_fallback",
+            "postprocess_status": "candidate_output_invalid",
+            "egress_receipt_status": "missing",
+            "egress_receipt_self_digest": None,
+            "egress_artifact_file_digest": None,
+        }
+        self.assertEqual(len(report_mutations), 18)
+        for field, replacement in report_mutations.items():
+            with self.subTest(record="report", field=field):
+                candidate = dict(report)
+                candidate[field] = replacement
+                candidate["report_digest"] = _json_digest(
+                    {key: value for key, value in candidate.items() if key != "report_digest"}
+                )
+                with self.assertRaises(ValueError):
+                    parse_historical_transport_canary_report(candidate)
+
+        receipt_mutations: dict[str, object] = {
+            "return_code": False,
+            "failure_diagnostic": {
+                "stage": "provider",
+                "code": "unknown_nonzero_exit",
+                "retryable": False,
+            },
+            "failure_diagnostic_status": "available",
+            "failure_diagnostic_closure": "redacted-diagnostic-digest-bound",
+            "failure_summary_digest": "sha256:" + "c" * 64,
+            "authorization_scope_digest": False,
+            "single_use_nonce_digest": False,
+            "generation_termination_digest": "sha256:" + "d" * 64,
+            "egress_receipt_digest": None,
+            "report_relative_path": "../canary-report.json",
+            "source_record_relative_path": "/canary-source-record.json",
+        }
+        self.assertEqual(len(receipt_mutations), 11)
+        for field, replacement in receipt_mutations.items():
+            with self.subTest(record="receipt", field=field):
+                candidate = dict(receipt)
+                candidate[field] = replacement
+                candidate["receipt_digest"] = _json_digest(
+                    {key: value for key, value in candidate.items() if key != "receipt_digest"}
+                )
+                with self.assertRaises(ValueError):
+                    parse_historical_transport_canary_receipt(candidate)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_historical_transport_parsers_accept_closed_failed_fake_run(
+        self, run: mock.Mock
+    ) -> None:
+        def failed(request: AgentRequest) -> AgentRun:
+            successful = _successful_run(request)
+            assert request.evidence_root is not None
+            (request.evidence_root / "outer-stderr.bin").unlink()
+            stderr = b"bounded provider failure"
+            _persist_outer_stderr_artifact(request.evidence_root, stderr)
+            return AgentRun(
+                2,
+                False,
+                b"",
+                stderr,
+                3,
+                None,
+                "candidate",
+                invocation_started=True,
+                egress_receipt_path=successful.egress_receipt_path,
+            )
+
+        run.side_effect = failed
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            receipt = json.loads(
+                (root / "canary-receipt.json").read_text(encoding="utf-8")
+            )
+
+        self.assertFalse(report["passed"])
+        self.assertEqual(parse_historical_transport_canary_report(report), report)
+        self.assertEqual(parse_historical_transport_canary_receipt(receipt), receipt)
+
+        report_mutation = dict(report)
+        report_mutation["failure_derivation"] = "accepted_inner"
+        report_mutation["report_digest"] = _json_digest(
+            {
+                key: value
+                for key, value in report_mutation.items()
+                if key != "report_digest"
+            }
+        )
+        with self.assertRaises(ValueError):
+            parse_historical_transport_canary_report(report_mutation)
+
+        receipt_mutation = dict(receipt)
+        receipt_mutation["failure_diagnostic"] = {
+            "stage": receipt["failure_stage"],
+            "code": receipt["failure_code"],
+            "retryable": not receipt["failure_retryable"],
+        }
+        receipt_mutation["failure_summary_digest"] = _json_digest(
+            receipt_mutation["failure_diagnostic"]
+        )
+        receipt_mutation["receipt_digest"] = _json_digest(
+            {
+                key: value
+                for key, value in receipt_mutation.items()
+                if key != "receipt_digest"
+            }
+        )
+        with self.assertRaises(ValueError):
+            parse_historical_transport_canary_receipt(receipt_mutation)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_transport_record_timestamps_require_canonical_utc(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "canary"
+            run_transport_canary(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            receipt = json.loads(
+                (root / "canary-receipt.json").read_text(encoding="utf-8")
+            )
+
+        cases = (
+            (parse_historical_transport_canary_report, report, "report_digest"),
+            (parse_historical_transport_canary_receipt, receipt, "receipt_digest"),
+            (
+                validate_dormant_e4_transport_canary_report,
+                _dormant_e4_canary_report(),
+                "report_digest",
+            ),
+        )
+        for validator, baseline, digest_field in cases:
+            with self.subTest(validator=validator.__name__):
+                candidate = dict(baseline)
+                candidate["started_at_utc"] = str(
+                    candidate["started_at_utc"]
+                ).replace("T", " ", 1)
+                candidate["finished_at_utc"] = str(
+                    candidate["finished_at_utc"]
+                ).replace("T", " ", 1)
+                candidate[digest_field] = _json_digest(
+                    {
+                        key: value
+                        for key, value in candidate.items()
+                        if key != digest_field
+                    }
+                )
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_receipt_survives_process_boundary_without_plaintext_nonce(self, run: mock.Mock) -> None:
         run.side_effect = _successful_run
         permit = _permit()

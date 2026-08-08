@@ -224,13 +224,7 @@ def _validate_pure_route_readiness(
         for field, expected_value in expected.items()
     ):
         raise ValueError("route readiness record is invalid")
-    for field in (
-        "auth_metadata_digest",
-        "auth_route_contract_digest",
-        "network_policy_digest",
-        "egress_guard_digest",
-        "digest",
-    ):
+    for field in ("digest",):
         if type(result[field]) is not str or _SHA256.fullmatch(result[field]) is None:
             raise ValueError("route readiness record is invalid")
     checks = result["checks"]
@@ -241,15 +235,26 @@ def _validate_pure_route_readiness(
         or any(type(item) is not bool for item in checks.values())
     ):
         raise ValueError("route readiness record is invalid")
-    if type(result["passed"]) is not bool:
-        raise ValueError("route readiness record is invalid")
-    if result["passed"] is True:
-        if result["failure_code"] is not None or any(item is not True for item in checks.values()):
+    digest_checks = {
+        "auth_metadata_digest": "auth_metadata",
+        "auth_route_contract_digest": "auth_route",
+        "network_policy_digest": "network_policy_v2",
+        "egress_guard_digest": "egress_guard_v2",
+    }
+    for field, check in digest_checks.items():
+        candidate = result[field]
+        if candidate is not None and (
+            type(candidate) is not str or _SHA256.fullmatch(candidate) is None
+        ):
             raise ValueError("route readiness record is invalid")
-    elif (
-        type(result["failure_code"]) is not str
-        or not result["failure_code"]
-        or all(item is True for item in checks.values())
+        if (candidate is not None) is not (checks[check] is True):
+            raise ValueError("route readiness record is invalid")
+    derived_failure_code = _failure_code(checks)
+    derived_passed = derived_failure_code is None and all(checks.values())
+    if (
+        type(result["passed"]) is not bool
+        or result["passed"] is not derived_passed
+        or result["failure_code"] != derived_failure_code
     ):
         raise ValueError("route readiness record is invalid")
     body = dict(result)

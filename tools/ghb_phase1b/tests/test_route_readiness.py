@@ -234,6 +234,81 @@ class RouteReadinessTests(unittest.TestCase):
                     validator(hostile)
                 self.assertEqual(hostile.callback_count, 0)
 
+    def test_readiness_parsers_accept_producer_failure_and_derive_its_closure(self) -> None:
+        executable, home, workspace = self._runtime()
+        (home / "auth.json").write_text(
+            _auth_document(auth_mode="api_key"), encoding="utf-8"
+        )
+        result = check_route_readiness(
+            executable=executable,
+            codex_home=home,
+            model="gpt-5.6-sol",
+            reasoning_effort="high",
+            experiment_generation=E3_SOL_HIGH_GENERATION,
+            approved_argv=_argv(
+                codex_executable=str(executable), codex_home=str(home)
+            ),
+            workspace=workspace,
+        )
+        report_path = write_readiness_report(workspace / "failed-readiness", result)
+        historical = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertFalse(historical["checks"]["auth_metadata"])
+        self.assertEqual(historical["failure_code"], "auth_metadata_invalid")
+        for field in (
+            "auth_metadata_digest",
+            "auth_route_contract_digest",
+            "network_policy_digest",
+            "egress_guard_digest",
+        ):
+            self.assertIsNone(historical[field])
+        self.assertEqual(parse_historical_route_readiness(historical), historical)
+
+        dormant = dict(historical)
+        dormant.update(
+            {
+                "record_type": "stage-d-route-readiness-v3",
+                "schema_version": 3,
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            }
+        )
+        dormant["digest"] = _readiness_digest(dormant)
+        self.assertEqual(validate_dormant_e4_route_readiness(dormant), dormant)
+
+        for validator, baseline in (
+            (parse_historical_route_readiness, historical),
+            (validate_dormant_e4_route_readiness, dormant),
+        ):
+            mutations = {
+                "arbitrary_failure_code": ("failure_code", "arbitrary_unregistered_code"),
+                "forged_pass": ("passed", True),
+                "auth_metadata_digest_without_check": (
+                    "auth_metadata_digest",
+                    "sha256:" + "a" * 64,
+                ),
+                "auth_route_digest_without_check": (
+                    "auth_route_contract_digest",
+                    "sha256:" + "b" * 64,
+                ),
+                "network_policy_digest_without_check": (
+                    "network_policy_digest",
+                    "sha256:" + "c" * 64,
+                ),
+                "egress_guard_digest_without_check": (
+                    "egress_guard_digest",
+                    "sha256:" + "d" * 64,
+                ),
+            }
+            for label, (field, replacement) in mutations.items():
+                with self.subTest(validator=validator.__name__, mutation=label):
+                    candidate = dict(baseline)
+                    candidate["checks"] = dict(baseline["checks"])
+                    candidate[field] = replacement
+                    if field == "passed":
+                        candidate["failure_code"] = None
+                    candidate["digest"] = _readiness_digest(candidate)
+                    with self.assertRaises(ValueError):
+                        validator(candidate)
+
     def _runtime(self) -> tuple[Path, Path, Path]:
         root = Path(tempfile.mkdtemp(prefix="ghb-route-readiness-test-"))
         executable = root / "codex"

@@ -10,7 +10,7 @@ import stat
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Mapping
 
 from .adapter import (
@@ -929,6 +929,9 @@ _DORMANT_E4_RECEIPT_FIELDS = frozenset(
 _E3_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
 _E4_SOL_HIGH_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 _SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+_CANONICAL_UTC = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{3})?Z$"
+)
 
 
 def _require_digest_fields(value: dict[str, object], fields: tuple[str, ...]) -> None:
@@ -938,7 +941,7 @@ def _require_digest_fields(value: dict[str, object], fields: tuple[str, ...]) ->
 
 
 def _parse_utc(value: object) -> datetime:
-    if type(value) is not str or not value.endswith("Z"):
+    if type(value) is not str or _CANONICAL_UTC.fullmatch(value) is None:
         raise ValueError("transport canary record timestamp is invalid")
     try:
         parsed = datetime.fromisoformat(value[:-1] + "+00:00")
@@ -946,7 +949,83 @@ def _parse_utc(value: object) -> datetime:
         raise ValueError("transport canary record timestamp is invalid") from None
     if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
         raise ValueError("transport canary record timestamp is invalid")
+    timespec = "milliseconds" if "." in value else "seconds"
+    canonical = parsed.isoformat(timespec=timespec).replace("+00:00", "Z")
+    if canonical != value:
+        raise ValueError("transport canary record timestamp is invalid")
     return parsed
+
+
+def _require_nullable_digest(value: object) -> None:
+    if value is not None and (
+        type(value) is not str or _SHA256.fullmatch(value) is None
+    ):
+        raise ValueError("transport canary nullable digest is invalid")
+
+
+def _require_safe_relative_path(value: object) -> None:
+    if type(value) is not str or not value or "\\" in value or "\x00" in value:
+        raise ValueError("transport canary relative path is invalid")
+    path = PurePosixPath(value)
+    if (
+        path.is_absolute()
+        or path.as_posix() != value
+        or any(part in {"", ".", ".."} for part in path.parts)
+    ):
+        raise ValueError("transport canary relative path is invalid")
+
+
+def _validate_transport_failure_closure(value: dict[str, object]) -> None:
+    """Validate PASS/FAIL fields shared by historical reports and receipts."""
+
+    for field in (
+        "failure_summary_digest",
+        "generation_termination_digest",
+        "egress_receipt_digest",
+    ):
+        _require_nullable_digest(value[field])
+    if value["passed"] is True:
+        if (
+            value["return_code"] != 0
+            or value["failure_stage"] is not None
+            or value["failure_code"] is not None
+            or value["failure_retryable"] is not None
+            or value["failure_diagnostic"] is not None
+            or value["failure_diagnostic_status"] != "none"
+            or value["failure_diagnostic_closure"] != "not-applicable"
+            or value["failure_summary_digest"] is not None
+            or value["generation_termination_digest"] is not None
+            or value["egress_receipt_digest"] is None
+        ):
+            raise ValueError("passed historical transport canary evidence is invalid")
+        return
+    if (
+        type(value["failure_stage"]) is not str
+        or type(value["failure_code"]) is not str
+        or type(value["failure_retryable"]) is not bool
+        or type(value["failure_diagnostic"]) is not dict
+        or value["failure_diagnostic_status"] != "available"
+        or value["failure_diagnostic_closure"]
+        != "redacted-diagnostic-digest-bound"
+        or value["failure_summary_digest"] is None
+        or value["generation_termination_digest"] is None
+    ):
+        raise ValueError("failed historical transport canary evidence is invalid")
+    validate_failure_tuple(
+        value["failure_stage"],
+        value["failure_code"],
+        value["failure_retryable"],
+    )
+    expected_diagnostic = {
+        "stage": value["failure_stage"],
+        "code": value["failure_code"],
+        "retryable": value["failure_retryable"],
+    }
+    if (
+        value["failure_diagnostic"] != expected_diagnostic
+        or _json_digest(expected_diagnostic) != value["failure_summary_digest"]
+    ):
+        raise ValueError("historical transport canary diagnostic is invalid")
 
 
 def validate_dormant_e4_transport_canary_report(
@@ -1110,6 +1189,14 @@ def parse_historical_transport_canary_report(value: object) -> dict[str, object]
             "report_digest",
         ),
     )
+    for field in (
+        "egress_receipt_digest",
+        "source_report_digest",
+        "generation_termination_digest",
+        "egress_receipt_self_digest",
+        "egress_artifact_file_digest",
+    ):
+        _require_nullable_digest(report[field])
     if (
         type(report["passed"]) is not bool
         or type(report["attempt_count"]) is not int
@@ -1123,24 +1210,60 @@ def parse_historical_transport_canary_report(value: object) -> dict[str, object]
     finished = _parse_utc(report["finished_at_utc"])
     if finished < started:
         raise ValueError("historical transport canary v2 finished before it started")
-    if report["passed"] is True:
-        if any(
-            report[field] is not None
-            for field in ("failure_stage", "failure_code", "failure_retryable")
-        ):
-            raise ValueError("historical passed transport canary contains failure evidence")
-    elif (
-        type(report["failure_stage"]) is not str
-        or type(report["failure_code"]) is not str
-        or type(report["failure_retryable"]) is not bool
+    if report["return_code"] is not None and type(report["return_code"]) is not int:
+        raise ValueError("historical transport canary v2 return code is invalid")
+    if (
+        report["evidence_mode"] != "runtime"
+        or report["historical_projection_version"] is not None
+        or report["source_report_digest"] is not None
     ):
-        raise ValueError("historical failed transport canary lacks failure evidence")
-    else:
-        validate_failure_tuple(
-            report["failure_stage"], report["failure_code"], report["failure_retryable"]
-        )
-    if type(report["report_digest"]) is not str or _SHA256.fullmatch(report["report_digest"]) is None:
-        raise ValueError("historical transport canary v2 digest is invalid")
+        raise ValueError("historical transport canary v2 evidence mode is invalid")
+    try:
+        outer = validate_outer_process_fact(report["outer_process_fact"])
+        inner = validate_inner_diagnostic(report["inner_diagnostic"])
+    except DiagnosticEnvelopeError:
+        raise ValueError("historical transport canary v2 evidence is invalid") from None
+    if outer["return_code"] != report["return_code"]:
+        raise ValueError("historical transport canary v2 return code drifted")
+    outcome = derive_canary_outcome(
+        outer_process_fact=outer,
+        inner_diagnostic=inner,
+        receipt_status=report["egress_receipt_status"],
+        postprocess_status=report["postprocess_status"],
+    )
+    conflict = outcome["evidence_conflict"]
+    if (
+        type(conflict) is not dict
+        or "unclassified_evidence_tuple" in conflict["reason_codes"]
+        or report["evidence_conflict"] != conflict
+    ):
+        raise ValueError("historical transport canary v2 conflict is invalid")
+    for field in (
+        "passed",
+        "failure_derivation",
+        "failure_stage",
+        "failure_code",
+        "failure_retryable",
+    ):
+        if report[field] != outcome[field]:
+            raise ValueError("historical transport canary v2 outcome drifted")
+    _validate_transport_failure_closure(report)
+    receipt_status = report["egress_receipt_status"]
+    receipt_digests = (
+        report["egress_receipt_self_digest"],
+        report["egress_artifact_file_digest"],
+        report["egress_receipt_digest"],
+    )
+    if receipt_status in {"missing", "invalid"}:
+        if any(item is not None for item in receipt_digests):
+            raise ValueError("historical transport canary v2 receipt evidence is invalid")
+    elif (
+        report["egress_receipt_self_digest"] is None
+        or report["egress_artifact_file_digest"] is None
+        or report["egress_receipt_digest"]
+        != report["egress_artifact_file_digest"]
+    ):
+        raise ValueError("historical transport canary v2 receipt evidence is invalid")
     body = dict(report)
     supplied = body.pop("report_digest")
     if supplied != _json_digest(body):
@@ -1168,6 +1291,8 @@ def parse_historical_transport_canary_receipt(value: object) -> dict[str, object
     _require_digest_fields(
         receipt,
         (
+            "authorization_scope_digest",
+            "single_use_nonce_digest",
             "manifest_digest",
             "boundary_digest",
             "prompt_digest",
@@ -1178,6 +1303,8 @@ def parse_historical_transport_canary_receipt(value: object) -> dict[str, object
             "receipt_digest",
         ),
     )
+    for field in ("failure_summary_digest", "generation_termination_digest", "egress_receipt_digest"):
+        _require_nullable_digest(receipt[field])
     if (
         type(receipt["passed"]) is not bool
         or type(receipt["attempt_count"]) is not int
@@ -1191,26 +1318,11 @@ def parse_historical_transport_canary_receipt(value: object) -> dict[str, object
     finished = _parse_utc(receipt["finished_at_utc"])
     if finished < started:
         raise ValueError("historical transport canary receipt finished before it started")
-    if receipt["passed"] is True:
-        if any(
-            receipt[field] is not None
-            for field in ("failure_stage", "failure_code", "failure_retryable")
-        ):
-            raise ValueError("historical passed receipt contains failure evidence")
-    elif (
-        type(receipt["failure_stage"]) is not str
-        or type(receipt["failure_code"]) is not str
-        or type(receipt["failure_retryable"]) is not bool
-    ):
-        raise ValueError("historical failed receipt lacks failure evidence")
-    else:
-        validate_failure_tuple(
-            receipt["failure_stage"],
-            receipt["failure_code"],
-            receipt["failure_retryable"],
-        )
-    if type(receipt["receipt_digest"]) is not str or _SHA256.fullmatch(receipt["receipt_digest"]) is None:
-        raise ValueError("historical transport canary receipt digest is invalid")
+    if receipt["return_code"] is not None and type(receipt["return_code"]) is not int:
+        raise ValueError("historical transport canary receipt return code is invalid")
+    _validate_transport_failure_closure(receipt)
+    _require_safe_relative_path(receipt["report_relative_path"])
+    _require_safe_relative_path(receipt["source_record_relative_path"])
     body = dict(receipt)
     supplied = body.pop("receipt_digest")
     if supplied != _json_digest(body):
