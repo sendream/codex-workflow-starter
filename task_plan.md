@@ -7,17 +7,17 @@
 
 ## Current phase
 
-- 阶段：e4 Screen shadow 设计与 Task 0–15 TDD 路线已获编写授权；当前仅执行 Task 0 文档规划，runtime 和全部外部阶段未授权
+- 阶段：e4 Task 0 独立 plan review `FAIL`（5 High / 3 Medium）；docs-only fix round 1 已编写，等待 fresh rereview；runtime 和全部外部阶段未授权
 - Active task id: `20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-only / implementation-not-authorized / push-not-authorized / host-bound-not-established / canary-not-authorized / screen-not-authorized / formal-m1-m2-dep-probation-production-blocked`
-- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
+- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-fix-round1 / fresh-rereview-required / implementation-not-authorized / external-actions-not-authorized / formal-m1-m2-dep-probation-production-blocked`
+- Local review stop：`plan-review-only / implementation-authorized=false / runtime-changes=false / model-calls=0 / external-actions=false`
 - 当前目标 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`（仅书面 candidate；尚无 e4 runtime/source freeze）；e3 只保留 `superseded-before-live / historical-parse-only`，不得新签 live authorization
 - 历史已部署 e2 Runtime Commit：`bd619065577d2d4d5c6d6fb2b0d54161f9146d50`；其中 `tools/ghb_phase1b/` 与 runtime 实现提交 `698de2eba2f7f6da1d4e91639b0148a10499bc9f` 字节一致；e3 尚无 deployed runtime commit
 - 历史 e2 Stage-D source closure：`sha256:23831d1dfb89162d10538e7f759483f362e61b8e7a5bb17a3204b72342ee472a`；本地证据收口提交：`2a64782e9178f234e6088cacce1ef25ecc834e7e`
 - 最新冻结 e2 测试证据：`360 total / 359 executed / 1 skipped`，完整 Test Receipt 重放 PASS；它是历史前置证据，不适用于当前已获 local source review PASS 的 e3
 - Tasks 0–11 的旧 e2 前置链已闭合。Task 12 随后签发、验证并消费一次性 e2 授权；真实 Canary 启动一次，return code=`2`、`passed=false`、`failure_retryable=false`，e2 已写入 termination record，禁止重试。零模型诊断确认 bounded Home 为 `auth_mode=chatgpt`，而 e2 Network Policy/Guard 仅允许 `api.openai.com:443`；当前最强解释是认证模式与路由合同漂移，但由于失败 Egress Receipt 未持久化，不能宣称已精确证明被拒绝的 CONNECT。e3 随后完成本地/fake-upstream 实施与 source-only review，但因 Screen phase code、per-trial evidence root 和 Receipt v3 尚需改变，现由 e4 在任何新 Canary 前统一重冻结。
 
-## e4 Screen shadow design and plan（Task 0 docs-only）
+## e4 Screen shadow design and plan（Task 0 plan-only / implementation unauthorized）
 
 - Design：`docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
 - Plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
@@ -25,9 +25,12 @@
 - e3 disposition：`superseded-before-live / historical-parse-only`；不是 terminal failure，也不再接受 live authorization
 - 本轮终点：同一最终冻结 e4 上执行 1 Canary + 40-trial Screen shadow + 独立 Screen review 后强制 STOP；最多 41 次模型调用
 - Canary 前置：Task 1–8 完成所有 runtime/phase/Receipt v3/per-trial root 变更，Task 9 最终冻结，Task 10 clean evidence，Task 11 push，Task 12 host/Authority
-- Provider drift：epoch 不可得时使用 phase-specific closed admission bundle，最强 claim 仅 `accepted-not-backend-verified`
-- Formal：admission verifier 可在本地实现/测试，但本轮不执行 120；M1/M2/DEP/probation/production 全部 blocked
-- 当前权限：只允许 Task 0 五个 tracked 文档与 ignored SDD report；不允许 runtime/starter/benchmark/evidence JSON、push、host/Home、Authority、Provider 或模型调用
+- Provider boundary：backend/epoch unavailable；只允许 closed short-lived operator risk acceptance，明确不支持 provider freshness/backend identity claim
+- Execution accounting：generation+phase persistent ledger 原子 reserve/invocation-started/commit/recovery；Screen 40、generation total 41，closed phase 不可重开
+- Formal：本轮所有 public/CLI/operator execution hard deny；只保留 dormant pure bundle/packet validator；M1/M2/DEP/probation/production blocked
+- Implementation order：Task 1–8 始终 live-locked 且每 commit full Stage-D GREEN；Task 9 唯一冻结 schedule 并最后 switch/unlock e4
+- Screen decision：40 slots 均绑定 arm-specific oracle input/exclusion/decision/threshold digests；Task 14 只 validate/bind Task 9 schedule
+- 当前权限：fix round 只允许五个 tracked 文档与 ignored SDD report；不允许 runtime/starter/benchmark/evidence JSON、push、host/Home、Authority、Provider 或模型调用
 
 ## e3 Scheme A design and plan（local implementation complete）
 
@@ -77,7 +80,7 @@
 
 ## Behavior Scenarios
 
-以下表保留 e2/e3 历史映射并新增 e4 规划门。当前 Gate 以文件顶部 `e4-plan-only` 为准；Task 0 不建立 runtime 或外部资格。
+以下表保留 e2/e3 历史映射并新增 e4 规划门。当前 Gate 以文件顶部 `e4-plan-fix-round1 / fresh-rereview-required` 为准；Task 0 不建立 runtime 或外部资格。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -93,8 +96,8 @@
 | S-e3-plan-checkpoint | workflow coordinator | e2 is terminal；e3 design review passed；user authorized a written plan only | write and validate the detailed TDD plan | at that historical checkpoint the plan was complete and implementation/external authority were absent | permission-deny | later local implementation required and received a separate authorization | e3-plan-checkpoint | contract | plan artifact, active-task validator and root state | historical-verified-local |
 | S-e3-local-implementation | local maintainer | the e3 design and Task 0–12 plan are authorized for local/fake-upstream zero-model work only | execute Tasks 0–12 and run the complete local closeout gates | runtime/tests/root state are committed locally; 558 tests pass with zero skips; benchmark baseline is unchanged; no external authority is created | contract | clean-checkout evidence and every live phase remain separately authorized and absent | e3-local-implementation | integration | fresh local commands and reviewed task commits | verified-local |
 | S-e4-plan | workflow coordinator | e3 never entered live and Screen phase code still requires runtime changes | freeze the e4 design and Task 0–15 TDD route before any Canary | e4 is plan-only; e3 is historical-parse-only; runtime and all external phases remain unauthorized | permission-deny | no runtime write, push, host, Authority or model call | e4-plan-contract | design-review | design, plan, root-state validators and docs diff | planned-local |
-| S-e4-screen-shadow | external evaluation boundary | one final e4 candidate must precede every live result | after separate freeze/source/push/host/Canary/admission gates, run at most 40 Screen trials and independently review them | the best claim is provider-backed Stage-D Screen shadow evidence; total Canary+Screen calls are at most 41; then STOP | boundary | no adaptive retry, no real-business production claim | e4-screen-shadow | future external-system | per-trial Receipt v3, report and independent review | blocked-not-run |
-| S-e4-post-screen-deny | release boundary | no real business path, Formal evidence, M2 protocol or probation evidence exists | attempt to infer later-phase eligibility from this design or future Screen result | Formal execution, M1/M2, DEP, probation and production remain blocked pending separate design/materials/authorization | permission-deny | Formal verifier code is not Formal execution authority | post-screen-deny | contract | root state and phase authorization | blocked |
+| S-e4-screen-shadow | external evaluation boundary | one final e4 candidate, persistent ledger and frozen arm-specific schedule must precede every live result | after separate freeze/source/push/host/Canary/risk-acceptance gates, run at most 40 Screen trials and independently review them | the best claim is bounded same-route Stage-D Screen shadow evidence; total Canary+Screen calls are at most 41; ledger closes permanently; then STOP | boundary | no provider freshness/identity claim, adaptive retry or production claim | e4-screen-shadow | future external-system | execution ledger, per-trial Receipt v3, report and independent review | blocked-not-run |
+| S-e4-post-screen-deny | release boundary | no real business path, Formal evidence, M2 protocol or probation evidence exists | attempt to infer later-phase eligibility from this design or future Screen result | e4 Formal execution and all later phases remain hard blocked；future Formal needs a new design/Generation review | permission-deny | pure Formal validator is not execution authority | post-screen-deny | contract | root state and mechanical entrypoint deny | blocked |
 
 ## Historical e2 pre-execution conclusion（non-authorizing）
 
@@ -249,8 +252,8 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | fixed contract identity/full Generation；Bridge reconstructs all route inputs；cross-layer digest equality | fresh isolated design reviewer | none | none | block | e3 design and rereview records |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | command / artifact | the historical detailed TDD plan has equal traceability coverage and records that implementation needed separate authorization | deterministic repository validators plus plan self-review | none | none | block | e3 implementation plan and `progress.md` current Validation |
 | e3-local-implementation | S-e3-local-implementation | contract | command | compileall exit 0；full discovery `558/558` with `0 skipped`；traceability/migration/self-check exit 0；G10/R21 baseline zero diff | fresh local closeout commands plus per-task independent reviews | none | none | block | Task 0–11 reports and `progress.md` current Validation |
-| e4-plan-contract | S-e4-plan | permission-deny | command / artifact | exact e4 Generation；e3 historical-only；Task 0–15 ordering；41-call ceiling；Formal/M2/production deny；docs-only scope | repository validators plus independent design/plan review | none | none | block | e4 design and implementation plan |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | future API response / receipts | Task 9 immutable candidate；Task 10 clean evidence；separate push/host/Canary/admission authorization；1 Canary + at most 40 unique Receipt v3 Screen calls；independent review | independent source, host, admission, Canary and Screen reviewers | none | operator actions only after exact separate authorization | block | not yet produced |
+| e4-plan-contract | S-e4-plan | permission-deny | command / artifact | exact e4 Generation；e3/readiness-v2 historical-only；dormant vertical commits；Task 9 last unlock；persistent ledger；Formal hard deny；docs-only scope | repository validators plus fresh independent design/plan rereview | none | none | block | e4 design and implementation plan |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | future API response / receipts | Task 9 unique schedule/freeze；Task 10 clean evidence；separate push/host/Canary/risk authorization；1 Canary + at most 40 ledger-bound Screen calls；independent review | independent source, host, risk, Canary and Screen reviewers | none | operator actions only after exact separate authorization | block | not yet produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | mandatory STOP after Task 15；Formal execution/M1/M2/DEP/probation/production cannot be inferred | phase state and explicit authorization absence | none | none | block | e4 design and root current phase |
 
 ## Risks and stop conditions
@@ -262,6 +265,7 @@ deployment-bound PASS。该历史 PASS 当时只允许开始 Canary preparation 
 - Historical e1 and e2 Sol/high Canaries each ended in a terminal failure; do not retry either generation. e3 local source evidence review passed, but it still has no push, host-bound pre-live, deployment, permit, or live execution authority.
 - e3 is now `superseded-before-live / historical-parse-only`; all new runtime work targets e4 and all such changes must finish before the one e4 Canary, otherwise a new successor generation is required.
 - 本轮最远只到 1 Canary + 40 Screen shadow + 独立复核并 STOP；没有真实业务项目路径，不得声称 production pilot。Formal execution、M1/M2、DEP、probation 和 production 均 blocked。
+- Task 0 independent review 的 5 High / 3 Medium 在 fresh rereview 前保持 blocking；本 fix round 不能自报 PASS 或授权 Task 1。
 - Phase-scoped authorization is local fail-closed execution evidence; it does not prove a successful Provider call or authorize later phases.
 - Runtime artifact digests are recomputed from supplied contracts; no Provider credential or
   endpoint secret is stored in this repository.

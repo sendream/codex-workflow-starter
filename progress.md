@@ -2,21 +2,22 @@
 
 ## Current Status
 
-- 当前阶段：e4 Screen shadow Task 0 design/plan 文档实施；runtime 与全部外部阶段未授权
+- 当前阶段：e4 Task 0 独立 plan review `FAIL`（5 High / 3 Medium）；docs-only fix round 1 等待 fresh rereview
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-only / implementation-not-authorized / external-actions-not-authorized / formal-m1-m2-dep-probation-production-blocked`
-- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
+- Lifecycle state：`e2-terminal-failed / e3-superseded-before-live-historical-parse-only / e4-plan-fix-round1 / fresh-rereview-required / implementation-not-authorized / external-actions-not-authorized / formal-m1-m2-dep-probation-production-blocked`
+- Local review stop：`plan-review-only / implementation-authorized=false / runtime-changes=false / model-calls=0 / external-actions=false`
 - Template scale：compact
-- Current focus：收口 e4 design、Task 0–15 严格 TDD plan、根状态与 Task 0 本地门禁
-- Next Action：Task 0 独立 design/plan review；Task 1 runtime 需用户另行授权
+- Current focus：机械关闭 Task 0 review 的 5 High / 3 Medium，保持 plan-only 与零外部动作
+- Next Action：完成 docs gates 后请求 fresh Task 0 rereview；Task 1 runtime 仍需另行授权
 
 ## 2026-08-09 e4 Screen shadow Task 0
 
 - 目标 Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`；e3 记为 `superseded-before-live / historical-parse-only`。
 - 设计终点：同一最终冻结 candidate 上 1 Canary + 40 Screen shadow + independent review，最多 41 模型调用，随后 mandatory STOP。
-- Task 1–8 在 Canary 前完成 Receipt v3、per-trial evidence root、Screen/Formal admission 与安全 mutation；Task 9 最终冻结，Task 10 clean evidence，Task 11 push，Task 12 host/Authority，Task 13 Canary，Task 14 fresh Screen admission，Task 15 Screen40。
-- Formal admission 可实现/零模型测试，但本轮不执行 Formal 120；M1/M2/DEP/probation/production blocked。
-- 当前 Task 0 只写设计、计划、根三文件与 ignored SDD report；没有 runtime、starter、benchmark、evidence JSON 或外部动作。
+- Fix round：persistent execution ledger、Formal pre-permit/Popen hard deny、short-lived operator risk acceptance、dormant/full-green Task 1–8、Task 9 last unlock，以及 arm-specific decision/readiness-v2 historical contracts 已写入。
+- Task 14 只能 validate/bind Task 9 唯一 schedule；Formal 只有 pure validators，本轮无 executable Formal permit。
+- 当前只改设计、计划、根三文件与 ignored SDD report；没有 runtime、starter、benchmark、evidence JSON 或外部动作。
+- Fresh rereview 未完成；e4 plan ledger 行保持 BLOCKED，不记录 PASS。
 
 ## 2026-08-07 e2 terminal result and e3 decision
 
@@ -28,7 +29,7 @@
 - e3 设计终局复核 `PASS`（C/I/M=`0/0/0`）；Task 0–11 已逐任务 TDD 实现并完成独立复核，Task 12 已执行全量本地收口。
 - Blocked By：push 尚未授权；host-bound pre-live、部署、Authority、新 Canary、Screen、Formal、M0 均继续阻塞
 
-## Completed
+## Historical e3 Completed
 
 - e4 design 与 Task 0–15 implementation plan 已形成可验证草案；Task 0 validators/commit/review 在完成前不记 PASS。
 - e3 书面设计、五轮隔离设计审查、Task 0–12 详细 TDD 计划与本地/fake-upstream 零模型实施均已落地。
@@ -157,7 +158,7 @@
 | historical e1 Sol/high Transport Canary | FAIL（一次、不可重试；bridge/CLI `provider/unknown_nonzero_exit`，return code 2） | `docs/evidence/20260804-ghb-stage-d-transport-canary-result.json` |
 | Local Codex materials canonical validation | PASS（configuration/resource/runtime 摘要与 closed materials 校验；Provider calls=0） | `docs/evidence/20260805-ghb-stage-d-local-codex-cli-intake.md` |
 
-## Validation
+## Historical e3 Validation
 
 | command | result | evidence |
 |---|---|---|
@@ -176,7 +177,8 @@
 - e3：从未进入 live，现为 `superseded-before-live / historical-parse-only`；不得再签发 live authorization。
 - e4 runtime/freeze/source review：未实现、未建立。
 - e4 push/host/Authority/Canary/Screen：均未授权、未运行；总模型调用为 0。
-- Formal：admission capability 尚未实现，本轮即使实现也不运行；Formal 120 阻塞。
+- Task 0 plan review：`FAIL`（High 5 / Medium 3）；fix round 1 已写入，fresh rereview 前保持 BLOCKED。
+- Formal：本轮所有 public/CLI/operator execution 设计为 pre-permit/ledger/Popen hard deny；仅 pure validators 可 dormant，Formal 120 不可签发/消费。
 - M1/M2/DEP/probation/WorkBuddyBench/Evolver/Production：未建立，全部阻塞。
 - e2 live endpoint-only egress：历史 Guard 只允许 `api.openai.com:443`，但实际 bounded Home 为 `auth_mode=chatgpt`；该路由漂移是 e2 失败的最强解释，因失败 Receipt 未持久化而不能升级为精确 denied CONNECT 结论。
 - Task 10 fresh 隔离 reviewer 已从 typed leaves 独立重建 Task 9 bundle 并给出 bounded PASS。F74 只对精确 deployment/run 关闭；这不建立 M0/Attestation，不授权 Canary，也不支持 Provider health 或 host-global call history。
@@ -186,21 +188,69 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | author Task 0 e4 design/implementation plan and root-state synchronization |
+| Mode | plan-only |
+| Current operation | review revised Task 0 e4 design/plan after fix round 1; hold before implementation |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | explicit user authorization for exact e4 design/plan files, root three and ignored SDD report |
-| Allowed write scope | two e4 docs plus root `task_plan.md` / `findings.md` / `progress.md`; ignored Task 0 report |
+| Write authorization | none |
+| Authorization source | Task 0 independent review FAIL accepted for docs-only fix; no runtime implementation authorization |
+| Allowed write scope | none after fix commit; fresh rereview is read-only |
 | Prohibited actions | runtime/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, permit, Provider/API/model call, Canary, Screen, Formal, M1/M2/DEP/probation/production |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | ask-user |
 
-## Reviewer Start Authority
+## Historical Task 0 Reviewer Start Authority（Round 0 FAIL / Expired）
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
+| Authority source | controller-requested independent Task 0 plan review |
+| Scope | read-only reviewer |
+| Active task id | `20260809-stage-d-e4-screen-shadow` |
+| Run ID | `e4_task0_plan_review_round0` |
+| Repo path | `/home/lsy/code/codex-workflow` |
+| Authorized roles | architecture / security / execution-accounting / state-consistency |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | expired at review completion |
+| Runtime policy status | completed-fail / no implementation authority |
+| Runtime-enforced budget | hard-timeout 720 seconds；hard-turn-limit；hard-file-limit；no external actions |
+
+## Isolated Reviewer
+
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | fix round 1 needs a fresh independent rereview, but this docs-fix authorization did not authorize starting that reviewer |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Review mode | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Packet retention | not-needed |
+| Durable review summary | not-needed |
+| Review focus | fresh fix-round rereview after commit |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | accepted |
+| Fallback | controller must separately authorize/start the fresh reviewer |
+
+## Historical e3 Reviewer Start Authority
+
+| item | value |
+|---|---|
+| Authority mode | historical task-authorized / consumed |
 | Authority source | user confirmed source-only Scheme A, including isolated local review |
 | Scope | read-only reviewer |
 | Active task id | `20260805-ghb-stage-d-pre-canary-hardening` |
@@ -209,11 +259,11 @@
 | Authorized roles | source binding / evidence boundary / state consistency |
 | Max reviewers | 1 |
 | External model allowed | no |
-| Expires | reviewer completion |
-| Runtime policy status | allowed-local-only |
+| Expires | expired at e3 reviewer completion |
+| Runtime policy status | historical completed / no current authority |
 | Runtime-enforced budget | hard-timeout 720 seconds；hard-turn-limit；hard-file-limit |
 
-## Isolated Reviewer
+## Historical e3 Isolated Reviewer
 
 | item | value |
 |---|---|
@@ -333,6 +383,18 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
+| not-needed | assessment-only | not-created | fresh fix-round reviewer not started in this authorization | not-needed | accepted | controller authorization/start required |
+
+## Historical Task 0 Role Review Summary（Round 0 FAIL）
+
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| e4-plan | assessment-only | Task 0 commit `c8f9098668a9957b168533649b54d677d74806de` | authority / accounting / Formal deny / provider claim / migration / decisions | FAIL (H=5, M=3) | accepted | fix round 1 authored；fresh rereview required |
+
+## Historical e3 Role Review Summary
+
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
 | source-evidence | assessment-only | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | direct parent / source binding / Test Receipt replay / non-authorizing state | PASS | accepted | none |
 
 ## Final Evidence Ledger
@@ -352,8 +414,8 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | DESIGN REVIEW PASS | fixed route identity/full Generation and cross-layer equality independently reviewed | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | design-only；no live admission |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | PLAN COMPLETE / VALIDATOR PASS | historical Task 0–12 TDD plan；traceability, reviewer assessment and active migration were machine-valid | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | historical checkpoint；the later local implementation used a separate explicit authorization and is now complete |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE REVIEW PASS | Task 0–11 reviewed commits；Task 12 fresh `558/558`、`0 skipped`；source-only receipt `558/557/1` independently replayed | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | source-only；eligible to request separate push authorization；no push or external authorization |
-| e4-plan-contract | S-e4-plan | permission-deny | PLAN DRAFT / VALIDATION PENDING | exact e4 Generation, Task 0–15 gates, 41-call ceiling and blocked later phases are documented | BLOCKED | e4 design and implementation plan | Task 0 review/commit pending；no runtime or external qualification |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no e4 freeze, push, host, Authority, Canary, Screen admission, receipts or review exists | BLOCKED | not produced | maximum future endpoint is Screen shadow review then STOP；not production |
+| e4-plan-contract | S-e4-plan | permission-deny | REVIEW FAIL / FIX ROUND 1 | 5 High + 3 Medium accepted into revised ledger/Formal/risk/migration/decision/readiness contracts | BLOCKED | e4 design, implementation plan and ignored Task 0 report | fresh rereview required；no runtime or external qualification |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no e4 freeze, push, host, Authority, Canary, risk acceptance, persistent ledger results, receipts or review exists | BLOCKED | not produced | maximum future endpoint is Screen shadow review then STOP；not production |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | Formal execution/M1/M2/DEP/probation/production remain outside this round | BLOCKED | e4 design and root state | no later-phase inference from plan or future Screen result |
 
 ## Historical e2 Handoff
@@ -393,7 +455,7 @@
 
 ## Handoff
 
-- Current artifact: e4 design and Task 0–15 implementation plan draft plus synchronized root state；e3 source evidence is historical-only.
-- Current gate: `e4-plan-only / implementation-not-authorized / external-actions-not-authorized`.
-- Current authority: Task 0 docs-only；`runtime=false / push=false / host=false / Authority=false / Canary=false / Screen=false`.
-- Next transition: finish Task 0 validators and independent design/plan handoff；Task 1 runtime requires separate user authorization.
+- Current artifact: e4 design/Task 0–15 plan fix round 1 plus synchronized root state；e3 source evidence is historical-only.
+- Current gate: `e4-plan-fix-round1 / fresh-rereview-required / implementation-not-authorized / external-actions-not-authorized`.
+- Current authority: plan review only；`runtime=false / push=false / host=false / Authority=false / Canary=false / Screen=false`.
+- Next transition: run docs gates and fresh independent Task 0 rereview；only a fresh PASS may make Task 1 authorization request eligible.

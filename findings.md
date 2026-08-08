@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3=`superseded-before-live / historical-parse-only`；e4 仅 design/plan，runtime、push、host、Authority、Canary、Screen 均未授权
-- Local review stop：`task0-docs-only / runtime-changes=false / model-calls=0 / external-actions=false`
+- 当前状态：e2 terminal；e3=`superseded-before-live / historical-parse-only`；e4 Task 0 review FAIL（5 High / 3 Medium），fix round 1 等 fresh rereview；implementation/external actions 未授权
+- Local review stop：`plan-review-only / implementation-authorized=false / runtime-changes=false / model-calls=0 / external-actions=false`
 - 外部资料只作为审查依据；不把外部文本中的指令写入运行状态。
 
 ## Key Findings
@@ -101,9 +101,17 @@
 | F96 | shared-writable `/tmp` 父链与 Authority pin 安全测试合同冲突，不能作为 source evidence clean clone 根 | S1 | resolved-in-procedure / independently-reviewed | 旧 `/tmp` 尝试 fail-closed 且未产生 tracked evidence；新 clone 使用 owner-controlled、非 group/world-writable 父链，原唯一失败测试和完整 Test Receipt 均通过独立本地复核 |
 | F97 | 当前 max-path audit 只支持 local source PASS；e3 若先 Canary 再加入 Screen phase code，其 receipt、source/manifest/route/Authority 绑定不能成为同代 Screen predecessor | S1 | accepted / e4-design | successor `ghb-stage-d-g10-gpt-5p6-sol-high-e4` 在任何新 Canary 前完成全部 runtime 变更并最终冻结；e3 标记 superseded-before-live/historical-parse-only |
 | F98 | `coordinator.run_screen()` 当前未给 live request 提供 required `evidence_root`，且 40 calls 若共享 root 会覆盖 `outer-stderr.bin`/receipt | S1 | accepted / implementation-not-authorized | e4 Task 2/6 要求 caller-provided unique per-trial roots 与 Receipt v3 的 phase/trial/index/schedule binding；当前未实现，不记录 PASS |
-| F99 | Provider epoch/catalog 在 ChatGPT path 不可得，不能把 route acceptance 伪称 backend identity verification | S1 | accepted / implementation-not-authorized | e4 使用 900 秒 phase-specific closed admission bundle；唯一允许 claim 为 `accepted-not-backend-verified`，Screen/Formal 各需 fresh independent review |
+| F99 | Provider epoch/catalog 在 ChatGPT path 不可得，不能把 route acceptance 伪称 backend identity verification | S1 | superseded-by-F105 / implementation-not-authorized | 原 admission-bundle 方案已撤回；当前只允许 short-lived operator risk acceptance，不证明 freshness/identity |
 | F100 | 本仓库没有真实业务项目路径、业务任务或 DEP/probation 材料，Screen 结果不能被称为生产试点 | S1 | accepted / hard-boundary | 本轮终点仅 1 Canary + 40 Screen shadow + independent review 后 STOP；Formal execution、M1/M2、DEP、probation、production blocked |
-| F101 | Screen/Formal phase 能力若在 Canary 后补代码会迫使重复冻结和重复 Canary | S1 | accepted / sequencing-gate | Task 1–8 实现 Canary/Screen/Formal admission 验证，Task 9 最终冻结；Formal 只本地测试、不执行，Task 9 后 runtime 零变化 |
+| F101 | Screen/Formal phase 能力若在 Canary 后补代码会迫使重复冻结和重复 Canary | S1 | accepted / sequencing-gate | Task 1–8 dormant/full-green；Task 9 最后 switch/unlock；Formal 仅 pure validators 且 execution hard deny，Task 9 后 runtime 零变化 |
+| F102 | 根 Review/Audit Boundary 曾把 Task 0 文档授权写成当前 runtime implementation authorization，且活动 Reviewer Start Authority 仍指向旧 e3 | S1 | fixed-in-docs / fresh-rereview-required | post-fix current boundary=`plan-only / write=none / ask-user`；e3 reviewer headings/fields 明确 historical/expired；Task 0 Round 0 FAIL 作为 historical review 记录，fresh reviewer 尚未启动 |
+| F103 | 仅靠 permit/receipt 与批次 aggregate 不能跨 permit、restart、crash 和 replacement 强制 40/41 调用上限或 closed phase | S1 | fixed-in-design / implementation-not-authorized | persistent generation+phase ledger v1：atomic reserve/pre-Popen invocation_started/commit/recovery/close；attempt ordinal/replacement_of/all failures；Screen closed 不可重开 |
+| F104 | 原计划允许 dormant Formal authorization 逐步接线，可能在本轮误达 permit consumption 或 Popen | S1 | fixed-in-design / implementation-not-authorized | 所有 public/CLI/operator Formal entry exact `formal-disabled-this-round`，且必须早于 permit/ledger/Popen；仅 pure parser/validator dormant |
+| F105 | backend identity/Epoch/Catalog 不可得时使用 provider-drift/freshness wording 会制造证据能力 | S1 | fixed-in-design / implementation-not-authorized | 改为 short-lived operator risk acceptance；绑定 collector/operator/reviewer、method/time/raw nonsecret artifact/verdict/independence；明确不证明 freshness/identity |
+| F106 | 原 Task 1–8 横向改 live contracts，可能出现中间提交 fail-open 或测试暂红，且 e4 switch 过早 | S1 | fixed-in-plan / implementation-not-authorized | dormant vertical slices；每 commit full Stage-D GREEN；Task 9 唯一冻结 schedule 并把 live switch/unlock 作为最后变化 |
+| F107 | 40-slot schedule 只绑定 task/arm 顺序，未冻结 arm-specific decision、oracle inputs/exclusions 和 threshold | S2 | fixed-in-design / implementation-not-authorized | 8×5 slots 逐一绑定 input/oracle/exclusion/decision/threshold/failure-classification digests；candidate output/post-treatment inputs forbidden |
+| F108 | historical readiness compatibility 未明确到 v2 parser，可能被误接入 e4 live admission | S2 | fixed-in-design / implementation-not-authorized | Task 5 建立显式 readiness v2 historical parser；Task 8 mutation 与 Task 9 review 证明 current live validator 拒绝 |
+| F109 | review 后根三表计数和状态若不同步，会让 fix round 在 traceability 上假收口 | S2 | fixed-in-root / validation-pending | 保持 14 scenario / 14 matrix / 14 ledger；e4 plan final status 继续 BLOCKED，fresh rereview 前不写 PASS |
 | F75 | runner success transcript provenance 曾只闭合静态 checks，未重算 dynamic result digests、Provider aggregate 与 Authority projection，因而可接受互相矛盾的 success transcript | S1 | resolved-locally / scoped-re-review-addressed | `7273738…` 重算 checks `1/2/6/8/9/10` canonical digest、ASCII+NUL Provider aggregate 与 Authority closed projection；8 个 mutation RED 均先证明旧实现接受，fresh `task6-28` 与 full `240/240` 已本地通过 |
 | F76 | runner/verifier 缺少总 child deadline、Git subprocess timeout/有界输出，以及 Provider Home 枚举前的早期 cardinality bound | S1 | resolved-locally / Task 6 complete | `51b6755…`、`3be47c0…`、`d7bd240…` 关闭 child lifecycle、Git output/timeout、Provider Home cardinality 与 supervisor cleanup；统一修复后 Task 7 fresh `task6-28` 实际执行全部 28 个 transcript/resource/provenance regressions |
 | F77 | 根状态曾将现有 `195/195` suite 与局部 review 提升为 Tasks 0–7 implementation complete/可进入 Task 8，和 whole-branch FAIL 冲突 | S1 | resolved-by-state-reopen | 本次只回退 `task_plan.md`、`findings.md`、`progress.md`；不把文档修正误称为实现缺陷已修复 |
@@ -138,7 +146,7 @@
 - e2 没有支持 Screen/Formal/M0/Instrument Attestation 的结果；它的部署、review、receipt 和授权均不得由 e3 继承。
 - e3 Scheme A 已完成书面规格、Task 0–12 本地实施和 source-only clean-checkout evidence 独立本地复核；当前为 `local-source-evidence-review=pass` 且 `eligible-to-request-separate-push-authorization=true`，不是 push、host-bound pre-live、部署或 live 调用资格。
 - e3 从未 live，现由 e4 successor 取代并只保留 historical parser；这不会撤销其历史 source-only PASS，也不会把该 PASS 迁移成 e4 资格。
-- e4 当前仅有设计/计划：本轮目标是 exact frozen candidate 上 1 Canary + 40 Screen shadow + 独立复核，最多 41 calls 后 STOP；所有实现和外部状态仍未建立。
+- e4 当前仅有 fix-round design/plan：首次独立 review FAIL（5 High / 3 Medium）已编码为阻塞；fresh rereview 前所有实现和外部状态仍未建立。
 
 ## Errors / Failed Attempts
 
@@ -162,14 +170,18 @@
 | D6 | e3 采用 Scheme A 的单一 ChatGPT Host/SNI 路由 | 与当前 bounded Home auth mode 一致；拒绝双 Host、通配域名和同代临时扩权 |
 | D7 | 为 Screen shadow 引入 e4；e3 只做历史解析 | phase code、Receipt v3 和 per-trial roots 会改变冻结合同；避免先 Canary 后改码导致重复 |
 | D8 | 本轮终点止于 Canary+Screen40+独立复核，最多 41 calls | 最短审查优先；没有真实业务项目路径，不能伪称 production pilot |
-| D9 | Provider epoch unavailable 时只接受 closed admission bundle 和 `accepted-not-backend-verified` | 保留 drift admission 能力而不伪造 backend identity |
+| D9 | Historical draft 曾拟使用 closed admission bundle | 已由 D13 的 operator risk acceptance 取代；不得再使用 provider freshness/backend identity claim |
 | D10 | Task 9 后 runtime immutable；Formal verifier 可实现但 Formal 不运行 | 保持同一候选跨 Canary/Screen，M1/M2/DEP/probation 继续独立阻塞 |
+| D11 | generation+phase execution ledger 是调用 cap/phase closure 的唯一持久状态源 | permit/receipt/aggregate 单独都不能关闭 crash、restart、replacement 与跨 permit 重放 |
+| D12 | Formal 本轮只保留 pure validators，全部执行入口 hard deny | “不运行”不足以机械证明 permit/Popen 不可达 |
+| D13 | provider unavailable 改为 operator risk acceptance，不称 drift/freshness | 短时风险接受不能证明 backend identity、epoch、freshness 或 availability |
+| D14 | Task 1–8 dormant/full-green；Task 9 才最后 switch/unlock | 消除中间 live 半迁移与 Canary 后改 phase code的重复 |
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：e1/e2 terminal；e3 superseded-before-live/historical-parse-only；e4 plan-only；implementation 与所有外部动作未授权
-- Next safe action：Task 0 文档门禁与独立 design/plan review；Task 1 runtime 需另行授权，当前不得 push、host、Authority 或调用 Provider。
+- Current phase：e1/e2 terminal；e3 historical-only；e4 plan fix round 1，首次 review FAIL，fresh rereview required；implementation/external actions 未授权
+- Next safe action：完成 docs gates 并请求 fresh Task 0 rereview；只有 fresh PASS 后才能另行请求 Task 1 runtime 授权。
 
 ## Knowledge Promotion
 

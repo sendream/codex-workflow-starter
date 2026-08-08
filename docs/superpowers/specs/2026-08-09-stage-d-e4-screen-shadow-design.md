@@ -19,8 +19,8 @@ push、host-bound、Canary 或 Screen readiness。
 shadow evidence**；因为本仓库不是业务仓库、用户未提供真实业务项目路径，所以不得称为真实业务
 生产试点、生产验证、生产流量或 production readiness。
 
-Formal admission 的闭合验证路径可在 e4 runtime 中实现并以零模型测试覆盖，避免 Screen 后再改
-phase code；但本轮不运行 Formal 120。M1、M2 qualification、Deployment Experiment Protocol、
+Formal record/packet 的 pure parser/validator 可在 e4 runtime 中实现并以零模型测试覆盖；但所有
+public/CLI/operator execution entrypoint 本轮机械 hard deny，不能签发或消费 Formal 120 permit。M1、M2 qualification、Deployment Experiment Protocol、
 probation、WorkBuddyBench、Evolver 与任何 production rollout 全部保持 `blocked`。
 
 ## 2. 为什么必须新建 e4
@@ -52,9 +52,9 @@ Task 0 完成后仅建立书面设计和 TDD 路线，不建立 runtime、push�
 8. `e4-screen-admitted`
 9. `e4-screen-shadow-review-complete / stop`
 
-任一步未通过都不能跳级。Task 15 的最佳结论也只是
-`screen-shadow-reviewed / eligible-to-request-separate-formal-authorization`，不是 Formal、M1、M2、
-probation 或 production PASS。
+任一步未通过都不能跳级。Task 15 的最佳结论也只是 `screen-shadow-reviewed / mandatory-stop`；它最多
+允许请求一个新的 Formal 设计/Generation 评审，不允许在 e4 本轮请求或签发 Formal authorization，
+更不是 Formal、M1、M2、probation 或 production PASS。
 
 ## 4. 冻结执行图
 
@@ -77,7 +77,7 @@ host deploy + bounded Home + Completion Authority (Task 12)
 fresh one-time Canary permit -> 1 Canary (Task 13)
         |
         v
-fresh Screen admission bundle + independent review + Screen permit (Task 14)
+short-lived operator risk acceptance + independent review + Screen permit (Task 14)
         |
         v
 40 Screen shadow trials + independent review (Task 15)
@@ -90,67 +90,104 @@ Task 9 之后禁止修改 `tools/ghb_phase1b/`、相关 runtime tests、benchmar
 live operator logic。若任何此类字节变化，所有 Task 9 之后的 evidence、push/host 绑定、Authority、
 permit 与 live 结果立即 stale，必须新建 successor generation；不得在 e4 内“补一个小修复”后继续。
 
+Task 1–8 全程维持 `live-generation-locked`：e3 已 historical-only，e4 的新对象只可由纯 parser、builder、
+validator 和 fake-upstream test 调用，任何 public live entrypoint 都必须拒绝 e4。每个中间提交都必须使
+完整 Stage-D suite GREEN；不得提交“测试暂红、下一 Task 再接线”的半迁移状态。Task 9 才在一个提交内
+完成唯一一次 live Generation switch：冻结唯一 Screen schedule，切换所有 live validator 到 e4，并解除
+e4 live-generation lock。unlock 必须是该提交最后的行为；若此前任何 dormant 合同未复核，Task 9 停止。
+
 ## 5. e4 合同版本与历史读取
 
 | object | e4 live version | historical rule |
 |---|---:|---|
 | Generation / Auth Route | route contract v2 | e3 v1 只读解析；live admission 只接受 e4 v2 |
-| Route Readiness / Readiness Manifest | v3 | 旧版可供审计读取，不可用于 e4 live |
+| Route Readiness / Readiness Manifest | v3 | readiness v2 由独立 historical parser 只读解析；不可用于 e4 live |
 | Transport Canary report | v3 | e3 v2 只读解析 |
 | persisted Canary receipt | v2 | e3 v1 只读解析 |
 | Egress Receipt | v3 | v2 可历史解析；e4 live 必须 v3 |
-| Phase Admission Bundle | v1 | e3 不存在，不允许合成 |
+| Short-Lived Operator Risk Acceptance | v1 | e3 不存在，不允许合成或回填 |
+| Generation/Phase Execution Ledger | v1 | e3 无此 ledger；e4 live 必须使用，不能从旧 report 推导 |
 
 Network Policy 与 Egress Guard 若网络语义不变可保留 v2 schema，但其 digest 必须绑定 e4 route contract，
 live validator 必须拒绝 e3 digest。兼容读取器与 live admission verifier 必须分开：兼容意味着可解释旧
 记录，不意味着可执行旧 Generation。
 
-## 6. Phase Admission Bundle
+## 6. Short-Lived Operator Risk Acceptance
 
-Provider Epoch/Catalog 在当前 ChatGPT 路径不可获得时，不得伪造 backend identity。e4 引入闭合的
-`stage_d_phase_admission_bundle_v1`，只证明在一个短窗口内，前置结果、已接受的 provider observation
-与同一冻结 candidate 一致。它的最强 claim 固定为 `accepted-not-backend-verified`。
+Provider backend identity、Epoch 与 Catalog 在当前 ChatGPT path 均不可获得。因此 e4 不再使用
+“provider drift freshness”或“fresh provider observation”表述，也不声称 provider freshness、backend
+identity、backend continuity、availability 或模型版本确认。Screen 前置只允许一个闭合的
+`stage_d_short_lived_operator_risk_acceptance_v1`：它表示具名 operator 在一个短窗口内接受“沿同一冻结
+route 继续进行有限 Screen shadow”的剩余风险，claim 固定为
+`short-lived-same-route-risk-accepted / backend-and-epoch-unavailable`。
 
-Canonical bundle 为 closed schema，至少包含：
+该 record 是 closed schema，至少包含：
 
 | field | contract |
 |---|---|
-| `record_type` | exact `stage_d_phase_admission_bundle_v1` |
-| `schema_version` | exact `1` |
-| `authorization_phase` | exact `screen` or `formal` |
-| `experiment_generation` | exact e4 |
-| `model`, `reasoning_effort` | exact `gpt-5.6-sol`, `high` |
-| `backend_identity_status` | exact `accepted-not-backend-verified` |
-| `provider_observation`, `provider_observation_digest` | closed accepted observation and canonical digest; no secret bytes |
-| `source_digest`, `runtime_commit`, `manifest_digest` | exact final freeze |
-| `endpoint_digest`, `configuration_digest`, `resource_contract_digest` | exact host-bound contracts |
-| `auth_metadata_digest`, `provider_home_digest`, `auth_route_contract_digest` | exact bounded ChatGPT route |
-| `network_policy_digest`, `egress_guard_digest` | exact e4 guard boundary |
-| `predecessor_receipt_digest` | Screen binds exact successful Canary; Formal binds exact Screen report |
-| `predecessor_review_digest` | Screen may be null by schema; Formal must bind independent Screen review |
-| `observed_at_utc`, `expires_at_utc` | canonical UTC timestamps |
-| `max_observation_age_seconds` | exact `900` |
+| `record_type`, `schema_version` | exact `stage_d_short_lived_operator_risk_acceptance_v1`, `1` |
+| `authorization_phase` | `screen`；`formal` 仅供 dormant pure validator 测试 |
+| `experiment_generation`, `model`, `reasoning_effort` | exact e4 / `gpt-5.6-sol` / `high` |
+| `provider_evidence_status` | exact `backend-and-epoch-unavailable` |
+| `claim` | exact `short-lived-same-route-risk-accepted-not-provider-freshness-or-backend-identity` |
+| `collector_identity_digest`, `operator_identity_digest`, `reviewer_identity_digest` | stable non-secret identity digests |
+| `collection_method` | closed method id for the approved same-route, non-secret host/operator fact collection |
+| `collected_at_utc`, `accepted_at_utc`, `not_after_utc` | canonical UTC；acceptance window at most 900 seconds |
+| `raw_nonsecret_artifact_digest` | digest of the retained non-secret acquisition artifact；raw secrets forbidden |
+| `acquisition_record_digest`, `review_record_digest` | canonical acquisition and independent review records |
+| `review_verdict`, `independence` | exact `accept-risk` and `true`; reviewer differs from collector and operator |
+| route/source/host digests | exact source/runtime/manifest/endpoint/config/resource/Home/Auth Route/Policy/Guard bindings |
+| `predecessor_receipt_digest` | Screen binds exact successful e4 Canary；Formal validator binds exact Screen report |
+| `predecessor_review_digest` | Screen risk review digest；Formal validator additionally binds Screen result review |
 | `self_digest` | digest over canonical record without this field |
 
-Screen 和 Formal 分别需要 fresh bundle，不能复用。bundle 在 issuance 和 live consumption 两次检查
-`observed_at <= now <= expires_at` 且窗口不超过 900 秒；时钟回退、未来 observation、缺字段、额外字段、
-phase/generation/model/digest/predecessor 不一致一律 fail closed。authorization packet 另绑定
-`phase_admission_bundle_digest` 和独立 `phase_admission_review_digest`。bundle/review 不是 permit，
-permit 不是 user authorization，readiness 也不是以上任一对象。
+900 秒只限制 operator risk acceptance 的使用窗口，不是 provider observation freshness。record 在 packet
+validation 和 Screen live entry 两次检查 `accepted_at <= now <= not_after`；时钟回退、future timestamp、
+身份未绑定、reviewer 不独立、raw artifact 缺失、verdict/route/predecessor/digest 漂移均 fail closed。
+authorization packet 绑定 `operator_risk_acceptance_digest` 与 `operator_risk_review_digest`。risk record、
+review、readiness 和 permit 是四个不同对象，任一都不自动产生 user authorization。
 
 ## 7. 相位授权
 
 | phase | `model_digest_kind` | predecessor | admission bundle | call cap |
 |---|---|---|---|---:|
 | Canary | `route-contract` | null | prohibited | 1 |
-| Screen | `provider-drift-bundle` | exact successful e4 Canary receipt | fresh Screen bundle + independent review | 40 |
-| Formal | `provider-drift-bundle` | exact Screen report + independent Screen review | fresh Formal bundle + independent review | 120, dormant this round |
+| Screen | `operator-risk-acceptance` | exact successful e4 Canary receipt | short-lived Screen risk record + independent review | 40 |
+| Formal | `operator-risk-acceptance` | exact Screen report + independent Screen review | pure packet validation only; execution hard-denied | 0 executable this round |
 
-三相必须使用不同 authorization domain、nonce registry、phase scope 和 permit。Canary PASS 不自动签发
-Screen；Screen PASS 不自动签发 Formal。任何 permit 的签发、验证、消费均需对应阶段的明确用户授权，
-并绑定 exact pushed commit、host evidence、Authority attestation 和上述 phase inputs。
+Canary 与 Screen 必须使用不同 authorization domain、nonce registry、phase scope 和 permit。Canary PASS
+不自动签发 Screen。Screen 的 permit 签发、验证、消费需明确用户授权，并绑定 exact pushed commit、host
+evidence、Authority attestation 和 risk record。Formal 本轮没有 permit issuer/consumer：仅允许 side-effect-
+free bundle/packet parser/validator；所有 public、CLI、operator/coordinator Formal 入口必须在 permit
+consumption、execution-ledger reservation 和 `Popen` 之前机械拒绝 `formal-disabled-this-round`。
 
-## 8. Per-trial Evidence Root 与 Egress Receipt v3
+## 8. Generation/Phase Execution Ledger
+
+e4 live 以 authority-owned、持久、原子更新的
+`stage_d_generation_phase_execution_ledger_v1` 作为调用上限和 phase closure 的唯一状态源。它按
+`experiment_generation + authorization_phase` 建立唯一 namespace；一个 e4 Generation 只能建立一个
+Screen phase。Screen 从 `unopened` 单向进入 `open`，再进入 `closed`；`closed` 在任何新 permit、进程
+重启或主机重启后都不可重开。Canary 和 Screen 共享 generation 总上限 41，Screen 独立上限 40。
+
+Task 9 冻结的 40-slot schedule 预先写入 ledger header。每个实际尝试使用单调递增、不可复用的
+`attempt_ordinal`，并以原子事务完成：
+
+1. `reserve_attempt(slot_id, permit_digest, evidence_root_digest, replacement_of)`：持锁验证 generation、phase、
+   schedule、permit、slot、Screen/total cap，追加 immutable `reserved` record 并 fsync；
+2. 在任何 `Popen` 前原子写入 `invocation_started=true`；该标记一经 true 永不回退，并保守计入模型调用；
+3. `commit_attempt(...)` 写入 success 或 typed failure、Receipt v3 digest、diagnostic digest 和终态；每一种
+   validation/infra/provider/crash failure 都必须留下 record，不允许删除、覆盖或只写 aggregate；
+4. 进程重启时恢复 orphan reservation：无法证明 invocation 未开始的 reservation 按
+   `invocation_started=true` 计数并关闭其 attempt；只有已提交且明确 `invocation_started=false` 的预注册
+   infrastructure failure 才可建立 replacement，且新 attempt 必须带 `replacement_of=<prior ordinal>`。
+
+reservation、transition、commit 和 phase close 使用同一 owner/mode/inode-checked lock、append/canonical
+snapshot、file+directory fsync 和 atomic rename 规则。跨 permit、跨 restart、crash window、replacement、
+第 41 个 Screen attempt、第 42 个 generation-total attempt、重复 ordinal/slot/root、closed phase reopen 都
+必须在出站前 fail closed。permit registry、execution ledger 与 Receipt 是相互校验的不同状态源，不能靠
+任一单独对象推导另两个对象已成功。
+
+## 9. Per-trial Evidence Root 与 Egress Receipt v3
 
 每个 live 调用必须拥有唯一、预先分配、不可复用的 evidence root：
 
@@ -171,29 +208,41 @@ Egress Receipt v3 在 v2 的 route/policy/guard/request/response/diagnostic 绑�
 - `schedule_digest`
 
 Receipt 的 closed schema、canonical bytes、atomic persistence 与 failure-path 持久化保持强制。每条
-Screen result 必须一一绑定 schedule slot、phase permit consumption 和唯一 evidence root。协调器汇总
+Screen result 必须一一绑定 execution-ledger attempt ordinal、schedule slot、phase permit consumption 和
+唯一 evidence root。协调器汇总
 只能引用 receipt digest，不能重新解释裸 stderr。`outer-stderr.bin`、receipt、diagnostic、request 与
 response leaf 都位于该 trial root，避免 40 调用覆盖或混写。
 
-## 9. Screen shadow 执行合同
+## 10. Screen shadow 执行合同
 
-Screen schedule 在 Task 9 前冻结，为 40 个预注册 trial；Task 15 只执行该 schedule。禁止 adaptive
+Screen schedule 只能在 Task 9 唯一冻结，为 8 个 task × 5 个 arm 的 40 个预注册 slot；Task 14 只能
+验证并绑定其 canonical digest，禁止生成、排序、替换或重冻结 schedule。每个 slot 还绑定 arm-specific
+decision contract：输入 schema digest、允许的 evaluator/oracle input digests、明确排除的 hidden answer/
+candidate-output/post-treatment inputs、arm-specific decision rule、threshold digest 和 expected failure
+classification。oracle 只能读取冻结的 task/arm public inputs 与预注册 evaluator inputs，不能读取同批
+candidate output 来生成 threshold 或标签。
+
+Task 15 只执行该 schedule。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
 仅当预注册合同已定义、且证据证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行一次
 mechanical replacement；replacement 仍受总模型调用硬上限 40，原失败和 replacement 都保留，且
 独立 reviewer 必须判定其合同满足。无法证明未启动模型调用时按已消费计数并停止。
 
-Screen 报告必须证明：恰好 40 个预注册 slot，至多 40 次模型调用，trial/evidence-root/Receipt/permit
-consumption 一一对应，所有派生计数守恒，无 active worker，source/runtime/route/host/Authority/
-admission digests 全程不漂移。独立 reviewer 复算报告和 receipts 后才可给 Screen shadow verdict。
+Screen 报告必须证明：恰好 40 个预注册 slot，至多 40 次模型调用，trial/evidence-root/Receipt/permit/
+execution-ledger attempt 一一对应，arm-specific oracle input/exclusion/decision/threshold digests 未漂移，
+所有派生计数守恒，无 active worker，source/runtime/route/host/Authority/risk-acceptance digests 全程不漂移。
+独立 reviewer 复算 ledger、报告和 receipts 后才可给 Screen shadow verdict，并永久 close Screen phase。
 
-## 10. 代码与提交边界
+## 11. 代码与提交边界
 
-Task 1–8 每个任务遵循 RED→GREEN→focused regression→独立 review→单独提交；review 发现的 Critical、
+Task 1–8 每个任务遵循 RED→GREEN→focused regression→full Stage-D GREEN→独立 review→单独提交；review 发现的 Critical、
 Important 必须在进入下一任务前修复并复审。Minor 默认登记并后置，只有当 Minor 影响 admission、证据
 完整性、secret boundary、replay、调用上限或 claim truthfulness 时升级为 Important，当前任务内修复。
 
-Task 9 是最后一次 runtime freeze。Task 10 以后：
+Task 1–4 依次建立 dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
+schedule decision contract；Task 5–8 才建立 dormant e4 parser/validator/integration，且 live lock 始终保持。
+Task 9 在一个最终提交里先冻结 schedule/所有 digest，最后才切换并 unlock e4 live Generation。Task 9 是
+最后一次 runtime freeze。Task 10 以后：
 
 - runtime、runtime tests、starter-pack 与 benchmark 全部只读；
 - evidence/root-state 提交不能夹带源码；
@@ -203,7 +252,7 @@ Task 9 是最后一次 runtime freeze。Task 10 以后：
 Task 0 只允许本设计、配套 implementation plan、根三文件与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-## 11. 用户/运维唯一不可代理材料
+## 12. 用户/运维唯一不可代理材料
 
 自动化可以生成非机密草案、验证 schema/digest、运行 fake-upstream 测试并准备命令，但不能替代以下
 用户/运维输入：
@@ -213,20 +262,23 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 2. exact remote 与 branch/ref 目标，以及 pushed commit 的远端 review 结论；
 3. 真实 host 上由 owner/root 产生的 deployment、bounded Home、CLI/config/resource、network guard 与
    Completion Authority evidence；凭据本身不得进入仓库或交给文档代理；
-4. provider observation 的真实采集事实和独立 admission review；当 backend epoch 不可得时只能接受
-   `accepted-not-backend-verified`，不能由代理补写 backend identity；
+4. short-lived operator risk acceptance 的 collector/operator/reviewer identity、approved acquisition method、
+   raw non-secret artifact digest、typed acquisition/review records 和 `accept-risk` verdict；backend/epoch
+   unavailable，不能由代理补写 freshness 或 backend identity；
 5. Canary 和 Screen 的一次性明确执行授权、实际非机密结果及独立 Screen reviewer verdict；
 6. 若未来进入 Formal/M2/probation，必须另给真实业务项目路径、业务任务/样本边界、owner、回滚标准与
    Deployment Experiment Protocol。当前这些材料全部不存在。
 
-## 12. 停止条件
+## 13. 停止条件
 
 任一条件成立立即停止，且不自动重试或推进：
 
 - 任何 schema、Generation、phase、source/runtime/route/host/Authority digest 不一致；
 - e3 对象进入 e4 live admission，或 historical parser 被用作 live validator；
 - evidence root 不唯一、不安全、已存在或 Receipt v3 不可完整持久化；
-- admission bundle 过期、未独立复核，或 provider observation 超出可声明范围；
+- operator risk acceptance 过期、身份/方法/raw artifact/review 不闭合，或被表述为 provider freshness/identity；
+- execution ledger reservation/commit/recovery 不原子、调用计数不确定、phase 已 closed 或试图跨 permit/restart 重开；
+- 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
 - 缺少该阶段明确用户授权，permit 不存在/失效/已消费，或调用/时间上限无法强制；
 - Canary 非 PASS：e4 terminal，Screen 不得开始；
 - Screen 任一调用无法归因、计数不守恒、超过 40，或出现未预注册 adaptive retry；
@@ -234,10 +286,11 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 - 独立 reviewer 给出 unresolved Critical/Important；
 - Task 15 review 完成，无论结果均 STOP，不进入 Formal。
 
-## 13. 验收标准
+## 14. 验收标准
 
-设计实施完成的本地标准是：e4 live validator only、e3 historical-only、Receipt v3/per-trial root、三相
-授权和 drift bundle 均有正负 TDD 覆盖；完整 Stage-D 测试、compileall、traceability、active migration、
+设计实施完成的本地标准是：e4 live validator only、e3 historical-only/readiness-v2 historical parser、
+Receipt v3/per-trial root、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
+和 operator risk acceptance 均有正负 TDD 覆盖；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
 随后无 runtime delta。
 
