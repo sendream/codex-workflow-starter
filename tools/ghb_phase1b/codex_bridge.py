@@ -128,6 +128,29 @@ class LiveBridgeRuntime:
     credential_material: str
     auth_route_contract_digest: str
 
+    def auth_route_contract(self) -> dict[str, object]:
+        """Return the exact route already rebuilt by live argv validation."""
+
+        return validate_auth_route_contract(
+            {
+                "record_type": AUTH_ROUTE_RECORD_TYPE,
+                "contract_id": AUTH_ROUTE_CONTRACT_ID,
+                "experiment_generation": self.experiment_generation,
+                "provider_id": self.provider_id,
+                "endpoint_contract_digest": self.endpoint_contract_digest,
+                "auth_mode": self.auth_mode,
+                "auth_metadata_digest": self.auth_metadata_digest,
+                "provider_home_digest": self.provider_home_digest,
+                "connect_host": self.connect_host,
+                "connect_port": self.connect_port,
+                "sni_host": self.sni_host,
+                "path_observation": self.path_observation,
+                "path_enforced": self.path_enforced,
+                "credential_material": self.credential_material,
+                "self_digest": self.auth_route_contract_digest,
+            }
+        )
+
 
 def _codex_runtime_read_root(executable: Path) -> Path:
     """Return the smallest stable runtime root needed by a sandboxed tool."""
@@ -534,6 +557,7 @@ def build_codex_argv(
     codex_home: str | Path,
     schema_path: str | Path,
     output_path: str | Path,
+    auth_route_contract: Mapping[str, object],
     model: str = BRIDGE_MODEL,
     reasoning_effort: str = BRIDGE_REASONING_EFFORT,
     codex_script: str | Path | None = None,
@@ -554,6 +578,10 @@ def build_codex_argv(
     if not home.is_absolute() or not schema.is_absolute() or not output.is_absolute():
         raise BridgeError("Codex paths must be absolute")
     _validate_route(model, reasoning_effort)
+    try:
+        route = validate_auth_route_contract(auth_route_contract)
+    except AuthRouteError as error:
+        raise BridgeError("Codex Auth Route is invalid") from error
     argv: list[str] = [codex_executable]
     if codex_script is not None:
         script = Path(codex_script)
@@ -576,7 +604,7 @@ def build_codex_argv(
                 codex_executable=executable,
                 codex_home=home,
             ),
-            *network_policy_cli_overrides(),
+            *network_policy_cli_overrides(auth_route_contract=route),
             "--output-schema",
             str(schema),
             "--output-last-message",
@@ -585,7 +613,7 @@ def build_codex_argv(
         ]
     )
     try:
-        _validate_closed_network_argv(tuple(argv))
+        _validate_closed_network_argv(tuple(argv), auth_route_contract=route)
     except NetworkPolicyError as error:
         raise BridgeError(str(error)) from error
     return tuple(argv)
@@ -594,12 +622,15 @@ def build_codex_argv(
 def validate_codex_exec_argv(
     argv: list[str] | tuple[str, ...],
     *,
+    auth_route_contract: Mapping[str, object],
     expected_codex_home: Path | None = None,
 ) -> None:
     """Expose the closed network-policy validator at the bridge boundary."""
 
     try:
-        _validate_closed_network_argv(argv)
+        _validate_closed_network_argv(
+            argv, auth_route_contract=auth_route_contract
+        )
     except NetworkPolicyError as error:
         raise BridgeError(str(error)) from error
     _validate_credential_permission_argv(
@@ -1092,11 +1123,16 @@ def run_codex_bridge(
             codex_home=codex_home,
             schema_path=schema_path,
             output_path=output_path,
+            auth_route_contract=route,
             model=model,
             reasoning_effort=reasoning_effort,
             codex_script=codex_script,
         )
-        validate_codex_exec_argv(argv, expected_codex_home=codex_home)
+        validate_codex_exec_argv(
+            argv,
+            auth_route_contract=route,
+            expected_codex_home=codex_home,
+        )
         environment = _closed_provider_environment(
             executable=executable,
             codex_home=codex_home,

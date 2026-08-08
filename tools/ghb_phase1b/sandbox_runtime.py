@@ -141,15 +141,26 @@ def build_sandbox_argv(
             EGRESS_GUARD_PROXY_PORT,
             EgressGuardError,
             egress_guard_digest,
+            egress_guard_record,
             proxy_bridge_argv,
         )
 
-        if not isinstance(egress_guard, Mapping):  # pragma: no cover - guarded above
+        if type(egress_guard) is not dict:
             raise SandboxError("live egress guard binding is invalid")
-        socket_path = egress_guard.get("socket_path")
-        proxy_port = egress_guard.get("proxy_port")
-        declared_digest = egress_guard.get("digest")
-        if not isinstance(socket_path, (str, Path)) or not Path(socket_path).is_absolute():
+        binding = dict.copy(egress_guard)
+        if set(binding) != {
+            "record_type",
+            "socket_path",
+            "proxy_port",
+            "auth_route_contract_digest",
+            "digest",
+        }:
+            raise SandboxError("live egress guard binding is invalid")
+        socket_path = binding["socket_path"]
+        proxy_port = binding["proxy_port"]
+        declared_route_digest = binding["auth_route_contract_digest"]
+        declared_digest = binding["digest"]
+        if type(socket_path) is not str or not Path(socket_path).is_absolute():
             raise SandboxError("egress guard socket path is not absolute")
         socket_file = Path(socket_path)
         try:
@@ -160,13 +171,27 @@ def build_sandbox_argv(
             raise SandboxError("egress guard binding is not a Unix socket")
         if type(proxy_port) is not int or not 1024 <= proxy_port <= 65535:
             raise SandboxError("egress guard proxy port is invalid")
-        if declared_digest != egress_guard_digest():
-            raise SandboxError("egress guard policy digest drifted")
         bridge = Path(inner[1])
         if not bridge.is_absolute() or bridge.is_symlink() or not bridge.is_file():
             raise SandboxError("Stage-D bridge entrypoint is not a regular file")
         bridge_root = bridge.parent
         _require_directory(bridge_root, "Stage-D bridge root")
+        try:
+            from .codex_bridge import BridgeError, validate_live_bridge_argv
+
+            runtime = validate_live_bridge_argv(
+                inner,
+                approved_executable=inner[0],
+                expected_entrypoint=bridge,
+            )
+            route = runtime.auth_route_contract()
+        except (BridgeError, ValueError) as error:
+            raise SandboxError("live bridge Auth Route is invalid") from error
+        if declared_route_digest != route["self_digest"]:
+            raise SandboxError("egress guard Auth Route digest drifted")
+        guard_record = egress_guard_record(auth_route_contract=route)
+        if declared_digest != egress_guard_digest(guard_record):
+            raise SandboxError("egress guard policy digest drifted")
         argv.extend(("--dir", "/opt", "--dir", "/opt/ghb-stage-d", "--dir", "/opt/ghb-stage-d/tools"))
         argv.extend(("--ro-bind", str(bridge_root), str(_RUNTIME_DEST)))
         inner[1] = str(_RUNTIME_DEST / bridge.name)

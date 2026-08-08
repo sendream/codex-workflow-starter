@@ -12,10 +12,56 @@ from pathlib import Path
 from tools.ghb_phase1b.egress_guard import (
     PROXY_MAX_CONCURRENT_CONNECTIONS,
     HostEgressGuard,
-    egress_guard_digest,
     run_proxy_bridge,
 )
 from tools.ghb_phase1b.sandbox_runtime import build_sandbox_argv
+
+
+def _valid_auth_route() -> dict[str, object]:
+    return {
+        "record_type": "stage_d_auth_egress_route_contract_v1",
+        "contract_id": "stage-d-chatgpt-route-v1",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        "provider_id": "openai",
+        "endpoint_contract_digest": "sha256:" + "1" * 64,
+        "auth_mode": "chatgpt",
+        "auth_metadata_digest": "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+        "provider_home_digest": "sha256:" + "2" * 64,
+        "connect_host": "chatgpt.com",
+        "connect_port": 443,
+        "sni_host": "chatgpt.com",
+        "path_observation": "/backend-api",
+        "path_enforced": False,
+        "credential_material": "excluded",
+        "self_digest": "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a",
+    }
+
+
+def _live_command(bridge: Path, executable: Path, home: Path) -> tuple[str, ...]:
+    route = _valid_auth_route()
+    return (
+        "/usr/bin/python3", str(bridge),
+        "--codex-executable", str(executable),
+        "--codex-home", str(home),
+        "--codex-binary-digest", "sha256:" + "0" * 64,
+        "--codex-home-digest", "sha256:" + "2" * 64,
+        "--timeout-seconds", "120",
+        "--model", "gpt-5.6-sol",
+        "--reasoning-effort", "high",
+        "--experiment-generation", str(route["experiment_generation"]),
+        "--provider-id", str(route["provider_id"]),
+        "--endpoint-contract-digest", str(route["endpoint_contract_digest"]),
+        "--auth-mode", str(route["auth_mode"]),
+        "--auth-metadata-digest", str(route["auth_metadata_digest"]),
+        "--provider-home-digest", str(route["provider_home_digest"]),
+        "--connect-host", str(route["connect_host"]),
+        "--connect-port", str(route["connect_port"]),
+        "--sni-host", str(route["sni_host"]),
+        "--path-observation", str(route["path_observation"]),
+        "--path-enforced", "false",
+        "--credential-material", str(route["credential_material"]),
+        "--auth-route-contract-digest", str(route["self_digest"]),
+    )
 
 
 class ZeroModelEgressIntegrationTests(unittest.TestCase):
@@ -45,7 +91,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 connection.sendall(b"PONG")
 
     @staticmethod
-    def _fake_bridge_source(sni_host: str = "api.openai.com") -> str:
+    def _fake_bridge_source(sni_host: str = "chatgpt.com") -> str:
         return textwrap.dedent(
             r'''
             import socket
@@ -65,8 +111,8 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
 
             with socket.create_connection(("127.0.0.1", 18080), timeout=5) as client:
                 client.sendall(
-                    b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                    b"Host: api.openai.com:443\r\n\r\n"
+                    b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                    b"Host: chatgpt.com:443\r\n\r\n"
                 )
                 response = client.recv(128)
                 if not response.startswith(b"HTTP/1.1 200"):
@@ -167,35 +213,14 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 def connector(_host: str, _port: int) -> socket.socket:
                     return socket.create_connection(("127.0.0.1", upstream_port), timeout=5)
 
-                guard = HostEgressGuard(root / "guard" / "guard.sock", connector=connector)
+                guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
                 guard.start()
                 try:
-                    command = (
-                        "/usr/bin/python3",
-                        str(bridge),
-                        "--codex-executable",
-                        str(executable),
-                        "--codex-home",
-                        str(home),
-                        "--codex-binary-digest",
-                        "sha256:" + "0" * 64,
-                        "--codex-home-digest",
-                        "sha256:" + "0" * 64,
-                        "--timeout-seconds",
-                        "5",
-                        "--model",
-                        "gpt-5.6-sol",
-                        "--reasoning-effort",
-                        "high",
-                    )
+                    command = _live_command(bridge, executable, home)
                     argv = build_sandbox_argv(
                         command,
                         workspace=workspace,
-                        egress_guard={
-                            "socket_path": guard.socket_path,
-                            "proxy_port": 18080,
-                            "digest": egress_guard_digest(),
-                        },
+                        egress_guard=guard.binding(),
                     )
                     result = subprocess.run(
                         argv,
@@ -250,27 +275,14 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 left.close()
                 return right
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", connector=connector)
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
-                command = (
-                    "/usr/bin/python3", str(bridge),
-                    "--codex-executable", str(executable),
-                    "--codex-home", str(home),
-                    "--codex-binary-digest", "sha256:" + "0" * 64,
-                    "--codex-home-digest", "sha256:" + "0" * 64,
-                    "--timeout-seconds", "5",
-                    "--model", "gpt-5.6-sol",
-                    "--reasoning-effort", "high",
-                )
+                command = _live_command(bridge, executable, home)
                 argv = build_sandbox_argv(
                     command,
                     workspace=workspace,
-                    egress_guard={
-                        "socket_path": guard.socket_path,
-                        "proxy_port": 18080,
-                        "digest": egress_guard_digest(),
-                    },
+                    egress_guard=guard.binding(),
                 )
                 result = subprocess.run(argv, cwd=workspace, capture_output=True, timeout=15, check=False)
             finally:
@@ -327,28 +339,14 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             executable.chmod(0o700)
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", connector=lambda *_: self.fail("proxy was not expected"))
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("proxy was not expected"))
             guard.start()
             try:
-                command = (
-                    "/usr/bin/python3",
-                    str(bridge),
-                    "--codex-executable", str(executable),
-                    "--codex-home", str(home),
-                    "--codex-binary-digest", "sha256:" + "0" * 64,
-                    "--codex-home-digest", "sha256:" + "0" * 64,
-                    "--timeout-seconds", "5",
-                    "--model", "gpt-5.6-sol",
-                    "--reasoning-effort", "high",
-                )
+                command = _live_command(bridge, executable, home)
                 argv = build_sandbox_argv(
                     command,
                     workspace=workspace,
-                    egress_guard={
-                        "socket_path": guard.socket_path,
-                        "proxy_port": 18080,
-                        "digest": egress_guard_digest(),
-                    },
+                    egress_guard=guard.binding(),
                 )
                 result = subprocess.run(argv, cwd=workspace, capture_output=True, timeout=15, check=False)
             finally:
@@ -360,7 +358,7 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
         self.assertIn(b"direct-bypass-blocked", result.stdout)
         self.assertFalse(host_reached.is_set())
 
-    def test_bwrap_unshared_network_rejects_host_ipv6_and_udp_bypass(self) -> None:
+    def test_bwrap_unshared_network_rejects_ipv4_ipv6_udp_dns_and_unix_bypass(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-bypass-matrix-") as raw:
             root = Path(raw)
             workspace = root / "workspace"
@@ -388,7 +386,19 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             udp.bind(("127.0.0.1", 0))
             udp.settimeout(0.2)
             udp_port = udp.getsockname()[1]
-            reached = {"tcp4": threading.Event(), "tcp6": threading.Event(), "udp": threading.Event()}
+            dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            dns.bind(("127.0.0.53", 0))
+            dns.settimeout(0.2)
+            dns_port = dns.getsockname()[1]
+            unix_path = root / "host-bypass.sock"
+            unix_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            unix_listener.bind(str(unix_path))
+            unix_listener.listen(1)
+            unix_listener.settimeout(0.2)
+            reached = {
+                key: threading.Event()
+                for key in ("tcp4", "tcp6", "udp", "dns", "unix")
+            }
 
             def observe_tcp(listener: socket.socket, key: str) -> None:
                 try:
@@ -398,21 +408,31 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 reached[key].set()
                 connection.close()
 
-            def observe_udp() -> None:
+            def observe_datagram(listener: socket.socket, key: str) -> None:
                 try:
-                    _payload, address = udp.recvfrom(128)
+                    _payload, address = listener.recvfrom(128)
                 except (socket.timeout, OSError):
                     return
-                reached["udp"].set()
+                reached[key].set()
                 try:
-                    udp.sendto(b"unexpected-host-response", address)
+                    listener.sendto(b"unexpected-host-response", address)
                 except OSError:
                     pass
+
+            def observe_unix() -> None:
+                try:
+                    connection, _ = unix_listener.accept()
+                except (socket.timeout, OSError):
+                    return
+                reached["unix"].set()
+                connection.close()
 
             threads = [
                 threading.Thread(target=observe_tcp, args=(tcp4, "tcp4"), daemon=True),
                 threading.Thread(target=observe_tcp, args=(tcp6, "tcp6"), daemon=True),
-                threading.Thread(target=observe_udp, daemon=True),
+                threading.Thread(target=observe_datagram, args=(udp, "udp"), daemon=True),
+                threading.Thread(target=observe_datagram, args=(dns, "dns"), daemon=True),
+                threading.Thread(target=observe_unix, daemon=True),
             ]
             for thread in threads:
                 thread.start()
@@ -429,7 +449,13 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 "try:\n"
                 f"    udp=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); udp.settimeout(.3); udp.sendto(b'x', ('127.0.0.1', {udp_port})); udp.recvfrom(128)\n"
                 "except OSError:\n    blocked.append('udp')\n"
-                "if len(blocked) == 3:\n    print('direct-matrix-blocked', flush=True); raise SystemExit(0)\n"
+                "try:\n"
+                f"    dns=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); dns.settimeout(.3); dns.sendto(b'x', ('127.0.0.53', {dns_port})); dns.recvfrom(128)\n"
+                "except OSError:\n    blocked.append('dns')\n"
+                "try:\n"
+                f"    unix=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); unix.settimeout(.3); unix.connect({str(unix_path)!r})\n"
+                "except OSError:\n    blocked.append('unix')\n"
+                "if len(blocked) == 5:\n    print('direct-matrix-blocked', flush=True); raise SystemExit(0)\n"
                 "raise SystemExit(24)\n",
                 encoding="utf-8",
             )
@@ -440,28 +466,16 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             executable.chmod(0o700)
             guard = HostEgressGuard(
                 root / "guard" / "guard.sock",
+                auth_route_contract=_valid_auth_route(),
                 connector=lambda *_: self.fail("proxy was not expected"),
             )
             guard.start()
             try:
-                command = (
-                    "/usr/bin/python3", str(bridge),
-                    "--codex-executable", str(executable),
-                    "--codex-home", str(home),
-                    "--codex-binary-digest", "sha256:" + "0" * 64,
-                    "--codex-home-digest", "sha256:" + "0" * 64,
-                    "--timeout-seconds", "5",
-                    "--model", "gpt-5.6-sol",
-                    "--reasoning-effort", "high",
-                )
+                command = _live_command(bridge, executable, home)
                 argv = build_sandbox_argv(
                     command,
                     workspace=workspace,
-                    egress_guard={
-                        "socket_path": guard.socket_path,
-                        "proxy_port": 18080,
-                        "digest": egress_guard_digest(),
-                    },
+                    egress_guard=guard.binding(),
                 )
                 result = subprocess.run(argv, cwd=workspace, capture_output=True, timeout=15, check=False)
             finally:
@@ -469,6 +483,8 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
                 tcp4.close()
                 tcp6.close()
                 udp.close()
+                dns.close()
+                unix_listener.close()
                 for thread in threads:
                     thread.join(timeout=1)
 
@@ -503,27 +519,14 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             executable.chmod(0o700)
 
-            guard = HostEgressGuard(root / "guard" / "guard.sock", connector=lambda *_: self.fail("denied target connected"))
+            guard = HostEgressGuard(root / "guard" / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("denied target connected"))
             guard.start()
             try:
-                command = (
-                    "/usr/bin/python3", str(bridge),
-                    "--codex-executable", str(executable),
-                    "--codex-home", str(home),
-                    "--codex-binary-digest", "sha256:" + "0" * 64,
-                    "--codex-home-digest", "sha256:" + "0" * 64,
-                    "--timeout-seconds", "5",
-                    "--model", "gpt-5.6-sol",
-                    "--reasoning-effort", "high",
-                )
+                command = _live_command(bridge, executable, home)
                 argv = build_sandbox_argv(
                     command,
                     workspace=workspace,
-                    egress_guard={
-                        "socket_path": guard.socket_path,
-                        "proxy_port": 18080,
-                        "digest": egress_guard_digest(),
-                    },
+                    egress_guard=guard.binding(),
                 )
                 result = subprocess.run(argv, cwd=workspace, capture_output=True, timeout=15, check=False)
             finally:

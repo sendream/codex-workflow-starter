@@ -813,11 +813,13 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertIn(mock.call(12345, signal.SIGKILL), killpg.call_args_list)
 
     def test_argv_freezes_model_effort_and_safe_cli_flags(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
         argv = build_codex_argv(
             codex_executable="/opt/codex",
             codex_home="/opt/codex-home",
             schema_path="/tmp/schema.json",
             output_path="/tmp/result.json",
+            auth_route_contract=route,
         )
         self.assertEqual(argv[0], "/opt/codex")
         self.assertIn("exec", argv)
@@ -842,27 +844,31 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertNotIn("gpt-5.6-terra", argv)
 
     def test_legacy_sandbox_cannot_bypass_the_credential_permission_profile(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
         argv = list(build_codex_argv(
             codex_executable="/opt/codex",
             codex_home="/opt/codex-home",
             schema_path="/tmp/schema.json",
             output_path="/tmp/result.json",
+            auth_route_contract=route,
         ))
         argv[argv.index("exec") + 1:argv.index("exec") + 1] = ["--sandbox", "read-only"]
         with self.assertRaises(BridgeError):
-            validate_codex_exec_argv(tuple(argv))
+            validate_codex_exec_argv(tuple(argv), auth_route_contract=route)
 
-    def test_argv_binds_closed_openai_network_policy(self) -> None:
+    def test_argv_binds_closed_chatgpt_network_policy(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
         argv = build_codex_argv(
             codex_executable="/opt/codex",
             codex_home="/opt/codex-home",
             schema_path="/tmp/schema.json",
             output_path="/tmp/result.json",
+            auth_route_contract=route,
         )
         joined = "\x00".join(argv)
         expected = (
             'features.network_proxy.enabled=true',
-            'features.network_proxy.domains."api.openai.com"="allow"',
+            'features.network_proxy.domains."chatgpt.com"="allow"',
             'features.network_proxy.allow_upstream_proxy=false',
             'features.network_proxy.enable_socks5=false',
             'features.network_proxy.enable_socks5_udp=false',
@@ -871,34 +877,58 @@ class CodexBridgeTests(unittest.TestCase):
             'features.network_proxy.dangerously_allow_all_unix_sockets=false',
             'default_permissions="stage_d_canary"',
             'permissions.stage_d_canary.network.enabled=true',
-            'permissions.stage_d_canary.network.domains."api.openai.com"="allow"',
+            'permissions.stage_d_canary.network.domains."chatgpt.com"="allow"',
             'permissions.stage_d_canary.network.allow_upstream_proxy=false',
         )
         for fragment in expected:
             self.assertIn(fragment, joined)
 
     def test_codex_exec_argv_without_closed_network_policy_is_rejected(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
         argv = list(build_codex_argv(
             codex_executable="/opt/codex",
             codex_home="/opt/codex-home",
             schema_path="/tmp/schema.json",
             output_path="/tmp/result.json",
+            auth_route_contract=route,
         ))
         argv = [item for item in argv if "network_proxy" not in item and "stage_d_canary" not in item]
         with self.assertRaises(BridgeError):
-            validate_codex_exec_argv(tuple(argv))
+            validate_codex_exec_argv(tuple(argv), auth_route_contract=route)
 
     def test_codex_exec_argv_with_widened_network_domain_is_rejected(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
         argv = list(build_codex_argv(
             codex_executable="/opt/codex",
             codex_home="/opt/codex-home",
             schema_path="/tmp/schema.json",
             output_path="/tmp/result.json",
+            auth_route_contract=route,
         ))
-        index = argv.index('features.network_proxy.domains."api.openai.com"="allow"')
+        index = argv.index('features.network_proxy.domains."chatgpt.com"="allow"')
         argv[index] = 'features.network_proxy.domains."example.com"="allow"'
         with self.assertRaises(BridgeError):
-            validate_codex_exec_argv(tuple(argv))
+            validate_codex_exec_argv(tuple(argv), auth_route_contract=route)
+
+    def test_codex_argv_rejects_missing_or_drifted_auth_route(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
+        with self.assertRaises(TypeError):
+            build_codex_argv(
+                codex_executable="/opt/codex",
+                codex_home="/opt/codex-home",
+                schema_path="/tmp/schema.json",
+                output_path="/tmp/result.json",
+            )
+        drifted = dict(route)
+        drifted["self_digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(BridgeError):
+            build_codex_argv(
+                codex_executable="/opt/codex",
+                codex_home="/opt/codex-home",
+                schema_path="/tmp/schema.json",
+                output_path="/tmp/result.json",
+                auth_route_contract=drifted,
+            )
 
     def test_argv_can_bind_a_new_sol_high_route_explicitly(self) -> None:
         argv = build_codex_argv(
@@ -908,6 +938,7 @@ class CodexBridgeTests(unittest.TestCase):
             output_path="/tmp/result.json",
             model="gpt-5.6-sol",
             reasoning_effort="high",
+            auth_route_contract=_route_contract("sha256:" + "2" * 64),
         )
         self.assertIn("gpt-5.6-sol", argv)
         self.assertIn('model_reasoning_effort="high"', argv)

@@ -93,14 +93,16 @@ def validate_runtime_artifacts(
             raise ManifestError(f"runtime {name} contract must be a non-empty object")
     endpoint = runtime_artifacts["endpoint"]
     _validate_endpoint_runtime_artifact(endpoint, packet)
-    _validate_configuration_runtime_artifact(runtime_artifacts["configuration"], packet)
-    _validate_resource_runtime_artifact(runtime_artifacts["resource"])
     route = _validate_auth_route_runtime_artifact(
         runtime_artifacts["auth_route"],
         packet=packet,
         endpoint=endpoint,
         configuration=runtime_artifacts["configuration"],
     )
+    _validate_configuration_runtime_artifact(
+        runtime_artifacts["configuration"], packet, route
+    )
+    _validate_resource_runtime_artifact(runtime_artifacts["resource"])
     authority = runtime_artifacts["authority"]
     if not isinstance(authority, Mapping) or set(authority) != {"contract", "evidence"}:
         raise ManifestError("runtime authority artifact fields are not closed")
@@ -172,7 +174,9 @@ def _validate_endpoint_runtime_artifact(
 
 
 def _validate_configuration_runtime_artifact(
-    value: object, packet: Mapping[str, object]
+    value: object,
+    packet: Mapping[str, object],
+    auth_route_contract: Mapping[str, object],
 ) -> None:
     if not isinstance(value, Mapping):
         raise ManifestError("runtime configuration contract must be an object")
@@ -211,13 +215,19 @@ def _validate_configuration_runtime_artifact(
     }:
         raise ManifestError("runtime Provider Home policy drifted")
     try:
-        validate_network_policy_record(value["network_policy"])
+        validate_network_policy_record(
+            value["network_policy"],
+            auth_route_contract=auth_route_contract,
+        )
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
     if value["network_policy_digest"] != network_policy_digest(value["network_policy"]):
         raise ManifestError("runtime network policy digest drifted")
     try:
-        validate_egress_guard_record(value["egress_guard"])
+        validate_egress_guard_record(
+            value["egress_guard"],
+            auth_route_contract=auth_route_contract,
+        )
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
     if value["egress_guard_digest"] != egress_guard_digest(value["egress_guard"]):

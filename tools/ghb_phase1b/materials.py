@@ -408,7 +408,11 @@ def _validate_endpoint_artifact(value: object) -> None:
         raise MaterialsError("endpoint credential_material must be excluded")
 
 
-def _validate_configuration_artifact(value: object, endpoint_contract: Mapping[str, object]) -> None:
+def _validate_configuration_artifact(
+    value: object,
+    endpoint_contract: Mapping[str, object],
+    auth_route_contract: Mapping[str, object],
+) -> None:
     artifact = _require_mapping(value, "contracts.configuration.artifact")
     _closed(artifact, _CONFIGURATION_ARTIFACT_FIELDS, "contracts.configuration.artifact")
     if artifact["record_type"] != "stage_d_configuration_contract_v1":
@@ -442,13 +446,19 @@ def _validate_configuration_artifact(value: object, endpoint_contract: Mapping[s
     if home_policy != {"allowed_files": ["auth.json", "config.toml"], "content_status": "excluded"}:
         raise MaterialsError("configuration Provider Home policy drifted")
     try:
-        validate_network_policy_record(artifact["network_policy"])
+        validate_network_policy_record(
+            artifact["network_policy"],
+            auth_route_contract=auth_route_contract,
+        )
     except (TypeError, ValueError) as error:
         raise MaterialsError(str(error)) from error
     if artifact["network_policy_digest"] != network_policy_digest(artifact["network_policy"]):
         raise MaterialsError("configuration network policy digest drifted")
     try:
-        validate_egress_guard_record(artifact["egress_guard"])
+        validate_egress_guard_record(
+            artifact["egress_guard"],
+            auth_route_contract=auth_route_contract,
+        )
     except (TypeError, ValueError) as error:
         raise MaterialsError(str(error)) from error
     if artifact["egress_guard_digest"] != egress_guard_digest(artifact["egress_guard"]):
@@ -526,6 +536,16 @@ def _validate_contracts(
     contracts = _require_mapping(value, "contracts")
     if set(contracts) != set(_CONTRACT_NAMES):
         raise MaterialsError("contracts must contain endpoint/configuration/resource/auth_route")
+    auth_route_contract = _require_mapping(
+        contracts["auth_route"], "contracts.auth_route"
+    )
+    auth_route_artifact = auth_route_contract.get("artifact")
+    if auth_route_artifact is None:
+        raise MaterialsError("auth route contract is required")
+    try:
+        normalized_route = validate_auth_route_contract(auth_route_artifact)
+    except (AuthRouteError, TypeError, ValueError) as error:
+        raise MaterialsError("auth route contract is invalid") from error
     for name in _CONTRACT_NAMES:
         contract = _require_mapping(contracts[name], f"contracts.{name}")
         _closed(contract, _CONTRACT_FIELDS, f"contracts.{name}")
@@ -547,14 +567,15 @@ def _validate_contracts(
             if name == "endpoint":
                 _validate_endpoint_artifact(artifact)
             elif name == "configuration":
-                _validate_configuration_artifact(artifact, contracts["endpoint"])
+                _validate_configuration_artifact(
+                    artifact,
+                    contracts["endpoint"],
+                    normalized_route,
+                )
             elif name == "resource":
                 _validate_resource_artifact(artifact)
-    auth_route = contracts["auth_route"]
-    if auth_route["artifact"] is None:
-        raise MaterialsError("auth route contract is required")
     _validate_auth_route_artifact(
-        auth_route["artifact"],
+        normalized_route,
         endpoint_contract=contracts["endpoint"],
         configuration_contract=contracts["configuration"],
         identity=identity,

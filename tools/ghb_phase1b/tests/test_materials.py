@@ -14,6 +14,8 @@ from tools.ghb_phase1b.materials import (
     validate_materials_draft,
 )
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
+from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
+from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
 
 
 TEMPLATE = Path(__file__).parents[3] / "docs/evidence/20260804-ghb-stage-d-canary-materials-template.json"
@@ -60,6 +62,12 @@ def _valid_e3_materials() -> dict[str, object]:
     configuration = value["contracts"]["configuration"]["artifact"]
     configuration["experiment_generation"] = E3_GENERATION
     configuration["auth_route_contract_digest"] = AUTH_ROUTE_DIGEST
+    policy = network_policy_record(auth_route_contract=route)
+    guard = egress_guard_record(auth_route_contract=route)
+    configuration["network_policy"] = policy
+    configuration["network_policy_digest"] = network_policy_digest(policy)
+    configuration["egress_guard"] = guard
+    configuration["egress_guard_digest"] = egress_guard_digest(guard)
     value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
     value["runtime"]["approved_argv"].extend(
         [
@@ -102,6 +110,12 @@ def _rebind_auth_route(value: dict[str, object]) -> None:
     value["contracts"]["auth_route"]["digest"] = route["self_digest"]
     configuration = value["contracts"]["configuration"]["artifact"]
     configuration["auth_route_contract_digest"] = route["self_digest"]
+    policy = network_policy_record(auth_route_contract=route)
+    guard = egress_guard_record(auth_route_contract=route)
+    configuration["network_policy"] = policy
+    configuration["network_policy_digest"] = network_policy_digest(policy)
+    configuration["egress_guard"] = guard
+    configuration["egress_guard_digest"] = egress_guard_digest(guard)
     value["contracts"]["configuration"]["digest"] = canonical_material_digest(configuration)
     argv = value["runtime"]["approved_argv"]
     argv[argv.index("--endpoint-contract-digest") + 1] = route["endpoint_contract_digest"]

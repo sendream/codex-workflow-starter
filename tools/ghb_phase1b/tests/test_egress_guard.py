@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from tools.ghb_phase1b import egress_guard as egress_guard_module
+from tools.ghb_phase1b.auth_route import auth_route_contract_digest
 from tools.ghb_phase1b.egress_guard import (
     EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS,
     EGRESS_GUARD_MAX_CONNECTIONS,
@@ -20,7 +21,38 @@ from tools.ghb_phase1b.egress_guard import (
     egress_guard_record,
     validate_connect_authority,
 )
+from tools.ghb_phase1b.network_policy import (
+    NetworkPolicyError,
+    network_policy_cli_overrides,
+    network_policy_record,
+    validate_codex_exec_argv,
+    validate_network_policy_record,
+)
 from tools.ghb_phase1b.sandbox_runtime import SandboxError, build_sandbox_argv
+
+
+def _valid_auth_route() -> dict[str, object]:
+    return {
+        "record_type": "stage_d_auth_egress_route_contract_v1",
+        "contract_id": "stage-d-chatgpt-route-v1",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        "provider_id": "openai",
+        "endpoint_contract_digest": "sha256:" + "1" * 64,
+        "auth_mode": "chatgpt",
+        "auth_metadata_digest": (
+            "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
+        ),
+        "provider_home_digest": "sha256:" + "2" * 64,
+        "connect_host": "chatgpt.com",
+        "connect_port": 443,
+        "sni_host": "chatgpt.com",
+        "path_observation": "/backend-api",
+        "path_enforced": False,
+        "credential_material": "excluded",
+        "self_digest": (
+            "sha256:8389165bc6585e33cb03d3428c67c077a35583b65e12b105877888ecd1833f8a"
+        ),
+    }
 
 
 class EgressGuardTests(unittest.TestCase):
@@ -42,8 +74,8 @@ class EgressGuardTests(unittest.TestCase):
     def _open_tunnel(client: socket.socket, socket_path: Path) -> None:
         client.connect(str(socket_path))
         client.sendall(
-            b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-            b"Host: api.openai.com:443\r\n\r\n"
+            b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+            b"Host: chatgpt.com:443\r\n\r\n"
         )
         response = client.recv(128)
         if not response.startswith(b"HTTP/1.1 200"):
@@ -66,13 +98,78 @@ class EgressGuardTests(unittest.TestCase):
         return b"\x16\x03\x03" + len(handshake).to_bytes(2, "big") + handshake
 
     def test_record_is_closed_and_digest_bound(self) -> None:
-        record = egress_guard_record()
-        self.assertEqual(record["record_type"], "stage_d_egress_guard_v1")
+        route = _valid_auth_route()
+        record = egress_guard_record(auth_route_contract=route)
+        self.assertEqual(record["record_type"], "stage_d_egress_guard_v2")
+        self.assertEqual(record["guard_id"], "stage-d-chatgpt-egress-guard-v2")
+        self.assertEqual(
+            record["auth_route_contract_digest"], auth_route_contract_digest(route)
+        )
+        self.assertEqual(record["allowed_targets"], [{"scheme": "https", "host": "chatgpt.com", "port": 443}])
+        self.assertEqual(record["upstream"]["sni_required"], "chatgpt.com")
+        self.assertNotIn("path", record)
+        self.assertNotIn("path_observation", record)
+        self.assertNotIn("path_enforced", record)
         self.assertTrue(record["deny_default"])
         self.assertEqual(egress_guard_digest(record), record["self_digest"])
 
+        validate_egress_guard_record = egress_guard_module.validate_egress_guard_record
+        validate_egress_guard_record(record, auth_route_contract=route)
+
+        for old_field, old_value in (
+            ("record_type", "stage_d_egress_guard_v1"),
+            ("guard_id", "stage-d-openai-connect-guard-v1"),
+        ):
+            with self.subTest(old_field=old_field):
+                drifted = dict(record)
+                drifted[old_field] = old_value
+                drifted["self_digest"] = egress_guard_digest(drifted)
+                with self.assertRaises(EgressGuardError):
+                    validate_egress_guard_record(drifted, auth_route_contract=route)
+
+    def test_network_policy_is_route_bound_v2_with_exact_ordered_overrides(self) -> None:
+        route = _valid_auth_route()
+        record = network_policy_record(auth_route_contract=route)
+        self.assertEqual(record["record_type"], "stage_d_openai_network_policy_v2")
+        self.assertEqual(record["policy_id"], "stage-d-canary-chatgpt-endpoint-only-v2")
+        self.assertEqual(record["allowed_domains"], ["chatgpt.com"])
+        self.assertEqual(record["auth_route_contract_digest"], route["self_digest"])
+        validate_network_policy_record(record, auth_route_contract=route)
+        overrides = network_policy_cli_overrides(auth_route_contract=route)
+        expected = (
+            "features.network_proxy.enabled=true",
+            'features.network_proxy.domains."chatgpt.com"="allow"',
+            "features.network_proxy.allow_upstream_proxy=false",
+            "features.network_proxy.enable_socks5=false",
+            "features.network_proxy.enable_socks5_udp=false",
+            "features.network_proxy.allow_local_binding=false",
+            "features.network_proxy.dangerously_allow_non_loopback_proxy=false",
+            "features.network_proxy.dangerously_allow_all_unix_sockets=false",
+            'default_permissions="stage_d_canary"',
+            "permissions.stage_d_canary.network.enabled=true",
+            'permissions.stage_d_canary.network.domains."chatgpt.com"="allow"',
+            "permissions.stage_d_canary.network.allow_upstream_proxy=false",
+            "permissions.stage_d_canary.network.enable_socks5=false",
+            "permissions.stage_d_canary.network.enable_socks5_udp=false",
+            "permissions.stage_d_canary.network.allow_local_binding=false",
+            "permissions.stage_d_canary.network.dangerously_allow_non_loopback_proxy=false",
+            "permissions.stage_d_canary.network.dangerously_allow_all_unix_sockets=false",
+        )
+        self.assertEqual(overrides[1::2], expected)
+        validate_codex_exec_argv(overrides, auth_route_contract=route)
+
+        for old_field, old_value in (
+            ("record_type", "stage_d_openai_network_policy_v1"),
+            ("policy_id", "stage-d-canary-openai-endpoint-only-v1"),
+        ):
+            with self.subTest(old_field=old_field):
+                drifted = dict(record)
+                drifted[old_field] = old_value
+                with self.assertRaises(NetworkPolicyError):
+                    validate_network_policy_record(drifted, auth_route_contract=route)
+
     def test_record_binds_runtime_connection_byte_time_and_shutdown_quotas(self) -> None:
-        quotas = egress_guard_record()["host_socket"]
+        quotas = egress_guard_record(auth_route_contract=_valid_auth_route())["host_socket"]
         self.assertTrue(
             {
                 "max_connections",
@@ -97,10 +194,18 @@ class EgressGuardTests(unittest.TestCase):
         self.assertGreater(quotas["max_connection_seconds"], 0)
         self.assertGreater(quotas["shutdown_grace_seconds"], 0)
 
-    def test_connect_authority_allows_only_openai_tls_endpoint(self) -> None:
-        self.assertEqual(validate_connect_authority("api.openai.com:443"), ("api.openai.com", 443))
+    def test_connect_authority_allows_only_chatgpt_tls_endpoint(self) -> None:
+        route = _valid_auth_route()
+        self.assertEqual(
+            validate_connect_authority("chatgpt.com:443", auth_route_contract=route),
+            ("chatgpt.com", 443),
+        )
         for value in (
             "example.com:443",
+            "api.openai.com:443",
+            "*.chatgpt.com:443",
+            "chatgpt.com,api.openai.com:443",
+            "chatgpt.com:80",
             "api.openai.com:80",
             "127.0.0.1:443",
             "[::1]:443",
@@ -110,23 +215,46 @@ class EgressGuardTests(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 with self.assertRaises(EgressGuardError):
-                    validate_connect_authority(value)
+                    validate_connect_authority(value, auth_route_contract=route)
+
+    def test_guard_requires_an_explicit_validated_route_and_rejects_digest_drift(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ghb-egress-route-") as raw:
+            with self.assertRaises(TypeError):
+                HostEgressGuard(Path(raw) / "missing-route.sock")
+            drifted = _valid_auth_route()
+            drifted["self_digest"] = "sha256:" + "0" * 64
+            with self.assertRaises(EgressGuardError):
+                HostEgressGuard(
+                    Path(raw) / "drifted-route.sock",
+                    auth_route_contract=drifted,
+                )
 
     def test_host_guard_denies_non_allowlisted_target_without_upstream_call(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=lambda *_: self.fail("denied target connected"))
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=lambda *_: self.fail("denied target connected"))
             guard.start()
             try:
-                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-                    client.connect(str(guard.socket_path))
-                    client.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
-                    self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 403"))
+                denied_requests = (
+                    b"CONNECT api.openai.com:443 HTTP/1.1\r\nHost: api.openai.com:443\r\n\r\n",
+                    b"CONNECT *.chatgpt.com:443 HTTP/1.1\r\nHost: *.chatgpt.com:443\r\n\r\n",
+                    b"CONNECT chatgpt.com:80 HTTP/1.1\r\nHost: chatgpt.com:80\r\n\r\n",
+                    b"CONNECT 127.0.0.1:443 HTTP/1.1\r\nHost: 127.0.0.1:443\r\n\r\n",
+                    b"CONNECT [::1]:443 HTTP/1.1\r\nHost: [::1]:443\r\n\r\n",
+                    b"CONNECT chatgpt.com:443 HTTP/1.1\r\nHost: chatgpt.com:443\r\nHost: api.openai.com:443\r\n\r\n",
+                )
+                for request in denied_requests:
+                    with self.subTest(request=request), socket.socket(
+                        socket.AF_UNIX, socket.SOCK_STREAM
+                    ) as client:
+                        client.connect(str(guard.socket_path))
+                        client.sendall(request)
+                        self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 403"))
             finally:
                 guard.close()
 
     def test_default_connector_rejects_non_global_dns_results(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock")
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
             with mock.patch(
                 "socket.getaddrinfo",
                 return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
@@ -136,8 +264,8 @@ class EgressGuardTests(unittest.TestCase):
                     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                         client.connect(str(guard.socket_path))
                         client.sendall(
-                            b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                            b"Host: api.openai.com:443\r\n\r\n"
+                            b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                            b"Host: chatgpt.com:443\r\n\r\n"
                         )
                         self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 502"))
                 finally:
@@ -147,6 +275,7 @@ class EgressGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
             guard = HostEgressGuard(
                 Path(raw) / "guard.sock",
+                auth_route_contract=_valid_auth_route(),
                 connector=lambda *_: self.fail("denied target connected"),
             )
             guard.start()
@@ -179,7 +308,7 @@ class EgressGuardTests(unittest.TestCase):
 
         clients: list[socket.socket] = []
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 for _ in range(EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS):
@@ -187,15 +316,15 @@ class EgressGuardTests(unittest.TestCase):
                     clients.append(client)
                     client.connect(str(guard.socket_path))
                     client.sendall(
-                        b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                        b"Host: api.openai.com:443\r\n\r\n"
+                        b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                        b"Host: chatgpt.com:443\r\n\r\n"
                     )
                     self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 200"))
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as rejected:
                     rejected.connect(str(guard.socket_path))
                     rejected.sendall(
-                        b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                        b"Host: api.openai.com:443\r\n\r\n"
+                        b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                        b"Host: chatgpt.com:443\r\n\r\n"
                     )
                     self.assertTrue(rejected.recv(128).startswith(b"HTTP/1.1 429"))
                 self.assertEqual(len(upstream_peers), EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS)
@@ -207,7 +336,7 @@ class EgressGuardTests(unittest.TestCase):
                     peer.close()
 
     def test_host_guard_enforces_per_connection_bytes_across_both_directions(self) -> None:
-        hello = self._client_hello("api.openai.com")
+        hello = self._client_hello("chatgpt.com")
         byte_limit = len(hello) + 5
         upstream_peers: list[socket.socket] = []
 
@@ -220,7 +349,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             byte_limit,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -236,7 +365,7 @@ class EgressGuardTests(unittest.TestCase):
                     peer.close()
 
     def test_host_guard_enforces_total_bytes_across_connections(self) -> None:
-        hello = self._client_hello("api.openai.com")
+        hello = self._client_hello("chatgpt.com")
         total_limit = len(hello) * 2 + 3
         upstream_peers: list[socket.socket] = []
 
@@ -249,7 +378,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_TOTAL_BYTES",
             total_limit,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 forwarded: list[bytes] = []
@@ -263,8 +392,8 @@ class EgressGuardTests(unittest.TestCase):
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as rejected:
                     rejected.connect(str(guard.socket_path))
                     rejected.sendall(
-                        b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                        b"Host: api.openai.com:443\r\n\r\n"
+                        b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                        b"Host: chatgpt.com:443\r\n\r\n"
                     )
                     self.assertTrue(rejected.recv(128).startswith(b"HTTP/1.1 429"))
                 self.assertEqual(len(upstream_peers), 2)
@@ -285,7 +414,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_CONNECTION_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -324,14 +453,14 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_CONNECTION_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                     client.connect(str(guard.socket_path))
                     client.sendall(
-                        b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                        b"Host: api.openai.com:443\r\n\r\n"
+                        b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                        b"Host: chatgpt.com:443\r\n\r\n"
                     )
                     self.assertTrue(connector_started.wait(timeout=0.5))
                     client.settimeout(0.5)
@@ -364,7 +493,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS",
             0.1,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 for _ in range(EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS):
@@ -393,7 +522,7 @@ class EgressGuardTests(unittest.TestCase):
                     guard.close()
 
     def test_receipt_counters_are_digest_bound_and_cross_validated(self) -> None:
-        hello = self._client_hello("api.openai.com")
+        hello = self._client_hello("chatgpt.com")
         upstream_peers: list[socket.socket] = []
 
         def connector(_host: str, _port: int) -> socket.socket:
@@ -405,7 +534,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             len(hello) + 5,
         ), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -443,7 +572,7 @@ class EgressGuardTests(unittest.TestCase):
             "tools.ghb_phase1b.egress_guard.EGRESS_GUARD_MAX_BYTES_PER_CONNECTION",
             len(hello) + 5,
         ):
-            validator(receipt)
+            validator(receipt, auth_route_contract=_valid_auth_route())
         counters = receipt["counters"]
         self.assertEqual(receipt["state"], "closed")
         self.assertEqual(counters["connections_admitted"], 3)
@@ -466,32 +595,36 @@ class EgressGuardTests(unittest.TestCase):
             len(hello) + 5,
         ):
             with self.assertRaises(EgressGuardError):
-                validator(tampered)
+                validator(tampered, auth_route_contract=_valid_auth_route())
 
     def test_receipt_rejects_policy_digest_drift_even_with_recomputed_self_digest(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock")
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
             receipt = guard.receipt()
         receipt["policy_digest"] = "sha256:" + "f" * 64
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
         with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(receipt)
+            egress_guard_module.validate_egress_guard_receipt(
+                receipt, auth_route_contract=_valid_auth_route()
+            )
 
     def test_receipt_rejects_limit_drift_even_with_recomputed_self_digest(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock")
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
             receipt = guard.receipt()
         receipt["limits"] = dict(receipt["limits"])
         receipt["limits"]["max_connections"] += 1
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
         with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(receipt)
+            egress_guard_module.validate_egress_guard_receipt(
+                receipt, auth_route_contract=_valid_auth_route()
+            )
 
     def test_receipt_rejects_every_policy_limit_drift(self) -> None:
-        expected = egress_guard_record()["host_socket"]
+        expected = egress_guard_record(auth_route_contract=_valid_auth_route())["host_socket"]
         for field in sorted(_RECEIPT_LIMIT_FIELDS):
             with self.subTest(field=field), tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-                guard = HostEgressGuard(Path(raw) / "guard.sock")
+                guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
                 receipt = guard.receipt()
                 limits = dict(receipt["limits"])
                 original = limits[field]
@@ -499,12 +632,14 @@ class EgressGuardTests(unittest.TestCase):
                 receipt["limits"] = limits
                 receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
                 with self.assertRaises(EgressGuardError):
-                    egress_guard_module.validate_egress_guard_receipt(receipt)
+                    egress_guard_module.validate_egress_guard_receipt(
+                        receipt, auth_route_contract=_valid_auth_route()
+                    )
                 self.assertEqual(expected[field], original)
 
     def test_receipt_rejects_closed_state_with_live_worker(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock")
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route())
             receipt = guard.receipt()
         receipt["state"] = "closed"
         receipt["counters"] = dict(receipt["counters"])
@@ -513,9 +648,11 @@ class EgressGuardTests(unittest.TestCase):
         receipt["counters"]["workers_alive"] = 1
         receipt["self_digest"] = egress_guard_module.egress_guard_receipt_digest(receipt)
         with self.assertRaises(EgressGuardError):
-            egress_guard_module.validate_egress_guard_receipt(receipt)
+            egress_guard_module.validate_egress_guard_receipt(
+                receipt, auth_route_contract=_valid_auth_route()
+            )
 
-    def test_host_guard_requires_exact_openai_sni_after_connect(self) -> None:
+    def test_host_guard_requires_exact_chatgpt_sni_after_connect(self) -> None:
         upstream_peers: list[socket.socket] = []
 
         def connector(_host: str, _port: int) -> socket.socket:
@@ -524,12 +661,12 @@ class EgressGuardTests(unittest.TestCase):
             return right
 
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                     client.connect(str(guard.socket_path))
-                    client.sendall(b"CONNECT api.openai.com:443 HTTP/1.1\r\nHost: api.openai.com:443\r\n\r\n")
+                    client.sendall(b"CONNECT chatgpt.com:443 HTTP/1.1\r\nHost: chatgpt.com:443\r\n\r\n")
                     self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 200"))
                     client.sendall(self._client_hello("example.com"))
                     self.assertTrue(client.recv(128).startswith(b"HTTP/1.1 400 Bad Request"))
@@ -541,9 +678,11 @@ class EgressGuardTests(unittest.TestCase):
         receipt = guard.receipt()
         self.assertEqual(receipt["counters"]["tunnels_established"], 0)
         self.assertEqual(receipt["counters"]["requests_denied"], 1)
-        egress_guard_module.validate_egress_guard_receipt(receipt)
+        egress_guard_module.validate_egress_guard_receipt(
+            receipt, auth_route_contract=_valid_auth_route()
+        )
 
-        self.assertEqual(_tls_client_hello_sni(self._client_hello("api.openai.com")), "api.openai.com")
+        self.assertEqual(_tls_client_hello_sni(self._client_hello("chatgpt.com")), "chatgpt.com")
 
     def test_close_fails_closed_when_connector_worker_does_not_stop(self) -> None:
         connector_started = threading.Event()
@@ -558,14 +697,14 @@ class EgressGuardTests(unittest.TestCase):
             return right
 
         with tempfile.TemporaryDirectory(prefix="ghb-egress-test-") as raw:
-            guard = HostEgressGuard(Path(raw) / "guard.sock", connector=connector)
+            guard = HostEgressGuard(Path(raw) / "guard.sock", auth_route_contract=_valid_auth_route(), connector=connector)
             guard.start()
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
                 client.connect(str(guard.socket_path))
                 client.sendall(
-                    b"CONNECT api.openai.com:443 HTTP/1.1\r\n"
-                    b"Host: api.openai.com:443\r\n\r\n"
+                    b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
+                    b"Host: chatgpt.com:443\r\n\r\n"
                 )
                 self.assertTrue(connector_started.wait(timeout=0.5))
                 with mock.patch(
@@ -586,7 +725,9 @@ class EgressGuardTests(unittest.TestCase):
                 self.assertEqual(receipt["state"], "closed")
                 self.assertEqual(receipt["counters"]["active_connections"], 0)
                 self.assertEqual(receipt["counters"]["tunnels_established"], 0)
-                egress_guard_module.validate_egress_guard_receipt(receipt)
+                egress_guard_module.validate_egress_guard_receipt(
+                    receipt, auth_route_contract=_valid_auth_route()
+                )
             finally:
                 release_connector.set()
                 client.close()
@@ -621,16 +762,47 @@ class EgressGuardTests(unittest.TestCase):
                     "--codex-executable", "/usr/bin/false",
                     "--codex-home", str(home),
                     "--codex-binary-digest", "sha256:" + "0" * 64,
-                    "--codex-home-digest", "sha256:" + "0" * 64,
-                    "--timeout-seconds", "1",
+                    "--codex-home-digest", "sha256:" + "2" * 64,
+                    "--timeout-seconds", "120",
                     "--model", "gpt-5.6-sol",
                     "--reasoning-effort", "high",
+                    "--experiment-generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+                    "--provider-id", "openai",
+                    "--endpoint-contract-digest", "sha256:" + "1" * 64,
+                    "--auth-mode", "chatgpt",
+                    "--auth-metadata-digest", "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+                    "--provider-home-digest", "sha256:" + "2" * 64,
+                    "--connect-host", "chatgpt.com",
+                    "--connect-port", "443",
+                    "--sni-host", "chatgpt.com",
+                    "--path-observation", "/backend-api",
+                    "--path-enforced", "false",
+                    "--credential-material", "excluded",
+                    "--auth-route-contract-digest", str(_valid_auth_route()["self_digest"]),
                 )
+                guard_record = egress_guard_record(
+                    auth_route_contract=_valid_auth_route()
+                )
+                binding = {
+                    "record_type": "stage_d_egress_guard_v2",
+                    "socket_path": str(socket_path),
+                    "proxy_port": 18080,
+                    "auth_route_contract_digest": _valid_auth_route()["self_digest"],
+                    "digest": egress_guard_digest(guard_record),
+                }
                 argv = build_sandbox_argv(
                     command,
                     workspace=workspace,
-                    egress_guard={"socket_path": socket_path, "proxy_port": 18080, "digest": egress_guard_digest()},
+                    egress_guard=binding,
                 )
+                drifted_binding = dict(binding)
+                drifted_binding["auth_route_contract_digest"] = "sha256:" + "0" * 64
+                with self.assertRaises(SandboxError):
+                    build_sandbox_argv(
+                        command,
+                        workspace=workspace,
+                        egress_guard=drifted_binding,
+                    )
             self.assertIn("--unshare-net", argv)
             self.assertNotIn("--share-net", argv)
             self.assertIn(str(socket_path), argv)

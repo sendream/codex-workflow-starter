@@ -14,6 +14,7 @@ from types import MappingProxyType
 from unittest import mock
 
 from tools.ghb_phase1b.adapter import AdapterError, AgentRequest, AuthorizedCommandAdapter, CommandAdapter
+from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.egress_guard import HostEgressGuard
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b import process_supervisor
@@ -36,6 +37,48 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
                   "env_value": os.environ.get("VISIBLE"),
                   "cwd": os.getcwd()}))
 '''
+
+
+def _valid_auth_route() -> dict[str, object]:
+    return build_auth_route_contract(
+        provider_id="openai",
+        endpoint_contract_digest="sha256:" + "1" * 64,
+        auth_metadata={
+            "record_type": "stage_d_codex_auth_metadata_v1",
+            "auth_contract_id": "codex-cli-0.146.0-chatgpt",
+            "auth_mode": "chatgpt",
+            "auth_metadata_digest": "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+        },
+        provider_home_digest="sha256:" + "2" * 64,
+    )
+
+
+def _live_bridge_command(bridge: Path, executable: Path, home: Path) -> tuple[str, ...]:
+    route = _valid_auth_route()
+    return (
+        sys.executable,
+        str(bridge),
+        "--codex-executable", str(executable),
+        "--codex-home", str(home),
+        "--codex-binary-digest", "sha256:" + "3" * 64,
+        "--codex-home-digest", "sha256:" + "2" * 64,
+        "--timeout-seconds", "120",
+        "--model", "gpt-5.6-sol",
+        "--reasoning-effort", "high",
+        "--experiment-generation", str(route["experiment_generation"]),
+        "--provider-id", str(route["provider_id"]),
+        "--endpoint-contract-digest", str(route["endpoint_contract_digest"]),
+        "--auth-mode", str(route["auth_mode"]),
+        "--auth-metadata-digest", str(route["auth_metadata_digest"]),
+        "--provider-home-digest", str(route["provider_home_digest"]),
+        "--connect-host", str(route["connect_host"]),
+        "--connect-port", str(route["connect_port"]),
+        "--sni-host", str(route["sni_host"]),
+        "--path-observation", str(route["path_observation"]),
+        "--path-enforced", "false",
+        "--credential-material", str(route["credential_material"]),
+        "--auth-route-contract-digest", str(route["self_digest"]),
+    )
 
 
 class AdapterTests(unittest.TestCase):
@@ -186,11 +229,26 @@ class AdapterTests(unittest.TestCase):
             bridge.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
             workspace = root / "workspace"
             workspace.mkdir()
-            command = (sys.executable, str(bridge))
-            guard = HostEgressGuard(root / "guard.sock")
+            home = root / "home"
+            home.mkdir()
+            executable = root / "codex"
+            executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            command = _live_bridge_command(bridge, executable, home)
+            captured_routes: list[dict[str, object]] = []
+
+            def guard_factory(
+                socket_path: Path, *, auth_route_contract: dict[str, object]
+            ) -> HostEgressGuard:
+                captured_routes.append(dict(auth_route_contract))
+                return HostEgressGuard(
+                    socket_path,
+                    auth_route_contract=auth_route_contract,
+                )
+
             with mock.patch(
                 "tools.ghb_phase1b.adapter.HostEgressGuard",
-                return_value=guard,
+                side_effect=guard_factory,
             ), mock.patch(
                 "tools.ghb_phase1b.adapter.build_sandbox_argv",
                 side_effect=lambda value, **_: tuple(value),
@@ -208,6 +266,26 @@ class AdapterTests(unittest.TestCase):
         assert result.egress_receipt is not None
         self.assertEqual(result.egress_receipt["state"], "closed")
         self.assertIsNone(result.failure_domain)
+        self.assertEqual(captured_routes, [_valid_auth_route()])
+
+    def test_sandboxed_live_run_without_complete_route_fails_before_process_start(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            bridge = root / "codex_bridge.py"
+            bridge.write_text("raise SystemExit(99)\n", encoding="utf-8")
+            adapter = CommandAdapter(
+                (sys.executable, str(bridge)),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=4096,
+                max_stderr_bytes=4096,
+                sandboxed=True,
+            )
+            with mock.patch("tools.ghb_phase1b.adapter.subprocess.Popen") as popen:
+                result = adapter.run(AgentRequest("missing-route", root, b"{}", 2, {}))
+        self.assertIsNone(result.return_code)
+        self.assertFalse(result.invocation_started)
+        self.assertEqual(result.failure_domain, "infra")
+        popen.assert_not_called()
 
     def test_live_sandbox_maps_bridge_without_mounting_repository_root(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -226,15 +304,10 @@ class AdapterTests(unittest.TestCase):
             executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
             workspace = root / "workspace"
             workspace.mkdir()
-            command = (
-                sys.executable,
-                str(bridge),
-                "--codex-executable",
-                str(executable),
-                "--codex-home",
-                str(home),
+            command = _live_bridge_command(bridge, executable, home)
+            guard = HostEgressGuard(
+                root / "guard.sock", auth_route_contract=_valid_auth_route()
             )
-            guard = HostEgressGuard(root / "guard.sock")
             guard.start()
             try:
                 sandboxed = build_sandbox_argv(
@@ -288,15 +361,10 @@ class AdapterTests(unittest.TestCase):
             executable.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
             workspace = root / "workspace"
             workspace.mkdir()
-            command = (
-                sys.executable,
-                str(bridge),
-                "--codex-executable",
-                str(executable),
-                "--codex-home",
-                str(home),
+            command = _live_bridge_command(bridge, executable, home)
+            guard = HostEgressGuard(
+                root / "guard.sock", auth_route_contract=_valid_auth_route()
             )
-            guard = HostEgressGuard(root / "guard.sock")
             guard.start()
             try:
                 sandboxed = build_sandbox_argv(

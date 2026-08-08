@@ -4,7 +4,7 @@ The candidate namespace has no network interface.  A small loopback proxy in
 that namespace forwards HTTP CONNECT bytes over a single host-owned Unix
 socket.  The host guard validates the destination before opening an upstream
 socket.  This is deliberately narrower than a general-purpose proxy: only
-``api.openai.com:443`` is accepted and every other request is rejected.
+``chatgpt.com:443`` is accepted and every other request is rejected.
 
 The module also provides a deterministic contract/digest.  The contract is a
 binding input; it is not a claim that a live Provider call has succeeded.
@@ -34,9 +34,9 @@ class EgressGuardError(ValueError):
     """The egress guard contract or runtime request is invalid."""
 
 
-EGRESS_GUARD_RECORD_TYPE = "stage_d_egress_guard_v1"
+EGRESS_GUARD_RECORD_TYPE = "stage_d_egress_guard_v2"
 EGRESS_GUARD_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v1"
-EGRESS_GUARD_ID = "stage-d-openai-connect-guard-v1"
+EGRESS_GUARD_ID = "stage-d-chatgpt-egress-guard-v2"
 EGRESS_GUARD_SOCKET_DEST = "/run/ghb-egress/guard.sock"
 EGRESS_GUARD_PROXY_PORT = 18080
 EGRESS_GUARD_MAX_HEADER_BYTES = 16 * 1024
@@ -49,7 +49,6 @@ EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS = 1
 PROXY_MAX_CONNECTIONS = EGRESS_GUARD_MAX_CONNECTIONS
 PROXY_MAX_CONCURRENT_CONNECTIONS = EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS
 PROXY_SHUTDOWN_GRACE_SECONDS = EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS
-_EXPECTED_TARGET = {"scheme": "https", "host": "api.openai.com", "port": 443}
 
 
 class _QuotaExceeded(EgressGuardError):
@@ -118,10 +117,26 @@ def _without_digest(value: Mapping[str, object]) -> dict[str, object]:
     return result
 
 
-def egress_guard_digest(value: Mapping[str, object] | None = None) -> str:
+def _validated_route(value: Mapping[str, object]) -> dict[str, object]:
+    if type(value) is not dict:
+        raise EgressGuardError("egress guard Auth Route is invalid")
+    try:
+        from .auth_route import validate_auth_route_contract
+
+        route = validate_auth_route_contract(value)
+    except Exception:
+        raise EgressGuardError("egress guard Auth Route is invalid") from None
+    if type(route) is not dict:
+        raise EgressGuardError("egress guard Auth Route is invalid")
+    return dict(route)
+
+
+def egress_guard_digest(value: Mapping[str, object]) -> str:
     """Digest the policy without trusting a producer-supplied self digest."""
 
-    record = egress_guard_record() if value is None else dict(value)
+    if type(value) is not dict:
+        raise EgressGuardError("egress guard record must be an object")
+    record = dict(value)
     return "sha256:" + hashlib.sha256(_canonical(_without_digest(record))).hexdigest()
 
 
@@ -131,13 +146,22 @@ def egress_guard_receipt_digest(value: Mapping[str, object]) -> str:
     return "sha256:" + hashlib.sha256(_canonical(_without_digest(value))).hexdigest()
 
 
-def egress_guard_record() -> dict[str, object]:
+def egress_guard_record(
+    *, auth_route_contract: Mapping[str, object]
+) -> dict[str, object]:
+    route = _validated_route(auth_route_contract)
+    expected_target = {
+        "scheme": "https",
+        "host": route["connect_host"],
+        "port": route["connect_port"],
+    }
     record: dict[str, object] = {
         "record_type": EGRESS_GUARD_RECORD_TYPE,
         "guard_id": EGRESS_GUARD_ID,
+        "auth_route_contract_digest": route["self_digest"],
         "protocol": "http-connect-over-host-unix-socket-v1",
         "deny_default": True,
-        "allowed_targets": [_EXPECTED_TARGET.copy()],
+        "allowed_targets": [expected_target],
         "dns_mode": "host_guard_resolves_once_per_connection",
         "direct_network": "candidate_namespace_unshare_net",
         "proxy_bypass": "no_route_and_no_proxy_environment",
@@ -162,7 +186,7 @@ def egress_guard_record() -> dict[str, object]:
         "upstream": {
             "tls_passthrough": True,
             "public_ip_only": True,
-            "sni_required": "api.openai.com",
+            "sni_required": route["sni_host"],
             "redirects": "not_followed_by_guard",
             "proxy_auth": "rejected",
         },
@@ -171,13 +195,16 @@ def egress_guard_record() -> dict[str, object]:
     return record
 
 
-def validate_egress_guard_record(value: Mapping[str, object]) -> None:
-    if not isinstance(value, Mapping):
+def validate_egress_guard_record(
+    value: Mapping[str, object], *, auth_route_contract: Mapping[str, object]
+) -> None:
+    route = _validated_route(auth_route_contract)
+    if type(value) is not dict:
         raise EgressGuardError("egress guard record must be an object")
-    expected = set(egress_guard_record())
+    expected = set(egress_guard_record(auth_route_contract=route))
     if set(value) != expected:
         raise EgressGuardError("egress guard record fields are not closed")
-    canonical = egress_guard_record()
+    canonical = egress_guard_record(auth_route_contract=route)
     candidate = _without_digest(value)
     if candidate != _without_digest(canonical):
         raise EgressGuardError("egress guard policy drifted")
@@ -185,10 +212,12 @@ def validate_egress_guard_record(value: Mapping[str, object]) -> None:
         raise EgressGuardError("egress guard self digest is invalid")
 
 
-def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
+def validate_egress_guard_receipt(
+    value: Mapping[str, object], *, auth_route_contract: Mapping[str, object]
+) -> None:
     """Validate closed receipt fields, digest, and counter conservation rules."""
 
-    if not isinstance(value, Mapping):
+    if type(value) is not dict:
         raise EgressGuardError("egress guard receipt must be an object")
     if set(value) != {
         "record_type",
@@ -217,7 +246,8 @@ def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
         raise EgressGuardError("egress guard receipt digest is invalid")
     if value["state"] not in {"not_started", "running", "closing", "closed"}:
         raise EgressGuardError("egress guard receipt state is invalid")
-    current_policy = egress_guard_record()
+    route = _validated_route(auth_route_contract)
+    current_policy = egress_guard_record(auth_route_contract=route)
     if value["policy_digest"] != current_policy["self_digest"]:
         raise EgressGuardError("egress guard receipt policy digest drifted")
     limits = value["limits"]
@@ -227,7 +257,7 @@ def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
     if not isinstance(counters, Mapping) or set(counters) != _RECEIPT_COUNTER_FIELDS:
         raise EgressGuardError("egress guard receipt counters are not closed")
     expected_limits = {
-        field: egress_guard_record()["host_socket"][field]
+        field: current_policy["host_socket"][field]
         for field in _RECEIPT_LIMIT_FIELDS
     }
     if dict(limits) != expected_limits:
@@ -310,20 +340,23 @@ def validate_egress_guard_receipt(value: Mapping[str, object]) -> None:
         raise EgressGuardError("egress guard receipt outcome counters diverged")
 
 
-def validate_connect_authority(authority: str) -> tuple[str, int]:
+def validate_connect_authority(
+    authority: str, *, auth_route_contract: Mapping[str, object]
+) -> tuple[str, int]:
     """Validate the only CONNECT authority accepted by the host guard."""
 
-    if not isinstance(authority, str) or not authority or len(authority) > 255:
+    if type(authority) is not str or not authority or len(authority) > 255:
         raise EgressGuardError("CONNECT authority is invalid")
     if any(char.isspace() for char in authority) or any(char in authority for char in "/\\@[]"):
         raise EgressGuardError("CONNECT authority contains forbidden syntax")
     if authority.count(":") != 1:
         raise EgressGuardError("CONNECT authority must be host:port")
     host, port_text = authority.rsplit(":", 1)
-    if host != "api.openai.com" or not port_text.isdecimal():
+    route = _validated_route(auth_route_contract)
+    if host != route["connect_host"] or not port_text.isdecimal():
         raise EgressGuardError("CONNECT target is not approved")
     port = int(port_text, 10)
-    if port != 443:
+    if port != route["connect_port"]:
         raise EgressGuardError("CONNECT port is not approved")
     return host, port
 
@@ -340,7 +373,9 @@ def _read_headers(stream: socket.socket, *, limit: int) -> bytes:
     return bytes(data)
 
 
-def _parse_connect_request(payload: bytes) -> tuple[str, int]:
+def _parse_connect_request(
+    payload: bytes, *, auth_route_contract: Mapping[str, object]
+) -> tuple[str, int]:
     try:
         text = payload.decode("ascii")
     except UnicodeDecodeError as error:
@@ -367,7 +402,9 @@ def _parse_connect_request(payload: bytes) -> tuple[str, int]:
             raise EgressGuardError("proxy header is not allowed")
     if host_headers != [request[1]]:
         raise EgressGuardError("CONNECT Host header does not match authority")
-    return validate_connect_authority(request[1])
+    return validate_connect_authority(
+        request[1], auth_route_contract=auth_route_contract
+    )
 
 
 def _tls_client_hello_sni(payload: bytes) -> str | None:
@@ -464,11 +501,14 @@ class HostEgressGuard:
         self,
         socket_path: Path,
         *,
+        auth_route_contract: Mapping[str, object],
         connector: Callable[[str, int], socket.socket] | None = None,
     ) -> None:
         if not socket_path.is_absolute():
             raise EgressGuardError("guard socket path must be absolute")
         self.socket_path = socket_path
+        self._auth_route_contract = _validated_route(auth_route_contract)
+        self._expected_sni = self._auth_route_contract["sni_host"]
         self._connector = connector or self._default_connector
         self._server: socket.socket | None = None
         self._stop = threading.Event()
@@ -483,7 +523,9 @@ class HostEgressGuard:
         self._max_total_bytes = EGRESS_GUARD_MAX_TOTAL_BYTES
         self._max_connection_seconds = EGRESS_GUARD_MAX_CONNECTION_SECONDS
         self._shutdown_grace_seconds = EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS
-        self._policy_digest = egress_guard_digest()
+        self._policy_digest = egress_guard_record(
+            auth_route_contract=self._auth_route_contract
+        )["self_digest"]
         self._connections_admitted = 0
         self._connections_completed = 0
         self._active_connections = 0
@@ -786,7 +828,9 @@ class HostEgressGuard:
         try:
             payload = self._read_guard_headers(connection)
             try:
-                host, port = _parse_connect_request(payload)
+                host, port = _parse_connect_request(
+                    payload, auth_route_contract=self._auth_route_contract
+                )
             except EgressGuardError:
                 with self._quota_lock:
                     self._requests_denied += 1
@@ -824,7 +868,7 @@ class HostEgressGuard:
                 sni = _tls_client_hello_sni(bytes(hello))
                 if sni is None:
                     continue
-                if sni != "api.openai.com":
+                if sni != self._expected_sni:
                     with self._quota_lock:
                         self._requests_denied += 1
                     raise EgressGuardError("TLS SNI is not approved")
@@ -971,7 +1015,8 @@ class HostEgressGuard:
             "record_type": EGRESS_GUARD_RECORD_TYPE,
             "socket_path": str(self.socket_path),
             "proxy_port": proxy_port,
-            "digest": egress_guard_digest(),
+            "auth_route_contract_digest": self._auth_route_contract["self_digest"],
+            "digest": self._policy_digest,
         }
 
 

@@ -343,6 +343,8 @@ def _packet() -> dict[str, object]:
     endpoint_digest = canonical_runtime_artifact_digest(endpoint_artifact)
     home_digest = _digest("f")
     route = _auth_route(endpoint_digest, home_digest)
+    policy = network_policy_record(auth_route_contract=route)
+    guard = egress_guard_record(auth_route_contract=route)
     configuration_artifact = {
         "record_type": "stage_d_configuration_contract_v1",
         "experiment_generation": LIVE_SOL_HIGH_GENERATION,
@@ -364,10 +366,10 @@ def _packet() -> dict[str, object]:
             "allowed_files": ["auth.json", "config.toml"],
             "content_status": "excluded",
         },
-        "network_policy": network_policy_record(),
-        "network_policy_digest": network_policy_digest(),
-        "egress_guard": egress_guard_record(),
-        "egress_guard_digest": egress_guard_digest(),
+        "network_policy": policy,
+        "network_policy_digest": network_policy_digest(policy),
+        "egress_guard": guard,
+        "egress_guard_digest": egress_guard_digest(guard),
     }
     resource_artifact = {
         "record_type": "stage_d_resource_contract_v1",
@@ -482,13 +484,17 @@ def _packet() -> dict[str, object]:
 
 def _runtime_artifacts() -> dict[str, object]:
     authority_contract, authority_evidence = _authority_bundle()
+    packet = _packet()
+    route = _auth_route(
+        str(packet["endpoint_digest"]), str(packet["codex_home_digest"])
+    )
     artifacts = {
         "endpoint": {
             "record_type": "stage_d_endpoint_contract_v2",
             "endpoint": "approved-endpoint",
             "protocol": "stage-d-bridge-v1",
             "provider_id": "openai",
-            "provider_observation": _packet()["provider_observation"],
+            "provider_observation": packet["provider_observation"],
             "profile_validity": {
                 "valid_from_utc": "2026-08-04T00:00:00Z",
                 "expires_at_utc": "2027-08-04T00:00:00Z",
@@ -517,10 +523,14 @@ def _runtime_artifacts() -> dict[str, object]:
                 "allowed_files": ["auth.json", "config.toml"],
                 "content_status": "excluded",
             },
-            "network_policy": network_policy_record(),
-            "network_policy_digest": network_policy_digest(),
-            "egress_guard": egress_guard_record(),
-            "egress_guard_digest": egress_guard_digest(),
+            "network_policy": network_policy_record(auth_route_contract=route),
+            "network_policy_digest": network_policy_digest(
+                network_policy_record(auth_route_contract=route)
+            ),
+            "egress_guard": egress_guard_record(auth_route_contract=route),
+            "egress_guard_digest": egress_guard_digest(
+                egress_guard_record(auth_route_contract=route)
+            ),
         },
         "resource": {
             "record_type": "stage_d_resource_contract_v1",
@@ -552,10 +562,7 @@ def _runtime_artifacts() -> dict[str, object]:
         },
     }
     artifacts["configuration"]["endpoint_contract_digest"] = canonical_runtime_artifact_digest(artifacts["endpoint"])
-    artifacts["auth_route"] = _auth_route(
-        artifacts["configuration"]["endpoint_contract_digest"],
-        str(_packet()["codex_home_digest"]),
-    )
+    artifacts["auth_route"] = route
     artifacts["configuration"]["auth_route_contract_digest"] = artifacts["auth_route"]["self_digest"]
     return artifacts
 

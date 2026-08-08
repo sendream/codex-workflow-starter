@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .live_boundary import LiveRunPermit
-from .codex_bridge import digest_codex_binary
+from .codex_bridge import BridgeError, digest_codex_binary, validate_live_bridge_argv
 from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
 from .sandbox_runtime import SandboxError, build_sandbox_argv
 from .egress_guard import (
@@ -208,6 +208,7 @@ class CommandAdapter:
         }
         started = time.monotonic()
         guard: HostEgressGuard | None = None
+        guard_route: dict[str, object] | None = None
 
         def finish(result: AgentRun) -> AgentRun:
             if guard is None:
@@ -220,7 +221,11 @@ class CommandAdapter:
             receipt = guard.receipt()
             receipt_error: EgressGuardError | None = None
             try:
-                validate_egress_guard_receipt(receipt)
+                if guard_route is None:  # pragma: no cover - construction invariant
+                    raise EgressGuardError("egress guard Auth Route is unavailable")
+                validate_egress_guard_receipt(
+                    receipt, auth_route_contract=guard_route
+                )
             except EgressGuardError as error:
                 receipt_error = error
             if close_error is not None or receipt_error is not None:
@@ -249,8 +254,15 @@ class CommandAdapter:
                 try:
                     live_bridge = len(command) >= 2 and Path(command[1]).name == "codex_bridge.py"
                     if live_bridge:
+                        runtime = validate_live_bridge_argv(
+                            command,
+                            approved_executable=command[0],
+                            expected_entrypoint=Path(command[1]),
+                        )
+                        guard_route = runtime.auth_route_contract()
                         guard = HostEgressGuard(
-                            Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock"
+                            Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock",
+                            auth_route_contract=guard_route,
                         )
                         guard.start()
                     command = build_sandbox_argv(
@@ -262,7 +274,7 @@ class CommandAdapter:
                             else None
                         ),
                     )
-                except (SandboxError, EgressGuardError) as error:
+                except (BridgeError, SandboxError, EgressGuardError) as error:
                     stderr = str(error).encode()
                     fields = _failure_fields(
                         stderr=stderr,

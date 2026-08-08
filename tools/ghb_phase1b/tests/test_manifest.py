@@ -180,6 +180,8 @@ class ManifestTests(unittest.TestCase):
             },
             provider_home_digest=home_digest,
         )
+        policy = network_policy_record(auth_route_contract=route)
+        guard = egress_guard_record(auth_route_contract=route)
         configuration = {
             "record_type": "stage_d_configuration_contract_v1",
             "experiment_generation": LIVE_SOL_HIGH_GENERATION,
@@ -201,10 +203,10 @@ class ManifestTests(unittest.TestCase):
                 "allowed_files": ["auth.json", "config.toml"],
                 "content_status": "excluded",
             },
-            "network_policy": network_policy_record(),
-            "network_policy_digest": network_policy_digest(),
-            "egress_guard": egress_guard_record(),
-            "egress_guard_digest": egress_guard_digest(),
+            "network_policy": policy,
+            "network_policy_digest": network_policy_digest(policy),
+            "egress_guard": guard,
+            "egress_guard_digest": egress_guard_digest(guard),
         }
         resource = {
             "record_type": "stage_d_resource_contract_v1",

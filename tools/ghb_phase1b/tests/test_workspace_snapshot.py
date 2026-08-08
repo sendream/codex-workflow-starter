@@ -3,12 +3,44 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from tools.ghb_phase1b.workspace_snapshot import snapshot_workspace
+from tools.ghb_phase1b.network_policy import NetworkPolicyError, network_policy_record
+from tools.ghb_phase1b.egress_guard import EgressGuardError, egress_guard_record
+
+
+class _CallbackMapping(Mapping[str, object]):
+    called = False
+
+    def __iter__(self) -> Iterator[str]:
+        self.called = True
+        return iter(("record_type",))
+
+    def __len__(self) -> int:
+        self.called = True
+        return 1
+
+    def __getitem__(self, key: str) -> object:
+        self.called = True
+        raise RuntimeError("sensitive-callback-text")
 
 
 class WorkspaceSnapshotTests(unittest.TestCase):
+    def test_network_policy_snapshots_only_a_validated_builtin_route(self) -> None:
+        hostile = _CallbackMapping()
+        with self.assertRaises(NetworkPolicyError) as caught:
+            network_policy_record(auth_route_contract=hostile)
+        self.assertNotIn("sensitive-callback-text", str(caught.exception))
+        self.assertFalse(hostile.called)
+
+        hostile = _CallbackMapping()
+        with self.assertRaises(EgressGuardError) as caught_guard:
+            egress_guard_record(auth_route_contract=hostile)
+        self.assertNotIn("sensitive-callback-text", str(caught_guard.exception))
+        self.assertFalse(hostile.called)
+
     def test_empty_workspace_has_stable_complete_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             first = snapshot_workspace(Path(raw))
