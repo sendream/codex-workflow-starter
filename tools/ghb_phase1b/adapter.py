@@ -7,6 +7,7 @@ import json
 import os
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,7 @@ from .egress_receipt import (
     EgressAttemptBinding,
     EgressReceiptError,
     RECEIPT_LIMIT_FIELDS,
+    open_safe_directory,
     persist_egress_receipt_v2,
     validate_egress_receipt_v2,
 )
@@ -212,6 +214,8 @@ class _LiveExecutionState:
     calls: int = 0
     max_calls: int = 0
     source_root: Path | None = None
+    evidence_root: Path | None = None
+    evidence_root_identity: tuple[int, int] | None = None
 
 
 class ZeroModelFakeAdapter:
@@ -373,12 +377,17 @@ class CommandAdapter:
 
     @staticmethod
     def _valid_live_evidence_root(root: Path | None) -> bool:
-        return bool(
-            type(root) is _PATH_TYPE
-            and root.is_absolute()
-            and not root.is_symlink()
-            and root.is_dir()
-        )
+        fd = -1
+        try:
+            if type(root) is not _PATH_TYPE:
+                return False
+            fd, _identity = open_safe_directory(root)
+            return stat.S_IMODE(os.fstat(fd).st_mode) == 0o700
+        except EgressReceiptError:
+            return False
+        finally:
+            if fd >= 0:
+                os.close(fd)
 
     @staticmethod
     def _evidence_root_failure() -> AgentRun:
@@ -856,7 +865,9 @@ class AuthorizedCommandAdapter:
     def argv(self) -> tuple[str, ...]:
         return self._argv
 
-    def _begin_live_execution(self, *, phase: str, source_root: Path) -> None:
+    def _begin_live_execution(
+        self, *, phase: str, source_root: Path, evidence_root: Path
+    ) -> None:
         """Arm the adapter exactly once after rechecking the live boundary.
 
         Construction alone never authorizes execution.  The coordinator (or
@@ -874,6 +885,18 @@ class AuthorizedCommandAdapter:
                 raise AdapterError("live adapter has already been armed")
             if not isinstance(source_root, Path) or not source_root.is_absolute():
                 raise AdapterError("live source root must be an absolute path")
+            evidence_fd = -1
+            try:
+                if type(evidence_root) is not _PATH_TYPE:
+                    raise EgressReceiptError("safe directory open failed")
+                evidence_fd, evidence_identity = open_safe_directory(evidence_root)
+                if stat.S_IMODE(os.fstat(evidence_fd).st_mode) != 0o700:
+                    raise EgressReceiptError("safe directory open failed")
+            except EgressReceiptError as error:
+                raise AdapterError("live evidence root is invalid") from error
+            finally:
+                if evidence_fd >= 0:
+                    os.close(evidence_fd)
             expected_root = self._permit.boundary.get("source_root")
             if not isinstance(expected_root, str) or Path(expected_root).resolve() != source_root.resolve():
                 raise AdapterError("live source root is not bound to the permit")
@@ -904,6 +927,8 @@ class AuthorizedCommandAdapter:
                     phase=phase,
                     max_calls={"canary": 1, "screen": 40, "formal": 120}[phase],
                     source_root=source_root,
+                    evidence_root=evidence_root,
+                    evidence_root_identity=evidence_identity,
                 ),
             )
 
@@ -935,6 +960,14 @@ class AuthorizedCommandAdapter:
             if state.calls >= state.max_calls:
                 raise AdapterError("authorized adapter live call cap exhausted")
             try:
+                if evidence_root != state.evidence_root:
+                    raise AdapterError("live evidence root drifted")
+                evidence_fd, evidence_identity = open_safe_directory(evidence_root)
+                try:
+                    if evidence_identity != state.evidence_root_identity:
+                        raise AdapterError("live evidence root identity drifted")
+                finally:
+                    os.close(evidence_fd)
                 assert_live_permit_active(self._permit)
                 source_root = state.source_root
                 if source_root is None:  # pragma: no cover - state invariant
@@ -961,7 +994,7 @@ class AuthorizedCommandAdapter:
             timeout_seconds=timeout_seconds,
             environment=environment,
             attempt_binding=attempt_binding,
-            evidence_root=evidence_root,
+            evidence_root=state.evidence_root,
         )
         return self._delegate._run_authorized(
             delegated_request,

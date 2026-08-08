@@ -181,6 +181,42 @@ def egress_receipt_self_digest(value: Mapping[str, object]) -> str:
     return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
 
 
+def open_safe_directory(root: Path) -> tuple[int, tuple[int, int]]:
+    """Open an absolute directory by walking from a held root directory FD."""
+
+    current_fd = -1
+    try:
+        if type(root) is not type(Path()) or not root.is_absolute():
+            raise OSError
+        parts = root.parts
+        if not parts or parts[0] != "/" or any(
+            part in {"", ".", ".."} for part in parts[1:]
+        ):
+            raise OSError
+        current_fd = os.open(
+            "/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        )
+        for part in parts[1:]:
+            next_fd = os.open(
+                part,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=current_fd,
+            )
+            os.close(current_fd)
+            current_fd = next_fd
+        value = os.fstat(current_fd)
+        if not stat.S_ISDIR(value.st_mode):
+            raise OSError
+        return current_fd, (value.st_dev, value.st_ino)
+    except Exception:
+        if current_fd >= 0:
+            try:
+                os.close(current_fd)
+            except OSError:
+                pass
+        raise EgressReceiptError("safe directory open failed") from None
+
+
 def persist_egress_receipt_v2(
     root: Path, receipt: Mapping[str, object]
 ) -> tuple[Path, str]:
@@ -190,23 +226,10 @@ def persist_egress_receipt_v2(
     directory_fd = -1
     file_fd = -1
     temp_name: str | None = None
-    reserved_final_inode: tuple[int, int] | None = None
+    published_inode: tuple[int, int] | None = None
     try:
-        if (
-            type(root) is not type(Path())
-            or not root.is_absolute()
-            or root.is_symlink()
-            or root.resolve() != root
-        ):
-            raise OSError
         payload = _canonical(receipt)
-        root_fd = os.open(
-            root,
-            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
-        )
-        root_stat = os.fstat(root_fd)
-        if not stat.S_ISDIR(root_stat.st_mode):
-            raise OSError
+        root_fd, _root_identity = open_safe_directory(root)
         try:
             os.mkdir("egress", 0o700, dir_fd=root_fd)
         except FileExistsError:
@@ -266,45 +289,15 @@ def persist_egress_receipt_v2(
         os.close(file_fd)
         file_fd = -1
 
-        # Recheck immediately before the atomic directory-relative replace.
-        # A concurrently inserted destination is never overwritten.
-        try:
-            os.stat(final_name, dir_fd=directory_fd, follow_symlinks=False)
-        except FileNotFoundError:
-            pass
-        else:
-            raise FileExistsError
-        reservation_fd = os.open(
-            final_name,
-            os.O_WRONLY
-            | os.O_CREAT
-            | os.O_EXCL
-            | os.O_NOFOLLOW
-            | os.O_CLOEXEC,
-            0o600,
-            dir_fd=directory_fd,
-        )
-        try:
-            reservation_stat = os.fstat(reservation_fd)
-            if (
-                not stat.S_ISREG(reservation_stat.st_mode)
-                or stat.S_IMODE(reservation_stat.st_mode) != 0o600
-                or reservation_stat.st_nlink != 1
-            ):
-                raise OSError
-            reserved_final_inode = (
-                reservation_stat.st_dev,
-                reservation_stat.st_ino,
-            )
-        finally:
-            os.close(reservation_fd)
-        os.replace(
+        os.link(
             temp_name,
             final_name,
             src_dir_fd=directory_fd,
             dst_dir_fd=directory_fd,
+            follow_symlinks=False,
         )
-        reserved_final_inode = None
+        published_inode = (file_stat.st_dev, file_stat.st_ino)
+        os.unlink(temp_name, dir_fd=directory_fd)
         temp_name = None
         final_stat = os.stat(
             final_name, dir_fd=directory_fd, follow_symlinks=False
@@ -317,25 +310,31 @@ def persist_egress_receipt_v2(
         ):
             raise OSError
         os.fsync(directory_fd)
+        published_inode = None
         return (
             root / "egress" / final_name,
             "sha256:" + hashlib.sha256(payload).hexdigest(),
         )
     except Exception:
-        if temp_name is not None and directory_fd >= 0:
-            try:
-                os.unlink(temp_name, dir_fd=directory_fd)
-            except OSError:
-                pass
-        if reserved_final_inode is not None and directory_fd >= 0:
+        if published_inode is not None and directory_fd >= 0:
             try:
                 candidate = os.stat(
                     "guard-receipt-v2.json",
                     dir_fd=directory_fd,
                     follow_symlinks=False,
                 )
-                if (candidate.st_dev, candidate.st_ino) == reserved_final_inode:
+                if (candidate.st_dev, candidate.st_ino) == published_inode:
                     os.unlink("guard-receipt-v2.json", dir_fd=directory_fd)
+            except OSError:
+                pass
+        if temp_name is not None and directory_fd >= 0:
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except OSError:
+                pass
+        if directory_fd >= 0:
+            try:
+                os.fsync(directory_fd)
             except OSError:
                 pass
         raise EgressReceiptError("receipt persistence failed") from None
@@ -615,6 +614,7 @@ __all__ = [
     "RECEIPT_LIMIT_FIELDS",
     "derive_egress_receipt_status",
     "egress_receipt_self_digest",
+    "open_safe_directory",
     "persist_egress_receipt_v2",
     "validate_egress_receipt_v2",
 ]

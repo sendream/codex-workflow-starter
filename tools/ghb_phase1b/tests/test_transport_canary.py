@@ -332,6 +332,24 @@ class TransportCanaryTests(unittest.TestCase):
                     )
         run.assert_not_called()
 
+    def test_root_creation_failure_precedes_phase_begin_and_permit_consumption(self) -> None:
+        permit = _permit()
+        adapter = _adapter(permit)
+        with tempfile.TemporaryDirectory() as raw, mock.patch.object(
+            os, "mkdir", side_effect=OSError("sensitive create detail")
+        ), mock.patch.object(
+            AuthorizedCommandAdapter, "_begin_live_execution"
+        ) as begin, mock.patch.object(
+            AuthorizedCommandAdapter, "run"
+        ) as run:
+            with self.assertRaises(ValueError):
+                run_transport_canary(
+                    adapter=adapter, permit=permit, root=Path(raw) / "canary",
+                    experiment_generation=GENERATION, source_root=Path.cwd(),
+                )
+        begin.assert_not_called()
+        run.assert_not_called()
+
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_started_persistence_failure_terminates_with_fixed_code_before_report(
         self, run: mock.Mock
@@ -389,6 +407,48 @@ class TransportCanaryTests(unittest.TestCase):
         self.assertFalse(result.failure_retryable)
         self.assertEqual(result.model_call_count, 1)
         self.assertIsNotNone(result.generation_termination_digest)
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_persistence_failure_precedes_overflow_and_malformed_stdout(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(
+            -15, False, b"malformed-nonempty", b"receipt persistence failed",
+            3, None, "infra", "launch", "receipt_persistence_failed",
+            "sha256:" + "1" * 64, False, invocation_started=True,
+            stderr_overflow=True,
+        )
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+        self.assertEqual(
+            (result.failure_stage, result.failure_code, result.failure_retryable),
+            ("launch", "receipt_persistence_failed", False),
+        )
+
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_overflow_precedes_receipt_invalid_and_malformed_stdout(
+        self, run: mock.Mock
+    ) -> None:
+        run.return_value = AgentRun(
+            -15, False, b"malformed-nonempty", b"x" * 32, 3, None,
+            "candidate", "protocol", "output_limit_exceeded",
+            "sha256:" + "2" * 64, False, invocation_started=True,
+            stderr_overflow=True,
+        )
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw:
+            result = run_transport_canary(
+                adapter=_adapter(permit), permit=permit, root=Path(raw) / "canary",
+                experiment_generation=GENERATION, source_root=Path.cwd(),
+            )
+        self.assertEqual(
+            (result.failure_stage, result.failure_code, result.failure_retryable),
+            ("protocol", "output_limit_exceeded", False),
+        )
 
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_unavailable_completion_authority_blocks_before_adapter_run(
@@ -1163,7 +1223,7 @@ class TransportCanaryTests(unittest.TestCase):
         "tools.ghb_phase1b.adapter.stage_d_source_digest",
         return_value="sha256:" + "f" * 64,
     )
-    def test_source_drift_fails_before_canary_root_creation(self, _stage_digest: mock.Mock) -> None:
+    def test_source_drift_fails_after_root_creation_before_provider(self, _stage_digest: mock.Mock) -> None:
         permit = _permit()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "drifted"
@@ -1175,14 +1235,19 @@ class TransportCanaryTests(unittest.TestCase):
                     experiment_generation=GENERATION,
                     source_root=Path.cwd(),
                 )
-            self.assertFalse(root.exists())
+            self.assertTrue(root.is_dir())
+            self.assertEqual(stat.S_IMODE(root.stat().st_mode), 0o700)
 
     @mock.patch.object(CommandAdapter, "_run_authorized", autospec=True)
     def test_concurrent_canary_adapter_calls_are_single_use(self, run: mock.Mock) -> None:
         run.side_effect = lambda _delegate, request, **_: _successful_run(request, wall_ms=1)
         permit = _permit()
         adapter = _adapter(permit)
-        adapter._begin_live_execution(phase="canary", source_root=Path.cwd())
+        adapter._begin_live_execution(
+            phase="canary",
+            source_root=Path.cwd(),
+            evidence_root=Path(self._termination_root.name),
+        )
         barrier = threading.Barrier(16)
         successes: list[object] = []
         failures: list[Exception] = []

@@ -479,7 +479,7 @@ class AdapterTests(unittest.TestCase):
                     workspace = root / "workspace"
                     workspace.mkdir()
                     evidence = root / "evidence"
-                    evidence.mkdir()
+                    evidence.mkdir(mode=0o700)
                     bridge = root / "codex_bridge.py"
                     bridge.write_text(source, encoding="utf-8")
                     home = root / "home"
@@ -578,7 +578,7 @@ class AdapterTests(unittest.TestCase):
             workspace = root / "workspace"
             workspace.mkdir()
             evidence = root / "evidence"
-            evidence.mkdir()
+            evidence.mkdir(mode=0o700)
             bridge = root / "codex_bridge.py"
             bridge.write_text("print('{}')\n", encoding="utf-8")
             home = root / "home"
@@ -618,7 +618,7 @@ class AdapterTests(unittest.TestCase):
             workspace = root / "workspace"
             workspace.mkdir()
             evidence = root / "evidence"
-            evidence.mkdir()
+            evidence.mkdir(mode=0o700)
             bridge = root / "codex_bridge.py"
             bridge.write_text("print('{}')\n", encoding="utf-8")
             home = root / "home"
@@ -1077,6 +1077,8 @@ class AdapterTests(unittest.TestCase):
                 phase="canary",
                 max_calls=1,
                 source_root=Path.cwd(),
+                evidence_root=Path.cwd(),
+                evidence_root_identity=(Path.cwd().stat().st_dev, Path.cwd().stat().st_ino),
             ),
         )
         expected = EgressAttemptBinding(
@@ -1107,12 +1109,34 @@ class AdapterTests(unittest.TestCase):
             autospec=True,
             return_value=AgentRun(0, False, b"", b"", 0, None, None),
         ) as run:
-            adapter.run(AgentRequest("authorized", Path(raw), b"{}", 1, {}))
+            adapter.run(AgentRequest("authorized", Path(raw), b"{}", 1, {}, evidence_root=Path.cwd()))
         delegated_request = run.call_args.args[1]
         self.assertIs(type(delegated_request), AgentRequest)
         self.assertEqual(delegated_request.attempt_binding, expected)
         self.assertIs(run.call_args.kwargs["permit"], permit)
         self.assertNotIn("sensitive-nonce-value", repr(delegated_request.attempt_binding))
+
+    def test_authorized_run_rejects_evidence_root_inode_replacement(self) -> None:
+        argv = ("/usr/bin/true",)
+        delegate = CommandAdapter(argv, allowed_environment=frozenset(), max_stdout_bytes=32, max_stderr_bytes=32, sandboxed=True)
+        permit = self._permit(argv)
+        adapter = AuthorizedCommandAdapter(delegate, permit)
+        with tempfile.TemporaryDirectory() as raw:
+            base = Path(raw)
+            evidence = base / "evidence"
+            evidence.mkdir(mode=0o700)
+            identity = (evidence.stat().st_dev, evidence.stat().st_ino)
+            object.__setattr__(adapter, "_execution_state", adapter_module._LiveExecutionState(
+                armed=True, phase="canary", max_calls=1, source_root=Path.cwd(),
+                evidence_root=evidence, evidence_root_identity=identity,
+            ))
+            evidence.rename(base / "moved")
+            evidence.mkdir(mode=0o700)
+            with mock.patch.object(CommandAdapter, "_run_authorized", autospec=True) as run, self.assertRaisesRegex(
+                AdapterError, "evidence root identity drifted"
+            ):
+                adapter.run(AgentRequest("drift", Path.cwd(), b"{}", 1, {}, evidence_root=evidence))
+            run.assert_not_called()
 
     def test_sandboxed_live_run_without_complete_route_fails_before_process_start(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

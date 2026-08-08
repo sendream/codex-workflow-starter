@@ -696,11 +696,11 @@ class EgressReceiptPersistenceTests(unittest.TestCase):
             with mock.patch("tools.ghb_phase1b.egress_receipt.os.write", return_value=0):
                 self._assert_fixed_failure(zero)
 
-    def test_rejects_file_and_parent_fsync_or_replace_failures_and_cleans_tmp(self) -> None:
+    def test_rejects_file_and_parent_fsync_or_link_failures_and_cleans_tmp(self) -> None:
         real_fsync = os.fsync
         with tempfile.TemporaryDirectory() as raw:
             base = Path(raw)
-            rows = ("file-fsync", "replace", "parent-fsync")
+            rows = ("file-fsync", "link", "parent-fsync")
             for row in rows:
                 with self.subTest(row=row):
                     root = base / row
@@ -710,10 +710,10 @@ class EgressReceiptPersistenceTests(unittest.TestCase):
                             "tools.ghb_phase1b.egress_receipt.os.fsync",
                             side_effect=OSError("sensitive-fsync-detail"),
                         )
-                    elif row == "replace":
+                    elif row == "link":
                         patcher = mock.patch(
-                            "tools.ghb_phase1b.egress_receipt.os.replace",
-                            side_effect=OSError("sensitive-rename-detail"),
+                            "tools.ghb_phase1b.egress_receipt.os.link",
+                            side_effect=OSError("sensitive-link-detail"),
                         )
                     else:
                         count = 0
@@ -731,6 +731,9 @@ class EgressReceiptPersistenceTests(unittest.TestCase):
                         )
                     with patcher:
                         self._assert_fixed_failure(root)
+                    self.assertFalse(
+                        (root / "egress" / "guard-receipt-v2.json").exists()
+                    )
 
     def test_rejects_tmp_hardlink_and_concurrent_destination_insertion(self) -> None:
         real_fstat = os.fstat
@@ -754,22 +757,104 @@ class EgressReceiptPersistenceTests(unittest.TestCase):
             concurrent = base / "concurrent"
             concurrent.mkdir()
             real_write = os.write
+            real_link = os.link
 
-            def insert_then_fail(src: str, dst: str, **kwargs: object) -> None:
+            def insert_then_link(src: str, dst: str, **kwargs: object) -> None:
                 dir_fd = int(kwargs["dst_dir_fd"])
                 fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=dir_fd)
                 real_write(fd, b"concurrent")
                 os.close(fd)
-                raise FileExistsError("concurrent destination")
+                real_link(src, dst, **kwargs)
 
             with mock.patch(
-                "tools.ghb_phase1b.egress_receipt.os.replace",
-                side_effect=insert_then_fail,
+                "tools.ghb_phase1b.egress_receipt.os.link",
+                side_effect=insert_then_link,
             ):
                 self._assert_fixed_failure(concurrent)
-            self.assertFalse(
-                (concurrent / "egress" / "guard-receipt-v2.json").exists()
+            self.assertEqual(
+                (concurrent / "egress" / "guard-receipt-v2.json").read_bytes(),
+                b"concurrent",
             )
+
+    def test_temp_unlink_failure_removes_only_our_published_inode(self) -> None:
+        real_unlink = os.unlink
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "unlink-failure"
+            root.mkdir()
+            failed = False
+
+            def fail_temp(name: str, **kwargs: object) -> None:
+                nonlocal failed
+                if name.endswith(".tmp") and not failed:
+                    failed = True
+                    raise OSError("sensitive unlink detail")
+                real_unlink(name, **kwargs)
+
+            with mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.unlink",
+                side_effect=fail_temp,
+            ):
+                self._assert_fixed_failure(root)
+            self.assertFalse(
+                (root / "egress" / "guard-receipt-v2.json").exists()
+            )
+
+    def test_post_publish_replacement_race_preserves_competitor(self) -> None:
+        real_fsync = os.fsync
+        real_replace = os.replace
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "replacement-race"
+            root.mkdir()
+            calls = 0
+
+            def replace_before_directory_fsync(fd: int) -> None:
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    replacement = root / "egress" / "competitor"
+                    replacement.write_bytes(b"competitor")
+                    real_replace(
+                        replacement,
+                        root / "egress" / "guard-receipt-v2.json",
+                    )
+                    raise OSError("sensitive directory fsync detail")
+                real_fsync(fd)
+
+            with mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.fsync",
+                side_effect=replace_before_directory_fsync,
+            ):
+                self._assert_fixed_failure(root)
+            self.assertEqual(
+                (root / "egress" / "guard-receipt-v2.json").read_bytes(),
+                b"competitor",
+            )
+
+    def test_descriptor_walk_rejects_parent_swap_without_writing_attacker(self) -> None:
+        real_open = os.open
+        with tempfile.TemporaryDirectory() as raw:
+            base = Path(raw)
+            safe = base / "safe"
+            root = safe / "evidence"
+            attacker = base / "attacker"
+            root.mkdir(parents=True)
+            attacker.mkdir()
+            swapped = False
+
+            def swap_then_open(path: object, flags: int, *args: object, **kwargs: object):
+                nonlocal swapped
+                if path == "evidence" and kwargs.get("dir_fd") is not None and not swapped:
+                    swapped = True
+                    root.rename(safe / "moved")
+                    root.symlink_to(attacker, target_is_directory=True)
+                return real_open(path, flags, *args, **kwargs)
+
+            with mock.patch(
+                "tools.ghb_phase1b.egress_receipt.os.open",
+                side_effect=swap_then_open,
+            ):
+                self._assert_fixed_failure(root)
+            self.assertFalse((attacker / "egress").exists())
 
 
 if __name__ == "__main__":

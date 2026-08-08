@@ -40,8 +40,10 @@ from .egress_guard import (
 )
 from .egress_receipt import (
     EGRESS_RECEIPT_RECORD_TYPE,
+    EgressReceiptError,
     RECEIPT_COUNTER_FIELDS,
     RECEIPT_LIMIT_FIELDS,
+    open_safe_directory,
 )
 
 
@@ -600,14 +602,7 @@ def _failure_from_result(
             False,
             diagnostic,
         )
-    if receipt_failure:
-        evidence = classify_process_failure(
-            stderr=b"egress guard receipt invalid",
-            return_code=result.return_code,
-            timed_out=False,
-            launch_error=True,
-        )
-    elif result.stderr_overflow or result.failure_code == "output_limit_exceeded":
+    if result.stderr_overflow or result.failure_code == "output_limit_exceeded":
         evidence = classify_process_failure(
             stderr=result.stderr,
             return_code=result.return_code,
@@ -617,6 +612,13 @@ def _failure_from_result(
     elif result.timed_out:
         evidence = classify_process_failure(
             stderr=result.stderr, return_code=result.return_code, timed_out=True
+        )
+    elif receipt_failure:
+        evidence = classify_process_failure(
+            stderr=b"egress guard receipt invalid",
+            return_code=result.return_code,
+            timed_out=False,
+            launch_error=True,
         )
     elif result.return_code != 0:
         evidence = classify_process_failure(
@@ -642,17 +644,29 @@ def _validate_canary_egress_receipt(
     run: AgentRun,
     *,
     root: Path,
+    expected_root_identity: tuple[int, int],
 ) -> str:
     """Require a canonical persisted artifact with positive closed facts."""
 
     expected_path = root / "egress" / "guard-receipt-v2.json"
     if type(run.egress_receipt_path) is not type(Path()) or run.egress_receipt_path != expected_path:
         raise EgressGuardError("transport canary egress artifact path is invalid")
+    root_fd = -1
+    directory_fd = -1
     fd = -1
     try:
+        root_fd, root_identity = open_safe_directory(root)
+        if root_identity != expected_root_identity:
+            raise EgressGuardError("transport canary evidence root identity drifted")
+        directory_fd = os.open(
+            "egress",
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
         fd = os.open(
-            run.egress_receipt_path,
+            "guard-receipt-v2.json",
             os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=directory_fd,
         )
         file_stat = os.fstat(fd)
         if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink != 1:
@@ -668,11 +682,15 @@ def _validate_canary_egress_receipt(
                 raise EgressGuardError("transport canary egress artifact is too large")
             chunks.append(chunk)
         artifact = b"".join(chunks)
-    except OSError:
+    except (OSError, EgressReceiptError):
         raise EgressGuardError("transport canary egress artifact is unavailable") from None
     finally:
         if fd >= 0:
             os.close(fd)
+        if directory_fd >= 0:
+            os.close(directory_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
     try:
         receipt = json.loads(artifact)
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -1032,11 +1050,7 @@ def run_transport_canary(
     if type(root) is not type(Path()):
         raise TypeError("transport canary root must be an exact Path")
     root = Path(root)
-    if (
-        not root.is_absolute()
-        or root.is_symlink()
-        or root.resolve(strict=False) != root
-    ):
+    if not root.is_absolute() or root.name in {"", ".", ".."}:
         raise ValueError("transport canary root is unsafe")
     validate_live_generation_name(experiment_generation)
     permit._validate()
@@ -1051,20 +1065,38 @@ def run_transport_canary(
     single_use_nonce = boundary.get("single_use_nonce")
     if not isinstance(single_use_nonce, str) or not single_use_nonce:
         raise ValueError("transport canary single-use nonce is missing")
-    if root.exists():
-        raise FileExistsError("transport canary root must be new")
     # Reserve the external completion authority before any adapter/provider
     # execution.  The reservation binds the exact generation and boundary;
     # liveness probing alone is not an authorization transaction.
     ensure_completion_authority_ready()
     started_at_utc = _utc_now()
     prompt = build_transport_canary_prompt(generation=experiment_generation)
-    adapter._begin_live_execution(phase="canary", source_root=source_root)
-    root.mkdir(mode=0o700, parents=True)
-    if root.is_symlink() or stat.S_IMODE(root.stat().st_mode) != 0o700:
-        raise ValueError("transport canary root is not private")
+    parent_fd = -1
+    root_fd = -1
+    try:
+        parent_fd, _parent_identity = open_safe_directory(root.parent)
+        os.mkdir(root.name, 0o700, dir_fd=parent_fd)
+        root_fd = os.open(
+            root.name,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=parent_fd,
+        )
+        root_stat = os.fstat(root_fd)
+        if not stat.S_ISDIR(root_stat.st_mode) or stat.S_IMODE(root_stat.st_mode) != 0o700:
+            raise OSError
+        root_identity = (root_stat.st_dev, root_stat.st_ino)
+        os.mkdir("workspace", 0o700, dir_fd=root_fd)
+    except (OSError, EgressReceiptError):
+        raise ValueError("transport canary root creation failed") from None
+    finally:
+        if root_fd >= 0:
+            os.close(root_fd)
+        if parent_fd >= 0:
+            os.close(parent_fd)
+    adapter._begin_live_execution(
+        phase="canary", source_root=source_root, evidence_root=root
+    )
     workspace = root / "workspace"
-    workspace.mkdir()
     request = AgentRequest(
         trial_id="stage-d-transport-canary",
         workspace=workspace,
@@ -1110,7 +1142,9 @@ def run_transport_canary(
     egress_receipt_digest_value: str | None = None
     egress_receipt_valid = False
     try:
-        egress_receipt_digest_value = _validate_canary_egress_receipt(run, root=root)
+        egress_receipt_digest_value = _validate_canary_egress_receipt(
+            run, root=root, expected_root_identity=root_identity
+        )
         egress_receipt_valid = True
     except (EgressGuardError, TypeError, ValueError):
         # Receipt failure is a hard boundary failure.  It must never be
@@ -1118,8 +1152,27 @@ def run_transport_canary(
         # returned a valid-looking payload.
         egress_receipt_valid = False
 
+    priority_failure = bool(
+        run.failure_code == "receipt_persistence_failed"
+        or run.stderr_overflow
+        or run.failure_code == "output_limit_exceeded"
+        or run.timed_out
+        or not egress_receipt_valid
+    )
+    if priority_failure:
+        (
+            failure_stage,
+            failure_code,
+            failure_summary,
+            failure_retryable,
+            failure_diagnostic,
+        ) = _failure_from_result(
+            run,
+            receipt_failure=not egress_receipt_valid,
+        )
+
     candidate_output_valid = False
-    if run.stdout and not run.timed_out:
+    if failure_stage is None and run.stdout and not run.timed_out:
         try:
             parse_candidate_trial_output(run.stdout, channel_mode="rpc")
             candidate_output_valid = True
