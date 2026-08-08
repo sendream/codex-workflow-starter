@@ -968,7 +968,8 @@ def _require_safe_relative_path(value: object) -> None:
         raise ValueError("transport canary relative path is invalid")
     path = PurePosixPath(value)
     if (
-        path.is_absolute()
+        not path.parts
+        or path.is_absolute()
         or path.as_posix() != value
         or any(part in {"", ".", ".."} for part in path.parts)
     ):

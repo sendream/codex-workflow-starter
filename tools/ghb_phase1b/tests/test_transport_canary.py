@@ -1701,6 +1701,16 @@ class TransportCanaryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_historical_transport_canary_receipt(candidate)
 
+        for field in ("report_relative_path", "source_record_relative_path"):
+            with self.subTest(record="receipt", field=field, mutation="bare_dot"):
+                candidate = dict(receipt)
+                candidate[field] = "."
+                candidate["receipt_digest"] = _json_digest(
+                    {key: value for key, value in candidate.items() if key != "receipt_digest"}
+                )
+                with self.assertRaises(ValueError):
+                    parse_historical_transport_canary_receipt(candidate)
+
     @mock.patch.object(AuthorizedCommandAdapter, "run")
     def test_historical_transport_parsers_accept_closed_failed_fake_run(
         self, run: mock.Mock
