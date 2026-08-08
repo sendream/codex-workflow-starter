@@ -223,6 +223,9 @@ class MaterialsError(ValueError):
     """A non-secret materials draft is malformed or unsafe."""
 
 
+FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
+
+
 def _snapshot_exact_material_json(value: object) -> object:
     if type(value) is dict:
         snapshot: dict[str, object] = {}
@@ -880,6 +883,21 @@ def validate_materials_runtime(value: object) -> dict[str, object]:
     return _validate_materials(value, verify_host_artifacts=True)
 
 
+def validate_operator_materials(
+    value: object, *, authorization_phase: str
+) -> dict[str, object]:
+    """Validate host materials for an enabled operator execution phase."""
+
+    if type(authorization_phase) is str and authorization_phase == "formal":
+        raise MaterialsError(FORMAL_EXECUTION_DENIAL)
+    if type(authorization_phase) is not str or authorization_phase not in {
+        "canary",
+        "screen",
+    }:
+        raise MaterialsError("operator authorization phase is invalid")
+    return _validate_materials(value, verify_host_artifacts=True)
+
+
 def load_materials_template(path: Path) -> dict[str, object]:
     try:
         value = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -897,5 +915,6 @@ __all__ = [
     "canonical_material_digest",
     "load_materials_template",
     "validate_materials_draft",
+    "validate_operator_materials",
     "validate_materials_runtime",
 ]

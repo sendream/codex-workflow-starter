@@ -25,7 +25,7 @@ from .frozen_inputs import (
     assert_benchmark_tree_unchanged,
     stage_d_source_digest,
 )
-from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_formal_schedule, build_screen_schedule
+from .schedule import DEFAULT_ARMS, DEFAULT_TASKS, TrialSpec, build_screen_schedule
 from .transport_canary import (
     TransportCanaryResult,
     consume_transport_canary_receipt,
@@ -41,6 +41,9 @@ from .external_execution_lock import (
 
 class CoordinatorError(ValueError):
     """Stage D execution cannot continue under the frozen contract."""
+
+
+FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
 
 
 @dataclass(frozen=True, slots=True)
@@ -509,58 +512,7 @@ def run_formal(
     source_root: Path | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
-    if type(adapter) is AuthorizedCommandAdapter:
-        generation = (
-            live_permit.boundary.get("experiment_generation")
-            if type(live_permit) is LiveRunPermit
-            else None
-        )
-        assert_generation_execution_allowed(generation)  # type: ignore[arg-type]
-    _validate_manifest(manifest)
-    screen_report_path = output_root / "screen" / "report.json"
-    if not screen_report_path.is_file():
-        raise CoordinatorError("Formal requires a completed Screen")
-    _adapter_boundary(adapter, live_permit, manifest, source_root)
-    screen_schedule = build_screen_schedule(
-        generation=str(manifest["suite_generation"]),
-        tasks=DEFAULT_TASKS,
-        arms=DEFAULT_ARMS,
-    )
-    binding = (
-        {
-            "boundary_digest": live_permit.boundary_digest,
-            "authorization_id": live_permit.boundary["authorization_id"],
-            "authorization_phase": live_permit.boundary.get("authorization_phase"),
-            "predecessor_receipt_digest": live_permit.boundary.get("predecessor_receipt_digest"),
-            "source_commit": live_permit.source_commit,
-            "stage_d_source_digest": live_permit.stage_d_source_digest,
-        }
-        if live_permit is not None
-        else None
-    )
-    _validate_screen_binding(
-        output_root=output_root,
-        manifest=manifest,
-        expected_schedule=screen_schedule,
-        binding=binding,
-    )
-    if type(adapter) is AuthorizedCommandAdapter:
-        if type(live_permit) is not LiveRunPermit:
-            raise CoordinatorError("authorized Formal requires a sealed permit")
-        if live_permit.boundary.get("predecessor_review_digest") != screen_review_digest:
-            raise CoordinatorError("Formal requires an independent Screen review digest")
-        adapter._begin_live_execution(phase="formal", source_root=source_root or Path.cwd())
-    return _run_schedule(
-        schedule=build_formal_schedule(generation=str(manifest["suite_generation"]), tasks=DEFAULT_TASKS, arms=DEFAULT_ARMS),
-        adapter=adapter,
-        output_root=output_root,
-        channel="formal",
-        projection_factory=projection_factory,
-        evaluation_factory=evaluation_factory,
-        manifest=manifest,
-        live_permit=live_permit,
-        source_root=source_root,
-    )
+    raise CoordinatorError(FORMAL_EXECUTION_DENIAL)
 
 
 def run_authorized_screen(
@@ -636,48 +588,12 @@ def run_authorized_formal(
     runtime_artifacts: Mapping[str, object] | None = None,
     screen_review_digest: str | None = None,
 ) -> Mapping[str, object]:
-    assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
-    if allowed_environment:
-        raise CoordinatorError(
-            "live Stage-D environment allowlist is fixed empty and cannot be expanded"
-        )
-    permit = authorize_live_run(
-        manifest=manifest,
-        authorization_packet=authorization_packet,
-        review=review,
-        frozen=frozen,
-        source_root=source_root,
-        adapter_argv=adapter_argv,
-        runtime_commit=runtime_commit,
-        runtime_artifacts=runtime_artifacts,
-    )
-    adapter = AuthorizedCommandAdapter(
-        CommandAdapter(
-            adapter_argv,
-            allowed_environment=allowed_environment,
-            max_stdout_bytes=max_stdout_bytes,
-            max_stderr_bytes=max_stderr_bytes,
-            sandboxed=True,
-        ),
-        permit,
-    )
-    return run_formal(
-        manifest=manifest,
-        adapter=adapter,
-        output_root=output_root,
-        projection_factory=projection_factory,
-        evaluation_factory=evaluation_factory,
-        live_permit=permit,
-        source_root=source_root,
-        screen_review_digest=screen_review_digest,
-    )
+    raise CoordinatorError(FORMAL_EXECUTION_DENIAL)
 
 
 __all__ = [
     "CoordinatorError",
     "TrialEvaluation",
-    "run_authorized_formal",
     "run_authorized_screen",
-    "run_formal",
     "run_screen",
 ]

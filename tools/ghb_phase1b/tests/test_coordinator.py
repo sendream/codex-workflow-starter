@@ -20,12 +20,14 @@ from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
     TrialEvaluation,
     _adapter_boundary,
+    _validate_screen_binding,
     _validate_transport_canary_report,
     _json_digest,
     run_formal,
     run_screen,
 )
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.schedule import DEFAULT_ARMS, DEFAULT_TASKS, build_screen_schedule
 from tools.ghb_phase1b.transport_canary import TransportCanaryResult
 from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
 
@@ -341,11 +343,13 @@ class CoordinatorTests(unittest.TestCase):
                 )
             self.assertFalse((root / "screen").exists())
 
-    def test_formal_is_blocked_until_screen_passes(self) -> None:
+    def test_formal_is_disabled_before_screen_validation(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter = fake_adapter()
-            with self.assertRaises(CoordinatorError):
+            with self.assertRaisesRegex(
+                CoordinatorError, "^formal-disabled-this-round$"
+            ):
                 run_formal(
                     manifest=manifest(),
                     adapter=adapter,
@@ -355,7 +359,7 @@ class CoordinatorTests(unittest.TestCase):
                 )
             self.assertEqual(adapter.calls, [])
 
-    def test_screen_writes_40_records_and_formal_120_records(self) -> None:
+    def test_screen_writes_40_records_and_formal_remains_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             adapter = fake_adapter()
@@ -369,17 +373,19 @@ class CoordinatorTests(unittest.TestCase):
             self.assertTrue(screen["screen_passed"])
             self.assertEqual(screen["trial_count"], 40)
             self.assertEqual(len(adapter.calls), 40)
-            formal = run_formal(
-                manifest=manifest(),
-                adapter=adapter,
-                output_root=root,
-                projection_factory=projection,
-                evaluation_factory=evaluate,
-            )
-            self.assertEqual(formal["trial_count"], 120)
-            self.assertEqual(len(adapter.calls), 160)
+            with self.assertRaisesRegex(
+                CoordinatorError, "^formal-disabled-this-round$"
+            ):
+                run_formal(
+                    manifest=manifest(),
+                    adapter=adapter,
+                    output_root=root,
+                    projection_factory=projection,
+                    evaluation_factory=evaluate,
+                )
+            self.assertEqual(len(adapter.calls), 40)
             self.assertTrue((root / "screen" / "ledger.jsonl").is_file())
-            self.assertTrue((root / "formal" / "ledger.jsonl").is_file())
+            self.assertFalse((root / "formal").exists())
             first_record = json.loads(
                 (root / "screen" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[0]
             )
@@ -402,12 +408,15 @@ class CoordinatorTests(unittest.TestCase):
             changed = manifest()
             changed["model_digest"] = "sha256:" + "a" * 64
             with self.assertRaises(CoordinatorError):
-                run_formal(
-                    manifest=changed,
-                    adapter=adapter,
+                _validate_screen_binding(
                     output_root=root,
-                    projection_factory=projection,
-                    evaluation_factory=evaluate,
+                    manifest=changed,
+                    expected_schedule=build_screen_schedule(
+                        generation=str(changed["suite_generation"]),
+                        tasks=DEFAULT_TASKS,
+                        arms=DEFAULT_ARMS,
+                    ),
+                    binding=None,
                 )
             self.assertEqual(len(adapter.calls), 40)
 
@@ -426,12 +435,15 @@ class CoordinatorTests(unittest.TestCase):
             lines = ledger.read_text(encoding="utf-8").splitlines()
             ledger.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
             with self.assertRaises(CoordinatorError):
-                run_formal(
-                    manifest=manifest(),
-                    adapter=adapter,
+                _validate_screen_binding(
                     output_root=root,
-                    projection_factory=projection,
-                    evaluation_factory=evaluate,
+                    manifest=manifest(),
+                    expected_schedule=build_screen_schedule(
+                        generation="ghb-calibration-v2-g10",
+                        tasks=DEFAULT_TASKS,
+                        arms=DEFAULT_ARMS,
+                    ),
+                    binding=None,
                 )
             self.assertEqual(len(adapter.calls), 40)
 
@@ -460,12 +472,15 @@ class CoordinatorTests(unittest.TestCase):
                 encoding="utf-8",
             )
             with self.assertRaises(CoordinatorError):
-                run_formal(
-                    manifest=manifest(),
-                    adapter=adapter,
+                _validate_screen_binding(
                     output_root=root,
-                    projection_factory=projection,
-                    evaluation_factory=evaluate,
+                    manifest=manifest(),
+                    expected_schedule=build_screen_schedule(
+                        generation="ghb-calibration-v2-g10",
+                        tasks=DEFAULT_TASKS,
+                        arms=DEFAULT_ARMS,
+                    ),
+                    binding=None,
                 )
             self.assertEqual(len(adapter.calls), 40)
 
@@ -493,12 +508,15 @@ class CoordinatorTests(unittest.TestCase):
             self.assertFalse(screen["screen_passed"])
             self.assertTrue((root / "screen" / "report.json").is_file())
             with self.assertRaises(CoordinatorError):
-                run_formal(
-                    manifest=manifest(),
-                    adapter=adapter,
+                _validate_screen_binding(
                     output_root=root,
-                    projection_factory=projection,
-                    evaluation_factory=evaluate,
+                    manifest=manifest(),
+                    expected_schedule=build_screen_schedule(
+                        generation="ghb-calibration-v2-g10",
+                        tasks=DEFAULT_TASKS,
+                        arms=DEFAULT_ARMS,
+                    ),
+                    binding=None,
                 )
             self.assertEqual(len(adapter.calls), 40)
 

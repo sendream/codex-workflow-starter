@@ -92,6 +92,18 @@ class LiveBoundaryError(ValueError):
         self.failure_code = failure_code
 
 
+FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
+
+
+def _is_formal_phase(value: object) -> bool:
+    """Read only an inert built-in phase selector without invoking callbacks."""
+
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        return False
+    phase = dict.get(value, "authorization_phase")
+    return type(phase) is str and phase == "formal"
+
+
 def _runtime_artifact_failure_code(error: ManifestError) -> str:
     cause: BaseException | None = error
     while cause is not None:
@@ -548,6 +560,8 @@ def validate_live_boundary(
     and only then pass its accepted, immutable inputs here.
     """
 
+    if _is_formal_phase(authorization_packet):
+        raise LiveBoundaryError(FORMAL_EXECUTION_DENIAL)
     if authorization_packet is None:
         raise LiveBoundaryError(
             "explicit live authorization packet is required",
@@ -671,6 +685,8 @@ def authorize_live_run(
     and manifest binding are all required independently.
     """
 
+    if _is_formal_phase(authorization_packet):
+        raise LiveBoundaryError(FORMAL_EXECUTION_DENIAL)
     assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
     try:
         try:
@@ -902,6 +918,8 @@ def assert_live_permit_active(permit: LiveRunPermit) -> None:
 def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
     """Consume one phase-scoped permit exactly once across process restarts."""
 
+    if type(phase) is str and phase == "formal":
+        raise LiveBoundaryError(FORMAL_EXECUTION_DENIAL)
     if type(permit) is not LiveRunPermit:
         raise LiveBoundaryError("a sealed LiveRunPermit is required")
     assert_live_permit_active(permit)
