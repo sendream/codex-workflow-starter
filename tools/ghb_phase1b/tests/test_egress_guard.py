@@ -13,6 +13,7 @@ from tools.ghb_phase1b.auth_route import auth_route_contract_digest
 from tools.ghb_phase1b.egress_guard import (
     EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS,
     EGRESS_GUARD_MAX_CONNECTIONS,
+    EGRESS_GUARD_RECORD_TYPE,
     EgressGuardError,
     HostEgressGuard,
     _tls_client_hello_sni,
@@ -807,6 +808,96 @@ class EgressGuardTests(unittest.TestCase):
             self.assertNotIn("--share-net", argv)
             self.assertIn(str(socket_path), argv)
             self.assertIn("HTTPS_PROXY", argv)
+
+    def test_live_sandbox_rejects_guard_record_type_before_proxy_launch(self) -> None:
+        class _BehaviorStr(str):
+            callback_count = 0
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            def __str__(self) -> str:
+                self.callback_count += 1
+                return super().__str__()
+
+        with tempfile.TemporaryDirectory(prefix="ghb-egress-record-type-") as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            home = root / "home"
+            home.mkdir(mode=0o700)
+            auth = home / "auth.json"
+            auth.write_text("{}", encoding="utf-8")
+            auth.chmod(0o600)
+            command = (
+                "/usr/bin/python3",
+                str(Path(__file__).parents[1] / "codex_bridge.py"),
+                "--codex-executable", "/usr/bin/false",
+                "--codex-home", str(home),
+                "--codex-binary-digest", "sha256:" + "0" * 64,
+                "--codex-home-digest", "sha256:" + "2" * 64,
+                "--timeout-seconds", "120",
+                "--model", "gpt-5.6-sol",
+                "--reasoning-effort", "high",
+                "--experiment-generation", "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+                "--provider-id", "openai",
+                "--endpoint-contract-digest", "sha256:" + "1" * 64,
+                "--auth-mode", "chatgpt",
+                "--auth-metadata-digest", "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87",
+                "--provider-home-digest", "sha256:" + "2" * 64,
+                "--connect-host", "chatgpt.com",
+                "--connect-port", "443",
+                "--sni-host", "chatgpt.com",
+                "--path-observation", "/backend-api",
+                "--path-enforced", "false",
+                "--credential-material", "excluded",
+                "--auth-route-contract-digest", str(_valid_auth_route()["self_digest"]),
+            )
+            guard = HostEgressGuard(
+                root / "guard.sock",
+                auth_route_contract=_valid_auth_route(),
+            )
+            guard.start()
+            try:
+                bad_record_types = (
+                    EGRESS_GUARD_RECORD_TYPE.removesuffix("v2") + "v1",
+                    "arbitrary-guard-record-type",
+                    _BehaviorStr(EGRESS_GUARD_RECORD_TYPE),
+                )
+                for bad_record_type in bad_record_types:
+                    with self.subTest(bad_record_type=type(bad_record_type).__name__):
+                        binding = guard.binding()
+                        binding["record_type"] = bad_record_type
+                        proxy_build_calls: list[bool] = []
+
+                        def observe_proxy_build(**kwargs: object) -> tuple[str, ...]:
+                            proxy_build_calls.append(True)
+                            return tuple(kwargs["command"])  # type: ignore[arg-type]
+
+                        rejected = False
+                        with mock.patch(
+                            "tools.ghb_phase1b.egress_guard.proxy_bridge_argv",
+                            side_effect=observe_proxy_build,
+                        ):
+                            try:
+                                build_sandbox_argv(
+                                    command,
+                                    workspace=workspace,
+                                    egress_guard=binding,
+                                )
+                            except SandboxError as error:
+                                rejected = True
+                                self.assertEqual(
+                                    str(error),
+                                    "live egress guard binding record type is invalid",
+                                )
+                        self.assertTrue(rejected)
+                        self.assertEqual(proxy_build_calls, [])
+                        if isinstance(bad_record_type, _BehaviorStr):
+                            self.assertEqual(bad_record_type.callback_count, 0)
+            finally:
+                guard.close()
 
 
 if __name__ == "__main__":

@@ -139,6 +139,7 @@ def build_sandbox_argv(
         from .egress_guard import (
             EGRESS_GUARD_SOCKET_DEST,
             EGRESS_GUARD_PROXY_PORT,
+            EGRESS_GUARD_RECORD_TYPE,
             EgressGuardError,
             egress_guard_digest,
             egress_guard_record,
@@ -156,6 +157,14 @@ def build_sandbox_argv(
             "digest",
         }:
             raise SandboxError("live egress guard binding is invalid")
+        record_type = binding["record_type"]
+        if (
+            type(record_type) is not str
+            or record_type != EGRESS_GUARD_RECORD_TYPE
+        ):
+            raise SandboxError(
+                "live egress guard binding record type is invalid"
+            )
         socket_path = binding["socket_path"]
         proxy_port = binding["proxy_port"]
         declared_route_digest = binding["auth_route_contract_digest"]
