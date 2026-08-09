@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.7 plan fix round1 authorized/in progress after commit `315b712` review FAIL C/H/M=`0/3/1`；Task8.7/8.8/9 runtime/tests remain blocked；external actions blocked；Provider/model calls=0
+- Authority：Task8.7 plan fix round2 authorized/in progress after commit `62b47a7` review FAIL C/H/M=`0/2/0`；Task8.7/8.8/9 runtime/tests remain blocked；external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -42,9 +42,11 @@
 | F136 | 旧Task9禁止修改`test_frozen_inputs.py`却调用尚不存在的freeze test methods，无法形成真实RED gate | S1 | plan fix in progress | Task9在final selector edit前可选择修改该module或新增独立freeze module，exact one choice，并先证明RED |
 | F137 | 失败Task9 attempt仅有uncommitted tree；focused 145 green但full suite为44 failures+158 errors，不能形成freeze baseline | S0 | reverted / no accepted implementation | apply_patch已回退，未提交；e4可按Task8.7/8.8重新stage，无需虚构e5 |
 | F138 | active `recover_orphan_attempts()`调用无Authority transition kind，release后会退化为local-only mutation且不可证明exact-once replay | S1 | docs fix round1 | Task8.7纳入ledger/deployment/service三owner，按ordinal逐个`recover_orphan_attempt` transaction，绑定attempt/recovery epoch并闭合crash/replay |
-| F139 | Canary和Screen虽有phase namespace，却缺closed Canary→new Screen ledger/header的Authority原子handoff，单phase active state会被跨用 | S1 | docs fix round1 | fixed `handoff_canary_to_screen`绑定两phase schedule/header、caps、prior count、closed digest与heads；五窗口恢复或fail closed |
+| F139 | Canary和Screen虽有phase namespace，却缺closed Canary→new Screen ledger/header的Authority原子handoff，单phase active state会被跨用 | S1 | docs fix round1；strengthened round2 | fixed handoff选择独立但仍unopened的Screen；round2以head-free core、closed candidate/state/record及partial replay闭合 |
 | F140 | Task8.7 post-lock oracle一概要求Authority spy=0，未证明released control下三个earliest entry和每个active ledger transition fresh验证current head | S1 | docs fix round1 | locked path先拒绝且spy=0；reviewed-release control必须调用fixed production verifier，open/reserve/start/commit/recover/close/handoff逐次核对Authority/lock/selected ledger同head |
 | F141 | Task8.6段仍把historical baseline写成Task9 baseline来源 | S2 | closed in docs fix round1 | M1措辞改为historical/superseded-for-Task9；Task9只接受exact reviewed Task8.8 baseline |
+| F142 | round1 handoff core把previous head列为业务binding，破坏既有递归head-free/no-raw边界，且reserved head落点未限定 | S1 | docs fix round2 | expected previous仅prepare独立参数；reserved仅durable prepare record/final candidate；core只含closed business与before-sibling opaque digests |
+| F143 | round1未定义handoff core/candidate、active-state v2、handoff record closed schema，也未闭合两ledger/header/state的partial publish | S1 | docs fix round2 | exact type/version/canonical field order；lock/Canary/Screen/header/state before/final siblings+digests；每个partial prefix只允许saved candidate byte-identical replay |
 
 ## Current Decisions
 
@@ -84,9 +86,12 @@
 | D46 | Task10 binding升级v2并从parent exact-eight artifact复验Task8.8 baseline | clean child evidence必须绑定新baseline与parent freeze，不能继承superseded provenance |
 | D47 | 未提交失败attempt已回退；e4继续重stage，不创建e5 | 没有accepted freeze commit或external execution，不产生新generation identity |
 | D48 | active orphan按ordinal逐个使用exact `recover_orphan_attempt` Authority transaction | singular transaction复用既有attempt binding并使每次head/counter推进可独立replay |
-| D49 | Canary closed/finalized后只由`handoff_canary_to_screen`打开独立Screen ledger/header | 两phase state不能改名跨用；Authority head原子推进且local multi-file publish可恢复 |
+| D49 | Canary closed/finalized后只由`handoff_canary_to_screen`选择独立且仍unopened的Screen ledger/header | 两phase state不能改名跨用；Task15才open Screen；Authority head原子推进且local multi-file publish可恢复 |
 | D50 | lock-first deny与released-control freshness分开测试 | locked时任何Authority/downstream effect为0；只有越过reviewed lock后才必须fresh production verify |
 | D51 | Task13/15 source-none，仅执行Task8.7实现并经Task8.8/9冻结的接口 | live阶段不得发现缺口后修改runtime或制造e4内补丁 |
+| D52 | handoff复用Task8.5 transaction grammar：head-free core→独立previous prepare→durable reserved→closed final candidate | 防止Authority head回流business core并限定previous/reserved唯一合法位置 |
+| D53 | handoff四schema固定v1/v2 closed canonical字段，journal覆盖lock/Canary/Screen/header/state before/final | 使missing/extra/order/version、digest drift与每个partial publish prefix可机械fail closed |
+| D54 | Task12从Task9 headers在same fixed root预置两个dormant/unopened ledger，再调用Task8.7 frozen publication | active-state v2把Canary转为selected/open且不改变Screen dormant/unopened bytes；Task13/15继续source-none |
 
 ## Current Blockers
 
@@ -123,6 +128,9 @@
 - Task8.7 plan commit `315b712` independent review正式FAIL `0/3/1`；H1–H3/M1分别由exact18/23 scope、
   `recover_orphan_attempt`、`handoff_canary_to_screen`、lock-first/released-control fresh verifier与Task8.8-only
   baseline wording修订。Fresh docs review未`0/0/0`前Task8.7 runtime不得开始。
+- Task8.7 plan-fix commit `62b47a7` review FAIL `0/2/0`：handoff core错误包含previous且schemas/artifact publication
+  未closed；round2改为head-free core、独立previous/durable reserved、四closed schemas与same-root dual-ledger
+  Task12 publication。Fresh round2 review未`0/0/0`前runtime仍blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -131,10 +139,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7 docs fix round1 authorized/in progress after review FAIL `0/3/1`；Task8.7/8.8/9 runtime blocked；external blocked。
+- Current phase：Task8.7 docs fix round2 authorized/in progress after review FAIL `0/2/0`；Task8.7/8.8/9 runtime blocked；external blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-history-retained / Task8.7-plan-fix-round1-authorized-in-progress / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
-- Next safe action：完成当前Task8.7 docs fix round1与independent review；随后Task8.7、Task8.8、Task9依次单独授权/review，
+- Current authority：`Task8.6-history-retained / Task8.7-plan-fix-round2-authorized-in-progress / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
+- Next safe action：完成当前Task8.7 docs fix round2与independent review；随后Task8.7、Task8.8、Task9依次单独授权/review，
   任一未`0/0/0`不得进入后继，更不得把source qualification当作Authority release。
 
 ## Historical provenance

@@ -20,8 +20,8 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** commit `315b712` independent review FAIL Critical/High/Medium=`0/3/1`；本round1
-只修Task8.7 docs合同，Task8.7/8.8/9 runtime/tests与全部external actions仍blocked。
+**Current plan-review status:** round1 commit `62b47a7` independent review FAIL Critical/High/Medium=`0/2/0`；本round2
+只修Task8.7 handoff transaction docs合同，Task8.7/8.8/9 runtime/tests与全部external actions仍blocked。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -966,17 +966,232 @@ emitter未独立复算即受信、selector record或8 immutable equality失败�
   `recover_orphan_attempt` Authority transaction。该kind在service/deployment/ledger三处exact allowlist一致；绑定
   ordinal、原permit/evidence-root digest、receipt=`null`与fresh recovery epoch。每个core/candidate可byte-identical
   replay；conservative counters exact-once，已提交ordinal不能重复恢复。
-- `handoff_canary_to_screen(...)`是唯一phase handoff owner，签名不接受Authority/head/verifier/callback。它要求Canary
-  ledger closed/finalized、exact one committed conservative call、no active worker；Screen ledger/header必须独立、
-  unopened/empty且`generation_call_count_before_phase=1`。Exact `handoff_canary_to_screen` Authority transition绑定
-  两phase schedule/header、Screen40/Generation41 caps、Canary closed revision/self digest、prior count与previous/
-  reserved heads；Authority commit原子推进head，本地lock/Canary/Screen/header/handoff record仅byte-identical replay。
+- `handoff_canary_to_screen(*, lock_root: Path, ledger_root: Path)`是唯一phase handoff owner，签名不接受Authority/head/
+  verifier/callback/binding。它要求Canary ledger closed/finalized、exact one committed conservative call、no active
+  worker；Task12已在同一fixed root预置独立dormant/unopened/empty Screen ledger与exact Task9 frozen header，prior count=1。
+  Handoff后Screen仅selected/active且`phase_state=unopened`，Task15才用冻结transition打开。
+- Handoff core递归no-Authority-head/no-raw，只含closed business和before-sibling opaque digests；
+  `expected_previous_head`仅为`execution_anchor_prepare(expected_previous_head, core)`独立参数并进入durable prepare
+  tuple，`reserved_next_head`仅进入durable prepare record与final candidate。Final candidate显式绑定previous/reserved、
+  core/prepare、全部before与final bytes/self digests；Authority commit只推进到已保留head且不改final bytes。
 - Production e4 candidate issuer、live boundary、coordinator三个earliest entry，以及每个active
   open/reserve/start/commit/recover/close/handoff transition，使用现有固定
   `verify_current_external_execution_anchor(lock_root=...,ledger_root=...,expected_binding=...)` fresh核对current
   Authority/lock/selected ledger exact同一head；不缓存head，不接受caller Authority/head。正常locked path先拒绝且
   Authority/downstream spies=0；synthetic reviewed-release control越过lock后必须调用production verifier，失败时
   permit/ledger/Adapter/Guard/Popen/provider/network spies=0。
+
+**Handoff closed schemas / canonical order**
+
+全部四类 object 必须使用
+`json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")`，无 BOM/
+newline；key UTF-8 byte lexicographic order、array schema order、lowercase `sha256:`，拒绝 float、duplicate/missing/
+extra key与非exact scalar type。下列 exact fields 以 canonical key order 列出；self digest 对移除自身 digest 字段后的
+canonical bytes计算。
+
+`record_type=stage_d_canary_screen_handoff_core_v1` / `schema_version=1`（exact integer）：
+
+```text
+active_state_after_revision
+active_state_before_bytes_digest
+canary_conservative_model_call_count
+canary_finalized
+canary_ledger_after_revision
+canary_ledger_before_revision
+canary_ledger_head_before_bytes_digest
+canary_ledger_head_self_digest
+canary_ledger_header_digest
+canary_ledger_history_before_bytes_digest
+canary_ledger_self_digest
+canary_ledger_snapshot_before_bytes_digest
+canary_model_call_cap
+canary_phase_state
+canary_schedule_digest
+generation_call_count_before_phase
+generation_model_call_cap
+lock_after_revision
+lock_before_bytes_digest
+record_type
+runtime_commit
+runtime_digest
+schema_version
+screen_ledger_after_revision
+screen_ledger_before_revision
+screen_ledger_head_before_bytes_digest
+screen_ledger_head_self_digest
+screen_ledger_header_before_bytes_digest
+screen_ledger_header_digest
+screen_ledger_history_before_bytes_digest
+screen_ledger_self_digest
+screen_ledger_snapshot_before_bytes_digest
+screen_model_call_cap
+screen_phase_state
+screen_schedule_digest
+selected_phase
+source_digest
+transition_kind
+```
+
+Constants exact：kind `handoff_canary_to_screen`、selected phase `screen`、Canary `closed/finalized=true/call=1/cap=1`、
+Screen `unopened/prior=1/cap=40`、generation cap=41。Canary after revision equals before；Screen after=before+1。
+`*_ledger_head_*_bytes_digest`只表示ledger-head artifact raw bytes的opaque digest，不是Authority head；closed recursive
+validator必须同时拒绝任何known Authority head field/value/encoding、raw/object/tree/token/final material。
+
+`record_type=stage_d_authority_execution_state_v2` / `schema_version=2`（exact integer）：
+
+```text
+attempt_ordinal
+authority_uid
+canary_conservative_model_call_count
+canary_finalized
+canary_ledger_head_self_digest
+canary_ledger_header_digest
+canary_ledger_revision
+canary_ledger_self_digest
+canary_model_call_cap
+canary_phase_state
+canary_schedule_digest
+current_external_monotonic_head
+evidence_root_digest
+experiment_generation
+generation_call_count_before_phase
+generation_model_call_cap
+lock_after_revision
+lock_after_self_digest
+lock_before_revision
+lock_before_self_digest
+permit_digest
+previous_external_monotonic_head
+publication_status
+receipt_digest
+record_type
+runtime_commit
+runtime_digest
+schema_version
+screen_ledger_head_self_digest
+screen_ledger_header_digest
+screen_ledger_revision
+screen_ledger_self_digest
+screen_model_call_cap
+screen_phase_state
+screen_schedule_digest
+selected_phase
+self_digest
+source_digest
+state_revision
+test_only
+transition_core_digest
+transition_kind
+```
+
+Task12 initial publication与之后每个active transition只写v2。Initial state selected Canary、Canary open、Screen
+unopened/dormant、Canary not finalized；handoff final selected Screen、Canary closed/finalized、Screen仍unopened。previous/current只是在commit后
+验证的state facts；current exact等于Authority、lock与selected ledger head。Handoff时attempt/permit/root/receipt全null。
+
+`record_type=stage_d_canary_screen_handoff_record_v1` / `schema_version=1`（exact integer）：
+
+```text
+active_state_self_digest
+canary_conservative_model_call_count
+canary_finalized
+canary_ledger_head_self_digest
+canary_ledger_header_digest
+canary_ledger_revision
+canary_ledger_self_digest
+canary_model_call_cap
+canary_phase_state
+canary_schedule_digest
+core_digest
+final_active_state_bytes_digest
+final_canary_ledger_head_bytes_digest
+final_canary_ledger_history_bytes_digest
+final_canary_ledger_snapshot_bytes_digest
+final_lock_bytes_digest
+final_lock_self_digest
+final_screen_ledger_head_bytes_digest
+final_screen_ledger_header_bytes_digest
+final_screen_ledger_history_bytes_digest
+final_screen_ledger_snapshot_bytes_digest
+generation_call_count_before_phase
+generation_model_call_cap
+handoff_digest
+record_type
+runtime_commit
+runtime_digest
+schema_version
+screen_ledger_head_self_digest
+screen_ledger_header_digest
+screen_ledger_revision
+screen_ledger_self_digest
+screen_model_call_cap
+screen_phase_state
+screen_schedule_digest
+selected_phase
+source_digest
+transition_kind
+```
+
+Record无Authority head/token/raw/candidate digest；`handoff_digest`是self digest。它绑定closed Canary predecessor、
+unopened Screen、两phase schedule/header、1/40/41与prior=1、core及所有final artifact bytes，避免record↔candidate循环。
+
+`record_type=stage_d_canary_screen_handoff_candidate_v1` / `schema_version=1`（exact integer）：
+
+```text
+active_state_before_bytes_digest
+authority_prepare_record_digest
+canary_ledger_head_before_bytes_digest
+canary_ledger_history_before_bytes_digest
+canary_ledger_snapshot_before_bytes_digest
+candidate_digest
+core_digest
+expected_previous_head
+final_active_state_bytes_digest
+final_active_state_self_digest
+final_canary_ledger_head_bytes_digest
+final_canary_ledger_history_bytes_digest
+final_canary_ledger_self_digest
+final_canary_ledger_snapshot_bytes_digest
+final_handoff_record_bytes_digest
+final_lock_bytes_digest
+final_lock_self_digest
+final_screen_ledger_head_bytes_digest
+final_screen_ledger_header_bytes_digest
+final_screen_ledger_header_self_digest
+final_screen_ledger_history_bytes_digest
+final_screen_ledger_self_digest
+final_screen_ledger_snapshot_bytes_digest
+handoff_digest
+lock_before_bytes_digest
+prepare_token_digest
+record_type
+reserved_next_head
+schema_version
+screen_ledger_head_before_bytes_digest
+screen_ledger_header_before_bytes_digest
+screen_ledger_history_before_bytes_digest
+screen_ledger_snapshot_before_bytes_digest
+test_only
+transition_kind
+```
+
+Candidate只在prepare record已durable后建立；`candidate_digest`为self digest。Commit须验证exact previous/reserved tuple、
+core/prepare、before/final bytes/self和handoff digest，且不得生成/替换head或修改任何final bytes。
+
+**Handoff journal / publication order**
+
+Core前依次fsync exact siblings：
+`lock-before.bin,canary-ledger-history-before.bin,canary-ledger-snapshot-before.bin,canary-ledger-head-before.bin,
+screen-ledger-history-before.bin,screen-ledger-snapshot-before.bin,screen-ledger-head-before.bin,
+screen-ledger-header-before.bin,active-state-before.bin`。Prepare后持久`prepare-record.json`，再依次fsync
+`lock-after.bin,canary-ledger-history-after.bin,canary-ledger-snapshot-after.bin,canary-ledger-head-after.bin,
+screen-ledger-history-after.bin,screen-ledger-snapshot-after.bin,screen-ledger-head-after.bin,
+screen-ledger-header-after.bin,active-state-after.json,handoff-record.json,final-candidate.json`；这些`after` siblings就是
+transaction的exact final artifacts。Canary三份after bytes与Screen header after必须分别exact等于before；每次写后重读重算并directory-fsync。
+
+Commit后local publish fixed order为`lock → Canary immutable equality check → Screen history/snapshot/head → Screen
+header immutable equality check → active state → handoff record → finalized journal`。pre-prepare/post-prepare/
+post-candidate/post-commit和该publish order的每个one-file prefix均有crash injection；恢复只能使用相同saved core/
+prepare/candidate并byte-identical replay，否则在下一Authority transition/local mutation前fail closed。
 
 **RED → GREEN sequence**
 
@@ -999,9 +1214,14 @@ emitter未独立复算即受信、selector record或8 immutable equality失败�
    按ordinal升序逐项transaction，exact-once计数并逐head推进；所有journal窗口byte-identical replay。完成focused+
    full GREEN；commit `feat(stage-d): anchor e4 orphan recovery`。
 9. RED phase handoff：证明closed Canary active ledger/state不能直接作为Screen ledger；Canary未finalized、0/2 calls、
-   active worker、Screen already-open/nonempty、wrong schedule/header/caps/prior-count/old-head/repeat与五个crash窗口均RED。
-10. GREEN phase handoff：实现fixed `handoff_canary_to_screen(...)`和exact同名Authority transition，原子推进Authority
-    head并replay-safe发布独立Screen ledger/header；closed Canary bytes保持immutable。完成focused+full GREEN；commit
+   active worker、Screen非dormant/unopened/empty、wrong schedule/header/caps/prior-count/old-head/repeat均RED。对四schema
+   逐项注入missing/extra/out-of-order key、wrong record type/version/type、raw/core head smuggling、before/final sibling
+   digest drift；对pre-prepare/post-prepare/post-candidate/post-commit与local publish每个one-file prefix crash注入，任何
+   partial publish/recovery/replay非byte-identical都RED。
+10. GREEN phase handoff：实现fixed `handoff_canary_to_screen(*,lock_root,ledger_root)`和exact同名Authority transition，
+    只使用head-free core、独立previous prepare参数、durable reserved head与closed final candidate，原子推进Authority
+    head并replay-safe发布独立但仍unopened的Screen ledger/header、active-state v2和handoff record；closed Canary bytes
+    保持immutable。完成focused+full GREEN；commit
     `feat(stage-d): bind canary screen ledger handoff`。
 11. RED admission/freshness：normal locked entry证明Authority/downstream spies=0；在temporary-root synthetic
     reviewed-release control中，三个earliest entry和每个open/reserve/start/commit/recover/close/handoff分别注入
@@ -1044,7 +1264,9 @@ historical-E3/current-e4 split, V3/ledger/readiness/canary contracts, full GREEN
 side-effects=0；另逐core/candidate重建active orphan recovery与Canary→Screen phase handoff，核验每个fresh verifier
 seam及Authority head progression。Verdict must Critical/High/Medium=`0/0/0`。Any historical reader using `LIVE`, e3
 fixture reused as current, legacy v2 output on e4, active recovery未使用exact transaction或重复计数、single-phase state
-跨Canary/Screen、handoff binding/replay不闭合、locked path调用Authority、reviewed-release path不fresh verify、
+跨Canary/Screen、Task12同root双ledger预置无法由frozen interface承载、handoff core含Authority head/raw、previous/
+reserved越界、四closed schema/canonical order或siblings/digests漂移、Screen在handoff内被open、partial publish/recovery/
+replay不闭合、locked path调用Authority、reviewed-release path不fresh verify、
 Task13/15需要新runtime edit、scope drift、external action或non-GREEN commit stops Task8.7 and keeps Task8.8/9 blocked。
 
 ## Task 8.8：从迁移后 tree 重新冻结 exact 11-owner protocol closure
@@ -1310,20 +1532,26 @@ spies=0：owner/mode/path/CLI/Home/config/resource/route/policy/guard 任一缺�
 stale/rollback/old-head replay；历史 e2/e3 host evidence；Task 11 前 commit；anchor 未绑定 exact pushed commit、
 source/runtime digest、lock revision/self digest、schedule digest、ledger-header digest；全量恢复本地 lock/ledger；
 raw before bytes/object/tree 嵌入 core、raw-before sibling/core/candidate digest drift、nested head smuggling；
-proposed-core/prepare/final-bytes/commit/local-publish 五个 crash windows；试图 release e3；创建第二 allowlist。
+proposed-core/prepare/final-bytes/commit/local-publish 五个 crash windows；Task9 frozen Screen header未在同一fixed root
+预置为canonical dormant/unopened ledger，或initial publication改变/激活Screen；试图 release e3；创建第二 allowlist。
 
 **GREEN**
 
 在用户授权的 exact host 上只部署 Task 11 exact pushed commit，读取但不复制 bounded Home secret，生成 typed
-host facts和独立 host review。只能调用 Task 8.5 冻结、生产签名中没有 Authority/head 参数的
+host facts和独立 host review。先从Task9 exact frozen Canary/Screen headers在同一packet-bound fixed ledger root调用
+Task8.7冻结的ledger creation interface，预置两个canonical `dormant_only=true / phase_state=unopened` namespace并逐字节
+复验schedule/header/prior/caps；Screen prior exact1、caps exact40/41。然后只能调用 Task8.7 冻结、生产签名中没有
+Authority/head 参数的
 `publish_authority_execution_state(...)` 或其 `authority_deployment_cli.py` operator 子命令；CLI 只能经固定
 `get_completion_authority()` concrete client/pinned socket 调用 frozen `initial-release` transition transaction，
 不得重实现协议。different-UID Completion Authority 把 exact commit/source/runtime、lock before+after
-revision+self digest、schedule/ledger header 与 initial-release candidate 绑定到 fresh monotonic head；依次完成
+revision+self digest、两phase schedule/ledger headers 与 initial-release candidate 绑定到 fresh monotonic head；依次完成
 exact raw-before journal siblings 独立 fsync、只含其两个 opaque SHA-256 digest 且 recursively no-head/no-raw 的 core
 fsync、Authority prepare/token+reserved-head fsync、对 sibling/core/candidate digest equality 重算核对、exact final
 bytes/self/candidate fsync、commit same head 与 exact local publication，原子推进部署态为
-`locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`。立即调用
+`locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`，写出
+`stage_d_authority_execution_state_v2`：selected Canary active/open，Screen仍dormant/unopened且其ledger/header bytes
+不变。立即调用
 `verify_current_external_execution_anchor(...)` 重建 current head。此 release 仍不签发 permit、不 reserve ledger、
 不调用模型；状态只能是 `e4-host-bound-and-authority-state-released / permit-not-issued`。
 
@@ -1341,10 +1569,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 ```
 
 随后只执行已冻结、带 sha256 digest 的 Task 12 operator packet：先运行 materials/readiness v3/host identity
-validators；再以 packet 内 exact roots/bindings 调用没有 Authority/head 参数的
+validators；再从Task9 headers在packet exact fixed root预置并复验两个dormant/unopened ledger，以 packet 内 exact
+roots/bindings 调用没有 Authority/head 参数的
 `publish_authority_execution_state(...)`（或冻结 CLI 的同一 operation）；重启 client 后调用
 `verify_current_external_execution_anchor(...)`；最后重放 unavailable/stale/rollback/old-head/e3-release/
-second-allowlist rejection matrix。packet 记录每条命令、UID、cwd、allowed path 和 expected digest；执行前逐字节
+Screen-preload/header/state-v2/second-allowlist rejection matrix。packet 记录每条命令、UID、cwd、allowed path 和 expected digest；执行前逐字节
 校验 packet digest。最终断言 permit issued/consumed、ledger attempts、Adapter、Popen、Provider/model calls 全为 0。
 
 **Commit**
@@ -1364,7 +1593,8 @@ host/root reviewer 与独立 verifier 从 Authority current head 和 local publi
 
 secret 将写入仓库；host/commit/source/runtime/lock/schedule/ledger binding drift；Authority unavailable/same-UID/
 stale/rollback/replay；local/Authority state 不一致或 crash recovery 不唯一；e3 被 release；第二 allowlist；任何
-permit/ledger attempt/Adapter/Popen/model effect；无独立 host review。
+Task9 frozen Screen header未在same fixed root预置为dormant/unopened、initial publication未写active-state v2或改变了
+Screen bytes；permit/ledger attempt/Adapter/Popen/model effect；无独立 host review。
 
 ## Task 13：一次性 e4 Transport Canary
 
@@ -1403,8 +1633,9 @@ no-head/no-raw core，并把 expected previous Authority head 仅作为 prepare 
 Egress Receipt v3 和 permit consumption。crash/orphan 按已调用保守计数并使 e4 terminal。
 只有Canary local result exact PASS，且其ledger closed/finalized、exact one conservative call、no active worker后，
 才调用冻结的`handoff_canary_to_screen(...)`。它以同名Authority transaction把closed Canary predecessor和Task9
-冻结的Screen schedule/header/caps/prior-count绑定到新head并打开独立Screen ledger；不签发Screen permit。
-Canary失败/不确定、handoff crash不可唯一恢复或binding drift均不得创建/打开Screen state。
+冻结的Screen schedule/header/caps/prior-count绑定到新current head，使同root独立Screen ledger selected/active但仍
+`phase_state=unopened`；不签发Screen permit、不执行Screen open transition。Canary失败/不确定、handoff crash不可
+唯一恢复或binding drift均不得创建、激活或改变Screen state；Task15才调用冻结的open transition。
 
 **Commands**
 

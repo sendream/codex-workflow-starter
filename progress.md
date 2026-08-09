@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current phase：Task8.7 plan fix round1 authorized/in progress after `315b712` review FAIL Critical/High/Medium=`0/3/1`；Task8.7/8.8/9 runtime/tests blocked
+- Current phase：Task8.7 plan fix round2 authorized/in progress after `62b47a7` review FAIL Critical/High/Medium=`0/2/0`；Task8.7/8.8/9 runtime/tests blocked
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`planning-authorized=true / task8.7-plan-fix-round1-authorized=true / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked`
+- Authorization：`planning-authorized=true / task8.7-plan-fix-round2-authorized=true / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none in this docs-only transition；the failed Task9 attempt was uncommitted and reverted
 - Provider/model calls：0
-- Next Action：完成Task8.7 docs fix round1并取得independent review `PASS 0/0/0`；Task8.7/8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
+- Next Action：完成Task8.7 docs fix round2并取得independent review `PASS 0/0/0`；Task8.7/8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
 
 ## Round 2 fix state
 
@@ -71,13 +71,17 @@
 - Task8.7 plan commit `315b712` review FAIL `0/3/1`：active orphan无Authority transaction、Canary/Screen缺phase
   handoff、fresh verifier测试错误地一概要求Authority spy=0、Task8.6 baseline wording stale。Round1用exact18/23
   scope、`recover_orphan_attempt`、`handoff_canary_to_screen`与lock-first/released-control oracle闭合；runtime未实施。
+- Task8.7 plan-fix round1 commit `62b47a7` review FAIL `0/2/0`：handoff core错误包含previous Authority head，且
+  core/candidate、active-state v2、handoff-record与multi-artifact partial publish未closed。Round2固定head-free/no-raw
+  core、独立previous prepare参数、reserved仅durable prepare/final candidate、四schema canonical field order、same-root
+  dual-ledger Task12 preload及每prefix crash/replay；runtime仍未实施。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
-  implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；当前仅Task8.7 docs fix round1 authorized。
+  implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；当前仅Task8.7 docs fix round2 authorized。
 - Task 8.7/8.8/9：runtime/tests均blocked，必须依次单独授权与独立review；Task10–15仍由顺序前置和review gate阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -88,10 +92,10 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only Task8.7 plan fix round1 in progress |
+| Current operation | docs-only Task8.7 plan fix round2 in progress |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | controller-authorized fix round1 after `315b712` independent review FAIL `0/3/1` |
+| Authorization source | controller-authorized fix round2 after `62b47a7` independent review FAIL `0/2/0` |
 | Allowed write scope | active design、active implementation plan、root three、ignored Task9 plan-fix report only |
 | Prohibited actions | Task8.7/8.8/9 runtime/tests/evidence implementation, Task10+, starter/benchmark, push, host/Home, deploy, Authority/socket, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
@@ -106,7 +110,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | independent Task8.7 plan review completed against `315b712` and produced actionable findings |
+| Reason | independent Task8.7 round1 rereview completed against `62b47a7` and produced two actionable High findings |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -125,17 +129,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | Task8.7 active recovery、Canary→Screen handoff、fresh Authority verifier seams、baseline wording |
+| Review focus | handoff core head-free boundary、closed schemas/canonical order、multi-artifact partial publish、Task12 preload |
 | Secret handling | not-needed |
-| Verdict | FAIL（Critical 0 / High 3 / Medium 1） |
-| Disposition | findings accepted；Task8.7 docs fix round1 authorized/in progress；runtime/external remain blocked |
-| Fallback | round1 rereview non-`0/0/0` keeps Task8.7/8.8/9 and external execution blocked |
+| Verdict | FAIL（Critical 0 / High 2 / Medium 0） |
+| Disposition | findings accepted；Task8.7 docs fix round2 authorized/in progress；runtime/external remain blocked |
+| Fallback | round2 rereview non-`0/0/0` keeps Task8.7/8.8/9 and external execution blocked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task8.7 plan reviewer round0 | assessment-only | controller-supplied verdict against `315b712` | active recovery transaction、two-phase handoff、fresh verifier seams、Task8.8-only baseline | FAIL `0/3/1` | accepted | round1 docs fix required；Task8.7/8.8/9 runtime and external remain blocked |
+| independent Task8.7 plan reviewer round1 | assessment-only | controller-supplied verdict against `62b47a7` | head-free handoff transaction、closed schemas、partial publication | FAIL `0/2/0` | accepted | round2 docs fix required；Task8.7/8.8/9 runtime and external remain blocked |
 
 ## Historical review summary
 
@@ -160,6 +164,8 @@
   reverted prerequisite audit，and the baseline is now `superseded-for-Task9`。
 - Task8.7 plan commit `315b712`：independent verdict FAIL（Critical 0 / High 3 / Medium 1）；round1必须闭合active
   orphan Authority transaction、Canary→Screen handoff、fresh verifier seams与Task8.8-only baseline措辞。
+- Task8.7 plan-fix round1 commit `62b47a7`：independent verdict FAIL（Critical 0 / High 2 / Medium 0）；round2必须
+  恢复head-free core边界并固定四schema/artifact publication/recovery。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -181,21 +187,22 @@
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | IMPLEMENTATION REVIEW PASS | final independent max C/H/M=`0/0/0` after `7b1c335` + `e8356e56`；baseline triple independently reproduced | PASS | `e8356e56` plus ignored Task8.6 report/review handoff | historical mechanism retained；baseline superseded-for-Task9 |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | PLAN REVIEW FAIL `0/3/1` / FIX ROUND1 | exact18/23 scope、orphan transaction、two-phase handoff、fresh verifier successor contract | BLOCKED | `315b712` review + active docs；implementation evidence absent | fresh docs `0/0/0` then sequential local-only authorization required |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | PLAN REVIEW FAIL `0/2/0` / FIX ROUND2 | head-free handoff、four closed schemas、same-root preload、partial replay | BLOCKED | `62b47a7` review + active docs；implementation absent | fresh docs `0/0/0` then sequential local-only authorization required |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
-- Round1 precommit validation PASS：root byte counts `<36000` each；snapshot `complete / plan-review-only / high /
+- Round2 precommit validation PASS：root byte counts `<36000` each；snapshot `complete / plan-review-only / high /
   external-system`；strict traceability `17/17/17`；active-task migration/reviewer assessment PASS；single full repository
-  self-check PASS（`Workflow source self-check passed`）；diffcheck/exact-five tracked scope/forbidden runtime scope zero diff。
+  self-check PASS（`Workflow source self-check passed`）；four-schema cross-doc field equality/order/uniqueness PASS；
+  diffcheck/exact-five tracked scope/forbidden runtime scope zero diff。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：Task8.6 historical implementation/fix through `e8356e56`、superseded-for-Task9 baseline triple、current active design/plan/root state、ignored Task9 plan-fix report。
-- Current authority：Task8.7 docs fix round1 authorized/in progress；Task8.7/8.8/9 runtime、Task10 and external/live actions remain blocked。
+- Current authority：Task8.7 docs fix round2 authorized/in progress；Task8.7/8.8/9 runtime、Task10 and external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：round1 docs fix independent review `PASS 0/0/0` 后，Task8.7、Task8.8、Task9依次单独授权/实施/review；Task9 review完成后才可进入Task10。
+- Next transition：round2 docs fix independent review `PASS 0/0/0` 后，Task8.7、Task8.8、Task9依次单独授权/实施/review；Task9 review完成后才可进入Task10。
