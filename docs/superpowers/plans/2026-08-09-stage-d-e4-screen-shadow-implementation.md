@@ -65,6 +65,8 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
   Screen 40 / Generation 41 cap 不变；任何层不能替代下一层。
 - Task 8.5 的旧 reflective fingerprint/direct Python bootstrap 不再是 authority。Task 8.6 docs review
   Critical/High/Medium=`0/0/0` 后才可实施；Task 8.6 implementation review 同样 `0/0/0` 后才可重启 Task 9。
+- Task 8.6 digest branch 必须在任何 project package/import/pyc 前 stdlib-only 完成。Task 9 对 closure 的 gate
+  固定为 10 immutable owners zero diff + 3 exact reviewed selector diffs，并分别绑定 baseline 与 post-switch tree digests，不要求两者相等。
 
 ### 0.3 每阶段授权与停止
 
@@ -795,13 +797,19 @@ Critical/High/Medium=`0/0/0` 才授权另一个 implementation Task；implementa
 Task 9 才能重启。当前 docs commit 本身不得修改下列 runtime/tests。
 
 Current planning commit: `docs(stage-d): replace authority digest gate`.
+Fix-round commit target: `docs(stage-d): close source closure review gaps`.
+
+Independent docs review round 0 against `8067ec3` returned FAIL, Critical/High/Medium=`1/2/1`: digest-path project
+imports、Task 9 owner zero-diff contradiction、cross-exec root/interpreter identity gap、blocking special-file open。
+This docs fix round 1 must close all four before rereview; it does not authorize implementation.
 
 **Files for the separately authorized implementation**
 
 - Create: `tools/ghb_phase1b/protocol-api-digest` — executable no-argument pre-Python launcher
-- Modify: `tools/ghb_phase1b/authority_deployment.py` — exact source-closure record、descriptor reader、digest API；
-  delete old reflective authority or retain it only as explicitly non-authoritative diagnostics
-- Modify: `tools/ghb_phase1b/authority_deployment_cli.py` — canonical no-argument CLI reached only by launcher
+- Modify: `tools/ghb_phase1b/authority_deployment.py` — delete old reflective authority or retain it only as explicitly
+  non-authoritative ordinary-CLI diagnostics; it is never imported by the digest branch
+- Modify: `tools/ghb_phase1b/authority_deployment_cli.py` — pre-`__package__`, stdlib-only source-closure record、
+  descriptor reader and exact digest branch；all ordinary CLI project imports move below its exact exit
 - Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
 - Modify: `tools/ghb_phase1b/tests/test_authority_deployment_cli.py`
 - Read-only closure owners: `tools/__init__.py`、`external_execution_lock.py`、`execution_ledger.py`、
@@ -844,6 +852,11 @@ Produce only an exact built-in JSON tree with top-level keys:
 ```text
 record_type          exact "stage_d_authority_protocol_source_closure_v1"
 schema_version       exact integer 1
+operating_system     exact "linux"
+shell_path           exact "/bin/sh"
+shell_real_target    exact "/usr/bin/dash"
+python_path          exact "/usr/bin/python3"
+python_real_target   exact "/usr/bin/python3.12"
 python_implementation exact "cpython" from sys.implementation.name
 python_major_minor   exact "3.12" from sys.version_info.major/minor
 files                exact 13-element list in the frozen order
@@ -852,7 +865,10 @@ files                exact 13-element list in the frozen order
 Each `files` element has exact keys `path`, `size`, `sha256`: `path` is the corresponding ASCII checkout-relative
 literal with no empty/`.`/`..` component, backslash, NUL or absolute prefix; `size` is an exact non-negative int equal to
 the complete stable descriptor read; `sha256` is `sha256:<64 lowercase hex>` over those exact bytes. Reject bool-as-int,
-unknown/missing keys, non-built-in containers/scalars, duplicate paths and any order drift.
+unknown/missing keys, non-built-in containers/scalars, duplicate paths and any order drift. Linux、shell/python requested
+paths and their real targets are top-level closed fields; resolve/revalidate targets from inherited descriptors and
+`/proc`, not caller strings. This frozen host binds `/bin/sh -> /usr/bin/dash` and
+`/usr/bin/python3 -> /usr/bin/python3.12`.
 
 Canonical bytes are UTF-8 JSON with `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False` and no
 trailing LF. The authority value is `sha256:` plus lowercase SHA-256 of those canonical record bytes; stdout is exactly
@@ -862,29 +878,46 @@ major/minor drift changes/fails the Task 9 gate; this checkout binds `/usr/bin/p
 
 **Descriptor and launcher trust boundary**
 
-Pin the checkout root directory descriptor derived from the physical CLI/launcher location. For each frozen relative
-path, open every intermediate component descriptor-relative with `O_DIRECTORY|O_NOFOLLOW`, then the leaf with
-`O_RDONLY|O_NOFOLLOW`; `fstat` must report a regular file and `st_nlink==1`. Loop on `read` across `EINTR` and arbitrary
-short reads until EOF. Before/after `fstat` device/inode/type/link-count/size and the actual byte count must agree; a
-fresh nofollow open through the already pinned parent descriptor must resolve to the same device/inode. Missing path,
-symlink, hardlink, non-regular leaf, truncate/grow/replace race, incomplete read, parent/leaf identity drift or checkout
-physical-path drift fails closed. Do not use `Path.resolve()`/`read_bytes()`, cwd lookup, module `__file__` discovery,
-import metadata or a caller path as the authority.
+The digest branch is textually and dynamically before `__package__` assignment, `sys.path` mutation and every project
+import. Its module top may import only stdlib needed by the same-file reader. Exact digest success exits before ordinary
+CLI imports; every other CLI operation performs its project imports afterward. Launcher/direct digest execution must
+therefore execute neither `tools/ghb_phase1b/__init__.py` nor the `generation_termination -> generation_contract` chain,
+and must not create/read checkout `.pyc`/`__pycache__`.
 
-`tools/ghb_phase1b/protocol-api-digest` is a no-argument executable shell launcher. Before any Python package parsing it
-resolves and pins its non-symlink physical checkout, rejects symlink/path drift, rejects every extra token including
-`-h`, `--help` and `--`, and executes with an empty/minimal explicit environment (therefore no `PYTHON*`, `HOME` or caller
-path state):
+Pin inherited checkout root fd 7 and canonical CLI fd 9, recording their device/inode. For each frozen relative path,
+open intermediate components descriptor-relative with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`, then leaf with
+`O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC`; first `fstat`, require regular file and `st_nlink==1`, then and only then read.
+Loop across `EINTR` and arbitrary short reads until EOF. Before the first byte read, capture device/inode/type for every
+physical ancestor from `/` to checkout root and every closure component/parent/leaf. After all 13 reads, re-open from `/`
+and root fd and compare the complete ancestor/component/leaf graph plus inherited CLI fd identity. Before/after size,
+type, link count and actual byte count must agree. `O_NONBLOCK` makes FIFO/device/socket rejection bounded without a
+writer. Missing path, symlink, hardlink, FIFO/non-regular, ancestor/root/parent/leaf rename or replace, truncate/grow,
+incomplete read, inherited CLI mismatch or checkout physical-path drift fails closed. Do not use `Path.resolve()`/
+`read_bytes()`, cwd/module discovery, import metadata or caller-supplied root/fd/path as authority.
+
+`tools/ghb_phase1b/protocol-api-digest` is a no-argument Linux `/bin/sh` launcher. Before Python it uses shell builtins and
+`/proc` to reject launcher symlink/extra tokens, `cd -P` to the checkout, and opens fixed inherited descriptors:
 
 ```text
-/usr/bin/python3 -I -S <physical-checkout>/tools/ghb_phase1b/authority_deployment_cli.py protocol-api-digest
+fd 6 = /proc/$$/exe current shell real target
+fd 7 = physical checkout root directory
+fd 8 = /usr/bin/python3 current real target
+fd 9 = checkout tools/ghb_phase1b/authority_deployment_cli.py
 ```
 
-Require `/usr/bin/python3` to be a regular executable and the CLI to verify `sys.implementation.name == "cpython"` and
-`major.minor == "3.12"`. `-I` ignores caller Python/user-site/cwd search state and `-S` prevents `site` and
-`sitecustomize`; the CLI bootstraps only the already pinned canonical checkout. The launcher does not accept output,
-manifest, root, interpreter, digest or callback arguments. Direct `python3 ...`, module form and the old reflection digest
-may exist only as diagnostics and are never Task 9 gates.
+It then uses `/usr/bin/env -i LC_ALL=C` so HOME/PATH/all `PYTHON*` and caller variables are absent, and executes already
+opened targets rather than resolving them again:
+
+```text
+/proc/self/fd/8 -I -S /proc/self/fd/9 protocol-api-digest
+```
+
+The stdlib-only CLI branch requires Linux, verifies `/proc/self/exe` identity equals fd 8, fd 9 equals the nofollow CLI
+leaf under fd 7, current `/bin/sh` and `/usr/bin/python3` resolution still matches fd 6/8, and runtime is CPython 3.12.
+Interpreter symlink or target replacement between launcher open, exec, digest read and final revalidation fails closed.
+`-I` ignores caller Python/user-site/cwd search state and `-S` prevents `site`/`sitecustomize`. The launcher accepts no
+output/manifest/root/fd/interpreter/digest/callback arguments. Direct Python/module form lacks trusted inherited fds and
+must fail; it is not even a convenience authority path.
 
 **RED**
 
@@ -894,18 +927,24 @@ may exist only as diagnostics and are never Task 9 gates.
 2. Mutate an actual owner by adding/changing a nested global immutable constant referenced through nested helper code;
    prove the old reflection digest is unchanged. The new expected oracle is source byte sensitivity, not another semantic
    mirror.
-3. Add focused failures for launcher extra args; owner symlink and hardlink; FIFO/directory/non-regular leaf; missing file;
-   parent/leaf path replacement; truncate/grow during read; injected `EINTR` and 1-byte short reads; CPython implementation/
-   major.minor drift; closure path/order/count/field/type drift; different cwd/env/`HOME`/all `PYTHON*`/hashseed;
-   independent recomputation mismatch; stdout/stderr shape; and any filesystem/network/Authority/permit/Adapter/Popen/
-   model side effect. Initial focused tests must fail for the exact missing successor interfaces/launcher.
+3. Put source markers in excluded `tools/ghb_phase1b/__init__.py` and `generation_contract.py`, plus a valid poisoned
+   timestamp/hash pyc marker under checkout `__pycache__`; real launcher success must leave every marker absent and create
+   no checkout pyc. A direct/module form without inherited fds must fail before project import.
+4. Add focused failures for launcher extra args; owner symlink/hardlink; FIFO/device/directory/non-regular leaf with bounded
+   timeout; missing file; ancestor/root/parent/leaf rename and replace; interpreter symlink/real-target drift; truncate/grow
+   during read; injected `EINTR` and 1-byte short reads; Linux/shell target/CPython implementation/major.minor drift;
+   closure path/order/count/field/type drift; different cwd/env/`HOME`/all `PYTHON*`/hashseed; independent recomputation
+   mismatch; stdout/stderr shape; and any filesystem/network/Authority/permit/Adapter/Popen/model side effect. Initial
+   focused tests must fail for the exact missing successor interfaces/launcher.
 
 **GREEN**
 
-Implement the literal tuple, exact schema, descriptor-relative reader, canonical digest API/CLI and isolated launcher.
+Implement the literal tuple, exact schema, pre-project-import same-file descriptor reader, canonical CLI branch and
+isolated launcher.
 Delete `_protocol_code_record`, `_protocol_owner_validator` and related reflection from the authority path, or rename and
 mark it diagnostic-only with no call edge from launcher/CLI/Task 9. Owner imports are allowed only after `-I -S` has
-established the canonical checkout; digest inputs remain bytes read from the frozen descriptors, never imported objects.
+established the canonical checkout, and only for non-digest ordinary operations; digest inputs remain bytes read from the
+frozen descriptors, never imported objects.
 The launcher must produce identical canonical output from different cwd, caller environments and hash seeds while the
 attacker marker remains absent and the ambient `tools` module is never present. Every one-byte owner/launcher mutation,
 including nested-constant changes, changes the independently recomputed digest. e3/e4 stay locked and all action spies
@@ -938,8 +977,9 @@ git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark 
 ```
 
 The changed path subset must be exactly the three implementation paths and at most the two paired tests listed above.
-Run the real `sitecustomize`/ambient-package subprocess, nested-owner mutation, symlink/hardlink/non-regular/short-read/
-path-race probes, independent recomputation and static/dynamic side-effect counters separately; record exact commands,
+Run the real `sitecustomize`/ambient-package/excluded-init/generation-contract/poisoned-pyc subprocesses, nested-owner
+mutation, symlink/hardlink/FIFO-timeout/short-read/ancestor-path/interpreter-target race probes, independent recomputation
+and static/dynamic side-effect counters separately; record exact commands,
 counts and output in the ignored Task 8.6 implementation report. Verify owner bytes other than
 `authority_deployment.py`, `authority_deployment_cli.py` and the new launcher remain byte-identical to Task 8.5 fix5.
 
@@ -949,8 +989,8 @@ counts and output in the ignored Task 8.6 implementation report. Verify owner by
 
 **Review gate**
 
-First, independent max docs review of the Task 8.6 design/plan/root-state commit must return Spec PASS、Quality PASS、
-Critical/High/Medium=`0/0/0`; that verdict authorizes implementation but not Task 9. After implementation, a fresh
+Round 0 failed `1/2/1`; after this docs fix round 1, independent max rereview of design/plan/root state must return Spec
+PASS、Quality PASS、Critical/High/Medium=`0/0/0`; that verdict authorizes implementation but not Task 9. After implementation, a fresh
 independent max source/security review must recompute the exact 13-file record without importing project packages, invoke
 only the isolated launcher, replay every RED boundary, and return `0/0/0`. Only then is Task 9 unblocked.
 
@@ -961,9 +1001,10 @@ execution and Provider/model calls remain 0.
 
 **Stop conditions**
 
-Either review is not `0/0/0`; closure is dynamic/incomplete; owner order/schema/canonical JSON/interpreter binding drifts;
-launcher or owner embeds expected digest; any symlink/hardlink/non-regular/path-race/short-read is accepted; any caller
-cwd/env/`PYTHON*`/ambient `tools`/`sitecustomize` influences load or output; extra args emit digest/help; old reflection or
+Either review is not `0/0/0`; closure is dynamic/incomplete; owner order/schema/canonical JSON/Linux shell/interpreter
+binding drifts; launcher or owner embeds expected digest; digest branch executes project init/import/pyc; any symlink/
+hardlink/FIFO/non-regular/ancestor-path/interpreter-target/short-read race is accepted or hangs; any caller cwd/env/
+`PYTHON*`/ambient `tools`/`sitecustomize` influences load or output; extra args emit digest/help; old reflection or
 handwritten semantic manifest remains authority; owner mutation does not change the independent digest; e3/e4 unlock or
 any side effect occurs; changed paths exceed the allowlist. Stop Task 9 and design another successor; do not reopen the
 Task 8.5 fix-loop.
@@ -984,15 +1025,17 @@ Task 8.5 fix-loop.
 - Modify: `task_plan.md`, `findings.md`, `progress.md`
 - Create: one canonical non-secret e4 schedule/decision freeze record under `docs/evidence/`
 - Forbidden: any runtime/test path outside this allowlist、benchmark/starter changes、real Authority/host/socket,
-  active-state publication、e4/e3 authority release、permit/Adapter/Popen/model/network action、Task 8.6 source-closure owner
-  byte drift、Task 9 source switch 后的任何 runtime/test changes
+  active-state publication、e4/e3 authority release、permit/Adapter/Popen/model/network action、10 个 Task 8.6
+  immutable owner byte drift、3 个 closure selector 超出 exact reviewed Task 9 patch、Task 9 source switch 后的任何
+  runtime/test changes
 
 **RED**
 
 先证明 source switch 前所有 public e4 paths 都因 authority lock 拒绝；final candidate validator 对未冻结/
 重复冻结 schedule、40-slot 或 arm decision digest 不全、ledger header 不匹配、Task 1–8.6 review 缺失或
-Task 8.6 docs/implementation review Critical/High/Medium 非 `0/0/0`、isolated launcher source-closure digest 或
-任一 ordered owner bytes 相对 Task 8.6 implementation commit 漂移、
+Task 8.6 docs/implementation review Critical/High/Medium 非 `0/0/0`、baseline launcher digest 不可从 Task 8.6
+commit 重算、10 immutable owner bytes 漂移、3 selector diff 超出 exact Task 9 review、selector-diff digest 漂移、
+post-switch 13-path digest 不是从 final Task 9 tree 重算，或错误要求 baseline/post-switch digest 相等、
 lock/ledger active schema 与 Authority transcript 合同不一致都失败。mutation 证明先切
 live constant 再补 bindings 会被测试抓住。再证明 source switch 后 issuer/coordinator/live boundary 仍对 e4
 返回 exact `generation-execution-locked`，permit/ledger/Adapter/Popen/model spies=0；Formal 始终 hard deny。
@@ -1000,11 +1043,18 @@ live constant 再补 bindings 会被测试抓住。再证明 source switch 后 i
 **GREEN**
 
 同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests，并记录已通过
-独立 `0/0/0` review 的 Task 8.6 source-closure implementation commit/isolated launcher digest；确认 Task 1–8.6
+独立 `0/0/0` review 的 Task 8.6 source-closure implementation commit/baseline launcher digest；确认 Task 1–8.6
 reviews/full suites；以最后一次源码编辑把 live Generation/schema/validators 切到 e4。Task 9 只能调用 Task 8.6
-冻结的 `tools/ghb_phase1b/protocol-api-digest`，不能修改它或 closure owner：exact ordered 13 paths 相对
-Task 8.6 implementation commit 必须 byte-for-byte zero diff，launcher 输出必须等于该 commit 独立重算的 exact
-source-closure digest。旧 reflection/direct Python/module output 不得作为替代 gate。
+冻结的 `tools/ghb_phase1b/protocol-api-digest`。相对 Task 8.6 implementation commit：以下 10 paths 必须 byte-for-byte
+zero diff：`tools/__init__.py`、`external_execution_lock.py`、`execution_ledger.py`、`generation_termination.py`、
+`completion_authority_service.py`、`authority_deployment.py`、`authority_deployment_cli.py`、`adapter.py`、
+`transport_canary.py`、`protocol-api-digest`；`authorization.py`、`live_boundary.py`、`coordinator.py` 只允许本 Task
+Files/selector purpose 的 exact reviewed diff。记录该 three-file canonical diff SHA-256。
+source switch 是最后源码编辑；随后从 Task 9 final tree 执行 unchanged launcher 并由 independent reader 重算
+新的 13-path post-switch digest。freeze record exact fields
+`task8_6_baseline_source_closure_commit`、`task8_6_baseline_source_closure_digest`、
+`task9_selector_diff_digest`、`task9_post_switch_source_closure_digest` 必须同时存在。baseline 与 post-switch digest
+描述不同 source trees，不要求相等。旧 reflection/direct Python/module output 不得作为替代 gate。
 不得改变 authority deployment state：lock record 仍为 `locked=[e3,e4]`、`permanently_locked=[e3]`、
 `dormant_only=true`、null external head，e3/e4 均拒绝；不得保留第二 allowlist 或 release flag。source switch 后
 不得再改任何 runtime/test code；必须从 post-switch tree 机械重算 source/runtime/materials/readiness/manifest/
@@ -1039,10 +1089,20 @@ git diff --exit-code "${TASK8_6_PROTOCOL_COMMIT}" -- \
   tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py \
   tools/ghb_phase1b/generation_termination.py tools/ghb_phase1b/completion_authority_service.py \
   tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
+  tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py \
+  tools/ghb_phase1b/protocol-api-digest
+test "$(git diff --name-only "${TASK8_6_PROTOCOL_COMMIT}" -- \
   tools/ghb_phase1b/authorization.py tools/ghb_phase1b/live_boundary.py \
-  tools/ghb_phase1b/coordinator.py tools/ghb_phase1b/adapter.py \
-  tools/ghb_phase1b/transport_canary.py tools/ghb_phase1b/protocol-api-digest
-test "$(tools/ghb_phase1b/protocol-api-digest)" = "${TASK8_6_SOURCE_CLOSURE_DIGEST}"
+  tools/ghb_phase1b/coordinator.py | sort | tr '\n' ' ')" = \
+  "tools/ghb_phase1b/authorization.py tools/ghb_phase1b/coordinator.py tools/ghb_phase1b/live_boundary.py "
+test "${TASK9_SELECTOR_DIFF_DIGEST}" = "$(LC_ALL=C git -c core.abbrev=40 diff --binary --no-ext-diff --no-textconv "${TASK8_6_PROTOCOL_COMMIT}" -- \
+  tools/ghb_phase1b/authorization.py tools/ghb_phase1b/live_boundary.py \
+  tools/ghb_phase1b/coordinator.py | sha256sum | sed 's/ .*//; s/^/sha256:/')"
+test "${TASK8_6_BASELINE_SOURCE_CLOSURE_DIGEST}" = \
+  "${INDEPENDENT_TASK8_6_BASELINE_SOURCE_CLOSURE_DIGEST}"
+test "$(tools/ghb_phase1b/protocol-api-digest)" = "${TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}"
+test "${TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}" = \
+  "${INDEPENDENT_TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}"
 ```
 
 **Commit**
@@ -1051,8 +1111,8 @@ test "$(tools/ghb_phase1b/protocol-api-digest)" = "${TASK8_6_SOURCE_CLOSURE_DIGE
 
 **Review gate**
 
-独立 final source/security reviewer 只从 post-switch Task 9 commit 重建唯一 schedule、Task 8.6 source-closure
-commit/launcher digest、ordered owner zero-diff 和全部
+独立 final source/security reviewer 只从 Task 8.6 baseline commit 与 post-switch Task 9 commit 重建唯一 schedule、
+baseline/post-switch source-closure digests、10 immutable owner zero-diff、3-selector exact diff/digest 和全部
 摘要，证明 source switch 是最后一次源码编辑、摘要产生在 switch 后且 fixture 在 runtime closure 外、
 e3/readiness v2 live 拒绝、e4 authority lock 仍拒绝、Formal hard deny、双 ledger counters/caps 生效；任何
 pre-switch tree/review 一律无效。Critical/High/Medium=`0/0/0` 后才可进入 Task 10。
@@ -1064,8 +1124,9 @@ pre-switch tree/review 一律无效。Critical/High/Medium=`0/0/0` 后才可进�
 **Stop conditions**
 
 任一 gate 失败、schedule 曾在 Task 9 外冻结/重冻、source switch 不是最后源码变化、任何摘要来自 pre-switch
-tree、fixture 进入 runtime closure、benchmark/starter drift、Task 9 改变 Task 8.6 closure owner 或 authority
-lock/release e4、owner zero-diff/isolated launcher digest gate 失败、状态不是
+tree、fixture 进入 runtime closure、benchmark/starter drift、10 immutable owner 变化、3 selector 超出 exact
+reviewed diff、baseline/selector-diff/post-switch digest gate 失败、误要求两个 closure digest 相等、Task 9 改变
+authority lock/release e4、状态不是
 exact frozen/source-qualified/authority-locked、未解决 C/H/M，或 freeze 后仍需源码变化。
 
 ## Task 10：clean-checkout evidence 与独立源码复核
@@ -1397,7 +1458,7 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
 | `e4-authority-anchor-protocol` | production Authority不可注入；raw before bytes 仅作独立 fsync journal siblings，core 只含其 opaque SHA-256 digests 且递归 no-head/no-raw；独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + raw-embed/digest-drift/nested-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
-| `e4-authority-source-closure` | exact 13-owner bytes、canonical JSON/SHA-256、CPython 3.12 与 pre-import isolated launcher replace reflection authority | 8.6 | real sitecustomize/ambient tools、nested constant mutation、nofollow/single-link/short-read/path-race、independent recompute + sequential docs/implementation reviews `0/0/0` |
+| `e4-authority-source-closure` | exact 13-owner bytes、canonical JSON/SHA-256、Linux shell/CPython 3.12 real targets、pre-project-import isolated launcher；Task 9 partitions 10 immutable + 3 reviewed selectors and binds baseline/post-switch digests | 8.6, 9 | real sitecustomize/ambient tools/excluded init+generation+pyc markers、nested constant mutation、nofollow/nonblock/single-link/short-read/full ancestor/interpreter-target race、independent dual recompute + sequential docs/implementation reviews `0/0/0` |
 | `e4-final-freeze` | all runtime changes precede Canary | 9, 10 | immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
 | `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |

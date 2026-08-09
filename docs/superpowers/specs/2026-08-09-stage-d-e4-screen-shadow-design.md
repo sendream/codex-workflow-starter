@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8.5 fix-loop breaker reached; Task 8.6 successor design authorized and awaiting docs review, Task 9 blocked, external execution not authorized
+**Status:** Task 8.6 docs review round 0 FAIL 1/2/1; docs fix round 1 authorized and in progress, Task 9 blocked, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -180,6 +180,11 @@ canonical closure record 的 exact closed schema 为：
 {
   "record_type": "stage_d_authority_protocol_source_closure_v1",
   "schema_version": 1,
+  "operating_system": "linux",
+  "shell_path": "/bin/sh",
+  "shell_real_target": "/usr/bin/dash",
+  "python_path": "/usr/bin/python3",
+  "python_real_target": "/usr/bin/python3.12",
   "python_implementation": "cpython",
   "python_major_minor": "3.12",
   "files": [
@@ -191,9 +196,12 @@ canonical closure record 的 exact closed schema 为：
 示例 `files` 只展示元素形状，不是完整 record；实际 list 必须逐项等于上述 13-path order，每项 keys exact
 `path,size,sha256`，`path` 为无空段、`.`、`..`、反斜线、NUL 或绝对前缀的 NFC ASCII relative path，`size`
 为非负 exact int 且等于稳定 descriptor 的 byte count，`sha256` 为该文件 exact bytes 的 SHA-256。
-`python_implementation` 取 `sys.implementation.name` 且必须 exact `cpython`；`python_major_minor` 取执行
-interpreter 的 `major.minor`，本冻结环境 exact `3.12`。implementation 或 major/minor 不等即改变 digest，
-Task 9 equality gate fail closed。
+top-level keys 必须与示例完全相等。`operating_system` 由 launcher/CLI 共同验证为 Linux；`shell_path` 与
+`python_path` 是 exact invocation paths，real target 通过继承 descriptor 与 `/proc`/nofollow re-resolution
+验证并进入 record，本冻结环境分别 exact `/usr/bin/dash`、`/usr/bin/python3.12`。`python_implementation` 取
+`sys.implementation.name` 且必须 exact `cpython`；`python_major_minor` 取执行 interpreter 的 `major.minor`，
+本冻结环境 exact `3.12`。OS、shell/interpreter target、implementation 或 major/minor 不等即改变 digest 或
+fail closed。
 
 record 使用 UTF-8、`ensure_ascii=false`、`allow_nan=false`、lexicographic key order、无 insignificant whitespace
 的 JSON（Python 等价参数 `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False`），末尾不加
@@ -201,22 +209,47 @@ record 使用 UTF-8、`ensure_ascii=false`、`allow_nan=false`、lexicographic k
 expected closure digest；因此 launcher 自身进入 closure 不产生 digest fixed point。CLI stdout 只输出该值加
 一个 LF，stderr 为空。
 
-每个 path 必须从已固定的 checkout root directory descriptor 开始逐段 descriptor-relative 打开：中间段
-`openat(..., O_DIRECTORY|O_NOFOLLOW)`，leaf `openat(..., O_RDONLY|O_NOFOLLOW)`，随后 `fstat` 要求 regular file、
-`st_nlink==1`。读取循环处理 `EINTR` 与 short read 直到 EOF；读取前后 `fstat` 的 device/inode/type/link-count/
-size 必须一致，读取 byte count 必须等于稳定 size，且相对已固定 parent descriptor 重新 nofollow 打开的 leaf
-仍是同一 device/inode。symlink、hardlink、非 regular、路径替换、截断/增长、short-read 丢字节、owner path
-缺失或 checkout physical root 漂移全部拒绝，不回退到 `Path.resolve()`、普通 `read_bytes()` 或 import-derived path。
+权威 digest branch 必须位于 `authority_deployment_cli.py` 中 `__package__` 赋值、`sys.path` 修改和任一项目
+import 之前；该 branch 只执行 stdlib 与同文件 descriptor reader。普通 Authority CLI 的
+`authority_deployment`/`generation_termination` imports 全部延迟到 digest branch 已 exact exit 之后。launcher
+路径下不得 import `tools`、`tools.ghb_phase1b`、`generation_contract.py` 或其他 project module，也不得读取或
+执行 checkout `__pycache__`/`.pyc`；直接/module convenience paths 缺少 launcher 继承 descriptors 时拒绝。
 
-新 executable launcher 固定为 `tools/ghb_phase1b/protocol-api-digest`，接口 exact no-argument。它在任何 Python
-package/module 解析前确定自身所在 frozen checkout 的 physical root，拒绝 launcher/parent symlink 或 path drift，
-清除所有 `PYTHON*` 环境变量并用最小明确环境 `execve`：
-`/usr/bin/python3 -I -S <physical-checkout>/tools/ghb_phase1b/authority_deployment_cli.py protocol-api-digest`。
-`/usr/bin/python3` 必须是 regular executable，实际 runtime 必须报告 CPython 3.12；`-I` 忽略 caller Python
-environment/user site/current-directory search，`-S` 阻止 `site`/`sitecustomize`。CLI 再从 launcher 传入的
-physical checkout identity 建立 dirfd closure；不得相信 cwd、`PYTHONPATH`、`PYTHONHOME`、已导入的 `tools`、
-caller manifest/digest/output path。extra args（包括 `-h`、`--help`、`--`）在启动 Python 前非零退出且 stdout
-为空。Task 9 只执行此 launcher，不再直接执行 `python3 ...authority_deployment_cli.py` 或 module form。
+每个 path 必须从继承且已核对 device/inode 的 checkout root directory descriptor 开始逐段 descriptor-relative
+打开：中间段 `openat(..., O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC)`，leaf
+`openat(..., O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC)`，随后先 `fstat` 要求 regular file、`st_nlink==1`，
+通过后才允许 `read`。`O_NONBLOCK` 保证 FIFO/device/socket 负例不等待 producer；读取循环处理 `EINTR` 与
+short read 直到 EOF。首次读取前保存从 filesystem root 到 checkout root 的每级 physical ancestor、closure
+每级 component/parent/leaf 及 inherited CLI fd 的 device/inode/type identity；所有 13 files 读取完成后从 `/`
+和 inherited root fd 重新 nofollow 遍历每一级并逐项相等。读取前后 size/link-count/type 与 actual byte count
+也必须一致。symlink、hardlink、FIFO/其他非 regular、ancestor/root/parent/leaf rename/replace、截断/增长、
+short-read 丢字节、owner path 缺失、inherited CLI fd 与 closure CLI leaf 不同或 checkout physical root 漂移
+全部拒绝，不回退到 `Path.resolve()`、普通 `read_bytes()`、import-derived path 或仅比较字符串 realpath。
+
+新 executable launcher 固定为 `tools/ghb_phase1b/protocol-api-digest`，接口 exact no-argument，host contract
+冻结为 Linux。它只用 `/bin/sh` builtins 和 `/proc` 在 Python 前完成：拒绝 extra args 与 launcher symlink；
+physical `cd -P` 到 checkout；分别打开固定 inherited fd 6/7/8/9 指向当前 shell real target、checkout root、
+`/usr/bin/python3` 当时 real target、canonical CLI，并保存/交给 CLI 复核各自 device/inode。随后通过
+`/usr/bin/env -i LC_ALL=C` 建立不含 HOME/PATH/任何 `PYTHON*` 的最小环境，从已打开 interpreter fd 执行
+`/proc/self/fd/8 -I -S /proc/self/fd/9 protocol-api-digest`；不按 pathname 二次选择 interpreter/CLI。
+Python 启动后，CLI 在项目 import 前要求 `/proc/self/exe` 与 fd 8 identity 相同、fd 9 是 root fd 7 下 exact
+CLI leaf，并重新解析 `/bin/sh`、`/usr/bin/python3` real targets 与 fd 6/8 identity；symlink/target drift 拒绝。
+`-I` 忽略 caller Python/user-site/cwd search state，`-S` 阻止 `site`/`sitecustomize`。不得相信 cwd、caller env、
+已导入的 `tools`、manifest/digest/output/root/fd 参数。extra args（包括 `-h`、`--help`、`--`）在启动 Python
+前非零退出且 stdout 为空。Task 9 只执行此 launcher，不再直接执行 Python script/module form。
+
+13-path closure 对 Task 8.6 implementation commit 产生 baseline digest。Task 9 必须把 closure 分成两个集合：
+
+- 10 个 immutable owners：`tools/__init__.py`、`external_execution_lock.py`、`execution_ledger.py`、
+  `generation_termination.py`、`completion_authority_service.py`、`authority_deployment.py`、
+  `authority_deployment_cli.py`、`adapter.py`、`transport_canary.py`、`protocol-api-digest`，相对 Task 8.6 commit
+  byte-for-byte zero diff；
+- 3 个 Task 9 selectors：`authorization.py`、`live_boundary.py`、`coordinator.py`，只允许 Task 9 file allowlist 中
+  已 review 的 exact selector patch，除此之外零差异。
+
+Task 9 source switch 后从 exact Task 9 tree 再运行同一 launcher/independent reader，生成 post-switch 13-path
+digest。freeze/review record 同时绑定 exact Task 8.6 baseline commit+digest、Task 9 selector-diff digest 和 exact
+Task 9 post-switch digest；baseline/post-switch 因三个 selector 的有意变化通常不同，不要求或暗示相等。
 
 ## 5. e4 合同版本与历史读取
 
@@ -428,8 +461,9 @@ Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议
 不向部署路径发布 active state，不对真实 generation 执行 release。Task 8.6 仅在 Task 8.5 fix-loop breaker
 之后替换失效的权威摘要 gate：先完成本 docs-only design/plan 并取得独立 `0/0/0` review，之后才可另行实施
 固定 source closure 与 isolated launcher，再取得 implementation `0/0/0` review。Task 9 冻结 schedule 并记录
-已 review 的 Task 8.6 protocol source-closure commit/launcher digest，再以最后一次源码编辑切换 live schema/
-validators 到 e4；不得修改 closure owner，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
+已 review 的 Task 8.6 baseline source-closure commit/launcher digest，再以最后一次源码编辑切换 live schema/
+validators 到 e4；10 个 immutable closure owners 必须 zero diff，3 个 selector owners 只允许 exact reviewed
+Task 9 patch，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算 13-path post-switch digest 和
 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
 外，再运行完整 suite、compile 和 validators。独立 reviewer 只接受包含这些 post-switch 摘要的 Task 9 commit，
 不接受 pre-switch tree 或摘要。派生摘要绑定的是 commit 中 runtime/source closure 的 bytes；Task 9 提交后
@@ -479,11 +513,13 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
   独立 expected-previous 参数与 core digest 持久绑定或未保留唯一 next head，commit 生成/替换 head 或修改
   final bytes，或五窗口 transaction/crash recovery 未闭合；
 - Task 8.6 docs review 或 implementation review 非 `0/0/0`，owner closure 不是 exact ordered 13 paths，canonical
-  schema/JSON/CPython 3.12 binding 漂移，descriptor-relative nofollow regular-file/single-link/complete-read/path
-  identity 任一失败，launcher 接受参数、未在 package parsing 前使用 `/usr/bin/python3 -I -S`、信任任一
+  schema/JSON/Linux shell+interpreter target/CPython 3.12 binding 漂移，digest branch 执行任何 project init/import/
+  pyc，descriptor-relative nofollow/nonblock/cloexec regular-file/single-link/complete-read/full ancestor+leaf identity
+  任一失败，launcher 接受参数、未通过 inherited root/CLI/interpreter descriptors 使用 `-I -S`、信任任一
   `PYTHON*`/cwd/ambient `tools`，或 reflection/manifest 仍被当作权威；
-- Task 9 source-qualified tree 改变 Task 8.6 source-closure owner/authority lock，owner byte zero-diff 或 isolated
-  launcher digest gate 失败，
+- Task 9 source-qualified tree 改变任一 10 immutable owner，3 selectors 超出 exact reviewed patch，baseline commit/
+  digest、selector diff digest、post-switch digest 任一缺失/不可独立重算，误要求 baseline 与 post-switch digest
+  相等，或 authority lock 改变，
   或把 source eligibility 解释为 release/permit；
 - Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
   Authority unavailable/stale/rollback/replay，或试图 release e3/创建第二 allowlist；
@@ -508,9 +544,11 @@ reserved-head/token drift、
 e3-release/second-allowlist/exact before+after binding
 负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
-随后无 runtime delta。Task 8.6 还必须覆盖真实 `sitecustomize`/ambient regular `tools`、nested global constant
-owner mutation、symlink/hardlink/short-read/path drift、extra args、不同 cwd/env/hashseed、independent canonical
-recompute、no side effects，并证明 e3/e4 locked；只有 docs review 与 implementation review 依次达到
+随后无 runtime delta。Task 8.6 还必须覆盖真实 `sitecustomize`/ambient regular `tools`、excluded
+`ghb_phase1b/__init__.py`/`generation_contract.py`/poisoned pyc markers、nested global constant owner mutation、
+symlink/hardlink/FIFO timeout/short-read、ancestor/root/parent/leaf rename/replace、interpreter symlink/target drift、
+extra args、不同 cwd/env/hashseed、independent canonical recompute、no side effects，并证明 e3/e4 locked；只有
+docs review 与 implementation review 依次达到
 `0/0/0`，Task 9 才可重启。Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
 fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。
 

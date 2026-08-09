@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task 8.5 fix5 final review still has 2 High and hit fix-loop breaker；Task 8.6 successor-A docs planning authorized/in progress；implementation and Task 9 blocked；external actions gate-blocked；Provider/model calls=0
+- Authority：Task 8.6 docs review round0 FAIL Critical/High/Medium=`1/2/1`；docs fix round1 authorized/in progress；implementation and Task 9 blocked；external actions gate-blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -25,6 +25,10 @@
 | F119 | round3 把 active raw lock/ledger before bytes 放入 nominally recursively no-head core，但 active bytes 自身含 previous/current Authority head，导致 core 声明仍不可同时满足 | S2 | closed in implementation through `afa9f3b` | raw exact before bytes 仅作为独立 fsync journal siblings；core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars；recovery 重算并核对 core/candidate，raw embedding、digest drift、nested head smuggling 均负测拒绝 |
 | F120 | Task 8.5 fix5 的反射式 owner fingerprint 只沿 direct `co_names`/same-module helpers 编码部分 immutable globals，nested global constant mutation 可不改变 digest | S1 | open / successor design authorized | Task 8.6 不再猜 Python 语义 closure；exact 13-path production source bytes 逐项 SHA-256 并进入 closed canonical record，任一 nested constant/source byte mutation 改变权威 digest |
 | F121 | direct Python bootstrap 进入 package code 前可由 `sitecustomize` 预载 ambient regular `tools`，包内 root insertion/canonical path check 为时已晚 | S1 | open / successor design authorized | 无参 shell launcher 在任何 Python package parsing 前清空环境并 exec `/usr/bin/python3 -I -S` canonical physical CLI；真实 sitecustomize/ambient tools marker 负测必须为 0 |
+| F122 | Task 8.6 round0 仍把 digest reader 放在 project module，CLI 在 digest branch 前设置 `__package__` 并 import Authority owners，实际会执行 excluded `ghb_phase1b/__init__.py`、`generation_contract.py` 或 poisoned pyc | S0 | open / docs fix round1 in progress | reader/record/digest branch 移入 CLI pre-`__package__` stdlib-only region；普通 CLI imports 延后；excluded init/generation/pyc markers 必须全为 0 且 direct/module 缺 inherited fds 拒绝 |
+| F123 | 13-path closure 把 `authorization.py`、`live_boundary.py`、`coordinator.py` 同时声明 Task 8.6 zero-diff 与 Task 9 必改 selector，gate 自相矛盾 | S1 | open / docs fix round1 in progress | 10 immutable owners 对 Task8.6 zero diff；3 selectors 只允许 exact reviewed Task9 diff；freeze 绑定 baseline digest、selector diff digest、post-switch digest，不要求两个 tree digests 相等 |
+| F124 | launcher 只传 physical path，未跨 exec 固定 root/CLI/shell/interpreter object identity，ancestor/path 或 interpreter symlink target 可在检查后替换 | S1 | open / docs fix round1 in progress | 冻结 Linux shell/python real targets；继承 shell/root/python/CLI fds 与 dev/ino；CLI 从 `/` 和 root fd 在全部读取后重遍历每级 ancestor/component/leaf 并重验 interpreter target |
+| F125 | leaf 在确认 regular file 前以 blocking read-only 打开，FIFO 负例可永久等待，破坏 fail-closed/zero-side-effect gate | S2 | open / docs fix round1 in progress | leaf exact `O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC`，先 fstat regular+nlink1 后 read；FIFO/device/socket 负测有硬 timeout 且 marker/effect=0 |
 
 ## Current Decisions
 
@@ -43,7 +47,11 @@
 | D25 | proposed-after core 不含任何 Authority head；previous head 在 prepare 输入中只进入独立参数/durable tuple，随后进入 final candidate | 分离业务 after-core 与 Authority chain input，避免 core schema 自相矛盾并使 head-smuggling oracle 精确 |
 | D26 | raw exact before bytes 是 core 外的 durable journal siblings；core 与 final candidate 只绑定其 exact SHA-256 digests | active before state 可含 Authority heads；digest-only core 保持递归 no-head，同时 recovery 仍可对 byte-identical before state fail closed |
 | D27 | 采用 Task 8.6 successor A：fixed protocol-owner source closure + pre-import isolated launcher；拒绝 B reflection 与 C manifest | source bytes 是 owner authority，避免不完备语义遍历和手写镜像漂移；launcher 把信任建立提前到 package parsing 前 |
-| D28 | Task 8.6 使用 exact ordered 13 paths、canonical JSON/SHA-256、CPython 3.12、descriptor-relative nofollow regular single-link complete reads | 让 Task 9 可独立重算 byte authority，并对 ambient import、symlink/hardlink、short-read/path replacement fail closed |
+| D28 | Task 8.6 使用 exact ordered 13 paths、canonical JSON/SHA-256、CPython 3.12、descriptor-relative nofollow regular single-link complete reads；具体 pre-import branch、nonblocking flags 与身份重遍历由 D29–D32 收紧 | 让 Task 9 可独立重算 byte authority，并对 ambient import、symlink/hardlink、FIFO/short-read/path replacement fail closed |
+| D29 | digest authority 内聚到 `authority_deployment_cli.py` 的 pre-package stdlib-only branch；ordinary CLI project imports 全部后移 | 直接 script 才能在任何 project init/import/pyc 前计算；把 reader 放在 package module 会先执行被排除代码 |
+| D30 | Task 9 gate 拆为 10 immutable zero-diff + 3 selector exact reviewed diff，并绑定 baseline/selector-diff/post-switch 三个 digest | closure 既能冻结协议 owner，又允许 Task9有意 source selector switch；baseline/post-switch 分别绑定且不要求相等 |
+| D31 | launcher contract 冻结 Linux `/bin/sh` 与 `/usr/bin/python3` real targets，跨 exec 继承 shell/root/python/CLI descriptors | open object identity 而非 pathname 文字抵抗 launcher→Python 窗口替换；full rewalk 关闭 ancestor/leaf drift |
+| D32 | closure leaf 在 fstat 前以 NONBLOCK/NOFOLLOW/CLOEXEC 打开 | special file rejection 不得阻塞或泄露 fd 到后续 exec，regular-file判定后才读取 |
 
 ## Current Blockers
 
@@ -63,6 +71,8 @@
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
 - Task 8.6 仅 docs planning 已授权；必须先取得 docs review `0/0/0` 才能实施，再取得 implementation review
   `0/0/0` 才能重启 Task 9。e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
+- Task 8.6 docs round0 verdict FAIL `1/2/1` 已接受：pre-import authority、Task9 10+3 partition、cross-exec fd/
+  ancestor/interpreter identity、nonblocking special-file rejection 均须在 docs fix round1 收口并独立 rereview。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -71,10 +81,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8.5 fix-loop breaker closed；Task 8.6 successor-A docs planning authorized/in progress；Task 9 blocked。
+- Current phase：Task 8.6 docs review round0 FAIL `1/2/1`；docs fix round1 authorized/in progress；Task 9 blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`Task8.6-docs-planning-authorized / implementation-not-authorized / external-actions-gate-blocked / Authority-socket-host-model-actions=0`。
-- Next safe action：完成 Task 8.6 docs review `0/0/0`；不得在 review 前实施，不得在 implementation review
+- Next safe action：提交 Task 8.6 docs fix round1 并完成 independent rereview `0/0/0`；不得在 rereview 前实施，不得在 implementation review
   `0/0/0` 前进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 
 ## Historical provenance
