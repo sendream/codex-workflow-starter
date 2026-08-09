@@ -75,23 +75,47 @@ class ExternalExecutionLockTests(unittest.TestCase):
                 ):
                     lock.assert_generation_execution_allowed(generation, root=root)
 
-    def test_unlock_prerequisite_requires_different_uid_external_monotonic_head(self) -> None:
+    def test_authority_release_prerequisite_requires_different_uid_external_monotonic_head(self) -> None:
         lock = self._module()
-        self.assertTrue(hasattr(lock, "assert_external_monotonic_unlock_prerequisite"))
+        self.assertTrue(hasattr(lock, "assert_external_monotonic_authority_release_prerequisite"))
         with self.assertRaises(lock.ExternalExecutionLockError):
-            lock.assert_external_monotonic_unlock_prerequisite(
+            lock.assert_external_monotonic_authority_release_prerequisite(
                 external_monotonic_head_digest=None,
                 completion_authority_uid=os.getuid() + 1,
             )
         with self.assertRaises(lock.ExternalExecutionLockError):
-            lock.assert_external_monotonic_unlock_prerequisite(
+            lock.assert_external_monotonic_authority_release_prerequisite(
                 external_monotonic_head_digest=DIGEST_A,
                 completion_authority_uid=os.getuid(),
             )
-        lock.assert_external_monotonic_unlock_prerequisite(
+        lock.assert_external_monotonic_authority_release_prerequisite(
             external_monotonic_head_digest=DIGEST_A,
             completion_authority_uid=os.getuid() + 1,
         )
+
+    def test_validator_accepts_only_dormant_or_closed_active_mode_and_keeps_e3_permanent(self) -> None:
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            _lock, root = self._locked_root(raw)
+            dormant = lock.load_external_execution_lock(root=root)
+            active = dict(
+                dormant,
+                locked_generations=[E3],
+                dormant_only=False,
+                external_monotonic_head_digest=DIGEST_A,
+                external_anchor_authority_uid=os.getuid() + 1,
+                revision=2,
+            )
+            active["self_digest"] = lock.external_execution_lock_self_digest(active)
+            self.assertEqual(lock._validate_record(active), active)
+            for mutation in (
+                dict(active, external_monotonic_head_digest=None),
+                dict(active, external_anchor_authority_uid=os.getuid()),
+                dict(active, permanently_locked_generations=[]),
+            ):
+                mutation["self_digest"] = lock.external_execution_lock_self_digest(mutation)
+                with self.assertRaises(lock.ExternalExecutionLockError):
+                    lock._validate_record(mutation)
 
     def test_missing_corrupt_or_replaceable_authority_state_fails_closed(self) -> None:
         lock = self._module()

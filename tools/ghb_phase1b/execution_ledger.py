@@ -455,14 +455,22 @@ def _validate_state(value: object) -> dict[str, object]:
     if type(value) is not dict or set(value) != _FIELDS:
         raise ExecutionLedgerError("execution ledger fields are not closed")
     state = value.copy()
+    dormant_anchor = (
+        state["dormant_only"] is True
+        and state["external_monotonic_head_digest"] is None
+    )
+    active_anchor = (
+        state["dormant_only"] is False
+        and type(state["external_monotonic_head_digest"]) is str
+        and _DIGEST.fullmatch(state["external_monotonic_head_digest"]) is not None
+    )
     if (
         state["record_type"] != EXECUTION_LEDGER_RECORD_TYPE
         or state["schema_version"] != 1
         or state["experiment_generation"] != E4_GENERATION
         or state["authorization_phase"] not in {"canary", "screen"}
         or state["phase_state"] not in {"unopened", "open", "closed"}
-        or state["dormant_only"] is not True
-        or state["external_monotonic_head_digest"] is not None
+        or not (dormant_anchor or active_anchor)
         or type(state["schedule_slots"]) is not list
         or not state["schedule_slots"]
         or len(set(state["schedule_slots"])) != len(state["schedule_slots"])
@@ -797,7 +805,39 @@ def _transition(
     experiment_generation: str,
     authorization_phase: str,
     mutate: Callable[[dict[str, object]], None],
+    authority_transition_kind: str | None = None,
+    authority_attempt_ordinal: int | None = None,
+    authority_permit_digest: str | None = None,
+    authority_evidence_root_digest: str | None = None,
+    authority_receipt_digest: str | None = None,
 ) -> dict[str, object]:
+    selected_root = _selected_root(root)
+    current = load_execution_ledger(
+        root=selected_root,
+        experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+    )
+    if current["dormant_only"] is False:
+        if authority_transition_kind is None:
+            raise ExecutionLedgerError("active execution ledger requires an Authority transaction")
+        try:
+            from .authority_deployment import _commit_authority_ledger_transition
+
+            return _commit_authority_ledger_transition(
+                lock_root=selected_root,
+                ledger_root=selected_root,
+                experiment_generation=experiment_generation,
+                authorization_phase=authorization_phase,
+                transition_kind=authority_transition_kind,
+                mutate=mutate,
+                attempt_ordinal=authority_attempt_ordinal,
+                permit_digest=authority_permit_digest,
+                evidence_root_digest=authority_evidence_root_digest,
+                receipt_digest=authority_receipt_digest,
+            )
+        except (OSError, TypeError, ValueError) as error:
+            raise ExecutionLedgerError("active execution ledger Authority transaction failed") from error
+
     def action(root_fd: int, name: str) -> dict[str, object]:
         state = _read_state(root_fd, name)
         previous_revision_digest = state["self_digest"]
@@ -901,7 +941,14 @@ def reserve_attempt(
         state["attempt_record_count"] = len(state["attempts"])
         state["next_attempt_ordinal"] = ordinal + 1
 
-    _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+    _transition(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, mutate=mutate,
+        authority_transition_kind="reserve_attempt",
+        authority_attempt_ordinal=int(reserved["attempt_ordinal"]) if reserved else None,
+        authority_permit_digest=permit_digest,
+        authority_evidence_root_digest=evidence_root_digest,
+    )
     return reserved.copy()
 
 
@@ -925,7 +972,12 @@ def mark_invocation_started(*, root: Path | None, experiment_generation: str, au
         state["conservative_model_call_count"] = int(state["conservative_model_call_count"]) + 1
         state["generation_conservative_model_call_count"] = int(state["generation_conservative_model_call_count"]) + 1
 
-    return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+    return _transition(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, mutate=mutate,
+        authority_transition_kind="mark_invocation_started",
+        authority_attempt_ordinal=attempt_ordinal,
+    )
 
 
 def commit_attempt(
@@ -982,7 +1034,13 @@ def commit_attempt(
             }
         )
 
-    return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+    return _transition(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, mutate=mutate,
+        authority_transition_kind="commit_attempt",
+        authority_attempt_ordinal=attempt_ordinal,
+        authority_receipt_digest=receipt_digest,
+    )
 
 
 def recover_orphan_attempts(
@@ -1043,7 +1101,11 @@ def close_execution_phase(*, root: Path | None, experiment_generation: str, auth
             raise ExecutionLedgerError("execution phase cannot be closed")
         state["phase_state"] = "closed"
 
-    return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+    return _transition(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, mutate=mutate,
+        authority_transition_kind="close_execution_phase",
+    )
 
 
 __all__ = [

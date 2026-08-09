@@ -50,6 +50,173 @@ _ATTESTATION_BODY_FIELDS = frozenset(
 )
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _ATTESTATION_TTL = timedelta(minutes=10)
+_TRANSITION_KINDS = frozenset(
+    {
+        "initial-release",
+        "reserve_attempt",
+        "mark_invocation_started",
+        "commit_attempt",
+        "close_execution_phase",
+    }
+)
+_TRANSITION_CORE_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "transition_kind",
+        "lock_before_bytes_digest",
+        "ledger_before_bytes_digest",
+        "source_digest",
+        "runtime_digest",
+        "runtime_commit",
+        "schedule_digest",
+        "ledger_header_digest",
+        "lock_after_revision",
+        "ledger_after_revision",
+        "attempt_ordinal",
+        "permit_digest",
+        "evidence_root_digest",
+        "receipt_digest",
+        "proposed_after_business",
+    }
+)
+_FINAL_CANDIDATE_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "expected_previous_head",
+        "reserved_next_head",
+        "core_digest",
+        "prepare_token_digest",
+        "authority_prepare_record_digest",
+        "lock_before_bytes_digest",
+        "ledger_before_bytes_digest",
+        "final_lock_bytes_digest",
+        "final_ledger_bytes_digest",
+        "final_lock_self_digest",
+        "final_ledger_self_digest",
+        "transition_kind",
+        "execution_state_digest",
+        "test_only",
+        "candidate_digest",
+    }
+)
+
+
+def _exact_json_tree(value: object) -> None:
+    if value is None or type(value) in {str, int, bool}:
+        return
+    if type(value) is list:
+        for item in value:
+            _exact_json_tree(item)
+        return
+    if type(value) is dict and all(type(key) is str for key in value):
+        for item in value.values():
+            _exact_json_tree(item)
+        return
+    raise AuthorityProtocolError("authority transition contains a non-canonical value")
+
+
+def _walk_transition_core(value: object, *, forbidden_head: str) -> None:
+    """Reject recursive raw-before/head/token/final material in a prepare core."""
+
+    if type(value) is dict:
+        for key, item in value.items():
+            lowered = key.lower().replace("-", "_")
+            if key not in {
+                "lock_before_bytes_digest",
+                "ledger_before_bytes_digest",
+                "ledger_header_digest",
+            } and (
+                "head" in lowered
+                or "token" in lowered
+                or "final" in lowered
+                or "raw_before" in lowered
+                or "before_bytes" in lowered
+                or lowered in {"before", "before_state", "before_object", "before_tree"}
+            ):
+                raise AuthorityProtocolError("authority transition core smuggles forbidden state")
+            _walk_transition_core(item, forbidden_head=forbidden_head)
+        return
+    if type(value) is list:
+        for item in value:
+            _walk_transition_core(item, forbidden_head=forbidden_head)
+        return
+    if type(value) is str and value == forbidden_head:
+        raise AuthorityProtocolError("authority transition core smuggles an authority head")
+
+
+def _validate_transition_core(value: object, *, forbidden_head: str) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _TRANSITION_CORE_FIELDS:
+        raise AuthorityProtocolError("authority transition core fields are not closed")
+    core = value.copy()
+    _walk_transition_core(core, forbidden_head=forbidden_head)
+    if (
+        core["record_type"] != "stage_d_authority_transition_core_v1"
+        or core["schema_version"] != 1
+        or core["transition_kind"] not in _TRANSITION_KINDS
+        or type(core["runtime_commit"]) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", core["runtime_commit"]) is None
+        or type(core["lock_after_revision"]) is not int
+        or core["lock_after_revision"] < 2
+        or type(core["ledger_after_revision"]) is not int
+        or core["ledger_after_revision"] < 2
+    ):
+        raise AuthorityProtocolError("authority transition core is invalid")
+    for field in (
+        "lock_before_bytes_digest",
+        "ledger_before_bytes_digest",
+        "source_digest",
+        "runtime_digest",
+        "schedule_digest",
+        "ledger_header_digest",
+    ):
+        if type(core[field]) is not str or _DIGEST.fullmatch(core[field]) is None:
+            raise AuthorityProtocolError("authority transition core digest is invalid")
+    kind = str(core["transition_kind"])
+    ordinal = core["attempt_ordinal"]
+    optional = (core["permit_digest"], core["evidence_root_digest"], core["receipt_digest"])
+    if kind in {"initial-release", "close_execution_phase"}:
+        if ordinal is not None or any(item is not None for item in optional):
+            raise AuthorityProtocolError("authority transition nullable fields drifted")
+    else:
+        if type(ordinal) is not int or ordinal < 1:
+            raise AuthorityProtocolError("authority transition attempt ordinal is invalid")
+        required = optional[:2]
+        if any(type(item) is not str or _DIGEST.fullmatch(item) is None for item in required):
+            raise AuthorityProtocolError("authority transition binding digest is invalid")
+        if kind == "commit_attempt" and optional[2] is not None and (
+            type(optional[2]) is not str or _DIGEST.fullmatch(optional[2]) is None
+        ):
+            raise AuthorityProtocolError("authority transition receipt digest is invalid")
+        if kind != "commit_attempt" and optional[2] is not None:
+            raise AuthorityProtocolError("authority transition receipt is premature")
+    return core
+
+
+def _validate_final_candidate(value: object) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _FINAL_CANDIDATE_FIELDS:
+        raise AuthorityProtocolError("authority final candidate fields are not closed")
+    candidate = value.copy()
+    if (
+        candidate["record_type"] != "stage_d_authority_transition_candidate_v1"
+        or candidate["schema_version"] != 1
+        or candidate["transition_kind"] not in _TRANSITION_KINDS
+        or type(candidate["test_only"]) is not bool
+    ):
+        raise AuthorityProtocolError("authority final candidate is invalid")
+    for field in _FINAL_CANDIDATE_FIELDS - {
+        "record_type", "schema_version", "transition_kind", "test_only"
+    }:
+        if type(candidate[field]) is not str or _DIGEST.fullmatch(candidate[field]) is None:
+            raise AuthorityProtocolError("authority final candidate digest is invalid")
+    body = candidate.copy()
+    supplied = body.pop("candidate_digest")
+    if supplied != _digest(_canonical(body)):
+        raise AuthorityProtocolError("authority final candidate self digest is invalid")
+    return candidate
 
 
 def _utc_timestamp(value: datetime) -> str:
@@ -98,6 +265,9 @@ class CompletionAuthorityLedger:
         self._lock = threading.RLock()
         self._last_digest: str | None = None
         self._reservations: dict[str, dict[str, object]] = {}
+        self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
+        self._execution_prepares: dict[str, dict[str, object]] = {}
+        self._execution_tokens: dict[str, dict[str, object]] = {}
         self._attestation_challenges: dict[str, dict[str, str]] = {}
         self._ensure_parent()
         self._load()
@@ -148,6 +318,9 @@ class CompletionAuthorityLedger:
         self._last_digest = previous
 
     def _apply_event(self, event: Mapping[str, object]) -> None:
+        if event.get("event") in {"execution_anchor_prepare", "execution_anchor_commit"}:
+            self._apply_execution_event(event)
+            return
         token_digest = event.get("reservation_token_digest")
         if not isinstance(token_digest, str):
             raise AuthorityProtocolError("ledger reservation token digest is invalid")
@@ -189,6 +362,58 @@ class CompletionAuthorityLedger:
         else:
             raise AuthorityProtocolError("ledger event type is invalid")
 
+    def _apply_execution_event(self, event: Mapping[str, object]) -> None:
+        event_type = event.get("event")
+        previous = event.get("expected_previous_head")
+        reserved = event.get("reserved_next_head")
+        core_digest = event.get("core_digest")
+        token_digest = event.get("prepare_token_digest")
+        if any(type(item) is not str or _DIGEST.fullmatch(item) is None for item in (previous, reserved, core_digest, token_digest)):
+            raise AuthorityProtocolError("authority execution event is invalid")
+        if event_type == "execution_anchor_prepare":
+            if previous != self._execution_head or previous in self._execution_prepares:
+                raise AuthorityProtocolError("authority execution prepare history diverged")
+            state = {
+                "expected_previous_head": previous,
+                "reserved_next_head": reserved,
+                "core_digest": core_digest,
+                "prepare_token_digest": token_digest,
+                "authority_prepare_record_digest": event.get("record_digest"),
+                "state": "prepared",
+                "candidate_digest": None,
+                "lock_before_bytes_digest": event.get("lock_before_bytes_digest"),
+                "ledger_before_bytes_digest": event.get("ledger_before_bytes_digest"),
+                "transition_kind": event.get("transition_kind"),
+            }
+            if (
+                type(state["lock_before_bytes_digest"]) is not str
+                or _DIGEST.fullmatch(state["lock_before_bytes_digest"]) is None
+                or type(state["ledger_before_bytes_digest"]) is not str
+                or _DIGEST.fullmatch(state["ledger_before_bytes_digest"]) is None
+                or state["transition_kind"] not in _TRANSITION_KINDS
+            ):
+                raise AuthorityProtocolError("authority execution prepare binding is invalid")
+            self._execution_prepares[str(previous)] = state
+            self._execution_tokens[str(token_digest)] = state
+            return
+        if event_type != "execution_anchor_commit":
+            raise AuthorityProtocolError("authority execution event type is invalid")
+        state = self._execution_tokens.get(str(token_digest))
+        candidate_digest = event.get("candidate_digest")
+        if (
+            state is None
+            or state["expected_previous_head"] != previous
+            or state["reserved_next_head"] != reserved
+            or state["core_digest"] != core_digest
+            or type(candidate_digest) is not str
+            or _DIGEST.fullmatch(candidate_digest) is None
+            or self._execution_head != previous
+        ):
+            raise AuthorityProtocolError("authority execution commit history diverged")
+        state["state"] = "committed"
+        state["candidate_digest"] = candidate_digest
+        self._execution_head = str(reserved)
+
     def _append(self, body: Mapping[str, object]) -> None:
         event = dict(body)
         event["previous_digest"] = self._last_digest
@@ -197,16 +422,146 @@ class CompletionAuthorityLedger:
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
+        existed = self.path.exists()
         fd = os.open(self.path, flags, 0o600)
         try:
             os.write(fd, payload)
             os.fsync(fd)
         finally:
             os.close(fd)
+        if not existed:
+            directory_fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         self._last_digest = str(event["record_digest"])
 
     def _token(self, binding: bytes) -> str:
         return hmac.new(self._secret, b"reservation\0" + binding, hashlib.sha256).hexdigest()
+
+    def execution_anchor_current(self) -> dict[str, object]:
+        with self._lock:
+            committed = next(
+                (
+                    state
+                    for state in reversed(tuple(self._execution_tokens.values()))
+                    if state["state"] == "committed"
+                ),
+                None,
+            )
+            return {
+                "current_external_monotonic_head": self._execution_head,
+                "candidate_digest": None if committed is None else committed["candidate_digest"],
+                "prepared_core_digest": (
+                    None
+                    if self._execution_prepares.get(self._execution_head, {}).get("state") != "prepared"
+                    else self._execution_prepares[self._execution_head]["core_digest"]
+                ),
+            }
+
+    def execution_anchor_prepare(
+        self, expected_previous_head: str, proposed_after_core: Mapping[str, object]
+    ) -> dict[str, object]:
+        if type(expected_previous_head) is not str or _DIGEST.fullmatch(expected_previous_head) is None:
+            raise AuthorityProtocolError("authority previous execution head is invalid")
+        core = _validate_transition_core(proposed_after_core, forbidden_head=expected_previous_head)
+        core_digest = _digest(_canonical(core))
+        tuple_bytes = (expected_previous_head + "\0" + core_digest).encode("ascii")
+        token = hmac.new(self._secret, b"execution-prepare\0" + tuple_bytes, hashlib.sha256).hexdigest()
+        token_digest = _digest(token.encode("ascii"))
+        reserved = _digest(hmac.new(self._secret, b"execution-head\0" + tuple_bytes, hashlib.sha256).digest())
+        with self._lock:
+            replay = self._execution_prepares.get(expected_previous_head)
+            if replay is not None:
+                if replay["core_digest"] != core_digest:
+                    raise AuthorityProtocolError("authority execution prepare tuple drifted")
+                return {
+                    "prepare_token": token,
+                    "reserved_next_head": replay["reserved_next_head"],
+                    "core_digest": core_digest,
+                    "authority_prepare_record_digest": replay["authority_prepare_record_digest"],
+                }
+            if expected_previous_head != self._execution_head:
+                raise AuthorityProtocolError("authority previous execution head is stale")
+            self._append(
+                {
+                    "record_type": "ghb-authority-ledger-event-v1",
+                    "event": "execution_anchor_prepare",
+                    "expected_previous_head": expected_previous_head,
+                    "reserved_next_head": reserved,
+                    "core_digest": core_digest,
+                    "prepare_token_digest": token_digest,
+                    "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+                    "ledger_before_bytes_digest": core["ledger_before_bytes_digest"],
+                    "transition_kind": core["transition_kind"],
+                }
+            )
+            record_digest = self._last_digest
+            state = {
+                "expected_previous_head": expected_previous_head,
+                "reserved_next_head": reserved,
+                "core_digest": core_digest,
+                "prepare_token_digest": token_digest,
+                "authority_prepare_record_digest": record_digest,
+                "state": "prepared",
+                "candidate_digest": None,
+                "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+                "ledger_before_bytes_digest": core["ledger_before_bytes_digest"],
+                "transition_kind": core["transition_kind"],
+            }
+            self._execution_prepares[expected_previous_head] = state
+            self._execution_tokens[token_digest] = state
+            return {
+                "prepare_token": token,
+                "reserved_next_head": reserved,
+                "core_digest": core_digest,
+                "authority_prepare_record_digest": record_digest,
+            }
+
+    def execution_anchor_commit(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> dict[str, object]:
+        if type(prepare_token) is not str or re.fullmatch(r"[0-9a-f]{64}", prepare_token) is None:
+            raise AuthorityProtocolError("authority execution prepare token is invalid")
+        candidate = _validate_final_candidate(final_candidate)
+        token_digest = _digest(prepare_token.encode("ascii"))
+        with self._lock:
+            state = self._execution_tokens.get(token_digest)
+            if state is None:
+                raise AuthorityProtocolError("authority execution prepare token is unknown")
+            if (
+                candidate["expected_previous_head"] != state["expected_previous_head"]
+                or candidate["reserved_next_head"] != state["reserved_next_head"]
+                or candidate["core_digest"] != state["core_digest"]
+                or candidate["prepare_token_digest"] != token_digest
+                or candidate["authority_prepare_record_digest"] != state["authority_prepare_record_digest"]
+                or candidate["lock_before_bytes_digest"] != state["lock_before_bytes_digest"]
+                or candidate["ledger_before_bytes_digest"] != state["ledger_before_bytes_digest"]
+                or candidate["transition_kind"] != state["transition_kind"]
+            ):
+                raise AuthorityProtocolError("authority final candidate escaped its prepare tuple")
+            if state["state"] == "committed":
+                if state["candidate_digest"] != candidate["candidate_digest"]:
+                    raise AuthorityProtocolError("authority execution commit replay drifted")
+                return self.execution_anchor_current()
+            if self._execution_head != state["expected_previous_head"]:
+                raise AuthorityProtocolError("authority execution head advanced unexpectedly")
+            self._append(
+                {
+                    "record_type": "ghb-authority-ledger-event-v1",
+                    "event": "execution_anchor_commit",
+                    "expected_previous_head": state["expected_previous_head"],
+                    "reserved_next_head": state["reserved_next_head"],
+                    "core_digest": state["core_digest"],
+                    "prepare_token_digest": token_digest,
+                    "candidate_digest": candidate["candidate_digest"],
+                }
+            )
+            state["state"] = "committed"
+            state["candidate_digest"] = candidate["candidate_digest"]
+            self._execution_head = str(state["reserved_next_head"])
+            return self.execution_anchor_current()
 
     def prepare(self, binding: bytes) -> str:
         if not isinstance(binding, bytes) or not binding or len(binding) > 64 * 1024:
@@ -534,6 +889,24 @@ class CompletionAuthorityServer:
                 signature=request["signature"],
             )
             result = {"attestation_ledger_head": request["attestation_ledger_head"]}
+        elif operation == "execution_anchor_current":
+            if set(request) != {"protocol", "operation"}:
+                raise AuthorityProtocolError("execution anchor current fields are not closed")
+            result = self.ledger.execution_anchor_current()
+        elif operation == "execution_anchor_prepare":
+            if set(request) != {
+                "protocol", "operation", "expected_previous_head", "proposed_after_core"
+            }:
+                raise AuthorityProtocolError("execution anchor prepare fields are not closed")
+            result = self.ledger.execution_anchor_prepare(
+                request["expected_previous_head"], request["proposed_after_core"]
+            )
+        elif operation == "execution_anchor_commit":
+            if set(request) != {"protocol", "operation", "prepare_token", "final_candidate"}:
+                raise AuthorityProtocolError("execution anchor commit fields are not closed")
+            result = self.ledger.execution_anchor_commit(
+                request["prepare_token"], request["final_candidate"]
+            )
         else:
             raise AuthorityProtocolError("authority operation is invalid")
         connection.sendall(self._response(**dict(result)))

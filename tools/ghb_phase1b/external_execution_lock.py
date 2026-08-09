@@ -135,14 +135,26 @@ def _validate_record(value: object) -> dict[str, object]:
     record = value.copy()
     if set(record) != _FIELDS:
         raise ExternalExecutionLockError("external execution lock is invalid")
+    dormant = (
+        record["locked_generations"] == [E3_GENERATION, E4_GENERATION]
+        and record["dormant_only"] is True
+        and record["external_monotonic_head_digest"] is None
+        and record["external_anchor_authority_uid"] is None
+    )
+    active = (
+        record["locked_generations"] == [E3_GENERATION]
+        and record["dormant_only"] is False
+        and type(record["external_monotonic_head_digest"]) is str
+        and _DIGEST.fullmatch(record["external_monotonic_head_digest"]) is not None
+        and type(record["external_anchor_authority_uid"]) is int
+        and record["external_anchor_authority_uid"] >= 0
+        and record["external_anchor_authority_uid"] != os.getuid()
+    )
     if (
         record["record_type"] != EXTERNAL_EXECUTION_LOCK_RECORD_TYPE
         or record["schema_version"] != 1
-        or record["locked_generations"] != [E3_GENERATION, E4_GENERATION]
         or record["permanently_locked_generations"] != [E3_GENERATION]
-        or record["dormant_only"] is not True
-        or record["external_monotonic_head_digest"] is not None
-        or record["external_anchor_authority_uid"] is not None
+        or not (dormant or active)
         or type(record["revision"]) is not int
         or record["revision"] < 1
     ):
@@ -303,12 +315,12 @@ def assert_generation_execution_allowed(
         raise ExternalExecutionLockError(EXTERNAL_EXECUTION_LOCK_DENIAL)
 
 
-def assert_external_monotonic_unlock_prerequisite(
+def assert_external_monotonic_authority_release_prerequisite(
     *,
     external_monotonic_head_digest: str | None,
     completion_authority_uid: int | None,
 ) -> None:
-    """Pure Task-9 prerequisite hook; it never mutates or unlocks the lock."""
+    """Pure authority-state release prerequisite; it never changes source eligibility."""
 
     if (
         type(external_monotonic_head_digest) is not str
@@ -317,7 +329,7 @@ def assert_external_monotonic_unlock_prerequisite(
         or completion_authority_uid < 0
         or completion_authority_uid == os.getuid()
     ):
-        raise ExternalExecutionLockError("external-monotonic-unlock-prerequisite-missing")
+        raise ExternalExecutionLockError("external-monotonic-authority-release-prerequisite-missing")
 
 
 __all__ = [
@@ -327,7 +339,7 @@ __all__ = [
     "EXTERNAL_EXECUTION_LOCK_RECORD_TYPE",
     "ExternalExecutionLockError",
     "assert_generation_execution_allowed",
-    "assert_external_monotonic_unlock_prerequisite",
+    "assert_external_monotonic_authority_release_prerequisite",
     "callback_free_generation",
     "create_external_execution_lock",
     "external_execution_lock_self_digest",

@@ -85,6 +85,19 @@ class CompletionAuthority(Protocol):
     def abort(self, reservation_token: str, reason: bytes) -> None:
         """Abort a prepared transaction; repeated aborts are idempotent."""
 
+    def execution_anchor_current(self) -> Mapping[str, object]:
+        """Return the current committed external execution head."""
+
+    def execution_anchor_prepare(
+        self, expected_previous_head: str, proposed_after_core: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        """Durably bind one previous-head/core tuple and reserve its next head."""
+
+    def execution_anchor_commit(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        """Commit the exact prepared candidate to its reserved head."""
+
 
 class ExternalCompletionAuthority:
     """Client for the operator-owned, separate-process completion authority.
@@ -297,6 +310,72 @@ class ExternalCompletionAuthority:
         if value.get("attestation_ledger_head") != expected_ledger_head:
             raise GenerationTerminationError("completion authority attestation ledger head drifted")
         return value
+
+    def execution_anchor_current(self) -> Mapping[str, object]:
+        value = self._request("execution_anchor_current")
+        head = value.get("current_external_monotonic_head")
+        candidate_digest = value.get("candidate_digest")
+        prepared_core_digest = value.get("prepared_core_digest")
+        if (
+            type(head) is not str
+            or _DIGEST.fullmatch(head) is None
+            or (candidate_digest is not None and (type(candidate_digest) is not str or _DIGEST.fullmatch(candidate_digest) is None))
+            or (prepared_core_digest is not None and (type(prepared_core_digest) is not str or _DIGEST.fullmatch(prepared_core_digest) is None))
+        ):
+            raise GenerationTerminationError("external execution anchor response is invalid")
+        return {
+            "current_external_monotonic_head": head,
+            "candidate_digest": candidate_digest,
+            "prepared_core_digest": prepared_core_digest,
+            "authority_uid": self.expected_service_uid,
+        }
+
+    def execution_anchor_prepare(
+        self, expected_previous_head: str, proposed_after_core: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        if type(proposed_after_core) is not dict:
+            raise GenerationTerminationError("external execution anchor core is invalid")
+        value = self._request(
+            "execution_anchor_prepare",
+            expected_previous_head=expected_previous_head,
+            proposed_after_core=proposed_after_core,
+        )
+        for field in (
+            "reserved_next_head", "core_digest", "authority_prepare_record_digest"
+        ):
+            if type(value.get(field)) is not str or _DIGEST.fullmatch(value[field]) is None:
+                raise GenerationTerminationError("external execution anchor prepare response is invalid")
+        token = value.get("prepare_token")
+        if type(token) is not str or re.fullmatch(r"[0-9a-f]{64}", token) is None:
+            raise GenerationTerminationError("external execution anchor prepare token is invalid")
+        return {field: value[field] for field in (
+            "prepare_token", "reserved_next_head", "core_digest", "authority_prepare_record_digest"
+        )}
+
+    def execution_anchor_commit(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        if type(final_candidate) is not dict:
+            raise GenerationTerminationError("external execution anchor candidate is invalid")
+        value = self._request(
+            "execution_anchor_commit",
+            prepare_token=prepare_token,
+            final_candidate=final_candidate,
+        )
+        head = value.get("current_external_monotonic_head")
+        candidate_digest = value.get("candidate_digest")
+        if (
+            type(head) is not str
+            or _DIGEST.fullmatch(head) is None
+            or type(candidate_digest) is not str
+            or _DIGEST.fullmatch(candidate_digest) is None
+        ):
+            raise GenerationTerminationError("external execution anchor commit response is invalid")
+        return {
+            "current_external_monotonic_head": head,
+            "candidate_digest": candidate_digest,
+            "authority_uid": self.expected_service_uid,
+        }
 
 
 def _validate_external_authority_socket(

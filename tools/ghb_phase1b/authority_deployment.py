@@ -9,19 +9,23 @@ service or an incomplete rejection matrix is always ``blocked``.
 from __future__ import annotations
 
 import hashlib
+import fcntl
 import json
 import os
 import re
+import secrets
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Mapping
+from typing import Callable, Mapping
 
 from .generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
+    get_completion_authority,
 )
+from .completion_authority_service import CompletionAuthorityLedger
 
 
 class AuthorityDeploymentError(ValueError):
@@ -138,6 +142,191 @@ _FACT_KEYS = {
 _REJECTION_FACT_KEYS = frozenset(
     {"case", "request_digest", "reason_code", "attempted", "accepted"}
 )
+_EXECUTION_STATE_RECORD_TYPE = "stage_d_authority_execution_state_v1"
+_EXECUTION_STATE_FIELDS = frozenset(
+    {
+        "record_type", "schema_version", "experiment_generation", "runtime_commit",
+        "source_digest", "runtime_digest", "lock_before_revision",
+        "lock_before_self_digest", "lock_after_revision", "lock_after_self_digest",
+        "schedule_digest", "ledger_header_digest", "authority_uid",
+        "ledger_before_revision", "ledger_before_self_digest", "ledger_after_revision",
+        "ledger_after_self_digest", "attempt_ordinal", "permit_digest",
+        "evidence_root_digest", "receipt_digest", "previous_external_monotonic_head",
+        "current_external_monotonic_head", "transition_kind", "state_revision",
+        "publication_status", "test_only", "self_digest",
+    }
+)
+_EXECUTION_TRANSITIONS = frozenset(
+    {"initial-release", "reserve_attempt", "mark_invocation_started", "commit_attempt", "close_execution_phase"}
+)
+_PRODUCTION_BINDING_FIELDS = frozenset(
+    {"experiment_generation", "runtime_commit", "source_digest", "runtime_digest", "schedule_digest", "ledger_header_digest"}
+)
+
+
+def _require_exact_execution_tree(value: object) -> None:
+    if value is None or type(value) in {str, int, bool}:
+        return
+    if type(value) is list:
+        for item in value:
+            _require_exact_execution_tree(item)
+        return
+    if type(value) is dict and all(type(key) is str for key in value):
+        for item in value.values():
+            _require_exact_execution_tree(item)
+        return
+    raise AuthorityDeploymentError("authority execution state contains a non-canonical value")
+
+
+def _execution_state_digest(value: Mapping[str, object]) -> str:
+    body = dict(value)
+    body.pop("self_digest", None)
+    return _digest(_canonical(body))
+
+
+def _validate_execution_state(
+    value: object,
+    *,
+    expected_binding: Mapping[str, object],
+    allow_test_only: bool,
+) -> dict[str, object]:
+    _require_exact_execution_tree(value)
+    _require_exact_execution_tree(expected_binding)
+    if type(value) is not dict or set(value) != _EXECUTION_STATE_FIELDS:
+        raise AuthorityDeploymentError("authority execution state fields are not closed")
+    if type(expected_binding) is not dict:
+        raise AuthorityDeploymentError("authority execution expected binding is invalid")
+    state = value.copy()
+    if set(expected_binding) - _EXECUTION_STATE_FIELDS:
+        raise AuthorityDeploymentError("authority execution expected binding fields are not closed")
+    if any(state.get(key) != item for key, item in expected_binding.items()):
+        raise AuthorityDeploymentError("authority execution state binding drifted")
+    if (
+        state["record_type"] != _EXECUTION_STATE_RECORD_TYPE
+        or state["schema_version"] != 1
+        or state["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or type(state["runtime_commit"]) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", state["runtime_commit"]) is None
+        or state["transition_kind"] not in _EXECUTION_TRANSITIONS
+        or state["publication_status"] != "committed"
+        or type(state["test_only"]) is not bool
+        or (state["test_only"] is True and not allow_test_only)
+        or type(state["authority_uid"]) is not int
+        or state["authority_uid"] < 0
+        or state["authority_uid"] == os.getuid()
+    ):
+        raise AuthorityDeploymentError("authority execution state is invalid")
+    for field in (
+        "source_digest", "runtime_digest", "lock_before_self_digest",
+        "lock_after_self_digest", "schedule_digest", "ledger_header_digest",
+        "ledger_before_self_digest", "ledger_after_self_digest",
+        "previous_external_monotonic_head", "current_external_monotonic_head", "self_digest",
+    ):
+        if type(state[field]) is not str or _DIGEST.fullmatch(state[field]) is None:
+            raise AuthorityDeploymentError("authority execution state digest is invalid")
+    for field in (
+        "lock_before_revision", "lock_after_revision", "ledger_before_revision",
+        "ledger_after_revision", "state_revision",
+    ):
+        if type(state[field]) is not int or state[field] < 1:
+            raise AuthorityDeploymentError("authority execution state revision is invalid")
+    if (
+        state["lock_after_revision"] != state["lock_before_revision"] + 1
+        or state["ledger_after_revision"] != state["ledger_before_revision"] + 1
+        or state["current_external_monotonic_head"] == state["previous_external_monotonic_head"]
+    ):
+        raise AuthorityDeploymentError("authority execution state transition is not monotonic")
+    kind = str(state["transition_kind"])
+    optional = (state["permit_digest"], state["evidence_root_digest"], state["receipt_digest"])
+    if kind in {"initial-release", "close_execution_phase"}:
+        if state["attempt_ordinal"] is not None or any(item is not None for item in optional):
+            raise AuthorityDeploymentError("authority execution nullable fields drifted")
+    else:
+        if type(state["attempt_ordinal"]) is not int or state["attempt_ordinal"] < 1:
+            raise AuthorityDeploymentError("authority execution attempt ordinal is invalid")
+        required = optional[:2]
+        if any(type(item) is not str or _DIGEST.fullmatch(item) is None for item in required):
+            raise AuthorityDeploymentError("authority execution attempt binding is invalid")
+        if kind == "commit_attempt" and optional[2] is not None and (
+            type(optional[2]) is not str or _DIGEST.fullmatch(optional[2]) is None
+        ):
+            raise AuthorityDeploymentError("authority execution receipt digest is invalid")
+        if kind != "commit_attempt" and optional[2] is not None:
+            raise AuthorityDeploymentError("authority execution receipt is premature")
+    if state["self_digest"] != _execution_state_digest(state):
+        raise AuthorityDeploymentError("authority execution state self digest is invalid")
+    return state
+
+
+def build_authority_execution_state_candidate(
+    binding: Mapping[str, object],
+) -> dict[str, object]:
+    """Purely construct one closed, self-digested active execution state."""
+
+    _require_exact_execution_tree(binding)
+    if type(binding) is not dict or set(binding) != _EXECUTION_STATE_FIELDS - {
+        "record_type", "schema_version", "self_digest"
+    }:
+        raise AuthorityDeploymentError("authority execution binding fields are not closed")
+    state = {
+        "record_type": _EXECUTION_STATE_RECORD_TYPE,
+        "schema_version": 1,
+        **binding,
+        "self_digest": "",
+    }
+    state["self_digest"] = _execution_state_digest(state)
+    return _validate_execution_state(state, expected_binding=binding, allow_test_only=False)
+
+
+def validate_authority_execution_state(
+    value: object, *, expected_binding: Mapping[str, object]
+) -> dict[str, object]:
+    """Validate a production active state; test-only records are always denied."""
+
+    return _validate_execution_state(value, expected_binding=expected_binding, allow_test_only=False)
+
+
+def _validate_production_binding(value: Mapping[str, object]) -> dict[str, object]:
+    _require_exact_execution_tree(value)
+    if type(value) is not dict or set(value) != _PRODUCTION_BINDING_FIELDS:
+        raise AuthorityDeploymentError("authority publication binding fields are not closed")
+    binding = value.copy()
+    if (
+        binding["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or type(binding["runtime_commit"]) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", binding["runtime_commit"]) is None
+    ):
+        raise AuthorityDeploymentError("authority publication binding is invalid")
+    for field in ("source_digest", "runtime_digest", "schedule_digest", "ledger_header_digest"):
+        if type(binding[field]) is not str or _DIGEST.fullmatch(binding[field]) is None:
+            raise AuthorityDeploymentError("authority publication binding digest is invalid")
+    return binding
+
+
+class _TestCompletionAuthority:
+    """Private inert Authority used only with explicit temporary-root seams."""
+
+    def __init__(self, root: Path, *, authority_uid: int | None = None) -> None:
+        root = Path(root)
+        if not root.is_absolute() or not root.is_dir() or root.is_symlink():
+            raise AuthorityDeploymentError("test Authority root is unsafe")
+        info = root.stat()
+        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+            raise AuthorityDeploymentError("test Authority root must be private")
+        uid = os.getuid() + 1 if authority_uid is None else authority_uid
+        if type(uid) is not int or uid < 0 or uid == os.getuid():
+            raise AuthorityDeploymentError("test Authority UID must differ")
+        self.authority_uid = uid
+        self._ledger = CompletionAuthorityLedger(root / "execution-head-ledger.jsonl", secret=secrets.token_bytes(32))
+
+    def execution_anchor_current(self) -> Mapping[str, object]:
+        return {**self._ledger.execution_anchor_current(), "authority_uid": self.authority_uid}
+
+    def execution_anchor_prepare(self, expected_previous_head: str, proposed_after_core: Mapping[str, object]) -> Mapping[str, object]:
+        return self._ledger.execution_anchor_prepare(expected_previous_head, proposed_after_core)
+
+    def execution_anchor_commit(self, prepare_token: str, final_candidate: Mapping[str, object]) -> Mapping[str, object]:
+        return {**self._ledger.execution_anchor_commit(prepare_token, final_candidate), "authority_uid": self.authority_uid}
 
 
 def _canonical(value: Mapping[str, object]) -> bytes:
@@ -1069,15 +1258,708 @@ def run_authority_deployment_probe(
     )
 
 
+def _private_file_bytes(path: Path, *, maximum: int = 1_048_576) -> bytes:
+    if not path.is_absolute() or path.is_symlink() or not path.is_file():
+        raise AuthorityDeploymentError("authority transition file is unsafe")
+    before = path.stat()
+    if (
+        before.st_uid != os.getuid()
+        or stat.S_IMODE(before.st_mode) != 0o600
+        or before.st_nlink != 1
+        or before.st_size > maximum
+    ):
+        raise AuthorityDeploymentError("authority transition file is unsafe")
+    payload = path.read_bytes()
+    after = path.stat()
+    if len(payload) > maximum or (before.st_dev, before.st_ino, before.st_size) != (
+        after.st_dev, after.st_ino, after.st_size
+    ):
+        raise AuthorityDeploymentError("authority transition file changed while read")
+    return payload
+
+
+def _atomic_private_write(path: Path, payload: bytes) -> None:
+    parent = path.parent
+    if not parent.is_absolute() or parent.is_symlink() or not parent.is_dir():
+        raise AuthorityDeploymentError("authority transition journal root is unsafe")
+    info = parent.stat()
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise AuthorityDeploymentError("authority transition journal root is unsafe")
+    temporary = parent / f".{path.name}.{secrets.token_hex(16)}.tmp"
+    fd = -1
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(temporary, flags, 0o600)
+        offset = 0
+        while offset < len(payload):
+            written = os.write(fd, payload[offset:])
+            if written <= 0:
+                raise OSError
+            offset += written
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        os.replace(temporary, path)
+        directory_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError as error:
+        raise AuthorityDeploymentError("authority transition journal persistence failed") from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _canonical_object_bytes(value: Mapping[str, object]) -> bytes:
+    return _canonical(value)
+
+
+def _ledger_snapshot_path(root: Path) -> Path:
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise AuthorityDeploymentError("authority ledger root is unsafe")
+    info = root.stat()
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise AuthorityDeploymentError("authority ledger root is unsafe")
+    candidates = [path for path in root.glob("*.json") if re.fullmatch(r"[0-9a-f]{64}\.json", path.name)]
+    if len(candidates) != 1:
+        raise AuthorityDeploymentError("authority ledger snapshot is ambiguous")
+    return candidates[0]
+
+
+def _candidate_digest(value: Mapping[str, object]) -> str:
+    body = dict(value)
+    body.pop("candidate_digest", None)
+    return _digest(_canonical(body))
+
+
+def _recover_authority_transition(
+    *, lock_root: Path, ledger_root: Path, ledger_path: Path,
+    binding: Mapping[str, object],
+    authority: ExternalCompletionAuthority | _TestCompletionAuthority,
+    test_only: bool,
+) -> dict[str, object] | None:
+    from . import execution_ledger
+
+    journal = Path(lock_root) / ".authority-execution-transition"
+    if not journal.exists():
+        return None
+    if journal.is_symlink() or not journal.is_dir() or stat.S_IMODE(journal.stat().st_mode) != 0o700:
+        raise AuthorityDeploymentError("authority transition journal is ambiguous")
+    status_path = journal / "journal.json"
+    core_path = journal / "proposed-after-core.json"
+    siblings = (journal / "lock-before.bin", journal / "ledger-before.bin")
+    if not status_path.exists():
+        if core_path.exists():
+            raise AuthorityDeploymentError("authority transition journal status is missing")
+        for path in journal.iterdir():
+            if path.name not in {"lock-before.bin", "ledger-before.bin"}:
+                raise AuthorityDeploymentError("authority transition orphan journal is ambiguous")
+            path.unlink()
+        return None
+    try:
+        status = json.loads(_private_file_bytes(status_path).decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("authority transition journal status is invalid") from error
+    if type(status) is not dict or set(status) != {"record_type", "schema_version", "prepare_attempted", "finalized"}:
+        raise AuthorityDeploymentError("authority transition journal status is invalid")
+    if status.get("record_type") != "stage_d_authority_transition_journal_v1" or status.get("schema_version") != 1:
+        raise AuthorityDeploymentError("authority transition journal status is invalid")
+    if status.get("finalized") is True:
+        return None
+    if type(status.get("prepare_attempted")) is not bool or not core_path.exists() or any(not path.exists() for path in siblings):
+        raise AuthorityDeploymentError("authority transition journal is incomplete")
+    try:
+        core = json.loads(_private_file_bytes(core_path).decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("authority transition core cannot be recovered") from error
+    lock_before_digest = _digest(_private_file_bytes(siblings[0]))
+    ledger_before_digest = _digest(_private_file_bytes(siblings[1]))
+    if (
+        type(core) is not dict
+        or core.get("lock_before_bytes_digest") != lock_before_digest
+        or core.get("ledger_before_bytes_digest") != ledger_before_digest
+    ):
+        raise AuthorityDeploymentError("authority transition sibling digest drifted")
+    candidate_path = journal / "final-candidate.json"
+    if not candidate_path.exists():
+        if status["prepare_attempted"] is False:
+            current = authority.execution_anchor_current()
+            if current.get("prepared_core_digest") is not None:
+                raise AuthorityDeploymentError("authority prepare-attempted journal rolled back")
+            for path in tuple(journal.iterdir()):
+                path.unlink()
+        return None
+    required = {
+        "prepare-record.json", "lock-after.bin", "ledger-after.bin", "execution-state.json"
+    }
+    if any(not (journal / name).exists() for name in required):
+        raise AuthorityDeploymentError("authority transition final journal is incomplete")
+    try:
+        prepare = json.loads(_private_file_bytes(journal / "prepare-record.json").decode("utf-8"))
+        candidate = json.loads(_private_file_bytes(candidate_path).decode("utf-8"))
+        state = json.loads(_private_file_bytes(journal / "execution-state.json").decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("authority transition final journal is invalid") from error
+    lock_after_bytes = _private_file_bytes(journal / "lock-after.bin")
+    ledger_after_bytes = _private_file_bytes(journal / "ledger-after.bin")
+    if (
+        type(candidate) is not dict
+        or candidate.get("candidate_digest") != _candidate_digest(candidate)
+        or candidate.get("core_digest") != _digest(_canonical(core))
+        or candidate.get("lock_before_bytes_digest") != lock_before_digest
+        or candidate.get("ledger_before_bytes_digest") != ledger_before_digest
+        or candidate.get("final_lock_bytes_digest") != _digest(lock_after_bytes)
+        or candidate.get("final_ledger_bytes_digest") != _digest(ledger_after_bytes)
+        or type(prepare) is not dict
+        or prepare.get("core_digest") != candidate.get("core_digest")
+        or prepare.get("reserved_next_head") != candidate.get("reserved_next_head")
+        or _digest(str(prepare.get("prepare_token")).encode("ascii")) != candidate.get("prepare_token_digest")
+    ):
+        raise AuthorityDeploymentError("authority transition recovered candidate drifted")
+    validated = _validate_execution_state(state, expected_binding=binding, allow_test_only=test_only)
+    if (
+        validated["self_digest"] != candidate.get("execution_state_digest")
+        or validated["current_external_monotonic_head"] != candidate.get("reserved_next_head")
+        or validated["previous_external_monotonic_head"] != candidate.get("expected_previous_head")
+    ):
+        raise AuthorityDeploymentError("authority transition recovered state drifted")
+    current = authority.execution_anchor_current()
+    if current.get("current_external_monotonic_head") == candidate["expected_previous_head"]:
+        replay = authority.execution_anchor_prepare(candidate["expected_previous_head"], core)
+        if replay != prepare:
+            raise AuthorityDeploymentError("authority transition prepare replay drifted")
+        current = authority.execution_anchor_commit(prepare["prepare_token"], candidate)
+    if (
+        current.get("current_external_monotonic_head") != candidate["reserved_next_head"]
+        or current.get("candidate_digest") != candidate["candidate_digest"]
+    ):
+        raise AuthorityDeploymentError("authority transition current head cannot recover")
+    _atomic_private_write(Path(lock_root) / "external-execution-lock.json", lock_after_bytes)
+    try:
+        ledger_after = execution_ledger._validate_state(json.loads(ledger_after_bytes.decode("utf-8")))
+    except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+        raise AuthorityDeploymentError("authority transition recovered ledger is invalid") from error
+    if _private_file_bytes(ledger_path) == ledger_after_bytes:
+        execution_ledger.load_execution_ledger(
+            root=Path(ledger_root),
+            experiment_generation=str(ledger_after["experiment_generation"]),
+            authorization_phase=str(ledger_after["authorization_phase"]),
+        )
+    else:
+        root_fd = execution_ledger._open_private_root(Path(ledger_root))
+        try:
+            execution_ledger._write_state(root_fd, ledger_path.name, ledger_after, create=False)
+        finally:
+            os.close(root_fd)
+    _atomic_private_write(Path(lock_root) / "authority-execution-state.json", _canonical(state))
+    status["finalized"] = True
+    _atomic_private_write(status_path, _canonical(status))
+    return validated
+
+
+def _commit_authority_transition_unlocked(
+    *,
+    lock_root: Path,
+    ledger_root: Path,
+    binding: Mapping[str, object],
+    authority: ExternalCompletionAuthority | _TestCompletionAuthority,
+    transition_kind: str,
+    attempt_ordinal: int | None,
+    permit_digest: str | None,
+    evidence_root_digest: str | None,
+    receipt_digest: str | None,
+    test_only: bool,
+    ledger_mutate: Callable[[dict[str, object]], None] | None = None,
+) -> dict[str, object]:
+    from . import execution_ledger
+    from .external_execution_lock import (
+        E3_GENERATION,
+        external_execution_lock_self_digest,
+        _validate_record as validate_lock_record,
+    )
+
+    source_binding = _validate_production_binding(binding)
+    lock_path = Path(lock_root) / "external-execution-lock.json"
+    ledger_path = _ledger_snapshot_path(Path(ledger_root))
+    recovered = _recover_authority_transition(
+        lock_root=Path(lock_root), ledger_root=Path(ledger_root), ledger_path=ledger_path,
+        binding=source_binding, authority=authority, test_only=test_only,
+    )
+    if recovered is not None:
+        return recovered
+    resume_core: dict[str, object] | None = None
+    pending_journal = Path(lock_root) / ".authority-execution-transition"
+    pending_status = pending_journal / "journal.json"
+    pending_core = pending_journal / "proposed-after-core.json"
+    if pending_status.exists() and pending_core.exists():
+        try:
+            status_value = json.loads(_private_file_bytes(pending_status).decode("utf-8"))
+            core_value = json.loads(_private_file_bytes(pending_core).decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityDeploymentError("authority transition recovery metadata is invalid") from error
+        if (
+            type(status_value) is dict
+            and status_value.get("prepare_attempted") is True
+            and status_value.get("finalized") is False
+            and type(core_value) is dict
+        ):
+            resume_core = core_value
+    lock_before_bytes = _private_file_bytes(lock_path, maximum=16_384)
+    ledger_before_bytes = _private_file_bytes(ledger_path)
+    try:
+        lock_before = validate_lock_record(json.loads(lock_before_bytes.decode("utf-8")))
+        ledger_before = execution_ledger._validate_state(json.loads(ledger_before_bytes.decode("utf-8")))
+    except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+        raise AuthorityDeploymentError("authority transition local state is invalid") from error
+    if (
+        lock_before["source_digest"] != source_binding["source_digest"]
+        or lock_before["runtime_digest"] != source_binding["runtime_digest"]
+        or ledger_before["experiment_generation"] != source_binding["experiment_generation"]
+        or ledger_before["schedule_digest"] != source_binding["schedule_digest"]
+    ):
+        raise AuthorityDeploymentError("authority transition source/runtime/schedule binding drifted")
+    current = authority.execution_anchor_current()
+    previous_head = current.get("current_external_monotonic_head")
+    authority_uid = current.get("authority_uid")
+    if (
+        type(previous_head) is not str
+        or _DIGEST.fullmatch(previous_head) is None
+        or type(authority_uid) is not int
+        or authority_uid < 0
+        or authority_uid == os.getuid()
+    ):
+        raise AuthorityDeploymentError("authority current execution anchor is invalid")
+    local_heads = {lock_before["external_monotonic_head_digest"], ledger_before["external_monotonic_head_digest"]}
+    if transition_kind == "initial-release":
+        if (
+            local_heads != {None}
+            or lock_before["dormant_only"] is not True
+            or ledger_before["dormant_only"] is not True
+            or current.get("candidate_digest") is not None
+        ):
+            raise AuthorityDeploymentError("authority initial release requires dormant local state")
+    elif local_heads != {previous_head}:
+        raise AuthorityDeploymentError("authority current head differs from local state")
+
+    proposed_ledger = json.loads(json.dumps(ledger_before))
+    if resume_core is not None:
+        if (
+            resume_core.get("transition_kind") != transition_kind
+            or resume_core.get("source_digest") != source_binding["source_digest"]
+            or resume_core.get("runtime_digest") != source_binding["runtime_digest"]
+            or resume_core.get("runtime_commit") != source_binding["runtime_commit"]
+            or resume_core.get("schedule_digest") != source_binding["schedule_digest"]
+            or resume_core.get("ledger_header_digest") != source_binding["ledger_header_digest"]
+            or type(resume_core.get("proposed_after_business")) is not dict
+        ):
+            raise AuthorityDeploymentError("authority transition recovery core binding drifted")
+        proposed_ledger.update(resume_core["proposed_after_business"])
+        attempt_ordinal = resume_core.get("attempt_ordinal")  # type: ignore[assignment]
+        permit_digest = resume_core.get("permit_digest")  # type: ignore[assignment]
+        evidence_root_digest = resume_core.get("evidence_root_digest")  # type: ignore[assignment]
+        receipt_digest = resume_core.get("receipt_digest")  # type: ignore[assignment]
+    else:
+        if transition_kind == "initial-release" and proposed_ledger["phase_state"] == "unopened":
+            proposed_ledger["phase_state"] = "open"
+        if ledger_mutate is not None:
+            ledger_mutate(proposed_ledger)
+    if transition_kind == "reserve_attempt" and attempt_ordinal is None:
+        if not proposed_ledger["attempts"]:
+            raise AuthorityDeploymentError("authority reserve transition produced no attempt")
+        attempt_ordinal = proposed_ledger["attempts"][-1]["attempt_ordinal"]
+    if transition_kind in {"mark_invocation_started", "commit_attempt"} and (
+        permit_digest is None or evidence_root_digest is None
+        or (transition_kind == "commit_attempt" and receipt_digest is None)
+    ):
+        if type(attempt_ordinal) is not int or not 1 <= attempt_ordinal <= len(proposed_ledger["attempts"]):
+            raise AuthorityDeploymentError("authority transition attempt binding is unavailable")
+        attempt = proposed_ledger["attempts"][attempt_ordinal - 1]
+        if permit_digest is None:
+            permit_digest = attempt["permit_digest"]
+        if evidence_root_digest is None:
+            evidence_root_digest = attempt["evidence_root_digest"]
+        if transition_kind == "commit_attempt" and receipt_digest is None:
+            receipt_digest = attempt["receipt_digest"]
+    lock_before_digest = _digest(lock_before_bytes)
+    ledger_before_digest = _digest(ledger_before_bytes)
+    core: dict[str, object] = {
+        "record_type": "stage_d_authority_transition_core_v1",
+        "schema_version": 1,
+        "transition_kind": transition_kind,
+        "lock_before_bytes_digest": lock_before_digest,
+        "ledger_before_bytes_digest": ledger_before_digest,
+        "source_digest": source_binding["source_digest"],
+        "runtime_digest": source_binding["runtime_digest"],
+        "runtime_commit": source_binding["runtime_commit"],
+        "schedule_digest": source_binding["schedule_digest"],
+        "ledger_header_digest": source_binding["ledger_header_digest"],
+        "lock_after_revision": int(lock_before["revision"]) + 1,
+        "ledger_after_revision": int(ledger_before["revision"]) + 1,
+        "attempt_ordinal": attempt_ordinal,
+        "permit_digest": permit_digest,
+        "evidence_root_digest": evidence_root_digest,
+        "receipt_digest": receipt_digest,
+        "proposed_after_business": {
+            key: value for key, value in proposed_ledger.items()
+            if key not in {
+                "dormant_only", "external_monotonic_head_digest", "revision",
+                "previous_revision_digest", "self_digest",
+            }
+        },
+    }
+    if resume_core is not None and core != resume_core:
+        raise AuthorityDeploymentError("authority transition recovery core changed")
+    journal = Path(lock_root) / ".authority-execution-transition"
+    if journal.exists():
+        if journal.is_symlink() or not journal.is_dir():
+            raise AuthorityDeploymentError("authority transition journal is ambiguous")
+    else:
+        journal.mkdir(mode=0o700)
+    journal.chmod(0o700)
+    lock_sibling = journal / "lock-before.bin"
+    ledger_sibling = journal / "ledger-before.bin"
+    core_path = journal / "proposed-after-core.json"
+    status_path = journal / "journal.json"
+    _atomic_private_write(lock_sibling, lock_before_bytes)
+    _atomic_private_write(ledger_sibling, ledger_before_bytes)
+    _atomic_private_write(core_path, _canonical(core))
+    status: dict[str, object] = {
+        "record_type": "stage_d_authority_transition_journal_v1",
+        "schema_version": 1,
+        "prepare_attempted": False,
+        "finalized": False,
+    }
+    _atomic_private_write(status_path, _canonical(status))
+    status["prepare_attempted"] = True
+    _atomic_private_write(status_path, _canonical(status))
+    prepared = authority.execution_anchor_prepare(str(previous_head), core)
+    token = prepared.get("prepare_token")
+    reserved_head = prepared.get("reserved_next_head")
+    core_digest = prepared.get("core_digest")
+    prepare_record_digest = prepared.get("authority_prepare_record_digest")
+    if (
+        type(token) is not str
+        or re.fullmatch(r"[0-9a-f]{64}", token) is None
+        or any(type(item) is not str or _DIGEST.fullmatch(item) is None for item in (reserved_head, core_digest, prepare_record_digest))
+        or core_digest != _digest(_canonical(core))
+    ):
+        raise AuthorityDeploymentError("authority prepare result is invalid")
+    prepare_record = {
+        "prepare_token": token,
+        "reserved_next_head": reserved_head,
+        "core_digest": core_digest,
+        "authority_prepare_record_digest": prepare_record_digest,
+    }
+    _atomic_private_write(journal / "prepare-record.json", _canonical(prepare_record))
+    if _digest(_private_file_bytes(lock_sibling)) != lock_before_digest or _digest(_private_file_bytes(ledger_sibling)) != ledger_before_digest:
+        raise AuthorityDeploymentError("authority transition before sibling drifted")
+
+    lock_after = dict(lock_before)
+    lock_after.update(
+        locked_generations=[E3_GENERATION], dormant_only=False,
+        external_monotonic_head_digest=reserved_head,
+        external_anchor_authority_uid=authority_uid,
+        revision=int(lock_before["revision"]) + 1,
+    )
+    lock_after["self_digest"] = external_execution_lock_self_digest(lock_after)
+    lock_after = validate_lock_record(lock_after)
+    ledger_after = proposed_ledger
+    ledger_after.update(
+        dormant_only=False,
+        external_monotonic_head_digest=reserved_head,
+        revision=int(ledger_before["revision"]) + 1,
+        previous_revision_digest=ledger_before["self_digest"],
+    )
+    ledger_after["self_digest"] = execution_ledger._self_digest(ledger_after)
+    ledger_after = execution_ledger._validate_state(ledger_after)
+    lock_after_bytes = _canonical(lock_after)
+    ledger_after_bytes = execution_ledger._canonical(ledger_after)
+    state_binding: dict[str, object] = {
+        **source_binding,
+        "lock_before_revision": lock_before["revision"],
+        "lock_before_self_digest": lock_before["self_digest"],
+        "lock_after_revision": lock_after["revision"],
+        "lock_after_self_digest": lock_after["self_digest"],
+        "authority_uid": authority_uid,
+        "ledger_before_revision": ledger_before["revision"],
+        "ledger_before_self_digest": ledger_before["self_digest"],
+        "ledger_after_revision": ledger_after["revision"],
+        "ledger_after_self_digest": ledger_after["self_digest"],
+        "attempt_ordinal": attempt_ordinal,
+        "permit_digest": permit_digest,
+        "evidence_root_digest": evidence_root_digest,
+        "receipt_digest": receipt_digest,
+        "previous_external_monotonic_head": previous_head,
+        "current_external_monotonic_head": reserved_head,
+        "transition_kind": transition_kind,
+        "state_revision": int(lock_before["revision"]),
+        "publication_status": "committed",
+        "test_only": test_only,
+    }
+    state = {
+        "record_type": _EXECUTION_STATE_RECORD_TYPE, "schema_version": 1,
+        **state_binding, "self_digest": "",
+    }
+    state["self_digest"] = _execution_state_digest(state)
+    state = _validate_execution_state(state, expected_binding=state_binding, allow_test_only=test_only)
+    candidate: dict[str, object] = {
+        "record_type": "stage_d_authority_transition_candidate_v1",
+        "schema_version": 1,
+        "expected_previous_head": previous_head,
+        "reserved_next_head": reserved_head,
+        "core_digest": core_digest,
+        "prepare_token_digest": _digest(token.encode("ascii")),
+        "authority_prepare_record_digest": prepare_record_digest,
+        "lock_before_bytes_digest": lock_before_digest,
+        "ledger_before_bytes_digest": ledger_before_digest,
+        "final_lock_bytes_digest": _digest(lock_after_bytes),
+        "final_ledger_bytes_digest": _digest(ledger_after_bytes),
+        "final_lock_self_digest": lock_after["self_digest"],
+        "final_ledger_self_digest": ledger_after["self_digest"],
+        "transition_kind": transition_kind,
+        "execution_state_digest": state["self_digest"],
+        "test_only": test_only,
+        "candidate_digest": "",
+    }
+    candidate["candidate_digest"] = _candidate_digest(candidate)
+    _atomic_private_write(journal / "lock-after.bin", lock_after_bytes)
+    _atomic_private_write(journal / "ledger-after.bin", ledger_after_bytes)
+    _atomic_private_write(journal / "execution-state.json", _canonical(state))
+    _atomic_private_write(journal / "final-candidate.json", _canonical(candidate))
+    committed = authority.execution_anchor_commit(token, candidate)
+    if committed.get("current_external_monotonic_head") != reserved_head or committed.get("candidate_digest") != candidate["candidate_digest"]:
+        raise AuthorityDeploymentError("authority execution commit drifted")
+    _atomic_private_write(lock_path, lock_after_bytes)
+    root_fd = execution_ledger._open_private_root(Path(ledger_root))
+    try:
+        execution_ledger._write_state(root_fd, ledger_path.name, ledger_after, create=False)
+    finally:
+        os.close(root_fd)
+    _atomic_private_write(Path(lock_root) / "authority-execution-state.json", _canonical(state))
+    final_current = authority.execution_anchor_current()
+    if final_current.get("current_external_monotonic_head") != reserved_head or final_current.get("candidate_digest") != candidate["candidate_digest"]:
+        raise AuthorityDeploymentError("authority finalized execution anchor drifted")
+    if _private_file_bytes(lock_path, maximum=16_384) != lock_after_bytes or _private_file_bytes(ledger_path) != ledger_after_bytes:
+        raise AuthorityDeploymentError("authority local publication drifted")
+    status["finalized"] = True
+    _atomic_private_write(status_path, _canonical(status))
+    return state
+
+
+def _commit_authority_transition(**values: object) -> dict[str, object]:
+    lock_root = Path(values["lock_root"])
+    if not lock_root.is_absolute() or lock_root.is_symlink() or not lock_root.is_dir():
+        raise AuthorityDeploymentError("authority transition lock root is unsafe")
+    info = lock_root.stat()
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise AuthorityDeploymentError("authority transition lock root is unsafe")
+    mutex = lock_root / ".authority-execution-transaction.lock"
+    flags = os.O_RDWR | os.O_CREAT | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = -1
+    try:
+        fd = os.open(mutex, flags, 0o600)
+        held = os.fstat(fd)
+        named = mutex.stat(follow_symlinks=False)
+        if (
+            not stat.S_ISREG(held.st_mode) or held.st_uid != os.getuid()
+            or stat.S_IMODE(held.st_mode) != 0o600 or held.st_nlink != 1
+            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        locked = os.fstat(fd)
+        named = mutex.stat(follow_symlinks=False)
+        if (locked.st_dev, locked.st_ino) != (named.st_dev, named.st_ino):
+            raise OSError
+        return _commit_authority_transition_unlocked(**values)  # type: ignore[arg-type]
+    except OSError as error:
+        raise AuthorityDeploymentError("authority transition mutex is unsafe") from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def _commit_authority_ledger_transition(
+    *, lock_root: Path, ledger_root: Path, experiment_generation: str,
+    authorization_phase: str, transition_kind: str,
+    mutate: Callable[[dict[str, object]], None], attempt_ordinal: int | None,
+    permit_digest: str | None, evidence_root_digest: str | None,
+    receipt_digest: str | None,
+) -> dict[str, object]:
+    """Internal active-mode owner; no caller can inject Authority evidence."""
+
+    from .execution_ledger import load_execution_ledger
+
+    try:
+        state_value = json.loads(
+            _private_file_bytes(Path(lock_root) / "authority-execution-state.json").decode("utf-8")
+        )
+    except (UnicodeError, json.JSONDecodeError, OSError) as error:
+        raise AuthorityDeploymentError("active Authority execution state is unavailable") from error
+    if type(state_value) is not dict:
+        raise AuthorityDeploymentError("active Authority execution state is invalid")
+    binding = {key: state_value.get(key) for key in _PRODUCTION_BINDING_FIELDS}
+    validate_authority_execution_state(state_value, expected_binding=binding)
+    try:
+        authority = get_completion_authority()
+    except (GenerationTerminationError, OSError) as error:
+        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("external completion Authority type is invalid")
+    _commit_authority_transition(
+        lock_root=Path(lock_root), ledger_root=Path(ledger_root), binding=binding,
+        authority=authority, transition_kind=transition_kind,
+        attempt_ordinal=attempt_ordinal, permit_digest=permit_digest,
+        evidence_root_digest=evidence_root_digest, receipt_digest=receipt_digest,
+        test_only=False, ledger_mutate=mutate,
+    )
+    return load_execution_ledger(
+        root=Path(ledger_root), experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+    )
+
+
+def publish_authority_execution_state(
+    *, lock_root: Path, ledger_roots: tuple[Path, ...], binding: Mapping[str, object]
+) -> dict[str, object]:
+    source_binding = _validate_production_binding(binding)
+    if type(ledger_roots) is not tuple or len(ledger_roots) != 1:
+        raise AuthorityDeploymentError("authority publication requires one closed ledger root")
+    try:
+        authority = get_completion_authority()
+    except (GenerationTerminationError, OSError) as error:
+        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("external completion Authority type is invalid")
+    return _commit_authority_transition(
+        lock_root=Path(lock_root), ledger_root=Path(ledger_roots[0]), binding=source_binding,
+        authority=authority, transition_kind="initial-release", attempt_ordinal=None,
+        permit_digest=None, evidence_root_digest=None, receipt_digest=None, test_only=False,
+    )
+
+
+def _publish_authority_execution_state_for_test(
+    *,
+    lock_root: Path,
+    ledger_roots: tuple[Path, ...],
+    binding: Mapping[str, object],
+    authority: _TestCompletionAuthority,
+    allow_test_seam: bool,
+) -> dict[str, object]:
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+        raise AuthorityDeploymentError("private Authority test seam is disabled")
+    if type(ledger_roots) is not tuple or len(ledger_roots) != 1:
+        raise AuthorityDeploymentError("private Authority test seam requires one ledger root")
+    roots = (Path(lock_root), Path(ledger_roots[0]))
+    if any(not root.is_absolute() or not root.is_dir() or root.is_symlink() for root in roots):
+        raise AuthorityDeploymentError("private Authority test root is unsafe")
+    return _commit_authority_transition(
+        lock_root=roots[0], ledger_root=roots[1], binding=binding, authority=authority,
+        transition_kind="initial-release", attempt_ordinal=None, permit_digest=None,
+        evidence_root_digest=None, receipt_digest=None, test_only=True,
+    )
+
+
+def _commit_authority_transition_for_test(
+    *, lock_root: Path, ledger_root: Path, binding: Mapping[str, object],
+    authority: _TestCompletionAuthority, transition_kind: str,
+    attempt_ordinal: int | None, permit_digest: str | None,
+    evidence_root_digest: str | None, receipt_digest: str | None,
+    allow_test_seam: bool,
+    ledger_mutate: Callable[[dict[str, object]], None] | None = None,
+) -> dict[str, object]:
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+        raise AuthorityDeploymentError("private Authority test seam is disabled")
+    return _commit_authority_transition(
+        lock_root=Path(lock_root), ledger_root=Path(ledger_root), binding=binding,
+        authority=authority, transition_kind=transition_kind, attempt_ordinal=attempt_ordinal,
+        permit_digest=permit_digest, evidence_root_digest=evidence_root_digest,
+        receipt_digest=receipt_digest, test_only=True,
+        ledger_mutate=ledger_mutate,
+    )
+
+
+def verify_current_external_execution_anchor(
+    *, lock_root: Path, ledger_root: Path, expected_binding: Mapping[str, object]
+) -> dict[str, object]:
+    binding = _validate_production_binding(expected_binding)
+    try:
+        authority = get_completion_authority()
+    except (GenerationTerminationError, OSError) as error:
+        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("external completion Authority type is invalid")
+    state_path = Path(lock_root) / "authority-execution-state.json"
+    try:
+        state = json.loads(_private_file_bytes(state_path).decode("utf-8"))
+        validated = validate_authority_execution_state(state, expected_binding=binding)
+        current = authority.execution_anchor_current()
+    except (UnicodeError, json.JSONDecodeError, GenerationTerminationError, ValueError) as error:
+        raise AuthorityDeploymentError("current external execution anchor is invalid") from error
+    if current.get("current_external_monotonic_head") != validated["current_external_monotonic_head"]:
+        raise AuthorityDeploymentError("current external execution head is stale")
+    try:
+        from .external_execution_lock import _validate_record as validate_lock_record
+        from .execution_ledger import load_execution_ledger
+
+        lock = validate_lock_record(
+            json.loads(_private_file_bytes(Path(lock_root) / "external-execution-lock.json").decode("utf-8"))
+        )
+        ledger_path = _ledger_snapshot_path(Path(ledger_root))
+        ledger_raw = json.loads(_private_file_bytes(ledger_path).decode("utf-8"))
+        ledger = load_execution_ledger(
+            root=Path(ledger_root),
+            experiment_generation=str(ledger_raw["experiment_generation"]),
+            authorization_phase=str(ledger_raw["authorization_phase"]),
+        )
+        candidate = json.loads(
+            _private_file_bytes(
+                Path(lock_root) / ".authority-execution-transition" / "final-candidate.json"
+            ).decode("utf-8")
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+        raise AuthorityDeploymentError("current local execution anchor is invalid") from error
+    if (
+        lock["revision"] != validated["lock_after_revision"]
+        or lock["self_digest"] != validated["lock_after_self_digest"]
+        or ledger["revision"] != validated["ledger_after_revision"]
+        or ledger["self_digest"] != validated["ledger_after_self_digest"]
+        or lock["external_monotonic_head_digest"] != validated["current_external_monotonic_head"]
+        or ledger["external_monotonic_head_digest"] != validated["current_external_monotonic_head"]
+        or type(candidate) is not dict
+        or candidate.get("candidate_digest") != current.get("candidate_digest")
+        or candidate.get("execution_state_digest") != validated["self_digest"]
+        or candidate.get("final_lock_bytes_digest")
+        != _digest(_private_file_bytes(Path(lock_root) / "external-execution-lock.json"))
+        or candidate.get("final_ledger_bytes_digest") != _digest(_private_file_bytes(ledger_path))
+    ):
+        raise AuthorityDeploymentError("current local/external execution anchor drifted")
+    return validated
+
+
 __all__ = [
     "AuthorityDeploymentContract",
     "AuthorityDeploymentError",
     "attach_external_attestation",
     "build_observation_leaf",
     "build_authority_probe_result",
+    "build_authority_execution_state_candidate",
     "evaluate_rejection_matrix",
     "merge_operator_observation",
     "run_authority_deployment_probe",
+    "publish_authority_execution_state",
+    "validate_authority_execution_state",
+    "verify_current_external_execution_anchor",
     "verify_authority_deployment_binding",
     "verify_authority_deployment_evidence",
 ]

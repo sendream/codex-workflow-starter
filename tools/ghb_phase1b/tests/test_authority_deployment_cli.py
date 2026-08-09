@@ -38,6 +38,34 @@ def _contract() -> dict[str, object]:
 
 
 class AuthorityDeploymentCliTests(unittest.TestCase):
+    def test_all_three_execution_anchor_operator_subcommands_are_explicit(self) -> None:
+        for command in (
+            "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"
+        ):
+            with self.subTest(command=command), self.assertRaises(SystemExit) as raised:
+                authority_deployment_cli.main([command, "--help"])
+            self.assertEqual(raised.exception.code, 0)
+
+    def test_execution_anchor_subcommands_use_fixed_production_operations(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            binding_path = root / "binding.json"
+            output_path = root / "output.json"
+            binding_path.write_text(json.dumps({"closed": True}), encoding="utf-8")
+            with mock.patch.object(
+                authority_deployment_cli, "verify_current_external_execution_anchor",
+                return_value={"publication_status": "committed"},
+            ) as current:
+                result = authority_deployment_cli.main(
+                    ["execution-anchor-current", "--lock-root", str(root),
+                     "--ledger-root", str(root), "--binding", str(binding_path),
+                     "--output", str(output_path)]
+                )
+            self.assertEqual(result, 0)
+            current.assert_called_once_with(
+                lock_root=root, ledger_root=root, expected_binding={"closed": True}
+            )
+
     def test_cli_passes_bounded_raw_fact_root_to_probe(self) -> None:
         with tempfile.TemporaryDirectory() as root:
             root_path = Path(root)

@@ -16,6 +16,85 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def test_public_active_operation_rejects_test_only_state_without_local_mutation(self) -> None:
+        from tools.ghb_phase1b import authority_deployment, external_execution_lock
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "state"
+            authority_root = Path(raw) / "authority"
+            root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            binding = {
+                "experiment_generation": E4, "runtime_commit": "1" * 40,
+                "source_digest": DIGEST, "runtime_digest": OTHER_DIGEST,
+                "schedule_digest": DIGEST, "ledger_header_digest": OTHER_DIGEST,
+            }
+            external_execution_lock.create_external_execution_lock(
+                source_digest=DIGEST, runtime_digest=OTHER_DIGEST, root=root
+            )
+            self._module().create_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="screen",
+                schedule_slots=("slot-001",), schedule_digest=DIGEST,
+                permit_digest=OTHER_DIGEST, generation_call_count_before_phase=1,
+            )
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            authority_deployment._publish_authority_execution_state_for_test(
+                lock_root=root, ledger_roots=(root,), binding=binding,
+                authority=authority, allow_test_seam=True,
+            )
+            ledger_path = next(path for path in root.glob("*.json") if len(path.stem) == 64)
+            before = ledger_path.read_bytes()
+            before_head = authority.execution_anchor_current()
+            operations = (
+                lambda: self._module().reserve_attempt(
+                        root=root, experiment_generation=E4, authorization_phase="screen",
+                        slot_id="slot-001", permit_digest=OTHER_DIGEST,
+                        evidence_root_digest="sha256:" + "1" * 64,
+                    ),
+                lambda: self._module().mark_invocation_started(
+                    root=root, experiment_generation=E4, authorization_phase="screen", attempt_ordinal=1,
+                ),
+                lambda: self._module().commit_attempt(
+                    root=root, experiment_generation=E4, authorization_phase="screen",
+                    attempt_ordinal=1, outcome="success", invocation_started=True,
+                    popen_attempted=True, failure_stage=None, proof_digest=None,
+                    receipt_digest="sha256:" + "2" * 64,
+                    diagnostic_digest="sha256:" + "3" * 64,
+                ),
+                lambda: self._module().close_execution_phase(
+                    root=root, experiment_generation=E4, authorization_phase="screen",
+                ),
+            )
+            for operation in operations:
+                with self.subTest(operation=operation), mock.patch.object(
+                    authority_deployment, "get_completion_authority"
+                ) as get_authority:
+                    with self.assertRaises(self._module().ExecutionLedgerError):
+                        operation()
+                    self.assertEqual(get_authority.call_count, 0)
+                    self.assertEqual(ledger_path.read_bytes(), before)
+                    self.assertEqual(authority.execution_anchor_current(), before_head)
+            self.assertEqual(ledger_path.read_bytes(), before)
+            self.assertEqual(authority.execution_anchor_current(), before_head)
+
+    def test_validator_accepts_only_dormant_or_closed_active_anchor_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            dormant = ledger.load_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="screen"
+            )
+            active = dict(
+                dormant,
+                dormant_only=False,
+                external_monotonic_head_digest=DIGEST,
+            )
+            active["self_digest"] = ledger._self_digest(active)
+            self.assertEqual(ledger._validate_state(active), active)
+            invalid = dict(active, external_monotonic_head_digest=None)
+            invalid["self_digest"] = ledger._self_digest(invalid)
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger._validate_state(invalid)
+
     def _module(self):
         try:
             return importlib.import_module("tools.ghb_phase1b.execution_ledger")

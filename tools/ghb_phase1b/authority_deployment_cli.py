@@ -13,7 +13,9 @@ from .authority_deployment import (
     attach_external_attestation,
     merge_operator_observation,
     run_authority_deployment_probe,
+    verify_current_external_execution_anchor,
 )
+from .generation_termination import ExternalCompletionAuthority, get_completion_authority
 
 
 def _load(path: Path) -> Mapping[str, object]:
@@ -27,6 +29,52 @@ def _load(path: Path) -> Mapping[str, object]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv and argv[0] in {
+        "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"
+    }:
+        command = argv[0]
+        operation = argparse.ArgumentParser(description=f"Completion Authority {command}")
+        operation.add_argument("--output", required=True, type=Path)
+        if command == "execution-anchor-current":
+            operation.add_argument("--lock-root", required=True, type=Path)
+            operation.add_argument("--ledger-root", required=True, type=Path)
+            operation.add_argument("--binding", required=True, type=Path)
+        elif command == "execution-anchor-prepare":
+            operation.add_argument("--expected-previous-head", required=True)
+            operation.add_argument("--core", required=True, type=Path)
+        else:
+            operation.add_argument("--prepare-token", required=True)
+            operation.add_argument("--candidate", required=True, type=Path)
+        args = operation.parse_args(argv[1:])
+        try:
+            if command == "execution-anchor-current":
+                result = verify_current_external_execution_anchor(
+                    lock_root=args.lock_root,
+                    ledger_root=args.ledger_root,
+                    expected_binding=_load(args.binding),
+                )
+            else:
+                authority = get_completion_authority()
+                if type(authority) is not ExternalCompletionAuthority:
+                    raise AuthorityDeploymentError("completion Authority type is invalid")
+                if command == "execution-anchor-prepare":
+                    core = _load(args.core)
+                    if core.get("test_only") is True:
+                        raise AuthorityDeploymentError("test-only Authority input is forbidden")
+                    result = authority.execution_anchor_prepare(args.expected_previous_head, core)
+                else:
+                    candidate = _load(args.candidate)
+                    if candidate.get("test_only") is True:
+                        raise AuthorityDeploymentError("test-only Authority input is forbidden")
+                    result = authority.execution_anchor_commit(args.prepare_token, candidate)
+            args.output.write_text(
+                json.dumps(dict(result), sort_keys=True, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except (AuthorityDeploymentError, OSError, ValueError) as error:
+            operation.error(str(error))
+        return 0
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)

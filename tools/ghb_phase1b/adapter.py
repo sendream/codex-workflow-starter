@@ -410,7 +410,7 @@ def _run_dormant_e4_locked_adapter(
     result: object,
     auth_route_contract: object,
 ) -> AgentRun:
-    """Run the exact zero-model Adapter/Guard seam used before Task 9 unlock."""
+    """Run the zero-model seam before source eligibility, Authority release, and permit."""
 
     if type(request) is not AgentRequest:
         raise AdapterError("dormant e4 adapter input is invalid")

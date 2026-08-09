@@ -30,6 +30,114 @@ import tools.ghb_phase1b.generation_termination as generation_termination
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_execution_anchor_prepare_replay_reserves_one_exact_head(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            previous = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            core = {
+                "record_type": "stage_d_authority_transition_core_v1",
+                "schema_version": 1,
+                "transition_kind": "initial-release",
+                "lock_before_bytes_digest": "sha256:" + "a" * 64,
+                "ledger_before_bytes_digest": "sha256:" + "b" * 64,
+                "source_digest": "sha256:" + "c" * 64,
+                "runtime_digest": "sha256:" + "d" * 64,
+                "runtime_commit": "e" * 40,
+                "schedule_digest": "sha256:" + "f" * 64,
+                "ledger_header_digest": "sha256:" + "1" * 64,
+                "lock_after_revision": 2,
+                "ledger_after_revision": 2,
+                "attempt_ordinal": None,
+                "permit_digest": None,
+                "evidence_root_digest": None,
+                "receipt_digest": None,
+                "proposed_after_business": {},
+            }
+            first = ledger.execution_anchor_prepare(previous, core)
+            self.assertEqual(first, ledger.execution_anchor_prepare(previous, core))
+            self.assertNotEqual(first["reserved_next_head"], previous)
+            changed = dict(core, transition_kind="close_execution_phase")
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.execution_anchor_prepare(previous, changed)
+
+    def test_execution_anchor_core_recursively_rejects_raw_state_head_and_final_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            previous = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            base = {
+                "record_type": "stage_d_authority_transition_core_v1",
+                "schema_version": 1,
+                "transition_kind": "initial-release",
+                "lock_before_bytes_digest": "sha256:" + "a" * 64,
+                "ledger_before_bytes_digest": "sha256:" + "b" * 64,
+                "source_digest": "sha256:" + "c" * 64,
+                "runtime_digest": "sha256:" + "d" * 64,
+                "runtime_commit": "e" * 40,
+                "schedule_digest": "sha256:" + "f" * 64,
+                "ledger_header_digest": "sha256:" + "1" * 64,
+                "lock_after_revision": 2,
+                "ledger_after_revision": 2,
+                "attempt_ordinal": None,
+                "permit_digest": None,
+                "evidence_root_digest": None,
+                "receipt_digest": None,
+                "proposed_after_business": {},
+            }
+            for field, value in (
+                ("lock_before_bytes", "{}"),
+                ("nested", {"previous_external_monotonic_head": previous}),
+                ("payload", [previous]),
+                ("prepare_token", "opaque"),
+                ("final_lock_bytes", "{}"),
+                ("final_self_digest", "sha256:" + "2" * 64),
+            ):
+                with self.subTest(field=field), self.assertRaises(AuthorityProtocolError):
+                    ledger.execution_anchor_prepare(previous, dict(base, **{field: value}))
+
+    def test_execution_anchor_commit_cannot_drift_prepare_core_before_digests(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            previous = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            core = {
+                "record_type": "stage_d_authority_transition_core_v1", "schema_version": 1,
+                "transition_kind": "initial-release",
+                "lock_before_bytes_digest": "sha256:" + "a" * 64,
+                "ledger_before_bytes_digest": "sha256:" + "b" * 64,
+                "source_digest": "sha256:" + "c" * 64,
+                "runtime_digest": "sha256:" + "d" * 64, "runtime_commit": "e" * 40,
+                "schedule_digest": "sha256:" + "f" * 64,
+                "ledger_header_digest": "sha256:" + "1" * 64,
+                "lock_after_revision": 2, "ledger_after_revision": 2,
+                "attempt_ordinal": None, "permit_digest": None,
+                "evidence_root_digest": None, "receipt_digest": None,
+                "proposed_after_business": {},
+            }
+            prepared = ledger.execution_anchor_prepare(previous, core)
+            candidate = {
+                "record_type": "stage_d_authority_transition_candidate_v1", "schema_version": 1,
+                "expected_previous_head": previous,
+                "reserved_next_head": prepared["reserved_next_head"],
+                "core_digest": prepared["core_digest"],
+                "prepare_token_digest": "sha256:" + hashlib.sha256(prepared["prepare_token"].encode()).hexdigest(),
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "lock_before_bytes_digest": "sha256:" + "9" * 64,
+                "ledger_before_bytes_digest": core["ledger_before_bytes_digest"],
+                "final_lock_bytes_digest": "sha256:" + "2" * 64,
+                "final_ledger_bytes_digest": "sha256:" + "3" * 64,
+                "final_lock_self_digest": "sha256:" + "4" * 64,
+                "final_ledger_self_digest": "sha256:" + "5" * 64,
+                "transition_kind": "initial-release",
+                "execution_state_digest": "sha256:" + "6" * 64,
+                "test_only": True, "candidate_digest": "",
+            }
+            body = dict(candidate)
+            body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.execution_anchor_commit(prepared["prepare_token"], candidate)
+
     def test_attestation_payload_projection_matches_service_closed_body(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
