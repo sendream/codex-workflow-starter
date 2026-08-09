@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8 complete; Task 9 prerequisite plan correction round4 awaiting rereview, external execution not authorized
+**Status:** Task 8.5 fix-loop breaker reached; Task 8.6 successor design authorized and awaiting docs review, Task 9 blocked, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -45,13 +45,14 @@ Task 0 完成后仅建立书面设计和 TDD 路线，不建立 runtime、push�
 1. `e4-plan-only`
 2. `e4-local-implementation-review-complete`
 3. `e4-authority-anchor-protocol-local-complete`
-4. `e4-final-candidate-frozen / source-qualified / authority-execution-locked`
-5. `e4-clean-evidence-review-complete`
-6. `e4-pushed-and-remote-reviewed`
-7. `e4-host-bound-and-authority-state-released`
-8. `e4-canary-pass`
-9. `e4-screen-admitted`
-10. `e4-screen-shadow-review-complete / stop`
+4. `e4-authority-source-closure-reviewed`
+5. `e4-final-candidate-frozen / source-qualified / authority-execution-locked`
+6. `e4-clean-evidence-review-complete`
+7. `e4-pushed-and-remote-reviewed`
+8. `e4-host-bound-and-authority-state-released`
+9. `e4-canary-pass`
+10. `e4-screen-admitted`
+11. `e4-screen-shadow-review-complete / stop`
 
 任一步未通过都不能跳级。Task 15 的最佳结论也只是 `screen-shadow-reviewed / mandatory-stop`；它最多
 允许请求一个新的 Formal 设计/Generation 评审，不允许在 e4 本轮请求或签发 Formal authorization，
@@ -64,6 +65,9 @@ local TDD + task reviews
         |
         v
 local authority-anchor protocol (Task 8.5; no Authority call/release)
+        |
+        v
+fixed owner source closure + isolated launcher (Task 8.6; local only)
         |
         v
 final e4 source eligibility freeze (Task 9; Authority lock remains closed)
@@ -105,7 +109,10 @@ schedule，并以最后一次源码编辑把 live schema/validators 切到 e4；
 Task 9 的精确状态只能是
 `e4-final-candidate-frozen / source-qualified / authority-execution-locked`。source switch 后只能在 runtime
 closure 外生成派生摘要、运行验证和提交，不能再改 runtime/test code。若 Task 8.5 或任何 dormant 合同未
-通过独立 review，Task 9 停止。
+通过独立 review，Task 9 停止。Task 8.5 fix round 5 的最终 review 仍有两个 High：反射式 code fingerprint
+不能闭合 nested global constants，且 Python package 解析前仍可由 `sitecustomize` 预载 ambient `tools`。
+因此该 reflection/bootstrap 不再是 Task 9 权威 gate；Task 9 在 Task 8.6 docs review 与 implementation review
+均达到 Critical/High/Medium=`0/0/0` 前保持 blocked。
 
 lock record 类型固定为 `stage_d_external_execution_lock_v1`，authority-owned state 至少包含
 `locked_generations={e3,e4}`、`permanently_locked_generations={e3}`、source/runtime digest、revision 和
@@ -137,6 +144,79 @@ subclass、fake、same UID、caller head/UID 和替换 transport 在所有生产
 三层状态彼此独立且不可互推：Task 9 的 source eligibility 仅说明 frozen bytes 合格；Task 12 的 authority-state
 release 仅说明 different-UID external anchor 下 e4 不再处于部署态 generation lock；Task 13/14 的 one-time
 permit 才分别授权一次 Canary/Screen phase。任一层缺失时 permit、ledger、Adapter、`Popen` 与模型调用均为 0。
+
+### 4.1 Task 8.6 权威 source closure
+
+Task 8.6 采用 successor A：固定 protocol-owner source closure 加 Python package 解析前的 isolated launcher。
+继续扩展反射式 fingerprint（方案 B）与手写语义 manifest（方案 C）均拒绝；前者无法证明任意 nested/global
+语义依赖闭合，后者重新引入 owner 与镜像清单漂移。旧 `_protocol_code_*` / owner reflection 不再具有
+admission authority；实施时删除，或仅保留为明确标记的非门禁诊断，Task 9、review packet 与任何 release
+判断都不得读取它的结果。
+
+唯一权威闭包是以下 exact order 的 13 个 checkout-relative production paths；既不 glob，也不递归发现，
+不含 tests、evidence、expected digest 或 `tools/ghb_phase1b/__init__.py`：
+
+1. `tools/__init__.py`
+2. `tools/ghb_phase1b/external_execution_lock.py`
+3. `tools/ghb_phase1b/execution_ledger.py`
+4. `tools/ghb_phase1b/generation_termination.py`
+5. `tools/ghb_phase1b/completion_authority_service.py`
+6. `tools/ghb_phase1b/authority_deployment.py`
+7. `tools/ghb_phase1b/authority_deployment_cli.py`
+8. `tools/ghb_phase1b/authorization.py`
+9. `tools/ghb_phase1b/live_boundary.py`
+10. `tools/ghb_phase1b/coordinator.py`
+11. `tools/ghb_phase1b/adapter.py`
+12. `tools/ghb_phase1b/transport_canary.py`
+13. `tools/ghb_phase1b/protocol-api-digest`
+
+前 11 个 Python path 来自 Task 8.5 原始 production Files allowlist；`tools/__init__.py` 是 round 5 已增加的
+bootstrap package owner；最后一项是 Task 8.6 launcher。去重后只有上述集合具有权威，CLI 已作为第 7 项，
+不能再靠注释、export 或 import graph 动态增删 owner。
+
+canonical closure record 的 exact closed schema 为：
+
+```json
+{
+  "record_type": "stage_d_authority_protocol_source_closure_v1",
+  "schema_version": 1,
+  "python_implementation": "cpython",
+  "python_major_minor": "3.12",
+  "files": [
+    {"path": "tools/__init__.py", "size": 1, "sha256": "sha256:<64-lowercase-hex>"}
+  ]
+}
+```
+
+示例 `files` 只展示元素形状，不是完整 record；实际 list 必须逐项等于上述 13-path order，每项 keys exact
+`path,size,sha256`，`path` 为无空段、`.`、`..`、反斜线、NUL 或绝对前缀的 NFC ASCII relative path，`size`
+为非负 exact int 且等于稳定 descriptor 的 byte count，`sha256` 为该文件 exact bytes 的 SHA-256。
+`python_implementation` 取 `sys.implementation.name` 且必须 exact `cpython`；`python_major_minor` 取执行
+interpreter 的 `major.minor`，本冻结环境 exact `3.12`。implementation 或 major/minor 不等即改变 digest，
+Task 9 equality gate fail closed。
+
+record 使用 UTF-8、`ensure_ascii=false`、`allow_nan=false`、lexicographic key order、无 insignificant whitespace
+的 JSON（Python 等价参数 `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False`），末尾不加
+换行；权威值为 `sha256:` 加该 canonical JSON bytes 的 lowercase SHA-256。launcher/owner source 中不得嵌入
+expected closure digest；因此 launcher 自身进入 closure 不产生 digest fixed point。CLI stdout 只输出该值加
+一个 LF，stderr 为空。
+
+每个 path 必须从已固定的 checkout root directory descriptor 开始逐段 descriptor-relative 打开：中间段
+`openat(..., O_DIRECTORY|O_NOFOLLOW)`，leaf `openat(..., O_RDONLY|O_NOFOLLOW)`，随后 `fstat` 要求 regular file、
+`st_nlink==1`。读取循环处理 `EINTR` 与 short read 直到 EOF；读取前后 `fstat` 的 device/inode/type/link-count/
+size 必须一致，读取 byte count 必须等于稳定 size，且相对已固定 parent descriptor 重新 nofollow 打开的 leaf
+仍是同一 device/inode。symlink、hardlink、非 regular、路径替换、截断/增长、short-read 丢字节、owner path
+缺失或 checkout physical root 漂移全部拒绝，不回退到 `Path.resolve()`、普通 `read_bytes()` 或 import-derived path。
+
+新 executable launcher 固定为 `tools/ghb_phase1b/protocol-api-digest`，接口 exact no-argument。它在任何 Python
+package/module 解析前确定自身所在 frozen checkout 的 physical root，拒绝 launcher/parent symlink 或 path drift，
+清除所有 `PYTHON*` 环境变量并用最小明确环境 `execve`：
+`/usr/bin/python3 -I -S <physical-checkout>/tools/ghb_phase1b/authority_deployment_cli.py protocol-api-digest`。
+`/usr/bin/python3` 必须是 regular executable，实际 runtime 必须报告 CPython 3.12；`-I` 忽略 caller Python
+environment/user site/current-directory search，`-S` 阻止 `site`/`sitecustomize`。CLI 再从 launcher 传入的
+physical checkout identity 建立 dirfd closure；不得相信 cwd、`PYTHONPATH`、`PYTHONHOME`、已导入的 `tools`、
+caller manifest/digest/output path。extra args（包括 `-h`、`--help`、`--`）在启动 Python 前非零退出且 stdout
+为空。Task 9 只执行此 launcher，不再直接执行 `python3 ...authority_deployment_cli.py` 或 module form。
 
 ## 5. e4 合同版本与历史读取
 
@@ -345,9 +425,11 @@ Important 必须在进入下一任务前修复并复审。Minor 默认登记并�
 Task 1–4 依次建立 global external-execution lock + dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
 schedule decision contract；Task 5–8 才建立 dormant e4 parser/validator/integration，且 live lock 始终保持。
 Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议及负测；不调用真实 Authority，
-不向部署路径发布 active state，不对真实 generation 执行 release。Task 9 冻结 schedule 并记录已通过独立
-review 的 Task 8.5 protocol commit/API digest，再以最后一次源码编辑切换 live schema/validators 到 e4；不得
-修改 protocol owner，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
+不向部署路径发布 active state，不对真实 generation 执行 release。Task 8.6 仅在 Task 8.5 fix-loop breaker
+之后替换失效的权威摘要 gate：先完成本 docs-only design/plan 并取得独立 `0/0/0` review，之后才可另行实施
+固定 source closure 与 isolated launcher，再取得 implementation `0/0/0` review。Task 9 冻结 schedule 并记录
+已 review 的 Task 8.6 protocol source-closure commit/launcher digest，再以最后一次源码编辑切换 live schema/
+validators 到 e4；不得修改 closure owner，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
 外，再运行完整 suite、compile 和 validators。独立 reviewer 只接受包含这些 post-switch 摘要的 Task 9 commit，
 不接受 pre-switch tree 或摘要。派生摘要绑定的是 commit 中 runtime/source closure 的 bytes；Task 9 提交后
@@ -396,7 +478,12 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
   Authority head/token/final self/final bytes，before-bytes digest 不是 sibling raw bytes 的重算结果，prepare 未将
   独立 expected-previous 参数与 core digest 持久绑定或未保留唯一 next head，commit 生成/替换 head 或修改
   final bytes，或五窗口 transaction/crash recovery 未闭合；
-- Task 9 source-qualified tree 改变 Task 8.5 protocol owner/authority lock，protocol zero-diff/API-digest gate 失败，
+- Task 8.6 docs review 或 implementation review 非 `0/0/0`，owner closure 不是 exact ordered 13 paths，canonical
+  schema/JSON/CPython 3.12 binding 漂移，descriptor-relative nofollow regular-file/single-link/complete-read/path
+  identity 任一失败，launcher 接受参数、未在 package parsing 前使用 `/usr/bin/python3 -I -S`、信任任一
+  `PYTHON*`/cwd/ambient `tools`，或 reflection/manifest 仍被当作权威；
+- Task 9 source-qualified tree 改变 Task 8.6 source-closure owner/authority lock，owner byte zero-diff 或 isolated
+  launcher digest gate 失败，
   或把 source eligibility 解释为 release/permit；
 - Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
   Authority unavailable/stale/rollback/replay，或试图 release e3/创建第二 allowlist；
@@ -421,7 +508,10 @@ reserved-head/token drift、
 e3-release/second-allowlist/exact before+after binding
 负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
-随后无 runtime delta。Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
+随后无 runtime delta。Task 8.6 还必须覆盖真实 `sitecustomize`/ambient regular `tools`、nested global constant
+owner mutation、symlink/hardlink/short-read/path drift、extra args、不同 cwd/env/hashseed、independent canonical
+recompute、no side effects，并证明 e3/e4 locked；只有 docs review 与 implementation review 依次达到
+`0/0/0`，Task 9 才可重启。Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
 fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。
 
 本轮外部终点的标准是：exact frozen e4 在各自独立授权下完成 1 Canary 和至多 40 Screen calls，
