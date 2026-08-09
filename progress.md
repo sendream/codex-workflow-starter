@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current phase：Task 8.6 docs review round2 FAIL Critical/High/Medium=`1/0/1`；docs fix round3 authorized/in progress；implementation and Task 9 blocked
+- Current phase：Task 8.6 docs review round3 FAIL Critical/High/Medium=`0/1/0`；docs fix round4 authorized/in progress；implementation and Task 9 blocked
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`planning-authorized=true / task8.6-implementation-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：完成并提交 Task 8.6 docs fix round3，取得 independent max rereview `PASS 0/0/0`；Provider/model calls、外部/Authority/socket/host actions 保持 0
+- Next Action：完成并提交 Task 8.6 docs fix round4，取得 independent max rereview `PASS 0/0/0`；Provider/model calls、外部/Authority/socket/host actions 保持 0
 
 ## Round 2 fix state
 
@@ -53,16 +53,20 @@
   3 canonical selector-change JSON，Task10 detached clean clone 第二实现逐 blob 复算。
 - Task 8.6 docs round2 against `47df8ee` FAIL `1/0/1`：Task9 tracked freeze artifact 不能稳定嵌入自身 staged/
   post-switch tree 或 commit OID；根 stop clauses 仍误留 launcher/CPython/FIFO/10+3。Fix round3 令 freeze commit
-  仅保存 non-self-referential closure/selector records+digests，postcommit ignored report 只作 handoff；Task10 child
-  evidence commit 以第二实现重算并正式绑定 parent freeze commit/tree/closure，同时清除 stale root 条款。
+  移除 Task9 own identity，postcommit ignored report 只作 handoff；Task10 child evidence commit 以第二实现重算并
+  正式绑定 parent freeze commit/tree/closure，同时清除 stale root 条款。
+- Task 8.6 docs round3 against `229d0ee` FAIL `0/1/0`：freeze artifact 未证明 baseline closure 来自 exact reviewed
+  Task8.6 implementation target。Fix round4 将 Task8.6 baseline commit/tree 加入 exact eight fields，并要求 baseline
+  commit==review target、tree==commit`^{tree}`、closure从该tree重算；Task10 child binding再次携带并复验，仍拒绝
+  Task9/Task10 own identity。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
-  docs round2 FAIL `1/0/1` and fix round3 active；freeze/source review 未建立。
-- Task 8.6：仅 docs fix round3 authorized；implementation 未授权。docs rereview 与 implementation review 必须依次
+  docs round3 FAIL `0/1/0` and fix round4 active；freeze/source review 未建立。
+- Task 8.6：仅 docs fix round4 authorized；implementation 未授权。docs rereview 与 implementation review 必须依次
   `PASS 0/0/0`；Task 9–15 仍由顺序前置和 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -73,10 +77,10 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only Task 8.6 independent-review fix round3 |
+| Current operation | docs-only Task 8.6 independent-review fix round4 |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | controller-authorized Task 8.6 docs fix round3 after independent verdict `1/0/1` |
+| Authorization source | controller-authorized Task 8.6 docs fix round4 after independent verdict `0/1/0` |
 | Allowed write scope | active design、active implementation plan、root three、ignored Task 8.6 plan report only |
 | Prohibited actions | runtime/tests/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
@@ -91,7 +95,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | scoped independent Task 8.6 docs review against `47df8ee` returned FAIL `1/0/1` |
+| Reason | scoped independent Task 8.6 docs review against `229d0ee` returned FAIL `0/1/0` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -110,17 +114,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | non-self-referential Task9 freeze、ignored handoff、Task10 parent-bound evidence、stale launcher clause removal、16/16/16 |
+| Review focus | exact eight-field baseline provenance、Task9 own-identity rejection、Task10 baseline revalidation、16/16/16 |
 | Secret handling | not-needed |
-| Verdict | FAIL（Critical 1 / High 0 / Medium 1） |
-| Disposition | scoped findings accepted；docs fix round3 in progress；implementation and Task 9 blocked |
+| Verdict | FAIL（Critical 0 / High 1 / Medium 0） |
+| Disposition | scoped High accepted；docs fix round4 in progress；implementation and Task 9 blocked |
 | Fallback | rereview non-`0/0/0` keeps Task 8.6 implementation blocked；external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 8.6 docs reviewer round2 | assessment-only | controller-supplied verdict against `47df8ee` | remove Task9 Git self-reference and stale root contract | FAIL `1/0/1` | accepted | main Codex authorized docs fix round3 only；runtime implementation/Task9/external actions remain blocked |
+| independent Task 8.6 docs reviewer round3 | assessment-only | controller-supplied verdict against `229d0ee` | bind exact reviewed Task8.6 baseline provenance without own identity | FAIL `0/1/0` | accepted | main Codex authorized docs fix round4 only；runtime implementation/Task9/external actions remain blocked |
 
 ## Historical review summary
 
@@ -136,6 +140,8 @@
   replaced the launcher architecture。
 - Task 8.6 docs round2 commit `47df8ee`：scoped verdict FAIL（Critical 1 / High 0 / Medium 1）；fix round3
   removes freeze self-reference and stale root clauses。
+- Task 8.6 docs round3 commit `229d0ee`：scoped verdict FAIL（Critical 0 / High 1 / Medium 0）；fix round4
+  binds reviewed baseline commit/tree provenance。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -156,7 +162,7 @@
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | DOCS ROUND2 FAIL / FIX3 IN PROGRESS | C/H/M=`1/0/1` accepted；non-self-referential freeze/parent-bound evidence design written for rereview | BLOCKED | `47df8ee` plus current design/plan/root state | docs rereview `0/0/0` before implementation；implementation review `0/0/0` before Task 9 |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | DOCS ROUND3 FAIL / FIX4 IN PROGRESS | C/H/M=`0/1/0` accepted；exact eight-field reviewed-baseline provenance written for rereview | BLOCKED | `229d0ee` plus current design/plan/root state | docs rereview `0/0/0` before implementation；implementation review `0/0/0` before Task 9 |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
@@ -169,8 +175,8 @@
 
 ## Handoff
 
-- Current artifacts：Task 8.6 docs fix round3 design/plan、compact root state、historical root archive、ignored Task 8.6 plan report。
-- Current authority：Task 8.6 docs fix round3 authorized；implementation and Task 9 blocked；external/live actions remain blocked。
+- Current artifacts：Task 8.6 docs fix round4 design/plan、compact root state、historical root archive、ignored Task 8.6 plan report。
+- Current authority：Task 8.6 docs fix round4 authorized；implementation and Task 9 blocked；external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：Task 8.6 docs fix round3 independent rereview `PASS 0/0/0` 后才可实施；implementation review 再 `PASS 0/0/0` 后才可进入 Task 9。
+- Next transition：Task 8.6 docs fix round4 independent rereview `PASS 0/0/0` 后才可实施；implementation review 再 `PASS 0/0/0` 后才可进入 Task 9。
