@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round1 in progress
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round2 in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
@@ -24,6 +24,9 @@
 - Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
   Task 8.5 冻结 prepare/commit/exact-local-publish/recovery transaction 并补齐 adapter/Canary/operator CLI owners；
   Task 9 仅保留 source selector owners，且必须对 Task 8.5 protocol closure zero diff/API digest。
+- Docs round1 rereview `FAIL 0/1/0` 发现 final bytes/self digest 依赖 commit 才返回的 next head。Round2 改为先
+  fsync head-free/token-free/self-free core，prepare 持久返回 token+reserved head，再 fsync exact final bytes/
+  self/candidate；commit 只能推进到同一 reserved head且不得改 bytes，并闭合五个 crash windows。
 
 ## Current gate state
 

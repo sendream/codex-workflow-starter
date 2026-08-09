@@ -19,7 +19,8 @@
 | F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | closed | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/current lifecycle，snapshot complete；本轮新增协议 acceptance 后 15/15/15 |
 | F114 | 旧 Task 9 混合 source switch 与 deployed authority-state change，但 Task 1 lock/ledger closed schema 只接受 dormant/null anchor、无 active-state API，真实 different-UID Authority 又在 Task 12；因此 Task 9 不具备后者的安全前置与文件白名单 | S1 | closed in plan / runtime pending Task 8.5–13 | 插入 local-only Task 8.5；Task 9 仅 source eligibility；Task 12 才发布 Authority state；Task 13/15 每 seam 固定验证且每 ledger transition 外部提交 |
 | F115 | 首版 Task 8.5 production publish/verify API 接受 caller-supplied `CompletionAuthority`，synthetic fake 可穿过同一入口，形成 self-authorizing seam | S1 | closed in revised plan / runtime pending Task 8.5 | production API 不接受 Authority/UID/head/transport；内部固定 concrete client+pinned socket peer UID；private test seam 产物 `test_only=true` 且 production 恒拒绝；duck/subclass/fake/sameUID/caller-head 全部负测 |
-| F116 | 只在 ledger transition 前静态重验 Task 12 head，无法抵抗完整本地 rollback，也没有把 before/after state 与 attempt/permit/root/receipt 外部提交 | S1 | closed in revised plan / runtime pending Task 8.5 | Task 12 initial release 与每次 reserve/start/commit/close 使用 prepare/commit/local-publish frozen transaction；Authority head 每次推进；四个 crash window 只允许 exact saved candidate recovery |
+| F116 | 只在 ledger transition 前静态重验 Task 12 head，无法抵抗完整本地 rollback，也没有把 before/after state 与 attempt/permit/root/receipt 外部提交 | S1 | closed in revised plan / runtime pending Task 8.5 | Task 12 initial release 与每次 reserve/start/commit/close 使用 prepare/commit/local-publish frozen transaction；Authority head 每次推进；五个 crash window 只允许 exact saved core/final candidate recovery |
+| F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in round2 plan / runtime pending Task 8.5 | proposed-after core 明确无 head/token/self；prepare 持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
 
 ## Current Decisions
 
@@ -33,7 +34,8 @@
 | D20 | 三层权威分离：source eligibility ≠ authority-state release ≠ one-time permit | Task 9/12/13 分别承担源码资格、部署态 release、首次 Canary 执行权限；防止任一 PASS 被越级解释 |
 | D21 | earliest seam 固定验证 current anchor；ledger reserve/start/commit/close 各自外部提交并推进 head | 初始/只读 anchor 不能覆盖 stale/rollback/Authority unavailable 或本地 state rollback |
 | D22 | production Authority 只允许固定 concrete client；synthetic seam 私有且 production 拒绝其产物 | 防止 caller 通过 Protocol/fake/head 参数自证 authorization |
-| D23 | local transition 必须先由 Authority 提交 exact before+proposed after，再发布预计算本地 bytes | 外部 head 成为 rollback-resistant state machine；Authority committed/local unpublished 只能 exact replay，不能重算 |
+| D23 | local transition 必须先取得 Authority reserved head，再提交绑定 exact before+final after 的 candidate，最后发布预计算 bytes | 外部 head 成为 rollback-resistant state machine；Authority committed/local unpublished 只能 exact replay，不能重算 |
+| D24 | prepare 在 final bytes 前持久保留唯一 next head；commit 只确认并推进该 head | 消除 current-head/self-digest fixed point，同时保留 pre-commit exact candidate 与 byte-identical recovery |
 
 ## Current Blockers
 
@@ -42,7 +44,9 @@
 - 首轮独立 Task 9 前置审查 FAIL（Critical/High/Medium=`1/2/1`）已确认 dormant/null-anchor 冲突；方案 A 已写入。
 - 方案 A 首版 docs 独立 review FAIL（Critical/High/Medium=`2/1/2`）：caller-injectable Authority 与静态 anchor
   check 不闭合，Task 8.5 owner/Task 9 scope/traceability/stale scan 不完整；本 round1 docs fix 已按上述 closed
-  production boundary 与 external transition transaction 修订，仍待独立 max rereview。
+  production boundary 与 external transition transaction 修订。
+- round1 docs rereview FAIL（Critical/High/Medium=`0/1/0`）：next head 在 commit 后才返回却被要求进入 commit 前
+  final bytes/self digest；round2 已改为 core→durable prepare reservation→final bytes→commit same head，仍待独立 max rereview。
 - Task 8.5 runtime 尚未实施；e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -52,9 +56,9 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round1 in progress。
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round2 in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`docs-fix-round1-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
+- Current authority：`docs-fix-round2-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
 - Next safe action：本 docs fix 独立 max review PASS 后，执行 Task 8.5 local-only TDD；不得跳过 Task 8.5 直接
   进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 
