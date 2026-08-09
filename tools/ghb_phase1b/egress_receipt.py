@@ -189,11 +189,17 @@ class EgressAttemptBindingV3:
     evidence_root_digest: str
 
     def __post_init__(self) -> None:
-        if self.experiment_generation != E4_GENERATION:
+        if (
+            type(self.experiment_generation) is not str
+            or self.experiment_generation != E4_GENERATION
+        ):
             raise EgressReceiptError("Receipt v3 experiment generation is invalid")
         if type(self.authorization_id) is not str or not self.authorization_id:
             raise EgressReceiptError("Receipt v3 authorization id is invalid")
-        if self.authorization_phase not in {"canary", "screen"}:
+        if (
+            type(self.authorization_phase) is not str
+            or self.authorization_phase not in {"canary", "screen"}
+        ):
             raise EgressReceiptError("Receipt v3 authorization phase is invalid")
         if type(self.call_index) is not int or self.call_index < 1:
             raise EgressReceiptError("Receipt v3 call index is invalid")
@@ -809,11 +815,17 @@ def validate_egress_receipt_v3(
     snapshot = value.copy()
     if not _has_exact_fields(snapshot, _FIELDS_V3):
         raise EgressReceiptError("Receipt v3 fields are not closed")
-    if snapshot["record_type"] != EGRESS_RECEIPT_V3_RECORD_TYPE:
+    if (
+        type(snapshot["record_type"]) is not str
+        or snapshot["record_type"] != EGRESS_RECEIPT_V3_RECORD_TYPE
+    ):
         raise EgressReceiptError("Receipt v3 record type is invalid")
     if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 3:
         raise EgressReceiptError("Receipt v3 schema version is invalid")
-    if snapshot["guard_id"] != EGRESS_RECEIPT_GUARD_ID:
+    if (
+        type(snapshot["guard_id"]) is not str
+        or snapshot["guard_id"] != EGRESS_RECEIPT_GUARD_ID
+    ):
         raise EgressReceiptError("receipt guard identity drifted")
     if not _is_digest(snapshot["guard_instance_id"]):
         raise EgressReceiptError("receipt guard instance id is invalid")
@@ -833,15 +845,15 @@ def validate_egress_receipt_v3(
     )
     for field, expected, digest_required in binding_checks:
         candidate = snapshot[field]
-        if candidate != expected or (digest_required and not _is_digest(candidate)):
-            raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
-        if field in {"call_index", "ledger_attempt_ordinal"} and type(candidate) is not int:
-            raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
-        if field in {"experiment_generation", "authorization_id", "authorization_phase"} and type(candidate) is not str:
+        if (
+            type(candidate) is not type(expected)
+            or (digest_required and not _is_digest(candidate))
+            or candidate != expected
+        ):
             raise EgressReceiptError(f"Receipt v3 {field.replace('_', ' ')} drifted")
     if not _is_digest(snapshot["policy_digest"]) or snapshot["policy_digest"] != expected_policy_digest:
         raise EgressReceiptError("receipt policy digest drifted")
-    if snapshot["state"] != "closed":
+    if type(snapshot["state"]) is not str or snapshot["state"] != "closed":
         raise EgressReceiptError("receipt state is not closed")
     limits = _snapshot_limits(snapshot["limits"], expected=False)
     if limits != expected_limits_snapshot:
