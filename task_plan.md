@@ -13,7 +13,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current gate：Task 8 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 9 prerequisite docs fix round3 addresses round2 rereview `FAIL 0/0/1` and awaits independent max rereview
+- Current gate：Task 8 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 9 prerequisite docs fix round4 addresses round3 rereview `FAIL 0/0/1` and awaits independent max rereview
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
@@ -31,11 +31,12 @@
   call、第 42 个 counted total call、单 slot 第三个 attempt、第二个 replacement 均出站前拒绝。
 - Task 8.5 先以 local-only TDD 建立 authority-backed active-state / external monotonic anchor 协议及完整负测；
   不调用真实 Authority、不发布 active state、不 release。
-- Task 8.5 transition 先 fsync 不含任何 Authority head（previous/current/reserved/next）、token、final self/final
-  bytes 的 proposed-after core；在 prepare 输入中，expected previous head 仅是 core 外的独立参数。Authority
-  prepare 持久绑定 `(expected_previous_head, core_digest)` 并返回 token+reserved next head；final candidate 继承
-  tuple 并显式绑定 expected previous head、reserved head、core digest、exact final bytes/self，commit 只能推进到
-  同一 reserved head，随后原样发布。
+- Task 8.5 transition 把 raw exact lock/ledger before bytes 作为 core 外的 journal siblings 分别持久化并 fsync；
+  proposed-after core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars，
+  递归不含 raw bytes/object/tree、Authority head field/value、token、final self/final bytes。expected previous head 仅是
+  prepare 独立参数；prepare 持久绑定 `(expected_previous_head, core_digest)` 并返回 token+reserved next head。
+  recovery 重算 sibling digests 并与 core/candidate 相等；final candidate 显式绑定相同 before digests、previous+
+  reserved heads、core digest、exact final bytes/self，commit 只能推进到同一 reserved head，随后原样发布。
 - Task 9 的最后源码编辑只切换 e4 source eligibility，冻结 schedule 并记录 Task 8.5 protocol commit/API digest；状态精确为
   `e4-final-candidate-frozen / source-qualified / authority-execution-locked`，随后从 post-switch tree 重算摘要。
 - Task 12 才由 exact pushed host 的 different-UID Completion Authority 原子发布部署态
@@ -91,7 +92,7 @@
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
 | e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；15/15/15；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
-| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；no-Authority-head core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；core-head-smuggling/tuple/before-after/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head and requires Critical/High/Medium 0/0/0 | none | none | block | Task 8.5 not produced |
+| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head and requires Critical/High/Medium 0/0/0 | none | none | block | Task 8.5 not produced |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
@@ -104,10 +105,11 @@
 - Task 8.5 接触真实 Authority/release，Task 9 改 authority lock，或 Task 9 source switch 后任何 runtime/test 编辑：停止；后者新建 successor。
 - Task 8.5 生产 API 可注入 Authority/head、production 接受 `test_only`、事务未绑定 before/after state 或 crash/
   rollback/replay 不闭合，或独立 review Critical/High/Medium 非 `0/0/0`：停止，不进入 Task 9。
-- proposed-after core 含任一 Authority head/token/final self/final bytes、expected previous head 不是 prepare 独立参数、
-  prepare 未持久绑定 exact tuple 或保留唯一 next head、final candidate 未继承 prepare binding 并显式绑定
-  `expected_previous_head`/`reserved_next_head`/`core_digest`/exact final bytes+self、commit 生成/替换 head 或修改
-  final bytes、任一五窗口恢复不唯一：停止。
+- proposed-after core 嵌 raw before bytes/object/tree、含 raw-before/head-bearing nested field/value、任一 Authority
+  head/token/final self/final bytes，或 exact before-bytes digest 不是独立 fsync sibling 的重算结果：停止。
+  expected previous head 不是 prepare 独立参数、prepare 未持久绑定 exact tuple 或保留唯一 next head、final
+  candidate 未显式绑定相同 before digests/`expected_previous_head`/`reserved_next_head`/`core_digest`/exact final
+  bytes+self、commit 生成/替换 head 或修改 final bytes、任一五窗口恢复不唯一：停止。
 - Task 12 anchor 未绑定 exact commit/source/runtime/lock revision+self digest/schedule/ledger header，或 Authority
   unavailable/stale/rollback/replay、e3 release、第二 allowlist：停止。
 - Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger reserve/start/commit/close 未提交 frozen

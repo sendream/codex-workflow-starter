@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8 complete; Task 9 prerequisite plan correction round3 awaiting rereview, external execution not authorized
+**Status:** Task 8 complete; Task 9 prerequisite plan correction round4 awaiting rereview, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -246,34 +246,46 @@ transition transaction；current anchor 不是一次性启动条件，也不能�
 1. 持有 owner/mode/inode-checked 本地 mutex，读取 lock/ledger exact before bytes、revision+self digest 与 recovery
    journal，再从 different-UID Authority 读取 current committed head。unavailable、head/binding 不等于本地预期
    时，在任何本地状态 transition 和下游 effect 前拒绝。
-2. 纯计算并 fsync `proposed_after_core`：它闭合 transition kind、lock/ledger exact before bytes、after 的业务字段
-   与 next revision、attempt ordinal、permit/evidence-root/receipt digests、exact pushed commit/source/runtime、
-   schedule/ledger header。core 不含任何 Authority head（previous/current/reserved/next）、prepare token、final self
-   digest 或 final canonical bytes。core journal 只是 recovery metadata，不发布 state transition；它先 fsync
-   `prepare_attempted=false`，并在任何 outbound prepare 前 fsync 为 true。
+2. 对 exact raw lock/ledger before bytes 分别计算 `lock_before_bytes_digest` 与
+   `ledger_before_bytes_digest`，再纯计算 `proposed_after_core`。core 只含这两个 opaque canonical SHA-256 scalar、
+   transition kind、after 业务字段与 next revision、attempt ordinal、permit/evidence-root/receipt digests、exact
+   pushed commit/source/runtime、schedule/ledger header；绝不嵌入 raw before bytes、其 object/tree/serialization 或
+   任一 Authority head（previous/current/reserved/next）。两个 digest 的字段名只能是上述 exact names，值只能是
+   sibling raw bytes 的重算结果，不得替换、包装、拼接或伪装为 Authority head；closed validator 对 core 的所有
+   nested field names 与 scalar values 递归拒绝 raw-before/head smuggling。把 exact raw lock/ledger before bytes 作为
+   core 之外的两个 journal sibling payload 分别持久化并 fsync，再持久化/fsync core 与
+   `prepare_attempted=false`；三者都只是 recovery metadata，不发布 state transition。任何 outbound prepare 前
+   fsync `prepare_attempted=true`。
 3. 在 prepare 输入中，previous head 只作为 core 之外的独立参数调用
    `execution_anchor_prepare(expected_previous_head, proposed_after_core)`。Authority prepare durable record 精确绑定
    tuple `(expected_previous_head, core_digest)`，幂等返回同一 opaque prepare token 与唯一
    `reserved_next_head`；同一 tuple replay 返回同一 pair，同一 expected head 的不同 core 拒绝。client 在
    owner-only journal fsync token、reserved head 与 Authority prepare record digest。
-4. 仅使用 saved core、prepare record 与 reserved head 构造 exact final lock/ledger after canonical bytes 与 self
-   digests，再构造 final candidate；candidate 通过 prepare token/digest 继承 tuple binding，并显式闭合
+4. 先从两个 saved journal siblings 读取 raw before bytes，重算两个 digest，并要求与 saved core 中的 exact
+   `lock_before_bytes_digest` / `ledger_before_bytes_digest` 相等；再使用 verified siblings、saved core、prepare
+   record 与 reserved head 构造 exact final lock/ledger after canonical bytes 与 self digests。final candidate 通过
+   prepare token/digest 继承 tuple binding，并显式闭合相同的两个 before-bytes digests、
    `expected_previous_head`、`reserved_next_head`、`core_digest`、token digest、exact final bytes+self digests、
-   exact before/final-after digests 与全部 transition bindings。将 exact final bytes 与 candidate fsync 后才能
-   commit，之后不得重算或补写 head。
+   exact final-after digests 与全部 transition bindings；candidate 也不嵌 raw before bytes。将 exact final bytes
+   与 candidate fsync 后才能 commit，之后不得重算或补写 head。
 5. `execution_anchor_commit(token, final_candidate)` 验证 candidate 是该 token/core/reserved head 的唯一闭合扩展，
    append commit 并只把 Authority current head 推进到同一个 `reserved_next_head`；exact token/candidate replay
    幂等，不得在 commit 时生成或替换 head。
 6. Authority commit 后才把 journal 中 byte-identical final after bytes atomic rename + file/directory fsync；再次
    查询 Authority current，核对 candidate/reserved head/local bytes 后原子 finalize journal。
 
-crash recovery 冻结为五个窗口：core fsync 后/prepare 前仅在持久证明 `prepare_attempted=false` 时可丢弃，否则
-必须 exact re-prepare；prepare 后/final bytes fsync 前只能幂等重取相同 token+reserved head 并由 saved core 构造
-final；final bytes fsync 后/commit 前只能提交 saved candidate；Authority commit 后/local publish 前只能发布
+crash recovery 冻结为五个窗口：任一恢复分支先重算两个 raw-before sibling digests，并要求与 core、已有
+candidate 中相同字段 exact equality；missing sibling 或 digest drift 一律 fail closed。core fsync 后/prepare 前仅在
+持久证明 `prepare_attempted=false` 时可丢弃，否则必须 exact re-prepare；prepare 后/final bytes fsync 前只能幂等
+重取相同 token+reserved head 并由 verified siblings + saved core 构造 final；final bytes fsync 后/commit 前只能提交
+saved candidate；Authority commit 后/local publish 前只能发布
 byte-identical saved final bytes；local publish 后/finalize
 前只能在 Authority current、candidate、local bytes exact equality 时 finalize。prepare 前未完成 core fsync 则
-保持 before。missing/ambiguous journal、local-ahead、完整恢复所有本地 lock/ledger/head/history/journal、old external
-head replay、reserved-head/token/core/candidate drift 或 Authority unavailable 全部 fail closed。packet issuer、
+保持 before；若只完成一个或两个 raw-before sibling fsync 而没有 complete core，则这些 orphan siblings 不构成
+新 crash window、不允许 prepare，可在确认 complete core 缺失后丢弃。missing/ambiguous journal、local-ahead、
+完整恢复所有本地 lock/ledger/head/history/journal、old external
+head replay、raw-before/core/candidate digest drift、reserved-head/token/core/candidate drift 或 Authority unavailable
+全部 fail closed。packet issuer、
 public coordinator、live boundary 的每个 earliest seam 另调用 fixed production verifier；每个 ledger operation 则
 提交并推进 external head。所有失败路径的 permit continuation、ledger continuation、Adapter、`Popen` 与模型调用均为 0。
 
@@ -380,9 +392,10 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
   或 Screen 40/Generation 41 counted-call cap 无法证明、phase 已 closed 或试图跨 permit/restart 重开；
 - 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
 - Task 8.5 接触真实 Authority、发布 active state、release e4，production API 接受 caller Authority/head/
-  `test_only`，proposed core 接受任一 Authority head/token/final self/final bytes，prepare 未将独立
-  expected-previous 参数与 core digest 持久绑定或未保留唯一 next head，commit 生成/替换 head 或
-  修改 final bytes，或五窗口 transaction/crash recovery 未闭合；
+  `test_only`，proposed core 接受 raw before bytes/object/tree、任一 raw-before/head-bearing nested field/value、
+  Authority head/token/final self/final bytes，before-bytes digest 不是 sibling raw bytes 的重算结果，prepare 未将
+  独立 expected-previous 参数与 core digest 持久绑定或未保留唯一 next head，commit 生成/替换 head 或修改
+  final bytes，或五窗口 transaction/crash recovery 未闭合；
 - Task 9 source-qualified tree 改变 Task 8.5 protocol owner/authority lock，protocol zero-diff/API-digest gate 失败，
   或把 source eligibility 解释为 release/permit；
 - Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
@@ -402,8 +415,9 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 Receipt v3/per-trial root、global external-execution lock、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
 和 operator risk acceptance 均有正负 TDD 覆盖；Task 8.5 的 local authority-backed anchor/active-state 协议覆盖
 null/same-UID/caller Authority/head/duck/subclass/fake、`test_only` production rejection、stale/全量本地 rollback/
-old-head replay、core 任意 head 字段注入、prepare tuple/final-candidate binding、五个 core/prepare/final-bytes/
-commit/local-publish crash windows、reserved-head/token drift、
+old-head replay、core raw-before bytes/object/tree 注入、nested head field/value smuggling、raw-before digest drift、
+prepare tuple/final-candidate binding、五个 core/prepare/final-bytes/commit/local-publish crash windows、
+reserved-head/token drift、
 e3-release/second-allowlist/exact before+after binding
 负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且

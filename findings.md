@@ -22,6 +22,7 @@
 | F116 | 只在 ledger transition 前静态重验 Task 12 head，无法抵抗完整本地 rollback，也没有把 before/after state 与 attempt/permit/root/receipt 外部提交 | S1 | closed in revised plan / runtime pending Task 8.5 | Task 12 initial release 与每次 reserve/start/commit/close 使用 prepare/commit/local-publish frozen transaction；Authority head 每次推进；五个 crash window 只允许 exact saved core/final candidate recovery |
 | F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in round2 plan / runtime pending Task 8.5 | proposed-after core 无任何 Authority head/token/final self/final bytes；prepare 独立 previous-head 参数并持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
 | F118 | round2 同时宣称 proposed-after core head-free，又把 expected previous external head 列为 core 字段，导致 prepare tuple 与 head-smuggling 负测边界含混 | S2 | closed in round3 plan / runtime pending Task 8.5 | prepare 输入中的 expected previous head 仅为 core 外独立参数；Authority durable record 绑定 `(expected_previous_head, core_digest)`；core 拒绝 previous/current/reserved/next 任一 head；final candidate 通过 token/digest 继承并显式绑定 previous+reserved heads/core/final bytes+self |
+| F119 | round3 把 active raw lock/ledger before bytes 放入 nominally recursively no-head core，但 active bytes 自身含 previous/current Authority head，导致 core 声明仍不可同时满足 | S2 | closed in round4 plan / runtime pending Task 8.5 | raw exact before bytes 仅作为独立 fsync journal siblings；core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars；recovery 重算并核对 core/candidate，raw embedding、digest drift、nested head smuggling 均负测拒绝 |
 
 ## Current Decisions
 
@@ -38,6 +39,7 @@
 | D23 | local transition 必须先取得 Authority reserved head，再提交绑定 exact before+final after 的 candidate，最后发布预计算 bytes | 外部 head 成为 rollback-resistant state machine；Authority committed/local unpublished 只能 exact replay，不能重算 |
 | D24 | prepare 在 final bytes 前持久保留唯一 next head；commit 只确认并推进该 head | 消除 current-head/self-digest fixed point，同时保留 pre-commit exact candidate 与 byte-identical recovery |
 | D25 | proposed-after core 不含任何 Authority head；previous head 在 prepare 输入中只进入独立参数/durable tuple，随后进入 final candidate | 分离业务 after-core 与 Authority chain input，避免 core schema 自相矛盾并使 head-smuggling oracle 精确 |
+| D26 | raw exact before bytes 是 core 外的 durable journal siblings；core 与 final candidate 只绑定其 exact SHA-256 digests | active before state 可含 Authority heads；digest-only core 保持递归 no-head，同时 recovery 仍可对 byte-identical before state fail closed |
 
 ## Current Blockers
 
@@ -50,7 +52,9 @@
 - round1 docs rereview FAIL（Critical/High/Medium=`0/1/0`）：next head 在 commit 后才返回却被要求进入 commit 前
   final bytes/self digest；round2 已改为 core→durable prepare reservation→final bytes→commit same head。
 - round2 docs rereview FAIL（Critical/High/Medium=`0/0/1`）：head-free core 仍列 expected previous head；round3 已将
-  previous head 移为 prepare 独立参数并闭合 prepare tuple/final candidate，仍待独立 max rereview。
+  previous head 移为 prepare 独立参数并闭合 prepare tuple/final candidate。
+- round3 docs rereview FAIL（Critical/High/Medium=`0/0/1`）：active raw before bytes 自带 previous/current heads 却
+  仍被放入 recursively no-head core；round4 已改为 raw sibling + digest-only core，仍待独立 max rereview。
 - Task 8.5 runtime 尚未实施；e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -60,9 +64,9 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round3 in progress。
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round4 in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`docs-fix-round3-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
+- Current authority：`docs-fix-round4-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
 - Next safe action：本 docs fix 独立 max review PASS 后，执行 Task 8.5 local-only TDD；不得跳过 Task 8.5 直接
   进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 

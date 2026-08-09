@@ -625,9 +625,12 @@ generation 执行 release，
   `authority_deployment.py`, `external_execution_lock.py`, and `execution_ledger.py` own the concrete client and
   production transaction wrapper; `authority_deployment_cli.py` owns exact operator subcommands
   `execution-anchor-current`, `execution-anchor-prepare`, and `execution-anchor-commit`. `prepare` accepts only the
-  closed proposed-after core containing no Authority head of any kind（previous/current/reserved/next）、token、final self
-  digest or final bytes. At prepare input, `expected_previous_head` is a separate argument outside the core. Prepare durably
-  records exact tuple `(expected_previous_head, core_digest)` and returns an opaque token plus one reserved next head;
+  closed proposed-after core whose before-state references are exact `lock_before_bytes_digest` and
+  `ledger_before_bytes_digest` opaque canonical SHA-256 scalars. The core contains no raw before bytes/object/tree,
+  Authority head of any kind（previous/current/reserved/next）、token、final self digest or final bytes; every nested field
+  name and scalar value is recursively rejected if it smuggles a raw-before payload or Authority head. At prepare input,
+  `expected_previous_head` is a separate argument outside the core. Prepare durably records exact tuple
+  `(expected_previous_head, core_digest)` and returns an opaque token plus one reserved next head;
   `commit` accepts the token and final candidate and may advance only to that reserved head. The service derives
   peer UID from the socket, checks it against the pinned operator/Authority identities, and never accepts caller UID as proof.
 - Wire `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and `close_execution_phase` through the frozen
@@ -645,21 +648,28 @@ Every `initial-release`, `reserve_attempt`, `mark_invocation_started`, `commit_a
 1. Under the owner/mode/inode-checked local mutex, read the exact local lock and ledger before bytes and recovery journal,
    then call `execution_anchor_current`. Authority unavailable or a current head/binding different from the local expected
    head fails before any local lock/ledger transition, permit continuation, Adapter, `Popen`, or model effect.
-2. Purely compute `proposed_after_core`, binding transition kind, exact before bytes, proposed after business fields and
-   next revisions, attempt ordinal, permit/evidence-root/receipt digests, schedule/header, and commit/source/runtime. It
-   contains no Authority head of any kind（previous/current/reserved/next）、prepare token、final self digest or final
-   canonical bytes. At prepare input, `expected_previous_head` is a separate argument and is not a core field.
-   Persist and fsync the exact before bytes, core, and `prepare_attempted=false`; this journal is recovery metadata and does
-   not publish the transition. Immediately before any outbound prepare, fsync `prepare_attempted=true`.
+2. Compute exact `lock_before_bytes_digest = sha256(lock_before_bytes)` and
+   `ledger_before_bytes_digest = sha256(ledger_before_bytes)`, then purely compute `proposed_after_core`. The core binds
+   only those two opaque canonical SHA-256 scalars, transition kind, proposed after business fields and next revisions,
+   attempt ordinal, permit/evidence-root/receipt digests, schedule/header, and commit/source/runtime. It contains no raw
+   before bytes/object/tree, Authority head of any kind（previous/current/reserved/next）、prepare token、final self digest
+   or final canonical bytes. The two exact digest names and values cannot be aliases/wrappers/serializations of a head;
+   recursively reject head-bearing/raw-before names or scalar values at any nesting depth. At prepare input,
+   `expected_previous_head` is a separate argument and is not a core field. Persist the exact raw lock and ledger before
+   bytes as two core-external journal sibling payloads and fsync each independently; then persist/fsync the core and
+   `prepare_attempted=false`. These records are recovery metadata and do not publish the transition. Immediately before
+   any outbound prepare, fsync `prepare_attempted=true`.
 3. Call `execution_anchor_prepare(expected_previous_head, proposed_after_core)` with the head as a separate parameter. The
    Authority validates and durably records exact tuple `(expected_previous_head, core_digest)`, returning an opaque prepare
    token and unique `reserved_next_head`. Exact tuple replay returns the same pair; a different core for that expected head
    is rejected. Fsync the token, reserved head, and prepare-record digest.
-4. From only the saved core, prepare record, and reserved head, build exact final lock/ledger after canonical bytes and self
-   digests, then the final candidate. Through the prepare token/digest it inherits the exact previous-head/core tuple, and
-   it explicitly contains `expected_previous_head`, `reserved_next_head`, `core_digest`, token digest, exact final bytes+
-   self digests, exact before/final-after digests, and all transition fields. Fsync final bytes and candidate before commit;
-   neither may be recomputed or patched afterward.
+4. Re-read both saved raw-before sibling payloads and recompute their SHA-256 digests; require equality with the exact
+   `lock_before_bytes_digest` / `ledger_before_bytes_digest` in the saved core. From those verified siblings, the saved
+   core, prepare record, and reserved head, build exact final lock/ledger after canonical bytes and self digests, then the
+   final candidate. Through the prepare token/digest it inherits the exact previous-head/core tuple, and it explicitly
+   contains the same two before-bytes digests, `expected_previous_head`, `reserved_next_head`, `core_digest`, token digest,
+   exact final bytes+self digests, exact final-after digests, and all transition fields; it never embeds raw before bytes.
+   Fsync final bytes and candidate before commit; neither may be recomputed or patched afterward.
 5. Call `execution_anchor_commit(prepare_token, final_candidate)`. The Authority requires the unique prepared core/token/
    reserved-head relation and exact final candidate, append-records the commit, and atomically advances current execution
    head to that same reserved head. Exact replay is idempotent; commit never creates or substitutes a head.
@@ -667,13 +677,17 @@ Every `initial-release`, `reserve_attempt`, `mark_invocation_started`, `commit_a
    fsync. Re-query `execution_anchor_current`, require exact candidate/reserved-head/local-byte equality, then atomically mark
    the journal finalized.
 
-Recovery is closed across five crash windows: after core fsync/before prepare, discard is allowed only with durable proof
-`prepare_attempted=false`; otherwise exact re-prepare is mandatory. After prepare/before final-byte fsync, idempotently
-recover the same token+reserved head and derive final bytes only from saved core;
+Recovery is closed across five crash windows. Before any re-prepare, final-byte derivation, commit, local publication, or
+finalize, recompute both raw-before sibling digests and require equality with the saved core and, once present, the saved
+candidate; a missing sibling or any digest drift fails closed. After core fsync/before prepare, discard is allowed only with
+durable proof `prepare_attempted=false`; otherwise exact re-prepare is mandatory. After prepare/before final-byte fsync,
+idempotently recover the same token+reserved head and derive final bytes only from verified siblings plus the saved core;
 after final-byte fsync/before commit, commit only the saved candidate; after Authority commit/before local publish, publish
 only byte-identical saved final bytes; after local publish/before finalize, finalize only on exact local/current/candidate
-equality. A crash before complete core fsync leaves local state at before. Missing/ambiguous journals, local-ahead state,
-complete local rollback, old head replay, token/reserved-head/core/candidate drift, or unavailable Authority fail closed.
+equality. A crash after one or both sibling fsyncs but before a complete core leaves local state at before; those orphan
+siblings cannot authorize prepare and may be discarded only after proving no complete core exists. Missing/ambiguous
+journals, local-ahead state, complete local rollback, old head replay, raw-before/core/candidate digest drift,
+token/reserved-head/core/candidate drift, or unavailable Authority fail closed.
 
 **RED**
 
@@ -681,9 +695,11 @@ complete local rollback, old head replay, token/reserved-head/core/candidate dri
    transaction exists.
 2. Add exact negative matrix: null anchor; same-UID Authority; caller-supplied UID/head; caller-injected duck type,
    subclass, fake, transport, or verifier; production use of either private test seam; `test_only=true`; stale revision/head;
-   complete restore of all local lock/ledger snapshot/head/history/journal files; old external head replay; any Authority
-   head field（previous/current/reserved/next）、token、final self or final bytes smuggled into proposed-after core; prepare
-   tuple/token/reserved-head/core drift; final candidate missing or changing `expected_previous_head`/
+   complete restore of all local lock/ledger snapshot/head/history/journal files; old external head replay; raw before
+   bytes/object/tree embedded in proposed-after core; missing/changed raw-before sibling or drift between its recomputed
+   digest, core, and candidate; any nested field name/value smuggling previous/current/reserved/next or another Authority
+   head; token/final self/final bytes smuggled into core; prepare tuple/token/reserved-head/core drift; final candidate
+   missing or changing `lock_before_bytes_digest`/`ledger_before_bytes_digest`/`expected_previous_head`/
    `reserved_next_head`/`core_digest`/exact final bytes+self; missing/rollback of
    `prepare_attempted`; crash after core fsync/before prepare, after prepare/before final-byte fsync, after final-byte
    fsync/before commit, after Authority commit/before local publish, and after local publish/before finalize; e3 removal;
@@ -692,12 +708,16 @@ complete local rollback, old head replay, token/reserved-head/core/candidate dri
    Authority unavailable.
 3. For every failure assert permit issue/consume, ledger reserve/start/commit/close continuation, Adapter, `Popen`, network,
    and model spies are all 0. The initial focused run must fail because the closed active-state/anchor interfaces do not exist.
-4. Add private-seam positive tests for `initial-release` and all four ledger operations, proving exact before/after binding,
-   core contains none of the forbidden head/token/final fields; prepare exact tuple replay returns the same durable token+
-   reserved head; final candidate inherits the tuple through prepare token/digest and explicitly binds previous+reserved
-   heads, core digest, and exact final bytes+self; final bytes/self digests exist and are fsynced before commit; commit advances
-   exactly once to that reserved head without changing final bytes; all five crash windows recover byte-identically. Assert
-   the same records are rejected through every production validator because `test_only=true`.
+4. Add private-seam positive tests for `initial-release` and all four ledger operations, proving exact before/after binding;
+   recursively walk core and prove its only before-state references are exact `lock_before_bytes_digest` /
+   `ledger_before_bytes_digest` opaque SHA-256 scalars alongside the already-defined head-free semantic fields—no raw
+   before bytes/object/tree and no Authority head field or value at any depth. Prove each sibling
+   raw-before payload is independently fsynced and its recomputed digest equals core and candidate; prepare exact tuple
+   replay returns the same durable token+reserved head; final candidate inherits the tuple through prepare token/digest and
+   explicitly binds the same before digests, previous+reserved heads, core digest, and exact final bytes+self; final
+   bytes/self digests exist and are fsynced before commit; commit advances exactly once to that reserved head without
+   changing final bytes; all five crash windows recover byte-identically. Assert the same records are rejected through
+   every production validator because `test_only=true`.
 
 **GREEN**
 
@@ -752,10 +772,11 @@ None. Only local temporary directories, inert fake transcripts, zero model calls
 
 Any real Authority/socket/host access; non-temporary/deployed active-state publication or real-generation release;
 null/same-UID/caller assertion or injectable production Authority accepted; production validator accepts `test_only`;
-proposed core contains any Authority head/token/final self/final bytes, prepare does not durably bind exact
-`(expected_previous_head, core_digest)` or reserve one next head, final candidate does not inherit the prepare binding and
-explicitly bind `expected_previous_head`/`reserved_next_head`/`core_digest`/exact final bytes+self, commit changes that
-head/final bytes,
+proposed core embeds raw before bytes/object/tree, contains a raw-before/head-bearing nested name/value or any Authority
+head/token/final self/final bytes, either before-bytes digest is not the recomputed digest of its independently fsynced
+journal sibling, prepare does not durably bind exact `(expected_previous_head, core_digest)` or reserve one next head,
+final candidate does not inherit the prepare binding and explicitly bind the same before digests/
+`expected_previous_head`/`reserved_next_head`/`core_digest`/exact final bytes+self, commit changes that head/final bytes,
 full local rollback or old-head replay accepted; any of five crash windows ambiguous; e3 removable; second allowlist; incomplete exact
 binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; scope exceeds the Files allowlist.
 
@@ -954,6 +975,7 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 spies=0：owner/mode/path/CLI/Home/config/resource/route/policy/guard 任一缺失；Authority unavailable；same-UID；
 stale/rollback/old-head replay；历史 e2/e3 host evidence；Task 11 前 commit；anchor 未绑定 exact pushed commit、
 source/runtime digest、lock revision/self digest、schedule digest、ledger-header digest；全量恢复本地 lock/ledger；
+raw before bytes/object/tree 嵌入 core、raw-before sibling/core/candidate digest drift、nested head smuggling；
 proposed-core/prepare/final-bytes/commit/local-publish 五个 crash windows；试图 release e3；创建第二 allowlist。
 
 **GREEN**
@@ -964,8 +986,9 @@ host facts和独立 host review。只能调用 Task 8.5 冻结、生产签名中
 `get_completion_authority()` concrete client/pinned socket 调用 frozen `initial-release` transition transaction，
 不得重实现协议。different-UID Completion Authority 把 exact commit/source/runtime、lock before+after
 revision+self digest、schedule/ledger header 与 initial-release candidate 绑定到 fresh monotonic head；依次完成
-no-Authority-head core fsync、Authority prepare/token+reserved-head fsync、exact final bytes/self/candidate fsync、commit same
-head 与 exact local publication，原子推进部署态为
+exact raw-before journal siblings 独立 fsync、只含其两个 opaque SHA-256 digest 且 recursively no-head/no-raw 的 core
+fsync、Authority prepare/token+reserved-head fsync、对 sibling/core/candidate digest equality 重算核对、exact final
+bytes/self/candidate fsync、commit same head 与 exact local publication，原子推进部署态为
 `locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`。立即调用
 `verify_current_external_execution_anchor(...)` 重建 current head。此 release 仍不签发 permit、不 reserve ledger、
 不调用模型；状态只能是 `e4-host-bound-and-authority-state-released / permit-not-issued`。
@@ -1024,6 +1047,8 @@ exact route contract 时 permit 生成/启动失败；Authority unavailable/stal
 Screen permit 和 e3 permit 均拒绝。对 issuer、public coordinator、live boundary 三个 earliest seam，以及 ledger
 reserve/start/commit/close 的每个入口分别注入 stale/unavailable anchor，断言后续 permit/ledger/Adapter/Popen/
 model spies=0；只在初始 admission 校验一次 anchor 的实现必须 RED。
+另对每个 ledger operation 注入 raw before bytes/object/tree 进入 core、raw-before sibling digest drift 与 nested
+Authority-head field/value smuggling，均须在 Authority prepare 和下游 effect 前拒绝。
 
 **GREEN**
 
@@ -1031,9 +1056,11 @@ model spies=0；只在初始 admission 校验一次 anchor 的实现必须 RED�
 120 seconds / no retry。issuer/coordinator/live boundary 每个 earliest seam，以及 generation ledger 的 reserve、
 Popen 前 `mark_invocation_started`、终态 commit、phase close，都必须使用 Task 8.5 冻结的 production wrapper。
 每个 earliest seam 先调用无 Authority/head 参数的 `verify_current_external_execution_anchor(...)`；每个 ledger
-operation 则执行完整 external transition transaction，把 expected previous Authority head 仅作为 prepare 独立参数，
-同时提交不含任何 Authority head 的 exact core；由 prepare 持久绑定 tuple 并返回 token+reserved next head，fsync exact final
-after bytes/candidate 后由 commit 推进到同一 head。
+operation 则执行完整 external transition transaction，把 raw exact before bytes 作为独立 fsync 的 journal siblings，
+只把其 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars 放入 recursively
+no-head/no-raw core，并把 expected previous Authority head 仅作为 prepare 独立参数；由 prepare 持久绑定 tuple 并
+返回 token+reserved next head，重算核对 sibling/core/candidate digests 后 fsync exact final after bytes/candidate，
+再由 commit 推进到同一 head。
 不得缓存初始 anchor，也不得把 transition 降级为
 只读 revalidation。
 完整持久化 Canary v3、persisted receipt v2、
@@ -1121,6 +1148,8 @@ Task 9 schedule/decision digest 不完全相等。
 执行前验证第 41 个 counted Screen call、adaptive slot、重复 trial/root、index gap、wrong schedule、过期 risk acceptance、
 permit replay、runtime drift、Authority unavailable/stale/rollback/old-head 都在出站前失败。每个 earliest seam 与
 每个 ledger reserve/start/commit/close 分别注入失败 anchor，后续 permit/ledger/Adapter/Popen/model spies=0。
+对每个 ledger operation 另注入 core raw-before payload、sibling/core/candidate digest drift 与 nested head smuggling，
+同样必须在 Authority prepare 和下游 effect 前失败。
 任何 preflight 非 PASS 不启动 Screen。
 
 **GREEN**
@@ -1130,8 +1159,10 @@ permit replay、runtime drift、Authority unavailable/stale/rollback/old-head �
 slot 建立一次 replacement。每 slot 最多两个 attempt records/一个 replacement，而总 Screen conservative
 model-call count 仍不超过 40。issuer/coordinator/live boundary 每个 earliest seam 调用冻结的无 Authority/head
 参数 verifier；每次 ledger reserve、start、commit、close 都执行 Task 8.5 冻结的 full external transition
-transaction，把 expected previous head 作为 prepare 独立参数，提交不含任何 Authority head 的 exact core，持久
-取得 reserved next head，在 commit 前 fsync 显式绑定 previous+reserved heads/core/final bytes+self 的 candidate，
+transaction，把 raw exact before bytes 作为独立 fsync 的 journal siblings，仅将其两个 exact opaque SHA-256
+digests 放入 recursively no-head/no-raw core，并把 expected previous head 作为 prepare 独立参数；持久取得
+reserved next head，重算核对 sibling/core/candidate digests 后，在 commit 前 fsync 显式绑定相同 before digests、
+previous+reserved heads/core/final bytes+self 的 candidate，
 并由 commit 推进到同一 head；禁止复用初始或上一 slot head，
 也禁止只读校验后直接本地写入。
 结束后关闭 workers，构造报告，独立 reviewer 分别重算 anchor heads、attempts、calls、receipts 与所有 digests。
@@ -1139,7 +1170,8 @@ transaction，把 expected previous head 作为 prepare 独立参数，提交不
 **Commands**
 
 执行 exact operator packet；每个 earliest seam fresh verify Authority head；reserve/start/commit/close 分别以
-冻结 external transaction 完成 core fsync、Authority prepare/reserved head、final-byte fsync、commit 和 exact local publication，Popen 前写
+冻结 external transaction 完成 raw-before siblings 独立 fsync、digest-only core fsync、Authority prepare/reserved
+head、sibling/core/candidate digest 重算核对、final-byte fsync、commit 和 exact local publication，Popen 前写
 `invocation_started`，每个终态 commit Receipt/typed failure；每 slot 后运行
 anchor/ledger/receipt/cap checkpoint。批次后运行 40-slot conservation、
 no-active-worker、permit consumption、risk-acceptance-window-at-start、runtime zero-diff 和 independent review
@@ -1177,7 +1209,7 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-plan-contract` | Task0 只建立 e4 路线和 deny boundary | 0 | docs diff + traceability/migration/self-check；不构成 runtime PASS |
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
-| `e4-authority-anchor-protocol` | production Authority不可注入；每个 transition 以 no-Authority-head core、独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + core-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
+| `e4-authority-anchor-protocol` | production Authority不可注入；raw before bytes 仅作独立 fsync journal siblings，core 只含其 opaque SHA-256 digests 且递归 no-head/no-raw；独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + raw-embed/digest-drift/nested-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
 | `e4-final-freeze` | all runtime changes precede Canary | 9, 10 | immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
 | `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |

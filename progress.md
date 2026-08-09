@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round3 in progress
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round4 in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
@@ -31,6 +31,10 @@
   previous/current/reserved/next 任一 Authority head；previous head 在 prepare 输入中仅为 core 外独立参数，
   durable record 绑定 `(expected_previous_head, core_digest)`，final candidate 继承并显式绑定 tuple/reserved head/
   final bytes+self。
+- Docs round3 rereview `FAIL 0/0/1` 发现 active raw before bytes 自身含 previous/current Authority head，却仍被
+  放入 recursively no-head core。Round4 将 raw exact lock/ledger before bytes 改为独立 fsync journal siblings；
+  core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars，恢复时重算并与
+  core/candidate 相等，负测拒绝 raw embedding、digest drift 与 nested head smuggling；五窗口与 rollback 保持。
 
 ## Current gate state
 
@@ -47,7 +51,7 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only correction separating source eligibility, Authority release and one-time permit |
+| Current operation | docs-only round4 correction separating raw before bytes from the recursively head-free anchor core |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
