@@ -318,6 +318,8 @@ def _protocol_git(source_root: Path, *arguments: str) -> bytes:
         "LC_ALL": "C",
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_NO_REPLACE_OBJECTS": "1",
     }
     try:
         completed = subprocess.run(
@@ -352,28 +354,64 @@ def _protocol_tree_oid(source_root: Path, tree_oid: str) -> str:
     return resolved
 
 
+def _protocol_raw_tree_entries(payload: bytes) -> list[tuple[bytes, bytes, str]]:
+    entries: list[tuple[bytes, bytes, str]] = []
+    offset = 0
+    while offset < len(payload):
+        mode_end = payload.find(b" ", offset)
+        name_end = payload.find(b"\0", mode_end + 1)
+        object_end = name_end + 21
+        if (
+            mode_end <= offset
+            or name_end <= mode_end + 1
+            or object_end > len(payload)
+        ):
+            raise FrozenInputError("Stage-D protocol raw tree entry is malformed")
+        mode = payload[offset:mode_end]
+        name = payload[mode_end + 1:name_end]
+        object_oid = payload[name_end + 1:object_end].hex()
+        if _COMMIT.fullmatch(object_oid) is None:
+            raise FrozenInputError("Stage-D protocol raw tree OID is malformed")
+        entries.append((mode, name, object_oid))
+        offset = object_end
+    if offset != len(payload):
+        raise FrozenInputError("Stage-D protocol raw tree has trailing bytes")
+    return entries
+
+
+def _protocol_object_type(source_root: Path, object_oid: str) -> str:
+    try:
+        return _protocol_git(
+            source_root, "cat-file", "-t", object_oid
+        ).decode("ascii").strip()
+    except UnicodeError as error:
+        raise FrozenInputError("Stage-D protocol Git object type is invalid") from error
+
+
 def _protocol_blob_at_tree(
     source_root: Path, tree_oid: str, relative: str
 ) -> bytes:
-    listing = _protocol_git(source_root, "ls-tree", "-z", tree_oid, "--", relative)
-    entries = [entry for entry in listing.split(b"\0") if entry]
-    if len(entries) != 1:
-        raise FrozenInputError("Stage-D protocol owner is missing or duplicated")
-    try:
-        metadata, raw_path = entries[0].split(b"\t", 1)
-        mode, object_type, object_oid = metadata.split(b" ", 2)
-        observed_path = raw_path.decode("utf-8")
-        observed_oid = object_oid.decode("ascii")
-    except (ValueError, UnicodeError) as error:
-        raise FrozenInputError("Stage-D protocol tree entry is malformed") from error
-    if (
-        mode != b"100644"
-        or object_type != b"blob"
-        or observed_path != relative
-        or _COMMIT.fullmatch(observed_oid) is None
-    ):
-        raise FrozenInputError("Stage-D protocol owner is not an exact 100644 blob")
-    return _protocol_git(source_root, "cat-file", "blob", f"{tree_oid}:{relative}")
+    current_tree = tree_oid
+    components = relative.encode("utf-8").split(b"/")
+    for index, component in enumerate(components):
+        entries = _protocol_raw_tree_entries(
+            _protocol_git(source_root, "cat-file", "tree", current_tree)
+        )
+        matches = [entry for entry in entries if entry[1] == component]
+        if len(matches) != 1:
+            raise FrozenInputError("Stage-D protocol owner is missing or duplicated")
+        mode, _, object_oid = matches[0]
+        object_type = _protocol_object_type(source_root, object_oid)
+        if index == len(components) - 1:
+            if mode != b"100644" or object_type != "blob":
+                raise FrozenInputError(
+                    "Stage-D protocol owner is not an exact 100644 blob"
+                )
+            return _protocol_git(source_root, "cat-file", "blob", object_oid)
+        if mode != b"40000" or object_type != "tree":
+            raise FrozenInputError("Stage-D protocol owner ancestor is not a tree")
+        current_tree = object_oid
+    raise FrozenInputError("Stage-D protocol owner path is empty")
 
 
 def stage_d_protocol_closure_record_at_tree(
@@ -402,49 +440,89 @@ def stage_d_protocol_closure_record_at_tree(
 def _validate_protocol_file_record(
     value: object, expected_path: str
 ) -> dict[str, object]:
-    if type(value) is not dict or set(value) != _PROTOCOL_FILE_FIELDS:
-        raise FrozenInputError("Stage-D protocol file record fields drifted")
-    if type(value["path"]) is not str or value["path"] != expected_path:
+    _require_protocol_exact_keys(
+        value, _PROTOCOL_FILE_FIELDS, "Stage-D protocol file record"
+    )
+    path = value["path"]
+    size = value["size"]
+    digest = value["sha256"]
+    if type(path) is not str or path != expected_path:
         raise FrozenInputError("Stage-D protocol file order drifted")
-    if type(value["size"]) is not int or value["size"] < 0:
+    if type(size) is not int or size < 0:
         raise FrozenInputError("Stage-D protocol file size is invalid")
-    if type(value["sha256"]) is not str or _DIGEST.fullmatch(value["sha256"]) is None:
+    if type(digest) is not str or _DIGEST.fullmatch(digest) is None:
         raise FrozenInputError("Stage-D protocol file digest is invalid")
-    return value
+    return {"path": path, "size": size, "sha256": digest}
+
+
+def _require_protocol_exact_keys(
+    value: object, expected: frozenset[str], label: str
+) -> None:
+    if type(value) is not dict:
+        raise FrozenInputError(f"{label} fields drifted")
+    keys = tuple(value.keys())
+    if any(type(key) is not str for key in keys):
+        raise FrozenInputError(f"{label} fields drifted")
+    if frozenset(keys) != expected:
+        raise FrozenInputError(f"{label} fields drifted")
 
 
 def _validate_protocol_closure_record(value: object) -> dict[str, object]:
-    if type(value) is not dict or set(value) != _PROTOCOL_CLOSURE_FIELDS:
-        raise FrozenInputError("Stage-D protocol closure fields drifted")
-    if value["record_type"] != _PROTOCOL_CLOSURE_RECORD_TYPE:
+    _require_protocol_exact_keys(
+        value, _PROTOCOL_CLOSURE_FIELDS, "Stage-D protocol closure"
+    )
+    record_type = value["record_type"]
+    schema_version = value["schema_version"]
+    if type(record_type) is not str or record_type != _PROTOCOL_CLOSURE_RECORD_TYPE:
         raise FrozenInputError("Stage-D protocol closure type drifted")
-    if type(value["schema_version"]) is not int or value["schema_version"] != 1:
+    if type(schema_version) is not int or schema_version != 1:
         raise FrozenInputError("Stage-D protocol closure version drifted")
     files = value["files"]
     if type(files) is not list or len(files) != len(_STAGE_D_PROTOCOL_OWNER_PATHS):
         raise FrozenInputError("Stage-D protocol closure owner count drifted")
+    snapshot: list[dict[str, object]] = []
     for item, expected_path in zip(files, _STAGE_D_PROTOCOL_OWNER_PATHS, strict=True):
-        _validate_protocol_file_record(item, expected_path)
-    return value
+        snapshot.append(_validate_protocol_file_record(item, expected_path))
+    return {
+        "record_type": _PROTOCOL_CLOSURE_RECORD_TYPE,
+        "schema_version": 1,
+        "files": snapshot,
+    }
 
 
 def _validate_protocol_selector_record(value: object) -> list[dict[str, object]]:
     if type(value) is not list or len(value) != len(_STAGE_D_PROTOCOL_SELECTOR_PATHS):
         raise FrozenInputError("Stage-D protocol selector count drifted")
+    snapshot: list[dict[str, object]] = []
     for item, expected_path in zip(
         value, _STAGE_D_PROTOCOL_SELECTOR_PATHS, strict=True
     ):
-        if type(item) is not dict or set(item) != _PROTOCOL_SELECTOR_FIELDS:
-            raise FrozenInputError("Stage-D protocol selector fields drifted")
-        if type(item["path"]) is not str or item["path"] != expected_path:
+        _require_protocol_exact_keys(
+            item, _PROTOCOL_SELECTOR_FIELDS, "Stage-D protocol selector"
+        )
+        path = item["path"]
+        if type(path) is not str or path != expected_path:
             raise FrozenInputError("Stage-D protocol selector order drifted")
+        sizes: dict[str, int] = {}
         for name in ("before_size", "after_size"):
             if type(item[name]) is not int or item[name] < 0:
                 raise FrozenInputError("Stage-D protocol selector size is invalid")
+            sizes[name] = item[name]
+        digests: dict[str, str] = {}
         for name in ("before_sha256", "after_sha256"):
             if type(item[name]) is not str or _DIGEST.fullmatch(item[name]) is None:
                 raise FrozenInputError("Stage-D protocol selector digest is invalid")
-    return value
+            digests[name] = item[name]
+        snapshot.append(
+            {
+                "path": path,
+                "before_size": sizes["before_size"],
+                "before_sha256": digests["before_sha256"],
+                "after_size": sizes["after_size"],
+                "after_sha256": digests["after_sha256"],
+            }
+        )
+    return snapshot
 
 
 def stage_d_protocol_closure_digest(record: object) -> str:

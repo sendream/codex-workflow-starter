@@ -83,6 +83,68 @@ def _protocol_repository(
     return commit, tree_oid
 
 
+def _hash_raw_tree(root: Path, payload: bytes) -> str:
+    completed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "hash-object",
+            "--literally",
+            "-w",
+            "-t",
+            "tree",
+            "--stdin",
+        ],
+        input=payload,
+        check=True,
+        capture_output=True,
+    )
+    return completed.stdout.decode("ascii").strip()
+
+
+def _replace_raw_tree_entry_oid(
+    payload: bytes, name: str, before_oid: str, after_oid: str
+) -> bytes:
+    before = name.encode("utf-8") + b"\0" + bytes.fromhex(before_oid)
+    after = name.encode("utf-8") + b"\0" + bytes.fromhex(after_oid)
+    if payload.count(before) != 1:
+        raise AssertionError(f"raw tree fixture entry is not unique: {name}")
+    return payload.replace(before, after, 1)
+
+
+def _tree_with_raw_owner_mode(
+    root: Path, tree_oid: str, relative: str, raw_mode: str
+) -> str:
+    parent, name = relative.rsplit("/", 1)
+    leaf_tree_oid = _git(root, "rev-parse", f"{tree_oid}:{parent}").stdout.strip()
+    blob_oid = _git(root, "rev-parse", f"{tree_oid}:{relative}").stdout.strip()
+    leaf_payload = _git(
+        root, "cat-file", "tree", leaf_tree_oid, text=False
+    ).stdout
+    canonical = b"100644 " + name.encode("utf-8") + b"\0" + bytes.fromhex(blob_oid)
+    malformed = raw_mode.encode("ascii") + b" " + name.encode("utf-8") + b"\0" + bytes.fromhex(blob_oid)
+    if leaf_payload.count(canonical) != 1:
+        raise AssertionError("canonical owner tree entry is not unique")
+    new_leaf_oid = _hash_raw_tree(root, leaf_payload.replace(canonical, malformed, 1))
+
+    tools_tree_oid = _git(root, "rev-parse", f"{tree_oid}:tools").stdout.strip()
+    tools_payload = _git(
+        root, "cat-file", "tree", tools_tree_oid, text=False
+    ).stdout
+    new_tools_oid = _hash_raw_tree(
+        root,
+        _replace_raw_tree_entry_oid(
+            tools_payload, "ghb_phase1b", leaf_tree_oid, new_leaf_oid
+        ),
+    )
+    root_payload = _git(root, "cat-file", "tree", tree_oid, text=False).stdout
+    return _hash_raw_tree(
+        root,
+        _replace_raw_tree_entry_oid(root_payload, "tools", tools_tree_oid, new_tools_oid),
+    )
+
+
 def _protocol_api(name: str):
     value = getattr(frozen_inputs, name, None)
     if value is None:
@@ -264,6 +326,46 @@ class FrozenInputsTests(unittest.TestCase):
 
 
 class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
+    def test_git_replace_refs_cannot_change_or_promote_selected_objects(self) -> None:
+        record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
+        with tempfile.TemporaryDirectory() as raw:
+            for replacement_kind in ("commit", "tree", "blob"):
+                with self.subTest(replacement_kind=replacement_kind):
+                    root = Path(raw) / replacement_kind
+                    commit, tree_oid = _protocol_repository(root)
+                    baseline = record_at_tree(root, commit)
+                    owner = _PROTOCOL_OWNER_PATHS[0]
+                    (root / owner).write_bytes(b"replacement-object\n")
+                    _git(root, "add", owner)
+                    _git(root, "commit", "-qm", "replacement")
+                    replacement_commit = _git(root, "rev-parse", "HEAD").stdout.strip()
+                    replacement_tree = _git(
+                        root, "rev-parse", "HEAD^{tree}"
+                    ).stdout.strip()
+                    if replacement_kind == "commit":
+                        selected, replacement = commit, replacement_commit
+                    elif replacement_kind == "tree":
+                        selected, replacement = tree_oid, replacement_tree
+                    else:
+                        selected = _git(
+                            root, "rev-parse", f"{tree_oid}:{owner}"
+                        ).stdout.strip()
+                        replacement = _git(
+                            root, "rev-parse", f"{replacement_tree}:{owner}"
+                        ).stdout.strip()
+                    _git(root, "replace", selected, replacement)
+                    self.assertEqual(record_at_tree(root, commit), baseline)
+
+            tag_root = Path(raw) / "tag"
+            commit, _ = _protocol_repository(tag_root)
+            _git(tag_root, "tag", "-am", "tag", "protocol-tag", commit)
+            tag_oid = _git(
+                tag_root, "rev-parse", "protocol-tag^{tag}"
+            ).stdout.strip()
+            _git(tag_root, "update-ref", f"refs/replace/{tag_oid}", commit)
+            with self.assertRaises(FrozenInputError):
+                record_at_tree(tag_root, tag_oid)
+
     def test_closure_uses_exact_ordered_raw_blobs_and_canonical_digest(self) -> None:
         record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
         record_digest = _protocol_api("stage_d_protocol_closure_digest")
@@ -358,6 +460,104 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
         for name, mutated in mutations.items():
             with self.subTest(name=name), self.assertRaises(FrozenInputError):
                 record_digest(mutated)
+
+    def test_digest_rejects_callback_keys_and_values_without_invoking_them(self) -> None:
+        record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
+        selector_record = _protocol_api("stage_d_protocol_selector_change_record")
+        record_digest = _protocol_api("stage_d_protocol_closure_digest")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            commit, tree_oid = _protocol_repository(root)
+            closure = record_at_tree(root, tree_oid)
+            selector = selector_record(root, commit, tree_oid)
+
+        calls: list[str] = []
+        cross_item = closure["files"][0]
+
+        class CallbackString(str):
+            def _called(self, name: str) -> None:
+                calls.append(name)
+                cross_item["size"] = 999999
+
+            def __hash__(self) -> int:
+                self._called("hash")
+                return super().__hash__()
+
+            def __eq__(self, other: object) -> bool:
+                self._called("eq")
+                return super().__eq__(other)
+
+            def __ne__(self, other: object) -> bool:
+                self._called("ne")
+                return super().__ne__(other)
+
+            def __str__(self) -> str:
+                self._called("str")
+                return super().__str__()
+
+        cases: list[tuple[str, object]] = []
+        top_key = copy.deepcopy(closure)
+        top_value = top_key.pop("record_type")
+        top_key[CallbackString("record_type")] = top_value
+        cases.append(("top-level key subtype", top_key))
+        file_key = copy.deepcopy(closure)
+        file_value = file_key["files"][0].pop("path")
+        file_key["files"][0][CallbackString("path")] = file_value
+        cases.append(("file key subtype", file_key))
+        selector_key = copy.deepcopy(selector)
+        selector_value = selector_key[0].pop("path")
+        selector_key[0][CallbackString("path")] = selector_value
+        cases.append(("selector key subtype", selector_key))
+        record_type_value = copy.deepcopy(closure)
+        record_type_value["record_type"] = CallbackString(
+            "stage_d_authority_protocol_commit_tree_closure_v1"
+        )
+        cases.append(("record type value subtype", record_type_value))
+
+        calls.clear()
+        original_size = cross_item["size"]
+        for name, value in cases:
+            with self.subTest(name=name), self.assertRaises(FrozenInputError):
+                record_digest(value)
+            self.assertEqual(calls, [])
+            self.assertEqual(cross_item["size"], original_size)
+
+    def test_digest_uses_fresh_snapshot_if_source_mutates_at_serialization(self) -> None:
+        record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
+        selector_record = _protocol_api("stage_d_protocol_selector_change_record")
+        record_digest = _protocol_api("stage_d_protocol_closure_digest")
+        real_json_dumps = json.dumps
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            commit, tree_oid = _protocol_repository(root)
+            records = (
+                record_at_tree(root, tree_oid),
+                selector_record(root, commit, tree_oid),
+            )
+
+        for index, record in enumerate(records):
+            with self.subTest(index=index):
+                pristine = copy.deepcopy(record)
+                canonical = real_json_dumps(
+                    pristine,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode("utf-8")
+                expected = "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+                def mutate_source_then_dump(value: object, **kwargs: object) -> str:
+                    if type(record) is dict:
+                        record["files"][0]["size"] += 1
+                    else:
+                        record[0]["before_size"] += 1
+                    return real_json_dumps(value, **kwargs)
+
+                with mock.patch.object(
+                    frozen_inputs.json, "dumps", side_effect=mutate_source_then_dump
+                ):
+                    self.assertEqual(record_digest(record), expected)
 
     def test_every_owner_blob_mutation_changes_only_its_closure_entry(self) -> None:
         record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
@@ -500,6 +700,19 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
             with self.assertRaises(FrozenInputError):
                 record_at_tree(submodule_root, submodule_tree)
 
+    def test_tree_reader_rejects_noncanonical_raw_regular_file_modes(self) -> None:
+        record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _, tree_oid = _protocol_repository(root)
+            for raw_mode in ("100664", "100640", "100600"):
+                with self.subTest(raw_mode=raw_mode):
+                    malformed_tree = _tree_with_raw_owner_mode(
+                        root, tree_oid, _PROTOCOL_OWNER_PATHS[0], raw_mode
+                    )
+                    with self.assertRaises(FrozenInputError):
+                        record_at_tree(root, malformed_tree)
+
     def test_tree_reader_rejects_short_ambiguous_and_failed_git_objects(self) -> None:
         record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
         with tempfile.TemporaryDirectory() as raw:
@@ -550,6 +763,55 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
                 os.chdir(previous)
             self.assertEqual(repeated, baseline)
             self.assertFalse(marker.exists())
+
+    def test_missing_promisor_blob_never_starts_transport_or_changes_object_db(self) -> None:
+        record_at_tree = _protocol_api("stage_d_protocol_closure_record_at_tree")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "repository"
+            transport_marker = Path(raw) / "transport-started"
+            transport_helper = Path(raw) / "transport-helper"
+            _, tree_oid = _protocol_repository(root)
+            owner = _PROTOCOL_OWNER_PATHS[0]
+            blob_oid = _git(
+                root, "rev-parse", f"{tree_oid}:{owner}"
+            ).stdout.strip()
+            transport_helper.write_text(
+                "#!/bin/sh\n"
+                "touch \"$1\"\n"
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            transport_helper.chmod(0o755)
+            for key, value in (
+                ("extensions.partialClone", "origin"),
+                ("remote.origin.promisor", "true"),
+                ("remote.origin.partialclonefilter", "blob:none"),
+                ("protocol.ext.allow", "always"),
+                (
+                    "remote.origin.url",
+                    f"ext::{transport_helper} {transport_marker}",
+                ),
+            ):
+                _git(root, "config", key, value)
+            object_path = root / ".git" / "objects" / blob_oid[:2] / blob_oid[2:]
+            object_path.unlink()
+
+            def object_db_snapshot() -> dict[str, tuple[int, str]]:
+                object_root = root / ".git" / "objects"
+                return {
+                    path.relative_to(object_root).as_posix(): (
+                        path.stat().st_size,
+                        hashlib.sha256(path.read_bytes()).hexdigest(),
+                    )
+                    for path in sorted(object_root.rglob("*"))
+                    if path.is_file()
+                }
+
+            before = object_db_snapshot()
+            with self.assertRaises(FrozenInputError):
+                record_at_tree(root, tree_oid)
+            self.assertFalse(transport_marker.exists())
+            self.assertEqual(object_db_snapshot(), before)
 
     @unittest.skipUnless(
         os.environ.get("TASK8_6_IMPLEMENTATION_COMMIT"),
