@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.7 plan fix round2 authorized/in progress after commit `62b47a7` review FAIL C/H/M=`0/2/0`；Task8.7/8.8/9 runtime/tests remain blocked；external actions blocked；Provider/model calls=0
+- Authority：Task8.7 plan fix round3 authorized/in progress after commit `e39a0e2` review FAIL C/H/M=`0/1/0`；Task8.7/8.8/9 runtime/tests remain blocked；external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -47,6 +47,7 @@
 | F141 | Task8.6段仍把historical baseline写成Task9 baseline来源 | S2 | closed in docs fix round1 | M1措辞改为historical/superseded-for-Task9；Task9只接受exact reviewed Task8.8 baseline |
 | F142 | round1 handoff core把previous head列为业务binding，破坏既有递归head-free/no-raw边界，且reserved head落点未限定 | S1 | docs fix round2 | expected previous仅prepare独立参数；reserved仅durable prepare record/final candidate；core只含closed business与before-sibling opaque digests |
 | F143 | round1未定义handoff core/candidate、active-state v2、handoff record closed schema，也未闭合两ledger/header/state的partial publish | S1 | docs fix round2 | exact type/version/canonical field order；lock/Canary/Screen/header/state before/final siblings+digests；每个partial prefix只允许saved candidate byte-identical replay |
+| F144 | round2仍沿用creation-time permit digest，Task12尚未签permit却必须建双ledger；若预置未来permit则越过Task13/14，若留null则现有first reserve equality无法绑定 | S1 | docs fix round3 | v1 null只允许empty/no-reservation；Task12/initial-release/handoff保持null；已签permit只在first reserve Authority transaction原子绑定且永久immutable |
 
 ## Current Decisions
 
@@ -92,6 +93,8 @@
 | D52 | handoff复用Task8.5 transaction grammar：head-free core→独立previous prepare→durable reserved→closed final candidate | 防止Authority head回流business core并限定previous/reserved唯一合法位置 |
 | D53 | handoff四schema固定v1/v2 closed canonical字段，journal覆盖lock/Canary/Screen/header/state before/final | 使missing/extra/order/version、digest drift与每个partial publish prefix可机械fail closed |
 | D54 | Task12从Task9 headers在same fixed root预置两个dormant/unopened ledger，再调用Task8.7 frozen publication | active-state v2把Canary转为selected/open且不改变Screen dormant/unopened bytes；Task13/15继续source-none |
+| D55 | phase permit采用late binding：creation/release/handoff均null，first `reserve_attempt`是唯一null→digest边 | Task12不能预知Task13/14 permit；同时避免ledger在用户授权/签发前携带执行能力 |
+| D56 | first-reservation core/candidate/state/ledger/ordinal=1同digest并exact-once replay，之后永久immutable | 将permit签发、phase ledger identity和第一条reservation绑定到同一Authority head，阻断second/replayed permit |
 
 ## Current Blockers
 
@@ -131,6 +134,9 @@
 - Task8.7 plan-fix commit `62b47a7` review FAIL `0/2/0`：handoff core错误包含previous且schemas/artifact publication
   未closed；round2改为head-free core、独立previous/durable reserved、四closed schemas与same-root dual-ledger
   Task12 publication。Fresh round2 review未`0/0/0`前runtime仍blocked。
+- Task8.7 plan-fix round2 commit `e39a0e2` review FAIL `0/1/0`：permit lifecycle仍要求creation-time non-null，
+  与Task12先建双ledger、Task13/14后签permit冲突。Round3固定null-empty边界与first-reservation atomic binding；
+  fresh round3 review未`0/0/0`前runtime仍blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -139,10 +145,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7 docs fix round2 authorized/in progress after review FAIL `0/2/0`；Task8.7/8.8/9 runtime blocked；external blocked。
+- Current phase：Task8.7 docs fix round3 authorized/in progress after review FAIL `0/1/0`；Task8.7/8.8/9 runtime blocked；external blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-history-retained / Task8.7-plan-fix-round2-authorized-in-progress / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
-- Next safe action：完成当前Task8.7 docs fix round2与independent review；随后Task8.7、Task8.8、Task9依次单独授权/review，
+- Current authority：`Task8.6-history-retained / Task8.7-plan-fix-round3-authorized-in-progress / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
+- Next safe action：完成当前Task8.7 docs fix round3与independent review；随后Task8.7、Task8.8、Task9依次单独授权/review，
   任一未`0/0/0`不得进入后继，更不得把source qualification当作Authority release。
 
 ## Historical provenance

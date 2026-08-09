@@ -2,8 +2,8 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8.7 plan-fix round1 commit `62b47a7` review FAIL C/H/M=`0/2/0`; controller-authorized
-docs fix round2 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
+**Status:** Task 8.7 plan-fix round2 commit `e39a0e2` review FAIL C/H/M=`0/1/0`; controller-authorized
+docs fix round3 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -142,7 +142,7 @@ self digest；以 owner/mode/inode checks、同一互斥锁、file+directory fsy
 head 链、different-UID Authority proof 以及 crash-safe local publication protocol；它只允许 synthetic/local
 验证。Task 9 只冻结该协议与 Canary/Screen ledger headers，不改变 authority-owned deployment state。Task 12 才可在
 exact pushed host 上，从 Task9 frozen headers 在同一个 fixed ledger root 预置 Canary 与 Screen 两个 canonical
-`dormant_only=true / phase_state=unopened` namespace；随后只能调用 Task8.7 冻结的 production publication interface，
+`dormant_only=true / phase_state=unopened / permit_digest=null` namespace；随后只能调用 Task8.7 冻结的 production publication interface，
 由 different-UID Completion Authority 将 exact commit/source/runtime、lock revision/self digest、两 phase
 schedule/header 绑定到 fresh external monotonic head，发布 active-state v2，且只选择/激活并打开 Canary，Screen 仍
 unopened/dormant。该 publication 原子发布
@@ -330,7 +330,8 @@ kind `handoff_canary_to_screen`。签名不接受 Authority/head/verifier/callba
 closed/finalized Canary ledger、Task12 已预置的 dormant/unopened Screen ledger、exact frozen Screen header、active-state
 v2 与 current external anchor。Handoff 后 Screen 只变为 selected/active ledger，`phase_state` 仍 exact `unopened`；
 Task15 才能用冻结的 `open_execution_phase` transition 打开它。Task13 不创建第二个 Screen ledger、不签发 Screen
-permit，也不把 Canary state 跨 phase 复用。
+permit，也不把 Canary state 跨 phase 复用。Screen ledger 的 `permit_digest` 在 handoff before/core/final/active-state
+semantic 中必须 exact null；handoff 不能提前绑定 Task14 尚未签发的 permit。
 
 所有下列 object 都是 closed JSON object。Canonical bytes 统一为 UTF-8
 `json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")`，无 BOM/
@@ -374,6 +375,7 @@ screen_ledger_history_before_bytes_digest
 screen_ledger_self_digest
 screen_ledger_snapshot_before_bytes_digest
 screen_model_call_cap
+screen_permit_digest
 screen_phase_state
 screen_schedule_digest
 selected_phase
@@ -383,7 +385,7 @@ transition_kind
 
 Core exact constants are `transition_kind=handoff_canary_to_screen`、`selected_phase=screen`、
 `canary_phase_state=closed`、`canary_finalized=true`、`canary_conservative_model_call_count=1`、
-`screen_phase_state=unopened`、`generation_call_count_before_phase=1`、caps `1/40/41`；Canary after revision equals
+`screen_phase_state=unopened`、`screen_permit_digest=null`、`generation_call_count_before_phase=1`、caps `1/40/41`；Canary after revision equals
 before revision and Screen after revision is before+1. Core only carries these closed business scalars and opaque digests
 recomputed from journal siblings. It recursively rejects raw bytes/object/tree/serialization, token/final material and any
 Authority previous/current/reserved/next head field or value, including encoded/nested representations. Exact fields named
@@ -441,12 +443,14 @@ transition_kind
 ```
 
 Task12 initial publication and every Task8.7 active transition publish v2 only. Initial publication has
-`selected_phase=canary`、Canary `open`、Screen `unopened/dormant`、`canary_finalized=false`；after handoff it has
-`selected_phase=screen`、Canary `closed/finalized` and Screen `unopened`。`previous_external_monotonic_head` /
+`selected_phase=canary`、Canary `open`、Screen `unopened/dormant`、`canary_finalized=false` and `permit_digest=null`；
+after handoff it has `selected_phase=screen`、Canary `closed/finalized`、Screen `unopened` and `permit_digest=null`。
+`previous_external_monotonic_head` /
 `current_external_monotonic_head` are committed-state facts, not prepare inputs；the latter equals the committed Authority,
 lock and selected Screen ledger head. Canary revision/self/ledger-head-self remain the immutable predecessor, while Screen
-revision/self/ledger-head-self identify the newly active unopened namespace. Nullable attempt/permit/evidence/receipt
-fields retain the existing per-transition rules and are all null for initial publication, close and handoff.
+revision/self/ledger-head-self identify the newly active unopened namespace. Initial publication、handoff与Task15
+pre-reservation Screen open的attempt/permit/evidence/receipt fields均为null。First reserve起`permit_digest`必须为bound
+phase digest并在start/commit/recover/close继续immutable；close仅允许attempt/evidence/receipt为null，不能把permit清回null。
 
 `record_type=stage_d_canary_screen_handoff_record_v1` / `schema_version=1`（exact integer）fields：
 
@@ -484,6 +488,7 @@ screen_ledger_header_digest
 screen_ledger_revision
 screen_ledger_self_digest
 screen_model_call_cap
+screen_permit_digest
 screen_phase_state
 screen_schedule_digest
 selected_phase
@@ -492,8 +497,8 @@ transition_kind
 ```
 
 It contains no Authority head/token/raw bytes and `handoff_digest` is its self digest. It binds the closed/finalized Canary
-predecessor revision/self/ledger-head-self, the still-unopened Screen revision/self/ledger-head-self, both frozen schedules/
-headers, exact caps/prior count, the head-free core digest, and every final artifact byte digest. It does not contain
+predecessor revision/self/ledger-head-self, the still-unopened Screen revision/self/ledger-head-self and exact null
+`screen_permit_digest`, both frozen schedules/headers, exact caps/prior count, the head-free core digest, and every final artifact byte digest. It does not contain
 candidate digest, so record→candidate cannot form a digest cycle.
 
 `record_type=stage_d_canary_screen_handoff_candidate_v1` / `schema_version=1`（exact integer）fields：
@@ -677,10 +682,34 @@ Task 9 冻结的 40-slot schedule 预先写入 ledger header。ledger 分离两�
 - `conservative_model_call_count`：`invocation_started=true`，以及 crash/orphan 后无法持久证明未启动的 attempt
   均计 1；Screen 上限 40，Generation 总上限为 Canary 1 + Screen 40 = 41。
 
+Ledger v1 的 `permit_digest` 是 late-bound phase capability，不是 creation-time authorization。Task12 创建 Canary/
+Screen 两个 namespace 时都必须为 exact null；non-null 预置一律拒绝。Null 只允许以下两种 closed state：
+
+- dormant empty：`dormant_only=true / phase_state=unopened / external_monotonic_head_digest=null`；
+- active empty：`dormant_only=false / phase_state in {unopened,open}` 且 external head 为 current digest。
+
+两种 null state 都必须同时满足 `attempts=[] / attempt_record_count=0 / conservative_model_call_count=0 /
+next_attempt_ordinal=1 / recovery_epochs=[]`、无 reserved attempt、无 pending/prepared `reserve_attempt` journal，且所有 attempt/root/receipt
+字段为空。Screen 的 `generation_conservative_model_call_count=1` 只表示 Canary predecessor，不能被误判为 Screen
+phase 已调用。Initial release 只把 Canary 变为 active/open，仍保留其 permit null；handoff 只把 Screen 变为
+selected/active/unopened，Task15 open transition也保留其 permit null。Null 不允许在已有 attempt/reservation、调用计数非零、closed phase
+或已绑定 permit 的 revision 中重新出现。
+
+唯一 `null → sha256:<phase-permit>` 边是已签发且通过 generation/phase/schedule/header/host/Authority/expiry/replay
+验证的 first `reserve_attempt` Authority transaction：Task13 用它绑定 Canary permit，Task15 用它绑定 Task14 已签发的
+Screen permit。该 transaction 的 digest-only core 同时绑定 before ledger permit null、exact proposed permit digest、
+first slot/root/ordinal=1；final candidate、active-state v2、ledger snapshot/history/head 与 first attempt record 都必须
+绑定同一 digest。Authority prepare 之前不发布绑定；prepare/commit/local-publish 任一 crash 只能从 saved
+core/prepare/candidate byte-identical replay并产生一个 ordinal=1，不能再次建 reservation。Commit 后 permit digest
+在该 phase ledger、active state 与所有 attempts 中永久 immutable；后续 reserve 只接受相同 digest。任何第二
+permit、wrong phase/generation/schedule/ledger、已绑定另一 namespace/已消费或 replayed permit 都在新 journal/
+ordinal/side effect 前拒绝。
+
 每个实际尝试使用单调递增、不可复用的 `attempt_ordinal`，并以原子事务完成：
 
 1. `reserve_attempt(slot_id, permit_digest, evidence_root_digest, replacement_of)`：持锁验证 generation、phase、
-   schedule、permit、slot、Screen/total cap，追加 immutable `reserved` record 并 fsync；
+   schedule、已签 permit、slot、Screen/total cap；first reservation 通过上述 Authority transaction 原子绑定 null
+   ledger permit 与 ordinal=1，后续 reservation 只验证 immutable equality，再追加 immutable `reserved` record 并 fsync；
 2. 在任何 `Popen` 前原子写入 `invocation_started=true`；该标记一经 true 永不回退，并保守计入模型调用；
 3. `commit_attempt(...)` 写入 success 或 typed failure、Receipt v3 digest、diagnostic digest 和终态；每一种
    validation/infra/provider/crash failure 都必须留下 record，不允许删除、覆盖或只写 aggregate；
@@ -777,13 +806,16 @@ response leaf 都位于该 trial root，避免 40 调用覆盖或混写。
 ## 10. Screen shadow 执行合同
 
 Screen schedule 只能在 Task 9 唯一冻结，为 8 个 task × 5 个 arm 的 40 个预注册 slot；Task 14 只能
-验证并绑定其 canonical digest，禁止生成、排序、替换或重冻结 schedule。每个 slot 还绑定 arm-specific
+验证并绑定其 canonical digest、完成risk review并签发Screen permit，禁止生成、排序、替换或重冻结 schedule，
+也不得打开ledger、reserve attempt或把permit写入仍null的Screen ledger。每个 slot 还绑定 arm-specific
 decision contract：输入 schema digest、允许的 evaluator/oracle input digests、明确排除的 hidden answer/
 candidate-output/post-treatment inputs、arm-specific decision rule、threshold digest 和 expected failure
 classification。oracle 只能读取冻结的 task/arm public inputs 与预注册 evaluator inputs，不能读取同批
 candidate output 来生成 threshold 或标签。
 
-Task 15 只执行该 schedule。禁止 adaptive
+Task 15 只执行该 schedule。它先复验Task14 signed permit与selected/unopened/empty/null Screen ledger，调用冻结
+open transition仍保持null，再以first reserve Authority transaction原子绑定permit并创建唯一ordinal=1；后续40-slot
+reservations只接受该immutable digest。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
 仅当预注册合同已定义、且持久 proof 证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行
 一次 mechanical replacement；每 slot 最多两个 attempt records、最多一个 replacement；replacement 仍受
@@ -882,6 +914,9 @@ independent max review `0/0/0` 后另行逐任务授权；本提交本身不授�
   预置两个dormant/unopened ledger、handoff core含Authority head/raw、previous不只作prepare独立参数、reserved head
   出现在prepare record/final candidate之外、四个closed schema type/version/order/fields漂移、before/final siblings/
   digests不闭合、Screen在handoff中被open、partial publish/crash recovery/replay不唯一；
+- Task12 任一ledger预置non-null permit、null ledger非empty或带pending reservation；initial release/handoff提前绑定
+  phase permit、handoff Screen permit非null；first `reserve_attempt`不是唯一null→exact signed permit binding、未在
+  core/candidate/active-state/ledger/first attempt绑定同一digest、crash/replay产生多个ordinal，或绑定后permit漂移；
 - locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
   verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
   或Task13/15修改runtime而非只执行冻结接口；
