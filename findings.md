@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 7 implementation/review complete
-- Authority：Task 8 local zero-model implementation authorized；external actions remain gate-blocked；Provider/model calls=0
+- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
+- Authority：Task 9 prerequisite docs fix authorized；Task 8.5 waits for this docs fix independent max review；external actions remain gate-blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -15,8 +15,9 @@
 |---|---|---|---|---|
 | F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | closed / Task 1 independent max review PASS | `attempt_record_count` 与 `conservative_model_call_count` 已分离；Screen<=40、Generation<=41、per-slot attempt/replacement 和 crash recovery 均有机械负例 |
 | F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | closed / Task 1 independent max review PASS | packet issuer/public coordinator/live boundary 共享 earliest global lock；e3/e4 在 permit/ledger/Adapter/Popen 前拒绝；e3 永久 locked |
-| F112 | Task 9 若在 unlock 前重算摘要，最终代码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed / future Task 9 | unlock 是最后一次代码编辑；随后从 post-unlock tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-unlock commit |
+| F112 | Task 9 若在 final source switch 前重算摘要，最后源码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed / future Task 9 | source eligibility switch 是最后源码编辑；随后从 post-switch tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-switch commit |
 | F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | closed | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/current lifecycle，snapshot complete；14/14/14 保持 |
+| F114 | 旧 Task 9 同时要求 release e4，但 Task 1 lock/ledger closed schema 只接受 dormant/null anchor、无 release API，真实 different-UID Authority 又在 Task 12；因此 Task 9 不具备安全 release 前置与文件白名单 | S1 | closed in plan / runtime pending Task 8.5–13 | 插入 local-only Task 8.5；Task 9 仅 source eligibility；Task 12 才发布 Authority state；Task 13/15 每 seam/ledger transition fresh anchor check |
 
 ## Current Decisions
 
@@ -24,13 +25,19 @@
 |---|---|---|
 | D15 | ledger 保存 attempt 与 conservative model-call 两个独立守恒量 | pre-Popen failure record 不等于模型调用，crash/orphan 又必须保守计数 |
 | D16 | Task 1 建立覆盖 e3/e4 的 global external-execution lock | 单靠 e4 dormant flag 无法关闭旧 e3 live entry |
-| D17 | Task 9 unlock 是最后代码编辑，派生摘要全部 post-unlock | reviewer 必须绑定实际最终 tree，而非 unlock 前 tree |
+| D17 | Task 9 source eligibility switch 是最后源码编辑，派生摘要全部 post-switch | reviewer 必须绑定实际最终 tree；source qualification 不改变 authority state |
 | D18 | 根状态瘦身，旧状态以完整 Git-bound archive 保留 | current snapshot 有 36KB/文件硬上限，历史不能继续挤占当前 authority |
+| D19 | 采用方案 A，独立插入 Task 8.5 | 先用 local-only TDD 补齐 active-state/monotonic-anchor 协议，最短且可独立 review，不提前接触真实 Authority |
+| D20 | 三层权威分离：source eligibility ≠ authority-state release ≠ one-time permit | Task 9/12/13 分别承担源码资格、部署态 release、首次 Canary 执行权限；防止任一 PASS 被越级解释 |
+| D21 | current external anchor 在每个 earliest seam 与 ledger reserve/start/commit/close 重验 | 初始 anchor 不能覆盖 stale/rollback/Authority unavailable 的运行中变化 |
 
 ## Current Blockers
 
 - Task 1 已完成 global lock、ledger、per-trial evidence 与 dormant Receipt v3，并由隔离 max reviewer 判定 `PASS`（Critical 0 / High 0 / Medium 0）。
-- Task 7 dormant vertical wiring 已由独立 max review 收口；Task 8 cross-layer mutation matrix 正在实施，final unlock 尚未实现。
+- Task 8 cross-layer mutation matrix 及 fix round 已由独立 max review 收口（Critical/High/Medium=`0/0/0`）。
+- 独立 Task 9 前置审查 FAIL（Critical/High/Medium=`1/2/1`）已确认：当前 lock/ledger 只能 dormant/null anchor，
+  无 release API；方案 A 已写入设计/计划，待本 docs fix 独立 max review。
+- Task 8.5 runtime 尚未实施；e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -39,10 +46,11 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 7 implementation/review complete；Task 8 local zero-model implementation authorized / in progress。
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task 8 implementation-authorized / external-actions-gate-blocked / model-calls=0`。
-- Next safe action：执行 Task 8 cross-layer mutation TDD，并在 commit 后交独立 mutation reviewer；未通过不得进入 Task 9。
+- Current authority：`docs-fix-authorized / Task8.5-after-docs-review / external-actions-gate-blocked / model-calls=0`。
+- Next safe action：本 docs fix 独立 max review PASS 后，执行 Task 8.5 local-only TDD；不得跳过 Task 8.5 直接
+  进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 
 ## Historical provenance
 

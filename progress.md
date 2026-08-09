@@ -4,29 +4,30 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 7 implementation/review complete；Task 8 local zero-model TDD authorized / in progress
-- Task 7 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix in progress
+- Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：执行 Task 8 cross-layer mutation matrix RED→GREEN→full Stage-D suite→独立 review；Provider/model calls 保持 0
+- Next Action：本 docs fix 独立 max review PASS 后执行 Task 8.5 local-only anchor protocol TDD；Provider/model calls 保持 0
 
 ## Round 2 fix state
 
 - H1：ledger 设计已分离 attempt records 与 conservative model calls；40 slots 不变，每 slot 最多
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
-- H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 只解除 e4。
-- H3：Task 9 unlock 改为最后一次代码编辑；全部派生摘要从 post-unlock tree 重算，fixture 在 runtime closure 外。
+- H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 不再 release。
+- H3：Task 9 source eligibility switch 是最后一次源码编辑；全部派生摘要从 post-switch tree 重算，fixture 在 runtime closure 外。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
-- H1/H2 的 Task 1 runtime 已由独立 max review 收口；H3/H4 仍为后续任务合同。
+- Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
+  Authority state release，Task 13/15 per-seam/per-ledger-transition fresh anchor checks。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：Task 0 design/plan review PASS；Task 1–7 implementation/review PASS；Task 8 implementation in progress；freeze/source review 未建立。
-- Task 8：依据用户本轮总授权进入本地零模型实施；Task 9–15 仍由顺序前置和独立 review gate 阻塞。
+- e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 runtime 未实施；freeze/source review 未建立。
+- Task 8.5：本 docs fix 独立 max review PASS 后可依据用户总授权进入 local-only TDD；Task 9–15 仍由顺序前置和独立 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -36,12 +37,12 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | execute Task 8 cross-layer mutation matrix with TDD |
+| Current operation | docs-only correction separating source eligibility, Authority release and one-time permit |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
-| Allowed write scope | Task 8 files and tests named in the reviewed e4 implementation plan; root state closeout after review |
-| Prohibited actions | e4 unlock/generation switch, Task 9+ runtime, starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, live permit issuance/consumption, Provider/API/model call, Canary, Screen execution, Formal execution, M1/M2/DEP/probation/production |
+| Allowed write scope | e4 design/implementation plan、root three、SDD progress and ignored docs-fix report |
+| Prohibited actions | runtime/tests/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -51,7 +52,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh independent max review completed against Task 7 final commit `c576438` |
+| Reason | fresh independent max review completed against Task 8 final commit `f4ccda1` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -70,17 +71,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | Task 7 locked vertical runtime provenance and failure closure |
+| Review focus | Task 8 mutation leaf witnesses, reachable deny seams and dormant closure |
 | Secret handling | not-needed |
 | Verdict | PASS（Critical 0 / High 0 / Medium 0） |
-| Disposition | Task 7 complete / implementation-reviewed |
-| Fallback | Task 8 remains local mutation-only and external execution stays locked |
+| Disposition | Task 8 complete / implementation-reviewed |
+| Fallback | Task 8.5 waits for docs-fix review and external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 7 reviewer | assessment-only | controller-supplied review result | locked vertical runtime provenance, ordering and AgentRun closure | PASS（Critical 0 / High 0 / Medium 0） | accepted | public e3/e4 and Formal remain denied；internal harness is non-authorizing |
+| independent Task 8 reviewer | assessment-only | controller-supplied review result | mutation leaf witnesses, reachable deny seams, ledger/receipt closure | PASS（Critical 0 / High 0 / Medium 0） | accepted | public e3/e4 and Formal remain denied；anchor/release is not implemented |
 
 ## Historical review summary
 
@@ -119,7 +120,7 @@
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：Task 8 local zero-model implementation authorized；external/live actions remain blocked by prerequisite reviews and runtime gates。
+- Current authority：docs-only prerequisite correction authorized；Task 8.5 local-only implementation follows only after this docs fix independent max PASS；external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成 Task 8 cross-layer mutation TDD 与独立 review；未获 PASS 不进入 Task 9。
+- Next transition：本 docs fix 独立 max review PASS 后进入 Task 8.5 local-only anchor protocol TDD；未完成 Task 8.5 不进入 Task 9。

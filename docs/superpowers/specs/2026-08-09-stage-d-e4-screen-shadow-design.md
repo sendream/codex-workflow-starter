@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 0 review round 2 fix; runtime not implemented, external execution not authorized
+**Status:** Task 8 complete; Task 9 prerequisite plan corrected, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -44,13 +44,14 @@ Task 0 完成后仅建立书面设计和 TDD 路线，不建立 runtime、push�
 
 1. `e4-plan-only`
 2. `e4-local-implementation-review-complete`
-3. `e4-final-candidate-frozen`
-4. `e4-clean-evidence-review-complete`
-5. `e4-pushed-and-remote-reviewed`
-6. `e4-host-bound-and-authority-complete`
-7. `e4-canary-pass`
-8. `e4-screen-admitted`
-9. `e4-screen-shadow-review-complete / stop`
+3. `e4-authority-anchor-protocol-local-complete`
+4. `e4-final-candidate-frozen / source-qualified / authority-execution-locked`
+5. `e4-clean-evidence-review-complete`
+6. `e4-pushed-and-remote-reviewed`
+7. `e4-host-bound-and-authority-state-released`
+8. `e4-canary-pass`
+9. `e4-screen-admitted`
+10. `e4-screen-shadow-review-complete / stop`
 
 任一步未通过都不能跳级。Task 15 的最佳结论也只是 `screen-shadow-reviewed / mandatory-stop`；它最多
 允许请求一个新的 Formal 设计/Generation 评审，不允许在 e4 本轮请求或签发 Formal authorization，
@@ -62,7 +63,10 @@ Task 0 完成后仅建立书面设计和 TDD 路线，不建立 runtime、push�
 local TDD + task reviews
         |
         v
-final e4 freeze (Task 9; runtime immutable afterwards)
+local authority-anchor protocol (Task 8.5; no Authority call/release)
+        |
+        v
+final e4 source eligibility freeze (Task 9; Authority lock remains closed)
         |
         v
 clean evidence + independent source review (Task 10)
@@ -71,7 +75,7 @@ clean evidence + independent source review (Task 10)
 separately authorized push + remote review (Task 11)
         |
         v
-host deploy + bounded Home + Completion Authority (Task 12)
+host deploy + bounded Home + Completion Authority state release (Task 12)
         |
         v
 fresh one-time Canary permit -> 1 Canary (Task 13)
@@ -94,18 +98,30 @@ Task 1 首先建立 authority-owned global external-execution lock，并在 pack
 live boundary 三个最早入口同时检查；检查必须早于 permit、ledger、Adapter、Guard 与 `Popen`。Task 1–8
 期间该锁同时拒绝 e3 与 e4：e3 即使旧路径仍存在也不可执行，e4 的新对象只可由纯 parser、builder、
 validator 和 fake-upstream test 调用。每个中间提交都必须使
-完整 Stage-D suite GREEN；不得提交“测试暂红、下一 Task 再接线”的半迁移状态。Task 9 才在一个提交内
-完成唯一一次 live Generation switch：冻结唯一 Screen schedule，切换所有 live validator 到 e4，并只把
-e4 从 global lock 中解除；e3 永久保留 historical/locked。unlock 必须是最后一次代码编辑；随后只能在
-runtime closure 外生成派生摘要、运行验证和提交，不能再改 runtime/test code。若此前任何 dormant 合同
-未复核，Task 9 停止。
+完整 Stage-D suite GREEN；不得提交“测试暂红、下一 Task 再接线”的半迁移状态。Task 8.5 先以 local-only
+TDD 建立 authority-backed active-state / external monotonic anchor 协议，但不得连接真实 Authority、不得向
+部署路径发布 active state、不得对真实 generation 执行 release。Task 9 才在一个提交内完成唯一一次 source eligibility switch：冻结唯一 Screen
+schedule，并以最后一次源码编辑把 live schema/validators 切到 e4；global authority lock 继续同时拒绝 e3/e4。
+Task 9 的精确状态只能是
+`e4-final-candidate-frozen / source-qualified / authority-execution-locked`。source switch 后只能在 runtime
+closure 外生成派生摘要、运行验证和提交，不能再改 runtime/test code。若 Task 8.5 或任何 dormant 合同未
+通过独立 review，Task 9 停止。
 
 lock record 类型固定为 `stage_d_external_execution_lock_v1`，authority-owned state 至少包含
 `locked_generations={e3,e4}`、`permanently_locked_generations={e3}`、source/runtime digest、revision 和
 self digest；以 owner/mode/inode checks、同一互斥锁、file+directory fsync、atomic rename 更新。三个入口
 只能调用同一个 `assert_generation_execution_allowed()`，locked 时 exact deny
-`generation-execution-locked`。Task 9 只能在 source/runtime 全部代码编辑完成后原子移除 e4；任何操作都
-不得移除 e3，或创建绕开 global record 的第二套 allowlist。
+`generation-execution-locked`。Task 8.5 定义 active record 和 external anchor 的闭合 schema、单调 revision/
+head 链、different-UID Authority proof 以及 crash-safe local publication protocol；它只允许 synthetic/local
+验证。Task 9 只冻结该协议与 ledger header，不改变 authority-owned deployment state。Task 12 才可在 exact
+pushed host 上，由 different-UID Completion Authority 将 exact commit/source/runtime、lock revision/self digest、
+schedule/ledger header 绑定到 fresh external monotonic head，并原子发布
+`locked_generations=[e3] / permanently_locked_generations=[e3] / dormant_only=false`。任何操作都不得移除 e3，
+不得接受 null/same-UID/caller 声称的 anchor，也不得创建绕过 global record 的第二套 allowlist。
+
+三层状态彼此独立且不可互推：Task 9 的 source eligibility 仅说明 frozen bytes 合格；Task 12 的 authority-state
+release 仅说明 different-UID external anchor 下 e4 不再处于部署态 generation lock；Task 13/14 的 one-time
+permit 才分别授权一次 Canary/Screen phase。任一层缺失时 permit、ledger、Adapter、`Popen` 与模型调用均为 0。
 
 ## 5. e4 合同版本与历史读取
 
@@ -208,6 +224,13 @@ replacement、重复 ordinal/root、closed phase reopen 都必须在出站前 fa
 record 不消耗模型调用 cap，但仍永久保留并受 per-slot attempt/replacement cap。permit registry、execution
 ledger 与 Receipt 是相互校验的不同状态源，不能靠任一单独对象推导另两个对象已成功。
 
+进入 Task 13 后，current external monotonic anchor 不是一次性启动条件：packet issuer、public coordinator、
+live boundary 的每个 earliest seam，以及每次 ledger `reserve_attempt`、`mark_invocation_started`、
+`commit_attempt`、`close_execution_phase` 都必须从 different-UID Authority 重新取得并验证 current head，确认
+其仍绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，且 head/revision
+未 stale、rollback 或 replay。任一次 Authority unavailable、旧 head replay、绑定漂移或 crash-window 无法确定，
+均须在 permit/ledger 后续写入、Adapter、`Popen` 和模型调用前 fail closed。
+
 ## 9. Per-trial Evidence Root 与 Egress Receipt v3
 
 每个 live 调用必须拥有唯一、预先分配、不可复用的 evidence root：
@@ -263,13 +286,14 @@ Important 必须在进入下一任务前修复并复审。Minor 默认登记并�
 
 Task 1–4 依次建立 global external-execution lock + dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
 schedule decision contract；Task 5–8 才建立 dormant e4 parser/validator/integration，且 live lock 始终保持。
-Task 9 先冻结 schedule，然后以最后一次代码编辑切换 live validators 并只解除 e4 lock；e3 仍永久 locked。
-unlock 后必须从 post-unlock tree 重新计算 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生
-摘要，摘要 fixture/record 位于 runtime closure 外，再运行完整 suite、compile 和 validators。独立 reviewer
-只接受包含这些 post-unlock 摘要的 Task 9 commit，不接受 unlock 前 tree 或摘要。派生摘要绑定的是 commit
-中 runtime/source closure 的 bytes；Task 9 提交后 reviewer 必须从 commit tree 再算并与 working-tree 生成值
-逐项相等，避免用 self-referential commit hash 代替 closure digest。Task 9 是最后一次 runtime
-freeze。Task 10 以后：
+Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议及负测；不调用真实 Authority，
+不向部署路径发布 active state，不对真实 generation 执行 release。Task 9 先冻结 schedule/anchor protocol，再以最后一次源码编辑切换 live
+schema/validators 到 e4，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
+source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
+外，再运行完整 suite、compile 和 validators。独立 reviewer 只接受包含这些 post-switch 摘要的 Task 9 commit，
+不接受 pre-switch tree 或摘要。派生摘要绑定的是 commit 中 runtime/source closure 的 bytes；Task 9 提交后
+reviewer 必须从 commit tree 再算并与 working-tree 生成值逐项相等，避免用 self-referential commit hash 代替
+closure digest。Task 9 是最后一次 runtime freeze；Task 12 才是部署态 authority release。Task 10 以后：
 
 - runtime、runtime tests、starter-pack 与 benchmark 全部只读；
 - evidence/root-state 提交不能夹带源码；
@@ -308,6 +332,11 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 - execution ledger reservation/commit/recovery 不原子、attempt/call 计数混淆、per-slot 两 attempt/一 replacement
   或 Screen 40/Generation 41 counted-call cap 无法证明、phase 已 closed 或试图跨 permit/restart 重开；
 - 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
+- Task 8.5 接触真实 Authority、发布 active state、release e4，或接受 null/same-UID/caller 伪造/stale anchor；
+- Task 9 source-qualified tree 改变 authority lock，或把 source eligibility 解释为 release/permit；
+- Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
+  Authority unavailable/stale/rollback/replay，或试图 release e3/创建第二 allowlist；
+- Task 13/15 任一 earliest seam 或 ledger reserve/start/commit/close 未重验 current external anchor；
 - 缺少该阶段明确用户授权，permit 不存在/失效/已消费，或调用/时间上限无法强制；
 - Canary 非 PASS：e4 terminal，Screen 不得开始；
 - Screen 任一调用无法归因、计数不守恒、超过 40，或出现未预注册 adaptive retry；
@@ -319,10 +348,12 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
 设计实施完成的本地标准是：e4 live validator only、e3 historical-only/readiness-v2 historical parser、
 Receipt v3/per-trial root、global external-execution lock、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
-和 operator risk acceptance 均有正负 TDD 覆盖；完整 Stage-D 测试、compileall、traceability、active migration、
+和 operator risk acceptance 均有正负 TDD 覆盖；Task 8.5 的 local authority-backed anchor/active-state 协议覆盖
+null/same-UID/caller 伪造/stale/全量本地 rollback/old-head replay/crash-window/e3-release/second-allowlist/exact-binding
+负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
-随后无 runtime delta。Task 9 review 只绑定 post-unlock commit；其派生摘要均从该 tree 重算，且摘要 fixture
-不进入 runtime closure。
+随后无 runtime delta。Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
+fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。
 
 本轮外部终点的标准是：exact frozen e4 在各自独立授权下完成 1 Canary 和至多 40 Screen calls，
 Screen 证据被独立复核，随后记录 mandatory STOP。没有实际执行及证据前，任何文档不得把对应状态
