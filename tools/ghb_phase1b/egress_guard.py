@@ -33,12 +33,15 @@ from typing import Callable, Mapping, Sequence
 if __package__:
     from .egress_receipt import (
         EGRESS_RECEIPT_RECORD_TYPE,
+        EGRESS_RECEIPT_V3_RECORD_TYPE,
         RECEIPT_COUNTER_FIELDS,
         RECEIPT_LIMIT_FIELDS,
         EgressAttemptBinding,
+        EgressAttemptBindingV3,
         EgressReceiptError,
         egress_receipt_self_digest,
         validate_egress_receipt_v2,
+        validate_egress_receipt_v3,
     )
 else:  # Standalone proxy-bridge child; HostEgressGuard fails closed below.
     EGRESS_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v2"
@@ -118,6 +121,20 @@ def _validated_route(value: Mapping[str, object]) -> dict[str, object]:
     return dict(route)
 
 
+def _validated_dormant_e4_route(value: object) -> dict[str, object]:
+    if type(value) is not dict:
+        raise EgressGuardError("dormant e4 egress guard Auth Route is invalid")
+    try:
+        from .auth_route import validate_dormant_e4_auth_route_contract
+
+        route = validate_dormant_e4_auth_route_contract(value)
+    except Exception:
+        raise EgressGuardError(
+            "dormant e4 egress guard Auth Route is invalid"
+        ) from None
+    return dict(route)
+
+
 def egress_guard_digest(value: Mapping[str, object]) -> str:
     """Digest the policy without trusting a producer-supplied self digest."""
 
@@ -136,10 +153,7 @@ def egress_guard_receipt_digest(value: Mapping[str, object]) -> str:
         raise EgressGuardError(str(error)) from error
 
 
-def egress_guard_record(
-    *, auth_route_contract: Mapping[str, object]
-) -> dict[str, object]:
-    route = _validated_route(auth_route_contract)
+def _egress_guard_record_from_route(route: dict[str, object]) -> dict[str, object]:
     expected_target = {
         "scheme": "https",
         "host": route["connect_host"],
@@ -183,6 +197,80 @@ def egress_guard_record(
     }
     record["self_digest"] = egress_guard_digest(record)
     return record
+
+
+def egress_guard_record(
+    *, auth_route_contract: Mapping[str, object]
+) -> dict[str, object]:
+    return _egress_guard_record_from_route(_validated_route(auth_route_contract))
+
+
+def dormant_e4_egress_guard_record(
+    *, auth_route_contract: object
+) -> dict[str, object]:
+    """Build the unchanged v2 network policy against a dormant e4 route."""
+
+    return _egress_guard_record_from_route(
+        _validated_dormant_e4_route(auth_route_contract)
+    )
+
+
+def build_dormant_e4_guard_receipt_v3(
+    *, auth_route_contract: object, attempt_binding: object
+) -> dict[str, object]:
+    """Build one closed zero-network Receipt v3 for the locked fake harness."""
+
+    if type(attempt_binding) is not EgressAttemptBindingV3:
+        raise EgressGuardError("dormant e4 attempt binding is invalid")
+    route = _validated_dormant_e4_route(auth_route_contract)
+    if attempt_binding.auth_route_contract_digest != route["self_digest"]:
+        raise EgressGuardError("dormant e4 attempt Auth Route drifted")
+    policy = dormant_e4_egress_guard_record(auth_route_contract=route)
+    host_socket = policy["host_socket"]
+    if type(host_socket) is not dict:  # pragma: no cover - builder invariant
+        raise EgressGuardError("dormant e4 guard limits are invalid")
+    counters = {field: 0 for field in RECEIPT_COUNTER_FIELDS}
+    receipt: dict[str, object] = {
+        "record_type": EGRESS_RECEIPT_V3_RECORD_TYPE,
+        "schema_version": 3,
+        "guard_id": EGRESS_GUARD_ID,
+        "guard_instance_id": "sha256:" + hashlib.sha256(
+            (
+                f"dormant-e4:{attempt_binding.ledger_attempt_ordinal}:"
+                f"{attempt_binding.evidence_root_digest}"
+            ).encode("ascii")
+        ).hexdigest(),
+        "experiment_generation": attempt_binding.experiment_generation,
+        "authorization_id": attempt_binding.authorization_id,
+        "authorization_scope_digest": attempt_binding.authorization_scope_digest,
+        "single_use_nonce_digest": attempt_binding.single_use_nonce_digest,
+        "boundary_digest": attempt_binding.boundary_digest,
+        "auth_route_contract_digest": attempt_binding.auth_route_contract_digest,
+        "policy_digest": policy["self_digest"],
+        "authorization_phase": attempt_binding.authorization_phase,
+        "trial_id_digest": attempt_binding.trial_id_digest,
+        "call_index": attempt_binding.call_index,
+        "schedule_digest": attempt_binding.schedule_digest,
+        "ledger_attempt_ordinal": attempt_binding.ledger_attempt_ordinal,
+        "evidence_root_digest": attempt_binding.evidence_root_digest,
+        "state": "closed",
+        "limits": {field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS},
+        "counters": counters,
+        "self_digest": "",
+    }
+    receipt["self_digest"] = egress_receipt_self_digest(receipt)
+    try:
+        validate_egress_receipt_v3(
+            receipt,
+            expected_binding=attempt_binding,
+            expected_policy_digest=str(policy["self_digest"]),
+            expected_limits={
+                field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
+            },
+        )
+    except EgressReceiptError as error:  # pragma: no cover - builder invariant
+        raise EgressGuardError(str(error)) from error
+    return receipt
 
 
 def validate_egress_guard_record(

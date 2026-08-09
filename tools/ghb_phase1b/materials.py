@@ -215,7 +215,7 @@ _FORBIDDEN_KEYS = frozenset(
     }
 )
 _FORBIDDEN_VALUE = re.compile(
-    r"(?i)(?:bearer\s+|sk-[a-z0-9]|-----begin|api[_-]?key\s*[:=]|access[_-]?token\s*[:=])"
+    r"(?i)(?:bearer\s+|(?<![a-z0-9])sk-[a-z0-9]|-----begin|api[_-]?key\s*[:=]|access[_-]?token\s*[:=])"
 )
 
 
@@ -872,6 +872,66 @@ def validate_materials_draft(value: object) -> dict[str, object]:
     return _validate_materials(value, verify_host_artifacts=False)
 
 
+def validate_dormant_e4_materials(
+    value: object,
+    *,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+) -> dict[str, object]:
+    """Validate one credential-free e4 runtime draft without host or live reads."""
+
+    try:
+        snapshot = _snapshot_exact_material_json(value)
+        if type(snapshot) is not dict or set(snapshot) != {
+            "authorization_packet",
+            "validation_context",
+            "route_readiness",
+            "readiness_manifest",
+        }:
+            raise MaterialsError("dormant e4 materials fields are not closed")
+        _scan_non_secret(snapshot)
+        from .live_boundary import validate_dormant_e4_boundary
+        from .readiness_manifest import validate_dormant_e4_readiness_bundle
+
+        boundary = validate_dormant_e4_boundary(
+            authorization_packet=snapshot["authorization_packet"],
+            validation_context=snapshot["validation_context"],
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
+        )
+        context = snapshot["validation_context"]
+        if type(context) is not dict:
+            raise MaterialsError("dormant e4 validation context is invalid")
+        bundle = validate_dormant_e4_readiness_bundle(
+            route_readiness=snapshot["route_readiness"],
+            readiness_manifest=snapshot["readiness_manifest"],
+            phase_manifest=context["manifest"],
+            authorization_packet=snapshot["authorization_packet"],
+        )
+        if boundary["execution_locked"] is not True or boundary["permit_issued"] is not False:
+            raise MaterialsError("dormant e4 materials unexpectedly authorize execution")
+        result = dict(bundle)
+        result.update(
+            {
+                "record_type": "stage_d_dormant_e4_runtime_materials_v1",
+                "credential_material": "excluded",
+                "provider_evidence_status": "backend-and-epoch-unavailable",
+                "claim": "short-lived-same-route-risk-accepted-not-provider-freshness-or-backend-identity",
+                "provider_calls": 0,
+                "credentials_read": False,
+                "current_pass": False,
+                "status": "prepared-not-authorized",
+                "execution_locked": True,
+            }
+        )
+        result["self_digest"] = canonical_material_digest(result)
+        return result
+    except MaterialsError:
+        raise
+    except Exception:
+        raise MaterialsError("dormant e4 materials are invalid") from None
+
+
 def validate_materials_runtime(value: object) -> dict[str, object]:
     """Validate materials against the current host before live execution.
 
@@ -915,6 +975,7 @@ __all__ = [
     "canonical_material_digest",
     "load_materials_template",
     "validate_materials_draft",
+    "validate_dormant_e4_materials",
     "validate_operator_materials",
     "validate_materials_runtime",
 ]

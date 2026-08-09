@@ -7,6 +7,7 @@ import hashlib
 import re
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Mapping, Protocol
 
@@ -16,7 +17,31 @@ from .adapter import (
     AuthorizedCommandAdapter,
     CommandAdapter,
     ZeroModelFakeAdapter,
+    _run_dormant_e4_locked_adapter,
 )
+from .egress_receipt import (
+    EgressAttemptBindingV3,
+    RECEIPT_LIMIT_FIELDS,
+    validate_egress_receipt_v3,
+)
+from .egress_guard import dormant_e4_egress_guard_record
+from .execution_ledger import (
+    ExecutionLedgerError,
+    close_execution_phase,
+    commit_attempt,
+    create_execution_ledger,
+    load_execution_ledger,
+    mark_invocation_started,
+    open_execution_phase,
+    recover_orphan_attempts,
+    reserve_attempt,
+)
+from .trial_evidence import (
+    TrialEvidenceError,
+    allocate_trial_evidence_root,
+    read_trial_evidence_file,
+)
+from .live_boundary import validate_dormant_e4_boundary
 from .evidence import append_record, write_report
 from .live_boundary import LiveRunPermit, authorize_live_run
 from .frozen_inputs import (
@@ -44,6 +69,377 @@ class CoordinatorError(ValueError):
 
 
 FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
+
+
+@dataclass(frozen=True, slots=True)
+class _DormantE4LockedAttempt:
+    """One exact, predeclared fake-upstream result for the locked harness."""
+
+    slot_id: str
+    result: AgentRun
+    replacement_of: int | None = None
+
+    def __post_init__(self) -> None:
+        result = self.result
+        if (
+            type(self.slot_id) is not str
+            or not self.slot_id
+            or type(result) is not AgentRun
+            or (
+                self.replacement_of is not None
+                and (
+                    type(self.replacement_of) is not int
+                    or self.replacement_of < 1
+                )
+            )
+        ):
+            raise CoordinatorError("dormant e4 attempt plan is invalid")
+        if (
+            (result.return_code is not None and type(result.return_code) is not int)
+            or type(result.timed_out) is not bool
+            or type(result.stdout) is not bytes
+            or type(result.stderr) is not bytes
+            or type(result.wall_ms) is not int
+            or result.wall_ms < 0
+            or (result.token_usage is not None and type(result.token_usage) is not int)
+            or any(
+                item is not None and type(item) is not str
+                for item in (
+                    result.failure_domain,
+                    result.failure_stage,
+                    result.failure_code,
+                    result.failure_summary_digest,
+                )
+            )
+            or (
+                result.failure_retryable is not None
+                and type(result.failure_retryable) is not bool
+            )
+            or type(result.invocation_started) is not bool
+            or type(result.stderr_overflow) is not bool
+            or result.egress_receipt is not None
+            or result.egress_receipt_path is not None
+        ):
+            raise CoordinatorError("dormant e4 result fields are invalid")
+
+
+def _run_dormant_e4_locked_phase(
+    *,
+    authorization_packet: object,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+    ledger_root: Path,
+    generation_evidence_root: Path,
+    run_id: str,
+    attempts: tuple[_DormantE4LockedAttempt, ...],
+) -> dict[str, object]:
+    """Exercise the complete e4 path with exact fake results while live stays locked."""
+
+    phase = (
+        dict.get(authorization_packet, "authorization_phase")
+        if type(authorization_packet) is dict
+        else None
+    )
+    if type(phase) is str and phase == "formal":
+        raise CoordinatorError(FORMAL_EXECUTION_DENIAL)
+    if type(attempts) is not tuple or any(
+        type(item) is not _DormantE4LockedAttempt for item in attempts
+    ):
+        raise CoordinatorError("dormant e4 attempts must be an exact tuple")
+    if (
+        type(ledger_root) is not type(Path())
+        or type(generation_evidence_root) is not type(Path())
+        or type(run_id) is not str
+        or not run_id
+    ):
+        raise CoordinatorError("dormant e4 harness paths are invalid")
+    try:
+        boundary = validate_dormant_e4_boundary(
+            authorization_packet=authorization_packet,
+            validation_context=validation_context,
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
+        )
+        if boundary["execution_locked"] is not True or boundary["permit_issued"] is not False:
+            raise CoordinatorError("dormant e4 boundary unexpectedly became executable")
+        packet = authorization_packet
+        context = validation_context
+        if type(packet) is not dict or type(context) is not dict:
+            raise CoordinatorError("dormant e4 packet context is invalid")
+        phase = packet["authorization_phase"]
+        if phase not in {"canary", "screen"}:
+            raise CoordinatorError("dormant e4 execution phase is invalid")
+        header = context["ledger_header"]
+        route = context["route_contract"]
+        if type(header) is not dict or type(route) is not dict:
+            raise CoordinatorError("dormant e4 runtime bindings are invalid")
+        schedule_slots_value = header["schedule_slots"]
+        if type(schedule_slots_value) is not list or any(
+            type(slot) is not str for slot in schedule_slots_value
+        ):
+            raise CoordinatorError("dormant e4 ledger schedule is invalid")
+        schedule_slots = tuple(schedule_slots_value)
+        planned_slots = tuple(item.slot_id for item in attempts)
+        if set(planned_slots) != set(schedule_slots) or any(
+            planned_slots.count(slot) not in {1, 2} for slot in schedule_slots
+        ):
+            raise CoordinatorError("dormant e4 attempts do not cover the exact schedule")
+        permit_digest = packet["self_digest"]
+        schedule_digest = header["schedule_digest"]
+        create_execution_ledger(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+            schedule_slots=schedule_slots,
+            schedule_digest=str(schedule_digest),
+            permit_digest=str(permit_digest),
+            generation_call_count_before_phase=int(
+                header["generation_call_count_before_phase"]
+            ),
+        )
+        open_execution_phase(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+        )
+        receipt_digests: list[str] = []
+        for call_index, plan in enumerate(attempts, 1):
+            attempt_trial_id = (
+                plan.slot_id.replace("/", "--") + f"--attempt-{call_index}"
+            )
+            sealed_root = allocate_trial_evidence_root(
+                generation_root=generation_evidence_root,
+                authorization_phase=str(phase),
+                run_id=run_id,
+                call_index=call_index,
+                trial_id=attempt_trial_id,
+            )
+            reserved = reserve_attempt(
+                root=ledger_root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase=str(phase),
+                slot_id=plan.slot_id,
+                permit_digest=str(permit_digest),
+                evidence_root_digest=sealed_root.root_digest,
+                replacement_of=plan.replacement_of,
+            )
+            ordinal = reserved["attempt_ordinal"]
+            if type(ordinal) is not int:  # pragma: no cover - ledger invariant
+                raise CoordinatorError("dormant e4 ledger ordinal is invalid")
+            binding = EgressAttemptBindingV3(
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_id=str(packet["authorization_id"]),
+                authorization_scope_digest=str(packet["authorization_scope_digest"]),
+                single_use_nonce_digest=str(packet["single_use_nonce_digest"]),
+                boundary_digest=str(packet["self_digest"]),
+                auth_route_contract_digest=str(route["self_digest"]),
+                authorization_phase=str(phase),
+                trial_id_digest=sealed_root.trial_id_digest,
+                call_index=call_index,
+                schedule_digest=str(schedule_digest),
+                ledger_attempt_ordinal=ordinal,
+                evidence_root_digest=sealed_root.root_digest,
+            )
+            workspace = sealed_root.root / "workspace"
+            workspace.mkdir(mode=0o700)
+            request = AgentRequest(
+                trial_id=attempt_trial_id,
+                workspace=workspace,
+                prompt=b"dormant-e4-zero-model-fixture",
+                timeout_seconds=1,
+                environment={},
+                attempt_binding=binding,
+                evidence_root=sealed_root.root,
+            )
+            if plan.result.invocation_started is True:
+                mark_invocation_started(
+                    root=ledger_root,
+                    experiment_generation=str(packet["experiment_generation"]),
+                    authorization_phase=str(phase),
+                    attempt_ordinal=ordinal,
+                )
+            completed = _run_dormant_e4_locked_adapter(
+                request,
+                result=plan.result,
+                auth_route_contract=route,
+            )
+            receipt_digest: str | None = None
+            if completed.egress_receipt_path is not None:
+                receipt_payload = read_trial_evidence_file(
+                    sealed_root, "egress/guard-receipt-v3.json"
+                )
+                receipt_value = json.loads(receipt_payload)
+                policy = dormant_e4_egress_guard_record(
+                    auth_route_contract=route
+                )
+                host_socket = policy["host_socket"]
+                if type(host_socket) is not dict:
+                    raise CoordinatorError("dormant e4 guard limits are invalid")
+                receipt_validation = validate_egress_receipt_v3(
+                    receipt_value,
+                    expected_binding=binding,
+                    expected_policy_digest=str(policy["self_digest"]),
+                    expected_limits={
+                        field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
+                    },
+                    artifact_bytes=receipt_payload,
+                )
+                receipt_digest = receipt_validation.self_digest
+                receipt_digests.append(receipt_digest)
+            if completed.invocation_started is False:
+                outcome = "infrastructure_failure"
+                failure_stage = "pre-popen"
+                proof_digest = completed.failure_summary_digest
+                popen_attempted = False
+            elif completed.return_code == 0 and completed.failure_domain is None:
+                outcome = "success"
+                failure_stage = None
+                proof_digest = None
+                popen_attempted = True
+            else:
+                outcome = (
+                    "provider_failure"
+                    if completed.failure_domain == "provider"
+                    else "infrastructure_failure"
+                    if completed.failure_domain == "infra"
+                    else "validation_failure"
+                )
+                failure_stage = completed.failure_stage or "post-popen"
+                proof_digest = None
+                popen_attempted = True
+            diagnostic_digest = _json_digest(
+                {
+                    "attempt_ordinal": ordinal,
+                    "failure_code": completed.failure_code,
+                    "failure_stage": failure_stage,
+                    "outcome": outcome,
+                    "receipt_digest": receipt_digest,
+                }
+            )
+            commit_attempt(
+                root=ledger_root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase=str(phase),
+                attempt_ordinal=ordinal,
+                outcome=outcome,
+                invocation_started=completed.invocation_started,
+                popen_attempted=popen_attempted,
+                failure_stage=failure_stage,
+                proof_digest=proof_digest,
+                receipt_digest=receipt_digest,
+                diagnostic_digest=diagnostic_digest,
+            )
+        ledger = close_execution_phase(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+        )
+        return {
+            "record_type": "stage_d_dormant_e4_locked_phase_aggregate_v1",
+            "schema_version": 1,
+            "experiment_generation": packet["experiment_generation"],
+            "authorization_phase": phase,
+            "packet_digest": packet["self_digest"],
+            "manifest_digest": packet["manifest_digest"],
+            "operator_risk_acceptance_digest": packet[
+                "operator_risk_acceptance_digest"
+            ],
+            "operator_risk_review_digest": packet["operator_risk_review_digest"],
+            "schedule_digest": packet["schedule_digest"],
+            "decision_contracts_digest": packet["decision_contracts_digest"],
+            "receipt_count": len(receipt_digests),
+            "receipt_digests": receipt_digests,
+            "ledger_digest": ledger["self_digest"],
+            "attempt_record_count": ledger["attempt_record_count"],
+            "conservative_model_call_count": ledger[
+                "conservative_model_call_count"
+            ],
+            "phase_state": ledger["phase_state"],
+            "execution_locked": True,
+        }
+    except CoordinatorError:
+        raise
+    except (ExecutionLedgerError, TrialEvidenceError, OSError, ValueError) as error:
+        raise CoordinatorError("dormant e4 locked phase failed closed") from error
+
+
+def _recover_dormant_e4_locked_phase(
+    *,
+    authorization_packet: object,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+    ledger_root: Path,
+) -> dict[str, object]:
+    """Recover only packet-bound orphan attempts after a real worker restart."""
+
+    phase = (
+        dict.get(authorization_packet, "authorization_phase")
+        if type(authorization_packet) is dict
+        else None
+    )
+    if type(phase) is str and phase == "formal":
+        raise CoordinatorError(FORMAL_EXECUTION_DENIAL)
+    try:
+        boundary = validate_dormant_e4_boundary(
+            authorization_packet=authorization_packet,
+            validation_context=validation_context,
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
+        )
+        if boundary["execution_locked"] is not True or boundary["permit_issued"] is not False:
+            raise CoordinatorError("dormant e4 boundary unexpectedly became executable")
+        if (
+            type(authorization_packet) is not dict
+            or type(validation_context) is not dict
+            or type(ledger_root) is not type(Path())
+        ):
+            raise CoordinatorError("dormant e4 recovery input is invalid")
+        packet = authorization_packet
+        context = validation_context
+        header = context["ledger_header"]
+        if type(header) is not dict or phase not in {"canary", "screen"}:
+            raise CoordinatorError("dormant e4 recovery binding is invalid")
+        state = load_execution_ledger(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+        )
+        if (
+            state["permit_digest"] != packet["self_digest"]
+            or state["schedule_digest"] != header["schedule_digest"]
+            or state["schedule_slots"] != header["schedule_slots"]
+            or state["phase_state"] != "open"
+        ):
+            raise CoordinatorError("dormant e4 recovery provenance drifted")
+        recovered = recover_orphan_attempts(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+        )
+        state = load_execution_ledger(
+            root=ledger_root,
+            experiment_generation=str(packet["experiment_generation"]),
+            authorization_phase=str(phase),
+        )
+        return {
+            "record_type": "stage_d_dormant_e4_recovery_result_v1",
+            "schema_version": 1,
+            "experiment_generation": packet["experiment_generation"],
+            "authorization_phase": phase,
+            "packet_digest": packet["self_digest"],
+            "ledger_digest": state["self_digest"],
+            "recovered_attempt_ordinals": list(recovered),
+            "conservative_model_call_count": state[
+                "conservative_model_call_count"
+            ],
+            "execution_locked": True,
+        }
+    except CoordinatorError:
+        raise
+    except (ExecutionLedgerError, OSError, ValueError) as error:
+        raise CoordinatorError("dormant e4 recovery failed closed") from error
 
 
 @dataclass(frozen=True, slots=True)

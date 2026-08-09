@@ -20,11 +20,18 @@ from tools.ghb_phase1b.adapter import (
     AgentRun,
     AuthorizedCommandAdapter,
     CommandAdapter,
+    _run_dormant_e4_locked_adapter,
 )
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.egress_guard import EgressGuardError, HostEgressGuard
-from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding, EgressReceiptError
+from tools.ghb_phase1b.egress_receipt import (
+    EgressAttemptBinding,
+    EgressAttemptBindingV3,
+    EgressReceiptError,
+)
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_e4_route_contract
+from tools.ghb_phase1b.trial_evidence import allocate_trial_evidence_root
 from tools.ghb_phase1b import process_supervisor
 from tools.ghb_phase1b.sandbox_runtime import (
     build_sandbox_argv,
@@ -1452,6 +1459,109 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(result.timed_out)
         self.assertEqual(result.failure_domain, "candidate")
         self.assertFalse(escaped.exists())
+
+    def test_dormant_e4_adapter_persists_v3_receipt_with_explicit_root_and_ordinal(self) -> None:
+        digest = "sha256:" + "1" * 64
+        route = _dormant_e4_route_contract()
+        with tempfile.TemporaryDirectory() as raw:
+            generation_root = Path(raw) / "evidence"
+            generation_root.mkdir(mode=0o700)
+            sealed = allocate_trial_evidence_root(
+                generation_root=generation_root,
+                authorization_phase="screen",
+                run_id="adapter-run",
+                call_index=1,
+                trial_id="screen-slot-1",
+            )
+            workspace = sealed.root / "workspace"
+            workspace.mkdir(mode=0o700)
+            binding = EgressAttemptBindingV3(
+                experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                authorization_id="dormant-screen",
+                authorization_scope_digest=digest,
+                single_use_nonce_digest=digest,
+                boundary_digest=digest,
+                auth_route_contract_digest=str(route["self_digest"]),
+                authorization_phase="screen",
+                trial_id_digest=sealed.trial_id_digest,
+                call_index=1,
+                schedule_digest=digest,
+                ledger_attempt_ordinal=7,
+                evidence_root_digest=sealed.root_digest,
+            )
+            result = _run_dormant_e4_locked_adapter(
+                AgentRequest(
+                    "screen-slot-1", workspace, b"prompt", 1, {},
+                    attempt_binding=binding, evidence_root=sealed.root,
+                ),
+                result=AgentRun(
+                    0, False, b"ok", b"", 1, 1, None,
+                    invocation_started=True,
+                ),
+                auth_route_contract=route,
+            )
+            self.assertIsNotNone(result.egress_receipt_path)
+            receipt = json.loads(result.egress_receipt_path.read_text(encoding="utf-8"))
+        self.assertEqual(receipt["schema_version"], 3)
+        self.assertEqual(receipt["ledger_attempt_ordinal"], 7)
+        self.assertEqual(receipt["evidence_root_digest"], sealed.root_digest)
+        self.assertEqual(receipt["trial_id_digest"], sealed.trial_id_digest)
+
+    def test_dormant_e4_adapter_rejects_behavior_bearing_result_without_callbacks(self) -> None:
+        class BehaviorString(str):
+            def __new__(cls, value: str):
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+        hostile = BehaviorString("provider")
+        result = AgentRun(
+            1, False, b"", b"", 1, None, hostile,
+            "provider", "provider_failure", "sha256:" + "9" * 64, False,
+            invocation_started=True,
+        )
+        digest = "sha256:" + "1" * 64
+        route = _dormant_e4_route_contract()
+        with tempfile.TemporaryDirectory() as raw:
+            generation_root = Path(raw) / "evidence"
+            generation_root.mkdir(mode=0o700)
+            sealed = allocate_trial_evidence_root(
+                generation_root=generation_root,
+                authorization_phase="screen",
+                run_id="behavior-result",
+                call_index=1,
+                trial_id="screen-slot-1",
+            )
+            workspace = sealed.root / "workspace"
+            workspace.mkdir(mode=0o700)
+            binding = EgressAttemptBindingV3(
+                experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                authorization_id="dormant-screen",
+                authorization_scope_digest=digest,
+                single_use_nonce_digest=digest,
+                boundary_digest=digest,
+                auth_route_contract_digest=str(route["self_digest"]),
+                authorization_phase="screen",
+                trial_id_digest=sealed.trial_id_digest,
+                call_index=1,
+                schedule_digest=digest,
+                ledger_attempt_ordinal=7,
+                evidence_root_digest=sealed.root_digest,
+            )
+            with self.assertRaises(AdapterError):
+                _run_dormant_e4_locked_adapter(
+                    AgentRequest(
+                        "screen-slot-1", workspace, b"prompt", 1, {},
+                        attempt_binding=binding, evidence_root=sealed.root,
+                    ),
+                    result=result,
+                    auth_route_contract=route,
+                )
+        self.assertEqual(hostile.callback_count, 0)
 
 
 if __name__ == "__main__":

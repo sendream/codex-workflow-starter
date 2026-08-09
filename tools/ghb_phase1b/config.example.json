@@ -49,5 +49,22 @@
   "token_accounting": "measured-or-unavailable",
   "screen_trial_cap": 40,
   "formal_trial_cap": 120,
-  "credential_material": "excluded"
+  "credential_material": "excluded",
+  "dormant_e4_runtime_draft": {
+    "record_type": "stage_d_dormant_e4_runtime_config_v1",
+    "schema_version": 1,
+    "status": "prepared-not-authorized",
+    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+    "authorization_phase": "operator-supplied-canary-or-screen",
+    "phase_packet_digest": "operator-supplied-after-freeze-gate",
+    "readiness_manifest_digest": "operator-supplied-after-freeze-gate",
+    "route_readiness_digest": "operator-supplied-after-freeze-gate",
+    "operator_risk_acceptance_digest": "operator-supplied-for-screen-only",
+    "operator_risk_review_digest": "operator-supplied-for-screen-only",
+    "schedule_digest": "operator-supplied-after-freeze-gate",
+    "decision_contracts_digest": "operator-supplied-after-freeze-gate",
+    "ledger_header_digest": "operator-supplied-after-freeze-gate",
+    "provider_calls": 0,
+    "execution_locked": true
+  }
 }

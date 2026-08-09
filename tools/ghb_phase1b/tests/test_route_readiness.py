@@ -15,6 +15,7 @@ from tools.ghb_phase1b.route_readiness import (
     check_route_readiness,
     parse_historical_route_readiness,
     validate_dormant_e4_route_readiness,
+    validate_dormant_e4_route_readiness_runtime,
     write_readiness_report,
 )
 from tools.ghb_phase1b.codex_bridge import (
@@ -201,6 +202,40 @@ def _argv(
 
 
 class RouteReadinessTests(unittest.TestCase):
+    def test_dormant_e4_runtime_readiness_requires_pass_and_exact_route_policy_guard(self) -> None:
+        value = _e4_readiness()
+        result = validate_dormant_e4_route_readiness_runtime(
+            value,
+            expected_auth_route_contract_digest=value["auth_route_contract_digest"],
+            expected_network_policy_digest=value["network_policy_digest"],
+            expected_egress_guard_digest=value["egress_guard_digest"],
+        )
+        self.assertEqual(result["digest"], value["digest"])
+        for field in (
+            "auth_route_contract_digest",
+            "network_policy_digest",
+            "egress_guard_digest",
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_dormant_e4_route_readiness_runtime(
+                    value,
+                    expected_auth_route_contract_digest=(
+                        "sha256:" + "0" * 64
+                        if field == "auth_route_contract_digest"
+                        else value["auth_route_contract_digest"]
+                    ),
+                    expected_network_policy_digest=(
+                        "sha256:" + "0" * 64
+                        if field == "network_policy_digest"
+                        else value["network_policy_digest"]
+                    ),
+                    expected_egress_guard_digest=(
+                        "sha256:" + "0" * 64
+                        if field == "egress_guard_digest"
+                        else value["egress_guard_digest"]
+                    ),
+                )
+
     def test_readiness_v2_is_historical_while_dormant_e4_requires_v3(self) -> None:
         e4 = _e4_readiness()
         historical = _historical_e3_readiness()

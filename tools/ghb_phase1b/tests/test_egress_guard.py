@@ -18,15 +18,18 @@ from tools.ghb_phase1b.egress_guard import (
     HostEgressGuard,
     _tls_client_hello_sni,
     _RECEIPT_LIMIT_FIELDS,
+    build_dormant_e4_guard_receipt_v3,
     egress_guard_digest,
     egress_guard_record,
     validate_connect_authority,
 )
 from tools.ghb_phase1b.egress_receipt import (
     EgressAttemptBinding,
+    EgressAttemptBindingV3,
     EgressReceiptError,
     validate_egress_receipt_v2,
 )
+from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_e4_route_contract
 from tools.ghb_phase1b.network_policy import (
     NetworkPolicyError,
     network_policy_cli_overrides,
@@ -85,6 +88,32 @@ def _validate_receipt(value: dict[str, object]) -> None:
 
 
 class EgressGuardTests(unittest.TestCase):
+    def test_dormant_e4_guard_receipt_is_v3_and_fully_attempt_bound(self) -> None:
+        digest = "sha256:" + "1" * 64
+        route = _dormant_e4_route_contract()
+        binding = EgressAttemptBindingV3(
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            authorization_id="dormant-screen",
+            authorization_scope_digest=digest,
+            single_use_nonce_digest=digest,
+            boundary_digest=digest,
+            auth_route_contract_digest=str(route["self_digest"]),
+            authorization_phase="screen",
+            trial_id_digest=digest,
+            call_index=2,
+            schedule_digest=digest,
+            ledger_attempt_ordinal=3,
+            evidence_root_digest=digest,
+        )
+        receipt = build_dormant_e4_guard_receipt_v3(
+            auth_route_contract=route, attempt_binding=binding
+        )
+        self.assertEqual(receipt["record_type"], "stage_d_egress_guard_receipt_v3")
+        self.assertEqual(receipt["authorization_phase"], "screen")
+        self.assertEqual(receipt["call_index"], 2)
+        self.assertEqual(receipt["ledger_attempt_ordinal"], 3)
+        self.assertEqual(receipt["state"], "closed")
+
     @staticmethod
     def _recv_until_closed(stream: socket.socket) -> bytes:
         stream.settimeout(2)

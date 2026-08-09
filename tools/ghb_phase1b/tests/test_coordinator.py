@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import os
 import tempfile
 import unittest
 import uuid
@@ -18,6 +19,9 @@ from tools.ghb_phase1b.adapter import (
 )
 from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
+    _DormantE4LockedAttempt,
+    _run_dormant_e4_locked_phase,
+    _recover_dormant_e4_locked_phase,
     TrialEvaluation,
     _adapter_boundary,
     _validate_screen_binding,
@@ -26,6 +30,13 @@ from tools.ghb_phase1b.coordinator import (
     run_formal,
     run_screen,
 )
+from tools.ghb_phase1b.execution_ledger import (
+    create_execution_ledger,
+    load_execution_ledger,
+    open_execution_phase,
+    reserve_attempt,
+)
+from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.schedule import DEFAULT_ARMS, DEFAULT_TASKS, build_screen_schedule
 from tools.ghb_phase1b.transport_canary import TransportCanaryResult
@@ -588,6 +599,337 @@ class CoordinatorTests(unittest.TestCase):
             )
         self.assertEqual(record["workspace_snapshot_digest"], "sha256:" + "d" * 64)
         self.assertEqual(record["workspace_snapshot_disposition"], "complete")
+
+
+class DormantE4LockedVerticalTests(unittest.TestCase):
+    @staticmethod
+    def _started_result(*, return_code: int = 0, stderr: bytes = b"") -> AgentRun:
+        failed = return_code != 0
+        return AgentRun(
+            return_code=return_code,
+            timed_out=False,
+            stdout=b'{"stage_d_usage":{"input_tokens":1,"output_tokens":1}}\n',
+            stderr=stderr,
+            wall_ms=1,
+            token_usage=2,
+            failure_domain="provider" if failed else None,
+            failure_stage="provider" if failed else None,
+            failure_code="provider_failure" if failed else None,
+            failure_summary_digest=("sha256:" + "9" * 64) if failed else None,
+            failure_retryable=False if failed else None,
+            invocation_started=True,
+        )
+
+    def test_internal_screen_wires_40_unique_roots_receipts_and_ledger_ordinals(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        slots = tuple(slot["slot_id"] for slot in context["schedule"]["slots"])
+        attempts = tuple(
+            _DormantE4LockedAttempt(slot_id=slot, result=self._started_result())
+            for slot in slots
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger_root = root / "ledger"
+            evidence_root = root / "evidence"
+            ledger_root.mkdir(mode=0o700)
+            evidence_root.mkdir(mode=0o700)
+            aggregate = _run_dormant_e4_locked_phase(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                ledger_root=ledger_root,
+                generation_evidence_root=evidence_root,
+                run_id="screen-run",
+                attempts=attempts,
+            )
+            ledger = load_execution_ledger(
+                root=ledger_root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase="screen",
+            )
+            roots = tuple(
+                evidence_root.glob("screen/screen-run/[0-9][0-9][0-9]-*")
+            )
+
+        self.assertEqual(ledger["phase_state"], "closed")
+        self.assertEqual(ledger["attempt_record_count"], 40)
+        self.assertEqual(ledger["conservative_model_call_count"], 40)
+        self.assertEqual(len(roots), 40)
+        self.assertEqual(len({item["evidence_root_digest"] for item in ledger["attempts"]}), 40)
+        self.assertEqual(
+            [item["attempt_ordinal"] for item in ledger["attempts"]], list(range(1, 41))
+        )
+        self.assertEqual(aggregate["receipt_count"], 40)
+        self.assertEqual(len(set(aggregate["receipt_digests"])), 40)
+        self.assertEqual(aggregate["ledger_digest"], ledger["self_digest"])
+        serialized = json.dumps(aggregate, sort_keys=True)
+        self.assertNotIn("stdout", serialized)
+        self.assertNotIn("stderr", serialized)
+        self.assertNotIn("token", serialized)
+
+    def test_internal_screen_retains_pre_popen_failure_and_one_replacement(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        slots = tuple(slot["slot_id"] for slot in context["schedule"]["slots"])
+        pre_popen = AgentRun(
+            None, False, b"", b"secret=must-not-enter-aggregate", 0, None, "infra",
+            "pre-popen", "sandbox_setup_failed", "sha256:" + "8" * 64, True,
+            invocation_started=False,
+        )
+        plans = [
+            _DormantE4LockedAttempt(slot_id=slots[0], result=pre_popen),
+            _DormantE4LockedAttempt(
+                slot_id=slots[0], result=self._started_result(), replacement_of=1
+            ),
+        ]
+        plans.extend(
+            _DormantE4LockedAttempt(slot_id=slot, result=self._started_result())
+            for slot in slots[1:]
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            aggregate = _run_dormant_e4_locked_phase(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                ledger_root=root / "ledger",
+                generation_evidence_root=root / "evidence",
+                run_id="replacement-run",
+                attempts=tuple(plans),
+            )
+            ledger = load_execution_ledger(
+                root=root / "ledger",
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase="screen",
+            )
+        self.assertEqual(ledger["attempt_record_count"], 41)
+        self.assertEqual(ledger["conservative_model_call_count"], 40)
+        self.assertEqual(ledger["attempts"][0]["outcome"], "infrastructure_failure")
+        self.assertEqual(ledger["attempts"][1]["replacement_of"], 1)
+        self.assertNotIn("must-not-enter", json.dumps(aggregate, sort_keys=True))
+
+    def test_internal_harness_is_fail_closed_for_formal_and_not_idempotently_replayable(self) -> None:
+        formal_packet, formal_context, formal_scope = _dormant_packet_case("formal")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with self.assertRaisesRegex(CoordinatorError, "^formal-disabled-this-round$"):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=formal_packet,
+                    validation_context=formal_context,
+                    expected_authorization_scope_digest=formal_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="formal-run",
+                    attempts=(),
+                )
+
+            packet, context, expected_scope = _dormant_packet_case("canary")
+            slot = context["ledger_header"]["schedule_slots"][0]
+            kwargs = dict(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                ledger_root=root / "ledger",
+                generation_evidence_root=root / "evidence",
+                run_id="canary-run",
+                attempts=(
+                    _DormantE4LockedAttempt(slot_id=slot, result=self._started_result()),
+                ),
+            )
+            _run_dormant_e4_locked_phase(**kwargs)
+            with self.assertRaises(CoordinatorError):
+                _run_dormant_e4_locked_phase(**kwargs)
+
+    def test_internal_canary_maps_every_terminal_outcome_and_marks_before_adapter(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        slot = context["ledger_header"]["schedule_slots"][0]
+        cases = (
+            ("success", self._started_result(), "success", True),
+            (
+                "provider",
+                self._started_result(return_code=1),
+                "provider_failure",
+                True,
+            ),
+            (
+                "infra",
+                AgentRun(
+                    1, False, b"", b"", 1, None, "infra", "post-popen",
+                    "sandbox_failure", "sha256:" + "7" * 64, False,
+                    invocation_started=True,
+                ),
+                "infrastructure_failure",
+                True,
+            ),
+            (
+                "validation",
+                AgentRun(
+                    1, False, b"", b"", 1, None, "candidate", "parse",
+                    "invalid_output", "sha256:" + "6" * 64, False,
+                    invocation_started=True,
+                ),
+                "validation_failure",
+                True,
+            ),
+            (
+                "pre-popen",
+                AgentRun(
+                    None, False, b"", b"", 0, None, "infra", "pre-popen",
+                    "sandbox_setup_failed", "sha256:" + "5" * 64, True,
+                    invocation_started=False,
+                ),
+                "infrastructure_failure",
+                False,
+            ),
+        )
+        real_adapter = coordinator_module._run_dormant_e4_locked_adapter
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            for label, result, expected_outcome, expected_started in cases:
+                with self.subTest(label=label):
+                    ledger_root = root / label / "ledger"
+                    evidence_root = root / label / "evidence"
+                    ledger_root.mkdir(parents=True, mode=0o700)
+                    evidence_root.mkdir(parents=True, mode=0o700)
+
+                    def assert_marked_before_adapter(*args: object, **kwargs: object) -> AgentRun:
+                        state = load_execution_ledger(
+                            root=ledger_root,
+                            experiment_generation=str(packet["experiment_generation"]),
+                            authorization_phase="canary",
+                        )
+                        self.assertIs(
+                            state["attempts"][0]["invocation_started"],
+                            True if expected_started else None,
+                        )
+                        return real_adapter(*args, **kwargs)
+
+                    with mock.patch.object(
+                        coordinator_module,
+                        "_run_dormant_e4_locked_adapter",
+                        side_effect=assert_marked_before_adapter,
+                    ):
+                        _run_dormant_e4_locked_phase(
+                            authorization_packet=packet,
+                            validation_context=context,
+                            expected_authorization_scope_digest=expected_scope,
+                            verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                            ledger_root=ledger_root,
+                            generation_evidence_root=evidence_root,
+                            run_id=f"{label}-run",
+                            attempts=(_DormantE4LockedAttempt(slot, result),),
+                        )
+                    state = load_execution_ledger(
+                        root=ledger_root,
+                        experiment_generation=str(packet["experiment_generation"]),
+                        authorization_phase="canary",
+                    )
+                    self.assertEqual(state["attempts"][0]["outcome"], expected_outcome)
+                    self.assertEqual(
+                        state["attempts"][0]["receipt_digest"] is not None,
+                        expected_started,
+                    )
+
+    def test_internal_harness_snapshots_packet_without_behavior_callbacks(self) -> None:
+        class BehaviorPacket(dict[str, object]):
+            def __init__(self, value: dict[str, object]) -> None:
+                super().__init__(value)
+                self.callback_count = 0
+
+            def __getitem__(self, key: str) -> object:
+                self.callback_count += 1
+                raise RuntimeError("packet callback must not run")
+
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        hostile = BehaviorPacket(packet)
+        slot = context["ledger_header"]["schedule_slots"][0]
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with self.assertRaises(CoordinatorError):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=hostile,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="callback-free",
+                    attempts=(
+                        _DormantE4LockedAttempt(slot, self._started_result()),
+                    ),
+                )
+        self.assertEqual(hostile.callback_count, 0)
+
+    def test_internal_recovery_revalidates_packet_and_conservatively_closes_orphan(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        header = context["ledger_header"]
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "ledger"
+            root.mkdir(mode=0o700)
+            create_execution_ledger(
+                root=root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase="screen",
+                schedule_slots=tuple(header["schedule_slots"]),
+                schedule_digest=str(header["schedule_digest"]),
+                permit_digest=str(packet["self_digest"]),
+                generation_call_count_before_phase=1,
+            )
+            open_execution_phase(
+                root=root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase="screen",
+            )
+            child = os.fork()
+            if child == 0:
+                try:
+                    reserve_attempt(
+                        root=root,
+                        experiment_generation=str(packet["experiment_generation"]),
+                        authorization_phase="screen",
+                        slot_id=header["schedule_slots"][0],
+                        permit_digest=str(packet["self_digest"]),
+                        evidence_root_digest="sha256:" + "7" * 64,
+                    )
+                except BaseException:
+                    os._exit(2)
+                os._exit(0)
+            _pid, status = os.waitpid(child, 0)
+            self.assertEqual(os.WEXITSTATUS(status), 0)
+            recovered = _recover_dormant_e4_locked_phase(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                ledger_root=root,
+            )
+            state = load_execution_ledger(
+                root=root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase="screen",
+            )
+            with self.assertRaises(CoordinatorError):
+                _recover_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root,
+                )
+        self.assertEqual(recovered["recovered_attempt_ordinals"], [1])
+        self.assertEqual(recovered["conservative_model_call_count"], 1)
+        self.assertEqual(state["attempts"][0]["outcome"], "crash_orphan_failure")
 
 
 if __name__ == "__main__":

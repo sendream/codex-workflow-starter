@@ -14,6 +14,7 @@ from tools.ghb_phase1b.readiness_manifest import (
     canonical_readiness_manifest_digest,
     parse_historical_readiness_manifest,
     validate_dormant_e4_readiness_manifest,
+    validate_dormant_e4_readiness_bundle,
     validate_historical_readiness_manifest,
     validate_readiness_manifest,
 )
@@ -67,6 +68,55 @@ def _e4_manifest() -> dict[str, object]:
     return value
 
 
+def _bind_packet_to_readiness_manifest(
+    packet: dict[str, object],
+    context: dict[str, object],
+    readiness_manifest_digest: str,
+) -> tuple[dict[str, object], dict[str, object], str]:
+    """Re-sign the pure test fixture after binding its phase manifest to v3 readiness."""
+
+    from tools.ghb_phase1b.authorization import (
+        dormant_e4_authorization_scope_digest,
+        dormant_e4_packet_self_digest,
+    )
+    from tools.ghb_phase1b.manifest import dormant_e4_manifest_self_digest
+    from tools.ghb_phase1b.operator_risk_acceptance import (
+        operator_risk_acceptance_self_digest,
+    )
+    from tools.ghb_phase1b.tests.test_authorization_packet import _canonical_digest
+
+    packet = json.loads(json.dumps(packet))
+    context = json.loads(json.dumps(context))
+    manifest = context["manifest"]
+    manifest["readiness_manifest_digest"] = readiness_manifest_digest
+    manifest["self_digest"] = dormant_e4_manifest_self_digest(manifest)
+
+    risk = context["operator_risk_acceptance"]
+    review = context["operator_risk_review"]
+    risk["manifest_digest"] = manifest["self_digest"]
+    risk_subject = {
+        key: item
+        for key, item in risk.items()
+        if key
+        not in {"review_record_digest", "predecessor_review_digest", "self_digest"}
+    }
+    review["reviewed_risk_subject_digest"] = _canonical_digest(risk_subject)
+    review["self_digest"] = _canonical_digest(
+        {key: item for key, item in review.items() if key != "self_digest"}
+    )
+    risk["review_record_digest"] = review["self_digest"]
+    risk["predecessor_review_digest"] = review["self_digest"]
+    risk["self_digest"] = operator_risk_acceptance_self_digest(risk)
+
+    packet["manifest_digest"] = manifest["self_digest"]
+    packet["operator_risk_acceptance_digest"] = risk["self_digest"]
+    packet["operator_risk_review_digest"] = review["self_digest"]
+    packet["model_digest"] = risk["self_digest"]
+    packet["authorization_scope_digest"] = dormant_e4_authorization_scope_digest(packet)
+    packet["self_digest"] = dormant_e4_packet_self_digest(packet)
+    return packet, context, str(packet["authorization_scope_digest"])
+
+
 class _BehaviorManifest(dict[str, object]):
     def __init__(self, value: dict[str, object]) -> None:
         super().__init__(value)
@@ -82,6 +132,100 @@ class _BehaviorManifest(dict[str, object]):
 
 
 class ReadinessManifestTests(unittest.TestCase):
+    def test_dormant_e4_readiness_bundle_binds_phase_packet_risk_and_decisions(self) -> None:
+        from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
+        from tools.ghb_phase1b.tests.test_route_readiness import _e4_readiness
+
+        packet, context, _scope = _dormant_packet_case("screen")
+        phase_manifest = context["manifest"]
+        route = _e4_readiness()
+        route.update(
+            {
+                "auth_route_contract_digest": phase_manifest["auth_route_contract_digest"],
+                "network_policy_digest": phase_manifest["network_policy_digest"],
+                "egress_guard_digest": phase_manifest["egress_guard_digest"],
+            }
+        )
+        route["digest"] = canonical_readiness_manifest_digest(
+            {key: item for key, item in route.items() if key != "digest"}
+        )
+        readiness = _e4_manifest()
+        readiness.update(
+            {
+                "source_digest": phase_manifest["source_digest"],
+                "route_readiness_digest": route["digest"],
+                "auth_route_contract_digest": phase_manifest["auth_route_contract_digest"],
+                "network_policy_digest": phase_manifest["network_policy_digest"],
+                "egress_guard_digest": phase_manifest["egress_guard_digest"],
+            }
+        )
+        readiness["digest"] = canonical_readiness_manifest_digest(
+            {key: item for key, item in readiness.items() if key != "digest"}
+        )
+        packet, context, _scope = _bind_packet_to_readiness_manifest(
+            packet, context, str(readiness["digest"])
+        )
+        phase_manifest = context["manifest"]
+        result = validate_dormant_e4_readiness_bundle(
+            route_readiness=route,
+            readiness_manifest=readiness,
+            phase_manifest=phase_manifest,
+            authorization_packet=packet,
+        )
+        self.assertEqual(result["operator_risk_acceptance_digest"], packet["operator_risk_acceptance_digest"])
+        self.assertEqual(result["decision_contracts_digest"], packet["decision_contracts_digest"])
+        self.assertIs(result["execution_locked"], True)
+
+        drifted_packet, drifted_context, _drifted_scope = _dormant_packet_case("screen")
+        drifted_packet, drifted_context, _drifted_scope = (
+            _bind_packet_to_readiness_manifest(
+                drifted_packet,
+                drifted_context,
+                "sha256:" + "f" * 64,
+            )
+        )
+        with self.assertRaises(ReadinessManifestError):
+            validate_dormant_e4_readiness_bundle(
+                route_readiness=route,
+                readiness_manifest=readiness,
+                phase_manifest=drifted_context["manifest"],
+                authorization_packet=drifted_packet,
+            )
+
+        drifted = dict(packet)
+        drifted["decision_contracts_digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(ReadinessManifestError):
+            validate_dormant_e4_readiness_bundle(
+                route_readiness=route,
+                readiness_manifest=readiness,
+                phase_manifest=phase_manifest,
+                authorization_packet=drifted,
+            )
+
+        class BehaviorString(str):
+            def __new__(cls, value: str):
+                result = super().__new__(cls, value)
+                result.callback_count = 0
+                return result
+
+            def __eq__(self, other: object) -> bool:
+                self.callback_count += 1
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        hostile = BehaviorString(str(packet["decision_contracts_digest"]))
+        callback_packet = dict(packet)
+        callback_packet["decision_contracts_digest"] = hostile
+        with self.assertRaises(ReadinessManifestError):
+            validate_dormant_e4_readiness_bundle(
+                route_readiness=route,
+                readiness_manifest=readiness,
+                phase_manifest=phase_manifest,
+                authorization_packet=callback_packet,
+            )
+        self.assertEqual(hostile.callback_count, 0)
+
     def test_e3_v2_manifest_is_historical_and_dormant_e4_requires_v3(self) -> None:
         historical = _manifest()
         e4 = _e4_manifest()

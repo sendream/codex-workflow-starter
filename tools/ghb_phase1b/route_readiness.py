@@ -276,6 +276,30 @@ def validate_dormant_e4_route_readiness(value: object) -> dict[str, object]:
     )
 
 
+def validate_dormant_e4_route_readiness_runtime(
+    value: object,
+    *,
+    expected_auth_route_contract_digest: object,
+    expected_network_policy_digest: object,
+    expected_egress_guard_digest: object,
+) -> dict[str, object]:
+    """Require a passing zero-model v3 record bound to caller-owned digests."""
+
+    expected = {
+        "auth_route_contract_digest": expected_auth_route_contract_digest,
+        "network_policy_digest": expected_network_policy_digest,
+        "egress_guard_digest": expected_egress_guard_digest,
+    }
+    if any(type(item) is not str or _SHA256.fullmatch(item) is None for item in expected.values()):
+        raise ValueError("dormant e4 runtime readiness binding is invalid")
+    result = validate_dormant_e4_route_readiness(value)
+    if result["passed"] is not True or any(
+        result[field] != digest for field, digest in expected.items()
+    ):
+        raise ValueError("dormant e4 runtime readiness binding drifted")
+    return result
+
+
 def parse_historical_route_readiness(value: object) -> dict[str, object]:
     """Parse e3 readiness v2 for audit use only."""
 
@@ -748,5 +772,6 @@ __all__ = [
     "check_route_readiness",
     "parse_historical_route_readiness",
     "validate_dormant_e4_route_readiness",
+    "validate_dormant_e4_route_readiness_runtime",
     "write_readiness_report",
 ]

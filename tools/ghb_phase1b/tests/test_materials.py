@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -12,13 +13,16 @@ from tools.ghb_phase1b.materials import (
     canonical_material_digest,
     load_materials_template,
     validate_materials_draft,
+    validate_dormant_e4_materials,
 )
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
+from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
 
 
 TEMPLATE = Path(__file__).parents[3] / "docs/evidence/20260804-ghb-stage-d-canary-materials-template.json"
+CONFIG_EXAMPLE = Path(__file__).parents[1] / "config.example.json"
 E3_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
 AUTH_METADATA_DIGEST = (
     "sha256:244227d53636d5c64fd93a2799fa47c6e333b9fb08e43de61418fa7cb9277d87"
@@ -124,6 +128,83 @@ def _rebind_auth_route(value: dict[str, object]) -> None:
 
 
 class MaterialsTests(unittest.TestCase):
+    def test_config_example_adds_only_locked_non_secret_e4_placeholders(self) -> None:
+        config = json.loads(CONFIG_EXAMPLE.read_text(encoding="utf-8"))
+        draft = config["dormant_e4_runtime_draft"]
+        self.assertEqual(draft["status"], "prepared-not-authorized")
+        self.assertIs(draft["execution_locked"], True)
+        self.assertEqual(draft["provider_calls"], 0)
+        serialized = json.dumps(draft, sort_keys=True).lower()
+        for forbidden in (
+            "sk-",
+            "bearer ",
+            "current_pass",
+            "freshness",
+            "backend",
+            "backend_identity",
+            "backend identity",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, serialized)
+
+    def test_dormant_e4_materials_cross_bind_readiness_risk_and_decisions_without_secrets(self) -> None:
+        from tools.ghb_phase1b.tests.test_readiness_manifest import (
+            _bind_packet_to_readiness_manifest,
+            _e4_manifest,
+        )
+        from tools.ghb_phase1b.tests.test_route_readiness import _e4_readiness
+
+        packet, context, scope = _dormant_packet_case("screen")
+        route = _e4_readiness()
+        phase_manifest = context["manifest"]
+        route["auth_route_contract_digest"] = phase_manifest["auth_route_contract_digest"]
+        route["network_policy_digest"] = phase_manifest["network_policy_digest"]
+        route["egress_guard_digest"] = phase_manifest["egress_guard_digest"]
+        body = {key: item for key, item in route.items() if key != "digest"}
+        route["digest"] = canonical_material_digest(body)
+        readiness = _e4_manifest()
+        readiness.update(
+            {
+                "source_digest": phase_manifest["source_digest"],
+                "route_readiness_digest": route["digest"],
+                "auth_route_contract_digest": phase_manifest["auth_route_contract_digest"],
+                "network_policy_digest": phase_manifest["network_policy_digest"],
+                "egress_guard_digest": phase_manifest["egress_guard_digest"],
+            }
+        )
+        readiness["digest"] = canonical_material_digest(
+            {key: item for key, item in readiness.items() if key != "digest"}
+        )
+        packet, context, scope = _bind_packet_to_readiness_manifest(
+            packet, context, str(readiness["digest"])
+        )
+        value = {
+            "authorization_packet": packet,
+            "validation_context": context,
+            "route_readiness": route,
+            "readiness_manifest": readiness,
+        }
+        result = validate_dormant_e4_materials(
+            value,
+            expected_authorization_scope_digest=scope,
+            verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+        )
+        self.assertEqual(result["status"], "prepared-not-authorized")
+        self.assertIs(result["execution_locked"], True)
+        self.assertEqual(result["operator_risk_acceptance_digest"], packet["operator_risk_acceptance_digest"])
+        self.assertEqual(result["decision_contracts_digest"], packet["decision_contracts_digest"])
+        self.assertNotIn("provider_freshness", result)
+        self.assertNotIn("backend_identity", result)
+
+        secret = json.loads(json.dumps(value))
+        secret["validation_context"]["credential"] = "sk-task7-secret-corpus"
+        with self.assertRaises(MaterialsError):
+            validate_dormant_e4_materials(
+                secret,
+                expected_authorization_scope_digest=scope,
+                verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+            )
+
     def setUp(self) -> None:
         source_digest = stage_d_source_digest(Path.cwd())
         fixture_head = json.loads(TEMPLATE.read_text(encoding="utf-8"))["identity"][

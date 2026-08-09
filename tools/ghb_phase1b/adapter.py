@@ -27,14 +27,19 @@ from .egress_guard import (
     EgressGuardError,
     HostEgressGuard,
     egress_guard_record,
+    build_dormant_e4_guard_receipt_v3,
+    dormant_e4_egress_guard_record,
 )
 from .egress_receipt import (
     EgressAttemptBinding,
+    EgressAttemptBindingV3,
     EgressReceiptError,
     RECEIPT_LIMIT_FIELDS,
     open_safe_directory,
     persist_egress_receipt_v2,
+    persist_egress_receipt_v3,
     validate_egress_receipt_v2,
+    validate_egress_receipt_v3,
 )
 from .failure_taxonomy import classify_process_failure, summary_digest
 
@@ -46,7 +51,7 @@ class AgentRequest:
     prompt: bytes
     timeout_seconds: float
     environment: Mapping[str, str]
-    attempt_binding: EgressAttemptBinding | None = None
+    attempt_binding: EgressAttemptBinding | EgressAttemptBindingV3 | None = None
     evidence_root: Path | None = None
 
 
@@ -236,7 +241,7 @@ def _snapshot_agent_request(
     bytes,
     float,
     dict[str, str],
-    EgressAttemptBinding | None,
+    EgressAttemptBinding | EgressAttemptBindingV3 | None,
     Path | None,
 ]:
     if type(request) is not AgentRequest:
@@ -262,7 +267,7 @@ def _snapshot_agent_request(
         )
         or (
             attempt_binding is not None
-            and type(attempt_binding) is not EgressAttemptBinding
+            and type(attempt_binding) not in {EgressAttemptBinding, EgressAttemptBindingV3}
         )
         or (evidence_root is not None and type(evidence_root) is not _PATH_TYPE)
     ):
@@ -275,6 +280,112 @@ def _snapshot_agent_request(
         environment.copy(),
         attempt_binding,
         evidence_root,
+    )
+
+
+def _run_dormant_e4_locked_adapter(
+    request: object,
+    *,
+    result: object,
+    auth_route_contract: object,
+) -> AgentRun:
+    """Run the exact zero-model Adapter/Guard seam used before Task 9 unlock."""
+
+    if type(request) is not AgentRequest or type(result) is not AgentRun:
+        raise AdapterError("dormant e4 adapter input is invalid")
+    if (
+        (result.return_code is not None and type(result.return_code) is not int)
+        or type(result.timed_out) is not bool
+        or type(result.stdout) is not bytes
+        or type(result.stderr) is not bytes
+        or type(result.wall_ms) is not int
+        or result.wall_ms < 0
+        or (result.token_usage is not None and type(result.token_usage) is not int)
+        or any(
+            item is not None and type(item) is not str
+            for item in (
+                result.failure_domain,
+                result.failure_stage,
+                result.failure_code,
+                result.failure_summary_digest,
+            )
+        )
+        or (
+            result.failure_retryable is not None
+            and type(result.failure_retryable) is not bool
+        )
+        or type(result.invocation_started) is not bool
+        or type(result.stderr_overflow) is not bool
+        or result.egress_receipt is not None
+        or result.egress_receipt_path is not None
+    ):
+        raise AdapterError("dormant e4 result fields are invalid")
+    (
+        trial_id,
+        workspace,
+        _prompt,
+        _timeout_seconds,
+        environment,
+        attempt_binding,
+        evidence_root,
+    ) = _snapshot_agent_request(request)
+    if (
+        type(attempt_binding) is not EgressAttemptBindingV3
+        or type(evidence_root) is not _PATH_TYPE
+        or environment
+        or workspace.parent != evidence_root
+        or not workspace.is_dir()
+        or not CommandAdapter._valid_live_evidence_root(evidence_root)
+    ):
+        raise AdapterError("dormant e4 adapter binding is invalid")
+    try:
+        from .trial_evidence import seal_trial_evidence_root
+
+        sealed = seal_trial_evidence_root(evidence_root)
+    except Exception:
+        raise AdapterError("dormant e4 evidence root is invalid") from None
+    if (
+        sealed.root_digest != attempt_binding.evidence_root_digest
+        or sealed.trial_id_digest != attempt_binding.trial_id_digest
+        or sealed.call_index != attempt_binding.call_index
+        or "sha256:" + hashlib.sha256(trial_id.encode("utf-8")).hexdigest()
+        != attempt_binding.trial_id_digest
+    ):
+        raise AdapterError("dormant e4 evidence provenance drifted")
+    if result.invocation_started is not True:
+        if (
+            result.invocation_started is not False
+            or result.failure_domain != "infra"
+            or result.failure_stage != "pre-popen"
+            or type(result.failure_summary_digest) is not str
+        ):
+            raise AdapterError("dormant e4 pre-Popen result is invalid")
+        return result
+    route = auth_route_contract
+    receipt = build_dormant_e4_guard_receipt_v3(
+        auth_route_contract=route,
+        attempt_binding=attempt_binding,
+    )
+    policy = dormant_e4_egress_guard_record(auth_route_contract=route)
+    host_socket = policy["host_socket"]
+    if type(host_socket) is not dict:  # pragma: no cover - builder invariant
+        raise AdapterError("dormant e4 egress limits are invalid")
+    try:
+        validate_egress_receipt_v3(
+            receipt,
+            expected_binding=attempt_binding,
+            expected_policy_digest=str(policy["self_digest"]),
+            expected_limits={field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS},
+        )
+        receipt_path, _receipt_file_digest = persist_egress_receipt_v3(
+            evidence_root, receipt
+        )
+    except (EgressReceiptError, OSError) as error:
+        raise AdapterError("dormant e4 Receipt v3 persistence failed") from error
+    return replace(
+        result,
+        egress_receipt=None,
+        egress_receipt_path=receipt_path,
     )
 
 

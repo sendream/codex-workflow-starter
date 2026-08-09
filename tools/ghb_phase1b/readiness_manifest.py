@@ -503,6 +503,109 @@ def validate_dormant_e4_readiness_manifest(value: object) -> dict[str, object]:
     )
 
 
+def validate_dormant_e4_readiness_bundle(
+    *,
+    route_readiness: object,
+    readiness_manifest: object,
+    phase_manifest: object,
+    authorization_packet: object,
+) -> dict[str, object]:
+    """Cross-bind pure v3 readiness to one locked e4 phase packet."""
+
+    try:
+        def exact_snapshot(candidate: object) -> object:
+            if type(candidate) is dict:
+                copied: dict[str, object] = {}
+                for key, item in dict.items(candidate):
+                    if type(key) is not str:
+                        raise ReadinessManifestError(
+                            "dormant e4 readiness bundle is not exact JSON"
+                        )
+                    copied[key] = exact_snapshot(item)
+                return copied
+            if type(candidate) is list:
+                return [exact_snapshot(item) for item in list.__iter__(candidate)]
+            if candidate is None or type(candidate) in {str, int, bool}:
+                return candidate
+            raise ReadinessManifestError(
+                "dormant e4 readiness bundle is not exact JSON"
+            )
+
+        route_readiness = exact_snapshot(route_readiness)
+        readiness_manifest = exact_snapshot(readiness_manifest)
+        phase_manifest = exact_snapshot(phase_manifest)
+        authorization_packet = exact_snapshot(authorization_packet)
+        from .manifest import validate_dormant_e4_manifest
+        from .route_readiness import validate_dormant_e4_route_readiness_runtime
+
+        manifest = validate_dormant_e4_manifest(phase_manifest)
+        readiness = validate_dormant_e4_readiness_manifest(readiness_manifest)
+        route = validate_dormant_e4_route_readiness_runtime(
+            route_readiness,
+            expected_auth_route_contract_digest=manifest[
+                "auth_route_contract_digest"
+            ],
+            expected_network_policy_digest=manifest["network_policy_digest"],
+            expected_egress_guard_digest=manifest["egress_guard_digest"],
+        )
+        if type(authorization_packet) is not dict:
+            raise ReadinessManifestError("dormant e4 phase packet is invalid")
+        packet = dict(authorization_packet)
+        if (
+            readiness["experiment_generation"] != manifest["experiment_generation"]
+            or readiness["source_digest"] != manifest["source_digest"]
+            or readiness["digest"] != manifest["readiness_manifest_digest"]
+            or readiness["route_readiness_digest"] != route["digest"]
+            or readiness["auth_route_contract_digest"]
+            != route["auth_route_contract_digest"]
+            or readiness["network_policy_digest"] != route["network_policy_digest"]
+            or readiness["egress_guard_digest"] != route["egress_guard_digest"]
+            or packet.get("experiment_generation") != manifest["experiment_generation"]
+            or packet.get("authorization_phase") != manifest["authorization_phase"]
+            or packet.get("manifest_digest") != manifest["self_digest"]
+            or packet.get("schedule_digest") != manifest["schedule_digest"]
+            or packet.get("decision_contracts_digest")
+            != manifest["decision_contracts_digest"]
+            or packet.get("ledger_header_digest")
+            != manifest["ledger_header_digest"]
+            or packet.get("execution_locked") is not True
+        ):
+            raise ReadinessManifestError("dormant e4 readiness bundle drifted")
+        for field in (
+            "operator_risk_acceptance_digest",
+            "operator_risk_review_digest",
+        ):
+            value = packet.get(field)
+            if value is not None and (
+                type(value) is not str or _DIGEST.fullmatch(value) is None
+            ):
+                raise ReadinessManifestError("dormant e4 risk digest is invalid")
+        return {
+            "record_type": "stage_d_dormant_e4_readiness_bundle_v1",
+            "schema_version": 1,
+            "experiment_generation": manifest["experiment_generation"],
+            "authorization_phase": manifest["authorization_phase"],
+            "route_readiness_digest": route["digest"],
+            "readiness_manifest_digest": readiness["digest"],
+            "phase_manifest_digest": manifest["self_digest"],
+            "phase_packet_digest": packet["self_digest"],
+            "operator_risk_acceptance_digest": packet[
+                "operator_risk_acceptance_digest"
+            ],
+            "operator_risk_review_digest": packet["operator_risk_review_digest"],
+            "schedule_digest": packet["schedule_digest"],
+            "decision_contracts_digest": packet["decision_contracts_digest"],
+            "ledger_header_digest": packet["ledger_header_digest"],
+            "status": "prepared-not-authorized",
+            "execution_locked": True,
+            "model_call_count": 0,
+        }
+    except ReadinessManifestError:
+        raise
+    except Exception:
+        raise ReadinessManifestError("dormant e4 readiness bundle is invalid") from None
+
+
 def parse_historical_readiness_manifest(value: object) -> dict[str, object]:
     """Parse superseded e3 readiness manifest v2 for audit use only."""
 
@@ -575,6 +678,7 @@ __all__ = [
     "canonical_readiness_manifest_digest",
     "parse_historical_readiness_manifest",
     "validate_dormant_e4_readiness_manifest",
+    "validate_dormant_e4_readiness_bundle",
     "validate_historical_readiness_manifest",
     "validate_readiness_manifest",
 ]

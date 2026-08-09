@@ -127,6 +127,45 @@ class ExecutionLedgerTests(unittest.TestCase):
                     permit_digest=OTHER_DIGEST,
                     generation_call_count_before_phase=0,
                 )
+
+    def test_schedule_slots_accept_only_canonical_safe_hierarchical_ids(self) -> None:
+        ledger = self._module()
+        canonical = (
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4/screen/r1/K-O01/incumbent"
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            _ledger, _root, snapshot = self._create(raw, slots=(canonical,))
+        self.assertEqual(snapshot["schedule_slots"], [canonical])
+
+        invalid = (
+            "",
+            "/leading",
+            "trailing/",
+            "double//slash",
+            "dot/./segment",
+            "dotdot/../segment",
+            "back\\slash",
+            "control/\nsegment",
+            "space/not canonical",
+            "unicode/é",
+            "a" * 513,
+        )
+        for index, slot in enumerate(invalid):
+            with tempfile.TemporaryDirectory() as raw:
+                root = Path(raw) / f"ledger-{index}"
+                root.mkdir(mode=0o700)
+                with self.subTest(slot=slot), self.assertRaises(
+                    ledger.ExecutionLedgerError
+                ):
+                    ledger.create_execution_ledger(
+                        root=root,
+                        experiment_generation=E4,
+                        authorization_phase="screen",
+                        schedule_slots=(slot,),
+                        schedule_digest=DIGEST,
+                        permit_digest=OTHER_DIGEST,
+                        generation_call_count_before_phase=1,
+                    )
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "ledger"
             root.mkdir(mode=0o700)

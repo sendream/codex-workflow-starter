@@ -125,6 +125,19 @@ def _is_digest(value: object) -> bool:
     return type(value) is str and _DIGEST.fullmatch(value) is not None
 
 
+def _is_schedule_slot(value: object) -> bool:
+    """Accept legacy IDs and Task 4's canonical slash-separated slot IDs."""
+
+    if type(value) is not str or not 1 <= len(value) <= 512:
+        return False
+    parts = str.split(value, "/")
+    return (
+        "/".join(parts) == value
+        and all(part not in {"", ".", ".."} for part in parts)
+        and all(_IDENTIFIER.fullmatch(part) is not None for part in parts)
+    )
+
+
 def _canonical(value: object) -> bytes:
     try:
         return json.dumps(
@@ -361,7 +374,7 @@ def _validate_attempt(value: object, expected_ordinal: int) -> dict[str, object]
     if (
         attempt["attempt_ordinal"] != expected_ordinal
         or type(attempt["slot_id"]) is not str
-        or _IDENTIFIER.fullmatch(attempt["slot_id"]) is None
+        or not _is_schedule_slot(attempt["slot_id"])
         or not _is_digest(attempt["permit_digest"])
         or not _is_digest(attempt["evidence_root_digest"])
         or attempt["state"] not in {"reserved", "committed"}
@@ -453,7 +466,7 @@ def _validate_state(value: object) -> dict[str, object]:
         or type(state["schedule_slots"]) is not list
         or not state["schedule_slots"]
         or len(set(state["schedule_slots"])) != len(state["schedule_slots"])
-        or any(type(slot) is not str or _IDENTIFIER.fullmatch(slot) is None for slot in state["schedule_slots"])
+        or any(not _is_schedule_slot(slot) for slot in state["schedule_slots"])
         or not _is_digest(state["schedule_digest"])
         or not _is_digest(state["permit_digest"])
         or type(state["generation_call_count_before_phase"]) is not int
@@ -731,9 +744,11 @@ def create_execution_ledger(
     permit_digest: str,
     generation_call_count_before_phase: int,
 ) -> dict[str, object]:
-    if type(schedule_slots) is not tuple or not schedule_slots or len(set(schedule_slots)) != len(schedule_slots):
+    if type(schedule_slots) is not tuple or not schedule_slots:
         raise ExecutionLedgerError("execution ledger schedule is invalid")
-    if any(type(slot) is not str or _IDENTIFIER.fullmatch(slot) is None for slot in schedule_slots):
+    if any(not _is_schedule_slot(slot) for slot in schedule_slots) or len(
+        set(schedule_slots)
+    ) != len(schedule_slots):
         raise ExecutionLedgerError("execution ledger schedule is invalid")
     if not _is_digest(schedule_digest) or not _is_digest(permit_digest):
         raise ExecutionLedgerError("execution ledger binding digest is invalid")
