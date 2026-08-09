@@ -12,11 +12,13 @@ from pathlib import Path
 from typing import Callable, Mapping, Protocol
 
 from .adapter import (
+    AdapterError,
     AgentRequest,
     AgentRun,
     AuthorizedCommandAdapter,
     CommandAdapter,
     ZeroModelFakeAdapter,
+    _project_dormant_e4_agent_run,
     _run_dormant_e4_locked_adapter,
 )
 from .egress_receipt import (
@@ -84,7 +86,6 @@ class _DormantE4LockedAttempt:
         if (
             type(self.slot_id) is not str
             or not self.slot_id
-            or type(result) is not AgentRun
             or (
                 self.replacement_of is not None
                 and (
@@ -94,33 +95,11 @@ class _DormantE4LockedAttempt:
             )
         ):
             raise CoordinatorError("dormant e4 attempt plan is invalid")
-        if (
-            (result.return_code is not None and type(result.return_code) is not int)
-            or type(result.timed_out) is not bool
-            or type(result.stdout) is not bytes
-            or type(result.stderr) is not bytes
-            or type(result.wall_ms) is not int
-            or result.wall_ms < 0
-            or (result.token_usage is not None and type(result.token_usage) is not int)
-            or any(
-                item is not None and type(item) is not str
-                for item in (
-                    result.failure_domain,
-                    result.failure_stage,
-                    result.failure_code,
-                    result.failure_summary_digest,
-                )
-            )
-            or (
-                result.failure_retryable is not None
-                and type(result.failure_retryable) is not bool
-            )
-            or type(result.invocation_started) is not bool
-            or type(result.stderr_overflow) is not bool
-            or result.egress_receipt is not None
-            or result.egress_receipt_path is not None
-        ):
-            raise CoordinatorError("dormant e4 result fields are invalid")
+        try:
+            projection = _project_dormant_e4_agent_run(result)
+        except AdapterError as error:
+            raise CoordinatorError("dormant e4 result is invalid") from error
+        object.__setattr__(self, "result", projection)
 
 
 def _run_dormant_e4_locked_phase(
@@ -180,10 +159,21 @@ def _run_dormant_e4_locked_phase(
         ):
             raise CoordinatorError("dormant e4 ledger schedule is invalid")
         schedule_slots = tuple(schedule_slots_value)
-        planned_slots = tuple(item.slot_id for item in attempts)
-        if set(planned_slots) != set(schedule_slots) or any(
-            planned_slots.count(slot) not in {1, 2} for slot in schedule_slots
-        ):
+        first_attempt_slots: list[str] = []
+        for plan_index, plan in enumerate(attempts):
+            if plan.replacement_of is None:
+                first_attempt_slots.append(plan.slot_id)
+                continue
+            if (
+                plan_index == 0
+                or plan.replacement_of != plan_index
+                or attempts[plan_index - 1].replacement_of is not None
+                or attempts[plan_index - 1].slot_id != plan.slot_id
+            ):
+                raise CoordinatorError(
+                    "dormant e4 replacement must immediately follow its original"
+                )
+        if tuple(first_attempt_slots) != schedule_slots:
             raise CoordinatorError("dormant e4 attempts do not cover the exact schedule")
         permit_digest = packet["self_digest"]
         schedule_digest = header["schedule_digest"]
@@ -224,9 +214,19 @@ def _run_dormant_e4_locked_phase(
                 evidence_root_digest=sealed_root.root_digest,
                 replacement_of=plan.replacement_of,
             )
-            ordinal = reserved["attempt_ordinal"]
-            if type(ordinal) is not int:  # pragma: no cover - ledger invariant
-                raise CoordinatorError("dormant e4 ledger ordinal is invalid")
+            if type(reserved) is not dict:
+                raise CoordinatorError("dormant e4 ledger reservation is invalid")
+            ordinal = reserved.get("attempt_ordinal")
+            if (
+                type(ordinal) is not int
+                or ordinal != call_index
+                or reserved.get("slot_id") != plan.slot_id
+                or reserved.get("permit_digest") != permit_digest
+                or reserved.get("evidence_root_digest") != sealed_root.root_digest
+                or reserved.get("replacement_of") != plan.replacement_of
+                or sealed_root.call_index != call_index
+            ):
+                raise CoordinatorError("dormant e4 ledger provenance drifted")
             binding = EgressAttemptBindingV3(
                 experiment_generation=str(packet["experiment_generation"]),
                 authorization_id=str(packet["authorization_id"]),
@@ -317,7 +317,7 @@ def _run_dormant_e4_locked_phase(
                     "receipt_digest": receipt_digest,
                 }
             )
-            commit_attempt(
+            committed_ledger = commit_attempt(
                 root=ledger_root,
                 experiment_generation=str(packet["experiment_generation"]),
                 authorization_phase=str(phase),
@@ -330,6 +330,34 @@ def _run_dormant_e4_locked_phase(
                 receipt_digest=receipt_digest,
                 diagnostic_digest=diagnostic_digest,
             )
+            if (
+                type(committed_ledger) is not dict
+                or type(committed_ledger.get("attempts")) is not list
+                or len(committed_ledger["attempts"]) != ordinal
+                or type(committed_ledger["attempts"][ordinal - 1]) is not dict
+            ):
+                raise CoordinatorError("dormant e4 committed ledger is invalid")
+            committed = committed_ledger["attempts"][ordinal - 1]
+            expected_committed = {
+                "attempt_ordinal": ordinal,
+                "slot_id": plan.slot_id,
+                "permit_digest": permit_digest,
+                "evidence_root_digest": sealed_root.root_digest,
+                "replacement_of": plan.replacement_of,
+                "state": "committed",
+                "invocation_started": completed.invocation_started,
+                "popen_attempted": popen_attempted,
+                "outcome": outcome,
+                "failure_stage": failure_stage,
+                "proof_digest": proof_digest,
+                "receipt_digest": receipt_digest,
+                "diagnostic_digest": diagnostic_digest,
+            }
+            if any(
+                committed.get(field) != expected
+                for field, expected in expected_committed.items()
+            ):
+                raise CoordinatorError("dormant e4 committed provenance drifted")
         ledger = close_execution_phase(
             root=ledger_root,
             experiment_generation=str(packet["experiment_generation"]),

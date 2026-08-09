@@ -507,10 +507,12 @@ def validate_dormant_e4_readiness_bundle(
     *,
     route_readiness: object,
     readiness_manifest: object,
-    phase_manifest: object,
     authorization_packet: object,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
 ) -> dict[str, object]:
-    """Cross-bind pure v3 readiness to one locked e4 phase packet."""
+    """Cross-bind v3 readiness only after complete dormant boundary validation."""
 
     try:
         def exact_snapshot(candidate: object) -> object:
@@ -533,12 +535,27 @@ def validate_dormant_e4_readiness_bundle(
 
         route_readiness = exact_snapshot(route_readiness)
         readiness_manifest = exact_snapshot(readiness_manifest)
-        phase_manifest = exact_snapshot(phase_manifest)
         authorization_packet = exact_snapshot(authorization_packet)
+        validation_context = exact_snapshot(validation_context)
+        from .live_boundary import validate_dormant_e4_boundary
         from .manifest import validate_dormant_e4_manifest
         from .route_readiness import validate_dormant_e4_route_readiness_runtime
 
-        manifest = validate_dormant_e4_manifest(phase_manifest)
+        boundary = validate_dormant_e4_boundary(
+            authorization_packet=authorization_packet,
+            validation_context=validation_context,
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
+        )
+        if (
+            boundary["execution_locked"] is not True
+            or boundary["permit_issued"] is not False
+            or type(validation_context) is not dict
+        ):
+            raise ReadinessManifestError(
+                "dormant e4 readiness boundary is not locked"
+            )
+        manifest = validate_dormant_e4_manifest(validation_context["manifest"])
         readiness = validate_dormant_e4_readiness_manifest(readiness_manifest)
         route = validate_dormant_e4_route_readiness_runtime(
             route_readiness,

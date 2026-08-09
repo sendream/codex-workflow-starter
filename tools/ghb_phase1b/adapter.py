@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import selectors
 import secrets
 import signal
@@ -92,6 +93,17 @@ class AdapterError(ValueError):
 
 
 _PATH_TYPE = type(Path())
+_DORMANT_E4_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_DORMANT_E4_OUTPUT_LIMIT = 1024 * 1024
+_DORMANT_E4_STARTED_FAILURES = frozenset(
+    {
+        ("provider", "provider", "provider_failure", False),
+        ("infra", "post-popen", "sandbox_failure", False),
+        ("candidate", "parse", "invalid_output", False),
+        ("candidate", "protocol", "timeout", True),
+        ("candidate", "protocol", "output_limit_exceeded", False),
+    }
+)
 
 
 def _persist_outer_stderr_artifact(root: Path, stderr: bytes) -> tuple[Path, str]:
@@ -283,24 +295,23 @@ def _snapshot_agent_request(
     )
 
 
-def _run_dormant_e4_locked_adapter(
-    request: object,
-    *,
-    result: object,
-    auth_route_contract: object,
-) -> AgentRun:
-    """Run the exact zero-model Adapter/Guard seam used before Task 9 unlock."""
+def _project_dormant_e4_agent_run(value: object) -> AgentRun:
+    """Return one inert exact AgentRun after validating its closed state machine."""
 
-    if type(request) is not AgentRequest or type(result) is not AgentRun:
-        raise AdapterError("dormant e4 adapter input is invalid")
+    if type(value) is not AgentRun:
+        raise AdapterError("dormant e4 result is invalid")
+    result = value
     if (
         (result.return_code is not None and type(result.return_code) is not int)
         or type(result.timed_out) is not bool
         or type(result.stdout) is not bytes
+        or len(result.stdout) > _DORMANT_E4_OUTPUT_LIMIT
         or type(result.stderr) is not bytes
+        or len(result.stderr) > _DORMANT_E4_OUTPUT_LIMIT
         or type(result.wall_ms) is not int
         or result.wall_ms < 0
         or (result.token_usage is not None and type(result.token_usage) is not int)
+        or (type(result.token_usage) is int and result.token_usage < 0)
         or any(
             item is not None and type(item) is not str
             for item in (
@@ -320,6 +331,90 @@ def _run_dormant_e4_locked_adapter(
         or result.egress_receipt_path is not None
     ):
         raise AdapterError("dormant e4 result fields are invalid")
+    failure_tuple = (
+        result.failure_domain,
+        result.failure_stage,
+        result.failure_code,
+        result.failure_retryable,
+    )
+    has_failure_digest = (
+        type(result.failure_summary_digest) is str
+        and _DORMANT_E4_DIGEST.fullmatch(result.failure_summary_digest) is not None
+    )
+    if result.invocation_started is False:
+        valid = (
+            result.return_code is None
+            and result.timed_out is False
+            and result.stdout == b""
+            and result.wall_ms == 0
+            and result.token_usage is None
+            and failure_tuple
+            == ("infra", "pre-popen", "sandbox_setup_failed", True)
+            and has_failure_digest
+            and result.stderr_overflow is False
+        )
+    elif result.return_code == 0:
+        valid = (
+            result.timed_out is False
+            and failure_tuple == (None, None, None, None)
+            and result.failure_summary_digest is None
+            and result.stderr_overflow is False
+        )
+    else:
+        valid = failure_tuple in _DORMANT_E4_STARTED_FAILURES and has_failure_digest
+        if failure_tuple == ("candidate", "protocol", "timeout", True):
+            valid = (
+                valid
+                and result.return_code is None
+                and result.timed_out is True
+                and result.token_usage is None
+                and result.stderr_overflow is False
+            )
+        elif failure_tuple == (
+            "candidate",
+            "protocol",
+            "output_limit_exceeded",
+            False,
+        ):
+            valid = valid and result.timed_out is False and result.token_usage is None
+        else:
+            valid = (
+                valid
+                and type(result.return_code) is int
+                and result.return_code != 0
+                and result.timed_out is False
+                and result.stderr_overflow is False
+            )
+    if not valid:
+        raise AdapterError("dormant e4 result semantics are invalid")
+    return AgentRun(
+        return_code=result.return_code,
+        timed_out=result.timed_out,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        wall_ms=result.wall_ms,
+        token_usage=result.token_usage,
+        failure_domain=result.failure_domain,
+        failure_stage=result.failure_stage,
+        failure_code=result.failure_code,
+        failure_summary_digest=result.failure_summary_digest,
+        failure_retryable=result.failure_retryable,
+        invocation_started=result.invocation_started,
+        stderr_overflow=result.stderr_overflow,
+    )
+
+
+def _run_dormant_e4_locked_adapter(
+    request: object,
+    *,
+    result: object,
+    auth_route_contract: object,
+) -> AgentRun:
+    """Run the exact zero-model Adapter/Guard seam used before Task 9 unlock."""
+
+    if type(request) is not AgentRequest:
+        raise AdapterError("dormant e4 adapter input is invalid")
+    result = _project_dormant_e4_agent_run(result)
     (
         trial_id,
         workspace,

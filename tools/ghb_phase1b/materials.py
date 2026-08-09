@@ -890,25 +890,20 @@ def validate_dormant_e4_materials(
         }:
             raise MaterialsError("dormant e4 materials fields are not closed")
         _scan_non_secret(snapshot)
-        from .live_boundary import validate_dormant_e4_boundary
         from .readiness_manifest import validate_dormant_e4_readiness_bundle
 
-        boundary = validate_dormant_e4_boundary(
-            authorization_packet=snapshot["authorization_packet"],
-            validation_context=snapshot["validation_context"],
-            expected_authorization_scope_digest=expected_authorization_scope_digest,
-            verification_time_utc=verification_time_utc,
-        )
         context = snapshot["validation_context"]
         if type(context) is not dict:
             raise MaterialsError("dormant e4 validation context is invalid")
         bundle = validate_dormant_e4_readiness_bundle(
             route_readiness=snapshot["route_readiness"],
             readiness_manifest=snapshot["readiness_manifest"],
-            phase_manifest=context["manifest"],
             authorization_packet=snapshot["authorization_packet"],
+            validation_context=context,
+            expected_authorization_scope_digest=expected_authorization_scope_digest,
+            verification_time_utc=verification_time_utc,
         )
-        if boundary["execution_locked"] is not True or boundary["permit_issued"] is not False:
+        if bundle["execution_locked"] is not True:
             raise MaterialsError("dormant e4 materials unexpectedly authorize execution")
         result = dict(bundle)
         result.update(

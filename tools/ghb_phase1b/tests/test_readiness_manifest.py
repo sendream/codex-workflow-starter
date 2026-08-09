@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import hashlib
 import json
-import subprocess
-import unittest
 import shutil
+import subprocess
 import tempfile
+import unittest
 from unittest import mock
 
 from tools.ghb_phase1b.readiness_manifest import (
@@ -162,19 +163,33 @@ class ReadinessManifestTests(unittest.TestCase):
         readiness["digest"] = canonical_readiness_manifest_digest(
             {key: item for key, item in readiness.items() if key != "digest"}
         )
-        packet, context, _scope = _bind_packet_to_readiness_manifest(
+        packet, context, scope = _bind_packet_to_readiness_manifest(
             packet, context, str(readiness["digest"])
         )
-        phase_manifest = context["manifest"]
+        verification_time = datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc)
         result = validate_dormant_e4_readiness_bundle(
             route_readiness=route,
             readiness_manifest=readiness,
-            phase_manifest=phase_manifest,
             authorization_packet=packet,
+            validation_context=context,
+            expected_authorization_scope_digest=scope,
+            verification_time_utc=verification_time,
         )
         self.assertEqual(result["operator_risk_acceptance_digest"], packet["operator_risk_acceptance_digest"])
         self.assertEqual(result["decision_contracts_digest"], packet["decision_contracts_digest"])
         self.assertIs(result["execution_locked"], True)
+
+        forged_self_digest = dict(packet)
+        forged_self_digest["self_digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(ReadinessManifestError):
+            validate_dormant_e4_readiness_bundle(
+                route_readiness=route,
+                readiness_manifest=readiness,
+                authorization_packet=forged_self_digest,
+                validation_context=context,
+                expected_authorization_scope_digest=scope,
+                verification_time_utc=verification_time,
+            )
 
         drifted_packet, drifted_context, _drifted_scope = _dormant_packet_case("screen")
         drifted_packet, drifted_context, _drifted_scope = (
@@ -188,8 +203,10 @@ class ReadinessManifestTests(unittest.TestCase):
             validate_dormant_e4_readiness_bundle(
                 route_readiness=route,
                 readiness_manifest=readiness,
-                phase_manifest=drifted_context["manifest"],
                 authorization_packet=drifted_packet,
+                validation_context=drifted_context,
+                expected_authorization_scope_digest=_drifted_scope,
+                verification_time_utc=verification_time,
             )
 
         drifted = dict(packet)
@@ -198,8 +215,10 @@ class ReadinessManifestTests(unittest.TestCase):
             validate_dormant_e4_readiness_bundle(
                 route_readiness=route,
                 readiness_manifest=readiness,
-                phase_manifest=phase_manifest,
                 authorization_packet=drifted,
+                validation_context=context,
+                expected_authorization_scope_digest=scope,
+                verification_time_utc=verification_time,
             )
 
         class BehaviorString(str):
@@ -221,8 +240,10 @@ class ReadinessManifestTests(unittest.TestCase):
             validate_dormant_e4_readiness_bundle(
                 route_readiness=route,
                 readiness_manifest=readiness,
-                phase_manifest=phase_manifest,
                 authorization_packet=callback_packet,
+                validation_context=context,
+                expected_authorization_scope_digest=scope,
+                verification_time_utc=verification_time,
             )
         self.assertEqual(hostile.callback_count, 0)
 

@@ -36,6 +36,7 @@ from tools.ghb_phase1b.execution_ledger import (
     open_execution_phase,
     reserve_attempt,
 )
+from tools.ghb_phase1b.trial_evidence import seal_trial_evidence_root
 from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.schedule import DEFAULT_ARMS, DEFAULT_TASKS, build_screen_schedule
@@ -620,6 +621,33 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
             invocation_started=True,
         )
 
+    def test_dormant_attempt_rejects_semantically_contradictory_agent_runs(self) -> None:
+        digest = "sha256:" + "9" * 64
+        invalid = (
+            AgentRun(
+                0, True, b"ok", b"", 1, -1, "provider", "provider",
+                "provider_failure", digest, False, invocation_started=True,
+                stderr_overflow=True,
+            ),
+            AgentRun(
+                0, False, b"ok", b"", 1, 2, "provider", "provider",
+                "provider_failure", digest, False, invocation_started=True,
+            ),
+            AgentRun(
+                None, False, b"unexpected", b"diagnostic", 1, 1, "infra",
+                "pre-popen", "sandbox_setup_failed", digest, True,
+                invocation_started=False,
+            ),
+            AgentRun(
+                None, False, b"", b"diagnostic", 0, None, "infra",
+                "pre-popen", "sandbox_setup_failed", None, True,
+                invocation_started=False,
+            ),
+        )
+        for result in invalid:
+            with self.subTest(result=result), self.assertRaises(CoordinatorError):
+                _DormantE4LockedAttempt("canonical-slot", result)
+
     def test_internal_screen_wires_40_unique_roots_receipts_and_ledger_ordinals(self) -> None:
         packet, context, expected_scope = _dormant_packet_case("screen")
         slots = tuple(slot["slot_id"] for slot in context["schedule"]["slots"])
@@ -651,6 +679,28 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
             roots = tuple(
                 evidence_root.glob("screen/screen-run/[0-9][0-9][0-9]-*")
             )
+
+            for expected_ordinal, record in enumerate(ledger["attempts"], 1):
+                matching_roots = tuple(
+                    evidence_root.glob(
+                        f"screen/screen-run/{expected_ordinal:03d}-*"
+                    )
+                )
+                self.assertEqual(len(matching_roots), 1)
+                sealed = seal_trial_evidence_root(matching_roots[0])
+                receipt = json.loads(
+                    (matching_roots[0] / "egress/guard-receipt-v3.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                self.assertEqual(record["attempt_ordinal"], expected_ordinal)
+                self.assertEqual(receipt["call_index"], expected_ordinal)
+                self.assertEqual(receipt["ledger_attempt_ordinal"], expected_ordinal)
+                self.assertEqual(
+                    receipt["evidence_root_digest"], record["evidence_root_digest"]
+                )
+                self.assertEqual(sealed.root_digest, record["evidence_root_digest"])
+                self.assertEqual(receipt["self_digest"], record["receipt_digest"])
 
         self.assertEqual(ledger["phase_state"], "closed")
         self.assertEqual(ledger["attempt_record_count"], 40)
@@ -710,6 +760,64 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
         self.assertEqual(ledger["attempts"][0]["outcome"], "infrastructure_failure")
         self.assertEqual(ledger["attempts"][1]["replacement_of"], 1)
         self.assertNotIn("must-not-enter", json.dumps(aggregate, sort_keys=True))
+
+    def test_internal_screen_rejects_reversed_first_attempt_schedule(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        slots = tuple(context["ledger_header"]["schedule_slots"])
+        attempts = tuple(
+            _DormantE4LockedAttempt(slot, self._started_result())
+            for slot in reversed(slots)
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with self.assertRaises(CoordinatorError):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="reversed-run",
+                    attempts=attempts,
+                )
+
+    def test_internal_screen_rejects_nonadjacent_replacement(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("screen")
+        slots = tuple(context["ledger_header"]["schedule_slots"])
+        pre_popen = AgentRun(
+            None, False, b"", b"", 0, None, "infra", "pre-popen",
+            "sandbox_setup_failed", "sha256:" + "8" * 64, True,
+            invocation_started=False,
+        )
+        attempts = (
+            _DormantE4LockedAttempt(slots[0], pre_popen),
+            _DormantE4LockedAttempt(slots[1], self._started_result()),
+            _DormantE4LockedAttempt(
+                slots[0], self._started_result(), replacement_of=1
+            ),
+            *tuple(
+                _DormantE4LockedAttempt(slot, self._started_result())
+                for slot in slots[2:]
+            ),
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with self.assertRaises(CoordinatorError):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="nonadjacent-replacement",
+                    attempts=attempts,
+                )
 
     def test_internal_harness_is_fail_closed_for_formal_and_not_idempotently_replayable(self) -> None:
         formal_packet, formal_context, formal_scope = _dormant_packet_case("formal")
@@ -838,6 +946,86 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
                         state["attempts"][0]["receipt_digest"] is not None,
                         expected_started,
                     )
+
+    def test_internal_harness_rejects_ledger_ordinal_drift_before_mark(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        slot = context["ledger_header"]["schedule_slots"][0]
+        real_reserve = coordinator_module.reserve_attempt
+
+        def drifted_reserve(**kwargs: object) -> dict[str, object]:
+            reserved = real_reserve(**kwargs)
+            drifted = dict(reserved)
+            drifted["attempt_ordinal"] = int(reserved["attempt_ordinal"]) + 1
+            return drifted
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with (
+                mock.patch.object(
+                    coordinator_module,
+                    "reserve_attempt",
+                    side_effect=drifted_reserve,
+                ),
+                mock.patch.object(
+                    coordinator_module,
+                    "mark_invocation_started",
+                    side_effect=AssertionError("mark must not observe ordinal drift"),
+                ),
+                self.assertRaises(CoordinatorError),
+            ):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="ordinal-drift",
+                    attempts=(
+                        _DormantE4LockedAttempt(slot, self._started_result()),
+                    ),
+                )
+
+    def test_internal_harness_rejects_committed_receipt_root_mapping_drift(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        slot = context["ledger_header"]["schedule_slots"][0]
+        real_commit = coordinator_module.commit_attempt
+
+        def drifted_commit(**kwargs: object) -> dict[str, object]:
+            state = real_commit(**kwargs)
+            state["attempts"][0]["receipt_digest"] = "sha256:" + "0" * 64
+            return state
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "ledger").mkdir(mode=0o700)
+            (root / "evidence").mkdir(mode=0o700)
+            with (
+                mock.patch.object(
+                    coordinator_module,
+                    "commit_attempt",
+                    side_effect=drifted_commit,
+                ),
+                self.assertRaises(CoordinatorError),
+            ):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),
+                    ledger_root=root / "ledger",
+                    generation_evidence_root=root / "evidence",
+                    run_id="committed-mapping-drift",
+                    attempts=(
+                        _DormantE4LockedAttempt(slot, self._started_result()),
+                    ),
+                )
 
     def test_internal_harness_snapshots_packet_without_behavior_callbacks(self) -> None:
         class BehaviorPacket(dict[str, object]):
