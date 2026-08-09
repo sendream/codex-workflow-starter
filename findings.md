@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 5 implementation/review complete
-- Authority：Task 6 local zero-model implementation authorized；external actions remain gate-blocked；Provider/model calls=0
+- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 6 implementation/review complete
+- Authority：Task 7 local zero-model implementation authorized；external actions remain gate-blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -30,7 +30,7 @@
 ## Current Blockers
 
 - Task 1 已完成 global lock、ledger、per-trial evidence 与 dormant Receipt v3，并由隔离 max reviewer 判定 `PASS`（Critical 0 / High 0 / Medium 0）。
-- Task 5 dormant generation/schema authority 已由独立 max review 收口；Task 6 dormant packet validators 正在实施，后续 dormant wiring 与 final unlock 尚未实现。
+- Task 6 dormant packet validators 已由独立 max review 收口；Task 7 dormant vertical wiring 正在实施，final unlock 尚未实现。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -39,10 +39,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 5 implementation/review complete；Task 6 local zero-model implementation authorized / in progress。
+- Current phase：Task 6 implementation/review complete；Task 7 local zero-model implementation authorized / in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task 6 implementation-authorized / external-actions-gate-blocked / model-calls=0`。
-- Next safe action：执行 Task 6 dormant Canary/Screen packet validator TDD，并在 commit 后交独立 authorization-schema reviewer；未通过不得进入 Task 7。
+- Current authority：`Task 7 implementation-authorized / external-actions-gate-blocked / model-calls=0`。
+- Next safe action：执行 Task 7 dormant vertical wiring TDD，并在 commit 后交独立 integration reviewer；未通过不得进入 Task 8。
 
 ## Historical provenance
 
