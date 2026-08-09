@@ -20,7 +20,8 @@
 | F114 | 旧 Task 9 混合 source switch 与 deployed authority-state change，但 Task 1 lock/ledger closed schema 只接受 dormant/null anchor、无 active-state API，真实 different-UID Authority 又在 Task 12；因此 Task 9 不具备后者的安全前置与文件白名单 | S1 | closed in plan / runtime pending Task 8.5–13 | 插入 local-only Task 8.5；Task 9 仅 source eligibility；Task 12 才发布 Authority state；Task 13/15 每 seam 固定验证且每 ledger transition 外部提交 |
 | F115 | 首版 Task 8.5 production publish/verify API 接受 caller-supplied `CompletionAuthority`，synthetic fake 可穿过同一入口，形成 self-authorizing seam | S1 | closed in revised plan / runtime pending Task 8.5 | production API 不接受 Authority/UID/head/transport；内部固定 concrete client+pinned socket peer UID；private test seam 产物 `test_only=true` 且 production 恒拒绝；duck/subclass/fake/sameUID/caller-head 全部负测 |
 | F116 | 只在 ledger transition 前静态重验 Task 12 head，无法抵抗完整本地 rollback，也没有把 before/after state 与 attempt/permit/root/receipt 外部提交 | S1 | closed in revised plan / runtime pending Task 8.5 | Task 12 initial release 与每次 reserve/start/commit/close 使用 prepare/commit/local-publish frozen transaction；Authority head 每次推进；五个 crash window 只允许 exact saved core/final candidate recovery |
-| F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in round2 plan / runtime pending Task 8.5 | proposed-after core 明确无 head/token/self；prepare 持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
+| F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in round2 plan / runtime pending Task 8.5 | proposed-after core 无任何 Authority head/token/final self/final bytes；prepare 独立 previous-head 参数并持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
+| F118 | round2 同时宣称 proposed-after core head-free，又把 expected previous external head 列为 core 字段，导致 prepare tuple 与 head-smuggling 负测边界含混 | S2 | closed in round3 plan / runtime pending Task 8.5 | prepare 输入中的 expected previous head 仅为 core 外独立参数；Authority durable record 绑定 `(expected_previous_head, core_digest)`；core 拒绝 previous/current/reserved/next 任一 head；final candidate 通过 token/digest 继承并显式绑定 previous+reserved heads/core/final bytes+self |
 
 ## Current Decisions
 
@@ -36,6 +37,7 @@
 | D22 | production Authority 只允许固定 concrete client；synthetic seam 私有且 production 拒绝其产物 | 防止 caller 通过 Protocol/fake/head 参数自证 authorization |
 | D23 | local transition 必须先取得 Authority reserved head，再提交绑定 exact before+final after 的 candidate，最后发布预计算 bytes | 外部 head 成为 rollback-resistant state machine；Authority committed/local unpublished 只能 exact replay，不能重算 |
 | D24 | prepare 在 final bytes 前持久保留唯一 next head；commit 只确认并推进该 head | 消除 current-head/self-digest fixed point，同时保留 pre-commit exact candidate 与 byte-identical recovery |
+| D25 | proposed-after core 不含任何 Authority head；previous head 在 prepare 输入中只进入独立参数/durable tuple，随后进入 final candidate | 分离业务 after-core 与 Authority chain input，避免 core schema 自相矛盾并使 head-smuggling oracle 精确 |
 
 ## Current Blockers
 
@@ -46,7 +48,9 @@
   check 不闭合，Task 8.5 owner/Task 9 scope/traceability/stale scan 不完整；本 round1 docs fix 已按上述 closed
   production boundary 与 external transition transaction 修订。
 - round1 docs rereview FAIL（Critical/High/Medium=`0/1/0`）：next head 在 commit 后才返回却被要求进入 commit 前
-  final bytes/self digest；round2 已改为 core→durable prepare reservation→final bytes→commit same head，仍待独立 max rereview。
+  final bytes/self digest；round2 已改为 core→durable prepare reservation→final bytes→commit same head。
+- round2 docs rereview FAIL（Critical/High/Medium=`0/0/1`）：head-free core 仍列 expected previous head；round3 已将
+  previous head 移为 prepare 独立参数并闭合 prepare tuple/final candidate，仍待独立 max rereview。
 - Task 8.5 runtime 尚未实施；e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -56,9 +60,9 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round2 in progress。
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round3 in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`docs-fix-round2-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
+- Current authority：`docs-fix-round3-authorized / Task8.5-after-docs-rereview / external-actions-gate-blocked / model-calls=0`。
 - Next safe action：本 docs fix 独立 max review PASS 后，执行 Task 8.5 local-only TDD；不得跳过 Task 8.5 直接
   进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 

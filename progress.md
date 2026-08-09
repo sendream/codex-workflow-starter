@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round2 in progress
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round3 in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
@@ -27,6 +27,10 @@
 - Docs round1 rereview `FAIL 0/1/0` 发现 final bytes/self digest 依赖 commit 才返回的 next head。Round2 改为先
   fsync head-free/token-free/self-free core，prepare 持久返回 token+reserved head，再 fsync exact final bytes/
   self/candidate；commit 只能推进到同一 reserved head且不得改 bytes，并闭合五个 crash windows。
+- Docs round2 rereview `FAIL 0/0/1` 发现 core 仍列 expected previous head。Round3 明确 core 不含
+  previous/current/reserved/next 任一 Authority head；previous head 在 prepare 输入中仅为 core 外独立参数，
+  durable record 绑定 `(expected_previous_head, core_digest)`，final candidate 继承并显式绑定 tuple/reserved head/
+  final bytes+self。
 
 ## Current gate state
 

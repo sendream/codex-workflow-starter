@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8 complete; Task 9 prerequisite plan correction round2 awaiting rereview, external execution not authorized
+**Status:** Task 8 complete; Task 9 prerequisite plan correction round3 awaiting rereview, external execution not authorized
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -246,17 +246,21 @@ transition transaction；current anchor 不是一次性启动条件，也不能�
 1. 持有 owner/mode/inode-checked 本地 mutex，读取 lock/ledger exact before bytes、revision+self digest 与 recovery
    journal，再从 different-UID Authority 读取 current committed head。unavailable、head/binding 不等于本地预期
    时，在任何本地状态 transition 和下游 effect 前拒绝。
-2. 纯计算并 fsync `proposed_after_core`：它闭合 transition kind、expected previous external head、lock/ledger
-   exact before bytes、after 的业务字段与 next revision、attempt ordinal、permit/evidence-root/receipt digests、
-   exact pushed commit/source/runtime、schedule/ledger header，但明确不含 Authority head、prepare token、after
-   self digest 或 final canonical bytes。core journal 只是 recovery metadata，不发布 state transition；它先 fsync
+2. 纯计算并 fsync `proposed_after_core`：它闭合 transition kind、lock/ledger exact before bytes、after 的业务字段
+   与 next revision、attempt ordinal、permit/evidence-root/receipt digests、exact pushed commit/source/runtime、
+   schedule/ledger header。core 不含任何 Authority head（previous/current/reserved/next）、prepare token、final self
+   digest 或 final canonical bytes。core journal 只是 recovery metadata，不发布 state transition；它先 fsync
    `prepare_attempted=false`，并在任何 outbound prepare 前 fsync 为 true。
-3. `execution_anchor_prepare(expected_previous_head, proposed_after_core)` 在 Authority 持久保留该 exact core，
-   幂等返回同一 opaque prepare token 与唯一 `reserved_next_head`；同一 expected head 的不同 core 拒绝。client
-   在 owner-only journal fsync token、reserved head 与 Authority prepare record digest。
-4. 仅使用 saved core 和 reserved head 构造 exact final lock/ledger after canonical bytes 与 self digests，再构造
-   final candidate；candidate 闭合 token digest、reserved head、core digest、exact before/final-after digests 与
-   全部 transition bindings。将 exact final bytes 与 candidate fsync 后才能 commit，之后不得重算或补写 head。
+3. 在 prepare 输入中，previous head 只作为 core 之外的独立参数调用
+   `execution_anchor_prepare(expected_previous_head, proposed_after_core)`。Authority prepare durable record 精确绑定
+   tuple `(expected_previous_head, core_digest)`，幂等返回同一 opaque prepare token 与唯一
+   `reserved_next_head`；同一 tuple replay 返回同一 pair，同一 expected head 的不同 core 拒绝。client 在
+   owner-only journal fsync token、reserved head 与 Authority prepare record digest。
+4. 仅使用 saved core、prepare record 与 reserved head 构造 exact final lock/ledger after canonical bytes 与 self
+   digests，再构造 final candidate；candidate 通过 prepare token/digest 继承 tuple binding，并显式闭合
+   `expected_previous_head`、`reserved_next_head`、`core_digest`、token digest、exact final bytes+self digests、
+   exact before/final-after digests 与全部 transition bindings。将 exact final bytes 与 candidate fsync 后才能
+   commit，之后不得重算或补写 head。
 5. `execution_anchor_commit(token, final_candidate)` 验证 candidate 是该 token/core/reserved head 的唯一闭合扩展，
    append commit 并只把 Authority current head 推进到同一个 `reserved_next_head`；exact token/candidate replay
    幂等，不得在 commit 时生成或替换 head。
@@ -376,7 +380,8 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
   或 Screen 40/Generation 41 counted-call cap 无法证明、phase 已 closed 或试图跨 permit/restart 重开；
 - 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
 - Task 8.5 接触真实 Authority、发布 active state、release e4，production API 接受 caller Authority/head/
-  `test_only`，proposed core 接受 head/token/self，prepare 未持久保留唯一 next head，commit 生成/替换 head 或
+  `test_only`，proposed core 接受任一 Authority head/token/final self/final bytes，prepare 未将独立
+  expected-previous 参数与 core digest 持久绑定或未保留唯一 next head，commit 生成/替换 head 或
   修改 final bytes，或五窗口 transaction/crash recovery 未闭合；
 - Task 9 source-qualified tree 改变 Task 8.5 protocol owner/authority lock，protocol zero-diff/API-digest gate 失败，
   或把 source eligibility 解释为 release/permit；
@@ -397,7 +402,8 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 Receipt v3/per-trial root、global external-execution lock、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
 和 operator risk acceptance 均有正负 TDD 覆盖；Task 8.5 的 local authority-backed anchor/active-state 协议覆盖
 null/same-UID/caller Authority/head/duck/subclass/fake、`test_only` production rejection、stale/全量本地 rollback/
-old-head replay、五个 core/prepare/final-bytes/commit/local-publish crash windows、reserved-head/token drift、
+old-head replay、core 任意 head 字段注入、prepare tuple/final-candidate binding、五个 core/prepare/final-bytes/
+commit/local-publish crash windows、reserved-head/token drift、
 e3-release/second-allowlist/exact before+after binding
 负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且

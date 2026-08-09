@@ -625,8 +625,10 @@ generation 执行 release，
   `authority_deployment.py`, `external_execution_lock.py`, and `execution_ledger.py` own the concrete client and
   production transaction wrapper; `authority_deployment_cli.py` owns exact operator subcommands
   `execution-anchor-current`, `execution-anchor-prepare`, and `execution-anchor-commit`. `prepare` accepts only the
-  closed head-free/token-free/self-digest-free proposed-after core and durably returns an opaque token plus one reserved
-  next head; `commit` accepts the token and final candidate and may advance only to that reserved head. The service derives
+  closed proposed-after core containing no Authority head of any kind（previous/current/reserved/next）、token、final self
+  digest or final bytes. At prepare input, `expected_previous_head` is a separate argument outside the core. Prepare durably
+  records exact tuple `(expected_previous_head, core_digest)` and returns an opaque token plus one reserved next head;
+  `commit` accepts the token and final candidate and may advance only to that reserved head. The service derives
   peer UID from the socket, checks it against the pinned operator/Authority identities, and never accepts caller UID as proof.
 - Wire `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and `close_execution_phase` through the frozen
   production transaction wrapper. Wire the existing Canary owner in `transport_canary.py` and the earliest
@@ -643,17 +645,21 @@ Every `initial-release`, `reserve_attempt`, `mark_invocation_started`, `commit_a
 1. Under the owner/mode/inode-checked local mutex, read the exact local lock and ledger before bytes and recovery journal,
    then call `execution_anchor_current`. Authority unavailable or a current head/binding different from the local expected
    head fails before any local lock/ledger transition, permit continuation, Adapter, `Popen`, or model effect.
-2. Purely compute `proposed_after_core`, binding transition kind, expected previous external head, exact before bytes,
-   proposed after business fields and next revisions, attempt ordinal, permit/evidence-root/receipt digests, schedule/header,
-   and commit/source/runtime. It contains no Authority head, prepare token, after self digest, or final canonical bytes.
+2. Purely compute `proposed_after_core`, binding transition kind, exact before bytes, proposed after business fields and
+   next revisions, attempt ordinal, permit/evidence-root/receipt digests, schedule/header, and commit/source/runtime. It
+   contains no Authority head of any kind（previous/current/reserved/next）、prepare token、final self digest or final
+   canonical bytes. At prepare input, `expected_previous_head` is a separate argument and is not a core field.
    Persist and fsync the exact before bytes, core, and `prepare_attempted=false`; this journal is recovery metadata and does
    not publish the transition. Immediately before any outbound prepare, fsync `prepare_attempted=true`.
-3. Call `execution_anchor_prepare(expected_previous_head, proposed_after_core)`. The Authority validates and durably reserves
-   the exact core, returning an opaque prepare token and unique `reserved_next_head`. Exact core replay returns the same pair;
-   a different core for that expected head is rejected. Fsync the token, reserved head, and prepare-record digest.
-4. From only the saved core and reserved head, build the exact final lock/ledger after canonical bytes and self digests, then
-   the final candidate binding token digest, reserved head, core digest, exact before/final-after digests, and all transition
-   fields. Fsync final bytes and candidate before commit; neither may be recomputed or patched afterward.
+3. Call `execution_anchor_prepare(expected_previous_head, proposed_after_core)` with the head as a separate parameter. The
+   Authority validates and durably records exact tuple `(expected_previous_head, core_digest)`, returning an opaque prepare
+   token and unique `reserved_next_head`. Exact tuple replay returns the same pair; a different core for that expected head
+   is rejected. Fsync the token, reserved head, and prepare-record digest.
+4. From only the saved core, prepare record, and reserved head, build exact final lock/ledger after canonical bytes and self
+   digests, then the final candidate. Through the prepare token/digest it inherits the exact previous-head/core tuple, and
+   it explicitly contains `expected_previous_head`, `reserved_next_head`, `core_digest`, token digest, exact final bytes+
+   self digests, exact before/final-after digests, and all transition fields. Fsync final bytes and candidate before commit;
+   neither may be recomputed or patched afterward.
 5. Call `execution_anchor_commit(prepare_token, final_candidate)`. The Authority requires the unique prepared core/token/
    reserved-head relation and exact final candidate, append-records the commit, and atomically advances current execution
    head to that same reserved head. Exact replay is idempotent; commit never creates or substitutes a head.
@@ -675,8 +681,10 @@ complete local rollback, old head replay, token/reserved-head/core/candidate dri
    transaction exists.
 2. Add exact negative matrix: null anchor; same-UID Authority; caller-supplied UID/head; caller-injected duck type,
    subclass, fake, transport, or verifier; production use of either private test seam; `test_only=true`; stale revision/head;
-   complete restore of all local lock/ledger snapshot/head/history/journal files; old external head replay; head/token/self
-   fields smuggled into proposed-after core; prepare token/reserved-head/core drift; missing/rollback of
+   complete restore of all local lock/ledger snapshot/head/history/journal files; old external head replay; any Authority
+   head field（previous/current/reserved/next）、token、final self or final bytes smuggled into proposed-after core; prepare
+   tuple/token/reserved-head/core drift; final candidate missing or changing `expected_previous_head`/
+   `reserved_next_head`/`core_digest`/exact final bytes+self; missing/rollback of
    `prepare_attempted`; crash after core fsync/before prepare, after prepare/before final-byte fsync, after final-byte
    fsync/before commit, after Authority commit/before local publish, and after local publish/before finalize; e3 removal;
    second allowlist; active record not bound to exact commit/source/runtime/lock before+after revision+self digest/schedule/
@@ -685,9 +693,11 @@ complete local rollback, old head replay, token/reserved-head/core/candidate dri
 3. For every failure assert permit issue/consume, ledger reserve/start/commit/close continuation, Adapter, `Popen`, network,
    and model spies are all 0. The initial focused run must fail because the closed active-state/anchor interfaces do not exist.
 4. Add private-seam positive tests for `initial-release` and all four ledger operations, proving exact before/after binding,
-   prepare exact replay returns the same durable token+reserved head, final bytes/self digests exist and are fsynced before
-   commit, commit advances exactly once to that reserved head without changing final bytes, and all five crash windows recover
-   byte-identically; assert the same records are rejected through every production validator because `test_only=true`.
+   core contains none of the forbidden head/token/final fields; prepare exact tuple replay returns the same durable token+
+   reserved head; final candidate inherits the tuple through prepare token/digest and explicitly binds previous+reserved
+   heads, core digest, and exact final bytes+self; final bytes/self digests exist and are fsynced before commit; commit advances
+   exactly once to that reserved head without changing final bytes; all five crash windows recover byte-identically. Assert
+   the same records are rejected through every production validator because `test_only=true`.
 
 **GREEN**
 
@@ -742,7 +752,10 @@ None. Only local temporary directories, inert fake transcripts, zero model calls
 
 Any real Authority/socket/host access; non-temporary/deployed active-state publication or real-generation release;
 null/same-UID/caller assertion or injectable production Authority accepted; production validator accepts `test_only`;
-proposed core contains head/token/self, prepare does not durably reserve one next head, commit changes that head/final bytes,
+proposed core contains any Authority head/token/final self/final bytes, prepare does not durably bind exact
+`(expected_previous_head, core_digest)` or reserve one next head, final candidate does not inherit the prepare binding and
+explicitly bind `expected_previous_head`/`reserved_next_head`/`core_digest`/exact final bytes+self, commit changes that
+head/final bytes,
 full local rollback or old-head replay accepted; any of five crash windows ambiguous; e3 removable; second allowlist; incomplete exact
 binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; scope exceeds the Files allowlist.
 
@@ -951,7 +964,7 @@ host facts和独立 host review。只能调用 Task 8.5 冻结、生产签名中
 `get_completion_authority()` concrete client/pinned socket 调用 frozen `initial-release` transition transaction，
 不得重实现协议。different-UID Completion Authority 把 exact commit/source/runtime、lock before+after
 revision+self digest、schedule/ledger header 与 initial-release candidate 绑定到 fresh monotonic head；依次完成
-head-free core fsync、Authority prepare/token+reserved-head fsync、exact final bytes/self/candidate fsync、commit same
+no-Authority-head core fsync、Authority prepare/token+reserved-head fsync、exact final bytes/self/candidate fsync、commit same
 head 与 exact local publication，原子推进部署态为
 `locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`。立即调用
 `verify_current_external_execution_anchor(...)` 重建 current head。此 release 仍不签发 permit、不 reserve ledger、
@@ -1018,8 +1031,9 @@ model spies=0；只在初始 admission 校验一次 anchor 的实现必须 RED�
 120 seconds / no retry。issuer/coordinator/live boundary 每个 earliest seam，以及 generation ledger 的 reserve、
 Popen 前 `mark_invocation_started`、终态 commit、phase close，都必须使用 Task 8.5 冻结的 production wrapper。
 每个 earliest seam 先调用无 Authority/head 参数的 `verify_current_external_execution_anchor(...)`；每个 ledger
-operation 则执行完整 external transition transaction，以 expected previous Authority head 提交 exact core，
-由 prepare 持久返回 token+reserved next head，fsync exact final after bytes/candidate 后由 commit 推进到同一 head。
+operation 则执行完整 external transition transaction，把 expected previous Authority head 仅作为 prepare 独立参数，
+同时提交不含任何 Authority head 的 exact core；由 prepare 持久绑定 tuple 并返回 token+reserved next head，fsync exact final
+after bytes/candidate 后由 commit 推进到同一 head。
 不得缓存初始 anchor，也不得把 transition 降级为
 只读 revalidation。
 完整持久化 Canary v3、persisted receipt v2、
@@ -1116,8 +1130,9 @@ permit replay、runtime drift、Authority unavailable/stale/rollback/old-head �
 slot 建立一次 replacement。每 slot 最多两个 attempt records/一个 replacement，而总 Screen conservative
 model-call count 仍不超过 40。issuer/coordinator/live boundary 每个 earliest seam 调用冻结的无 Authority/head
 参数 verifier；每次 ledger reserve、start、commit、close 都执行 Task 8.5 冻结的 full external transition
-transaction，向 Authority 提交 exact before+head-free core、持久取得 reserved next head、在 commit 前 fsync exact
-final after bytes/candidate，并由 commit 推进到同一 head；禁止复用初始或上一 slot head，
+transaction，把 expected previous head 作为 prepare 独立参数，提交不含任何 Authority head 的 exact core，持久
+取得 reserved next head，在 commit 前 fsync 显式绑定 previous+reserved heads/core/final bytes+self 的 candidate，
+并由 commit 推进到同一 head；禁止复用初始或上一 slot head，
 也禁止只读校验后直接本地写入。
 结束后关闭 workers，构造报告，独立 reviewer 分别重算 anchor heads、attempts、calls、receipts 与所有 digests。
 
@@ -1162,7 +1177,7 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-plan-contract` | Task0 只建立 e4 路线和 deny boundary | 0 | docs diff + traceability/migration/self-check；不构成 runtime PASS |
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
-| `e4-authority-anchor-protocol` | production Authority不可注入；每个 transition 以 head-free core、durable reserved head、pre-commit final bytes 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + caller-injection/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
+| `e4-authority-anchor-protocol` | production Authority不可注入；每个 transition 以 no-Authority-head core、独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + core-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
 | `e4-final-freeze` | all runtime changes precede Canary | 9, 10 | immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
 | `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |
