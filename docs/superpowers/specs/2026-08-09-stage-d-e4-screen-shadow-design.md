@@ -2,8 +2,8 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8.7 plan-fix round2 commit `e39a0e2` review FAIL C/H/M=`0/1/0`; controller-authorized
-docs fix round3 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
+**Status:** Task 8.7 plan-fix round3 commit `a26ed4c` review FAIL C/H/M=`0/1/0`; controller-authorized
+docs fix round4 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -689,27 +689,72 @@ Screen 两个 namespace 时都必须为 exact null；non-null 预置一律拒绝
 - active empty：`dormant_only=false / phase_state in {unopened,open}` 且 external head 为 current digest。
 
 两种 null state 都必须同时满足 `attempts=[] / attempt_record_count=0 / conservative_model_call_count=0 /
-next_attempt_ordinal=1 / recovery_epochs=[]`、无 reserved attempt、无 pending/prepared `reserve_attempt` journal，且所有 attempt/root/receipt
-字段为空。Screen 的 `generation_conservative_model_call_count=1` 只表示 Canary predecessor，不能被误判为 Screen
-phase 已调用。Initial release 只把 Canary 变为 active/open，仍保留其 permit null；handoff 只把 Screen 变为
-selected/active/unopened，Task15 open transition也保留其 permit null。Null 不允许在已有 attempt/reservation、调用计数非零、closed phase
-或已绑定 permit 的 revision 中重新出现。
+next_attempt_ordinal=1 / recovery_epochs=[]`、无 reserved attempt、无任何 reservation journal，且所有 attempt/root/receipt
+字段为空。Screen 的 `generation_conservative_model_call_count=1` 只表示 Canary predecessor，只有 phase-local
+`conservative_model_call_count=0` 才满足 empty。Initial release 只把 Canary 变为 active/open，仍保留其 permit
+null；handoff 只把 Screen 变为 selected/active/unopened，Task15 open transition也保留其 permit null。Null
+不允许在已有 attempt/reservation、phase-local 调用计数非零、closed phase 或已绑定 permit 的
+revision 中重新出现。唯一恢复态例外是下文已完整 fsync 的 first-reservation journal；它不是可创建新
+reservation 的 steady null state。
 
-唯一 `null → sha256:<phase-permit>` 边是已签发且通过 generation/phase/schedule/header/host/Authority/expiry/replay
-验证的 first `reserve_attempt` Authority transaction：Task13 用它绑定 Canary permit，Task15 用它绑定 Task14 已签发的
-Screen permit。该 transaction 的 digest-only core 同时绑定 before ledger permit null、exact proposed permit digest、
-first slot/root/ordinal=1；final candidate、active-state v2、ledger snapshot/history/head 与 first attempt record 都必须
-绑定同一 digest。Authority prepare 之前不发布绑定；prepare/commit/local-publish 任一 crash 只能从 saved
-core/prepare/candidate byte-identical replay并产生一个 ordinal=1，不能再次建 reservation。Commit 后 permit digest
-在该 phase ledger、active state 与所有 attempts 中永久 immutable；后续 reserve 只接受相同 digest。任何第二
-permit、wrong phase/generation/schedule/ledger、已绑定另一 namespace/已消费或 replayed permit 都在新 journal/
-ordinal/side effect 前拒绝。
+Task8.7 新增 exact built-in closed type `E4PhasePermit`，只允许 `authorization_phase in {canary,screen}`；
+`live_boundary.py` 的模块私有 seal 是唯一 constructor authority，所有消费者使用
+`type(phase_permit) is E4PhasePermit`，拒绝 mapping/Protocol/duck object/subclass。生产调用序唯一为：
+
+1. `authorization.py` 生成并验证 exact signed e4 phase-permit record，关闭 schema 含 generation、phase、
+   schedule/header、host、current Authority binding、validity window、single-use nonce 与 signature；
+2. `live_boundary.py` 在 fresh global-lock/host/Authority 检查后才封装 `E4PhasePermit`，不暴露任何可替换
+   verifier/callback；
+3. `coordinator.py` 只透传 exact sealed object 与 slot/evidence-root，不读、算或传 permit digest，不单独
+   consume；
+4. `execution_ledger.py` 的唯一 production first-reservation owner 为：
+
+```python
+reserve_first_e4_attempt(
+    *,
+    phase_permit: E4PhasePermit,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+) -> dict[str, object]
+```
+
+该签名不接受 `permit_digest`、generation、phase、schedule/header、host binding、Authority/head、verifier/
+callback/capability 或 `replacement_of`。Owner 内部重验 sealed type 及 canonical signed record 的
+generation/phase/schedule/header/host/Authority/expiry/replay/nonce/signature，从 exact canonical permit bytes 内部派生
+`sha256:<phase-permit>`；任一检查失败都早于 journal、ordinal、permit consumption 和下游 effect。旧的
+public `reserve_attempt(..., permit_digest=...)` 从 e4 production surface 删除；digest-only mutation 只保留为
+`execution_ledger.py` 模块内私有 primitive，每次必须携带不可导入/序列化/伪造的 identity capability。
+该 capability 只由模块内单一 sealed reservation-owner closure 持有并调用；public first/bound functions
+只是不接受 capability 的固定前门，均委派给该同一 owner，无第二capability holder。
+
+唯一 `null → sha256:<phase-permit>` 边是上述 owner 提交的 first `reserve_attempt` Authority
+transaction：Task13 绑定 Canary，Task15 绑定 Task14 已签发的 Screen permit。Owner 在 exact validity
+window 内将 nonce/signature/derived digest 与 first-reserve journal 绑定并持久消费 permit exactly once。Digest-only
+core 绑定 before ledger permit null、derived digest、first slot/root/ordinal=1；final candidate、active-state v2、
+ledger snapshot/history/head 与 first attempt 绑定同一 digest。后续同 phase reservation 只调用无
+permit/digest 参数的 `reserve_bound_e4_attempt(*, lock_root, ledger_root, slot_id, evidence_root_digest,
+replacement_of=None)`；它从 selected ledger 读取已绑 digest，不再读 sealed permit 或触碰 nonce consume registry。
+Commit 后 permit digest 在该 phase ledger、active state 与所有 attempts 中永久 immutable。
+
+First-reservation journal 的唯一恢复例外要求 before ledger 仍为 exact active/open/null/empty/ordinal=1，
+且只有一个 same-root journal；journal 必须完整绑定 canonical signed-permit bytes digest、nonce/signature
+digests、ledger/lock/active-state before bytes digests、core digest、`(expected_previous_head, prepare_token,
+reserved_next_head)`、final candidate/final artifact digests、publication bitmap。`prepared|permit-consumed` 时 current
+Authority head 必须 exact previous，`authority-committed|publishing` 时必须 exact reserved next head；candidate 与
+Authority prepared/committed record都必须可独立重算。未消费的 prepared recovery 必须再验 current expiry后仅
+消费一次；已消费恢复只接受与该 journal 同 nonce/transaction 的 durable marker，不把普通 replay 当恢复。
+Missing/foreign/incomplete/drifted/duplicate journal、before/core/prepare/candidate/head 任一不等或无法判定唯一
+phase都 fail closed，不得从 null state 重建新 transaction。Prepare/consume/commit/每个 partial-publish crash 只
+byte-identical replay ordinal=1。
 
 每个实际尝试使用单调递增、不可复用的 `attempt_ordinal`，并以原子事务完成：
 
-1. `reserve_attempt(slot_id, permit_digest, evidence_root_digest, replacement_of)`：持锁验证 generation、phase、
-   schedule、已签 permit、slot、Screen/total cap；first reservation 通过上述 Authority transaction 原子绑定 null
-   ledger permit 与 ordinal=1，后续 reservation 只验证 immutable equality，再追加 immutable `reserved` record 并 fsync；
+1. first slot 只能调用 `reserve_first_e4_attempt(...)`；后续 slot/replacement 只能调用
+   `reserve_bound_e4_attempt(...)`。两者持锁验证 selected ledger、schedule、slot、Screen/total cap；first
+   owner 额外执行上述 sealed-permit Authority transaction 并原子绑定 ordinal=1，steady owner 只从 ledger
+   引用 immutable bound digest 后追加 `reserved` record 并 fsync；
 2. 在任何 `Popen` 前原子写入 `invocation_started=true`；该标记一经 true 永不回退，并保守计入模型调用；
 3. `commit_attempt(...)` 写入 success 或 typed failure、Receipt v3 digest、diagnostic digest 和终态；每一种
    validation/infra/provider/crash failure 都必须留下 record，不允许删除、覆盖或只写 aggregate；
@@ -814,8 +859,10 @@ classification。oracle 只能读取冻结的 task/arm public inputs 与预注�
 candidate output 来生成 threshold 或标签。
 
 Task 15 只执行该 schedule。它先复验Task14 signed permit与selected/unopened/empty/null Screen ledger，调用冻结
-open transition仍保持null，再以first reserve Authority transaction原子绑定permit并创建唯一ordinal=1；后续40-slot
-reservations只接受该immutable digest。禁止 adaptive
+open transition仍保持null，再按`authorization` exact signed record → `live_boundary` exact `E4PhasePermit`
+→ `coordinator` opaque pass-through → `reserve_first_e4_attempt(...)` 的唯一production序执行Authority
+transaction，内部重验/派生digest/consume once并原子绑定唯一ordinal=1。后续40-slot reservations只调用
+无permit/digest参数的`reserve_bound_e4_attempt(...)`，引用ledger已绑immutable digest且不再consume。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
 仅当预注册合同已定义、且持久 proof 证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行
 一次 mechanical replacement；每 slot 最多两个 attempt records、最多一个 replacement；replacement 仍受
@@ -917,6 +964,14 @@ independent max review `0/0/0` 后另行逐任务授权；本提交本身不授�
 - Task12 任一ledger预置non-null permit、null ledger非empty或带pending reservation；initial release/handoff提前绑定
   phase permit、handoff Screen permit非null；first `reserve_attempt`不是唯一null→exact signed permit binding、未在
   core/candidate/active-state/ledger/first attempt绑定同一digest、crash/replay产生多个ordinal，或绑定后permit漂移；
+- e4 production 仍暴露 `reserve_attempt(..., permit_digest=...)`或任何其他direct digest injection；first owner
+  不是 exact `reserve_first_e4_attempt` 签名、接受caller generation/phase/header/host/Authority/verifier/
+  callback/capability/replacement；接受duck/subclass/非exact `E4PhasePermit`，或未内部重验generation/phase/
+  schedule/header/host/Authority/expiry/replay/nonce/signature并派生digest；private digest primitive可在无
+  unforgeable identity capability时调用，coordinator解包/传digest或预先consume，后续reservation重复consume；
+- steady/new reservation 在null ledger上接受任何journal，或first-reserve recovery例外缺missing/foreign/
+  incomplete/unique journal、exact null/empty before bytes digest、core/prepare/candidate、permit consume marker、
+  publication bitmap或phase-appropriate current Authority head；duplicate/ambiguous/drifted journal未在新ordinal/effect前拒绝；
 - locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
   verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
   或Task13/15修改runtime而非只执行冻结接口；
