@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round4 in progress
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round4 independent rereview `PASS 0/0/0`；Task 8.5 local-only TDD authorized/in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：本 docs fix 独立 max review PASS 后执行 Task 8.5 local-only anchor protocol TDD；Provider/model calls 保持 0
+- Next Action：执行 Task 8.5 local-only anchor protocol TDD；Provider/model calls、外部/Authority/socket/host actions 保持 0
 
 ## Round 2 fix state
 
@@ -40,8 +40,8 @@
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 runtime 未实施；freeze/source review 未建立。
-- Task 8.5：本 docs fix 独立 max review PASS 后可依据用户总授权进入 local-only TDD；Task 9–15 仍由顺序前置和独立 review gate 阻塞。
+- e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 9 prerequisite docs fix round4 independent max rereview PASS；Task 8.5 local-only TDD authorized/in progress；freeze/source review 未建立。
+- Task 8.5：依据用户总授权进入 local-only TDD；本状态切换提交尚无 runtime/test 变更，完成后仍须独立 max review `PASS 0/0/0`；Task 9–15 仍由顺序前置和独立 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -51,11 +51,11 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only round4 correction separating raw before bytes from the recursively head-free anchor core |
+| Current operation | docs-only authorization transition into Task 8.5 local-only anchor protocol TDD |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | current user goal explicitly authorizes the shortest production-preparation route subject to subagent review |
-| Allowed write scope | e4 design/implementation plan、root three、SDD progress and ignored docs-fix report |
+| Authorization source | current user goal plus Task 9 prerequisite docs fix round4 independent max rereview PASS 0/0/0 |
+| Allowed write scope | root three、ignored SDD progress and existing docs-fix report only |
 | Prohibited actions | runtime/tests/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
@@ -66,7 +66,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh independent max review completed against Task 8 final commit `f4ccda1` |
+| Reason | fresh independent max docs rereview completed against Task 9 prerequisite round4 commit `3eccd82` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -85,17 +85,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | Task 8 mutation leaf witnesses, reachable deny seams and dormant closure |
+| Review focus | round4 raw-before journal siblings, digest-only recursively head-free core, recovery and traceability closure |
 | Secret handling | not-needed |
 | Verdict | PASS（Critical 0 / High 0 / Medium 0） |
-| Disposition | Task 8 complete / implementation-reviewed |
-| Fallback | Task 8.5 waits for docs-fix review and external execution stays locked |
+| Disposition | Task 9 prerequisite docs fix complete / Task 8.5 local-only TDD authorized in progress |
+| Fallback | Task 8.5 implementation/review must fail closed；external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 8 reviewer | assessment-only | controller-supplied review result | mutation leaf witnesses, reachable deny seams, ledger/receipt closure | PASS（Critical 0 / High 0 / Medium 0） | accepted | public e3/e4 and Formal remain denied；anchor/release is not implemented |
+| independent docs round4 reviewer | assessment-only | controller-supplied review result | raw-before sibling/core digest binding, recursive head exclusion, recovery and 15/15/15 traceability | PASS（Critical 0 / High 0 / Medium 0） | accepted | main Codex authorizes Task 8.5 local-only TDD；external/Authority/socket/host/model execution remains denied |
 
 ## Historical review summary
 
@@ -121,7 +121,7 @@
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
-| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | NOT RUN | Task 8.5 runtime/review absent | BLOCKED | not produced | source freeze cannot begin until independent max review Critical/High/Medium=`0/0/0` |
+| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | AUTHORIZED / NOT RUN | Task 8.5 runtime/review absent at authorization commit | BLOCKED | not produced | task is in progress；acceptance remains blocked until implementation and independent max review Critical/High/Medium=`0/0/0` |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
@@ -135,7 +135,7 @@
 ## Handoff
 
 - Current artifacts：e4 design、Task 0–15 implementation plan、compact root state、historical root archive。
-- Current authority：docs-only prerequisite correction authorized；Task 8.5 local-only implementation follows only after this docs fix independent max PASS；external/live actions remain blocked。
+- Current authority：Task 9 prerequisite docs fix round4 review complete；Task 8.5 local-only implementation authorized/in progress；external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：本 docs fix 独立 max review PASS 后进入 Task 8.5 local-only anchor protocol TDD；未完成 Task 8.5 不进入 Task 9。
+- Next transition：执行 Task 8.5 local-only anchor protocol TDD；未完成实现与独立 max review `PASS 0/0/0` 不进入 Task 9。

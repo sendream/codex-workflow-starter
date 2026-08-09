@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current gate：Task 8 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 9 prerequisite docs fix round4 addresses round3 rereview `FAIL 0/0/1` and awaits independent max rereview
+- Current gate：Task 8 implementation/review `PASS`；Task 9 prerequisite docs fix round4 independent max rereview `PASS`（Critical 0 / High 0 / Medium 0）；Task 8.5 local-only TDD authorized/in progress
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据与独立 reviewer gate PASS 后才能执行
-- Next transition：本 docs-only 修订独立 max review PASS 后，按总授权执行 Task 8.5 local-only anchor protocol TDD；保持 e3/e4 execution locked、Provider/model calls=0
+- Next transition：按用户总授权执行 Task 8.5 local-only anchor protocol TDD；完成后须独立 max review `PASS 0/0/0` 才能进入 Task 9；保持 e3/e4 execution locked、Provider/model calls=0
 
 ## Current design decisions
 
@@ -52,8 +52,8 @@
 
 ## Current Scope
 
-- In scope：设计/计划/根三/SDD ledger 的 Task 8.5–15 权威分层修订；本提交 docs-only。
-- Out of scope：Task 8.5 runtime 实施、Task 9+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、live permit issuance/consumption、
+- In scope：仅根三与 ignored SDD 状态/既有 docs-fix report 的 Task 8.5 local-only 授权切换；本提交 docs-only。
+- Out of scope：design/implementation plan、Task 8.5 runtime/tests、Task 9+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -72,7 +72,7 @@
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
-| S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | blocked-not-run |
+| S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | authorized-in-progress |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -92,13 +92,13 @@
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
 | e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；15/15/15；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
-| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head and requires Critical/High/Medium 0/0/0 | none | none | block | Task 8.5 not produced |
+| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head and requires Critical/High/Medium 0/0/0 | none | none | block | Task 8.5 authorized/in progress；evidence not produced |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
-- Task 8 已由独立 max review以 Critical/High/Medium=`0/0/0` 收口；Task 8.5 仅在本 docs fix 独立 max review PASS 后进入本地零模型实施。
+- Task 8 与 Task 9 prerequisite docs fix round4 均由独立 max review以 Critical/High/Medium=`0/0/0` 收口；Task 8.5 已授权进入本地零模型 TDD，但尚无实现/review PASS。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、15/15/15 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
