@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import hashlib
 import fcntl
+import inspect
 import json
 import os
 import re
 import secrets
 import stat
+from types import FunctionType
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -2135,10 +2137,178 @@ def verify_current_external_execution_anchor(
     return validated
 
 
+def _protocol_callable_signature(value: object) -> dict[str, object]:
+    """Return an inert, exact-built-in description of one Python function."""
+
+    if type(value) is not FunctionType or vars(value).get("__signature__") is not None:
+        raise AuthorityDeploymentError("authority protocol callable is not exact")
+    signature = inspect.signature(value, follow_wrapped=False, eval_str=False)
+
+    def annotation(item: object) -> dict[str, object]:
+        if item is inspect.Signature.empty:
+            return {"present": False, "value": None}
+        if type(item) is not str:
+            raise AuthorityDeploymentError("authority protocol annotation is not exact")
+        return {"present": True, "value": item}
+
+    parameters: list[dict[str, object]] = []
+    for parameter in signature.parameters.values():
+        if parameter.default is inspect.Signature.empty:
+            default = {"present": False, "value": None}
+        elif type(parameter.default) in {str, int, bool, type(None)}:
+            default = {"present": True, "value": parameter.default}
+        else:
+            raise AuthorityDeploymentError("authority protocol default is not exact")
+        parameters.append(
+            {
+                "name": parameter.name,
+                "kind": parameter.kind.name,
+                "annotation": annotation(parameter.annotation),
+                "default": default,
+            }
+        )
+    return {
+        "module": value.__module__,
+        "qualified_name": value.__qualname__,
+        "parameters": parameters,
+        "return_annotation": annotation(signature.return_annotation),
+    }
+
+
+def _authority_protocol_api_surface_record() -> dict[str, object]:
+    """Mechanically describe the frozen Task 8.5 protocol without I/O."""
+
+    from . import completion_authority_service
+    from . import execution_ledger
+    from . import external_execution_lock
+    from . import generation_termination
+
+    if _EXECUTION_TRANSITIONS != completion_authority_service._TRANSITION_KINDS:
+        raise AuthorityDeploymentError("authority protocol transition kinds drifted")
+
+    def record(record_type: str, fields: frozenset[str]) -> dict[str, object]:
+        version = re.fullmatch(r"[a-z0-9_-]+_v([1-9][0-9]*)", record_type)
+        if version is None or type(fields) is not frozenset or any(
+            type(field) is not str for field in fields
+        ):
+            raise AuthorityDeploymentError("authority protocol record is not exact")
+        return {
+            "record_type": record_type,
+            "schema_version": int(version.group(1)),
+            "fields": sorted(fields),
+        }
+
+    callables = {
+        "authority_protocol_api_digest": authority_protocol_api_digest,
+        "build_authority_execution_state_candidate": build_authority_execution_state_candidate,
+        "validate_authority_execution_state": validate_authority_execution_state,
+        "publish_authority_execution_state": publish_authority_execution_state,
+        "verify_current_external_execution_anchor": verify_current_external_execution_anchor,
+        "external_completion_authority.execution_anchor_current": (
+            generation_termination.ExternalCompletionAuthority.execution_anchor_current
+        ),
+        "external_completion_authority.execution_anchor_prepare": (
+            generation_termination.ExternalCompletionAuthority.execution_anchor_prepare
+        ),
+        "external_completion_authority.execution_anchor_commit": (
+            generation_termination.ExternalCompletionAuthority.execution_anchor_commit
+        ),
+        "completion_authority_ledger.execution_anchor_current": (
+            completion_authority_service.CompletionAuthorityLedger.execution_anchor_current
+        ),
+        "completion_authority_ledger.execution_anchor_prepare": (
+            completion_authority_service.CompletionAuthorityLedger.execution_anchor_prepare
+        ),
+        "completion_authority_ledger.execution_anchor_commit": (
+            completion_authority_service.CompletionAuthorityLedger.execution_anchor_commit
+        ),
+        "create_external_execution_lock": external_execution_lock.create_external_execution_lock,
+        "load_external_execution_lock": external_execution_lock.load_external_execution_lock,
+        "create_execution_ledger": execution_ledger.create_execution_ledger,
+        "load_execution_ledger": execution_ledger.load_execution_ledger,
+        "reserve_attempt": execution_ledger.reserve_attempt,
+        "mark_invocation_started": execution_ledger.mark_invocation_started,
+        "commit_attempt": execution_ledger.commit_attempt,
+        "close_execution_phase": execution_ledger.close_execution_phase,
+    }
+    surface: dict[str, object] = {
+        "record_type": "stage_d_authority_protocol_api_surface_v1",
+        "schema_version": 1,
+        "records": {
+            "authority_execution_state": record(
+                _EXECUTION_STATE_RECORD_TYPE, _EXECUTION_STATE_FIELDS
+            ),
+            "authority_transition_core": record(
+                "stage_d_authority_transition_core_v1",
+                completion_authority_service._TRANSITION_CORE_FIELDS,
+            ),
+            "authority_transition_candidate": record(
+                "stage_d_authority_transition_candidate_v1",
+                completion_authority_service._FINAL_CANDIDATE_FIELDS,
+            ),
+            "external_execution_lock": record(
+                external_execution_lock.EXTERNAL_EXECUTION_LOCK_RECORD_TYPE,
+                external_execution_lock._FIELDS,
+            ),
+            "execution_ledger": record(
+                execution_ledger.EXECUTION_LEDGER_RECORD_TYPE,
+                execution_ledger._FIELDS,
+            ),
+            "execution_ledger_head": record(
+                execution_ledger.EXECUTION_LEDGER_HEAD_RECORD_TYPE,
+                execution_ledger._HEAD_FIELDS,
+            ),
+        },
+        "nested_schema_fields": {
+            "execution_ledger_attempt": sorted(execution_ledger._ATTEMPT_FIELDS),
+            "execution_ledger_recovery_epoch": sorted(
+                execution_ledger._RECOVERY_EPOCH_FIELDS
+            ),
+        },
+        "callables": {
+            name: _protocol_callable_signature(callables[name])
+            for name in sorted(callables)
+        },
+        "transition_kinds": sorted(_EXECUTION_TRANSITIONS),
+        "execution_state_modes": [
+            {
+                "mode": "active",
+                "dormant_only": False,
+                "external_monotonic_head": "required-sha256",
+                "locked_generations": [external_execution_lock.E3_GENERATION],
+                "permanently_locked_generations": [
+                    external_execution_lock.E3_GENERATION
+                ],
+            },
+            {
+                "mode": "dormant",
+                "dormant_only": True,
+                "external_monotonic_head": None,
+                "locked_generations": [
+                    external_execution_lock.E3_GENERATION,
+                    external_execution_lock.E4_GENERATION,
+                ],
+                "permanently_locked_generations": [
+                    external_execution_lock.E3_GENERATION
+                ],
+            },
+        ],
+    }
+    _require_exact_execution_tree(surface)
+    return surface
+
+
+def authority_protocol_api_digest() -> str:
+    """Return the canonical digest of the frozen, callback-free protocol API."""
+
+    return _digest(_canonical(_authority_protocol_api_surface_record()))
+
+
 __all__ = [
     "AuthorityDeploymentContract",
     "AuthorityDeploymentError",
     "attach_external_attestation",
+    "authority_protocol_api_digest",
     "build_observation_leaf",
     "build_authority_probe_result",
     "build_authority_execution_state_candidate",

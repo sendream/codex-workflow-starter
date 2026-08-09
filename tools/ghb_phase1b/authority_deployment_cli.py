@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Mapping
+
+if __package__ in {None, ""}:
+    repository_root = str(Path(__file__).resolve().parents[2])
+    if not sys.path or sys.path[0] != repository_root:
+        sys.path.insert(0, repository_root)
+    __package__ = "tools.ghb_phase1b"
 
 from .authority_deployment import (
     AuthorityDeploymentContract,
     AuthorityDeploymentError,
     attach_external_attestation,
+    authority_protocol_api_digest,
     merge_operator_observation,
     run_authority_deployment_probe,
     verify_current_external_execution_anchor,
@@ -29,10 +37,19 @@ def _load(path: Path) -> Mapping[str, object]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if argv and argv[0] in {
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] == "protocol-api-digest":
+        operation = argparse.ArgumentParser(
+            description="Frozen Completion Authority protocol API digest"
+        )
+        operation.parse_args(arguments[1:])
+        print(authority_protocol_api_digest())
+        return 0
+
+    if arguments and arguments[0] in {
         "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"
     }:
-        command = argv[0]
+        command = arguments[0]
         operation = argparse.ArgumentParser(description=f"Completion Authority {command}")
         operation.add_argument("--output", required=True, type=Path)
         if command == "execution-anchor-current":
@@ -45,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             operation.add_argument("--prepare-token", required=True)
             operation.add_argument("--candidate", required=True, type=Path)
-        args = operation.parse_args(argv[1:])
+        args = operation.parse_args(arguments[1:])
         try:
             if command == "execution-anchor-current":
                 result = verify_current_external_execution_anchor(
@@ -97,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         help="current runtime commit required when a passing result is attested",
     )
     parser.add_argument("--provider", action="store_true", help=argparse.SUPPRESS)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     if args.provider:
         parser.error("Provider execution is forbidden")
     try:
