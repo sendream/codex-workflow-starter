@@ -42,7 +42,8 @@ def main(argv: list[str] | None = None) -> int:
         operation = argparse.ArgumentParser(
             description="Frozen Completion Authority protocol API digest"
         )
-        operation.parse_args(arguments[1:])
+        if len(arguments) != 1:
+            operation.error("protocol-api-digest accepts no arguments")
         print(authority_protocol_api_digest())
         return 0
 

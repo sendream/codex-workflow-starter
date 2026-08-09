@@ -16,7 +16,8 @@ import os
 import re
 import secrets
 import stat
-from types import FunctionType
+import sys
+from types import CodeType, FunctionType
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -2175,13 +2176,161 @@ def _protocol_callable_signature(value: object) -> dict[str, object]:
     }
 
 
+def _protocol_code_constant(value: object) -> dict[str, object]:
+    """Encode one inert Python code constant without source/path metadata."""
+
+    if value is None:
+        return {"kind": "none", "value": None}
+    if type(value) in {str, int, bool}:
+        return {"kind": type(value).__name__, "value": value}
+    if type(value) is bytes:
+        return {"kind": "bytes", "value": value.hex()}
+    if type(value) is tuple:
+        return {
+            "kind": "tuple",
+            "value": [_protocol_code_constant(item) for item in value],
+        }
+    if type(value) is frozenset:
+        encoded = [_protocol_code_constant(item) for item in value]
+        encoded.sort(
+            key=lambda item: json.dumps(
+                item,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        )
+        return {"kind": "frozenset", "value": encoded}
+    if type(value) is CodeType:
+        return {"kind": "code", "value": _protocol_code_record(value)}
+    raise AuthorityDeploymentError("authority protocol code constant is not exact")
+
+
+def _protocol_code_record(code: CodeType) -> dict[str, object]:
+    """Describe executable semantics while excluding checkout/line metadata."""
+
+    if type(code) is not CodeType:
+        raise AuthorityDeploymentError("authority protocol code is not exact")
+    return {
+        "arg_count": code.co_argcount,
+        "positional_only_arg_count": code.co_posonlyargcount,
+        "keyword_only_arg_count": code.co_kwonlyargcount,
+        "local_count": code.co_nlocals,
+        "stack_size": code.co_stacksize,
+        "flags": code.co_flags,
+        "bytecode": code.co_code.hex(),
+        "exception_table": code.co_exceptiontable.hex(),
+        "constants": [_protocol_code_constant(item) for item in code.co_consts],
+        "names": list(code.co_names),
+        "variable_names": list(code.co_varnames),
+        "free_variables": list(code.co_freevars),
+        "cell_variables": list(code.co_cellvars),
+    }
+
+
+def _protocol_global_constant(value: object) -> dict[str, object] | None:
+    """Return an exact encoding for immutable validator-owned globals."""
+
+    if value is None or type(value) in {str, int, bool, bytes, tuple, frozenset}:
+        return _protocol_code_constant(value)
+    if type(value) is type(re.compile("")):
+        pattern = value.pattern
+        if type(pattern) not in {str, bytes} or type(value.flags) is not int:
+            raise AuthorityDeploymentError("authority protocol regex is not exact")
+        return {
+            "kind": "regex",
+            "pattern": (
+                {"kind": "str", "value": pattern}
+                if type(pattern) is str
+                else {"kind": "bytes", "value": pattern.hex()}
+            ),
+            "flags": value.flags,
+        }
+    return None
+
+
+def _protocol_owner_validator(
+    value: object, *, seen: frozenset[tuple[str, str]] = frozenset()
+) -> dict[str, object]:
+    """Mechanically bind one owner validator and its same-module helpers."""
+
+    if type(value) is not FunctionType or value.__closure__ is not None:
+        raise AuthorityDeploymentError("authority protocol owner validator is not exact")
+    identity = (value.__module__, value.__qualname__)
+    if identity in seen:
+        return {"recursive_reference": ".".join(identity)}
+    next_seen = seen | {identity}
+    globals_record: dict[str, object] = {}
+    helpers: dict[str, object] = {}
+    for name in sorted(set(value.__code__.co_names)):
+        if name not in value.__globals__:
+            continue
+        dependency = value.__globals__[name]
+        constant = _protocol_global_constant(dependency)
+        if constant is not None:
+            globals_record[name] = constant
+        elif (
+            type(dependency) is FunctionType
+            and dependency.__module__ == value.__module__
+        ):
+            helpers[name] = _protocol_owner_validator(
+                dependency, seen=next_seen
+            )
+    return {
+        "signature": _protocol_callable_signature(value),
+        "code": _protocol_code_record(value.__code__),
+        "globals": globals_record,
+        "same_module_helpers": helpers,
+    }
+
+
+def _require_canonical_protocol_owner_modules(
+    modules: Mapping[str, object],
+) -> None:
+    """Fail closed unless every owner was imported from this checkout."""
+
+    try:
+        canonical_root = Path(__file__).resolve(strict=True).parent
+    except OSError as error:
+        raise AuthorityDeploymentError(
+            "authority protocol canonical checkout is unavailable"
+        ) from error
+    for name, module in sorted(modules.items()):
+        module_file = getattr(module, "__file__", None)
+        if type(module_file) is not str:
+            raise AuthorityDeploymentError(
+                "authority protocol owner is outside canonical checkout"
+            )
+        try:
+            observed = Path(module_file).resolve(strict=True)
+            expected = (canonical_root / f"{name}.py").resolve(strict=True)
+        except OSError as error:
+            raise AuthorityDeploymentError(
+                "authority protocol canonical checkout is unavailable"
+            ) from error
+        if observed != expected:
+            raise AuthorityDeploymentError(
+                "authority protocol owner is outside canonical checkout"
+            )
+
+
 def _authority_protocol_api_surface_record() -> dict[str, object]:
-    """Mechanically describe the frozen Task 8.5 protocol without I/O."""
+    """Mechanically describe the frozen Task 8.5 protocol owners."""
 
     from . import completion_authority_service
     from . import execution_ledger
     from . import external_execution_lock
     from . import generation_termination
+
+    owner_modules = {
+        "authority_deployment": sys.modules[__name__],
+        "completion_authority_service": completion_authority_service,
+        "execution_ledger": execution_ledger,
+        "external_execution_lock": external_execution_lock,
+        "generation_termination": generation_termination,
+    }
+    _require_canonical_protocol_owner_modules(owner_modules)
 
     if _EXECUTION_TRANSITIONS != completion_authority_service._TRANSITION_KINDS:
         raise AuthorityDeploymentError("authority protocol transition kinds drifted")
@@ -2231,6 +2380,22 @@ def _authority_protocol_api_surface_record() -> dict[str, object]:
         "commit_attempt": execution_ledger.commit_attempt,
         "close_execution_phase": execution_ledger.close_execution_phase,
     }
+    owner_validators = {
+        "authority_execution_state": _validate_execution_state,
+        "authority_transition_core": completion_authority_service._validate_transition_core,
+        "authority_proposed_business": completion_authority_service._validate_proposed_after_business,
+        "authority_final_candidate": completion_authority_service._validate_final_candidate,
+        "external_execution_lock": external_execution_lock._validate_record,
+        "execution_ledger": execution_ledger._validate_state,
+        "execution_ledger_head": execution_ledger._validate_head,
+    }
+    protocol_callables = {
+        name: value
+        for name, value in vars(generation_termination.CompletionAuthority).items()
+        if not name.startswith("_") and type(value) is FunctionType
+    }
+    if not protocol_callables:
+        raise AuthorityDeploymentError("authority protocol callable contract is empty")
     surface: dict[str, object] = {
         "record_type": "stage_d_authority_protocol_api_surface_v1",
         "schema_version": 1,
@@ -2268,6 +2433,14 @@ def _authority_protocol_api_surface_record() -> dict[str, object]:
         "callables": {
             name: _protocol_callable_signature(callables[name])
             for name in sorted(callables)
+        },
+        "completion_authority_protocol": {
+            name: _protocol_callable_signature(protocol_callables[name])
+            for name in sorted(protocol_callables)
+        },
+        "owner_validators": {
+            name: _protocol_owner_validator(owner_validators[name])
+            for name in sorted(owner_validators)
         },
         "transition_kinds": sorted(_EXECUTION_TRANSITIONS),
         "execution_state_modes": [

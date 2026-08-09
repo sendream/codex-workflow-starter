@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,6 +16,7 @@ from tools.ghb_phase1b import (
     authority_deployment,
     authority_deployment_cli,
     completion_authority_service,
+    generation_termination,
 )
 from tools.ghb_phase1b.authority_deployment import AuthorityDeploymentContract
 
@@ -219,16 +221,132 @@ class AuthorityDeploymentCliTests(unittest.TestCase):
         ):
             authority_deployment.authority_protocol_api_digest()
 
+    def test_protocol_api_digest_binds_owner_validator_code_and_exported_protocol(self) -> None:
+        baseline = authority_deployment.authority_protocol_api_digest()
+
+        original_validator = completion_authority_service._validate_transition_core
+
+        def changed_validator(
+            value: object, *, forbidden_heads: frozenset[str]
+        ) -> dict[str, object]:
+            raise completion_authority_service.AuthorityProtocolError(
+                "round-5 owner-validator semantic change"
+            )
+
+        changed_validator.__module__ = original_validator.__module__
+        changed_validator.__qualname__ = original_validator.__qualname__
+        changed_validator.__name__ = original_validator.__name__
+        changed_validator.__annotations__ = original_validator.__annotations__.copy()
+
+        original_protocol_method = (
+            generation_termination.CompletionAuthority.execution_anchor_commit
+        )
+
+        def changed_protocol_method(
+            self: object,
+            prepare_token: str,
+            final_candidate: object,
+            unexpected: object = None,
+        ) -> object:
+            raise NotImplementedError
+
+        changed_protocol_method.__module__ = original_protocol_method.__module__
+        changed_protocol_method.__qualname__ = original_protocol_method.__qualname__
+        changed_protocol_method.__name__ = original_protocol_method.__name__
+
+        for name, target, attribute, replacement in (
+            (
+                "owner_validator_code",
+                completion_authority_service,
+                "_validate_transition_core",
+                changed_validator,
+            ),
+            (
+                "exported_protocol_signature",
+                generation_termination.CompletionAuthority,
+                "execution_anchor_commit",
+                changed_protocol_method,
+            ),
+        ):
+            with self.subTest(name=name), mock.patch.object(
+                target, attribute, replacement
+            ):
+                try:
+                    changed = authority_deployment.authority_protocol_api_digest()
+                except authority_deployment.AuthorityDeploymentError:
+                    continue
+                self.assertNotEqual(changed, baseline)
+
+    def test_direct_protocol_digest_ignores_ambient_regular_tools_package(self) -> None:
+        repository_root = Path(__file__).resolve().parents[3]
+        command = repository_root / "tools/ghb_phase1b/authority_deployment_cli.py"
+        expected = authority_deployment.authority_protocol_api_digest() + "\n"
+
+        with tempfile.TemporaryDirectory() as raw:
+            ambient_root = Path(raw)
+            ambient_package = ambient_root / "tools"
+            ambient_phase = ambient_package / "ghb_phase1b"
+            ambient_phase.mkdir(parents=True)
+            marker = ambient_root / "ambient-tools-imported"
+            ambient_package.joinpath("__init__.py").write_text(
+                "from pathlib import Path\n"
+                f"Path({str(marker)!r}).write_text('loaded', encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+            ambient_phase.joinpath("__init__.py").write_text("", encoding="utf-8")
+            ambient_phase.joinpath("authority_deployment.py").write_text(
+                "class AuthorityDeploymentContract: pass\n"
+                "class AuthorityDeploymentError(ValueError): pass\n"
+                "attach_external_attestation = lambda *a, **k: None\n"
+                "merge_operator_observation = lambda *a, **k: None\n"
+                "run_authority_deployment_probe = lambda *a, **k: None\n"
+                "verify_current_external_execution_anchor = lambda *a, **k: None\n"
+                "authority_protocol_api_digest = lambda: 'sha256:' + 'f' * 64\n",
+                encoding="utf-8",
+            )
+            ambient_phase.joinpath("generation_termination.py").write_text(
+                "class ExternalCompletionAuthority: pass\n"
+                "get_completion_authority = lambda: None\n",
+                encoding="utf-8",
+            )
+            environment = os.environ.copy()
+            environment["PYTHONPATH"] = str(ambient_root)
+            completed = subprocess.run(
+                ["python3", str(command), "protocol-api-digest"],
+                cwd=ambient_root,
+                env=environment,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected)
+            self.assertEqual(completed.stderr, "")
+            self.assertFalse(marker.exists(), "ambient tools package was imported")
+
+            with mock.patch.object(
+                completion_authority_service,
+                "__file__",
+                str(ambient_phase / "completion_authority_service.py"),
+            ), self.assertRaisesRegex(
+                authority_deployment.AuthorityDeploymentError,
+                "canonical checkout",
+            ):
+                authority_deployment.authority_protocol_api_digest()
+
     def test_protocol_api_digest_rejects_all_extra_arguments(self) -> None:
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr), self.assertRaises(
-            SystemExit
-        ) as raised:
-            authority_deployment_cli.main(["protocol-api-digest", "unexpected"])
-        self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(stdout.getvalue(), "")
-        self.assertNotEqual(stderr.getvalue(), "")
+        for extra in ("unexpected", "--help", "-h", "--", "--help=anything"):
+            with self.subTest(extra=extra):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr), self.assertRaises(
+                    SystemExit
+                ) as raised:
+                    authority_deployment_cli.main(["protocol-api-digest", extra])
+                self.assertNotEqual(raised.exception.code, 0)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertNotEqual(stderr.getvalue(), "")
 
         digest_api = getattr(authority_deployment, "authority_protocol_api_digest", None)
         self.assertIsNotNone(digest_api)
