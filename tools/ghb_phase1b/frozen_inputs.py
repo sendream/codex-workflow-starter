@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -30,6 +31,32 @@ _DEFAULT_SOURCE_PATHS = (
     "experiments/generic-harness-benchmark/schemas/v2",
 )
 _STAGE_D_RUNTIME_ROOT = "tools/ghb_phase1b"
+_STAGE_D_PROTOCOL_OWNER_PATHS = (
+    "tools/ghb_phase1b/external_execution_lock.py",
+    "tools/ghb_phase1b/execution_ledger.py",
+    "tools/ghb_phase1b/generation_termination.py",
+    "tools/ghb_phase1b/completion_authority_service.py",
+    "tools/ghb_phase1b/authority_deployment.py",
+    "tools/ghb_phase1b/authority_deployment_cli.py",
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/adapter.py",
+    "tools/ghb_phase1b/transport_canary.py",
+)
+_STAGE_D_PROTOCOL_SELECTOR_PATHS = (
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/live_boundary.py",
+)
+_PROTOCOL_CLOSURE_FIELDS = frozenset({"record_type", "schema_version", "files"})
+_PROTOCOL_FILE_FIELDS = frozenset({"path", "size", "sha256"})
+_PROTOCOL_SELECTOR_FIELDS = frozenset(
+    {"path", "before_size", "before_sha256", "after_size", "after_sha256"}
+)
+_PROTOCOL_CLOSURE_RECORD_TYPE = (
+    "stage_d_authority_protocol_commit_tree_closure_v1"
+)
 
 
 class FrozenInputError(ValueError):
@@ -283,11 +310,202 @@ def stage_d_source_digest_at_commit(source_root: Path, commit: str) -> str:
     return "sha256:" + digest.hexdigest()
 
 
+def _protocol_git(source_root: Path, *arguments: str) -> bytes:
+    root = Path(source_root).resolve()
+    environment = {
+        "PATH": os.defpath,
+        "LANG": "C",
+        "LC_ALL": "C",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+    try:
+        completed = subprocess.run(
+            _git_command(root, *arguments),
+            check=False,
+            capture_output=True,
+            env=environment,
+        )
+    except OSError as error:
+        raise FrozenInputError("cannot read Stage-D protocol Git object") from error
+    if completed.returncode != 0:
+        raise FrozenInputError("Stage-D protocol Git object is unreadable")
+    return completed.stdout
+
+
+def _protocol_tree_oid(source_root: Path, tree_oid: str) -> str:
+    if type(tree_oid) is not str or _COMMIT.fullmatch(tree_oid) is None:
+        raise FrozenInputError("Stage-D protocol tree OID must be exact lowercase SHA-1")
+    try:
+        object_type = _protocol_git(
+            source_root, "cat-file", "-t", tree_oid
+        ).decode("ascii").strip()
+        if object_type not in {"commit", "tree"}:
+            raise FrozenInputError("Stage-D protocol object must be a commit or tree")
+        resolved = _protocol_git(
+            source_root, "rev-parse", "--verify", f"{tree_oid}^{{tree}}"
+        ).decode("ascii").strip()
+    except UnicodeError as error:
+        raise FrozenInputError("Stage-D protocol tree OID is invalid") from error
+    if _COMMIT.fullmatch(resolved) is None:
+        raise FrozenInputError("Stage-D protocol tree OID did not resolve exactly")
+    return resolved
+
+
+def _protocol_blob_at_tree(
+    source_root: Path, tree_oid: str, relative: str
+) -> bytes:
+    listing = _protocol_git(source_root, "ls-tree", "-z", tree_oid, "--", relative)
+    entries = [entry for entry in listing.split(b"\0") if entry]
+    if len(entries) != 1:
+        raise FrozenInputError("Stage-D protocol owner is missing or duplicated")
+    try:
+        metadata, raw_path = entries[0].split(b"\t", 1)
+        mode, object_type, object_oid = metadata.split(b" ", 2)
+        observed_path = raw_path.decode("utf-8")
+        observed_oid = object_oid.decode("ascii")
+    except (ValueError, UnicodeError) as error:
+        raise FrozenInputError("Stage-D protocol tree entry is malformed") from error
+    if (
+        mode != b"100644"
+        or object_type != b"blob"
+        or observed_path != relative
+        or _COMMIT.fullmatch(observed_oid) is None
+    ):
+        raise FrozenInputError("Stage-D protocol owner is not an exact 100644 blob")
+    return _protocol_git(source_root, "cat-file", "blob", f"{tree_oid}:{relative}")
+
+
+def stage_d_protocol_closure_record_at_tree(
+    source_root: Path, tree_oid: str
+) -> dict[str, object]:
+    """Build the exact 11-owner closure from committed raw Git blobs."""
+
+    resolved_tree = _protocol_tree_oid(source_root, tree_oid)
+    files: list[dict[str, object]] = []
+    for relative in _STAGE_D_PROTOCOL_OWNER_PATHS:
+        payload = _protocol_blob_at_tree(source_root, resolved_tree, relative)
+        files.append(
+            {
+                "path": relative,
+                "size": len(payload),
+                "sha256": "sha256:" + hashlib.sha256(payload).hexdigest(),
+            }
+        )
+    return {
+        "record_type": _PROTOCOL_CLOSURE_RECORD_TYPE,
+        "schema_version": 1,
+        "files": files,
+    }
+
+
+def _validate_protocol_file_record(
+    value: object, expected_path: str
+) -> dict[str, object]:
+    if type(value) is not dict or set(value) != _PROTOCOL_FILE_FIELDS:
+        raise FrozenInputError("Stage-D protocol file record fields drifted")
+    if type(value["path"]) is not str or value["path"] != expected_path:
+        raise FrozenInputError("Stage-D protocol file order drifted")
+    if type(value["size"]) is not int or value["size"] < 0:
+        raise FrozenInputError("Stage-D protocol file size is invalid")
+    if type(value["sha256"]) is not str or _DIGEST.fullmatch(value["sha256"]) is None:
+        raise FrozenInputError("Stage-D protocol file digest is invalid")
+    return value
+
+
+def _validate_protocol_closure_record(value: object) -> dict[str, object]:
+    if type(value) is not dict or set(value) != _PROTOCOL_CLOSURE_FIELDS:
+        raise FrozenInputError("Stage-D protocol closure fields drifted")
+    if value["record_type"] != _PROTOCOL_CLOSURE_RECORD_TYPE:
+        raise FrozenInputError("Stage-D protocol closure type drifted")
+    if type(value["schema_version"]) is not int or value["schema_version"] != 1:
+        raise FrozenInputError("Stage-D protocol closure version drifted")
+    files = value["files"]
+    if type(files) is not list or len(files) != len(_STAGE_D_PROTOCOL_OWNER_PATHS):
+        raise FrozenInputError("Stage-D protocol closure owner count drifted")
+    for item, expected_path in zip(files, _STAGE_D_PROTOCOL_OWNER_PATHS, strict=True):
+        _validate_protocol_file_record(item, expected_path)
+    return value
+
+
+def _validate_protocol_selector_record(value: object) -> list[dict[str, object]]:
+    if type(value) is not list or len(value) != len(_STAGE_D_PROTOCOL_SELECTOR_PATHS):
+        raise FrozenInputError("Stage-D protocol selector count drifted")
+    for item, expected_path in zip(
+        value, _STAGE_D_PROTOCOL_SELECTOR_PATHS, strict=True
+    ):
+        if type(item) is not dict or set(item) != _PROTOCOL_SELECTOR_FIELDS:
+            raise FrozenInputError("Stage-D protocol selector fields drifted")
+        if type(item["path"]) is not str or item["path"] != expected_path:
+            raise FrozenInputError("Stage-D protocol selector order drifted")
+        for name in ("before_size", "after_size"):
+            if type(item[name]) is not int or item[name] < 0:
+                raise FrozenInputError("Stage-D protocol selector size is invalid")
+        for name in ("before_sha256", "after_sha256"):
+            if type(item[name]) is not str or _DIGEST.fullmatch(item[name]) is None:
+                raise FrozenInputError("Stage-D protocol selector digest is invalid")
+    return value
+
+
+def stage_d_protocol_closure_digest(record: object) -> str:
+    """Validate and digest one canonical closure or selector-change record."""
+
+    if type(record) is dict:
+        validated: object = _validate_protocol_closure_record(record)
+    elif type(record) is list:
+        validated = _validate_protocol_selector_record(record)
+    else:
+        raise FrozenInputError("Stage-D protocol record must be an exact built-in tree")
+    try:
+        canonical = json.dumps(
+            validated,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as error:
+        raise FrozenInputError("Stage-D protocol record is not canonical") from error
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+
+def stage_d_protocol_selector_change_record(
+    source_root: Path, before_tree_oid: str, after_tree_oid: str
+) -> list[dict[str, object]]:
+    """Build the exact three-selector change record after eight-owner equality."""
+
+    before = stage_d_protocol_closure_record_at_tree(source_root, before_tree_oid)
+    after = stage_d_protocol_closure_record_at_tree(source_root, after_tree_oid)
+    before_files = {
+        item["path"]: item for item in before["files"]  # type: ignore[index]
+    }
+    after_files = {
+        item["path"]: item for item in after["files"]  # type: ignore[index]
+    }
+    selectors = frozenset(_STAGE_D_PROTOCOL_SELECTOR_PATHS)
+    for relative in _STAGE_D_PROTOCOL_OWNER_PATHS:
+        if relative not in selectors and before_files[relative] != after_files[relative]:
+            raise FrozenInputError("Stage-D protocol immutable owner drifted")
+    return [
+        {
+            "path": relative,
+            "before_size": before_files[relative]["size"],
+            "before_sha256": before_files[relative]["sha256"],
+            "after_size": after_files[relative]["size"],
+            "after_sha256": after_files[relative]["sha256"],
+        }
+        for relative in _STAGE_D_PROTOCOL_SELECTOR_PATHS
+    ]
+
+
 __all__ = [
     "FrozenInputError",
     "FrozenInputs",
     "assert_benchmark_tree_unchanged",
     "stage_d_source_digest",
     "stage_d_source_digest_at_commit",
+    "stage_d_protocol_closure_digest",
+    "stage_d_protocol_closure_record_at_tree",
+    "stage_d_protocol_selector_change_record",
     "load_frozen_inputs",
 ]

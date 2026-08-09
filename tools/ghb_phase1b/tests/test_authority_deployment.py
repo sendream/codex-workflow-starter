@@ -96,6 +96,21 @@ def _active_transition_fixture(raw: str) -> tuple[dict[str, object], Path, objec
 
 
 class AuthorityDeploymentContractTests(unittest.TestCase):
+    def test_retired_protocol_reflection_api_is_absent(self) -> None:
+        for name in (
+            "authority_protocol_api_digest",
+            "_authority_protocol_api_surface_record",
+            "_protocol_callable_signature",
+            "_protocol_code_constant",
+            "_protocol_code_record",
+            "_protocol_global_constant",
+            "_protocol_owner_validator",
+            "_require_canonical_protocol_owner_modules",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(authority_deployment, name))
+                self.assertNotIn(name, authority_deployment.__all__)
+
     def test_deep_transaction_entry_rejects_test_authority_in_production_mode(self) -> None:
         from tools.ghb_phase1b import external_execution_lock
 

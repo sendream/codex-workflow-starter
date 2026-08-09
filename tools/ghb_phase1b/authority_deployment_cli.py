@@ -18,7 +18,6 @@ from .authority_deployment import (
     AuthorityDeploymentContract,
     AuthorityDeploymentError,
     attach_external_attestation,
-    authority_protocol_api_digest,
     merge_operator_observation,
     run_authority_deployment_probe,
     verify_current_external_execution_anchor,
@@ -38,15 +37,6 @@ def _load(path: Path) -> Mapping[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    if arguments and arguments[0] == "protocol-api-digest":
-        operation = argparse.ArgumentParser(
-            description="Frozen Completion Authority protocol API digest"
-        )
-        if len(arguments) != 1:
-            operation.error("protocol-api-digest accepts no arguments")
-        print(authority_protocol_api_digest())
-        return 0
-
     if arguments and arguments[0] in {
         "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"
     }:
