@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -27,9 +28,160 @@ from tools.ghb_phase1b.generation_termination import (
     _validate_external_authority_socket_metadata,
 )
 import tools.ghb_phase1b.generation_termination as generation_termination
+import tools.ghb_phase1b.completion_authority_service as completion_authority_service
+
+
+def _valid_proposed_after_business(*, phase_state: str = "open") -> dict[str, object]:
+    return {
+        "record_type": "stage_d_generation_phase_execution_ledger_v1",
+        "schema_version": 1,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        "authorization_phase": "canary",
+        "phase_state": phase_state,
+        "schedule_slots": ["canary"],
+        "schedule_digest": "sha256:" + "f" * 64,
+        "permit_digest": "sha256:" + "2" * 64,
+        "generation_call_count_before_phase": 0,
+        "attempt_record_count": 0,
+        "conservative_model_call_count": 0,
+        "generation_conservative_model_call_count": 0,
+        "next_attempt_ordinal": 1,
+        "attempts": [],
+        "recovery_epochs": [],
+    }
+
+
+def _execution_core(*, transition_kind: str = "initial-release", business: object | None = None) -> dict[str, object]:
+    return {
+        "record_type": "stage_d_authority_transition_core_v1",
+        "schema_version": 1,
+        "transition_kind": transition_kind,
+        "lock_before_bytes_digest": "sha256:" + "a" * 64,
+        "ledger_before_bytes_digest": "sha256:" + "b" * 64,
+        "source_digest": "sha256:" + "c" * 64,
+        "runtime_digest": "sha256:" + "d" * 64,
+        "runtime_commit": "e" * 40,
+        "schedule_digest": "sha256:" + "f" * 64,
+        "ledger_header_digest": "sha256:" + "1" * 64,
+        "lock_after_revision": 2,
+        "ledger_after_revision": 2,
+        "attempt_ordinal": None,
+        "permit_digest": None,
+        "evidence_root_digest": None,
+        "receipt_digest": None,
+        "proposed_after_business": _valid_proposed_after_business() if business is None else business,
+    }
+
+
+def _execution_candidate(previous: str, prepared: dict[str, object], core: dict[str, object]) -> dict[str, object]:
+    candidate: dict[str, object] = {
+        "record_type": "stage_d_authority_transition_candidate_v1",
+        "schema_version": 1,
+        "expected_previous_head": previous,
+        "reserved_next_head": prepared["reserved_next_head"],
+        "core_digest": prepared["core_digest"],
+        "prepare_token_digest": "sha256:" + hashlib.sha256(str(prepared["prepare_token"]).encode()).hexdigest(),
+        "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+        "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+        "ledger_before_bytes_digest": core["ledger_before_bytes_digest"],
+        "final_lock_bytes_digest": "sha256:" + "3" * 64,
+        "final_ledger_bytes_digest": "sha256:" + "4" * 64,
+        "final_ledger_history_bytes_digest": "sha256:" + "4" * 64,
+        "final_ledger_snapshot_bytes_digest": "sha256:" + "4" * 64,
+        "final_ledger_head_bytes_digest": "sha256:" + "8" * 64,
+        "final_lock_self_digest": "sha256:" + "5" * 64,
+        "final_ledger_self_digest": "sha256:" + "6" * 64,
+        "transition_kind": core["transition_kind"],
+        "execution_state_digest": "sha256:" + "7" * 64,
+        "test_only": True,
+        "candidate_digest": "",
+    }
+    body = dict(candidate)
+    body.pop("candidate_digest")
+    candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return candidate
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_append_retries_eintr_and_short_writes_before_success(self) -> None:
+        for mode in ("eintr", "short"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as raw:
+                path = Path(raw) / "ledger.jsonl"
+                ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+                real_write = os.write
+                calls = 0
+
+                def interrupted_or_short_write(fd: int, payload: bytes) -> int:
+                    nonlocal calls
+                    calls += 1
+                    if mode == "eintr" and calls == 1:
+                        raise InterruptedError
+                    chunk = payload[: max(1, len(payload) // 3)]
+                    return real_write(fd, chunk)
+
+                with mock.patch.object(
+                    completion_authority_service.os,
+                    "write",
+                    side_effect=interrupted_or_short_write,
+                ):
+                    token = ledger.prepare(b"ordinary-binding")
+                restarted = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+                self.assertEqual(restarted.prepare(b"ordinary-binding"), token)
+                self.assertGreater(calls, 1)
+
+    def test_preconstructed_ledger_instances_serialize_one_shared_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "ledger.jsonl"
+            first = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            second = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            first.prepare(b"first-binding")
+            second.prepare(b"second-binding")
+            restarted = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            self.assertEqual(restarted.head_digest, second.head_digest)
+
+    def test_ledger_file_identity_mode_and_link_count_are_pinned(self) -> None:
+        for mutation in ("replace-inode", "widen-mode", "extra-link"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as raw:
+                path = Path(raw) / "ledger.jsonl"
+                ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+                ledger.prepare(b"first-binding")
+                if mutation == "replace-inode":
+                    path.rename(path.with_suffix(".old"))
+                    path.write_bytes(b"")
+                    path.chmod(0o600)
+                elif mutation == "widen-mode":
+                    path.chmod(0o640)
+                else:
+                    os.link(path, path.with_suffix(".link"))
+                with self.assertRaises(AuthorityProtocolError):
+                    ledger.prepare(b"second-binding")
+
+    def test_proposed_business_rejects_snapshot_and_historical_head_wrappers(self) -> None:
+        for mutation in ("snapshot-tree", "historical-head", "wrapped-historical-head"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as raw:
+                ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+                first_head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+                first_core = _execution_core()
+                prepared = ledger.execution_anchor_prepare(first_head, first_core)
+                ledger.execution_anchor_commit(
+                    str(prepared["prepare_token"]),
+                    _execution_candidate(first_head, prepared, first_core),
+                )
+                current_head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+                business = _valid_proposed_after_business(phase_state="closed")
+                if mutation == "snapshot-tree":
+                    business["snapshot"] = {"payload": {"lock": "raw-before"}}
+                elif mutation == "historical-head":
+                    business["permit_digest"] = first_head
+                else:
+                    wrapped = base64.urlsafe_b64encode(str(first_head).encode()).decode().rstrip("=")
+                    business["schedule_slots"] = [wrapped]
+                core = _execution_core(transition_kind="close_execution_phase", business=business)
+                with self.assertRaises(AuthorityProtocolError):
+                    ledger.execution_anchor_prepare(str(current_head), core)
+
     def test_execution_anchor_prepare_replay_reserves_one_exact_head(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
@@ -51,7 +203,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "permit_digest": None,
                 "evidence_root_digest": None,
                 "receipt_digest": None,
-                "proposed_after_business": {},
+                "proposed_after_business": _valid_proposed_after_business(),
             }
             first = ledger.execution_anchor_prepare(previous, core)
             self.assertEqual(first, ledger.execution_anchor_prepare(previous, core))
@@ -81,7 +233,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "permit_digest": None,
                 "evidence_root_digest": None,
                 "receipt_digest": None,
-                "proposed_after_business": {},
+                "proposed_after_business": _valid_proposed_after_business(),
             }
             for field, value in (
                 ("lock_before_bytes", "{}"),
@@ -110,7 +262,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "lock_after_revision": 2, "ledger_after_revision": 2,
                 "attempt_ordinal": None, "permit_digest": None,
                 "evidence_root_digest": None, "receipt_digest": None,
-                "proposed_after_business": {},
+                "proposed_after_business": _valid_proposed_after_business(),
             }
             prepared = ledger.execution_anchor_prepare(previous, core)
             candidate = {
@@ -124,6 +276,9 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "ledger_before_bytes_digest": core["ledger_before_bytes_digest"],
                 "final_lock_bytes_digest": "sha256:" + "2" * 64,
                 "final_ledger_bytes_digest": "sha256:" + "3" * 64,
+                "final_ledger_history_bytes_digest": "sha256:" + "3" * 64,
+                "final_ledger_snapshot_bytes_digest": "sha256:" + "3" * 64,
+                "final_ledger_head_bytes_digest": "sha256:" + "7" * 64,
                 "final_lock_self_digest": "sha256:" + "4" * 64,
                 "final_ledger_self_digest": "sha256:" + "5" * 64,
                 "transition_kind": "initial-release",

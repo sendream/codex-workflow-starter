@@ -699,9 +699,8 @@ def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create
     value = dict(state)
     value["self_digest"] = _self_digest(value)
     value = _validate_state(value)
-    payload = _canonical(value)
+    history_name, payload, head_name, head_payload = _state_artifact_payloads(name, value)
     head_name, namespace, history_pattern = _artifact_names(name)
-    history_name = f"{namespace}.revision-{int(value['revision']):020d}.json"
     if create and any(
         candidate in {name, head_name} or history_pattern.fullmatch(candidate) is not None
         for candidate in os.listdir(root_fd)
@@ -709,6 +708,19 @@ def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create
         raise ExecutionLedgerError("execution ledger namespace already exists")
     _publish_payload(root_fd, history_name, payload, replace=False)
     _publish_payload(root_fd, name, payload, replace=not create)
+    _publish_payload(root_fd, head_name, head_payload, replace=not create)
+    return _read_state(root_fd, name)
+
+
+def _state_artifact_payloads(
+    name: str, state: Mapping[str, object]
+) -> tuple[str, bytes, str, bytes]:
+    value = dict(state)
+    value["self_digest"] = _self_digest(value)
+    value = _validate_state(value)
+    payload = _canonical(value)
+    head_name, namespace, _history_pattern = _artifact_names(name)
+    history_name = f"{namespace}.revision-{int(value['revision']):020d}.json"
     head: dict[str, object] = {
         "record_type": EXECUTION_LEDGER_HEAD_RECORD_TYPE,
         "schema_version": 1,
@@ -720,7 +732,61 @@ def _write_state(root_fd: int, name: str, state: Mapping[str, object], *, create
         "self_digest": "",
     }
     head["self_digest"] = _head_self_digest(head)
-    _publish_payload(root_fd, head_name, _canonical(head), replace=not create)
+    return history_name, payload, head_name, _canonical(head)
+
+
+def _validate_state_artifact_payloads(
+    name: str, history_payload: bytes, snapshot_payload: bytes, head_payload: bytes
+) -> dict[str, object]:
+    if history_payload != snapshot_payload:
+        raise ExecutionLedgerError("execution ledger final history/snapshot bytes diverged")
+    try:
+        state_raw = json.loads(snapshot_payload.decode("utf-8"))
+        head_raw = json.loads(head_payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise ExecutionLedgerError("execution ledger final artifacts are invalid") from error
+    state = _validate_state(state_raw)
+    head = _validate_head(head_raw)
+    _history_name, expected_snapshot, _head_name, expected_head = _state_artifact_payloads(name, state)
+    if snapshot_payload != expected_snapshot or head_payload != expected_head:
+        raise ExecutionLedgerError("execution ledger final artifacts drifted")
+    return state
+
+
+def _read_named_payload(root_fd: int, name: str) -> bytes | None:
+    if name not in os.listdir(root_fd):
+        return None
+    _decoded, payload = _read_canonical_file(root_fd, name)
+    return payload
+
+
+def _publish_journaled_state_artifacts(
+    root_fd: int,
+    name: str,
+    *,
+    history_payload: bytes,
+    snapshot_payload: bytes,
+    head_payload: bytes,
+    before_state: Mapping[str, object],
+) -> dict[str, object]:
+    final_state = _validate_state_artifact_payloads(name, history_payload, snapshot_payload, head_payload)
+    history_name, _snapshot, head_name, _head = _state_artifact_payloads(name, final_state)
+    _before_history_name, before_snapshot, _before_head_name, before_head = _state_artifact_payloads(name, before_state)
+    existing_history = _read_named_payload(root_fd, history_name)
+    if existing_history is None:
+        _publish_payload(root_fd, history_name, history_payload, replace=False)
+    elif existing_history != history_payload:
+        raise ExecutionLedgerError("execution ledger final history conflicts")
+    for artifact_name, final_payload, allowed_before in (
+        (name, snapshot_payload, before_snapshot),
+        (head_name, head_payload, before_head),
+    ):
+        existing = _read_named_payload(root_fd, artifact_name)
+        if existing == final_payload:
+            continue
+        if existing != allowed_before:
+            raise ExecutionLedgerError("execution ledger partial publication drifted")
+        _publish_payload(root_fd, artifact_name, final_payload, replace=True)
     return _read_state(root_fd, name)
 
 
