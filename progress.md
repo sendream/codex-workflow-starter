@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current phase：Task 8.6 docs review round0 FAIL Critical/High/Medium=`1/2/1`；docs fix round1 authorized/in progress；implementation and Task 9 blocked
+- Current phase：Task 8.6 docs review round1 FAIL Critical/High/Medium=`1/1/2`；docs fix round2 authorized/in progress；implementation and Task 9 blocked
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`planning-authorized=true / task8.6-implementation-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none
 - Provider/model calls：0
-- Next Action：完成并提交 Task 8.6 docs fix round1，取得 independent max rereview `PASS 0/0/0`；Provider/model calls、外部/Authority/socket/host actions 保持 0
+- Next Action：完成并提交 Task 8.6 docs fix round2，取得 independent max rereview `PASS 0/0/0`；Provider/model calls、外部/Authority/socket/host actions 保持 0
 
 ## Round 2 fix state
 
@@ -24,7 +24,7 @@
 - Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
   Task 8.5 冻结 prepare/commit/exact-local-publish/recovery transaction 并补齐 adapter/Canary/operator CLI owners；
   Task 9 仅保留 source selector owners。其旧 Task 8.5 reflection digest gate 后续因 fix-loop breaker 被 Task 8.6
-  isolated launcher source-closure digest gate 取代；Task 8.6 docs round 0 又证明全 13-path zero-diff 与 Task 9 selector 修改冲突，fix round 1 已拆为 10 immutable owner zero-diff + 3 selector exact reviewed diff。
+  historical isolated-launcher proposal 取代；round0/fix1 后该方案又被 round1 review 与 controller D33 撤销。
 - Docs round1 rereview `FAIL 0/1/0` 发现 final bytes/self digest 依赖 commit 才返回的 next head。Round2 改为先
   fsync head-free/token-free/self-free core，prepare 持久返回 token+reserved head，再 fsync exact final bytes/
   self/candidate；commit 只能推进到同一 reserved head且不得改 bytes，并闭合五个 crash windows。
@@ -40,21 +40,25 @@
   owner reflection/direct bootstrap at `afa9f3b`。最终 review 仍为 FAIL（2 High）：nested global constants 逃逸
   fingerprint；`sitecustomize` 可在 direct Python package parsing 前预载 ambient regular `tools`。fix-loop breaker
   已触发，旧 digest 不再可作为 Task 9 authority。
-- Controller 选择 successor A：Task 8.6 exact 13-owner source closure + pre-import isolated launcher；B 继续 reflection
-  与 C hand-written manifest 均拒绝。docs review `0/0/0` 前不实施；implementation review `0/0/0` 前不重启 Task 9。
+- Controller 在 round1 verdict 后撤销 in-repo launcher successor：Task8.6 使用 exact 11-owner Git commit-tree
+  raw-blob evidence；docs review `0/0/0` 前不实施；implementation review `0/0/0` 前不重启 Task9。
 - Task 8.6 docs round0 against `8067ec3` FAIL `1/2/1`：digest path 仍先执行 excluded project imports/pyc；13-path
   zero-diff 与 Task9三个 selector 必改冲突；launcher 未跨 exec 固定 root/CLI/interpreter identity；blocking leaf
   open 可挂住 FIFO。Fix round1 将 authority branch 移到 pre-package stdlib-only CLI，Task9 gate 拆 10 immutable+
   3 reviewed selector diff 并绑定 baseline/post-switch digests，launcher 继承 fixed fds/full rewalk，leaf 加
   NONBLOCK/CLOEXEC。
+- Task 8.6 docs round1 against `e8e7598` FAIL `1/1/2`；in-repo launcher 仍有 `LD_*`/executed-bytes trust gap，
+  direct/module form 模糊，selector diff 不 canonical。Controller 授权 fix round2 删除整个 launcher/API-digest
+  gate；新合同从 exact Git commit tree 重建原 Task8.5 11 owner raw blobs，Task9 使用 8 immutable+
+  3 canonical selector-change JSON，Task10 detached clean clone 第二实现逐 blob 复算。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
-  docs round0 FAIL `1/2/1` and fix round1 active；freeze/source review 未建立。
-- Task 8.6：仅 docs fix round1 authorized；implementation 未授权。docs rereview 与 implementation review 必须依次
+  docs round1 FAIL `1/1/2` and fix round2 active；freeze/source review 未建立。
+- Task 8.6：仅 docs fix round2 authorized；implementation 未授权。docs rereview 与 implementation review 必须依次
   `PASS 0/0/0`；Task 9–15 仍由顺序前置和 review gate 阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -65,12 +69,12 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only Task 8.6 independent-review fix round1 |
+| Current operation | docs-only Task 8.6 independent-review fix round2 |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | current user-authorized Task 8.6 docs fix round1 after independent verdict `1/2/1` |
+| Authorization source | controller-authorized Task 8.6 docs fix round2 after independent verdict `1/1/2` |
 | Allowed write scope | active design、active implementation plan、root three、ignored Task 8.6 plan report only |
-| Prohibited actions | runtime/tests/launcher/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
+| Prohibited actions | runtime/tests/starter/benchmark/evidence JSON, push, host/Home, deploy, Authority, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -83,7 +87,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh independent Task 8.6 docs review against `8067ec3` returned FAIL `1/2/1` |
+| Reason | fresh independent Task 8.6 docs review against `e8e7598` returned FAIL `1/1/2` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -102,17 +106,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | pre-project-import authority、Task9 10+3/dual digest、cross-exec fd/full identity、nonblocking leaf、16/16/16 |
+| Review focus | exact 11-owner Git blobs、8+3 canonical selector JSON、API/CLI/bootstrap removal、Task10 independent recompute、16/16/16 |
 | Secret handling | not-needed |
 | Verdict | FAIL（Critical 1 / High 2 / Medium 1） |
-| Disposition | findings accepted；docs fix round1 in progress；implementation and Task 9 blocked |
+| Disposition | controller architecture replacement accepted；docs fix round2 in progress；implementation and Task 9 blocked |
 | Fallback | rereview non-`0/0/0` keeps Task 8.6 implementation blocked；external execution stays locked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| independent Task 8.6 docs reviewer round0 | assessment-only | controller-supplied verdict against `8067ec3` | project-import exclusion, 10+3 source gate, cross-exec identity, FIFO safety | FAIL `1/2/1` | accepted | main Codex authorized docs fix round1 only；runtime implementation/Task9/external actions remain blocked |
+| independent Task 8.6 docs reviewer round1 | assessment-only | controller-supplied verdict against `e8e7598` | remove launcher/API trust gate; canonical commit-tree/selector evidence | FAIL `1/1/2` | accepted | main Codex authorized docs fix round2 only；runtime implementation/Task9/external actions remain blocked |
 
 ## Historical review summary
 
@@ -144,7 +148,7 @@
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | DOCS ROUND0 FAIL / FIX1 IN PROGRESS | C/H/M=`1/2/1` accepted；pre-import/10+3/fd/nonblock corrections written for rereview | BLOCKED | `8067ec3` plus current design/plan/root state | docs rereview `0/0/0` before implementation；implementation review `0/0/0` before Task 9 |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | DOCS ROUND1 FAIL / FIX2 IN PROGRESS | C/H/M=`1/1/2` accepted；commit-tree 11-owner/8+3/clean-clone design written for rereview | BLOCKED | `e8e7598` plus current design/plan/root state | docs rereview `0/0/0` before implementation；implementation review `0/0/0` before Task 9 |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
@@ -157,8 +161,8 @@
 
 ## Handoff
 
-- Current artifacts：Task 8.6 docs fix round1 design/plan、compact root state、historical root archive、ignored Task 8.6 plan report。
-- Current authority：Task 8.6 docs fix round1 authorized；implementation and Task 9 blocked；external/live actions remain blocked。
+- Current artifacts：Task 8.6 docs fix round2 design/plan、compact root state、historical root archive、ignored Task 8.6 plan report。
+- Current authority：Task 8.6 docs fix round2 authorized；implementation and Task 9 blocked；external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：Task 8.6 docs fix round1 independent rereview `PASS 0/0/0` 后才可实施；implementation review 再 `PASS 0/0/0` 后才可进入 Task 9。
+- Next transition：Task 8.6 docs fix round2 independent rereview `PASS 0/0/0` 后才可实施；implementation review 再 `PASS 0/0/0` 后才可进入 Task 9。

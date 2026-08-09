@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task 8.6 docs review round0 FAIL Critical/High/Medium=`1/2/1`；docs fix round1 authorized/in progress；implementation and Task 9 blocked；external actions gate-blocked；Provider/model calls=0
+- Authority：Task 8.6 docs review round1 FAIL Critical/High/Medium=`1/1/2`；controller-authorized docs fix round2 in progress；implementation and Task 9 blocked；external actions gate-blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -23,12 +23,16 @@
 | F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in implementation through `afa9f3b` | proposed-after core 无任何 Authority head/token/final self/final bytes；prepare 独立 previous-head 参数并持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
 | F118 | round2 同时宣称 proposed-after core head-free，又把 expected previous external head 列为 core 字段，导致 prepare tuple 与 head-smuggling 负测边界含混 | S2 | closed in implementation through `afa9f3b` | prepare 输入中的 expected previous head 仅为 core 外独立参数；Authority durable record 绑定 `(expected_previous_head, core_digest)`；core 拒绝 previous/current/reserved/next 任一 head；final candidate 通过 token/digest 继承并显式绑定 previous+reserved heads/core/final bytes+self |
 | F119 | round3 把 active raw lock/ledger before bytes 放入 nominally recursively no-head core，但 active bytes 自身含 previous/current Authority head，导致 core 声明仍不可同时满足 | S2 | closed in implementation through `afa9f3b` | raw exact before bytes 仅作为独立 fsync journal siblings；core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars；recovery 重算并核对 core/candidate，raw embedding、digest drift、nested head smuggling 均负测拒绝 |
-| F120 | Task 8.5 fix5 的反射式 owner fingerprint 只沿 direct `co_names`/same-module helpers 编码部分 immutable globals，nested global constant mutation 可不改变 digest | S1 | open / successor design authorized | Task 8.6 不再猜 Python 语义 closure；exact 13-path production source bytes 逐项 SHA-256 并进入 closed canonical record，任一 nested constant/source byte mutation 改变权威 digest |
-| F121 | direct Python bootstrap 进入 package code 前可由 `sitecustomize` 预载 ambient regular `tools`，包内 root insertion/canonical path check 为时已晚 | S1 | open / successor design authorized | 无参 shell launcher 在任何 Python package parsing 前清空环境并 exec `/usr/bin/python3 -I -S` canonical physical CLI；真实 sitecustomize/ambient tools marker 负测必须为 0 |
-| F122 | Task 8.6 round0 仍把 digest reader 放在 project module，CLI 在 digest branch 前设置 `__package__` 并 import Authority owners，实际会执行 excluded `ghb_phase1b/__init__.py`、`generation_contract.py` 或 poisoned pyc | S0 | open / docs fix round1 in progress | reader/record/digest branch 移入 CLI pre-`__package__` stdlib-only region；普通 CLI imports 延后；excluded init/generation/pyc markers 必须全为 0 且 direct/module 缺 inherited fds 拒绝 |
-| F123 | 13-path closure 把 `authorization.py`、`live_boundary.py`、`coordinator.py` 同时声明 Task 8.6 zero-diff 与 Task 9 必改 selector，gate 自相矛盾 | S1 | open / docs fix round1 in progress | 10 immutable owners 对 Task8.6 zero diff；3 selectors 只允许 exact reviewed Task9 diff；freeze 绑定 baseline digest、selector diff digest、post-switch digest，不要求两个 tree digests 相等 |
-| F124 | launcher 只传 physical path，未跨 exec 固定 root/CLI/shell/interpreter object identity，ancestor/path 或 interpreter symlink target 可在检查后替换 | S1 | open / docs fix round1 in progress | 冻结 Linux shell/python real targets；继承 shell/root/python/CLI fds 与 dev/ino；CLI 从 `/` 和 root fd 在全部读取后重遍历每级 ancestor/component/leaf 并重验 interpreter target |
-| F125 | leaf 在确认 regular file 前以 blocking read-only 打开，FIFO 负例可永久等待，破坏 fail-closed/zero-side-effect gate | S2 | open / docs fix round1 in progress | leaf exact `O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC`，先 fstat regular+nlink1 后 read；FIFO/device/socket 负测有硬 timeout 且 marker/effect=0 |
+| F120 | Task 8.5 fix5 反射 fingerprint 漏 nested global constant | S1 | carried / round2 architecture | 删除 reflection authority；exact 11 Git raw blobs 任一 byte mutation 改变 closure digest |
+| F121 | direct Python bootstrap 可被 `sitecustomize`/ambient `tools` 预载 | S1 | carried / round2 architecture | 删除所有 project digest API/CLI/launcher authority；commit-tree evidence 不 import/execute project package |
+| F122 | round0 project-import-before-digest gap | S0 | superseded by D33 | 不再存在 project digest execution path；commit-tree raw blobs 由 Git 读取 |
+| F123 | round0 13-path zero-diff 与 Task9 selectors 冲突 | S1 | superseded by D34 | exact 11 owners 拆为 8 immutable + 3 canonical changes |
+| F124 | round0 launcher cross-exec identity gap | S1 | superseded by D33 | launcher 整体删除，不再尝试以 in-repo exec 建立 trust |
+| F125 | round0 blocking leaf/FIFO gap | S2 | superseded by D33 | 不读 worktree special files；只读 Git tree `100644 blob` objects |
+| F126 | round1 launcher 在清环境前已经过 shell/dynamic-loader，`LD_*` 与 host executable chain 仍在未闭合 TCB | S0 | superseded by controller round2 | 删除 in-repo launcher；Git/OS/filesystem/clean-review 显式列为 TCB |
+| F127 | launcher/CLI 实际 executed bytes 与后续读取进入 closure 的 bytes 仍有身份/时序间隙 | S1 | superseded by controller round2 | 只从 immutable Git commit tree raw blobs 生成 evidence，不执行 owner/launcher |
+| F128 | direct/module form 与 launcher form 共存使 trust claim 与 API surface 仍模糊 | S2 | superseded by controller round2 | 删除/禁用 API/CLI forms，launcher 不存在，emitter 只是 candidate evidence |
+| F129 | `git diff --binary` 的 presentation bytes 受 Git 格式/配置影响，不是 closed selector-change schema | S2 | closed in docs fix round2 | exact 3-element canonical JSON before/after size+SHA-256 array，按 path lexicographic order |
 
 ## Current Decisions
 
@@ -46,12 +50,15 @@
 | D24 | prepare 在 final bytes 前持久保留唯一 next head；commit 只确认并推进该 head | 消除 current-head/self-digest fixed point，同时保留 pre-commit exact candidate 与 byte-identical recovery |
 | D25 | proposed-after core 不含任何 Authority head；previous head 在 prepare 输入中只进入独立参数/durable tuple，随后进入 final candidate | 分离业务 after-core 与 Authority chain input，避免 core schema 自相矛盾并使 head-smuggling oracle 精确 |
 | D26 | raw exact before bytes 是 core 外的 durable journal siblings；core 与 final candidate 只绑定其 exact SHA-256 digests | active before state 可含 Authority heads；digest-only core 保持递归 no-head，同时 recovery 仍可对 byte-identical before state fail closed |
-| D27 | 采用 Task 8.6 successor A：fixed protocol-owner source closure + pre-import isolated launcher；拒绝 B reflection 与 C manifest | source bytes 是 owner authority，避免不完备语义遍历和手写镜像漂移；launcher 把信任建立提前到 package parsing 前 |
-| D28 | Task 8.6 使用 exact ordered 13 paths、canonical JSON/SHA-256、CPython 3.12、descriptor-relative nofollow regular single-link complete reads；具体 pre-import branch、nonblocking flags 与身份重遍历由 D29–D32 收紧 | 让 Task 9 可独立重算 byte authority，并对 ambient import、symlink/hardlink、FIFO/short-read/path replacement fail closed |
-| D29 | digest authority 内聚到 `authority_deployment_cli.py` 的 pre-package stdlib-only branch；ordinary CLI project imports 全部后移 | 直接 script 才能在任何 project init/import/pyc 前计算；把 reader 放在 package module 会先执行被排除代码 |
-| D30 | Task 9 gate 拆为 10 immutable zero-diff + 3 selector exact reviewed diff，并绑定 baseline/selector-diff/post-switch 三个 digest | closure 既能冻结协议 owner，又允许 Task9有意 source selector switch；baseline/post-switch 分别绑定且不要求相等 |
-| D31 | launcher contract 冻结 Linux `/bin/sh` 与 `/usr/bin/python3` real targets，跨 exec 继承 shell/root/python/CLI descriptors | open object identity 而非 pathname 文字抵抗 launcher→Python 窗口替换；full rewalk 关闭 ancestor/leaf drift |
-| D32 | closure leaf 在 fstat 前以 NONBLOCK/NOFOLLOW/CLOEXEC 打开 | special file rejection 不得阻塞或泄露 fd 到后续 exec，regular-file判定后才读取 |
+| D27 | historical round0 launcher successor；已被 D33 controller 裁决撤销 | round1 review 证明 in-repo launcher 仍无法闭合 trust |
+| D28 | historical round0 13-path descriptor closure | superseded by controller D33 |
+| D29 | historical fix1 pre-package CLI digest branch | superseded by controller D33 |
+| D30 | historical fix1 10+3 diff gate | superseded by D34 canonical 8+3 record |
+| D31 | historical fix1 launcher descriptor identity | superseded by controller D33 |
+| D32 | historical fix1 nonblocking leaf reader | superseded by controller D33 |
+| D33 | Controller 撤销 D27–D32 的 in-repo launcher trust gate，改用 exact Git commit-tree raw-blob evidence | 同时移除 LD/exec/import/bootstrap 信任闭合问题，并缩小权威面 |
+| D34 | closure 回到原 Task8.5 exact 11 owners；Task9 用 8 immutable + 3 canonical selector-change JSON | 只冻结 production owner blobs，允许已 review selector switch 且不依赖 diff presentation |
+| D35 | Task10 detached clean clone 以第二实现逐 blob 复算；emitter 非单点信任 | 证据效力来自 Git object DB 与独立相等，不是 project helper 自证 |
 
 ## Current Blockers
 
@@ -71,8 +78,8 @@
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
 - Task 8.6 仅 docs planning 已授权；必须先取得 docs review `0/0/0` 才能实施，再取得 implementation review
   `0/0/0` 才能重启 Task 9。e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
-- Task 8.6 docs round0 verdict FAIL `1/2/1` 已接受：pre-import authority、Task9 10+3 partition、cross-exec fd/
-  ancestor/interpreter identity、nonblocking special-file rejection 均须在 docs fix round1 收口并独立 rereview。
+- Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
+  采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -81,10 +88,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8.6 docs review round0 FAIL `1/2/1`；docs fix round1 authorized/in progress；Task 9 blocked。
+- Current phase：Task 8.6 docs review round1 FAIL `1/1/2`；docs fix round2 authorized/in progress；Task 9 blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`Task8.6-docs-planning-authorized / implementation-not-authorized / external-actions-gate-blocked / Authority-socket-host-model-actions=0`。
-- Next safe action：提交 Task 8.6 docs fix round1 并完成 independent rereview `0/0/0`；不得在 rereview 前实施，不得在 implementation review
+- Next safe action：提交 Task 8.6 docs fix round2 并完成 independent rereview `0/0/0`；不得在 rereview 前实施，不得在 implementation review
   `0/0/0` 前进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 
 ## Historical provenance

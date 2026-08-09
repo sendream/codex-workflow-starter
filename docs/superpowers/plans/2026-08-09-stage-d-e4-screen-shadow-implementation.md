@@ -12,13 +12,13 @@
 dormant APIs 建立 execution ledger、evidence、Formal deny、operator risk acceptance 与 arm-specific decision
 contracts；每个提交保持完整 Stage-D GREEN。Task 8.5 以 local-only TDD 建立 authority-backed active-state /
 external monotonic anchor 协议而不调用真实 Authority、不 release。Task 8.5 reflection/bootstrap digest 在最终
-review 留下两个 High 后触发 fix-loop breaker；Task 8.6 以 fixed owner source closure 和 Python 解析前 isolated
-launcher 替代该权威 gate。Task 9 只做最终 source eligibility switch
+review 留下两个 High 后触发 fix-loop breaker；Task 8.6 删除该 in-repo trust gate，改用 exact Git commit-tree
+raw-blob protocol closure evidence。Task 9 只做最终 source eligibility switch
 与 freeze，authority lock 继续拒绝；Task 12 才在 exact pushed host 发布 different-UID Authority 锚定的部署态
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Tech Stack:** Python standard library、`unittest`、canonical JSON/SHA-256、POSIX fd/lock/fsync/atomic rename。
+**Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
 **Design:** `docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
 
@@ -65,8 +65,8 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
   Screen 40 / Generation 41 cap 不变；任何层不能替代下一层。
 - Task 8.5 的旧 reflective fingerprint/direct Python bootstrap 不再是 authority。Task 8.6 docs review
   Critical/High/Medium=`0/0/0` 后才可实施；Task 8.6 implementation review 同样 `0/0/0` 后才可重启 Task 9。
-- Task 8.6 digest branch 必须在任何 project package/import/pyc 前 stdlib-only 完成。Task 9 对 closure 的 gate
-  固定为 10 immutable owners zero diff + 3 exact reviewed selector diffs，并分别绑定 baseline 与 post-switch tree digests，不要求两者相等。
+- Task 8.6 不建立 launcher/API digest。Task 9 对 exact 11-owner commit-tree closure 固定 8 immutable raw
+  blobs zero diff + 3 canonical selector changes，分别绑定 baseline/post-switch records/digests，不要求两者相等。
 
 ### 0.3 每阶段授权与停止
 
@@ -786,46 +786,31 @@ final candidate does not inherit the prepare binding and explicitly bind the sam
 full local rollback or old-head replay accepted; any of five crash windows ambiguous; e3 removable; second allowlist; incomplete exact
 binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; scope exceeds the Files allowlist.
 
-## Task 8.6：以固定 owner source closure 替换权威 digest gate
+## Task 8.6：以 Git commit-tree protocol closure 替换 in-repo digest gate
 
 **Purpose and prerequisite gate**
 
-Task 8.5 fix round 5 已耗尽 fix-loop，最终 review 仍有两个 High：反射式 code fingerprint 漏掉 nested global
-constants；direct Python bootstrap 可在包解析前被 `sitecustomize` 预载 ambient regular `tools`。Controller 采用
-successor A；继续反射（B）和手写 manifest（C）均拒绝。本节先接受独立 docs review，只有
-Critical/High/Medium=`0/0/0` 才授权另一个 implementation Task；implementation review 再达到 `0/0/0` 后
-Task 9 才能重启。当前 docs commit 本身不得修改下列 runtime/tests。
-
-Current planning commit: `docs(stage-d): replace authority digest gate`.
-Fix-round commit target: `docs(stage-d): close source closure review gaps`.
-
-Independent docs review round 0 against `8067ec3` returned FAIL, Critical/High/Medium=`1/2/1`: digest-path project
-imports、Task 9 owner zero-diff contradiction、cross-exec root/interpreter identity gap、blocking special-file open。
-This docs fix round 1 must close all four before rereview; it does not authorize implementation.
+Task 8.5 fix5 后 reflection/bootstrap 留下两个 High。Docs round0 对 `8067ec3` 为 `1/2/1`；round1 对
+`e8e7598` 为 `1/1/2`，暴露 launcher `LD_*`/executed-bytes trust、direct/module ambiguity 与 selector diff
+不 canonical。Controller 的 fix round2 裁决是删除整个 in-repo launcher/API-digest gate，以 Git commit tree
+raw blobs 建立可由第二实现复算的 evidence。Docs 与 implementation review 必须依次 `0/0/0` 才能重启 Task9。
+本轮 docs commit target：`docs(stage-d): use commit-tree protocol closure`。
 
 **Files for the separately authorized implementation**
 
-- Create: `tools/ghb_phase1b/protocol-api-digest` — executable no-argument pre-Python launcher
-- Modify: `tools/ghb_phase1b/authority_deployment.py` — delete old reflective authority or retain it only as explicitly
-  non-authoritative ordinary-CLI diagnostics; it is never imported by the digest branch
-- Modify: `tools/ghb_phase1b/authority_deployment_cli.py` — pre-`__package__`, stdlib-only source-closure record、
-  descriptor reader and exact digest branch；all ordinary CLI project imports move below its exact exit
-- Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
-- Modify: `tools/ghb_phase1b/tests/test_authority_deployment_cli.py`
-- Read-only closure owners: `tools/__init__.py`、`external_execution_lock.py`、`execution_ledger.py`、
-  `generation_termination.py`、`completion_authority_service.py`、`authorization.py`、`live_boundary.py`、
-  `coordinator.py`、`adapter.py`、`transport_canary.py`
-- Modify after implementation review only: `task_plan.md`, `findings.md`, `progress.md` and ignored Task 8.6 report
-- Forbidden: every other runtime/test path、starter-pack、benchmark、`docs/evidence/**`、Task 9 selectors/schedule、
-  deployed/operator state、real Authority/socket/host、permit、Adapter/Popen/model/network action
+- Delete: `tools/__init__.py` — read-only scan 已确认只由 round5 digest bootstrap 引入；若实施时发现其他用途则停止
+- Modify: `tools/ghb_phase1b/authority_deployment.py` — 删除 `authority_protocol_api_digest`、reflection/surface helpers/export
+- Modify: `tools/ghb_phase1b/authority_deployment_cli.py` — 删除/禁用 `protocol-api-digest`，其他 Authority 命令不变
+- Modify: `tools/ghb_phase1b/frozen_inputs.py` — 增加纯 Git-tree record/digest 函数；emitter 不构成 trust root
+- Modify paired tests: `test_authority_deployment.py`、`test_authority_deployment_cli.py`、`test_frozen_inputs.py`
+- Must remain absent: `tools/ghb_phase1b/protocol-api-digest`
+- Forbidden: 其他 runtime/tests、starter-pack、benchmark、`docs/evidence/**`、Task9 switch/schedule、任何外部动作
 
-**Exact authoritative owner order**
+**Exact interfaces and records**
 
-The source closure is a literal tuple, not glob/import/reflection discovery, and contains exactly these deduplicated
-checkout-relative production paths in this order:
+`_STAGE_D_PROTOCOL_OWNER_PATHS` 是原 Task8.5 Files allowlist 的 literal exact order：
 
 ```text
-tools/__init__.py
 tools/ghb_phase1b/external_execution_lock.py
 tools/ghb_phase1b/execution_ledger.py
 tools/ghb_phase1b/generation_termination.py
@@ -837,297 +822,155 @@ tools/ghb_phase1b/live_boundary.py
 tools/ghb_phase1b/coordinator.py
 tools/ghb_phase1b/adapter.py
 tools/ghb_phase1b/transport_canary.py
-tools/ghb_phase1b/protocol-api-digest
 ```
 
-The 11 Python owners are the original Task 8.5 production Files allowlist; `tools/__init__.py` is the round-5 bootstrap
-owner and the launcher is self-bound. Tests, evidence, `tools/ghb_phase1b/__init__.py`, imported dependencies, mtimes,
-absolute checkout names and an expected digest are not members. Changing owner order/count/path/bytes changes the gate;
-no runtime code may supply or extend the tuple.
+新增纯函数 `stage_d_protocol_closure_record_at_tree(source_root: Path, tree_oid: str)`、
+`stage_d_protocol_closure_digest(record: object)` 和
+`stage_d_protocol_selector_change_record(source_root: Path, before_tree_oid: str, after_tree_oid: str)`。`tree_oid`
+必须 exact lowercase 40-hex 且 resolve 为显式仓库中的 tree。每个 literal path 只接受 exact `100644 blob`
+tree entry，并以 `git cat-file blob <tree_oid>:<path>` 读 raw bytes；拒绝 missing/duplicate、
+symlink/submodule/tree、abbreviated/ambiguous OID、Git error，禁止 index/worktree/import bytes 替代。
 
 **Exact closure schema and digest**
 
-Produce only an exact built-in JSON tree with top-level keys:
+Closure record top-level exact `record_type,schema_version,files`；type exact
+`stage_d_authority_protocol_commit_tree_closure_v1`，version exact integer 1，files exact 11-owner order；每项 exact
+`path,size,sha256`，size 为 raw byte length 的非负 built-in int（拒绝 bool），sha256 为
+`sha256:<64-lowercase-hex>`。拒绝 unknown/missing keys、非 built-in tree、order/count/type drift。Canonical bytes
+为 UTF-8 JSON `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False`、无 LF；digest 为
+`sha256:` + lowercase SHA-256。commit/tree OID 由 evidence envelope 单独绑定，不混入 content record。
+该 envelope 也是 canonical closed JSON，exact keys
+`record_type,schema_version,git_object_format,commit_oid,tree_oid,closure_digest`；type exact
+`stage_d_authority_protocol_commit_tree_binding_v1`，version 1，本仓库 format `sha1`，commit/tree 均 exact
+40 lowercase hex。Staged tree 只作 precommit oracle，postcommit 以 exact commit envelope 取代，不定义 nullable authority shape。
 
-```text
-record_type          exact "stage_d_authority_protocol_source_closure_v1"
-schema_version       exact integer 1
-operating_system     exact "linux"
-shell_path           exact "/bin/sh"
-shell_real_target    exact "/usr/bin/dash"
-python_path          exact "/usr/bin/python3"
-python_real_target   exact "/usr/bin/python3.12"
-python_implementation exact "cpython" from sys.implementation.name
-python_major_minor   exact "3.12" from sys.version_info.major/minor
-files                exact 13-element list in the frozen order
-```
+Task8.6 baseline 从 exact implementation commit tree 生成。Task9 precommit 从 `git write-tree` staged tree生成，
+postcommit 从 exact Task9 commit tree 重算；两份 post-switch records exact equal。8 immutable owners要求
+baseline/post raw blob size+SHA256 exact equal；authorization/coordinator/live_boundary 生成 lexicographic exact
+3-element selector array，每项 exact keys `path,before_size,before_sha256,after_size,after_sha256`，使用相同
+canonical JSON/SHA256。Baseline、selector-change、post-switch evidence分别绑定，不要求前后 closure digests相等。
 
-Each `files` element has exact keys `path`, `size`, `sha256`: `path` is the corresponding ASCII checkout-relative
-literal with no empty/`.`/`..` component, backslash, NUL or absolute prefix; `size` is an exact non-negative int equal to
-the complete stable descriptor read; `sha256` is `sha256:<64 lowercase hex>` over those exact bytes. Reject bool-as-int,
-unknown/missing keys, non-built-in containers/scalars, duplicate paths and any order drift. Linux、shell/python requested
-paths and their real targets are top-level closed fields; resolve/revalidate targets from inherited descriptors and
-`/proc`, not caller strings. This frozen host binds `/bin/sh -> /usr/bin/dash` and
-`/usr/bin/python3 -> /usr/bin/python3.12`.
+现有 `stage_d_source_digest_at_commit()` 只复用只读 Git-object模式，不能冒充11-owner record。任何 emitter 输出
+仅在Task10 detached clean clone以Git object DB和第二实现逐blob复算相等后才有效；Git/OS/filesystem/clean-review
+是显式TCB，不声明项目代码执行前的信任。
 
-Canonical bytes are UTF-8 JSON with `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False` and no
-trailing LF. The authority value is `sha256:` plus lowercase SHA-256 of those canonical record bytes; stdout is exactly
-that value plus one LF and stderr is empty. The closure contains launcher source bytes but neither the launcher nor any
-owner contains the expected closure digest, so no self-reference/fixed point exists. CPython implementation or
-major/minor drift changes/fails the Task 9 gate; this checkout binds `/usr/bin/python3` reporting exact CPython 3.12.
+**RED / GREEN**
 
-**Descriptor and launcher trust boundary**
-
-The digest branch is textually and dynamically before `__package__` assignment, `sys.path` mutation and every project
-import. Its module top may import only stdlib needed by the same-file reader. Exact digest success exits before ordinary
-CLI imports; every other CLI operation performs its project imports afterward. Launcher/direct digest execution must
-therefore execute neither `tools/ghb_phase1b/__init__.py` nor the `generation_termination -> generation_contract` chain,
-and must not create/read checkout `.pyc`/`__pycache__`.
-
-Pin inherited checkout root fd 7 and canonical CLI fd 9, recording their device/inode. For each frozen relative path,
-open intermediate components descriptor-relative with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`, then leaf with
-`O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC`; first `fstat`, require regular file and `st_nlink==1`, then and only then read.
-Loop across `EINTR` and arbitrary short reads until EOF. Before the first byte read, capture device/inode/type for every
-physical ancestor from `/` to checkout root and every closure component/parent/leaf. After all 13 reads, re-open from `/`
-and root fd and compare the complete ancestor/component/leaf graph plus inherited CLI fd identity. Before/after size,
-type, link count and actual byte count must agree. `O_NONBLOCK` makes FIFO/device/socket rejection bounded without a
-writer. Missing path, symlink, hardlink, FIFO/non-regular, ancestor/root/parent/leaf rename or replace, truncate/grow,
-incomplete read, inherited CLI mismatch or checkout physical-path drift fails closed. Do not use `Path.resolve()`/
-`read_bytes()`, cwd/module discovery, import metadata or caller-supplied root/fd/path as authority.
-
-`tools/ghb_phase1b/protocol-api-digest` is a no-argument Linux `/bin/sh` launcher. Before Python it uses shell builtins and
-`/proc` to reject launcher symlink/extra tokens, `cd -P` to the checkout, and opens fixed inherited descriptors:
-
-```text
-fd 6 = /proc/$$/exe current shell real target
-fd 7 = physical checkout root directory
-fd 8 = /usr/bin/python3 current real target
-fd 9 = checkout tools/ghb_phase1b/authority_deployment_cli.py
-```
-
-It then uses `/usr/bin/env -i LC_ALL=C` so HOME/PATH/all `PYTHON*` and caller variables are absent, and executes already
-opened targets rather than resolving them again:
-
-```text
-/proc/self/fd/8 -I -S /proc/self/fd/9 protocol-api-digest
-```
-
-The stdlib-only CLI branch requires Linux, verifies `/proc/self/exe` identity equals fd 8, fd 9 equals the nofollow CLI
-leaf under fd 7, current `/bin/sh` and `/usr/bin/python3` resolution still matches fd 6/8, and runtime is CPython 3.12.
-Interpreter symlink or target replacement between launcher open, exec, digest read and final revalidation fails closed.
-`-I` ignores caller Python/user-site/cwd search state and `-S` prevents `site`/`sitecustomize`. The launcher accepts no
-output/manifest/root/fd/interpreter/digest/callback arguments. Direct Python/module form lacks trusted inherited fds and
-must fail; it is not even a convenience authority path.
-
-**RED**
-
-1. Run a real subprocess with a real attacker `sitecustomize.py` that writes a marker and preloads an ambient regular
-   `tools` package which forges `authority_protocol_api_digest`; invoke the current direct Python command with controlled
-   cwd/`PYTHONPATH` and reproduce the forged/preloaded behavior, then show the not-yet-created launcher gate is absent.
-2. Mutate an actual owner by adding/changing a nested global immutable constant referenced through nested helper code;
-   prove the old reflection digest is unchanged. The new expected oracle is source byte sensitivity, not another semantic
-   mirror.
-3. Put source markers in excluded `tools/ghb_phase1b/__init__.py` and `generation_contract.py`, plus a valid poisoned
-   timestamp/hash pyc marker under checkout `__pycache__`; real launcher success must leave every marker absent and create
-   no checkout pyc. A direct/module form without inherited fds must fail before project import.
-4. Add focused failures for launcher extra args; owner symlink/hardlink; FIFO/device/directory/non-regular leaf with bounded
-   timeout; missing file; ancestor/root/parent/leaf rename and replace; interpreter symlink/real-target drift; truncate/grow
-   during read; injected `EINTR` and 1-byte short reads; Linux/shell target/CPython implementation/major.minor drift;
-   closure path/order/count/field/type drift; different cwd/env/`HOME`/all `PYTHON*`/hashseed; independent recomputation
-   mismatch; stdout/stderr shape; and any filesystem/network/Authority/permit/Adapter/Popen/model side effect. Initial
-   focused tests must fail for the exact missing successor interfaces/launcher.
-
-**GREEN**
-
-Implement the literal tuple, exact schema, pre-project-import same-file descriptor reader, canonical CLI branch and
-isolated launcher.
-Delete `_protocol_code_record`, `_protocol_owner_validator` and related reflection from the authority path, or rename and
-mark it diagnostic-only with no call edge from launcher/CLI/Task 9. Owner imports are allowed only after `-I -S` has
-established the canonical checkout, and only for non-digest ordinary operations; digest inputs remain bytes read from the
-frozen descriptors, never imported objects.
-The launcher must produce identical canonical output from different cwd, caller environments and hash seeds while the
-attacker marker remains absent and the ambient `tools` module is never present. Every one-byte owner/launcher mutation,
-including nested-constant changes, changes the independently recomputed digest. e3/e4 stay locked and all action spies
-remain zero.
+1. RED：现有API、CLI script/module branch、reflection helpers、`tools/__init__.py`存在，新纯函数不存在。
+2. RED：临时Git repo覆盖11-order/schema/digest、独立逐blob oracle、每一owner/nested constant mutation。
+3. RED：拒绝missing/reorder/duplicate/unknown/bool/malformed digest、非`100644 blob`、short/ambiguous OID、Git
+   failure；dirty worktree/index、cwd/env/`PYTHON*`/`LD_*`/sitecustomize/ambient tools/pyc不影响selected tree。
+4. RED：8 immutable equality；3-selector canonical array拒绝fourth/omitted/wrong order/key/size/hash/non-selector
+   drift，禁止`git diff` presentation text作为authority。
+5. GREEN：删除API/CLI/reflection/bootstrap marker，不创建launcher；只加入纯Git-tree函数与paired tests；生成
+   baseline commit/tree/record/digest并由不同代码路径重算；e3/e4 locked、side effects=0。
 
 **Commands**
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
-  tools.ghb_phase1b.tests.test_authority_deployment \
-  tools.ghb_phase1b.tests.test_authority_deployment_cli -v
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
-  tools.ghb_phase1b.tests.test_external_execution_lock \
-  tools.ghb_phase1b.tests.test_execution_ledger \
-  tools.ghb_phase1b.tests.test_generation_termination \
-  tools.ghb_phase1b.tests.test_completion_authority_service \
-  tools.ghb_phase1b.tests.test_authority_deployment \
-  tools.ghb_phase1b.tests.test_authority_deployment_cli \
-  tools.ghb_phase1b.tests.test_authorization_packet \
-  tools.ghb_phase1b.tests.test_live_boundary \
-  tools.ghb_phase1b.tests.test_coordinator \
-  tools.ghb_phase1b.tests.test_adapter \
-  tools.ghb_phase1b.tests.test_transport_canary -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs \
+  tools.ghb_phase1b.tests.test_authority_deployment tools.ghb_phase1b.tests.test_authority_deployment_cli -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
 /usr/bin/python3 -I -S -m compileall -q tools/ghb_phase1b
-test "$(tools/ghb_phase1b/protocol-api-digest)" = "${INDEPENDENT_SOURCE_CLOSURE_DIGEST}"
+test ! -e tools/__init__.py
+test ! -e tools/ghb_phase1b/protocol-api-digest
+! rg -n 'authority_protocol_api_digest|protocol-api-digest|_protocol_code_record|_protocol_owner_validator' \
+  tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py
+TASK8_6_IMPLEMENTATION_COMMIT="${TASK8_6_IMPLEMENTATION_COMMIT}" python3 -m unittest \
+  tools.ghb_phase1b.tests.test_frozen_inputs.ProtocolCommitTreeEvidenceTests.test_independent_task8_6_commit_recompute -v
 git diff --check
-git diff --name-only "${TASK8_5_FIX5_COMMIT}" -- tools/ghb_phase1b tools/__init__.py | sort
 git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark docs/evidence
 ```
 
-The changed path subset must be exactly the three implementation paths and at most the two paired tests listed above.
-Run the real `sitecustomize`/ambient-package/excluded-init/generation-contract/poisoned-pyc subprocesses, nested-owner
-mutation, symlink/hardlink/FIFO-timeout/short-read/ancestor-path/interpreter-target race probes, independent recomputation
-and static/dynamic side-effect counters separately; record exact commands,
-counts and output in the ignored Task 8.6 implementation report. Verify owner bytes other than
-`authority_deployment.py`, `authority_deployment_cli.py` and the new launcher remain byte-identical to Task 8.5 fix5.
+Implementation paths exact为上述4 runtime（含deletion）+3 tests。ignored report记录commit/tree OIDs、canonical
+bytes/digests、independent recompute、test counts与zero side effects。
 
 **Commit**
 
-`fix(stage-d): replace authority digest gate`
+`fix(stage-d): use commit-tree protocol closure`
 
-**Review gate**
+**Review gate and stop**
 
-Round 0 failed `1/2/1`; after this docs fix round 1, independent max rereview of design/plan/root state must return Spec
-PASS、Quality PASS、Critical/High/Medium=`0/0/0`; that verdict authorizes implementation but not Task 9. After implementation, a fresh
-independent max source/security review must recompute the exact 13-file record without importing project packages, invoke
-only the isolated launcher, replay every RED boundary, and return `0/0/0`. Only then is Task 9 unblocked.
-
-**Allowed external actions**
-
-None. Local temporary copies and real local subprocesses only; Authority/socket/host/network/permit/Adapter/Popen model
-execution and Provider/model calls remain 0.
-
-**Stop conditions**
-
-Either review is not `0/0/0`; closure is dynamic/incomplete; owner order/schema/canonical JSON/Linux shell/interpreter
-binding drifts; launcher or owner embeds expected digest; digest branch executes project init/import/pyc; any symlink/
-hardlink/FIFO/non-regular/ancestor-path/interpreter-target/short-read race is accepted or hangs; any caller cwd/env/
-`PYTHON*`/ambient `tools`/`sitecustomize` influences load or output; extra args emit digest/help; old reflection or
-handwritten semantic manifest remains authority; owner mutation does not change the independent digest; e3/e4 unlock or
-any side effect occurs; changed paths exceed the allowlist. Stop Task 9 and design another successor; do not reopen the
-Task 8.5 fix-loop.
+Round1 `1/1/2`。Fix round2后independent max docs rereview必须Spec/Quality PASS、C/H/M=`0/0/0`；实施后fresh
+reviewer只从exact Task8.6 commit tree独立重建11-owner record、核验删除面与全套测试并返回`0/0/0`。否则Task9
+停止。Owner/schema/canonical drift、非raw Git blob、API/CLI/launcher仍可用、`tools/__init__.py`有其他用途、
+emitter未独立复算即受信、selector record或8 immutable equality失败、e3/e4解锁、side effect、scope越界均停止。
+外部动作始终为0，不重开Task8.5 fix-loop。
 
 ## Task 9：唯一冻结 Screen schedule，并最终切换 e4 source eligibility
 
 **Files**
 
-- Modify: `tools/ghb_phase1b/generation_contract.py` — live Generation version/eligibility selector only
-- Modify: `tools/ghb_phase1b/auth_route.py` — live Auth Route generation/version selector only
-- Modify: `tools/ghb_phase1b/authorization.py` — authorization packet live-generation selector only
-- Modify: `tools/ghb_phase1b/live_boundary.py` — dormant/current-generation eligibility selector only
-- Modify: `tools/ghb_phase1b/manifest.py` — live manifest generation/schema selector only
-- Modify: `tools/ghb_phase1b/coordinator.py` — public Canary/Screen dispatch generation selector only
-- Modify: exact paired tests `test_generation_contract.py`, `test_auth_route.py`, `test_authorization_packet.py`,
-  `test_live_boundary.py`, `test_manifest.py`, and `test_coordinator.py` only for those selectors
-- Create after source switch: runtime-closure-external schedule and derived-summary fixtures under `docs/evidence/`
-- Modify: `task_plan.md`, `findings.md`, `progress.md`
-- Create: one canonical non-secret e4 schedule/decision freeze record under `docs/evidence/`
-- Forbidden: any runtime/test path outside this allowlist、benchmark/starter changes、real Authority/host/socket,
-  active-state publication、e4/e3 authority release、permit/Adapter/Popen/model/network action、10 个 Task 8.6
-  immutable owner byte drift、3 个 closure selector 超出 exact reviewed Task 9 patch、Task 9 source switch 后的任何
-  runtime/test changes
+- Modify: `generation_contract.py`、`auth_route.py`、`authorization.py`、`live_boundary.py`、`manifest.py`、
+  `coordinator.py`，仅各自 live generation/schema/eligibility selector
+- Modify exact paired tests already listed by the dormant contracts
+- Create evidence outside runtime closure: unique schedule、baseline/post-switch closure records、selector-change record、
+  source/runtime/materials/readiness/manifest/Test Receipt digests
+- Forbidden: `frozen_inputs.py`、Task8.6 removal surfaces、其他8 immutable owners、active-state release、external actions，
+  以及source switch后的任何runtime/test edit
 
-**RED**
+**RED / GREEN**
 
-先证明 source switch 前所有 public e4 paths 都因 authority lock 拒绝；final candidate validator 对未冻结/
-重复冻结 schedule、40-slot 或 arm decision digest 不全、ledger header 不匹配、Task 1–8.6 review 缺失或
-Task 8.6 docs/implementation review Critical/High/Medium 非 `0/0/0`、baseline launcher digest 不可从 Task 8.6
-commit 重算、10 immutable owner bytes 漂移、3 selector diff 超出 exact Task 9 review、selector-diff digest 漂移、
-post-switch 13-path digest 不是从 final Task 9 tree 重算，或错误要求 baseline/post-switch digest 相等、
-lock/ledger active schema 与 Authority transcript 合同不一致都失败。mutation 证明先切
-live constant 再补 bindings 会被测试抓住。再证明 source switch 后 issuer/coordinator/live boundary 仍对 e4
-返回 exact `generation-execution-locked`，permit/ledger/Adapter/Popen/model spies=0；Formal 始终 hard deny。
+Task8.6 docs或implementation review非`0/0/0`、baseline commit/tree/11-owner record/digest不可独立复算、8 immutable
+owner raw blobs漂移、3 selectors超出exact reviewed switch/canonical change record、staged/postcommit records不同、
+post-switch record不是从final Task9 tree生成、错误要求baseline/post digest相等、source switch不是最后源码编辑、
+或authority lock变化，均先RED并停止。
 
-**GREEN**
+GREEN先绑定reviewed Task8.6 baseline commit/tree/record/digest，再冻结唯一40-slot schedule。最后一次runtime/test edit
+只切换e4 source eligibility。对8 immutable owners比较baseline/post exact size+SHA256；对authorization/coordinator/
+live_boundary生成closed canonical JSON三元素before/after array及digest。对staged tree运行`git write-tree`并生成
+post-switch record；提交后从exact Task9 commit tree重算并要求record/digest exact equal。再从post-switch tree重算
+全部派生摘要。Baseline与post-switch closure digests分别绑定，不设相等条件；任何emitter输出仍只是candidate evidence。
 
-同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests，并记录已通过
-独立 `0/0/0` review 的 Task 8.6 source-closure implementation commit/baseline launcher digest；确认 Task 1–8.6
-reviews/full suites；以最后一次源码编辑把 live Generation/schema/validators 切到 e4。Task 9 只能调用 Task 8.6
-冻结的 `tools/ghb_phase1b/protocol-api-digest`。相对 Task 8.6 implementation commit：以下 10 paths 必须 byte-for-byte
-zero diff：`tools/__init__.py`、`external_execution_lock.py`、`execution_ledger.py`、`generation_termination.py`、
-`completion_authority_service.py`、`authority_deployment.py`、`authority_deployment_cli.py`、`adapter.py`、
-`transport_canary.py`、`protocol-api-digest`；`authorization.py`、`live_boundary.py`、`coordinator.py` 只允许本 Task
-Files/selector purpose 的 exact reviewed diff。记录该 three-file canonical diff SHA-256。
-source switch 是最后源码编辑；随后从 Task 9 final tree 执行 unchanged launcher 并由 independent reader 重算
-新的 13-path post-switch digest。freeze record exact fields
-`task8_6_baseline_source_closure_commit`、`task8_6_baseline_source_closure_digest`、
-`task9_selector_diff_digest`、`task9_post_switch_source_closure_digest` 必须同时存在。baseline 与 post-switch digest
-描述不同 source trees，不要求相等。旧 reflection/direct Python/module output 不得作为替代 gate。
-不得改变 authority deployment state：lock record 仍为 `locked=[e3,e4]`、`permanently_locked=[e3]`、
-`dormant_only=true`、null external head，e3/e4 均拒绝；不得保留第二 allowlist 或 release flag。source switch 后
-不得再改任何 runtime/test code；必须从 post-switch tree 机械重算 source/runtime/materials/readiness/manifest/
-Test Receipt/route/policy/guard/lock-protocol/ledger-header 全部摘要，把 schedule 与 derived-summary fixture 写在
-runtime closure 外，再运行完整 suite、compileall、所有 validators 和零 drift checks。提交后从 exact commit
-tree 重算 runtime/source closure bytes，并证明与 working-tree 生成值逐项相等；review packet 绑定该
-post-switch commit，不用 self-referential commit hash 代替 closure digest。最终状态必须逐字记录为
-`e4-final-candidate-frozen / source-qualified / authority-execution-locked`。Task 12 才可发布 authority-state
-release，Task 14 只能 validate/bind 此 schedule。
+Freeze evidence exact fields至少包含：
+
+```text
+task8_6_baseline_commit_oid
+task8_6_baseline_tree_oid
+task8_6_baseline_protocol_closure_record
+task8_6_baseline_protocol_closure_digest
+task9_selector_change_record
+task9_selector_change_digest
+task9_staged_tree_oid
+task9_post_switch_commit_oid
+task9_post_switch_tree_oid
+task9_post_switch_protocol_closure_record
+task9_post_switch_protocol_closure_digest
+```
 
 **Commands**
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
-  tools.ghb_phase1b.tests.test_generation_contract \
-  tools.ghb_phase1b.tests.test_auth_route \
-  tools.ghb_phase1b.tests.test_authorization_packet \
-  tools.ghb_phase1b.tests.test_live_boundary \
-  tools.ghb_phase1b.tests.test_manifest \
-  tools.ghb_phase1b.tests.test_coordinator -v
-PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q tools/ghb_phase1b
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
-python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json
-python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json
-bash starter-pack/scripts/verify-workflow-self-check.sh
+/usr/bin/python3 -I -S -m compileall -q tools/ghb_phase1b
+# Independent reader A: baseline exact commit -> tree -> 11 raw blobs -> canonical record/digest.
+TASK8_6_PROTOCOL_COMMIT="${TASK8_6_PROTOCOL_COMMIT}" python3 -m unittest \
+  tools.ghb_phase1b.tests.test_frozen_inputs.ProtocolCommitTreeEvidenceTests.test_independent_baseline_recompute -v
+# Compare exact 8 immutable file records and build exact 3-selector canonical before/after array.
+TASK8_6_PROTOCOL_COMMIT="${TASK8_6_PROTOCOL_COMMIT}" TASK9_STAGED_TREE_OID="${TASK9_STAGED_TREE_OID}" \
+  python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs.ProtocolCommitTreeEvidenceTests.test_independent_selector_change_recompute -v
+test "$(git write-tree)" = "${TASK9_STAGED_TREE_OID}"
+# After commit, require the committed tree and recomputed record equal the staged values.
+test "$(git rev-parse HEAD^{tree})" = "${TASK9_STAGED_TREE_OID}"
+TASK9_POST_SWITCH_COMMIT="$(git rev-parse HEAD)" python3 -m unittest \
+  tools.ghb_phase1b.tests.test_frozen_inputs.ProtocolCommitTreeEvidenceTests.test_independent_post_switch_recompute -v
 git diff --check
-git diff --exit-code 93f9997 -- experiments/generic-harness-benchmark
-git diff --exit-code HEAD -- starter-pack
-rg -n "locked_generations|permanently_locked_generations|dormant_only|external_monotonic_head_digest" tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py
-git diff --exit-code "${TASK8_6_PROTOCOL_COMMIT}" -- \
-  tools/__init__.py \
+git diff --exit-code "${TASK8_6_PROTOCOL_COMMIT}" HEAD -- \
   tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py \
   tools/ghb_phase1b/generation_termination.py tools/ghb_phase1b/completion_authority_service.py \
   tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
-  tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py \
-  tools/ghb_phase1b/protocol-api-digest
-test "$(git diff --name-only "${TASK8_6_PROTOCOL_COMMIT}" -- \
-  tools/ghb_phase1b/authorization.py tools/ghb_phase1b/live_boundary.py \
-  tools/ghb_phase1b/coordinator.py | sort | tr '\n' ' ')" = \
-  "tools/ghb_phase1b/authorization.py tools/ghb_phase1b/coordinator.py tools/ghb_phase1b/live_boundary.py "
-test "${TASK9_SELECTOR_DIFF_DIGEST}" = "$(LC_ALL=C git -c core.abbrev=40 diff --binary --no-ext-diff --no-textconv "${TASK8_6_PROTOCOL_COMMIT}" -- \
-  tools/ghb_phase1b/authorization.py tools/ghb_phase1b/live_boundary.py \
-  tools/ghb_phase1b/coordinator.py | sha256sum | sed 's/ .*//; s/^/sha256:/')"
-test "${TASK8_6_BASELINE_SOURCE_CLOSURE_DIGEST}" = \
-  "${INDEPENDENT_TASK8_6_BASELINE_SOURCE_CLOSURE_DIGEST}"
-test "$(tools/ghb_phase1b/protocol-api-digest)" = "${TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}"
-test "${TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}" = \
-  "${INDEPENDENT_TASK9_POST_SWITCH_SOURCE_CLOSURE_DIGEST}"
+  tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py
+git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark
 ```
 
-**Commit**
+**Commit / review / stop**
 
-`chore(stage-d): freeze e4 screen shadow candidate`
+`feat(stage-d): freeze e4 screen schedule`
 
-**Review gate**
-
-独立 final source/security reviewer 只从 Task 8.6 baseline commit 与 post-switch Task 9 commit 重建唯一 schedule、
-baseline/post-switch source-closure digests、10 immutable owner zero-diff、3-selector exact diff/digest 和全部
-摘要，证明 source switch 是最后一次源码编辑、摘要产生在 switch 后且 fixture 在 runtime closure 外、
-e3/readiness v2 live 拒绝、e4 authority lock 仍拒绝、Formal hard deny、双 ledger counters/caps 生效；任何
-pre-switch tree/review 一律无效。Critical/High/Medium=`0/0/0` 后才可进入 Task 10。
-
-**Allowed external actions**
-
-无；模型调用=0，不 push。
-
-**Stop conditions**
-
-任一 gate 失败、schedule 曾在 Task 9 外冻结/重冻、source switch 不是最后源码变化、任何摘要来自 pre-switch
-tree、fixture 进入 runtime closure、benchmark/starter drift、10 immutable owner 变化、3 selector 超出 exact
-reviewed diff、baseline/selector-diff/post-switch digest gate 失败、误要求两个 closure digest 相等、Task 9 改变
-authority lock/release e4、状态不是
-exact frozen/source-qualified/authority-locked、未解决 C/H/M，或 freeze 后仍需源码变化。
+独立 final source/security reviewer从Task8.6 baseline与Task9 post-switch commit trees重建11-owner records、8 immutable
+zero-diff、canonical 3-selector record、schedule与全部post-switch摘要；不执行project digest API/launcher。Verdict必须
+C/H/M=`0/0/0`。任一gate失败、selector change不是closed JSON、source switch后源码变化、evidence进入runtime closure、
+摘要来自pre-switch/worktree、authority lock改变或任何外部动作发生即停止。Task9仍只source-qualify，不release/permit。
 
 ## Task 10：clean-checkout evidence 与独立源码复核
 
@@ -1145,13 +988,15 @@ exact frozen/source-qualified/authority-locked、未解决 C/H/M，或 freeze �
 
 **GREEN**
 
-从 exact Task 9 commit 重跑 full tests/receipt，独立 reviewer 只从公开 typed evidence 重建并给出 verdict；
+从 exact Task 9 commit 重跑 full tests/receipt。第二实现不 import/call project closure helper，直接用 Git object DB
+逐 blob 重建 Task8.6 baseline 与 Task9 post-switch exact 11-owner records/digests、8 immutable equality 和
+3-selector canonical change record/digest；与 candidate emitter 输出逐字节相等后，独立 reviewer 只从公开 typed evidence 给出 verdict；
 结论最多 `eligible-to-request-separate-push-authorization`。
 
 **Commands**
 
-重复 Task 9 全门禁；另验证 `git remote -v` 为空、detached HEAD 等于 freeze commit、runtime/benchmark
-相对 freeze 零差异、evidence canonical replay PASS。
+重复 Task 9 全门禁；另验证 `git remote -v` 为空、detached HEAD 等于 freeze commit、Git object format/
+commit/tree identity、第二实现逐 blob recompute equality、runtime/benchmark 相对 freeze 零差异、evidence canonical replay PASS。
 
 **Commit**
 
@@ -1167,7 +1012,8 @@ exact frozen/source-qualified/authority-locked、未解决 C/H/M，或 freeze �
 
 **Stop conditions**
 
-clean checkout 不可复现、receipt count/skip 漂移、review 非 PASS，或源码发生变化。
+clean checkout 不可复现、任一 raw blob/record/digest/selector change 与 candidate evidence 不等、receipt
+count/skip 漂移、review 非 PASS，或源码发生变化。
 
 ## Task 11：单独 push 与远端源码审查
 
@@ -1458,7 +1304,7 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
 | `e4-authority-anchor-protocol` | production Authority不可注入；raw before bytes 仅作独立 fsync journal siblings，core 只含其 opaque SHA-256 digests 且递归 no-head/no-raw；独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + raw-embed/digest-drift/nested-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
-| `e4-authority-source-closure` | exact 13-owner bytes、canonical JSON/SHA-256、Linux shell/CPython 3.12 real targets、pre-project-import isolated launcher；Task 9 partitions 10 immutable + 3 reviewed selectors and binds baseline/post-switch digests | 8.6, 9 | real sitecustomize/ambient tools/excluded init+generation+pyc markers、nested constant mutation、nofollow/nonblock/single-link/short-read/full ancestor/interpreter-target race、independent dual recompute + sequential docs/implementation reviews `0/0/0` |
+| `e4-authority-source-closure` | exact 11-owner Git commit-tree raw blobs、canonical JSON/SHA-256；Task 9 partitions 8 immutable + 3 canonical selector changes and binds baseline/post-switch records | 8.6, 9, 10 | API/CLI/bootstrap removal、tree mode/type/OID/worktree divergence、nested constant mutation、clean-clone second implementation per-blob recompute + sequential docs/implementation reviews `0/0/0` |
 | `e4-final-freeze` | all runtime changes precede Canary | 9, 10 | immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
 | `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |
