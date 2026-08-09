@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task 8.6 docs round4 commit `797a420` independent max review PASS Critical/High/Medium=`0/0/0`；local-only implementation authorized/in progress；Task 9 and external actions blocked；Provider/model calls=0
+- Authority：Task 8.6 implementation `7b1c335` + fix `e8356e56` final independent max review PASS Critical/High/Medium=`0/0/0`；Task8.6 complete/reviewed；Task9 local-only authorized/in progress；external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -23,8 +23,8 @@
 | F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in implementation through `afa9f3b` | proposed-after core 无任何 Authority head/token/final self/final bytes；prepare 独立 previous-head 参数并持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
 | F118 | round2 同时宣称 proposed-after core head-free，又把 expected previous external head 列为 core 字段，导致 prepare tuple 与 head-smuggling 负测边界含混 | S2 | closed in implementation through `afa9f3b` | prepare 输入中的 expected previous head 仅为 core 外独立参数；Authority durable record 绑定 `(expected_previous_head, core_digest)`；core 拒绝 previous/current/reserved/next 任一 head；final candidate 通过 token/digest 继承并显式绑定 previous+reserved heads/core/final bytes+self |
 | F119 | round3 把 active raw lock/ledger before bytes 放入 nominally recursively no-head core，但 active bytes 自身含 previous/current Authority head，导致 core 声明仍不可同时满足 | S2 | closed in implementation through `afa9f3b` | raw exact before bytes 仅作为独立 fsync journal siblings；core 只含 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars；recovery 重算并核对 core/candidate，raw embedding、digest drift、nested head smuggling 均负测拒绝 |
-| F120 | Task 8.5 fix5 反射 fingerprint 漏 nested global constant | S1 | carried / round2 architecture | 删除 reflection authority；exact 11 Git raw blobs 任一 byte mutation 改变 closure digest |
-| F121 | direct Python bootstrap 可被 `sitecustomize`/ambient `tools` 预载 | S1 | carried / round2 architecture | 删除所有 project digest API/CLI/launcher authority；commit-tree evidence 不 import/execute project package |
+| F120 | Task 8.5 fix5 反射 fingerprint 漏 nested global constant | S1 | closed / Task8.6 final review PASS `0/0/0` | 删除 reflection authority；exact 11 Git raw blobs 任一 byte mutation 改变 closure digest |
+| F121 | direct Python bootstrap 可被 `sitecustomize`/ambient `tools` 预载 | S1 | closed / Task8.6 final review PASS `0/0/0` | 删除所有 project digest API/CLI/launcher authority；commit-tree evidence 不 import/execute project package |
 | F122 | round0 project-import-before-digest gap | S0 | superseded by D33 | 不再存在 project digest execution path；commit-tree raw blobs 由 Git 读取 |
 | F123 | round0 13-path zero-diff 与 Task9 selectors 冲突 | S1 | superseded by D34 | exact 11 owners 拆为 8 immutable + 3 canonical changes |
 | F124 | round0 launcher cross-exec identity gap | S1 | superseded by D33 | launcher 整体删除，不再尝试以 in-repo exec 建立 trust |
@@ -67,6 +67,8 @@
 | D38 | Task9 exact eight-field artifact 增加 Task8.6 reviewed baseline commit/tree，同时继续递归拒绝 Task9 own identity | baseline 是既有祖先对象，不形成自引用，并闭合 review provenance |
 | D39 | Task10 child binding 显式携带从 parent artifact 提取并独立复验的 baseline commit/tree | evidence 同时证明 parent freeze 与 reviewed baseline provenance，且不含 child 自身 OID |
 | D40 | `797a420` independent max docs review `PASS 0/0/0` 后只推进 Task8.6 local-only implementation | docs gate closure 不推导 Task9、Authority、socket、model 或其他 external authorization |
+| D41 | Task8.6 authoritative baseline 固定为 `e8356e56` / `4ef908bf` / `sha256:0f8c…9572` | implementation fix commit、resolved tree 与独立逐 blob closure 重算相等 |
+| D42 | Task8.6 final implementation review `PASS 0/0/0` 后只推进 Task9 local-only source freeze | implementation closure 不推导 push、Authority/socket/model 或其他 external authorization |
 
 ## Current Blockers
 
@@ -84,9 +86,9 @@
   仍被放入 recursively no-head core；round4 改为 raw sibling + digest-only core，并经独立 max rereview `PASS 0/0/0` 收口。
 - Task 8.5 已实施至 fix5 `afa9f3b`；最终 review 保留 2 High（nested global constant、pre-parse sitecustomize），
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
-- Task 8.6 docs round4 commit `797a420` 已由 independent max review `PASS 0/0/0` 收口；local-only implementation
-  已授权/in progress。implementation review 仍必须 `0/0/0` 才能重启 Task 9。e3/e4 authority lock 仍 closed，
-  真实 Authority release 只允许在未来 Task 12。
+- Task 8.6 implementation commit `7b1c335` 与 fix `e8356e56` 已由 final independent max review `PASS 0/0/0`
+  收口；Task8.6 complete/reviewed。Task9 local-only source freeze 已授权/in progress。e3/e4 authority lock 仍 closed，
+  真实 Authority release 只允许在未来 Task12。
 - Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
   采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
 - Task 8.6 docs round2 verdict FAIL `1/0/1`：Task9 tracked artifact 自绑定 own tree/commit，且 root clauses stale。
@@ -95,6 +97,8 @@
   eight fields，并要求 Task9/Task10 分别复验 review target、commit/tree 与 closure/tree。
 - Task 8.6 docs round4 commit `797a420` independent max verdict PASS `0/0/0`；docs complete/reviewed，未发现
   unresolved Critical/High/Medium。
+- Task 8.6 implementation `7b1c335`、fix `e8356e56` final independent max verdict PASS `0/0/0`；authoritative
+  baseline commit/tree/closure 已独立重算闭合。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -103,11 +107,11 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8.6 docs complete/reviewed at `797a420` with independent max `PASS 0/0/0`；local-only implementation authorized/in progress；Task 9 blocked。
+- Current phase：Task 8.6 implementation complete/reviewed through `e8356e56` with final independent max `PASS 0/0/0`；Task9 local-only authorized/in progress；external blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-docs-complete / local-implementation-authorized-in-progress / Task9-not-authorized / external-actions-gate-blocked / Authority-socket-host-model-actions=0`。
-- Next safe action：严格按 active plan 完成 Task 8.6 local-only implementation 与 independent review；review 未
-  `0/0/0` 前不得进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
+- Current authority：`Task8.6-complete-reviewed / Task9-local-source-freeze-authorized-in-progress / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
+- Next safe action：严格按 active plan 完成 Task9 local-only schedule/source freeze 与 independent review；review 未
+  `0/0/0` 前不得进入 Task10，更不得把 source qualification 当作 Authority release。
 
 ## Historical provenance
 
