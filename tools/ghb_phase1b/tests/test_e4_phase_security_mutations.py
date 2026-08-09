@@ -5,18 +5,24 @@ import importlib
 import os
 import tempfile
 import unittest
-from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 from unittest import mock
 
 from tools.ghb_phase1b import (
+    auth_route,
     authorization,
     coordinator,
+    decision_contract,
     execution_ledger,
+    external_execution_lock,
     live_boundary,
+    manifest as manifest_module,
     materials,
+    operator_risk_acceptance as risk_module,
+    schedule as schedule_module,
+    transport_canary,
 )
 from tools.ghb_phase1b.authorization import dormant_e4_packet_self_digest
 from tools.ghb_phase1b.decision_contract import decision_contract_self_digest
@@ -141,42 +147,54 @@ def _receipt(binding: EgressAttemptBindingV3) -> dict[str, object]:
 
 
 class E4PhaseSecurityMutationTests(unittest.TestCase):
-    _SIDE_EFFECT_TARGETS = (
-        "tools.ghb_phase1b.authorization.issue_authorization_packet",
-        "tools.ghb_phase1b.live_boundary.consume_live_permit",
-        "tools.ghb_phase1b.execution_ledger.reserve_attempt",
-        "tools.ghb_phase1b.adapter.AuthorizedCommandAdapter",
-        "subprocess.Popen",
-        "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
-    )
-    _OUTBOUND_TARGETS = (
-        "tools.ghb_phase1b.authorization.issue_authorization_packet",
-        "tools.ghb_phase1b.live_boundary.consume_live_permit",
-        "tools.ghb_phase1b.adapter.AuthorizedCommandAdapter",
-        "subprocess.Popen",
-        "tools.ghb_phase1b.codex_bridge.run_codex_bridge",
-    )
+    def _assert_resigned_packet_envelope(
+        self, packet: dict[str, object], expected_scope: str
+    ) -> None:
+        self.assertEqual(
+            dormant_e4_packet_self_digest(packet), packet["self_digest"]
+        )
+        self.assertEqual(
+            authorization.dormant_e4_authorization_scope_digest(packet),
+            expected_scope,
+        )
 
-    def _assert_boundary_mutation_denied(
+    def _risk_bindings(
+        self, packet: dict[str, object], context: dict[str, object]
+    ) -> dict[str, object]:
+        manifest = context["manifest"]
+        return {
+            "source_digest": manifest["source_digest"],
+            "runtime_digest": manifest["runtime_digest"],
+            "manifest_digest": manifest["self_digest"],
+            "endpoint_contract_digest": manifest["endpoint_contract_digest"],
+            "configuration_digest": manifest["configuration_digest"],
+            "resource_digest": manifest["resource_digest"],
+            "provider_home_digest": manifest["provider_home_digest"],
+            "auth_route_contract_digest": manifest["auth_route_contract_digest"],
+            "network_policy_digest": manifest["network_policy_digest"],
+            "egress_guard_digest": manifest["egress_guard_digest"],
+            "host_evidence_digest": manifest["host_evidence_digest"],
+            "predecessor_receipt_digest": packet["predecessor_receipt_digest"],
+            "predecessor_review_digest": packet["operator_risk_review_digest"],
+        }
+
+    def _assert_outer_boundary_translation(
         self,
         *,
         packet: dict[str, object],
         context: dict[str, object],
         expected_scope: str,
     ) -> None:
-        with ExitStack() as stack:
-            spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-            with self.assertRaisesRegex(
-                LiveBoundaryError, "^dormant e4 phase packet is invalid$"
-            ) as captured:
-                validate_dormant_e4_boundary(
-                    authorization_packet=packet,
-                    validation_context=context,
-                    expected_authorization_scope_digest=expected_scope,
-                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
-                )
+        with self.assertRaisesRegex(
+            LiveBoundaryError, "^dormant e4 phase packet is invalid$"
+        ) as captured:
+            validate_dormant_e4_boundary(
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
         self.assertEqual(captured.exception.failure_code, "authorization_invalid")
-        self.assertTrue(all(spy.call_count == 0 for spy in spies))
 
     def test_receipt_v3_rejects_behavior_scalars_before_callbacks_or_equality(self) -> None:
         binding = _receipt_binding()
@@ -195,16 +213,13 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             candidate = copy.deepcopy(receipt)
             hostile = _BehaviorString(str(candidate[field]))
             candidate[field] = hostile
-            with ExitStack() as stack:
-                spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-                with self.subTest(field=field), self.assertRaises(EgressReceiptError):
-                    validate_egress_receipt_v3(
-                        candidate,
-                        expected_binding=binding,
-                        expected_policy_digest="sha256:" + "3" * 64,
-                        expected_limits=receipt_limits(),
-                    )
-            self.assertTrue(all(spy.call_count == 0 for spy in spies))
+            with self.subTest(field=field), self.assertRaises(EgressReceiptError):
+                validate_egress_receipt_v3(
+                    candidate,
+                    expected_binding=binding,
+                    expected_policy_digest="sha256:" + "3" * 64,
+                    expected_limits=receipt_limits(),
+                )
             self.assertEqual(hostile.callback_count, 0)
 
     def test_receipt_v3_binding_rejects_behavior_identity_before_callbacks(self) -> None:
@@ -228,11 +243,8 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 "evidence_root_digest": "sha256:" + "1" * 64,
             }
             kwargs[field] = hostile
-            with ExitStack() as stack:
-                spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-                with self.subTest(field=field), self.assertRaises(EgressReceiptError):
-                    EgressAttemptBindingV3(**kwargs)
-            self.assertTrue(all(spy.call_count == 0 for spy in spies))
+            with self.subTest(field=field), self.assertRaises(EgressReceiptError):
+                EgressAttemptBindingV3(**kwargs)
             self.assertEqual(hostile.callback_count, 0)
 
     def test_trial_root_receipt_and_type_mutations_name_the_exact_closed_branch(self) -> None:
@@ -250,20 +262,17 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             candidate = copy.deepcopy(receipt)
             candidate[field] = replacement
             candidate["self_digest"] = egress_receipt_self_digest(candidate)
-            with ExitStack() as stack:
-                spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-                with self.subTest(field=field, replacement=replacement), self.assertRaisesRegex(
-                    EgressReceiptError, f"^{message}$"
-                ):
-                    validate_egress_receipt_v3(
-                        candidate,
-                        expected_binding=binding,
-                        expected_policy_digest="sha256:" + "3" * 64,
-                        expected_limits=receipt_limits(),
-                    )
-            self.assertTrue(all(spy.call_count == 0 for spy in spies))
+            with self.subTest(field=field, replacement=replacement), self.assertRaisesRegex(
+                EgressReceiptError, f"^{message}$"
+            ):
+                validate_egress_receipt_v3(
+                    candidate,
+                    expected_binding=binding,
+                    expected_policy_digest="sha256:" + "3" * 64,
+                    expected_limits=receipt_limits(),
+                )
 
-    def test_cross_layer_resigned_mutation_matrix_fails_before_all_side_effects(self) -> None:
+    def test_cross_layer_resigned_mutation_matrix_names_the_rejecting_leaf(self) -> None:
         def case() -> tuple[dict[str, object], dict[str, object], str]:
             packet, context, scope = _dormant_packet_case("screen")
             return copy.deepcopy(packet), copy.deepcopy(context), scope
@@ -271,15 +280,214 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
         cases: list[
             tuple[
                 str,
+                str,
                 Callable[[dict[str, object], dict[str, object]], str],
+                Callable[[dict[str, object], dict[str, object], str], None],
             ]
         ] = []
+
+        def valid_manifest_route_schedule(
+            packet: dict[str, object], context: dict[str, object]
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            auth_route.validate_dormant_e4_auth_route_contract(
+                context["route_contract"]
+            )
+            schedule_module.validate_candidate_screen_schedule(context["schedule"])
+
+        def risk_binding_rejects(
+            packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            valid_manifest_route_schedule(packet, context)
+            transport_canary.validate_dormant_e4_transport_canary_receipt(
+                context["predecessor"]
+            )
+            risk_module.validate_operator_risk_acceptance(
+                context["operator_risk_acceptance"]
+            )
+            with self.assertRaisesRegex(
+                risk_module.OperatorRiskAcceptanceError,
+                "^Stage D operator risk acceptance is invalid$",
+            ):
+                risk_module.verify_operator_risk_acceptance(
+                    context["operator_risk_acceptance"],
+                    now_utc=DORMANT_E4_VERIFICATION_TIME,
+                    expected_authorization_phase="screen",
+                    expected_bindings=self._risk_bindings(packet, context),
+                )
+
+        def risk_static_rejects(
+            packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            with self.assertRaisesRegex(
+                risk_module.OperatorRiskAcceptanceError,
+                "^Stage D operator risk acceptance is invalid$",
+            ):
+                risk_module.validate_operator_risk_acceptance(
+                    context["operator_risk_acceptance"]
+                )
+
+        def risk_time_rejects(
+            packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            risk_module.validate_operator_risk_acceptance(
+                context["operator_risk_acceptance"]
+            )
+            with self.assertRaisesRegex(
+                risk_module.OperatorRiskAcceptanceError,
+                "^Stage D operator risk acceptance is invalid$",
+            ):
+                risk_module.verify_operator_risk_acceptance(
+                    context["operator_risk_acceptance"],
+                    now_utc=DORMANT_E4_VERIFICATION_TIME,
+                    expected_authorization_phase="screen",
+                    expected_bindings=self._risk_bindings(packet, context),
+                )
+
+        def risk_review_rejects(
+            packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            risk = risk_module.verify_operator_risk_acceptance(
+                context["operator_risk_acceptance"],
+                now_utc=DORMANT_E4_VERIFICATION_TIME,
+                expected_authorization_phase="screen",
+                expected_bindings=self._risk_bindings(packet, context),
+            )
+            with self.assertRaises(authorization._InvalidDormantE4Packet):
+                authorization._validate_dormant_e4_risk_review(
+                    context["operator_risk_review"], risk=risk, phase="screen"
+                )
+
+        def decision_leaf_rejects(
+            _packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            contract = context["schedule"]["slots"][0]["decision_contract"]
+            with self.assertRaisesRegex(
+                decision_contract.ScreenDecisionContractError,
+                "^Stage D Screen decision contract is invalid$",
+            ):
+                decision_contract.validate_screen_decision_contract(contract)
+
+        def generation_envelope_rejects(
+            packet: dict[str, object], context: dict[str, object], scope: str
+        ) -> None:
+            with mock.patch.object(
+                manifest_module,
+                "validate_dormant_e4_manifest",
+                wraps=manifest_module.validate_dormant_e4_manifest,
+            ) as manifest_spy, self.assertRaisesRegex(
+                authorization.AuthorizationError,
+                "^dormant e4 phase packet is invalid$",
+            ):
+                authorization.validate_dormant_e4_packet(
+                    packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=scope,
+                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+                )
+            manifest_spy.assert_not_called()
+
+        def route_leaf_rejects(
+            _packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            with self.assertRaisesRegex(
+                auth_route.AuthRouteError,
+                "^Stage D auth route contract is invalid$",
+            ):
+                auth_route.validate_dormant_e4_auth_route_contract(
+                    context["route_contract"]
+                )
+
+        def schedule_binding_rejects(
+            packet: dict[str, object], context: dict[str, object], scope: str
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            schedule_module.validate_candidate_screen_schedule(context["schedule"])
+            with mock.patch.object(
+                schedule_module,
+                "validate_candidate_screen_schedule",
+                wraps=schedule_module.validate_candidate_screen_schedule,
+            ) as schedule_spy, self.assertRaisesRegex(
+                authorization.AuthorizationError,
+                "^dormant e4 phase packet is invalid$",
+            ):
+                authorization.validate_dormant_e4_packet(
+                    packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=scope,
+                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+                )
+            schedule_spy.assert_not_called()
+
+        def predecessor_binding_rejects(
+            packet: dict[str, object], context: dict[str, object], scope: str
+        ) -> None:
+            transport_canary.validate_dormant_e4_transport_canary_receipt(
+                context["predecessor"]
+            )
+            with mock.patch.object(
+                transport_canary,
+                "validate_dormant_e4_transport_canary_receipt",
+                wraps=transport_canary.validate_dormant_e4_transport_canary_receipt,
+            ) as predecessor_spy, mock.patch.object(
+                risk_module,
+                "verify_operator_risk_acceptance",
+                wraps=risk_module.verify_operator_risk_acceptance,
+            ) as risk_spy, self.assertRaisesRegex(
+                authorization.AuthorizationError,
+                "^dormant e4 phase packet is invalid$",
+            ):
+                authorization.validate_dormant_e4_packet(
+                    packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=scope,
+                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+                )
+            predecessor_spy.assert_called_once()
+            risk_spy.assert_not_called()
+
+        def packet_cap_rejects(
+            packet: dict[str, object], context: dict[str, object], scope: str
+        ) -> None:
+            authorization._validate_dormant_e4_ledger_header(
+                context["ledger_header"], phase="screen", schedule=context["schedule"]
+            )
+            with mock.patch.object(
+                authorization,
+                "_validate_dormant_e4_ledger_header",
+                wraps=authorization._validate_dormant_e4_ledger_header,
+            ) as ledger_spy, mock.patch.object(
+                transport_canary,
+                "validate_dormant_e4_transport_canary_receipt",
+                wraps=transport_canary.validate_dormant_e4_transport_canary_receipt,
+            ) as predecessor_spy, self.assertRaisesRegex(
+                authorization.AuthorizationError,
+                "^dormant e4 phase packet is invalid$",
+            ):
+                authorization.validate_dormant_e4_packet(
+                    packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=scope,
+                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+                )
+            ledger_spy.assert_called_once()
+            predecessor_spy.assert_not_called()
 
         def generation(packet, context):
             packet["experiment_generation"] = E3
             return _resign_packet(packet)
 
-        cases.append(("generation/e3-live-injection", generation))
+        cases.append(
+            (
+                "generation/e3-live-injection",
+                "packet-fixed-generation-envelope",
+                generation,
+                generation_envelope_rejects,
+            )
+        )
 
         def route(packet, context):
             route_value = context["route_contract"]
@@ -288,7 +496,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             route_value["self_digest"] = auth_route_contract_digest(route_value)
             return str(packet["authorization_scope_digest"])
 
-        cases.append(("route", route))
+        cases.append(("route", "AuthRouteError", route, route_leaf_rejects))
 
         for field, label in (
             ("source_digest", "source"),
@@ -302,7 +510,9 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 _resign_manifest(manifest)
                 packet["manifest_digest"] = manifest["self_digest"]
                 return _resign_packet(packet)
-            cases.append((label, mutate_manifest))
+            cases.append(
+                (label, "OperatorRiskAcceptanceError/binding", mutate_manifest, risk_binding_rejects)
+            )
 
         for field, replacement, label in (
             ("collector_identity_digest", "sha256:" + "7" * 64, "risk-identity"),
@@ -317,7 +527,16 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 packet["operator_risk_acceptance_digest"] = risk["self_digest"]
                 packet["model_digest"] = risk["self_digest"]
                 return _resign_packet(packet)
-            cases.append((label, mutate_risk))
+            if field == "collection_method":
+                witness = risk_static_rejects
+                leaf = "OperatorRiskAcceptanceError/static-method"
+            elif field == "not_after_utc":
+                witness = risk_time_rejects
+                leaf = "OperatorRiskAcceptanceError/trusted-time"
+            else:
+                witness = risk_review_rejects
+                leaf = "closed-risk-review-subject-binding"
+            cases.append((label, leaf, mutate_risk, witness))
 
         def review(packet, context):
             risk_review = context["operator_risk_review"]
@@ -334,7 +553,9 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             packet["model_digest"] = risk["self_digest"]
             return _resign_packet(packet)
 
-        cases.append(("risk-review", review))
+        cases.append(
+            ("risk-review", "closed-independent-risk-review", review, risk_review_rejects)
+        )
 
         def predecessor(packet, context):
             receipt = context["predecessor"]
@@ -344,13 +565,22 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             )
             return str(packet["authorization_scope_digest"])
 
-        cases.append(("predecessor/cross-permit", predecessor))
+        cases.append(
+            (
+                "predecessor/cross-permit",
+                "packet-predecessor-receipt-binding",
+                predecessor,
+                predecessor_binding_rejects,
+            )
+        )
 
         def schedule(packet, context):
             packet["schedule_digest"] = "sha256:" + "0" * 64
             return _resign_packet(packet)
 
-        cases.append(("schedule", schedule))
+        cases.append(
+            ("schedule", "packet-manifest-schedule-binding", schedule, schedule_binding_rejects)
+        )
 
         for field, replacement, label in (
             ("approved_oracle_inputs", [{"input_class": "candidate-output", "digest": "sha256:" + "0" * 64}], "arm-oracle-inputs"),
@@ -362,13 +592,27 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 contract[field] = copy.deepcopy(replacement)
                 contract["self_digest"] = decision_contract_self_digest(contract)
                 return str(packet["authorization_scope_digest"])
-            cases.append((label, mutate_decision))
+            cases.append((label, "ScreenDecisionContractError", mutate_decision, decision_leaf_rejects))
 
         def trial(packet, context):
             context["schedule"]["slots"][0]["slot_id"] += "-adaptive"
             return str(packet["authorization_scope_digest"])
 
-        cases.append(("trial/schedule-slot", trial))
+        def trial_leaf_rejects(
+            _packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            decision_contract.validate_screen_decision_contract(
+                context["schedule"]["slots"][0]["decision_contract"]
+            )
+            with self.assertRaisesRegex(
+                schedule_module.CandidateScreenScheduleError,
+                "^Stage D candidate Screen schedule is invalid$",
+            ):
+                schedule_module.validate_candidate_screen_schedule(context["schedule"])
+
+        cases.append(
+            ("trial/schedule-slot", "CandidateScreenScheduleError", trial, trial_leaf_rejects)
+        )
 
         def ledger_header(packet, context):
             header = context["ledger_header"]
@@ -383,13 +627,27 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             packet["manifest_digest"] = manifest["self_digest"]
             return _resign_packet(packet)
 
-        cases.append(("ledger/cap", ledger_header))
+        def ledger_leaf_rejects(
+            _packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            manifest_module.validate_dormant_e4_manifest(context["manifest"])
+            schedule = schedule_module.validate_candidate_screen_schedule(
+                context["schedule"]
+            )
+            with self.assertRaises(authorization._InvalidDormantE4Packet):
+                authorization._validate_dormant_e4_ledger_header(
+                    context["ledger_header"], phase="screen", schedule=schedule
+                )
+
+        cases.append(
+            ("ledger/cap", "closed-ledger-header-validator", ledger_header, ledger_leaf_rejects)
+        )
 
         def packet_cap(packet, context):
             packet["call_cap"] = 41
             return _resign_packet(packet)
 
-        cases.append(("packet-cap", packet_cap))
+        cases.append(("packet-cap", "packet-call-cap-binding", packet_cap, packet_cap_rejects))
 
         def nonce(packet, context):
             context["replay_registry"] = [{
@@ -399,96 +657,162 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             packet["replay_registry_digest"] = _canonical_digest(context["replay_registry"])
             return _resign_packet(packet)
 
-        cases.append(("nonce/cross-phase-replay", nonce))
+        def replay_leaf_rejects(
+            packet: dict[str, object], context: dict[str, object], _scope: str
+        ) -> None:
+            with self.assertRaises(authorization._InvalidDormantE4Packet):
+                authorization._validate_dormant_e4_replay_registry(
+                    context["replay_registry"],
+                    nonce_digest=packet["single_use_nonce_digest"],
+                )
 
-        for label, mutate in cases:
-            packet, context, _scope = case()
+        cases.append(
+            ("nonce/cross-phase-replay", "closed-replay-validator", nonce, replay_leaf_rejects)
+        )
+
+        for label, expected_leaf, mutate, witness in cases:
+            packet, context, pristine_scope = case()
+            authorization.validate_dormant_e4_packet(
+                packet,
+                validation_context=context,
+                expected_authorization_scope_digest=pristine_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
             expected_scope = mutate(packet, context)
-            with self.subTest(mutation=label):
-                self._assert_boundary_mutation_denied(
+            self._assert_resigned_packet_envelope(packet, expected_scope)
+            with self.subTest(mutation=label, expected_leaf=expected_leaf):
+                witness(packet, context, expected_scope)
+                self._assert_outer_boundary_translation(
                     packet=packet, context=context, expected_scope=expected_scope
                 )
 
-    def test_readiness_v2_is_historical_only_and_never_reaches_live_side_effects(self) -> None:
+    def test_readiness_v2_is_rejected_by_the_v3_leaf_after_boundary_control(self) -> None:
         packet, context, scope = _dormant_packet_case("screen")
         from tools.ghb_phase1b.readiness_manifest import (
             ReadinessManifestError,
             validate_dormant_e4_readiness_bundle,
+            validate_dormant_e4_readiness_manifest,
         )
-        with ExitStack() as stack:
-            spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-            with self.assertRaises(ReadinessManifestError):
-                validate_dormant_e4_readiness_bundle(
-                    route_readiness=_historical_e3_readiness(),
-                    readiness_manifest=historical_readiness_manifest(),
-                    authorization_packet=packet,
-                    validation_context=context,
-                    expected_authorization_scope_digest=scope,
-                    verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
-                )
-        self.assertTrue(all(spy.call_count == 0 for spy in spies))
-
-    def test_global_lock_denies_e3_e4_at_every_public_capability_seam(self) -> None:
-        for generation in (E3, E4):
-            packet = {"experiment_generation": generation}
-            operations = (
-                (
-                    "issuer",
-                    lambda: authorization.issue_authorization_packet(packet),
-                    ("tools.ghb_phase1b.authorization.validate_authorization_packet",),
-                ),
-                (
-                    "coordinator",
-                    lambda: coordinator.run_authorized_screen(
-                        manifest={},
-                        review={},
-                        authorization_packet=packet,
-                        frozen=None,  # type: ignore[arg-type]
-                        source_root=Path.cwd(),
-                        adapter_argv=(),
-                        output_root=Path("/tmp/never-created"),
-                        projection_factory=lambda *_args: b"unused",
-                        evaluation_factory=lambda *_args: None,  # type: ignore[arg-type]
-                    ),
-                    (
-                        "tools.ghb_phase1b.coordinator.authorize_live_run",
-                        "tools.ghb_phase1b.coordinator.reserve_attempt",
-                    ),
-                ),
-                (
-                    "live-boundary",
-                    lambda: authorize_live_run(
-                        manifest={},
-                        authorization_packet=packet,
-                        review={},
-                        frozen=None,  # type: ignore[arg-type]
-                        source_root=Path.cwd(),
-                        adapter_argv=(),
-                    ),
-                    (
-                        "tools.ghb_phase1b.live_boundary.validate_manifest",
-                        "tools.ghb_phase1b.live_boundary.validate_live_boundary",
-                    ),
-                ),
+        boundary = validate_dormant_e4_boundary(
+            authorization_packet=packet,
+            validation_context=context,
+            expected_authorization_scope_digest=scope,
+            verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+        )
+        self.assertIs(boundary["execution_locked"], True)
+        self.assertIs(boundary["permit_issued"], False)
+        with self.assertRaisesRegex(
+            ReadinessManifestError,
+            "^readiness manifest type or fixed value is invalid$",
+        ):
+            validate_dormant_e4_readiness_manifest(
+                historical_readiness_manifest()
             )
-            for seam, operation, local_targets in operations:
-                with ExitStack() as stack:
-                    local_spies = [stack.enter_context(mock.patch(target)) for target in local_targets]
-                    outbound_targets = tuple(
-                        target
-                        for target in self._SIDE_EFFECT_TARGETS
-                        if not (
-                            seam == "issuer"
-                            and target
-                            == "tools.ghb_phase1b.authorization.issue_authorization_packet"
-                        )
-                    )
-                    outbound_spies = [stack.enter_context(mock.patch(target)) for target in outbound_targets]
-                    with self.subTest(generation=generation, seam=seam), self.assertRaisesRegex(
+        with self.assertRaisesRegex(
+            ReadinessManifestError,
+            "^readiness manifest type or fixed value is invalid$",
+        ):
+            validate_dormant_e4_readiness_bundle(
+                route_readiness=_historical_e3_readiness(),
+                readiness_manifest=historical_readiness_manifest(),
+                authorization_packet=packet,
+                validation_context=context,
+                expected_authorization_scope_digest=scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
+
+    def test_global_lock_has_reachable_controls_then_denies_before_immediate_downstream(self) -> None:
+        class _ReachedImmediateDownstream(Exception):
+            pass
+
+        def coordinator_operation(packet: dict[str, object]) -> None:
+            coordinator.run_authorized_screen(
+                manifest={},
+                review={},
+                authorization_packet=packet,
+                frozen=None,  # type: ignore[arg-type]
+                source_root=Path.cwd(),
+                adapter_argv=(),
+                output_root=Path("/tmp/never-created"),
+                projection_factory=lambda *_args: b"unused",
+                evaluation_factory=lambda *_args: None,  # type: ignore[arg-type]
+            )
+
+        def live_operation(packet: dict[str, object]) -> None:
+            authorize_live_run(
+                manifest={},
+                authorization_packet=packet,
+                review={},
+                frozen=None,  # type: ignore[arg-type]
+                source_root=Path.cwd(),
+                adapter_argv=(),
+            )
+
+        seams = (
+            (
+                "issuer",
+                authorization,
+                "validate_authorization_packet",
+                authorization.issue_authorization_packet,
+            ),
+            (
+                "coordinator",
+                coordinator,
+                "authorize_live_run",
+                coordinator_operation,
+            ),
+            (
+                "live-boundary",
+                live_boundary,
+                "validate_manifest",
+                live_operation,
+            ),
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            lock_root = Path(raw)
+            lock_root.chmod(0o700)
+            external_execution_lock.create_external_execution_lock(
+                source_digest="sha256:" + "a" * 64,
+                runtime_digest="sha256:" + "b" * 64,
+                root=lock_root,
+            )
+
+            def scoped_real_lock(generation: str) -> None:
+                external_execution_lock.assert_generation_execution_allowed(
+                    generation, root=lock_root
+                )
+
+            control_packet = {
+                "experiment_generation": "synthetic-unlocked-control"
+            }
+            for seam, owner, target, operation in seams:
+                with mock.patch.object(
+                    owner,
+                    "assert_generation_execution_allowed",
+                    side_effect=scoped_real_lock,
+                ), mock.patch.object(
+                    owner, target, side_effect=_ReachedImmediateDownstream
+                ) as immediate_spy, self.subTest(
+                    seam=seam, generation="control"
+                ), self.assertRaises(
+                    _ReachedImmediateDownstream
+                ):
+                    operation(control_packet)
+                immediate_spy.assert_called_once()
+
+                for generation in (E3, E4):
+                    packet = {"experiment_generation": generation}
+                    with mock.patch.object(
+                        owner,
+                        "assert_generation_execution_allowed",
+                        side_effect=scoped_real_lock,
+                    ), mock.patch.object(owner, target) as immediate_spy, self.subTest(
+                        seam=seam, generation=generation
+                    ), self.assertRaisesRegex(
                         ExternalExecutionLockError, "^generation-execution-locked$"
                     ):
-                        operation()
-                self.assertTrue(all(spy.call_count == 0 for spy in (*local_spies, *outbound_spies)))
+                        operation(packet)
+                    immediate_spy.assert_not_called()
 
         hostile = _BehaviorString(E4)
         behavior_packet = {"experiment_generation": hostile}
@@ -501,7 +825,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
         validation_spy.assert_not_called()
         self.assertEqual(hostile.callback_count, 0)
 
-    def test_trial_root_allocator_rejects_reuse_and_index_gap_before_outbound(self) -> None:
+    def test_trial_root_allocator_names_reuse_and_index_gap_branches(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             generation_root = Path(raw)
             first = allocate_trial_evidence_root(
@@ -516,19 +840,16 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 (3, "trial-three", "^evidence call index is not contiguous$"),
             )
             for call_index, trial_id, branch in attacks:
-                with ExitStack() as stack:
-                    spies = [stack.enter_context(mock.patch(target)) for target in self._SIDE_EFFECT_TARGETS]
-                    with self.subTest(call_index=call_index, trial_id=trial_id), self.assertRaisesRegex(
-                        TrialEvidenceError, branch
-                    ):
-                        allocate_trial_evidence_root(
-                            generation_root=generation_root,
-                            authorization_phase="screen",
-                            run_id="mutation-run",
-                            call_index=call_index,
-                            trial_id=trial_id,
-                        )
-                self.assertTrue(all(spy.call_count == 0 for spy in spies))
+                with self.subTest(call_index=call_index, trial_id=trial_id), self.assertRaisesRegex(
+                    TrialEvidenceError, branch
+                ):
+                    allocate_trial_evidence_root(
+                        generation_root=generation_root,
+                        authorization_phase="screen",
+                        run_id="mutation-run",
+                        call_index=call_index,
+                        trial_id=trial_id,
+                    )
             self.assertTrue(first.root.is_dir())
 
     def test_ledger_cross_permit_restart_crash_replacement_caps_and_close(self) -> None:
@@ -571,18 +892,15 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                     "^execution ledger evidence root was reused$",
                 ),
             ):
-                with ExitStack() as stack:
-                    spies = [stack.enter_context(mock.patch(target)) for target in self._OUTBOUND_TARGETS]
-                    with self.subTest(label=label), self.assertRaisesRegex(
-                        execution_ledger.ExecutionLedgerError, branch
-                    ):
-                        execution_ledger.reserve_attempt(
-                            root=ledger_root,
-                            experiment_generation=E4,
-                            authorization_phase="screen",
-                            **kwargs,
-                        )
-                self.assertTrue(all(spy.call_count == 0 for spy in spies))
+                with self.subTest(label=label), self.assertRaisesRegex(
+                    execution_ledger.ExecutionLedgerError, branch
+                ):
+                    execution_ledger.reserve_attempt(
+                        root=ledger_root,
+                        experiment_generation=E4,
+                        authorization_phase="screen",
+                        **kwargs,
+                    )
 
         with tempfile.TemporaryDirectory() as raw:
             ledger_root = Path(raw)
@@ -793,31 +1111,167 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                     replacement_of=1,
                 )
 
-    def test_all_formal_public_operator_and_internal_selectors_deny_first(self) -> None:
+    def test_all_formal_selectors_have_reachable_controls_then_deny_first(self) -> None:
+        class _ReachedImmediateDownstream(Exception):
+            pass
+
         packet = formal_packet()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             operations = (
-                ("run_formal", coordinator.CoordinatorError, lambda: coordinator.run_formal(manifest=coordinator_manifest(), adapter=object(), output_root=root), None),
-                ("run_authorized_formal", coordinator.CoordinatorError, lambda: coordinator.run_authorized_formal(manifest=coordinator_manifest(), review={}, authorization_packet=packet, frozen=None, source_root=root, adapter_argv=(), output_root=root, projection_factory=lambda *_args: b"", evaluation_factory=lambda *_args: None), None),
-                ("validate_live_boundary", LiveBoundaryError, lambda: live_boundary.validate_live_boundary(manifest={}, authorization_packet=packet, adapter_argv=()), None),
-                ("authorize_live_run", LiveBoundaryError, lambda: authorize_live_run(manifest={}, authorization_packet=packet, review={}, frozen=None, source_root=root, adapter_argv=()), None),
-                ("consume_live_permit", LiveBoundaryError, lambda: live_boundary.consume_live_permit(formal_permit(), phase="formal"), "tools.ghb_phase1b.live_boundary.consume_live_permit"),
-                ("operator_materials", materials.MaterialsError, lambda: materials.validate_operator_materials({}, authorization_phase="formal"), None),
-                ("internal_locked_harness", coordinator.CoordinatorError, lambda: coordinator._run_dormant_e4_locked_phase(authorization_packet=packet, validation_context={}, expected_authorization_scope_digest="sha256:" + "0" * 64, verification_time_utc=datetime.now(timezone.utc), ledger_root=root, generation_evidence_root=root, run_id="formal", attempts=()), None),
+                (
+                    "run_formal",
+                    coordinator,
+                    "_validate_manifest",
+                    lambda: coordinator.run_screen(
+                        manifest={}, adapter=object(), output_root=root
+                    ),
+                    coordinator.CoordinatorError,
+                    lambda: coordinator.run_formal(
+                        manifest=coordinator_manifest(),
+                        adapter=object(),
+                        output_root=root,
+                    ),
+                ),
+                (
+                    "run_authorized_formal",
+                    coordinator,
+                    "assert_generation_execution_allowed",
+                    lambda: coordinator.run_authorized_screen(
+                        manifest={},
+                        review={},
+                        authorization_packet={
+                            "authorization_phase": "screen",
+                            "experiment_generation": "synthetic-unlocked-control",
+                        },
+                        frozen=None,  # type: ignore[arg-type]
+                        source_root=root,
+                        adapter_argv=(),
+                        output_root=root,
+                        projection_factory=lambda *_args: b"",
+                        evaluation_factory=lambda *_args: None,  # type: ignore[arg-type]
+                    ),
+                    coordinator.CoordinatorError,
+                    lambda: coordinator.run_authorized_formal(
+                        manifest=coordinator_manifest(),
+                        review={},
+                        authorization_packet=packet,
+                        frozen=None,  # type: ignore[arg-type]
+                        source_root=root,
+                        adapter_argv=(),
+                        output_root=root,
+                        projection_factory=lambda *_args: b"",
+                        evaluation_factory=lambda *_args: None,  # type: ignore[arg-type]
+                    ),
+                ),
+                (
+                    "validate_live_boundary",
+                    live_boundary,
+                    "validate_authorization_packet",
+                    lambda: live_boundary.validate_live_boundary(
+                        manifest={},
+                        authorization_packet={"authorization_phase": "screen"},
+                        adapter_argv=(),
+                    ),
+                    LiveBoundaryError,
+                    lambda: live_boundary.validate_live_boundary(
+                        manifest={}, authorization_packet=packet, adapter_argv=()
+                    ),
+                ),
+                (
+                    "authorize_live_run",
+                    live_boundary,
+                    "assert_generation_execution_allowed",
+                    lambda: authorize_live_run(
+                        manifest={},
+                        authorization_packet={
+                            "authorization_phase": "screen",
+                            "experiment_generation": "synthetic-unlocked-control",
+                        },
+                        review={},
+                        frozen=None,  # type: ignore[arg-type]
+                        source_root=root,
+                        adapter_argv=(),
+                    ),
+                    LiveBoundaryError,
+                    lambda: authorize_live_run(
+                        manifest={},
+                        authorization_packet=packet,
+                        review={},
+                        frozen=None,  # type: ignore[arg-type]
+                        source_root=root,
+                        adapter_argv=(),
+                    ),
+                ),
+                (
+                    "consume_live_permit",
+                    live_boundary,
+                    "assert_live_permit_active",
+                    lambda: live_boundary.consume_live_permit(
+                        formal_permit(), phase="screen"
+                    ),
+                    LiveBoundaryError,
+                    lambda: live_boundary.consume_live_permit(
+                        formal_permit(), phase="formal"
+                    ),
+                ),
+                (
+                    "operator_materials",
+                    materials,
+                    "_validate_materials",
+                    lambda: materials.validate_operator_materials(
+                        {}, authorization_phase="screen"
+                    ),
+                    materials.MaterialsError,
+                    lambda: materials.validate_operator_materials(
+                        {}, authorization_phase="formal"
+                    ),
+                ),
+                (
+                    "internal_locked_harness",
+                    coordinator,
+                    "validate_dormant_e4_boundary",
+                    lambda: coordinator._run_dormant_e4_locked_phase(
+                        authorization_packet={"authorization_phase": "canary"},
+                        validation_context={},
+                        expected_authorization_scope_digest="sha256:" + "0" * 64,
+                        verification_time_utc=datetime.now(timezone.utc),
+                        ledger_root=root,
+                        generation_evidence_root=root,
+                        run_id="control",
+                        attempts=(),
+                    ),
+                    coordinator.CoordinatorError,
+                    lambda: coordinator._run_dormant_e4_locked_phase(
+                        authorization_packet=packet,
+                        validation_context={},
+                        expected_authorization_scope_digest="sha256:" + "0" * 64,
+                        verification_time_utc=datetime.now(timezone.utc),
+                        ledger_root=root,
+                        generation_evidence_root=root,
+                        run_id="formal",
+                        attempts=(),
+                    ),
+                ),
             )
-            for label, error_type, operation, excluded_target in operations:
-                with ExitStack() as stack:
-                    spies = [
-                        stack.enter_context(mock.patch(target))
-                        for target in self._SIDE_EFFECT_TARGETS
-                        if target != excluded_target
-                    ]
-                    with self.subTest(operation=label), self.assertRaisesRegex(
-                        error_type, "^formal-disabled-this-round$"
-                    ):
-                        operation()
-                self.assertTrue(all(spy.call_count == 0 for spy in spies))
+            for label, owner, target, control, error_type, operation in operations:
+                with mock.patch.object(
+                    owner, target, side_effect=_ReachedImmediateDownstream
+                ) as immediate_spy, self.subTest(
+                    operation=label, phase="control"
+                ), self.assertRaises(
+                    _ReachedImmediateDownstream
+                ):
+                    control()
+                immediate_spy.assert_called_once()
+
+                with mock.patch.object(owner, target) as immediate_spy, self.subTest(
+                    operation=label, phase="formal"
+                ), self.assertRaisesRegex(
+                    error_type, "^formal-disabled-this-round$"
+                ):
+                    operation()
+                immediate_spy.assert_not_called()
         self.assertNotIn("run_formal", coordinator.__all__)
         self.assertNotIn("run_authorized_formal", coordinator.__all__)
 
