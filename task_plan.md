@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current gate：Task 8.6 docs review round 1 FAIL Critical/High/Medium=`1/1/2`；controller 已授权 docs fix round 2；implementation and Task 9 blocked
+- Current gate：Task 8.6 docs review round 2 FAIL Critical/High/Medium=`1/0/1`；controller 已授权 docs fix round 3；implementation and Task 9 blocked
 - Authorization：`planning-authorized=true / task8.6-implementation-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据与独立 reviewer gate PASS 后才能执行
-- Next transition：完成 Task 8.6 docs fix round 2 并取得独立 max rereview `PASS 0/0/0`；之后才可实施 Task 8.6，implementation review 再 `PASS 0/0/0` 后才重启 Task 9
+- Next transition：完成 Task 8.6 docs fix round 3 并取得独立 max rereview `PASS 0/0/0`；之后才可实施 Task 8.6，implementation review 再 `PASS 0/0/0` 后才重启 Task 9
 
 ## Current design decisions
 
@@ -41,9 +41,10 @@
   与 bootstrap-only `tools/__init__.py`，不创建 launcher；从 exact Git commit tree raw blobs 生成原 Task8.5
   11-owner canonical JSON/SHA-256 record。Git/OS/filesystem/clean-review 是显式 TCB，emitter 非单点信任。
 - Task 9 的最后源码编辑只切换 e4 source eligibility；8 immutable owner raw blobs zero diff，
-  `authorization.py`/`live_boundary.py`/`coordinator.py` 使用 exact closed canonical before/after JSON。freeze 分别绑定
-  Task8.6 baseline commit/tree/record/digest、selector-change record/digest 与 Task9 staged/postcommit tree/record/digest，
-  baseline/post-switch digests 不要求相等；Task10 clean clone 以第二实现逐 blob 复算。状态精确为
+  `authorization.py`/`live_boundary.py`/`coordinator.py` 使用 exact closed canonical before/after JSON。tracked freeze
+  只保存 baseline/post-switch closure 与 selector-change records/digests，不保存自身 staged/tree/commit identity；
+  ignored Task9 report 仅作定位 handoff。Task10 clean clone 以第二实现逐 blob 复算，并由 child evidence commit
+  正式绑定 parent freeze commit/tree/closure。baseline/post-switch digests 不要求相等。状态精确为
   `e4-final-candidate-frozen / source-qualified / authority-execution-locked`，随后从 post-switch tree 重算摘要。
 - Task 12 才由 exact pushed host 的 different-UID Completion Authority 原子发布部署态
   `locked=[e3] / permanently_locked=[e3] / dormant_only=false`；Task 13 首次允许 one-time Canary permit。
@@ -58,7 +59,7 @@
 
 ## Current Scope
 
-- In scope：active design/implementation plan、根三与 ignored Task 8.6 plan report 的 docs review fix round 2。
+- In scope：active design/implementation plan、根三与 ignored Task 8.6 plan report 的 docs review fix round 3。
 - Out of scope：Task 8.6 runtime/tests implementation、Task 9+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
@@ -79,7 +80,7 @@
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
-| S-e4-authority-source-closure | local source/security reviewer | Task 8.6 docs round1 FAIL `1/1/2` | remove in-repo digest gate and define exact commit-tree records | 11 raw owner blobs, 8+3 switch and clean-clone recompute close without project execution trust | permission-deny | docs rereview `0/0/0` before implementation；implementation `0/0/0` before Task 9 | e4-authority-source-closure | integration | Git object DB plus independent second implementation | docs-fix-round2-in-progress |
+| S-e4-authority-source-closure | local source/security reviewer | Task 8.6 docs round2 FAIL `1/0/1` | remove freeze self-reference and stale launcher clauses | 11 raw owner blobs, 8+3 records, non-self-referential freeze and parent-bound evidence close | permission-deny | docs rereview `0/0/0` before implementation；implementation `0/0/0` before Task 9 | e4-authority-source-closure | integration | Git object DB plus independent second implementation | docs-fix-round3-in-progress |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -100,7 +101,7 @@
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
 | e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-review-only；16/16/16；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | command | exact 11 commit-tree `100644 blob` owners；canonical closure record；8 immutable + 3 canonical selector changes；staged/postcommit equality；API/CLI/bootstrap removal | round1 FAIL `1/1/2`；independent max docs and implementation reviews each require `0/0/0`；Task10 clean-clone second implementation per-blob recompute | none | none | block | docs fix round2 in progress；implementation/evidence absent |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | command | exact 11 commit-tree `100644 blob` owners；8 immutable + 3 canonical selector changes；non-self-referential tracked freeze；API/CLI/launcher absent | round2 FAIL `1/0/1`；docs and implementation reviews each require `0/0/0`；Task10 second implementation binds parent freeze | none | none | block | docs fix round3 in progress；implementation/evidence absent |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
@@ -119,11 +120,10 @@
   expected previous head 不是 prepare 独立参数、prepare 未持久绑定 exact tuple 或保留唯一 next head、final
   candidate 未显式绑定相同 before digests/`expected_previous_head`/`reserved_next_head`/`core_digest`/exact final
   bytes+self、commit 生成/替换 head 或修改 final bytes、任一五窗口恢复不唯一：停止。
-- Task 8.6 docs review 未 `0/0/0` 就实施，implementation review 未 `0/0/0` 就进入 Task 9，closure owner/order/
-  schema/Linux shell+CPython target binding 漂移，digest branch 执行 excluded project init/import/pyc，symlink/
-  hardlink/FIFO/short-read/full ancestor/leaf/interpreter target drift fail open或hang，launcher 受参数/cwd/env/
-  `PYTHON*`/`sitecustomize`/ambient `tools` 影响，Task9 10+3 partition/dual digest不闭合，或 reflection/manifest
-  仍有 admission authority：停止。
+- Task 8.6 docs review 未 `0/0/0` 就实施，implementation review 未 `0/0/0` 就进入 Task 9，exact 11 owners 的
+  order/schema/`100644 blob` 漂移，8 immutable + 3 canonical selector record 不闭合，tracked Task9 freeze artifact
+  含自身 staged/tree/commit identity，Task10 未以第二实现重算并由 child evidence commit 绑定 parent freeze
+  commit/tree/closure，或 API/CLI/launcher/reflection 仍有 admission authority：停止。
 - Task 12 anchor 未绑定 exact commit/source/runtime/lock revision+self digest/schedule/ledger header，或 Authority
   unavailable/stale/rollback/replay、e3 release、第二 allowlist：停止。
 - Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger reserve/start/commit/close 未提交 frozen

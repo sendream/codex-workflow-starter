@@ -13,8 +13,8 @@ dormant APIs 建立 execution ledger、evidence、Formal deny、operator risk ac
 contracts；每个提交保持完整 Stage-D GREEN。Task 8.5 以 local-only TDD 建立 authority-backed active-state /
 external monotonic anchor 协议而不调用真实 Authority、不 release。Task 8.5 reflection/bootstrap digest 在最终
 review 留下两个 High 后触发 fix-loop breaker；Task 8.6 删除该 in-repo trust gate，改用 exact Git commit-tree
-raw-blob protocol closure evidence。Task 9 只做最终 source eligibility switch
-与 freeze，authority lock 继续拒绝；Task 12 才在 exact pushed host 发布 different-UID Authority 锚定的部署态
+raw-blob protocol closure evidence。Task 9 只做最终 source eligibility switch 与非自引用 freeze，Task 10 的
+child evidence commit 才正式绑定 parent freeze commit/tree/closure；authority lock 继续拒绝。Task 12 才在 exact pushed host 发布 different-UID Authority 锚定的部署态
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
@@ -793,8 +793,10 @@ binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; sc
 Task 8.5 fix5 后 reflection/bootstrap 留下两个 High。Docs round0 对 `8067ec3` 为 `1/2/1`；round1 对
 `e8e7598` 为 `1/1/2`，暴露 launcher `LD_*`/executed-bytes trust、direct/module ambiguity 与 selector diff
 不 canonical。Controller 的 fix round2 裁决是删除整个 in-repo launcher/API-digest gate，以 Git commit tree
-raw blobs 建立可由第二实现复算的 evidence。Docs 与 implementation review 必须依次 `0/0/0` 才能重启 Task9。
-本轮 docs commit target：`docs(stage-d): use commit-tree protocol closure`。
+raw blobs 建立可由第二实现复算的 evidence。Round2 review 对 `47df8ee` 为 `1/0/1`：Task9 tracked artifact
+若写入自身 tree/commit OID 会产生 Git 自引用，且根 stop clauses 仍残留 launcher 合同。Fix round3 拆分 freeze 与
+evidence commit，并清除 stale root。Docs 与 implementation review 必须依次 `0/0/0` 才能重启 Task9。
+本轮 docs commit target：`docs(stage-d): remove freeze hash self reference`。
 
 **Files for the separately authorized implementation**
 
@@ -838,11 +840,9 @@ Closure record top-level exact `record_type,schema_version,files`；type exact
 `path,size,sha256`，size 为 raw byte length 的非负 built-in int（拒绝 bool），sha256 为
 `sha256:<64-lowercase-hex>`。拒绝 unknown/missing keys、非 built-in tree、order/count/type drift。Canonical bytes
 为 UTF-8 JSON `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False`、无 LF；digest 为
-`sha256:` + lowercase SHA-256。commit/tree OID 由 evidence envelope 单独绑定，不混入 content record。
-该 envelope 也是 canonical closed JSON，exact keys
-`record_type,schema_version,git_object_format,commit_oid,tree_oid,closure_digest`；type exact
-`stage_d_authority_protocol_commit_tree_binding_v1`，version 1，本仓库 format `sha1`，commit/tree 均 exact
-40 lowercase hex。Staged tree 只作 precommit oracle，postcommit 以 exact commit envelope 取代，不定义 nullable authority shape。
+`sha256:` + lowercase SHA-256。commit/tree OID 不混入 content record。Task8.6 implementation commit/tree
+association 只在 commit 后写入 ignored report，供后续任务定位；该 report 是 non-authoritative handoff，不能由同一
+tracked commit 自证，也不能替代 Task10 的独立重算。
 
 Task8.6 baseline 从 exact implementation commit tree 生成。Task9 precommit 从 `git write-tree` staged tree生成，
 postcommit 从 exact Task9 commit tree 重算；两份 post-switch records exact equal。8 immutable owners要求
@@ -883,7 +883,7 @@ git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark 
 ```
 
 Implementation paths exact为上述4 runtime（含deletion）+3 tests。ignored report记录commit/tree OIDs、canonical
-bytes/digests、independent recompute、test counts与zero side effects。
+bytes/digests、independent recompute、test counts与zero side effects；该 ignored association 不构成 tracked authority。
 
 **Commit**
 
@@ -891,7 +891,7 @@ bytes/digests、independent recompute、test counts与zero side effects。
 
 **Review gate and stop**
 
-Round1 `1/1/2`。Fix round2后independent max docs rereview必须Spec/Quality PASS、C/H/M=`0/0/0`；实施后fresh
+Round2 `1/0/1`。Fix round3后independent max docs rereview必须Spec/Quality PASS、C/H/M=`0/0/0`；实施后fresh
 reviewer只从exact Task8.6 commit tree独立重建11-owner record、核验删除面与全套测试并返回`0/0/0`。否则Task9
 停止。Owner/schema/canonical drift、非raw Git blob、API/CLI/launcher仍可用、`tools/__init__.py`有其他用途、
 emitter未独立复算即受信、selector record或8 immutable equality失败、e3/e4解锁、side effect、scope越界均停止。
@@ -904,39 +904,46 @@ emitter未独立复算即受信、selector record或8 immutable equality失败�
 - Modify: `generation_contract.py`、`auth_route.py`、`authorization.py`、`live_boundary.py`、`manifest.py`、
   `coordinator.py`，仅各自 live generation/schema/eligibility selector
 - Modify exact paired tests already listed by the dormant contracts
-- Create evidence outside runtime closure: unique schedule、baseline/post-switch closure records、selector-change record、
+- Create evidence outside runtime closure: unique schedule、baseline/post-switch closure records/digests、selector-change record/digest、
   source/runtime/materials/readiness/manifest/Test Receipt digests
 - Forbidden: `frozen_inputs.py`、Task8.6 removal surfaces、其他8 immutable owners、active-state release、external actions，
   以及source switch后的任何runtime/test edit
 
 **RED / GREEN**
 
-Task8.6 docs或implementation review非`0/0/0`、baseline commit/tree/11-owner record/digest不可独立复算、8 immutable
+Task8.6 docs或implementation review非`0/0/0`、baseline 11-owner record/digest不可独立复算、8 immutable
 owner raw blobs漂移、3 selectors超出exact reviewed switch/canonical change record、staged/postcommit records不同、
 post-switch record不是从final Task9 tree生成、错误要求baseline/post digest相等、source switch不是最后源码编辑、
 或authority lock变化，均先RED并停止。
 
-GREEN先绑定reviewed Task8.6 baseline commit/tree/record/digest，再冻结唯一40-slot schedule。最后一次runtime/test edit
+GREEN先复制并验证 reviewed Task8.6 baseline record/digest，再冻结唯一40-slot schedule。最后一次runtime/test edit
 只切换e4 source eligibility。对8 immutable owners比较baseline/post exact size+SHA256；对authorization/coordinator/
 live_boundary生成closed canonical JSON三元素before/after array及digest。对staged tree运行`git write-tree`并生成
 post-switch record；提交后从exact Task9 commit tree重算并要求record/digest exact equal。再从post-switch tree重算
 全部派生摘要。Baseline与post-switch closure digests分别绑定，不设相等条件；任何emitter输出仍只是candidate evidence。
 
-Freeze evidence exact fields至少包含：
+Task9 tracked freeze source artifact 的 closed payload 只能包含以下 exact fields；它不绑定包含自身的 Git tree：
 
 ```text
-task8_6_baseline_commit_oid
-task8_6_baseline_tree_oid
 task8_6_baseline_protocol_closure_record
 task8_6_baseline_protocol_closure_digest
 task9_selector_change_record
 task9_selector_change_digest
-task9_staged_tree_oid
-task9_post_switch_commit_oid
-task9_post_switch_tree_oid
 task9_post_switch_protocol_closure_record
 task9_post_switch_protocol_closure_digest
 ```
+
+tracked freeze artifacts 中递归禁止 `task9_staged_tree_oid`、`task9_post_switch_tree_oid`、
+`task9_post_switch_commit_oid`、`freeze_tree_oid`、`freeze_commit_oid` 或任何语义等价的 own-tree/own-commit 字段；
+否则 artifact bytes 会改变 tree OID，形成无 fixed point 的自引用。precommit staged tree OID 只可作为进程内 oracle，
+不得写入 tracked freeze artifact。提交后写 ignored `task-9-implementation-report.md`，记录 candidate freeze commit/
+tree 与 tracked records/digests 的 association；必须以 `git check-ignore` 和 clean status 证明其 nontracked，且该报告
+仅为 Task10 定位用 non-authoritative handoff。
+
+先写 RED contract tests：遍历 tracked freeze artifact 的每个 nested mapping/list，注入上述任一 forbidden key、
+同义 `own_commit`/`own_tree` 字段或当前 staged/tree/commit identity 都必须 fail closed；合法 exact six-field payload
+必须 canonical replay。另以 static scan 证明 tracked freeze artifact 不含 own identity，且 ignored report 即使篡改也
+不能改变 source-qualified validator 结果。
 
 **Commands**
 
@@ -961,6 +968,9 @@ git diff --exit-code "${TASK8_6_PROTOCOL_COMMIT}" HEAD -- \
   tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
   tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py
 git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark
+# Reject self-referential identity fields in every tracked Task9 freeze artifact.
+! git grep -n -E 'task9_(staged|post_switch)_(tree|commit)_oid|freeze_(tree|commit)_oid' HEAD -- docs/evidence
+git check-ignore .superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-9-implementation-report.md
 ```
 
 **Commit / review / stop**
@@ -968,9 +978,11 @@ git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark
 `feat(stage-d): freeze e4 screen schedule`
 
 独立 final source/security reviewer从Task8.6 baseline与Task9 post-switch commit trees重建11-owner records、8 immutable
-zero-diff、canonical 3-selector record、schedule与全部post-switch摘要；不执行project digest API/launcher。Verdict必须
-C/H/M=`0/0/0`。任一gate失败、selector change不是closed JSON、source switch后源码变化、evidence进入runtime closure、
-摘要来自pre-switch/worktree、authority lock改变或任何外部动作发生即停止。Task9仍只source-qualify，不release/permit。
+zero-diff、canonical 3-selector record、schedule与全部post-switch摘要；不执行project digest API/launcher。对全部 tracked
+freeze artifacts 做 recursive schema/static scan，任何 own tree/commit identity field 都失败。Verdict必须 C/H/M=`0/0/0`。
+任一gate失败、selector change不是closed JSON、source switch后源码变化、evidence进入runtime closure、摘要来自
+pre-switch/worktree、ignored report 变成 tracked/authoritative、authority lock改变或任何外部动作发生即停止。
+Task9 freeze commit 只source-qualify并冻结非自引用记录，不正式绑定自身、不release/permit。
 
 ## Task 10：clean-checkout evidence 与独立源码复核
 
@@ -988,15 +1000,24 @@ C/H/M=`0/0/0`。任一gate失败、selector change不是closed JSON、source swi
 
 **GREEN**
 
-从 exact Task 9 commit 重跑 full tests/receipt。第二实现不 import/call project closure helper，直接用 Git object DB
+从 ignored handoff 指向的 candidate 开始，但只接受 independently resolved exact Task 9 freeze commit；在 detached
+clean checkout 中重跑 full tests/receipt。第二实现不 import/call project closure helper，直接用 Git object DB
 逐 blob 重建 Task8.6 baseline 与 Task9 post-switch exact 11-owner records/digests、8 immutable equality 和
-3-selector canonical change record/digest；与 candidate emitter 输出逐字节相等后，独立 reviewer 只从公开 typed evidence 给出 verdict；
-结论最多 `eligible-to-request-separate-push-authorization`。
+3-selector canonical change record/digest；与 tracked freeze records逐字节相等后创建 child evidence commit，其 first
+parent 必须是 exact freeze commit。evidence commit 中的 tracked closed binding record exact fields 为
+`record_type,schema_version,git_object_format,freeze_commit_oid,freeze_tree_oid,baseline_closure_digest,
+selector_change_digest,post_switch_closure_digest`；type 为
+`stage_d_authority_protocol_freeze_evidence_binding_v1`，version 1，object format `sha1`，parent commit/tree 为 exact
+40 lowercase hex，三个 digest 为 canonical `sha256:<64-lowercase-hex>`。它绑定的是 parent freeze commit/tree，不得
+含 evidence commit 自身 OID/tree。独立 reviewer 只从公开 typed evidence 给出 verdict；结论最多
+`eligible-to-request-separate-push-authorization`。
 
 **Commands**
 
 重复 Task 9 全门禁；另验证 `git remote -v` 为空、detached HEAD 等于 freeze commit、Git object format/
-commit/tree identity、第二实现逐 blob recompute equality、runtime/benchmark 相对 freeze 零差异、evidence canonical replay PASS。
+commit/tree identity、ignored report 不作为输入 authority、第二实现逐 blob recompute equality、runtime/benchmark 相对
+freeze 零差异、evidence canonical replay PASS。提交 evidence 后验证其 first parent exact 等于 freeze commit，binding
+中的 freeze tree exact 等于 `freeze_commit^{tree}`，并 scan 拒绝 evidence 自身 commit/tree identity。
 
 **Commit**
 
@@ -1004,7 +1025,8 @@ commit/tree identity、第二实现逐 blob recompute equality、runtime/benchma
 
 **Review gate**
 
-独立 source/evidence reviewer C/I=`0`；review artifact 必须绑定 exact freeze commit。
+独立 source/evidence reviewer C/I=`0`；review artifact 必须绑定 exact parent freeze commit/tree 与三个 canonical
+digests。Task9 ignored report 只能定位，不能满足该 gate。
 
 **Allowed external actions**
 
@@ -1012,8 +1034,9 @@ commit/tree identity、第二实现逐 blob recompute equality、runtime/benchma
 
 **Stop conditions**
 
-clean checkout 不可复现、任一 raw blob/record/digest/selector change 与 candidate evidence 不等、receipt
-count/skip 漂移、review 非 PASS，或源码发生变化。
+clean checkout 不可复现、任一 raw blob/record/digest/selector change 与 tracked freeze evidence 不等、evidence
+commit 不以 exact freeze commit 为 parent、binding 嵌入 evidence 自身 identity、receipt count/skip 漂移、review 非 PASS，
+或源码发生变化。
 
 ## Task 11：单独 push 与远端源码审查
 
