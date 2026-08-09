@@ -13,7 +13,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current gate：Task 8 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 9 prerequisite docs fix awaiting independent max review
+- Current gate：Task 8 implementation and independent max review `PASS`（Critical 0 / High 0 / Medium 0）；Task 9 prerequisite docs fix round1 addresses review `FAIL 2/1/2` and awaits independent max rereview
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
@@ -31,12 +31,13 @@
   call、第 42 个 counted total call、单 slot 第三个 attempt、第二个 replacement 均出站前拒绝。
 - Task 8.5 先以 local-only TDD 建立 authority-backed active-state / external monotonic anchor 协议及完整负测；
   不调用真实 Authority、不发布 active state、不 release。
-- Task 9 的最后源码编辑只切换 e4 source eligibility，并冻结 schedule/anchor protocol；状态精确为
+- Task 9 的最后源码编辑只切换 e4 source eligibility，冻结 schedule 并记录 Task 8.5 protocol commit/API digest；状态精确为
   `e4-final-candidate-frozen / source-qualified / authority-execution-locked`，随后从 post-switch tree 重算摘要。
 - Task 12 才由 exact pushed host 的 different-UID Completion Authority 原子发布部署态
   `locked=[e3] / permanently_locked=[e3] / dormant_only=false`；Task 13 首次允许 one-time Canary permit。
-- source eligibility、authority-state release、one-time permit 是三层独立权威；每个 earliest seam 与每次 ledger
-  reserve/start/commit/close 都必须 fresh revalidate current external anchor。e3 永久 locked。
+- source eligibility、authority-state release、one-time permit 是三层独立权威；每个 earliest seam 必须使用固定
+  production verifier，每次 ledger reserve/start/commit/close 必须提交 frozen external transition transaction 并
+  推进 Authority head。e3 永久 locked。
 - Provider backend/epoch unavailable；Screen 前置只允许 short-lived operator risk acceptance，不证明
   provider freshness、backend identity、availability 或 continuity。
 - Formal 只有 pure parser/validator；所有 public/CLI/operator execution entrypoint 本轮机械 hard deny。
@@ -45,7 +46,7 @@
 
 ## Current Scope
 
-- In scope：设计/计划/根三/SDD ledger 的 Task 8.5–13 权威分层修订；本提交 docs-only。
+- In scope：设计/计划/根三/SDD ledger 的 Task 8.5–15 权威分层修订；本提交 docs-only。
 - Out of scope：Task 8.5 runtime 实施、Task 9+ runtime、starter-pack、benchmark、evidence JSON、push、host/Home、Authority、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
@@ -65,6 +66,7 @@
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
+| S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | blocked-not-run |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -83,20 +85,24 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | e3 permanently locked | live mutation tests | none | none | block | planned Task 1/8 tests |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
-| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；14/14/14；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition anchor checks；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
+| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-only；15/15/15；docs allowlist | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
+| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；before/after transition binding；caller injection、rollback、crash、replay matrix；downstream zero | independent max reviewer reconstructs current head and requires Critical/High/Medium 0/0/0 | none | none | block | Task 8.5 not produced |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
 - Task 8 已由独立 max review以 Critical/High/Medium=`0/0/0` 收口；Task 8.5 仅在本 docs fix 独立 max review PASS 后进入本地零模型实施。
-- root snapshot 非 `complete`、任一根文件 `>=36000` bytes、14/14/14 不一致：停止。
+- root snapshot 非 `complete`、任一根文件 `>=36000` bytes、15/15/15 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
 - Task 8.5 接触真实 Authority/release，Task 9 改 authority lock，或 Task 9 source switch 后任何 runtime/test 编辑：停止；后者新建 successor。
+- Task 8.5 生产 API 可注入 Authority/head、production 接受 `test_only`、事务未绑定 before/after state 或 crash/
+  rollback/replay 不闭合，或独立 review Critical/High/Medium 非 `0/0/0`：停止，不进入 Task 9。
 - Task 12 anchor 未绑定 exact commit/source/runtime/lock revision+self digest/schedule/ledger header，或 Authority
   unavailable/stale/rollback/replay、e3 release、第二 allowlist：停止。
-- Task 13/15 任一 earliest seam 或 ledger reserve/start/commit/close 未 fresh revalidate current anchor：停止。
+- Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger reserve/start/commit/close 未提交 frozen
+  external transaction 并推进 current Authority head：停止。
 - 任一外部动作缺少 exact 单独授权：不执行。
 - Task 15 后无论结果均 STOP；不得进入 Formal/M1/M2/DEP/probation/production。
 

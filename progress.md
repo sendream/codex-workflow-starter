@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation-in-progress`
-- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix in progress
+- Current phase：Task 8 implementation/review complete；Task 9 prerequisite docs fix round1 in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`implementation-authorized=true / external-actions-gate-blocked`
@@ -16,11 +16,14 @@
 
 - H1：ledger 设计已分离 attempt records 与 conservative model calls；40 slots 不变，每 slot 最多
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
-- H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 不再 release。
+- H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 仅切 source eligibility，Task 12 才改变 deployed authority state。
 - H3：Task 9 source eligibility switch 是最后一次源码编辑；全部派生摘要从 post-switch tree 重算，fixture 在 runtime closure 外。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
 - Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
-  Authority state release，Task 13/15 per-seam/per-ledger-transition fresh anchor checks。
+  Authority state release，Task 13/15 per-seam fixed verification/per-ledger-transition external commit。
+- Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
+  Task 8.5 冻结 prepare/commit/exact-local-publish/recovery transaction 并补齐 adapter/Canary/operator CLI owners；
+  Task 9 仅保留 source selector owners，且必须对 Task 8.5 protocol closure zero diff/API digest。
 
 ## Current gate state
 
@@ -107,13 +110,14 @@
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
+| e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | NOT RUN | Task 8.5 runtime/review absent | BLOCKED | not produced | source freeze cannot begin until independent max review Critical/High/Medium=`0/0/0` |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
 - Required before commit：root byte counts `<36000` each；snapshot `source_status=complete` with task/lifecycle/risk/
-  impact exact；traceability `14/14/14`；active-task state validator PASS；archive base blobs reproduce recorded bytes/SHA-256；
+  impact exact；traceability `15/15/15`；active-task state validator PASS；archive base blobs reproduce recorded bytes/SHA-256；
   one full repository self-check；diffcheck and forbidden-scope zero diff。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 

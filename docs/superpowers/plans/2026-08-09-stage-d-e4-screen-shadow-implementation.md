@@ -13,7 +13,8 @@ dormant APIs 建立 execution ledger、evidence、Formal deny、operator risk ac
 contracts；每个提交保持完整 Stage-D GREEN。Task 8.5 以 local-only TDD 建立 authority-backed active-state /
 external monotonic anchor 协议而不调用真实 Authority、不 release。Task 9 只做最终 source eligibility switch
 与 freeze，authority lock 继续拒绝；Task 12 才在 exact pushed host 发布 different-UID Authority 锚定的部署态
-release，Task 13/15 在每个 earliest seam 与 ledger transition 重验 current anchor。
+release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
+Authority external head。
 
 **Tech Stack:** Python standard library、`unittest`、canonical JSON/SHA-256、POSIX fd/lock/fsync/atomic rename。
 
@@ -162,7 +163,7 @@ accounting、global e3/e4 execution lock、post-final-source-edit digest order�
 - Create: `tools/ghb_phase1b/tests/test_execution_ledger.py`
 - Create: `tools/ghb_phase1b/tests/test_trial_evidence.py`
 - Create: `tools/ghb_phase1b/tests/test_egress_receipt_v3.py`
-- Forbidden: e4 unlock/generation switch、Adapter/Guard invocation、benchmark、evidence artifacts、starter-pack
+- Forbidden: e4 authority-state release/source-generation switch、Adapter/Guard invocation、benchmark、evidence artifacts、starter-pack
 
 **RED**
 
@@ -408,7 +409,7 @@ git diff --check
 
 **Stop conditions**
 
-任何 e3/e4 live unlock、historical parser 被 live 调用、readiness v2 被 current validator 接受或 full suite 非 GREEN。
+任何 e3/e4 authority-state release、historical parser 被 live 调用、readiness v2 被 current validator 接受或 full suite 非 GREEN。
 
 ## Task 6：建立 dormant Canary/Screen packet validators
 
@@ -420,7 +421,7 @@ git diff --check
 - Modify: `tools/ghb_phase1b/tests/test_authorization_packet.py`
 - Modify: `tools/ghb_phase1b/tests/test_manifest.py`
 - Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
-- Forbidden: permit issuance/consumption、coordinator/Adapter execution、live-generation unlock、Formal execution、benchmark/evidence
+- Forbidden: permit issuance/consumption、coordinator/Adapter execution、live-generation authority-state release、Formal execution、benchmark/evidence
 
 **RED**
 
@@ -456,7 +457,7 @@ git diff --check
 
 **Stop conditions**
 
-validator 有外部副作用、产生 executable permit、e3/e4 任一被 unlock 或 Formal hard deny 被绕过。
+validator 有外部副作用、产生 executable permit、e3/e4 任一 authority-state released 或 Formal hard deny 被绕过。
 
 ## Task 7：在 live lock 后纵向接入 dormant e4 Canary/Screen
 
@@ -470,7 +471,7 @@ validator 有外部副作用、产生 executable permit、e3/e4 任一被 unlock
 - Modify: `tools/ghb_phase1b/readiness_manifest.py`
 - Modify: `tools/ghb_phase1b/config.example.json`
 - Modify: coordinator/adapter/guard/materials/readiness integration tests
-- Forbidden: live-generation unlock、Task 9 schedule freeze、real host evidence/credentials、authorization issuance、benchmark
+- Forbidden: live-generation authority-state release、Task 9 schedule freeze、real host evidence/credentials、authorization issuance、benchmark
 
 **RED**
 
@@ -555,7 +556,7 @@ git diff --check
 
 **Stop conditions**
 
-任一 mutation fail open、完整 suite 不绿、e4 提前 unlock、Formal side effect 或修复要求改变已接受设计。
+任一 mutation fail open、完整 suite 不绿、e4 提前 authority-state release、Formal side effect 或修复要求改变已接受设计。
 
 ## Task 8.5：建立 local-only Authority active-state / monotonic-anchor 协议
 
@@ -574,57 +575,117 @@ generation 执行 release，
 - Modify: `tools/ghb_phase1b/generation_termination.py`
 - Modify: `tools/ghb_phase1b/completion_authority_service.py`
 - Modify: `tools/ghb_phase1b/authority_deployment.py`
+- Modify: `tools/ghb_phase1b/authority_deployment_cli.py`
 - Modify: `tools/ghb_phase1b/authorization.py`
 - Modify: `tools/ghb_phase1b/live_boundary.py`
 - Modify: `tools/ghb_phase1b/coordinator.py`
+- Modify: `tools/ghb_phase1b/adapter.py`
+- Modify: `tools/ghb_phase1b/transport_canary.py`
 - Modify: `tools/ghb_phase1b/tests/test_external_execution_lock.py`
 - Modify: `tools/ghb_phase1b/tests/test_execution_ledger.py`
 - Modify: `tools/ghb_phase1b/tests/test_generation_termination.py`
 - Modify: `tools/ghb_phase1b/tests/test_completion_authority_service.py`
 - Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
+- Modify: `tools/ghb_phase1b/tests/test_authority_deployment_cli.py`
 - Modify: `tools/ghb_phase1b/tests/test_authorization_packet.py`
 - Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
 - Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify: `tools/ghb_phase1b/tests/test_adapter.py`
+- Modify: `tools/ghb_phase1b/tests/test_transport_canary.py`
 - Forbidden: any other runtime/test path、starter-pack、benchmark、`docs/evidence/**`、operator/host state、real
   Authority socket/ledger、permit issuance/consumption、Adapter/Popen/model/network action
 
 **Interfaces**
 
 - Produce one closed active-state binding containing exact generation, exact 40-hex runtime commit,
-  source/runtime digest, lock revision/self digest, schedule digest, ledger-header digest, different-UID Authority UID,
-  previous/current external monotonic head, state revision, publication status and self digest.
+  source/runtime digest, lock before/after revision+self digest, schedule digest, ledger-header digest, different-UID
+  Authority UID, ledger before/after revision+self digest, attempt ordinal, permit digest, evidence-root digest,
+  receipt digest, previous/current external monotonic head, transition kind, state revision, publication status,
+  `test_only=false`, and self digest. Nullable transition fields are closed by transition kind, not caller discretion.
 - Produce pure `build_authority_execution_state_candidate(binding: Mapping[str, object]) -> dict[str, object]` and
   `validate_authority_execution_state(value: object, *, expected_binding: Mapping[str, object]) -> dict[str, object]`.
-  Produce side-effect-bounded `publish_authority_execution_state(*, lock_root: Path, ledger_roots: tuple[Path, ...], authority: CompletionAuthority, binding: Mapping[str, object]) -> dict[str, object]`; Task 8.5 may call it only with an
-  inert fake Authority and temporary roots, while Task 12 is its first real-Authority use.
+- Production exposes only `publish_authority_execution_state(*, lock_root: Path, ledger_roots: tuple[Path, ...],
+  binding: Mapping[str, object]) -> dict[str, object]` and
+  `verify_current_external_execution_anchor(*, lock_root: Path, ledger_root: Path,
+  expected_binding: Mapping[str, object]) -> dict[str, object]`. Neither accepts an Authority object, UID, claimed head,
+  transport, callback, protocol implementation, or verifier. Both obtain the single concrete
+  `ExternalCompletionAuthority` from `get_completion_authority()`, connect to the pinned socket, and trust only the
+  kernel peer UID plus the Authority service's current committed execution head. `binding`/`expected_binding` are closed
+  source/runtime/schedule inputs only; they reject Authority UID, previous/current head, prepare token, `test_only`, or
+  any unknown key, and the wrapper derives those Authority fields internally.
+- Synthetic success tests may use only private `_publish_authority_execution_state_for_test(...)` /
+  `_commit_authority_transition_for_test(...)` helpers with exact built-in `allow_test_seam is True`, an internal
+  `_TestCompletionAuthority` concrete type, and roots created by that test. Their records carry `test_only=true`;
+  every production validator and deployment/CLI path unconditionally rejects `test_only=true`. These private helpers
+  are absent from `__all__`, and no production caller imports them.
 - Extend lock/ledger validators to accept only two explicit modes: existing dormant/null-anchor state, or an active state
   whose external head and Authority proof satisfy the closed protocol. There is no caller-controlled bypass/second allowlist.
-- Expose `verify_current_external_execution_anchor(*, lock_root: Path, ledger_root: Path, authority: CompletionAuthority, expected_binding: Mapping[str, object]) -> dict[str, object]` shared by issuer, live
-  boundary, coordinator, and ledger transitions; Task 8.5 tests exercise it with a fake different-UID Authority transcript
-  only. All production e3/e4 paths still hit
-  `generation-execution-locked` first.
+- `completion_authority_service.py` owns the closed socket operations `execution_anchor_current`,
+  `execution_anchor_prepare`, and `execution_anchor_commit` and the append-only Authority execution-head ledger;
+  `authority_deployment.py`, `external_execution_lock.py`, and `execution_ledger.py` own the concrete client and
+  production transaction wrapper; `authority_deployment_cli.py` owns exact operator subcommands
+  `execution-anchor-current`, `execution-anchor-prepare`, and `execution-anchor-commit`. The service derives peer UID
+  from the socket, checks it against the pinned operator/Authority identities, and never accepts caller UID as proof.
+- Wire `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and `close_execution_phase` through the frozen
+  production transaction wrapper. Wire the existing Canary owner in `transport_canary.py` and the earliest
+  issuer/coordinator/live-boundary/adapter semantics to those transaction-enabled operations. Rename active Task 9
+  “unlock” identifiers/docstrings in `external_execution_lock.py` and `adapter.py` to the three-layer source eligibility /
+  authority-state release / one-time permit terminology. All production e3/e4 paths still hit
+  `generation-execution-locked` first in Task 8.5.
+
+**Frozen external transition transaction**
+
+Every `initial-release`, `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and
+`close_execution_phase` uses one transaction, never a standalone “fresh check”:
+
+1. Under the owner/mode/inode-checked local mutex, read the exact local lock and ledger before bytes and recovery journal,
+   then call `execution_anchor_current`. Authority unavailable or a current head/binding different from the local expected
+   head fails before any local lock/ledger transition, permit continuation, Adapter, `Popen`, or model effect.
+2. Purely compute canonical proposed lock/ledger after bytes and a candidate binding the transition kind, exact before and
+   after revisions+self digests, attempt ordinal, permit/evidence-root/receipt digests, schedule/header, commit/source/runtime,
+   and expected previous external head. Persist and fsync an intent journal containing those exact bytes/digests; this
+   journal is recovery metadata and does not publish the state transition.
+3. Call `execution_anchor_prepare(expected_previous_head, candidate)`; the Authority validates the complete candidate and
+   append-records a prepare. Exact replay returns the same prepare token; a different candidate for that head is rejected.
+4. Call `execution_anchor_commit(prepare_token, candidate)`; the Authority append-records the commit and atomically advances
+   its current execution head to a returned next head bound to the exact candidate. Commit is idempotent only for the exact
+   token/candidate bytes.
+5. Only after Authority commit, publish the previously computed local after bytes stamped with that returned head using
+   atomic rename plus file/directory fsync. Do not recompute state. Re-query `execution_anchor_current`, require exact
+   candidate/head/local-byte equality, then atomically mark the journal finalized.
+
+Recovery is closed by the journal and Authority ledger: before prepare, local state remains before and the exact saved
+intent may be resumed or discarded; after prepare/before commit, only the saved candidate may re-prepare/commit; after
+Authority commit/before local publish, only byte-identical saved after state may be published; after local publish/before
+finalize, exact local/current/candidate equality may finalize. An Authority-committed/local-unpublished state is never
+recomputed. Missing/ambiguous journals, local-ahead state, complete local rollback, old head replay, candidate drift, or
+unavailable Authority fail closed.
 
 **RED**
 
 1. Add focused tests proving current dormant lock/ledger cannot represent a valid active external anchor and no release
    transaction exists.
-2. Add exact negative matrix: null anchor; same-UID Authority; caller-supplied UID/head without verified transcript;
-   stale revision/head; complete restore of all local lock/ledger snapshot/head/history files; old external head replay;
-   crash before Authority commit, after Authority commit/before local publish, and after local publish/before return;
-   e3 removal; second allowlist; active record not bound to exact commit/source/runtime/lock revision+digest/schedule/
-   ledger header; Authority unavailable.
+2. Add exact negative matrix: null anchor; same-UID Authority; caller-supplied UID/head; caller-injected duck type,
+   subclass, fake, transport, or verifier; production use of either private test seam; `test_only=true`; stale revision/head;
+   complete restore of all local lock/ledger snapshot/head/history/journal files; old external head replay; crash before
+   prepare, after prepare/before commit, after Authority commit/before local publish, and after local publish/before
+   finalize; e3 removal; second allowlist; active record not bound to exact commit/source/runtime/lock before+after
+   revision+self digest/schedule/ledger header/ledger before+after revision+self digest/attempt/permit/root/receipt;
+   Authority unavailable.
 3. For every failure assert permit issue/consume, ledger reserve/start/commit/close continuation, Adapter, `Popen`, network,
    and model spies are all 0. The initial focused run must fail because the closed active-state/anchor interfaces do not exist.
+4. Add private-seam positive tests for `initial-release` and all four ledger operations, proving exact before/after binding,
+   one Authority head advance per committed transition, exact replay idempotence, and byte-identical recovery in every
+   crash window; assert the same records are rejected through every production validator because `test_only=true`.
 
 **GREEN**
 
-Implement the minimum closed protocol with canonical bytes, exact built-in scalar validation, monotonic revision/head
-linkage, different-UID proof, owner/mode/inode checks, one mutex, file+directory fsync and atomic rename. Recovery rules
-must make every crash window deterministic: an Authority-committed but locally unpublished head is recoverable only by
-re-reading the same current external head and exact binding; local-ahead, stale, rollback, ambiguous, or unavailable state
-fails closed. A full local rollback is detected by the external head. e3 remains in both locked and permanently-locked
-sets. Keep deployed records dormant/null and public e3/e4 execution denied; no test may emulate release by patching the
-earliest lock assertion away.
+Implement the closed production boundary and frozen transaction above with canonical bytes, exact built-in scalar/type
+validation, monotonic revision/head linkage, pinned different-UID peer proof, one mutex, append-only Authority records,
+file+directory fsync and atomic rename. A full local rollback is detected by the Authority current head. e3 remains in both
+locked and permanently-locked sets. Keep deployed records dormant/null and public e3/e4 execution denied; no test may
+emulate release by patching the earliest lock assertion away. Production APIs must be mechanically incapable of accepting
+caller Authority/head evidence.
 
 **Commands**
 
@@ -635,9 +696,12 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_generation_termination \
   tools.ghb_phase1b.tests.test_completion_authority_service \
   tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_authority_deployment_cli \
   tools.ghb_phase1b.tests.test_authorization_packet \
   tools.ghb_phase1b.tests.test_live_boundary \
-  tools.ghb_phase1b.tests.test_coordinator -v
+  tools.ghb_phase1b.tests.test_coordinator \
+  tools.ghb_phase1b.tests.test_adapter \
+  tools.ghb_phase1b.tests.test_transport_canary -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q tools/ghb_phase1b
 git diff --check
@@ -665,7 +729,7 @@ None. Only local temporary directories, inert fake transcripts, zero model calls
 **Stop conditions**
 
 Any real Authority/socket/host access; non-temporary/deployed active-state publication or real-generation release;
-null/same-UID/caller assertion accepted;
+null/same-UID/caller assertion or injectable production Authority accepted; production validator accepts `test_only`;
 full local rollback or old-head replay accepted; crash window ambiguous; e3 removable; second allowlist; incomplete exact
 binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; scope exceeds the Files allowlist.
 
@@ -673,49 +737,39 @@ binding; failure path reaches permit/ledger continuation/Adapter/Popen/model; sc
 
 **Files**
 
-- Modify: `tools/ghb_phase1b/generation_contract.py`
-- Modify: `tools/ghb_phase1b/auth_route.py`
-- Modify: `tools/ghb_phase1b/external_execution_lock.py`
-- Modify: `tools/ghb_phase1b/execution_ledger.py`
-- Modify: `tools/ghb_phase1b/generation_termination.py`
-- Modify: `tools/ghb_phase1b/completion_authority_service.py`
-- Modify: `tools/ghb_phase1b/authority_deployment.py`
-- Modify: `tools/ghb_phase1b/authorization.py`
-- Modify: `tools/ghb_phase1b/live_boundary.py`
-- Modify: `tools/ghb_phase1b/manifest.py`
-- Modify: `tools/ghb_phase1b/transport_canary.py`
-- Modify: `tools/ghb_phase1b/coordinator.py`
-- Modify: `tools/ghb_phase1b/tests/test_generation_contract.py`
-- Modify: `tools/ghb_phase1b/tests/test_auth_route.py`
-- Modify: `tools/ghb_phase1b/tests/test_external_execution_lock.py`
-- Modify: `tools/ghb_phase1b/tests/test_execution_ledger.py`
-- Modify: `tools/ghb_phase1b/tests/test_generation_termination.py`
-- Modify: `tools/ghb_phase1b/tests/test_completion_authority_service.py`
-- Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
-- Modify: `tools/ghb_phase1b/tests/test_authorization_packet.py`
-- Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
-- Modify: `tools/ghb_phase1b/tests/test_manifest.py`
-- Modify: `tools/ghb_phase1b/tests/test_transport_canary.py`
-- Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify: `tools/ghb_phase1b/generation_contract.py` — live Generation version/eligibility selector only
+- Modify: `tools/ghb_phase1b/auth_route.py` — live Auth Route generation/version selector only
+- Modify: `tools/ghb_phase1b/authorization.py` — authorization packet live-generation selector only
+- Modify: `tools/ghb_phase1b/live_boundary.py` — dormant/current-generation eligibility selector only
+- Modify: `tools/ghb_phase1b/manifest.py` — live manifest generation/schema selector only
+- Modify: `tools/ghb_phase1b/coordinator.py` — public Canary/Screen dispatch generation selector only
+- Modify: exact paired tests `test_generation_contract.py`, `test_auth_route.py`, `test_authorization_packet.py`,
+  `test_live_boundary.py`, `test_manifest.py`, and `test_coordinator.py` only for those selectors
 - Create after source switch: runtime-closure-external schedule and derived-summary fixtures under `docs/evidence/`
 - Modify: `task_plan.md`, `findings.md`, `progress.md`
 - Create: one canonical non-secret e4 schedule/decision freeze record under `docs/evidence/`
 - Forbidden: any runtime/test path outside this allowlist、benchmark/starter changes、real Authority/host/socket,
-  active-state publication、e4/e3 authority release、permit/Adapter/Popen/model/network action、Task 9 source switch
-  后的任何 runtime/test changes
+  active-state publication、e4/e3 authority release、permit/Adapter/Popen/model/network action、Task 8.5 protocol-owner
+  byte drift、Task 9 source switch 后的任何 runtime/test changes
 
 **RED**
 
 先证明 source switch 前所有 public e4 paths 都因 authority lock 拒绝；final candidate validator 对未冻结/
-重复冻结 schedule、40-slot 或 arm decision digest 不全、ledger header 不匹配、Task 1–8.5 review 缺失、
-anchor protocol 未冻结、lock/ledger active schema 与 Authority transcript 合同不一致都失败。mutation 证明先切
+重复冻结 schedule、40-slot 或 arm decision digest 不全、ledger header 不匹配、Task 1–8.5 review 缺失或
+Task 8.5 review Critical/High/Medium 非 `0/0/0`、anchor protocol API digest/owner bytes 相对 Task 8.5 commit 漂移、
+lock/ledger active schema 与 Authority transcript 合同不一致都失败。mutation 证明先切
 live constant 再补 bindings 会被测试抓住。再证明 source switch 后 issuer/coordinator/live boundary 仍对 e4
 返回 exact `generation-execution-locked`，permit/ledger/Adapter/Popen/model spies=0；Formal 始终 hard deny。
 
 **GREEN**
 
-同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests 和 Task 8.5 anchor
-protocol；确认 Task 1–8.5 reviews/full suites；以最后一次源码编辑把 live Generation/schema/validators 切到 e4。
+同一提交中按顺序：冻结唯一 40-slot schedule/arm decision/oracle exclusion/threshold digests，并记录已通过
+独立 `0/0/0` review 的 Task 8.5 protocol commit/API digest；确认 Task 1–8.5 reviews/full suites；以最后一次源码
+编辑把 live Generation/schema/validators 切到 e4。Task 9 只能调用 Task 8.5 冻结的 protocol，不能修改它：
+`external_execution_lock.py`、`execution_ledger.py`、`generation_termination.py`、
+`completion_authority_service.py`、`authority_deployment.py`、`authority_deployment_cli.py`、`adapter.py`、
+`transport_canary.py` 及其 protocol tests 相对 Task 8.5 commit 必须 byte-for-byte zero diff，导出 API canonical
+digest 必须相等。
 不得改变 authority deployment state：lock record 仍为 `locked=[e3,e4]`、`permanently_locked=[e3]`、
 `dormant_only=true`、null external head，e3/e4 均拒绝；不得保留第二 allowlist 或 release flag。source switch 后
 不得再改任何 runtime/test code；必须从 post-switch tree 机械重算 source/runtime/materials/readiness/manifest/
@@ -732,15 +786,9 @@ release，Task 14 只能 validate/bind 此 schedule。
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_generation_contract \
   tools.ghb_phase1b.tests.test_auth_route \
-  tools.ghb_phase1b.tests.test_external_execution_lock \
-  tools.ghb_phase1b.tests.test_execution_ledger \
-  tools.ghb_phase1b.tests.test_generation_termination \
-  tools.ghb_phase1b.tests.test_completion_authority_service \
-  tools.ghb_phase1b.tests.test_authority_deployment \
   tools.ghb_phase1b.tests.test_authorization_packet \
   tools.ghb_phase1b.tests.test_live_boundary \
   tools.ghb_phase1b.tests.test_manifest \
-  tools.ghb_phase1b.tests.test_transport_canary \
   tools.ghb_phase1b.tests.test_coordinator -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q tools/ghb_phase1b
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
@@ -751,6 +799,16 @@ git diff --check
 git diff --exit-code 93f9997 -- experiments/generic-harness-benchmark
 git diff --exit-code HEAD -- starter-pack
 rg -n "locked_generations|permanently_locked_generations|dormant_only|external_monotonic_head_digest" tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py
+git diff --exit-code "${TASK8_5_PROTOCOL_COMMIT}" -- \
+  tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py \
+  tools/ghb_phase1b/generation_termination.py tools/ghb_phase1b/completion_authority_service.py \
+  tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
+  tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py \
+  tools/ghb_phase1b/tests/test_external_execution_lock.py tools/ghb_phase1b/tests/test_execution_ledger.py \
+  tools/ghb_phase1b/tests/test_generation_termination.py tools/ghb_phase1b/tests/test_completion_authority_service.py \
+  tools/ghb_phase1b/tests/test_authority_deployment.py tools/ghb_phase1b/tests/test_authority_deployment_cli.py \
+  tools/ghb_phase1b/tests/test_adapter.py tools/ghb_phase1b/tests/test_transport_canary.py
+test "$(python3 tools/ghb_phase1b/authority_deployment_cli.py protocol-api-digest)" = "${TASK8_5_PROTOCOL_API_DIGEST}"
 ```
 
 **Commit**
@@ -759,7 +817,8 @@ rg -n "locked_generations|permanently_locked_generations|dormant_only|external_m
 
 **Review gate**
 
-独立 final source/security reviewer 只从 post-switch Task 9 commit 重建唯一 schedule、anchor protocol 和全部
+独立 final source/security reviewer 只从 post-switch Task 9 commit 重建唯一 schedule、Task 8.5 protocol commit/
+API digest 和全部
 摘要，证明 source switch 是最后一次源码编辑、摘要产生在 switch 后且 fixture 在 runtime closure 外、
 e3/readiness v2 live 拒绝、e4 authority lock 仍拒绝、Formal hard deny、双 ledger counters/caps 生效；任何
 pre-switch tree/review 一律无效。Critical/High/Medium=`0/0/0` 后才可进入 Task 10。
@@ -771,7 +830,8 @@ pre-switch tree/review 一律无效。Critical/High/Medium=`0/0/0` 后才可进�
 **Stop conditions**
 
 任一 gate 失败、schedule 曾在 Task 9 外冻结/重冻、source switch 不是最后源码变化、任何摘要来自 pre-switch
-tree、fixture 进入 runtime closure、benchmark/starter drift、Task 9 改变 authority lock/release e4、状态不是
+tree、fixture 进入 runtime closure、benchmark/starter drift、Task 9 改变 Task 8.5 protocol owner 或 authority
+lock/release e4、protocol zero-diff/API-digest gate 失败、状态不是
 exact frozen/source-qualified/authority-locked、未解决 C/H/M，或 freeze 后仍需源码变化。
 
 ## Task 10：clean-checkout evidence 与独立源码复核
@@ -873,9 +933,12 @@ Authority commit/local publish 三个 crash windows；试图 release e3；创建
 **GREEN**
 
 在用户授权的 exact host 上只部署 Task 11 exact pushed commit，读取但不复制 bounded Home secret，生成 typed
-host facts和独立 host review。调用 Task 8.5 的 `publish_authority_execution_state(...)`，由 different-UID
-Completion Authority 把 exact commit/source/runtime、lock revision/self digest、schedule/ledger header 绑定到
-fresh monotonic head；以 Authority commit + crash-safe local publication 原子推进部署态为
+host facts和独立 host review。只能调用 Task 8.5 冻结、生产签名中没有 Authority/head 参数的
+`publish_authority_execution_state(...)` 或其 `authority_deployment_cli.py` operator 子命令；CLI 只能经固定
+`get_completion_authority()` concrete client/pinned socket 调用 frozen `initial-release` transition transaction，
+不得重实现协议。different-UID Completion Authority 把 exact commit/source/runtime、lock before+after
+revision+self digest、schedule/ledger header 与 initial-release candidate 绑定到 fresh monotonic head；以
+Authority prepare/commit + exact local publication 原子推进部署态为
 `locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`。立即调用
 `verify_current_external_execution_anchor(...)` 重建 current head。此 release 仍不签发 permit、不 reserve ledger、
 不调用模型；状态只能是 `e4-host-bound-and-authority-state-released / permit-not-issued`。
@@ -894,7 +957,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 ```
 
 随后只执行已冻结、带 sha256 digest 的 Task 12 operator packet：先运行 materials/readiness v3/host identity
-validators；再以 packet 内 exact roots/bindings 调用 `publish_authority_execution_state(...)`；重启 client 后调用
+validators；再以 packet 内 exact roots/bindings 调用没有 Authority/head 参数的
+`publish_authority_execution_state(...)`（或冻结 CLI 的同一 operation）；重启 client 后调用
 `verify_current_external_execution_anchor(...)`；最后重放 unavailable/stale/rollback/old-head/e3-release/
 second-allowlist rejection matrix。packet 记录每条命令、UID、cwd、allowed path 和 expected digest；执行前逐字节
 校验 packet digest。最终断言 permit issued/consumed、ledger attempts、Adapter、Popen、Provider/model calls 全为 0。
@@ -938,15 +1002,18 @@ model spies=0；只在初始 admission 校验一次 anchor 的实现必须 RED�
 
 用户另行明确授权后签发并独立验证 one-time permit，执行 exactly 1 attempt / at most 1 model call /
 120 seconds / no retry。issuer/coordinator/live boundary 每个 earliest seam，以及 generation ledger 的 reserve、
-Popen 前 `mark_invocation_started`、终态 commit、phase close 前，都必须调用
-`verify_current_external_execution_anchor(...)` 取得 current head 并验证 exact binding；不得缓存初始 anchor。
+Popen 前 `mark_invocation_started`、终态 commit、phase close，都必须使用 Task 8.5 冻结的 production wrapper。
+每个 earliest seam 先调用无 Authority/head 参数的 `verify_current_external_execution_anchor(...)`；每个 ledger
+operation 则执行完整 external transition transaction，以 expected previous Authority head 提交 exact before+
+proposed after，并由 Authority commit 返回/推进 next head。不得缓存初始 anchor，也不得把 transition 降级为
+只读 revalidation。
 完整持久化 Canary v3、persisted receipt v2、
 Egress Receipt v3 和 permit consumption。crash/orphan 按已调用保守计数并使 e4 terminal。
 
 **Commands**
 
 执行前再次运行 zero-model readiness、current-anchor negative matrix 和 permit verifier；执行命令固定 120 秒
-硬超时；每个 reserve/start/commit/close 前记录 fresh Authority head digest；执行后立即运行 anchor-chain、
+硬超时；每个 reserve/start/commit/close 通过冻结 transaction 记录 before/after Authority heads；执行后立即运行 anchor-chain、
 receipt/termination/replay validator 和调用计数核对。
 
 **Commit**
@@ -964,7 +1031,8 @@ receipt/termination/replay validator 和调用计数核对。
 **Stop conditions**
 
 任何 Authority unavailable/stale/rollback/replay、anchor binding drift、失败或不确定结果使 e4 terminal；禁止
-retry/replacement，Screen 永久阻塞。任一 seam/ledger transition 未 fresh revalidate，或超过/无法证明 1 call，
+retry/replacement，Screen 永久阻塞。任一 seam 未 fresh revalidate、ledger transition 未 Authority commit 并推进
+head，或超过/无法证明 1 call，
 也立即 terminal。
 
 ## Task 14：绑定 short-lived operator risk acceptance 并签发一次性 Screen permit
@@ -1031,14 +1099,17 @@ permit replay、runtime drift、Authority unavailable/stale/rollback/old-head �
 用户另行明确授权后只运行冻结的 40-slot schedule；每次调用先分配唯一 root 并检查剩余 cap。禁止 retry/
 追加；只有预注册且有持久 pre-Popen proof 的 `invocation_started=false` infrastructure failure 可在同一
 slot 建立一次 replacement。每 slot 最多两个 attempt records/一个 replacement，而总 Screen conservative
-model-call count 仍不超过 40。issuer/coordinator/live boundary 每个 earliest seam，以及每次 ledger reserve、
-start、commit、close 都重新调用 `verify_current_external_execution_anchor(...)`；禁止复用初始或上一 slot head。
+model-call count 仍不超过 40。issuer/coordinator/live boundary 每个 earliest seam 调用冻结的无 Authority/head
+参数 verifier；每次 ledger reserve、start、commit、close 都执行 Task 8.5 冻结的 full external transition
+transaction，向 Authority 提交 exact before+proposed after 并推进 current head；禁止复用初始或上一 slot head，
+也禁止只读校验后直接本地写入。
 结束后关闭 workers，构造报告，独立 reviewer 分别重算 anchor heads、attempts、calls、receipts 与所有 digests。
 
 **Commands**
 
-执行 exact operator packet；每个 earliest seam 与 reserve/start/commit/close 前先 fresh verify Authority head，
-再原子 reserve，Popen 前写 `invocation_started`，每个终态 commit Receipt/typed failure；每 slot 后运行
+执行 exact operator packet；每个 earliest seam fresh verify Authority head；reserve/start/commit/close 分别以
+冻结 external transaction 完成 Authority prepare/commit 和 exact local publication，Popen 前写
+`invocation_started`，每个终态 commit Receipt/typed failure；每 slot 后运行
 anchor/ledger/receipt/cap checkpoint。批次后运行 40-slot conservation、
 no-active-worker、permit consumption、risk-acceptance-window-at-start、runtime zero-diff 和 independent review
 validator。负例固定第 41 个 counted Screen call、单 slot 第三个 attempt、第二个 replacement；总调用上限
@@ -1061,7 +1132,8 @@ validator。负例固定第 41 个 counted Screen call、单 slot 第三个 atte
 **Stop conditions**
 
 任一证据不可归因、receipt 丢失、调用计数不确定/超过 40、digest drift、unreviewed replacement、secret
-exposure、Authority unavailable/stale/rollback/replay、任一 anchor revalidation 缺失、ledger 不确定或 permit
+exposure、Authority unavailable/stale/rollback/replay、任一 anchor revalidation 缺失、ledger transition 未推进
+Authority head、ledger 不确定或 permit
 问题，立即在可验证 current anchor 下 close Screen phase 并停止剩余 slots；若 current anchor 不可验证则禁止
 继续写入并记录 terminal uncertainty；closed 不可跨 permit/
 restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory STOP；
@@ -1074,6 +1146,7 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-plan-contract` | Task0 只建立 e4 路线和 deny boundary | 0 | docs diff + traceability/migration/self-check；不构成 runtime PASS |
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
+| `e4-authority-anchor-protocol` | production Authority不可注入；每个 state transition 外部单调提交与 crash recovery | 8.5 | focused/full TDD + caller-injection/rollback/crash matrix + independent max review `0/0/0` |
 | `e4-final-freeze` | all runtime changes precede Canary | 9, 10 | immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
 | `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |

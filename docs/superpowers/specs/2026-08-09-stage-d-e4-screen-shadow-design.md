@@ -119,6 +119,21 @@ schedule/ledger header 绑定到 fresh external monotonic head，并原子发布
 `locked_generations=[e3] / permanently_locked_generations=[e3] / dormant_only=false`。任何操作都不得移除 e3，
 不得接受 null/same-UID/caller 声称的 anchor，也不得创建绕过 global record 的第二套 allowlist。
 
+生产边界必须机械不可自证。公开的 `publish_authority_execution_state(...)` 与
+`verify_current_external_execution_anchor(...)` 不接受 Authority object/Protocol、UID、head、transport、callback
+或 verifier 参数；它们只能内部调用 `get_completion_authority()` 取得固定 concrete
+`ExternalCompletionAuthority`，连接 pinned socket，并以 kernel socket peer UID 和 Authority service 的 current
+execution head 为准。公开 binding 只允许 closed source/runtime/schedule inputs，拒绝 Authority UID/head/token、
+`test_only` 与 unknown keys；Authority-derived fields 必须由 wrapper 内部填入。`completion_authority_service.py` 固定拥有 `execution_anchor_current`、
+`execution_anchor_prepare`、`execution_anchor_commit` 三个 closed socket operation 和 append-only external head
+ledger；`authority_deployment.py`、external lock/ledger 拥有 concrete client 与事务 wrapper；
+`authority_deployment_cli.py` 只拥有调用同一 wrapper 的 exact operator CLI，不能另写 release 逻辑。
+
+synthetic 正向测试只能调用 private `_..._for_test` seam，要求 exact `allow_test_seam is True`、内部 concrete
+test authority 类型和由测试创建的临时 root；产物必须带 `test_only=true`。production validator、部署函数与
+operator CLI 无条件拒绝 `test_only=true`，private seam 不导出也不得被 production caller 引用。duck type、
+subclass、fake、same UID、caller head/UID 和替换 transport 在所有生产入口都必须在下游 effect 前拒绝。
+
 三层状态彼此独立且不可互推：Task 9 的 source eligibility 仅说明 frozen bytes 合格；Task 12 的 authority-state
 release 仅说明 different-UID external anchor 下 e4 不再处于部署态 generation lock；Task 13/14 的 one-time
 permit 才分别授权一次 Canary/Screen phase。任一层缺失时 permit、ledger、Adapter、`Popen` 与模型调用均为 0。
@@ -224,12 +239,31 @@ replacement、重复 ordinal/root、closed phase reopen 都必须在出站前 fa
 record 不消耗模型调用 cap，但仍永久保留并受 per-slot attempt/replacement cap。permit registry、execution
 ledger 与 Receipt 是相互校验的不同状态源，不能靠任一单独对象推导另两个对象已成功。
 
-进入 Task 13 后，current external monotonic anchor 不是一次性启动条件：packet issuer、public coordinator、
-live boundary 的每个 earliest seam，以及每次 ledger `reserve_attempt`、`mark_invocation_started`、
-`commit_attempt`、`close_execution_phase` 都必须从 different-UID Authority 重新取得并验证 current head，确认
-其仍绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，且 head/revision
-未 stale、rollback 或 replay。任一次 Authority unavailable、旧 head replay、绑定漂移或 crash-window 无法确定，
-均须在 permit/ledger 后续写入、Adapter、`Popen` 和模型调用前 fail closed。
+Task 12 的 `initial-release` 和进入 Task 13 后每次 ledger `reserve_attempt`、
+`mark_invocation_started`、`commit_attempt`、`close_execution_phase` 都必须使用同一个 Authority-backed
+transition transaction；current anchor 不是一次性启动条件，也不能用只读“重验”代替写事务：
+
+1. 持有 owner/mode/inode-checked 本地 mutex，读取 lock/ledger exact before bytes、revision+self digest 与 recovery
+   journal，再从 different-UID Authority 读取 current committed head。unavailable、head/binding 不等于本地预期
+   时，在任何本地状态 transition 和下游 effect 前拒绝。
+2. 纯计算 proposed lock/ledger after canonical bytes，不先发布；candidate 闭合绑定 transition kind、expected
+   previous external head、lock 与 ledger 的 before/after revision+self digest、attempt ordinal、permit digest、
+   evidence-root digest、receipt digest、exact pushed commit/source/runtime、schedule/ledger header。按 transition
+   kind 固定哪些字段允许 null。将 exact before/proposed bytes 与 candidate fsync 到 intent journal；journal 只是
+   crash recovery metadata，不算 state transition。
+3. `execution_anchor_prepare(expected_previous_head, candidate)` 在 Authority append prepare；相同 candidate 的
+   exact replay 返回同一 token，不同 candidate 拒绝。`execution_anchor_commit(token, candidate)` append commit 并
+   原子推进 Authority current head，返回绑定 exact candidate 的 next head；只有相同 token/candidate 可幂等。
+4. Authority commit 后才把预先计算且盖有 returned head 的 local after bytes atomic rename + file/directory fsync；
+   不得重算。再次查询 Authority current，核对 candidate/head/local bytes 后原子 finalize journal。
+
+crash recovery 也冻结：prepare 前保持 before，可继续或丢弃 exact saved intent；prepare 后/commit 前只能按
+saved candidate 幂等 prepare/commit；Authority commit 后/local publish 前只能发布 byte-identical saved proposed
+state，禁止重算；local publish 后/finalize 前只能在三者 exact equality 时 finalize。missing/ambiguous journal、
+local-ahead、完整恢复所有本地 lock/ledger/head/history/journal、old external head replay、candidate drift 或
+Authority unavailable 全部 fail closed。packet issuer、public coordinator、live boundary 的每个 earliest seam
+另调用 fixed production verifier；每个 ledger operation 则提交并推进 external head。所有失败路径的 permit
+continuation、ledger continuation、Adapter、`Popen` 与模型调用均为 0。
 
 ## 9. Per-trial Evidence Root 与 Egress Receipt v3
 
@@ -287,8 +321,9 @@ Important 必须在进入下一任务前修复并复审。Minor 默认登记并�
 Task 1–4 依次建立 global external-execution lock + dormant execution ledger/evidence、Formal hard deny、operator risk record、arm-specific
 schedule decision contract；Task 5–8 才建立 dormant e4 parser/validator/integration，且 live lock 始终保持。
 Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议及负测；不调用真实 Authority，
-不向部署路径发布 active state，不对真实 generation 执行 release。Task 9 先冻结 schedule/anchor protocol，再以最后一次源码编辑切换 live
-schema/validators 到 e4，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
+不向部署路径发布 active state，不对真实 generation 执行 release。Task 9 冻结 schedule 并记录已通过独立
+review 的 Task 8.5 protocol commit/API digest，再以最后一次源码编辑切换 live schema/validators 到 e4；不得
+修改 protocol owner，authority lock 仍拒绝。source switch 后必须从 final source tree 重新计算
 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
 外，再运行完整 suite、compile 和 validators。独立 reviewer 只接受包含这些 post-switch 摘要的 Task 9 commit，
 不接受 pre-switch tree 或摘要。派生摘要绑定的是 commit 中 runtime/source closure 的 bytes；Task 9 提交后
@@ -332,11 +367,14 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 - execution ledger reservation/commit/recovery 不原子、attempt/call 计数混淆、per-slot 两 attempt/一 replacement
   或 Screen 40/Generation 41 counted-call cap 无法证明、phase 已 closed 或试图跨 permit/restart 重开；
 - 任一 public/CLI/operator Formal 入口到达 permit consumption、ledger reservation 或 `Popen`；
-- Task 8.5 接触真实 Authority、发布 active state、release e4，或接受 null/same-UID/caller 伪造/stale anchor；
-- Task 9 source-qualified tree 改变 authority lock，或把 source eligibility 解释为 release/permit；
+- Task 8.5 接触真实 Authority、发布 active state、release e4，production API 接受 caller Authority/head/
+  `test_only`，或 transaction/crash recovery 未闭合；
+- Task 9 source-qualified tree 改变 Task 8.5 protocol owner/authority lock，protocol zero-diff/API-digest gate 失败，
+  或把 source eligibility 解释为 release/permit；
 - Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
   Authority unavailable/stale/rollback/replay，或试图 release e3/创建第二 allowlist；
-- Task 13/15 任一 earliest seam 或 ledger reserve/start/commit/close 未重验 current external anchor；
+- Task 13/15 任一 earliest seam 未调用固定 production verifier，或 ledger reserve/start/commit/close 未执行
+  frozen Authority prepare/commit/local-publish transaction 并推进 current head；
 - 缺少该阶段明确用户授权，permit 不存在/失效/已消费，或调用/时间上限无法强制；
 - Canary 非 PASS：e4 terminal，Screen 不得开始；
 - Screen 任一调用无法归因、计数不守恒、超过 40，或出现未预注册 adaptive retry；
@@ -349,7 +387,8 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 设计实施完成的本地标准是：e4 live validator only、e3 historical-only/readiness-v2 historical parser、
 Receipt v3/per-trial root、global external-execution lock、persistent execution ledger、Formal mechanical hard deny、Canary/Screen authorization
 和 operator risk acceptance 均有正负 TDD 覆盖；Task 8.5 的 local authority-backed anchor/active-state 协议覆盖
-null/same-UID/caller 伪造/stale/全量本地 rollback/old-head replay/crash-window/e3-release/second-allowlist/exact-binding
+null/same-UID/caller Authority/head/duck/subclass/fake、`test_only` production rejection、stale/全量本地 rollback/
+old-head replay、prepare/commit/local-publish/finalize crash windows、e3-release/second-allowlist/exact before+after binding
 负例；完整 Stage-D 测试、compileall、traceability、active migration、
 repository self-check、diff check 与 benchmark immutable check 通过；最终 candidate 被 Task 9 冻结且
 随后无 runtime delta。Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
