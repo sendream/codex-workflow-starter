@@ -1461,6 +1461,14 @@ def _recover_authority_transition(
     validated = _validate_execution_state(state, expected_binding=binding, allow_test_only=test_only)
     if (
         validated["self_digest"] != candidate.get("execution_state_digest")
+        or validated["test_only"] is not test_only
+        or candidate.get("test_only") is not test_only
+        or validated["transition_kind"] != core.get("transition_kind")
+        or validated["transition_kind"] != candidate.get("transition_kind")
+        or validated["attempt_ordinal"] != core.get("attempt_ordinal")
+        or validated["permit_digest"] != core.get("permit_digest")
+        or validated["evidence_root_digest"] != core.get("evidence_root_digest")
+        or validated["receipt_digest"] != core.get("receipt_digest")
         or validated["current_external_monotonic_head"] != candidate.get("reserved_next_head")
         or validated["previous_external_monotonic_head"] != candidate.get("expected_previous_head")
         or validated["lock_after_self_digest"] != lock_after["self_digest"]
@@ -1475,6 +1483,8 @@ def _recover_authority_transition(
     ):
         raise AuthorityDeploymentError("authority transition recovered state drifted")
     current = authority.execution_anchor_current()
+    if current.get("authority_uid") != validated["authority_uid"]:
+        raise AuthorityDeploymentError("authority transition recovered Authority identity drifted")
     if current.get("current_external_monotonic_head") == candidate["expected_previous_head"]:
         replay = authority.execution_anchor_prepare(candidate["expected_previous_head"], core)
         if replay != prepare:
@@ -1483,6 +1493,7 @@ def _recover_authority_transition(
     if (
         current.get("current_external_monotonic_head") != candidate["reserved_next_head"]
         or current.get("candidate_digest") != candidate["candidate_digest"]
+        or current.get("authority_uid") != validated["authority_uid"]
     ):
         raise AuthorityDeploymentError("authority transition current head cannot recover")
     _atomic_private_write(Path(lock_root) / "external-execution-lock.json", lock_after_bytes)

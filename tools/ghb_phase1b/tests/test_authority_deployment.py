@@ -335,6 +335,118 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
             self.assertEqual(current["current_external_monotonic_head"], before_head)
             self.assertIsNone(current["candidate_digest"])
 
+    def test_private_recovery_rejects_test_only_downgrade_before_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            binding, state_root, authority = _active_transition_fixture(raw)
+            before_head = authority.execution_anchor_current()["current_external_monotonic_head"]
+            with mock.patch.object(
+                authority,
+                "execution_anchor_commit",
+                side_effect=AuthorityDeploymentError("simulated-crash-before-commit"),
+            ):
+                with self.assertRaisesRegex(AuthorityDeploymentError, "simulated-crash"):
+                    authority_deployment._publish_authority_execution_state_for_test(
+                        lock_root=state_root,
+                        ledger_roots=(state_root,),
+                        binding=binding,
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+            journal = state_root / ".authority-execution-transition"
+            state_path = journal / "execution-state.json"
+            candidate_path = journal / "final-candidate.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["test_only"] = False
+            state["self_digest"] = authority_deployment._execution_state_digest(state)
+            self.assertIs(
+                authority_deployment.validate_authority_execution_state(state, expected_binding=binding)["test_only"],
+                False,
+            )
+            state_path.write_text(json.dumps(state, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+            candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+            candidate["test_only"] = False
+            candidate["execution_state_digest"] = state["self_digest"]
+            body = dict(candidate)
+            body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            candidate_path.write_text(
+                json.dumps(candidate, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+            )
+            with self.assertRaises(AuthorityDeploymentError):
+                authority_deployment._publish_authority_execution_state_for_test(
+                    lock_root=state_root,
+                    ledger_roots=(state_root,),
+                    binding=binding,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            current = authority.execution_anchor_current()
+            self.assertEqual(current["current_external_monotonic_head"], before_head)
+            self.assertIsNone(current["candidate_digest"])
+
+    def test_recovery_cross_binds_state_to_core_candidate_and_current(self) -> None:
+        digest = lambda char: "sha256:" + char * 64
+        for mutation in ("transition-kind", "authority-uid", "attempt-binding"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as raw:
+                binding, state_root, authority = _active_transition_fixture(raw)
+                before = authority.execution_anchor_current()
+                with mock.patch.object(
+                    authority,
+                    "execution_anchor_commit",
+                    side_effect=AuthorityDeploymentError("simulated-crash-before-commit"),
+                ):
+                    with self.assertRaisesRegex(AuthorityDeploymentError, "simulated-crash"):
+                        authority_deployment._publish_authority_execution_state_for_test(
+                            lock_root=state_root,
+                            ledger_roots=(state_root,),
+                            binding=binding,
+                            authority=authority,
+                            allow_test_seam=True,
+                        )
+                journal = state_root / ".authority-execution-transition"
+                state_path = journal / "execution-state.json"
+                candidate_path = journal / "final-candidate.json"
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                if mutation == "transition-kind":
+                    state["transition_kind"] = "close_execution_phase"
+                elif mutation == "authority-uid":
+                    state["authority_uid"] += 1
+                else:
+                    state.update(
+                        transition_kind="commit_attempt",
+                        attempt_ordinal=1,
+                        permit_digest=digest("6"),
+                        evidence_root_digest=digest("7"),
+                        receipt_digest=digest("8"),
+                    )
+                state["self_digest"] = authority_deployment._execution_state_digest(state)
+                state_path.write_text(
+                    json.dumps(state, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+                )
+                candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+                candidate["execution_state_digest"] = state["self_digest"]
+                body = dict(candidate)
+                body.pop("candidate_digest")
+                candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                    json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()
+                candidate_path.write_text(
+                    json.dumps(candidate, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+                )
+                with self.assertRaises(AuthorityDeploymentError):
+                    authority_deployment._publish_authority_execution_state_for_test(
+                        lock_root=state_root,
+                        ledger_roots=(state_root,),
+                        binding=binding,
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+                current = authority.execution_anchor_current()
+                self.assertEqual(current["current_external_monotonic_head"], before["current_external_monotonic_head"])
+                self.assertIsNone(current["candidate_digest"])
+
     def test_complete_local_restore_cannot_replay_initial_release_against_advanced_authority(self) -> None:
         from tools.ghb_phase1b import execution_ledger, external_execution_lock
 
