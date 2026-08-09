@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task 8.6 docs review round3 FAIL Critical/High/Medium=`0/1/0`；controller-authorized docs fix round4 in progress；implementation and Task 9 blocked；external actions gate-blocked；Provider/model calls=0
+- Authority：Task 8.6 docs round4 commit `797a420` independent max review PASS Critical/High/Medium=`0/0/0`；local-only implementation authorized/in progress；Task 9 and external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -35,7 +35,7 @@
 | F129 | `git diff --binary` 的 presentation bytes 受 Git 格式/配置影响，不是 closed selector-change schema | S2 | closed in docs fix round2 | exact 3-element canonical JSON before/after size+SHA-256 array，按 path lexicographic order |
 | F130 | Task9 tracked freeze artifact 若写入其自身 staged/tree/commit OID，artifact bytes 会改变目标 tree，形成无 fixed point 的 Git 自引用 | S0 | closed in docs fix round3 | Task9 exact eight fields只增加既有reviewed baseline commit/tree；仍拒绝Task9 own identity；postcommit ignored report仅handoff；Task10 child绑定parent freeze |
 | F131 | 根 stop clauses 仍保留已撤销的 launcher/CPython/FIFO/10+3 合同，造成 current authority stale | S2 | closed in docs fix round3 | 改为 exact 11 `100644 blob` owners、8+3 canonical、non-self-referential freeze、Task10 second implementation 与 API/CLI/launcher absent |
-| F132 | round3 payload 只有 closure/selector records+digests，无法证明 baseline closure 来自 exact reviewed Task8.6 implementation commit tree | S1 | closed in docs fix round4 | Task9 exact eight fields新增 baseline commit/tree；验证 review target、`commit^{tree}`与closure/tree；Task10再次提取并复验 |
+| F132 | round3 payload 只有 closure/selector records+digests，无法证明 baseline closure 来自 exact reviewed Task8.6 implementation commit tree | S1 | closed / docs independent max review PASS `0/0/0` at `797a420` | Task9 exact eight fields新增 baseline commit/tree；验证 review target、`commit^{tree}`与closure/tree；Task10再次提取并复验 |
 
 ## Current Decisions
 
@@ -66,6 +66,7 @@
 | D37 | Task10 evidence commit 必须以 exact freeze commit 为 parent，并在 tracked binding 中正式绑定 parent tree 与三个 canonical digests | child 可稳定绑定 parent，且独立第二实现提供证据效力 |
 | D38 | Task9 exact eight-field artifact 增加 Task8.6 reviewed baseline commit/tree，同时继续递归拒绝 Task9 own identity | baseline 是既有祖先对象，不形成自引用，并闭合 review provenance |
 | D39 | Task10 child binding 显式携带从 parent artifact 提取并独立复验的 baseline commit/tree | evidence 同时证明 parent freeze 与 reviewed baseline provenance，且不含 child 自身 OID |
+| D40 | `797a420` independent max docs review `PASS 0/0/0` 后只推进 Task8.6 local-only implementation | docs gate closure 不推导 Task9、Authority、socket、model 或其他 external authorization |
 
 ## Current Blockers
 
@@ -83,14 +84,17 @@
   仍被放入 recursively no-head core；round4 改为 raw sibling + digest-only core，并经独立 max rereview `PASS 0/0/0` 收口。
 - Task 8.5 已实施至 fix5 `afa9f3b`；最终 review 保留 2 High（nested global constant、pre-parse sitecustomize），
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
-- Task 8.6 仅 docs planning 已授权；必须先取得 docs review `0/0/0` 才能实施，再取得 implementation review
-  `0/0/0` 才能重启 Task 9。e3/e4 authority lock 仍 closed，真实 Authority release 只允许在未来 Task 12。
+- Task 8.6 docs round4 commit `797a420` 已由 independent max review `PASS 0/0/0` 收口；local-only implementation
+  已授权/in progress。implementation review 仍必须 `0/0/0` 才能重启 Task 9。e3/e4 authority lock 仍 closed，
+  真实 Authority release 只允许在未来 Task 12。
 - Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
   采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
 - Task 8.6 docs round2 verdict FAIL `1/0/1`：Task9 tracked artifact 自绑定 own tree/commit，且 root clauses stale。
   Fix round3 已拆成 non-self-referential freeze、ignored handoff 与 parent-bound evidence commit，并删除旧 launcher 条款。
 - Task 8.6 docs round3 verdict FAIL `0/1/0`：artifact 未绑定 reviewed baseline provenance。Fix round4 改为 exact
   eight fields，并要求 Task9/Task10 分别复验 review target、commit/tree 与 closure/tree。
+- Task 8.6 docs round4 commit `797a420` independent max verdict PASS `0/0/0`；docs complete/reviewed，未发现
+  unresolved Critical/High/Medium。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -99,11 +103,11 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task 8.6 docs review round3 FAIL `0/1/0`；docs fix round4 authorized/in progress；Task 9 blocked。
+- Current phase：Task 8.6 docs complete/reviewed at `797a420` with independent max `PASS 0/0/0`；local-only implementation authorized/in progress；Task 9 blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-docs-planning-authorized / implementation-not-authorized / external-actions-gate-blocked / Authority-socket-host-model-actions=0`。
-- Next safe action：提交 Task 8.6 docs fix round4 并完成 independent rereview `0/0/0`；不得在 rereview 前实施，不得在 implementation review
-  `0/0/0` 前进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
+- Current authority：`Task8.6-docs-complete / local-implementation-authorized-in-progress / Task9-not-authorized / external-actions-gate-blocked / Authority-socket-host-model-actions=0`。
+- Next safe action：严格按 active plan 完成 Task 8.6 local-only implementation 与 independent review；review 未
+  `0/0/0` 前不得进入 Task 9 source freeze，更不得把 source qualification 当作 Authority release。
 
 ## Historical provenance
 
