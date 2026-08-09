@@ -447,6 +447,86 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                 self.assertEqual(current["current_external_monotonic_head"], before["current_external_monotonic_head"])
                 self.assertIsNone(current["candidate_digest"])
 
+    def test_recovery_rebuilds_final_artifacts_from_before_core_and_reserved_head(self) -> None:
+        from tools.ghb_phase1b import execution_ledger, external_execution_lock
+
+        for mutation in ("lock-authority-uid", "ledger-schedule-slots"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as raw:
+                binding, state_root, authority = _active_transition_fixture(raw)
+                before = authority.execution_anchor_current()
+                with mock.patch.object(
+                    authority,
+                    "execution_anchor_commit",
+                    side_effect=AuthorityDeploymentError("simulated-crash-before-commit"),
+                ):
+                    with self.assertRaisesRegex(AuthorityDeploymentError, "simulated-crash"):
+                        authority_deployment._publish_authority_execution_state_for_test(
+                            lock_root=state_root,
+                            ledger_roots=(state_root,),
+                            binding=binding,
+                            authority=authority,
+                            allow_test_seam=True,
+                        )
+                journal = state_root / ".authority-execution-transition"
+                state_path = journal / "execution-state.json"
+                candidate_path = journal / "final-candidate.json"
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+                if mutation == "lock-authority-uid":
+                    lock_path = journal / "lock-after.bin"
+                    lock_after = json.loads(lock_path.read_text(encoding="utf-8"))
+                    lock_after["external_anchor_authority_uid"] += 1
+                    lock_after["self_digest"] = external_execution_lock.external_execution_lock_self_digest(lock_after)
+                    lock_bytes = json.dumps(lock_after, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                    lock_path.write_bytes(lock_bytes)
+                    state["lock_after_self_digest"] = lock_after["self_digest"]
+                    candidate["final_lock_bytes_digest"] = "sha256:" + hashlib.sha256(lock_bytes).hexdigest()
+                    candidate["final_lock_self_digest"] = lock_after["self_digest"]
+                else:
+                    ledger_path = journal / "ledger-after.bin"
+                    ledger_after = json.loads(ledger_path.read_text(encoding="utf-8"))
+                    ledger_after["schedule_slots"] = ["other-slot"]
+                    ledger_after["self_digest"] = execution_ledger._self_digest(ledger_after)
+                    snapshot_name = authority_deployment._ledger_snapshot_path(state_root).name
+                    _history_name, snapshot_bytes, _head_name, head_bytes = execution_ledger._state_artifact_payloads(
+                        snapshot_name, ledger_after
+                    )
+                    (journal / "ledger-after.bin").write_bytes(snapshot_bytes)
+                    (journal / "ledger-history-after.bin").write_bytes(snapshot_bytes)
+                    (journal / "ledger-head-after.bin").write_bytes(head_bytes)
+                    state["ledger_after_self_digest"] = ledger_after["self_digest"]
+                    candidate.update(
+                        final_ledger_bytes_digest="sha256:" + hashlib.sha256(snapshot_bytes).hexdigest(),
+                        final_ledger_history_bytes_digest="sha256:" + hashlib.sha256(snapshot_bytes).hexdigest(),
+                        final_ledger_snapshot_bytes_digest="sha256:" + hashlib.sha256(snapshot_bytes).hexdigest(),
+                        final_ledger_head_bytes_digest="sha256:" + hashlib.sha256(head_bytes).hexdigest(),
+                        final_ledger_self_digest=ledger_after["self_digest"],
+                    )
+                state["self_digest"] = authority_deployment._execution_state_digest(state)
+                state_path.write_text(
+                    json.dumps(state, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+                )
+                candidate["execution_state_digest"] = state["self_digest"]
+                body = dict(candidate)
+                body.pop("candidate_digest")
+                candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                    json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()
+                candidate_path.write_text(
+                    json.dumps(candidate, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+                )
+                with self.assertRaises(AuthorityDeploymentError):
+                    authority_deployment._publish_authority_execution_state_for_test(
+                        lock_root=state_root,
+                        ledger_roots=(state_root,),
+                        binding=binding,
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+                current = authority.execution_anchor_current()
+                self.assertEqual(current["current_external_monotonic_head"], before["current_external_monotonic_head"])
+                self.assertIsNone(current["candidate_digest"])
+
     def test_complete_local_restore_cannot_replay_initial_release_against_advanced_authority(self) -> None:
         from tools.ghb_phase1b import execution_ledger, external_execution_lock
 

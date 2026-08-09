@@ -1340,6 +1340,67 @@ def _candidate_digest(value: Mapping[str, object]) -> str:
     return _digest(_canonical(body))
 
 
+def _rebuild_expected_final_artifacts(
+    *,
+    lock_before: Mapping[str, object],
+    ledger_before: Mapping[str, object],
+    core: Mapping[str, object],
+    reserved_head: str,
+    authority_uid: int,
+    ledger_name: str,
+) -> tuple[dict[str, object], dict[str, object], bytes, bytes, bytes]:
+    from . import execution_ledger
+    from .external_execution_lock import (
+        E3_GENERATION,
+        external_execution_lock_self_digest,
+        _validate_record as validate_lock_record,
+    )
+
+    business = core.get("proposed_after_business")
+    if (
+        type(business) is not dict
+        or type(reserved_head) is not str
+        or _DIGEST.fullmatch(reserved_head) is None
+        or type(authority_uid) is not int
+        or authority_uid < 0
+        or authority_uid == os.getuid()
+        or core.get("lock_after_revision") != int(lock_before["revision"]) + 1
+        or core.get("ledger_after_revision") != int(ledger_before["revision"]) + 1
+        or core.get("source_digest") != lock_before["source_digest"]
+        or core.get("runtime_digest") != lock_before["runtime_digest"]
+        or core.get("schedule_digest") != ledger_before["schedule_digest"]
+        or business.get("experiment_generation") != ledger_before["experiment_generation"]
+        or business.get("authorization_phase") != ledger_before["authorization_phase"]
+        or business.get("schedule_digest") != core.get("schedule_digest")
+    ):
+        raise AuthorityDeploymentError("authority transition core cannot rebuild final artifacts")
+    lock_after = dict(lock_before)
+    lock_after.update(
+        locked_generations=[E3_GENERATION],
+        dormant_only=False,
+        external_monotonic_head_digest=reserved_head,
+        external_anchor_authority_uid=authority_uid,
+        revision=core["lock_after_revision"],
+    )
+    lock_after["self_digest"] = external_execution_lock_self_digest(lock_after)
+    lock_after = validate_lock_record(lock_after)
+    ledger_after = dict(business)
+    ledger_after.update(
+        dormant_only=False,
+        external_monotonic_head_digest=reserved_head,
+        revision=core["ledger_after_revision"],
+        previous_revision_digest=ledger_before["self_digest"],
+        self_digest="",
+    )
+    ledger_after["self_digest"] = execution_ledger._self_digest(ledger_after)
+    ledger_after = execution_ledger._validate_state(ledger_after)
+    lock_after_bytes = _canonical(lock_after)
+    _history_name, ledger_after_bytes, _head_name, ledger_head_after_bytes = (
+        execution_ledger._state_artifact_payloads(ledger_name, ledger_after)
+    )
+    return lock_after, ledger_after, lock_after_bytes, ledger_after_bytes, ledger_head_after_bytes
+
+
 def _recover_authority_transition(
     *, lock_root: Path, ledger_root: Path, ledger_path: Path,
     binding: Mapping[str, object],
@@ -1485,6 +1546,27 @@ def _recover_authority_transition(
     current = authority.execution_anchor_current()
     if current.get("authority_uid") != validated["authority_uid"]:
         raise AuthorityDeploymentError("authority transition recovered Authority identity drifted")
+    (
+        _expected_lock_after,
+        _expected_ledger_after,
+        expected_lock_after_bytes,
+        expected_ledger_after_bytes,
+        expected_ledger_head_after_bytes,
+    ) = _rebuild_expected_final_artifacts(
+        lock_before=lock_before,
+        ledger_before=ledger_before,
+        core=core,
+        reserved_head=str(candidate["reserved_next_head"]),
+        authority_uid=int(current["authority_uid"]),
+        ledger_name=ledger_path.name,
+    )
+    if (
+        lock_after_bytes != expected_lock_after_bytes
+        or ledger_after_bytes != expected_ledger_after_bytes
+        or ledger_history_after_bytes != expected_ledger_after_bytes
+        or ledger_head_after_bytes != expected_ledger_head_after_bytes
+    ):
+        raise AuthorityDeploymentError("authority transition saved final artifacts differ from prepared core")
     if current.get("current_external_monotonic_head") == candidate["expected_previous_head"]:
         replay = authority.execution_anchor_prepare(candidate["expected_previous_head"], core)
         if replay != prepare:
@@ -1532,8 +1614,6 @@ def _commit_authority_transition_unlocked(
 ) -> dict[str, object]:
     from . import execution_ledger
     from .external_execution_lock import (
-        E3_GENERATION,
-        external_execution_lock_self_digest,
         _validate_record as validate_lock_record,
     )
 
@@ -1716,31 +1796,20 @@ def _commit_authority_transition_unlocked(
     if _digest(_private_file_bytes(lock_sibling)) != lock_before_digest or _digest(_private_file_bytes(ledger_sibling)) != ledger_before_digest:
         raise AuthorityDeploymentError("authority transition before sibling drifted")
 
-    lock_after = dict(lock_before)
-    lock_after.update(
-        locked_generations=[E3_GENERATION], dormant_only=False,
-        external_monotonic_head_digest=reserved_head,
-        external_anchor_authority_uid=authority_uid,
-        revision=int(lock_before["revision"]) + 1,
-    )
-    lock_after["self_digest"] = external_execution_lock_self_digest(lock_after)
-    lock_after = validate_lock_record(lock_after)
-    ledger_after = proposed_ledger
-    ledger_after.update(
-        dormant_only=False,
-        external_monotonic_head_digest=reserved_head,
-        revision=int(ledger_before["revision"]) + 1,
-        previous_revision_digest=ledger_before["self_digest"],
-    )
-    ledger_after["self_digest"] = execution_ledger._self_digest(ledger_after)
-    ledger_after = execution_ledger._validate_state(ledger_after)
-    lock_after_bytes = _canonical(lock_after)
     (
-        _ledger_history_name,
+        lock_after,
+        ledger_after,
+        lock_after_bytes,
         ledger_after_bytes,
-        _ledger_head_name,
         ledger_head_after_bytes,
-    ) = execution_ledger._state_artifact_payloads(ledger_path.name, ledger_after)
+    ) = _rebuild_expected_final_artifacts(
+        lock_before=lock_before,
+        ledger_before=ledger_before,
+        core=core,
+        reserved_head=str(reserved_head),
+        authority_uid=int(authority_uid),
+        ledger_name=ledger_path.name,
+    )
     ledger_history_after_bytes = ledger_after_bytes
     state_binding: dict[str, object] = {
         **source_binding,
