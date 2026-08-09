@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 9 scope audit STOP; controller-authorized Task 8.7/8.8/9 architecture fix in progress, all runtime/tests and external execution blocked
+**Status:** Task 8.7 plan review FAIL C/H/M=`0/3/1`; controller-authorized docs fix round1 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -288,6 +288,9 @@ Task 8.7 production allowlist exact 为：
 13. `tools/ghb_phase1b/network_policy.py`
 14. `tools/ghb_phase1b/materials.py`
 15. `tools/ghb_phase1b/config.example.json`
+16. `tools/ghb_phase1b/execution_ledger.py`
+17. `tools/ghb_phase1b/authority_deployment.py`
+18. `tools/ghb_phase1b/completion_authority_service.py`
 
 对应可修改 tests exact 为 `test_generation_contract.py`、`test_auth_route.py`、
 `test_authorization_packet.py`、`test_manifest.py`、`test_live_boundary.py`、`test_coordinator.py`、
@@ -295,7 +298,8 @@ Task 8.7 production allowlist exact 为：
 `test_egress_receipt_v2.py`、`test_egress_receipt_v3.py`、`test_materials.py`、`test_route_readiness.py`、
 `test_readiness_manifest.py`、`test_transport_canary.py`、`test_stage_d_security_regressions.py`、
 `test_e4_phase_security_mutations.py`、`test_external_execution_lock.py`、`test_formal_hard_deny.py`、
-`test_execution_ledger.py`。`generation_contract.py`、`frozen_inputs.py` 与其 test 在 Task 8.7 不可修改；
+`test_execution_ledger.py`、`test_authority_deployment.py`、`test_completion_authority_service.py`。
+`generation_contract.py`、`frozen_inputs.py` 与其 test 在 Task 8.7 不可修改；
 `test_generation_contract.py` 只可新增 `LIVE=e3`/alias-not-switched regression。
 
 Task 8.7 将现有 e3 public behavior 保留为显式 e3/historical implementation，同时建立不依赖 public `LIVE`
@@ -306,9 +310,42 @@ v2、Canary report v2/receipt v1 的 parser/validator 必须固定绑定 explici
 `E3_SOL_HIGH_GENERATION`，不得再引用 `LIVE_SOL_HIGH_GENERATION`。e4 route consumers 必须显式调用 e4/v2
 validator，不能借当前 e3 alias；e3 materials/config 只保留 historical fixture，current e4 fixture 独立生成。
 
+Task 8.7 必须补齐 active orphan recovery，而不是让 dormant local mutation 在 release 后继续存在。公开
+`recover_orphan_attempts()` 在 active ledger 下先用 current worker lease 证明每个 exact reserved ordinal 已 orphan，
+再按 ordinal 升序逐个提交 exact Authority transition kind `recover_orphan_attempt`。每个 transaction 绑定该 attempt
+已有的 permit/evidence-root digests、receipt=`null` 与 canonical proposed-after business；仅该 ordinal 变为
+`committed/crash_orphan_failure`，按需把 `invocation_started` 保守推进为 true并使conservative counters exact-once
+增加，附 fresh recovery epoch。`completion_authority_service.py`、`authority_deployment.py` 与
+`execution_ledger.py` 的 transition allowlists/validators 必须共同接受并验证这一个 kind。任一 prepare/commit/local
+publish crash 只能 replay byte-identical core/candidate；已提交 ordinal 不得再计数，可能存活的 worker、ordinal/order/
+epoch/binding drift 或 prepared transition 无完整 journal 均在下一 local mutation 前 fail closed。
+
+Canary 与 Screen 必须是两个独立 phase ledger，不能把一个 active ledger/state 改名后跨 phase 使用。Task 8.7 建立
+固定 production owner `handoff_canary_to_screen(...)` 与 exact Authority transition kind
+`handoff_canary_to_screen`。输入不接受 Authority/head/callback；它只从固定 root 读取 closed/finalized Canary ledger、
+unopened Screen ledger/header 与 current external anchor。Handoff core 绑定 exact source/runtime/commit、Canary 与
+Screen schedule/header digests、Canary closed revision/self digest、exact one conservative Canary call、Screen
+`generation_call_count_before_phase=1`、Screen 40 / Generation 41 caps、previous Authority head 和所有 raw-before
+digests。Authority prepare 原子保留 next head；candidate 绑定 immutable Canary bytes、new open Screen bytes/header、
+lock bytes 与 handoff record；Authority commit 只推进到 reserved head，本地多文件 publish 只能 byte-identical replay。
+Handoff 后 active execution state 只指向 Screen ledger/header，同时保留 closed Canary ledger digest/head 作为
+predecessor binding。pre-prepare、post-prepare、post-candidate、post-commit、partial-local-publish 任一 crash 都须唯一
+恢复或 fail closed；Canary 未 closed/finalized、不是exact one call、有active worker、Screen已开/非空、schedule/
+caps/prior-count/head drift 或重复 handoff 均不能打开 Screen ledger。
+
+Task 8.7 还把既有无 caller Authority/head 参数的 production
+`verify_current_external_execution_anchor(lock_root,ledger_root,expected_binding)` 接入 e4 candidate issuer、live
+boundary 与 coordinator 三个 earliest production entry，并在 open/reserve/start/commit/recover/close/handoff 每个
+active ledger transition 读取后立即重新验证 current Authority、global lock、selected phase ledger exact同一 head；
+禁止缓存 admission head。锁仍 closed 的正常路径先由同一 global-lock check 拒绝，所有 downstream/Authority spies=0；
+只有 temporary-root synthetic reviewed-release control 越过该 lock oracle 后，production verifier spy 必须exact被调用
+且在 stale/unavailable/head/lock/ledger mismatch 时下游 spies=0。该 control 不能接受 caller Authority/head，也不能
+生成 production permit。Task 13/15 的 runtime/source 必须为none，仅调用 Task8.7完成并经Task8.8/9冻结的这些接口。
+
 Task 8.7 的模拟 post-lock oracle 只能在 temporary-root unit test 中把同一个 global-lock import 替换为
-side-effect-free PASS sentinel，再证明下一跳选择 e4 packet/manifest、ledger v1、Binding/Receipt v3、readiness v3、
-Canary v3/receipt v2；permit、Adapter/Guard/`Popen`/provider/network/Authority spies 必须仍为 0。真实 public entry
+side-effect-free reviewed-release control，再证明下一跳选择 e4 packet/manifest、ledger v1、Binding/Receipt v3、readiness v3、
+Canary v3/receipt v2且调用production fresh verifier；permit、Adapter/Guard/`Popen`/provider/network spies必须仍为0。
+正常locked case连Authority verifier也必须为0。真实 public entry
 始终由 global lock 在 permit/ledger/Adapter/Guard/`Popen` 前拒绝 e3/e4；Formal-specific deny 更早，不能由
 candidate seam 绕过。每个 Task 8.7 子提交必须 focused + full Stage-D GREEN，最后 independent max review
 Critical/High/Medium=`0/0/0`，否则 Task 8.8 不得开始。
@@ -603,11 +640,18 @@ independent max review `0/0/0` 后另行逐任务授权；本提交本身不授�
   entry 非 `100644 blob`，raw blob 不是从 exact commit/tree-ish 读取，canonical schema/JSON/SHA-256 漂移，
   旧 reflection/API-digest CLI 仍可用，`tools/__init__.py` 在无其他用途时未删，创建 launcher，声称信任在项目代码
   前建立，或 emitter 输出未经 Task 10 clean-clone 第二实现重算即被作为证据；
-- Task 8.7 超出 exact 15 production/21 tests allowlist，修改 `generation_contract.py`/`frozen_inputs.py`，
+- Task 8.7 超出 exact 18 production/23 tests allowlist，修改 `generation_contract.py`/`frozen_inputs.py`，
   任一 historical e3 binding 仍引用 `LIVE_SOL_HIGH_GENERATION`，e3 fixture 进入 current e4 validator，e4 candidate
   仍产生 v2 binding/Receipt、Canary report v2/receipt v1、readiness v2，Canary/Screen 未使用 ledger v1，模拟
   post-lock 下一跳仍进入 legacy packet/manifest/route，global lock/Formal deny 晚于任一 side effect，任一子提交
   full suite 非 GREEN，或 Task 8.7 independent review 非 `0/0/0`；
+- active orphan recovery 未逐ordinal使用 exact `recover_orphan_attempt` Authority transaction、重复计数、接受活worker、
+  recovery core/candidate不可byte-identical replay；Canary与Screen共用一个active ledger/state、缺
+  `handoff_canary_to_screen`、Canary未closed/finalized或非exact one call就打开Screen、handoff未绑定两phase
+  schedule/header/caps/prior-count/heads或crash recovery不唯一；
+- locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
+  verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
+  或Task13/15修改runtime而非只执行冻结接口；
 - Task 8.8 未从 exact reviewed Task 8.7 tree 重建 11 owners，沿用 `e8356e56` 作为 Task 9 baseline，未明确
   adapter/transport 为迁移后 immutable owners，baseline artifact 含 commit/tree identity、缺少 exact closed fields，
   independent review 非 `0/0/0`，或在 full GREEN 前生成 freeze artifact；
@@ -626,7 +670,8 @@ independent max review `0/0/0` 后另行逐任务授权；本提交本身不授�
   commit/tree 与三个 canonical digests，或 evidence binding 嵌入 evidence commit 自己的 commit/tree OID；
 - Task 12 anchor 未绑定 exact pushed commit/source/runtime、lock revision/self digest、schedule/ledger header，
   Authority unavailable/stale/rollback/replay，或试图 release e3/创建第二 allowlist；
-- Task 13/15 任一 earliest seam 未调用固定 production verifier，或 ledger reserve/start/commit/close 未执行
+- Task 13/15 任一 earliest seam 未调用固定 production verifier，或 ledger open/reserve/start/commit/recover/close/
+  handoff 未执行
   frozen Authority prepare/commit/local-publish transaction 并推进 current head；
 - 缺少该阶段明确用户授权，permit 不存在/失效/已消费，或调用/时间上限无法强制；
 - Canary 非 PASS：e4 terminal，Screen 不得开始；
@@ -655,7 +700,9 @@ tracked freeze artifact 的 recursive own-tree/own-commit field rejection、igno
 属性、Task 10 clean detached 第二实现逐 blob recompute 与 parent-freeze binding，no side effects，并证明 e3/e4 locked；只有
 docs review 与 implementation review 依次达到
 `0/0/0`，只证明 closure mechanism。Task 8.7 还必须证明 explicit historical e3/current e4 分流、完整 e4
-production-candidate call graph、V3/ledger/readiness/canary contracts、global lock/Formal earliest deny 和 side effects=0；
+production-candidate call graph、V3/ledger/readiness/canary contracts、active orphan逐ordinal Authority recovery、
+closed/finalized Canary→independent Screen ledger/header handoff、每个earliest/active-transition seam fresh verifier、
+global lock/Formal earliest deny 和 side effects=0；
 Task 8.8 必须在其 implementation review `0/0/0` 后建立新的 exact reviewed baseline，之后 Task 9 才可重启。
 Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
 fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。正式 commit/tree/closure 绑定由 Task 10 evidence
