@@ -7,19 +7,19 @@
 | Risk Tier | high |
 | Impact Scope | external-system |
 | Template scale | compact |
-| Structural Index | not-needed; current work is bounded documentation state |
+| Structural Index | not-needed; current work is bounded Task8.7R local TDD |
 
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：docs-only Task8.7R recovery plan review；Task9 rejected candidate exact-nine为`180 / 2F+23E`，fresh runtime-scope review `FAIL 1/2/1`；runtime/test write authorization=false
-- Authorization：`task8.7r-plan-review-required=true / task8.7r-runtime-test-write-authorized=false / replacement-task8.8-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：Task8.7R local-only TDD authorized/in_progress；reviewed exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`；Spec PASS / Quality PASS / Critical/High/Medium=`0/0/0`
+- Authorization：`task8.7r-plan-reviewed=true / task8.7r-local-tdd-authorized=true / task8.7r-in-progress=true / replacement-task8.8-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.7R runtime/tests等待本 docs-only commit 的 fresh context-isolated `0/0/0` review及后续单独授权；Task8.8/9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked
-- Next transition：fresh independent plan reviewer复核本 docs-only commit；只有`0/0/0`可授权Task8.7R local TDD，之后依次为Task8.7R implementation review→replacement Task8.8→new Task9 scope-base→Task9 from scratch
+- Blocked：Task8.7R只允许local TDD exact envelope；Task8.8/9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0
+- Next transition：按exact顺序执行Task8.7R historical RED→e4 RED→call-graph/selector RED→minimal GREEN与全量验证；只有fresh implementation review `0/0/0`才可进入replacement Task8.8
 
 ## Current design decisions
 
@@ -132,9 +132,9 @@
 
 ## Current Scope
 
-- In scope：active plan、active spec、root three与ignored Task8.7R brief/report的docs-only recovery correction及fresh exact review。
-- Read-only/authoritative input：Task8.7R brief、Task9 report exact-nine `180 / 2F+23E`、runtime-scope review `FAIL 1/2/1`、active Task8.7 exact envelope与design contracts。
-- Out of scope：Task8.7R/8.8/9 production/tests/evidence implementation；Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
+- In scope：本mechanical successor仅更新root three；Task8.7R local TDD授权限于active plan已冻结的original exact 18-production/23-test envelope，保持`LIVE=e3`并执行exact TDD顺序。
+- Read-only/authoritative input：Task8.7R reviewed plan commit `27a68d1eb84b88cfbeaa14de718950ea9bf0104e`、tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`、review package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`、Spec/Quality PASS与Critical/High/Medium=`0/0/0`。
+- Out of scope：Task8.7R forbidden files与exact18/23之外路径；replacement Task8.8、Task9/10+、evidence、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -155,7 +155,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | old Task8.8 `d6194a0` review was `0/0/0` | inspect authority for future Task9 after runtime-scope failure | evidence remains historical truthful but old baseline is `superseded-for-future-Task9` | permission-deny | no source switch/external action | e4-authority-source-closure | integration | old Git-object review plus Task9 failure evidence | historical-non-authorizing |
-| S-e4-downstream-preparation | plan reviewer | Task9 exact-nine is `180 / 2F+23E` and runtime-scope review is `FAIL 1/2/1` | review Task8.7R docs-only recovery plan | only fresh `0/0/0` may authorize later local TDD；current runtime/test authorization remains false | permission-deny | no LIVE switch, runtime/test, external Authority or model action | e4-downstream-preparation | design-review | Task8.7R brief + active plan/spec/root three | plan-review-required |
+| S-e4-downstream-preparation | local maintainer | exact Task8.7R plan target/tree reviewed Spec/Quality PASS and C/H/M=`0/0/0` | execute original exact18/23 local TDD in frozen order | historical/current call graph is decoupled while `LIVE=e3`；implementation review remains mandatory | permission-deny | no Task8.8/9/10+, external Authority, model or live action | e4-downstream-preparation | integration | reviewed plan + local RED/GREEN evidence | implementation-authorized-in-progress |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -177,14 +177,14 @@
 | e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17 | validators plus final plan review PASS | none | none | block | design/plan reviewed；execution authority remains task-scoped |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | Task8.7R exact docs scope；historical/current split；replacement Task8.8/new Task9 order | fresh context-isolated plan review must be `0/0/0` before any local TDD | none | none | block | current docs-only candidate；runtime/test authorization=false |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | Task8.7R exact18/23；historical RED→e4 RED→call-graph RED→minimal GREEN；LIVE=e3；side-effects=0 | reviewed plan `27a68d1`/`562a167` is `0/0/0`；fresh implementation review must be `0/0/0` before Task8.8 | none | none | block | Task8.7R local TDD authorized/in_progress；downstream blocked |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
 - Task8.6与旧Task8.7/Task8.8成功证据保持历史真实，但均不授权future Task9；旧Task8.8
-  `d6194a0`/`32cdbb6`已`superseded-for-future-Task9`。Task8.7R plan review前runtime/test writes=false。
+  `d6194a0`/`32cdbb6`已`superseded-for-future-Task9`。Task8.7R plan exact review已`0/0/0`，仅授权Task8.7R local TDD。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。

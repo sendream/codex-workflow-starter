@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 docs-only Task8.7R recovery plan review
-- Authority：runtime/test write authorization=false；旧Task8.7/Task8.8 historical truthful但不授权future Task9；Task8.8/9/10+/external blocked；model calls=0
+- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task8.7R local-only TDD authorized/in_progress
+- Authority：reviewed target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`，package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`，Spec/Quality PASS与Critical/High/Medium=`0/0/0`；仅Task8.7R local TDD authorized，Task8.8/9/10+/external blocked/0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -71,7 +71,7 @@
 | F165 | active spec status与Task9 ignored report名仍停在旧plan round1 | S2 | docs-only plan fix / exact review pending | status/§11同步至Task8.8 complete与Task9 paused；报告名统一为`task-9-report.md`；不改变设计合同 |
 | F166 | `7eef999` root review-only boundary含implementation token，started reviewer又缺valid packet/main disposition | S1 | historical / superseded by recovery | 旧scope-base reviewer-contract问题保留事实；Task9 scope-base本身已被F168 recovery chain取代，不再修补为runtime authority |
 | F167 | ignored prerequisite report错误宣称full self-check PASS | S2 | corrected | 保留真实通过的scope/object/Task8.8 gates；明确full wrapper因F166 exit1并取代旧PASS claim |
-| F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | Task8.7R docs-only plan review required | rejected candidate exact-nine：`Ran 180 tests`、`FAILED (failures=2, errors=23)`；fresh runtime-scope review `FAIL 1/2/1`。Confirmed lower bound：`auth_route.py`、`adapter.py`、`egress_guard.py`、`egress_receipt.py`、`transport_canary.py`、`route_readiness.py`、`readiness_manifest.py`、`network_policy.py`、`materials.py`；`codex_bridge.py`、`manifest.py`、`config.example.json`为RED裁决exposure points。必须按Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch恢复 |
+| F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | Task8.7R local TDD authorized/in_progress | rejected candidate exact-nine：`Ran 180 tests`、`FAILED (failures=2, errors=23)`；fresh runtime-scope review `FAIL 1/2/1`。Confirmed lower bound：`auth_route.py`、`adapter.py`、`egress_guard.py`、`egress_receipt.py`、`transport_canary.py`、`route_readiness.py`、`readiness_manifest.py`、`network_policy.py`、`materials.py`；`codex_bridge.py`、`manifest.py`、`config.example.json`为RED裁决exposure points。Reviewed plan target/tree `27a68d1`/`562a167` C/H/M=`0/0/0`；必须按Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch恢复 |
 
 ## Current Decisions
 
@@ -135,11 +135,12 @@
 | D70 | Task8.8 `d6194a0`关闭`0/2/0`，rereview/controller PASS | effective `0/0/0`；仅授权Task9 local |
 | D71 | Task8.8 evidence baseline固定`d6194a0`，Task9 exact diff使用独立review的docs-only scope-base | plan修正不能污染Task9 allowlist，也不能把docs successor冒充Task8.8 review target；scope-base须证明runtime/artifact/11-owner零差异并成为freeze direct parent |
 | D72 | 采用Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch恢复链 | `adapter.py`与`transport_canary.py`是旧baseline八个immutable owners且需修复，故old Task8.8/Task9 identities只作historical evidence；Task8.7R保持LIVE=e3并在原18/23 envelope内先闭合historical/current call graph，Task10 direct-parent语义保持但使用future identities |
+| D73 | fresh exact plan review只授权Task8.7R local-only TDD | exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`，package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`，Spec/Quality PASS与C/H/M=`0/0/0`；Task8.8/9/10+与external不因此解锁 |
 
 ## Current Blockers
 
-- Task8.7R docs-only recovery plan commit必须先经fresh context-isolated review `0/0/0`；当前不授权runtime/tests。
-- Task8.7R implementation若获单独授权，必须保持LIVE=e3、复用原exact18/23，依次historical RED、e4 RED、call-graph/selector RED、minimal GREEN，并通过focused23/full/security47/compile/diff/scope/side-effects=0及implementation review`0/0/0`。
+- Task8.7R exact plan review已以Spec/Quality PASS、C/H/M=`0/0/0`闭合；当前只授权该local TDD，不授权Task8.8/9/10+或external。
+- Task8.7R implementation必须保持LIVE=e3、复用原exact18/23，依次historical RED、e4 RED、call-graph/selector RED、minimal GREEN，并通过focused23/full/security47/compile/diff/scope/side-effects=0及implementation review`0/0/0`。
 - 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。replacement Task8.8 review后才能创建新Task9 scope-base，Task9从scratch且旧artifacts/patch不可复用。
 - Task10 direct-parent语义不变但使用future identities；Task10–15及全部外部动作仍顺序blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
@@ -150,10 +151,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：docs-only Task8.7R recovery plan review；runtime/test write authorization=false。
+- Current phase：Task8.7R local-only TDD authorized/in_progress；implementation review尚未运行。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-plan-review-only / runtime-test-write-false / Task8.8-9-10-external-blocked`。
-- Next safe action：fresh independent review本docs-only commit；只有`0/0/0`可授权后续Task8.7R local TDD。
+- Current authority：`Task8.7R-local-TDD-only / reviewed-plan-27a68d1-tree-562a167 / Task8.8-9-10-external-blocked / model-calls-0`。
+- Next safe action：在original exact18/23内按historical RED→e4 RED→call-graph/selector RED→minimal GREEN执行Task8.7R；完成后fresh implementation review必须`0/0/0`。
 
 ## Historical provenance
 
