@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task8.7R complete/reviewed；Task8.8 scope-plan fix round1 docs-only/review pending，implementation paused/not authorized
-- Authority：Task8.7R `9e552f6`/`c813880`只作raw evidence input；scope-conflict review `FAIL 0/2/1`；scope-plan `a28d7eb` first review `FAIL 0/1/0`；Task8.8 implementation、Task9/10+/external/model blocked/0
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R reviewed；Task8.8 fix1 `29aed14` fresh Spec/Plan PASS `0/0/0`；implementation-authorized/successor-review-gated
+- Authority：`9e552f6`/`c813880`只作raw evidence；本successor仅建立parent=`29aed14`的root3-only scope base；Task8.8 start、Task9/10+/external/model在successor review前blocked/0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -72,8 +72,8 @@
 | F166 | `7eef999` root review-only boundary含implementation token，started reviewer又缺valid packet/main disposition | S1 | historical / superseded by recovery | 旧scope-base reviewer-contract问题保留事实；Task9 scope-base本身已被F168 recovery chain取代，不再修补为runtime authority |
 | F167 | ignored prerequisite report错误宣称full self-check PASS | S2 | corrected | 保留真实通过的scope/object/Task8.8 gates；明确full wrapper因F166 exit1并取代旧PASS claim |
 | F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | closed / Task8.7R complete-reviewed | implementation `9e552f6`/`c813880`保持LIVE=e3，full gates与fresh review `0/0/0`；不越过后续Task8.8 scope gate |
-| F169 | Task8.8 exact-six gate强迫已满足production invariant的`frozen_inputs.py`产生无意义diff，并混用artifact evidence base与changed-path base | S1 | docs repair / review pending | scope review `FAIL 0/2/1`；existing emitter与independent raw oracle相等，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，只有post-artifact named production-invariant RED才conditional exact6 |
-| F170 | `a28d7eb`只验证Task8.7R→scope-base endpoint net docs subset，无法拒绝中间runtime commit被later revert抵消或非线性merge/side branch | S1 | fix round1 / review pending | first review `FAIL 0/1/0`；新增ancestor、non-empty ancestry-path、single exact parent、parent==previous、per-commit nonempty exact-five-docs subset及final equality gate |
+| F169 | exact-six gate强迫已满足invariant的`frozen_inputs.py`产生无意义diff，且混用artifact/changed-path base | S1 | closed in reviewed scope plan | emitter==raw oracle，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，仅post-artifact named production RED才conditional exact6 |
+| F170 | `a28d7eb` endpoint gate无法拒绝中间runtime change+revert或merge/side branch | S1 | closed / fix1 fresh PASS `0/0/0` | `29aed14`增加ancestor、non-empty linear ancestry、exact parent/previous、per-commit nonempty docs subset及final equality；actual `9e552→4a8c→a28d→29aed` PASS |
 
 ## Current Decisions
 
@@ -141,11 +141,13 @@
 | D74 | Task8.7R implementation review曾推进replacement Task8.8 scope evaluation | exact `9e552f6`/`c813880`、Spec/Quality PASS与`0/0/0`；subsequent scope `FAIL 0/2/1`暂停implementation |
 | D75 | Task8.8分离raw evidence base与future reviewed docs-only scope base；default exact5，独立production RED才exact6 | `TASK8_7R_REVIEWED_*`只产artifact；`TASK8_8_SCOPE_BASE_*`是clean HEAD/direct parent；禁止manufactured production diff |
 | D76 | scope-base docs chain同时验证每个commit和endpoint | net zero diff不能发现中间受保护字节change+revert；线性逐commitgate拒绝merge/side-branch与任何非docs step |
+| D77 | `29aed14` review只授权mechanical scope-base successor，不直接启动实施 | successor必须parent=`29aed14`/root3-only；OID/tree只写ignored brief/report，tracked artifact不含identity；其fresh `0/0/0`后才启动default5/conditional6 |
 
 ## Current Blockers
 
-- 当前只授权active plan/root three与ignored Task8.8 brief/report的fix round1；fresh review pending，spec/runtime/tests/artifact零修改，Task8.8 implementation未授权。
-- Future Task8.8以`9e552f6`/`c813880` raw blobs产artifact，以future reviewed docs-only scope base作direct parent；default exact5，named independent production RED才conditional exact6，禁止no-op/comment/whitespace。
+- Fix1 `29aed14` package `41b2f37b…ebd6d` fresh Spec/Plan PASS `0/0/0`；controller full self-check exit0且以`Workflow source self-check passed`结束。
+- 本successor仅改root three；postcommit OID/tree记入ignored brief/report为candidate `TASK8_8_SCOPE_BASE_*`，fresh `0/0/0`前不得启动实施。
+- Future Task8.8以`9e552f6`/`c813880` raw blobs产artifact，以fresh-reviewed successor作direct parent；default exact5，仅post-artifact named production-invariant RED才conditional exact6；禁止制造production diff。
 - 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。replacement Task8.8 review后才能创建新Task9 scope-base，Task9从scratch且旧artifacts/patch不可复用。
 - Task10 direct-parent语义不变但使用future identities；Task10–15及全部外部动作仍顺序blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
@@ -156,10 +158,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7R complete/reviewed；Task8.8 scope-plan fix round1 docs-only/review pending，implementation paused。
+- Current phase：Task8.7R complete/reviewed；Task8.8 scope-plan fix1 reviewed `0/0/0`；implementation-authorized/successor-review-gated，尚未开始。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-plan-docs-only / implementation-not-authorized / Task9-10-external-blocked / model-calls-0`。
-- Next safe action：提交并fresh review ancestry-gate fix round1；`0/0/0`前不重放RED patch、不实施Task8.8。
+- Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-plan-reviewed / implementation-authorized-successor-review-gated / Task9-10-external-blocked / model-calls-0`。
+- Next safe action：提交exact parent=`29aed14`、exact root3-only mechanical successor，在ignored brief/report记录其OID/tree并fresh review；该review `0/0/0`前不重放RED patch、不实施Task8.8。
 
 ## Historical provenance
 
