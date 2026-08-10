@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.7R local-only TDD authorized/in_progress；reviewed exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`；Spec PASS / Quality PASS / Critical/High/Medium=`0/0/0`
+- Current phase：Task8.7R complete/reviewed at exact implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree `c8138802fb7a9c82eb8befee6bd461d0c507c6b5`；fresh Spec PASS / Quality PASS / Critical/High/Medium=`0/0/0`；replacement Task8.8 local freeze authorized/in_progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.7r-plan-reviewed=true / task8.7r-local-tdd-authorized=true / task8.7r-in-progress=true / replacement-task8.8-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/starter/benchmark changes：none in this mechanical root-state successor；Task8.7R local TDD is the next authorized operation
+- Authorization：`task8.7r-complete-reviewed=true / replacement-task8.8-local-freeze-authorized=true / replacement-task8.8-in-progress=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark changes：none in this mechanical root-state successor；replacement Task8.8 exact-six local freeze is the next authorized operation
 - Provider/model calls：0
-- Next Action：在original exact18/23内按historical RED→e4 RED→call-graph/selector RED→minimal GREEN执行Task8.7R；完成focused23/full/security47/compile/diff/scope/side-effects=0后必须fresh implementation review `0/0/0`；Task8.8/9/10+及external保持blocked/0
+- Next Action：按active plan Task8.8 exact-six scope从reviewed `9e552f6`/`c813880` Git tree重建exact11-owner closure，运行full local gates并取得fresh independent review `0/0/0`；Task9/10+及external保持blocked/0
 
 ## Round 2 fix state
 
@@ -107,14 +107,17 @@
 - Task9 rejected candidate exact-nine returned `Ran 180 tests` / `FAILED (failures=2, errors=23)`；fresh runtime-scope
   review returned `FAIL 1/2/1`。Candidate已按scope-base恢复且只以ignored patch保留；旧Task8.7/Task8.8成功证据
   仍truthful但future Task9 authority失效，安全序列改为Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch。
+- Task8.7R implementation commit `9e552f68d8bf192b6200a5ac181b6b2c79894a0d`、tree
+  `c8138802fb7a9c82eb8befee6bd461d0c507c6b5`、BASE `ce5777ec78fa833704c0092287eab62c54e0265e`已经fresh no-context independent review：Spec/Quality PASS，C/H/M=`0/0/0`。Package SHA-256
+  `054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b`；focused585/full809(skip2)/security47/targeted8/side-effect3/compile7/static all PASS。仅replacement Task8.8 local freeze被解锁。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task1–8历史实现/评审证据保留；Task8.7 through `8a125c1`和Task8.8 `d6194a0`/`32cdbb6`保持历史真实，
-  但对future Task9为superseded/non-authorizing。当前gate为Task8.7R local-only TDD authorized/in_progress。
-- Task8.7R：exact plan target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`经fresh review Spec/Quality PASS、C/H/M=`0/0/0`；original exact18/23 local TDD authorized。Fresh implementation review `0/0/0`仍是replacement Task8.8前置；新Task9 scope-base、Task9 scratch、Task10–15继续顺序阻塞。
+  但对future Task9为superseded/non-authorizing。当前gate为replacement Task8.8 local freeze authorized/in_progress。
+- Task8.7R：implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree `c8138802fb7a9c82eb8befee6bd461d0c507c6b5`经fresh review Spec/Quality PASS、C/H/M=`0/0/0`，complete/reviewed。该verdict只授权replacement Task8.8 exact-six local freeze；新Task9 scope-base、Task9 scratch、Task10–15继续顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -124,30 +127,30 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task8.7R original exact18/23 local-only TDD |
+| Current operation | replacement Task8.8 exact-six local closure freeze |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | fresh independent review of exact `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / `562a16796d64abf6f9ad7d984950e5da67ef41e2` returned Spec/Quality PASS and C/H/M=`0/0/0` |
-| Allowed write scope | Task8.7R original exact 18-production/23-test envelope plus root three and ignored Task8.7R report/ledger；this successor changes root three only |
-| Prohibited actions | paths outside exact18/23 / `generation_contract.py` / `frozen_inputs.py` / `test_frozen_inputs.py` / evidence / starter / benchmark / Task8.8-9-10+ / external-write / push / authority / model-call |
+| Authorization source | fresh independent review of exact Task8.7R `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` returned Spec/Quality PASS and C/H/M=`0/0/0` |
+| Allowed write scope | exact `frozen_inputs.py`, `test_frozen_inputs.py`, Task8.8 closure artifact, root three, and ignored Task8.8 brief/report；this authorization successor changes tracked root three only |
+| Prohibited actions | active plan/spec / Task8.7R runtime/tests / Task9-10+ / starter / benchmark / other evidence / external-write / push / authority / model-call |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-当前implementation-authorized状态只来自fresh exact Task8.7R plan review；package SHA-256为
-`704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`。此授权不扩展到Task8.8/9/10+或任何外部动作。
+当前local-freeze-authorized状态只来自fresh exact Task8.7R implementation review；package SHA-256为
+`054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b`。此授权不扩展到Task9/10+或任何外部动作。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | controller-authorized fresh exact plan review completed before this successor |
-| Run ID | `20260811-stage-d-task8-7r-plan-review` |
+| Authority source | controller-authorized fresh no-context implementation review completed before this successor |
+| Run ID | `20260811-stage-d-task8-7r-implementation-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | completed after exact Task8.7R plan review |
+| Expires | completed after exact Task8.7R implementation review |
 
 ## Isolated Reviewer
 
@@ -155,26 +158,26 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | fresh context-isolated plan review already completed against exact target/tree before this mechanical authorization successor |
+| Reason | fresh no-context implementation review already completed against exact target/tree before this mechanical authorization successor |
 | Authorization scope | task |
-| Authorization source | controller-authorized exact review of `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / `562a16796d64abf6f9ad7d984950e5da67ef41e2` |
+| Authorization source | controller-authorized exact review of `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` |
 | Start required | no |
-| Runtime policy status | allowed-local-only |
+| Runtime policy status | replacement-task8.8-local-freeze-only |
 | Start result | not-needed |
 | Reviewer tool | fresh isolated Codex subagent |
 | Review mode | direct-local-isolated |
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-timeout 20 minutes；one reviewer；five tracked docs |
-| Input package | `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.7r-plan-review-1b95615..27a68d1.diff` |
+| Runtime-enforced budget | one fresh no-context reviewer；exact implementation package |
+| Input package | `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.7r-review-ce5777e..9e552f6.diff` |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | Task8.7R exact envelope/TDD order；replacement Task8.8/new Task9 chain；no downstream/external authority |
+| Review focus | Task8.7R implementation spec/quality；verification evidence；replacement Task8.8-only authorization boundary |
 | Secret handling | metadata-only |
 | Verdict | PASS |
 | Disposition | accepted |
@@ -184,7 +187,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task8.7R plan reviewer | assessment-only | `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.7r-plan-review-1b95615..27a68d1.diff` | exact five-doc recovery plan and authorization boundary；package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e` | PASS | accepted | none |
+| Task8.7R implementation reviewer | assessment-only | `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.7r-review-ce5777e..9e552f6.diff` | exact implementation and verification evidence；package SHA-256 `054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b` | Spec PASS / Quality PASS / C/H/M=`0/0/0` | accepted | Task9/10+/external remain blocked/0 |
 
 ## Historical review summary
 
@@ -240,6 +243,8 @@
 - Task8.7R docs plan exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e`、tree
   `562a16796d64abf6f9ad7d984950e5da67ef41e2` fresh review Spec/Quality PASS、Critical/High/Medium=`0/0/0`；
   package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`；只授权Task8.7R local-only TDD。
+- Task8.7R implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d`、tree
+  `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` fresh no-context review Spec/Quality PASS、Critical/High/Medium=`0/0/0`；package SHA-256 `054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b`；只授权replacement Task8.8 local freeze。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -261,7 +266,7 @@
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | HISTORICAL REVIEW PASS | old `d6194a0` chain was effective C/H/M=`0/0/0` | PASS | tracked artifact + historical reports | `superseded-for-future-Task9`；truthful but non-authorizing |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | PLAN REVIEW PASS / LOCAL TDD IN PROGRESS | exact target/tree `27a68d1`/`562a167`；Spec/Quality PASS；C/H/M=`0/0/0` | BLOCKED | Task8.7R reviewed plan + exact review package | implementation review pending；Task8.8/9/10+/external blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | IMPLEMENTATION REVIEW PASS | exact target/tree `9e552f6`/`c813880`；Spec/Quality PASS；C/H/M=`0/0/0` | PASS | Task8.7R implementation + exact review package | complete/reviewed；only replacement Task8.8 local freeze authorized |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | RECOVERY CHAIN BLOCKED | Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch | BLOCKED | active plan/root diff | runtime/freeze/external not run |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
@@ -273,12 +278,13 @@
 - Task8.7R plan review verified exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree
   `562a16796d64abf6f9ad7d984950e5da67ef41e2`，Spec/Quality PASS、C/H/M=`0/0/0`，package SHA-256
   `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`。本successor仅记录已完成的独立授权，未扩大scope。
+- Task8.7R implementation evidence verified exact commit/tree `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5`，BASE `ce5777ec78fa833704c0092287eab62c54e0265e`，package SHA-256 `054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b`，fresh Spec/Quality PASS、C/H/M=`0/0/0`；focused585/full809(skip2)/security47/targeted8/side-effect3/compile7/static PASS。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：Task8.6、Task8.7与旧Task8.8 `d6194a0`/`32cdbb6` historical evidence；preserved Task9 patch仅ignored diagnostic evidence。
-- Current authority：Task8.7R original exact18/23 local-only TDD authorized/in_progress；Task8.8/9/10+及external/live actions remain blocked/0。
+- Current authority：Task8.7R complete/reviewed；replacement Task8.8 exact-six local freeze authorized/in_progress；Task9/10+及external/live actions remain blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：Task8.7R exact TDD与full local verification，随fresh implementation review `0/0/0`；在此之前replacement Task8.8、新Task9 scope-base、Task9 scratch、Task10+及external继续blocked。
+- Next transition：从exact reviewed Task8.7R tree重建Task8.8 exact11-owner closure，完成local freeze/full validation及fresh review `0/0/0`；在此之前新Task9 scope-base、Task9 scratch、Task10+及external继续blocked。
