@@ -56,6 +56,13 @@
 | F150 | round1只在issue/verify或first-owner早期检查permit window，prepare后到Authority commit前过期仍可推进execution head | S1 | design closed/user-approved；plan review pending | fixed commit在serialized lock内从private issue-event ledger重建permit，用Authority UTC clock强制`issued<=committed<=expires`；closed commit event/proof绑定digest+time，已commit后过期恢复只验historical committed time |
 | F151 | round2仍有三处把ordinal=1的exact first-reservation transition写成generic `reserve_attempt`，可把专用commit-event/permit/window-history分支误接到通用预留路径 | S2 | design fixed at `903deff` and user-approved；plan review pending | ordinal=1唯一kind=`reserve_first_e4_attempt`；generic `reserve_attempt`只允许已绑定permit/event的后续bound ordinal/replacement，且不得生成或接受first commit event、permit bind或window/history proof |
 | F152 | 用户批准的design与旧active plan不一致：旧Task14预签H0 permit，且无issue event、head-free intent、commit event/history proof的TDD步骤 | S2 | active plan rewritten；fresh `0/0/0` review pending | Task8.7 exact18/23实现全协议；8.8 exact11 refreeze；9仅六selector；12–15严格按C1/H0→H1→H2顺序且逐gate blocked |
+| F153 | `6051bfb`未冻结fresh unique40 schedule与两phase header | S1 | fix1 | Task9 fresh重建Task4 candidate；closed schedule/header artifacts绑定40/1/41 caps、prior0/1、phase IDs与null permits；Task12只消费这些 |
+| F154 | plan把commit event/time反向绑定precommit marker/candidate/state/ledger | S1 | fix1 | precommit bytes只绑定intent/core/heads；commit event单向引用candidate；postcommit proof/receipt才引用event/time，marker schema不变 |
+| F155 | Task8.8把11 owners误写成alphabetic order | S1 | fix1 | closure严格用`_STAGE_D_PROTOCOL_OWNER_PATHS` literal order；仅3-selector change array lexicographic |
+| F156 | plan缺authorization binding逐字段类型与issue append crash协议 | S1 | fix1 | exact9 closed object；descriptor/owner/mode/nlink/full-write/EINTR/fsync/restart deterministic replay/no-duplicate全部入TDD |
+| F157 | Task13 precheck过早称Task12初始Screen为H0 | S2 | fix1 | 初始仅dormant/unopened/null；Canary close+handoff首次建立H0 |
+| F158 | design/root仍称plan stale，未记录round0 review | S2 | fix1 | spec已user-approved；`6051bfb` FAIL `0/4/3`；fix1 non-authorizing/in progress |
+| F159 | Task8.7 final/8.8/9 gates缺可执行full/lock/mutation/raw/scope命令 | S2 | fix1 | 三gate固定env、module sets、full discovery、独立raw recompute与exact diff oracle |
 
 ## Current Decisions
 
@@ -112,6 +119,7 @@
 | D63 | first-reservation Authority commit在serialized lock内重建permit并以内部UTC clock决定有效性 | validity必须在execution-head advance的linearization point成立；commit event保存`committed_at_utc`，history proof因此可在后续expiry后安全恢复 |
 | D64 | first-reservation owner、intent、commit event与Authority transition统一使用exact `reserve_first_e4_attempt`；generic `reserve_attempt`只服务已绑定permit/event的后续bound reservations | 让ordinal=1专用commit-time validity与history-proof branch不可被通用transition alias绕过或误实现 |
 | D65 | 用户书面批准`903deff` design后，active plan按writing-plans改为逐Task exact files/interfaces、RED/run/minimal GREEN/verify/commit；plan review不授权runtime | 把closed protocol转成可审查执行序列，同时保持Task8.7/8.8/9及external gates分离 |
+| D66 | 接受`6051bfb` review `0/4/3`并仅做exact-five docs fix；Task9冻结fresh schedule/headers，first-reserve保持单向DAG，Task8.8恢复literal owner order，Authority issue复用单一crash-safe append TCB | 关闭H1–H4/M1–M3且不扩大runtime/external authority |
 
 ## Current Blockers
 
@@ -162,11 +170,8 @@
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
   prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- 用户已书面批准包含D60–D64的HEAD `903deff` design。Round1 commit `88a0ec2`的scoped review为`FAIL 0/2/0`，round2 commit
-  `f5cb5c0`进一步review为`FAIL 0/0/1`：F151指出三处first-reservation transition alias仍混用generic
-  `reserve_attempt`。本fix按D64统一exact `reserve_first_e4_attempt`并禁止generic kind进入专用commit/permit/window
-  proof分支。Active implementation plan现已按D65改写为non-authorizing review candidate；fresh plan review
-  `0/0/0`与后续Task8.7单独implementation授权前，runtime仍blocked。
+- 用户已批准`903deff` design；plan round0 `6051bfb` review FAIL `0/4/3`。当前仅D66 exact-five docs fix
+  authorized/in progress；fresh plan `0/0/0`及另行Task8.7授权前runtime仍blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。

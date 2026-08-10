@@ -21,10 +21,11 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** 用户已书面批准当前HEAD `903deff`所承载的最终design（包括
-issue event、head-free intent、commit-time event/history proof与`reserve_first_e4_attempt`时序）；本次只把该
-批准设计转写为可执行implementation plan。计划改写本身仍待fresh independent max review `0/0/0`，在此之前
-Task8.7/8.8/9 runtime/tests与全部external actions仍blocked。
+**Current plan-review status:** 用户已书面批准`903deff`所承载的最终design（包括 issue event、head-free
+intent、commit-time event/history proof与`reserve_first_e4_attempt`时序）。Plan rewrite round 0 `6051bfb`
+independent review为Critical/High/Medium=`0/4/3`；当前fix round 1是等待fresh `0/0/0` review的
+non-authorizing candidate。在review通过并另行取得Task8.7 implementation authorization前，Task8.7/8.8/9
+runtime/tests/evidence与全部external actions仍blocked。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -990,6 +991,24 @@ Critical/High/Medium=`0/0/0`前不得进入Task8.8。
   `algorithm, authorization_binding, event, issue_head, issued_at_utc, key_id, permit_id, previous_digest,
   record_digest, record_type, schema_version, signer_identity, single_use_nonce, unsigned_body_digest`.
   It does not advance the execution head. `issue_event_digest == record_digest`.
+- Its nested `authorization_binding` is an exact nine-field closed object in this lexicographic order and with
+  these exact types: `authority_contract_digest` (`sha256:` + 64 lowercase hex string),
+  `authorization_phase` (string `canary|screen`), `authorization_record_digest` (SHA-256 string),
+  `experiment_generation` (exact e4 string), `expires_at_utc` (UTC whole-second string
+  `YYYY-MM-DDTHH:MM:SSZ`), `host_binding_digest` (SHA-256 string), `ledger_header_digest` (SHA-256 string),
+  `schedule_digest` (SHA-256 string), `test_only` (exact bool, false in production). Missing/extra/reordered keys,
+  bool/int confusion, non-NFC strings and any drift from the signed body are rejected.
+- Issue-event persistence extends the existing `CompletionAuthorityLedger._serialized()` newline-delimited
+  canonical ledger protocol, not a parallel file writer. Under the fixed service-owned absolute parent it opens
+  the mutex and ledger descriptor-relative with `O_CLOEXEC|O_NOFOLLOW`, requires parent/leaf owner exact service
+  UID, modes 0700/0600, regular leaf, `st_nlink==1` and stable fd/name device+inode, reconstructs the complete
+  digest chain, and identifies the unique generation+phase+authorization namespace before append. The append is
+  the exact canonical event plus one LF; a complete-write loop retries `EINTR`, advances on short writes, rejects
+  zero progress, fsyncs the leaf, rechecks identity and exact size delta, and fsyncs the parent when the leaf is
+  first created. Crash before append leaves no event/permit; a partial/non-fsynced record makes restart validation
+  terminal fail-closed; a fully fsynced event before signing/response is recovered by namespace and reconstructs
+  the byte-identical body/envelope/id/nonce/time. Exact retry/replay returns that one event and envelope without a
+  duplicate append; foreign binding, second event or any event/id/nonce/head/key/signer drift is rejected.
 - The full `stage_d_e4_phase_permit_v1` envelope has exact fields
   `algorithm, issue_event_digest, key_id, record_type, schema_version, signature, signed_body, signer_identity`.
   Signature input is
@@ -1076,15 +1095,20 @@ Critical/High/Medium=`0/0/0`前不得进入Task8.8。
   permit_envelope_bytes_digest, record_type, schema_version, self_digest, single_use_nonce_digest, status`, with
   `record_type=stage_d_e4_phase_permit_consume_marker_v1`, version 1 and
   `status=consumed-before-authority-commit`; it contains no candidate digest.
-  Journal/marker/candidate/state/ledger cross-bind permit/event/intent/core/previous/reserved and the committed
-  event/time. The consume marker uses no-replace temp+hardlink publication with fsync at every required prefix.
-  Postcommit local publication recovery accepts only the fixed history proof; expiry after successful commit is
-  allowed, while prepare-before-expiry/commit-after-expiry is terminal fail-closed evidence.
+  The precommit marker, candidate and exact final state/ledger bytes bind only the already-known
+  permit/event/intent/core/previous/reserved chain; none contains or binds `commit_event_digest`,
+  `committed_at_utc` or a history proof. The commit event points one-way to candidate/intent/core/heads. Only after
+  Authority commit may the journal advance to `authority-committed` and fill its formerly joint-null
+  `commit_event_digest`/`committed_at_utc`; the read-only history proof and local recovery receipt then bind that
+  event/time without rewriting marker/candidate/state/ledger. The exact marker schema above is unchanged and gains
+  no candidate/event/time field. The marker uses no-replace temp+hardlink publication with fsync at every required
+  prefix. Postcommit local publication recovery accepts only the fixed history proof; expiry after successful
+  commit is allowed, while prepare-before-expiry/commit-after-expiry is terminal fail-closed evidence.
 
 **Focused command used after every microcycle**
 
 ```bash
-python3 -m unittest \
+PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
   tools.ghb_phase1b.tests.test_generation_contract \
   tools.ghb_phase1b.tests.test_auth_route \
   tools.ghb_phase1b.tests.test_authorization_packet \
@@ -1153,6 +1177,10 @@ python3 -m unittest \
 - [ ] Add RED schema/domain tests for every body/event/envelope/wire field above; cover wrong/missing/extra/order/
       type/version, signer/domain/key/signature, issue-event/head/binding drift, replay, expiry and test-only
       artifacts in production.
+- [ ] Add RED append tests for before-write crash, every partial-write prefix, `EINTR`, zero/short write, fsync
+      failure, durable-event-before-sign/response crash and restart/retry. Require deterministic byte-identical
+      response from the one fsynced event and no duplicate. Reject symlink/FIFO/non-regular leaf, wrong parent or
+      leaf owner/mode, `st_nlink!=1`, fd/name inode replacement, truncated/noncanonical tail and namespace drift.
 - [ ] Add RED API tests proving public callers cannot inject signer, key, head, clock, verifier, Authority,
       transport, socket, history or a duck/subclass object; private test seams require exact test Authority,
       temporary root and literal `allow_test_seam is True`.
@@ -1207,11 +1235,48 @@ python3 -m unittest \
 
 ### 8.7.6 Final lock and scope verification
 
-- [ ] Run the focused 23-module command and the repository full suite; expected PASS.
-- [ ] Run global lock/Formal hard-deny/mutation suites separately with Adapter, subprocess, socket, provider,
-      network and model spies; expected PASS and side effects exactly 0.
-- [ ] Verify `LIVE_SOL_HIGH_GENERATION == E3_SOL_HIGH_GENERATION`, exact 18/23 changed-file allowlists and no
-      diff in `generation_contract.py`, `frozen_inputs.py`, Task9 freeze tests, starter-pack or benchmark.
+- [ ] Export `TASK8_7_BASE` as the full lowercase 40-hex commit authorized as the Task8.7 starting tree; reject an
+      unset/abbreviated/non-commit value and record `git rev-parse "$TASK8_7_BASE^{tree}"` before any gate. Run the
+      exact focused 23-module command above with `PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0`, then run:
+
+      ```bash
+      : "${TASK8_7_BASE:?exact authorized Task8.7 base commit required}"
+      test "$(git rev-parse --verify "$TASK8_7_BASE^{commit}")" = "$TASK8_7_BASE"
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest discover \
+        -s tools/ghb_phase1b/tests -p 'test_*.py' -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
+        tools.ghb_phase1b.tests.test_external_execution_lock \
+        tools.ghb_phase1b.tests.test_formal_hard_deny \
+        tools.ghb_phase1b.tests.test_stage_d_security_regressions \
+        tools.ghb_phase1b.tests.test_e4_phase_security_mutations -v
+      ```
+
+      All commands must PASS with Adapter, subprocess, socket, provider, network and model spies at exactly 0.
+- [ ] Run the executable allowlist oracle below. `expected` is the union of the exact numbered 18 production and
+      23 test paths at the start of Task8.7; it must compare equal to the changed paths, not merely contain them.
+
+      ```bash
+      TASK8_7_BASE="$TASK8_7_BASE" python3 - <<'PY'
+      import os, subprocess
+      plan = open("docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md", encoding="utf-8").read()
+      task = plan.split("## Task 8.7", 1)[1].split("## Task 8.8", 1)[0]
+      production = task.split("**Files — production allowlist exact 18**", 1)[1].split("**Files — test allowlist exact 23**", 1)[0]
+      tests = task.split("**Files — test allowlist exact 23**", 1)[1].split("**Interfaces and exact artifacts**", 1)[0]
+      expected = {line.split("`", 2)[1] for line in (production + tests).splitlines() if "`tools/ghb_phase1b/" in line}
+      changed = set(subprocess.check_output(
+          ["git", "diff", "--name-only", os.environ["TASK8_7_BASE"], "--"], text=True
+      ).splitlines())
+      assert len(expected) == 41 and changed == expected, (sorted(expected - changed), sorted(changed - expected))
+      PY
+      test "$(PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+      from tools.ghb_phase1b import generation_contract as g
+      print(g.LIVE_SOL_HIGH_GENERATION == g.E3_SOL_HIGH_GENERATION)
+      PY
+      )" = True
+      git diff --exit-code "$TASK8_7_BASE" -- tools/ghb_phase1b/generation_contract.py \
+        tools/ghb_phase1b/frozen_inputs.py starter-pack experiments/generic-harness-benchmark
+      ```
+
 - [ ] Run `git diff --check`, inspect permit/intent/event/proof type consistency and search for stale
       `first_reservation_transaction_digest`, caller `permit_digest`, generic first
       `transition_kind="reserve_attempt"`, TODO/TBD/placeholder and secret material; expected no stale hit.
@@ -1236,19 +1301,20 @@ python3 -m unittest \
 
 Input is the exact Task8.7 implementation commit accepted by independent `0/0/0`; dirty worktree, unreviewed commit,
 or the historical Task8.6 `e8356e56` baseline is rejected. Read only Git object-database raw blobs with exact
-mode `100644` for these 11 sorted production owners:
+mode `100644`. The closure `files` array must use the literal `_STAGE_D_PROTOCOL_OWNER_PATHS` order already frozen
+in `frozen_inputs.py`, exactly as follows (it is deliberately not alphabetically sorted):
 
 ```text
-tools/ghb_phase1b/adapter.py
+tools/ghb_phase1b/external_execution_lock.py
+tools/ghb_phase1b/execution_ledger.py
+tools/ghb_phase1b/generation_termination.py
+tools/ghb_phase1b/completion_authority_service.py
 tools/ghb_phase1b/authority_deployment.py
 tools/ghb_phase1b/authority_deployment_cli.py
 tools/ghb_phase1b/authorization.py
-tools/ghb_phase1b/completion_authority_service.py
-tools/ghb_phase1b/coordinator.py
-tools/ghb_phase1b/execution_ledger.py
-tools/ghb_phase1b/external_execution_lock.py
-tools/ghb_phase1b/generation_termination.py
 tools/ghb_phase1b/live_boundary.py
+tools/ghb_phase1b/coordinator.py
+tools/ghb_phase1b/adapter.py
 tools/ghb_phase1b/transport_canary.py
 ```
 
@@ -1257,10 +1323,12 @@ The canonical closure record stays non-self-referential. The tracked artifact ex
 selector_owner_paths`; it contains no own commit/tree/OID. The partition is exact 8 immutable owners
 (`external_execution_lock.py, execution_ledger.py, generation_termination.py,
 completion_authority_service.py, authority_deployment.py, authority_deployment_cli.py, adapter.py,
-transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.py, coordinator.py`).
+transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.py, coordinator.py`), each partition
+retaining the literal owner-order projection. Only Task9's three-entry selector-change array is independently sorted
+lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py`.
 
 - [ ] Add RED tests that recompute all 11 entries from the exact reviewed Task8.7 tree and reject worktree bytes,
-      wrong mode/type/path/order/OID, missing/extra owner, symlink, historical Task8.6 baseline and any artifact
+      wrong mode/type/path/literal-order/OID, missing/extra owner, alphabetic reordering, symlink, historical Task8.6 baseline and any artifact
       carrying its own commit/tree/OID.
 - [ ] Add a nested owner-constant mutation and prove the raw-blob digest changes; add a second implementation
       recompute that shares neither production parser nor emitted record object.
@@ -1269,9 +1337,49 @@ transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.p
 - [ ] Minimally extend `frozen_inputs.py` only as required to read the explicit commit tree and emit canonical
       record/digest; do not add launcher/API-digest/reflective imports or treat emitter output as trusted evidence.
 - [ ] Generate the six-field tracked artifact from the exact reviewed Task8.7 commit tree.
-- [ ] Run the focused test, full repository suite, global-lock/Formal deny suites, and independent recompute;
-      expected PASS and runtime side effects 0.
-- [ ] Run `git diff --check`; verify exact Task8.8 scope, exact 11/8/3 sets, no source switch and no external action.
+- [ ] Set `TASK8_7_REVIEWED_COMMIT` to the full lowercase reviewed Task8.7 commit and
+      `TASK8_7_REVIEWED_TREE` to its exact tree; reject unset/abbreviated/unreviewed/mismatched inputs. Run this
+      exact gate (the named independent test parses raw `git cat-file` bytes without importing/calling the
+      production closure emitter):
+
+      ```bash
+      : "${TASK8_7_REVIEWED_COMMIT:?reviewed Task8.7 commit required}"
+      : "${TASK8_7_REVIEWED_TREE:?reviewed Task8.7 tree required}"
+      test "$(git rev-parse --verify "$TASK8_7_REVIEWED_COMMIT^{commit}")" = "$TASK8_7_REVIEWED_COMMIT"
+      test "$(git rev-parse "$TASK8_7_REVIEWED_COMMIT^{tree}")" = "$TASK8_7_REVIEWED_TREE"
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
+        TASK8_7_REVIEWED_COMMIT="$TASK8_7_REVIEWED_COMMIT" TASK8_7_REVIEWED_TREE="$TASK8_7_REVIEWED_TREE" \
+        python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
+        TASK8_7_REVIEWED_COMMIT="$TASK8_7_REVIEWED_COMMIT" TASK8_7_REVIEWED_TREE="$TASK8_7_REVIEWED_TREE" \
+        python3 -m unittest \
+        tools.ghb_phase1b.tests.test_frozen_inputs.Task88ProtocolClosureTests.test_independent_git_object_recompute -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest discover \
+        -s tools/ghb_phase1b/tests -p 'test_*.py' -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
+        tools.ghb_phase1b.tests.test_external_execution_lock \
+        tools.ghb_phase1b.tests.test_formal_hard_deny \
+        tools.ghb_phase1b.tests.test_stage_d_security_regressions \
+        tools.ghb_phase1b.tests.test_e4_phase_security_mutations -v
+      ```
+
+      Expected PASS with exact literal 11-owner order, exact 8/3 projection, `LIVE=e3`, global/Formal locks and
+      runtime side effects 0.
+- [ ] Run the exact scope/diff gate:
+
+      ```bash
+      git diff --check
+      git diff --name-only "$TASK8_7_REVIEWED_COMMIT" -- | sort > /tmp/task8-8.actual
+      printf '%s\n' docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json \
+        findings.md progress.md task_plan.md tools/ghb_phase1b/frozen_inputs.py \
+        tools/ghb_phase1b/tests/test_frozen_inputs.py | sort > /tmp/task8-8.expected
+      diff -u /tmp/task8-8.expected /tmp/task8-8.actual
+      git diff --exit-code "$TASK8_7_REVIEWED_COMMIT" -- tools/ghb_phase1b/generation_contract.py \
+        starter-pack experiments/generic-harness-benchmark
+      ```
+
+      Also scan the tracked artifact recursively for own commit/tree/OID fields and reject a source switch or any
+      external action.
 - [ ] Obtain independent max review C/H/M=`0/0/0`; otherwise stop before Task9.
 - [ ] Commit exact reviewed baseline as `docs(stage-d): freeze postmigration protocol closure`.
 - [ ] Record that commit OID and `commit^{tree}` in the ignored Task8.8 report for Task9 review input only; never
@@ -1296,13 +1404,79 @@ transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.p
 - Modify: `tools/ghb_phase1b/tests/test_manifest.py`
 - Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
 - Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
-- Modify exactly one: `tools/ghb_phase1b/tests/test_frozen_inputs.py`
-- Or create exactly one instead: `tools/ghb_phase1b/tests/test_task9_freeze.py`
+- Create exactly one independent freeze gate: `tools/ghb_phase1b/tests/test_task9_freeze.py`
+- Create: `docs/superpowers/scripts/stage_d_e4_task9_freeze.py` — artifact generator only, outside production closure
 - Create: `docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json`
+- Create: `docs/superpowers/evidence/stage-d-e4-task9-screen-schedule-freeze.json`
+- Create: `docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json`
+- Create: `docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json`
 - Modify: `task_plan.md`
 - Modify: `findings.md`
 - Modify: `progress.md`
 - Modify ignored: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-9-report.md`
+
+**Exact schedule and ledger-header freeze contracts**
+
+All four Task9 JSON artifacts use UTF-8 canonical JSON with `sort_keys=True,separators=(",",":"),
+ensure_ascii=False,allow_nan=False` and no trailing LF. The generator must call
+`build_candidate_screen_schedule(generation=E4_SOL_HIGH_GENERATION,tasks=DEFAULT_TASKS,arms=DEFAULT_ARMS)`, validate
+the returned value with `validate_candidate_screen_schedule`, and compare its exact canonical bytes with a second
+fresh reconstruction. It must not accept a candidate file, cached object or previous artifact as input.
+
+`stage-d-e4-task9-screen-schedule-freeze.json` is exact
+`stage_d_e4_task9_screen_schedule_freeze_v1`, version exact integer 1, with lexicographic fields:
+
+```text
+authorization_phase
+candidate_schedule
+candidate_schedule_record_digest
+experiment_generation
+record_type
+schedule_digest
+schema_version
+self_digest
+slot_count
+```
+
+`authorization_phase=screen`, generation is exact e4, and `slot_count=40`. `candidate_schedule` is the exact fresh
+Task4 `stage_d_screen_candidate_schedule_v1` object; its existing `candidate-not-finally-frozen` marker is retained
+as source provenance while this outer reviewed record is the final freeze. Its 40 slots must be unique and retain
+the Task4 task-major `DEFAULT_TASKS` then `DEFAULT_ARMS` order and exact decision-contract bytes.
+`candidate_schedule_record_digest` hashes the full nested canonical object, `schedule_digest` equals the nested
+validated schedule digest, and `self_digest` hashes the outer exact object with only `self_digest` omitted.
+
+Each `*-ledger-header.json` is exact `stage_d_e4_task9_ledger_header_freeze_v1`, version exact integer 1, with
+lexicographic fields:
+
+```text
+authorization_phase
+first_reservation_intent_digest
+issue_event_digest
+ledger_header
+ledger_header_digest
+permit_consume_marker_self_digest
+permit_digest
+phase_id
+phase_state
+record_type
+schema_version
+self_digest
+```
+
+The nested `ledger_header` is the existing exact `stage_d_generation_phase_execution_ledger_header_v1` closed
+object. `ledger_header_digest` equals its validated `self_digest`; outer `self_digest` hashes the outer object with
+only itself omitted. Both outer records have `phase_state=unopened` and the four permit/issue/intent/marker fields
+exact JSON null. Canary is exact phase/ID `canary` /
+`ghb-stage-d-g10-gpt-5p6-sol-high-e4/canary`, one exact slot
+`ghb-stage-d-g10-gpt-5p6-sol-high-e4/canary/1`, phase cap 1, prior generation count 0, attempt cap 1 and replacement
+cap 0. Screen is exact phase/ID `screen` / `ghb-stage-d-g10-gpt-5p6-sol-high-e4/screen`, the exact 40 frozen slot
+IDs from the schedule artifact, phase cap 40, prior generation count 1, attempt cap 80 and replacement cap 1.
+Both nested headers have `generation_model_call_cap=41`, `dormant_only=true`; Screen `schedule_digest` equals the
+schedule freeze value, while Canary digest is independently rebuilt from exact canonical
+`{"authorization_phase":"canary","schedule_slots":["ghb-stage-d-g10-gpt-5p6-sol-high-e4/canary/1"]}`.
+Missing/extra/order/type/version/digest/slot/cap/prior/phase-ID/nullability drift is a hard failure. Task12 may consume
+only these three reviewed schedule/header artifacts and must reconstruct and revalidate them; it may not rebuild
+from an unreviewed worktree candidate or trust artifact claims without recomputation.
 
 **Exact-eight contract**
 
@@ -1324,26 +1498,100 @@ The first two fields must equal the reviewed Task8.8 commit and `commit^{tree}`;
 must equal its next two fields. Eight immutable owner raw blobs must be byte-identical to Task8.8. The three selector
 entries are closed canonical JSON
 `[{path,before_size,before_sha256,after_size,after_sha256}]`, lexicographically sorted by path, UTF-8 canonical
-JSON and SHA-256. Baseline and post-switch closure records/digests are both bound but are not required to be equal.
+JSON and SHA-256. Their exact path order is `tools/ghb_phase1b/authorization.py`,
+`tools/ghb_phase1b/coordinator.py`, `tools/ghb_phase1b/live_boundary.py`; this lexicographic change-array order is
+the only order that differs from `_STAGE_D_PROTOCOL_OWNER_PATHS`. Baseline and post-switch closure records/digests
+are both bound but are not required to be equal.
 The artifact cannot include its own staged tree, post-switch tree, freeze commit or any indirect own identity.
 
 - [ ] RED: update only the six paired test modules plus the chosen single freeze-test module to require e4 public
       selectors/aliases, retain explicit historical e3 parsers, and reject mixed generation/V2/V3 objects.
 - [ ] RED: require exact reviewed Task8.8 commit/tree provenance, 8 immutable zero diff, exact 3 selector changes,
       exact-eight schema and independent raw-blob recompute. Reject wrong/unreviewed baseline commit, commit/tree
-      mismatch, record from another tree, missing/extra/reordered selector entry and any own-OID field.
-- [ ] Run the exact seven test modules; expected failure because `LIVE` and aliases still select e3.
+      mismatch, record from another tree, literal owner-order drift, missing/extra/reordered selector entry and any
+      own-OID field.
+- [ ] RED in `test_task9_freeze.py`: independently rebuild the Task4 candidate and both exact headers; reject a
+      trusted/cached candidate, non-unique/not-40/task-arm reorder, slot/decision-contract drift, wrong phase ID,
+      cap/prior/generation/null-permit drift, unknown/missing/reordered field and every digest mismatch.
+- [ ] Run the exact seven test modules with reviewed Task8.8 commit/tree environment; expected failure because
+      `LIVE` and aliases still select e3 and the three freeze artifacts do not exist.
 - [ ] GREEN: change only the six production selectors/aliases; do not change deep V3 logic, ledger, Authority,
       adapter, transport, closure machinery or any other runtime/test file.
-- [ ] Generate the exact-eight tracked artifact from the reviewed Task8.8 tree and the staged six-selector result.
-- [ ] Run the exact seven tests, full repository suite, global-lock/Formal deny/mutation suites and a separate
-      raw-blob recompute; expected PASS, `LIVE=e4`, e3 historical-only, authority execution still locked and
-      side effects 0.
+- [ ] Before the source switch, add the generator and all RED/freeze tests. Then make the six selector changes the
+      last runtime/test edit. Set the two environment variables to the full lowercase independently reviewed
+      Task8.8 commit and its exact tree, and generate all four artifacts:
+
+      ```bash
+      : "${TASK8_8_REVIEWED_COMMIT:?reviewed Task8.8 commit required}"
+      : "${TASK8_8_REVIEWED_TREE:?reviewed Task8.8 tree required}"
+      test "$(git rev-parse --verify "$TASK8_8_REVIEWED_COMMIT^{commit}")" = "$TASK8_8_REVIEWED_COMMIT"
+      test "$(git rev-parse "$TASK8_8_REVIEWED_COMMIT^{tree}")" = "$TASK8_8_REVIEWED_TREE"
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 \
+        docs/superpowers/scripts/stage_d_e4_task9_freeze.py \
+        --source-root "$PWD" --task8-8-commit "$TASK8_8_REVIEWED_COMMIT" \
+        --task8-8-tree "$TASK8_8_REVIEWED_TREE" \
+        --output-dir docs/superpowers/evidence
+      ```
+
+      The script refuses dirty selector/index drift, validates the staged tree without storing its OID, rebuilds
+      the candidate rather than reading one, writes canonical bytes atomically, and performs no import-time or
+      external side effect.
+- [ ] Run the exact final gate and independent raw-object/artifact recompute:
+
+      ```bash
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
+        TASK8_8_REVIEWED_COMMIT="$TASK8_8_REVIEWED_COMMIT" TASK8_8_REVIEWED_TREE="$TASK8_8_REVIEWED_TREE" \
+        python3 -m unittest \
+        tools.ghb_phase1b.tests.test_generation_contract \
+        tools.ghb_phase1b.tests.test_auth_route \
+        tools.ghb_phase1b.tests.test_authorization_packet \
+        tools.ghb_phase1b.tests.test_manifest \
+        tools.ghb_phase1b.tests.test_live_boundary \
+        tools.ghb_phase1b.tests.test_coordinator \
+        tools.ghb_phase1b.tests.test_task9_freeze -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
+        TASK8_8_REVIEWED_COMMIT="$TASK8_8_REVIEWED_COMMIT" TASK8_8_REVIEWED_TREE="$TASK8_8_REVIEWED_TREE" \
+        python3 -m unittest \
+        tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.test_independent_raw_git_and_artifact_recompute -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest discover \
+        -s tools/ghb_phase1b/tests -p 'test_*.py' -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
+        tools.ghb_phase1b.tests.test_external_execution_lock \
+        tools.ghb_phase1b.tests.test_formal_hard_deny \
+        tools.ghb_phase1b.tests.test_stage_d_security_regressions \
+        tools.ghb_phase1b.tests.test_e4_phase_security_mutations -v
+      ```
+
+      Expected PASS, `LIVE=e4`, e3 historical-only, authority execution still locked and all Adapter/subprocess/
+      socket/provider/network/model side effects exactly 0.
 - [ ] Verify exact 8 immutable owner byte zero-diff and exact 3 selector canonical diff; fail on any fourth owner
       mutation even if the resulting closure digest is internally consistent.
 - [ ] Make the source switch the last runtime/test edit. After that point run only read-only checks and docs/report
       updates; any runtime/test byte change invalidates the freeze and restarts Task9.
-- [ ] Run `git diff --check`, exact-scope scan, tracked-artifact recursive own-identity scan and secret scan.
+- [ ] Run `git diff --check`, tracked-artifact recursive own-identity scan, secret scan, and this exact scope oracle:
+
+      ```bash
+      git diff --name-only "$TASK8_8_REVIEWED_COMMIT" -- | sort > /tmp/task9.actual
+      printf '%s\n' \
+        docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json \
+        docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json \
+        docs/superpowers/evidence/stage-d-e4-task9-screen-schedule-freeze.json \
+        docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json \
+        docs/superpowers/scripts/stage_d_e4_task9_freeze.py findings.md progress.md task_plan.md \
+        tools/ghb_phase1b/auth_route.py tools/ghb_phase1b/authorization.py \
+        tools/ghb_phase1b/coordinator.py tools/ghb_phase1b/generation_contract.py \
+        tools/ghb_phase1b/live_boundary.py tools/ghb_phase1b/manifest.py \
+        tools/ghb_phase1b/tests/test_auth_route.py tools/ghb_phase1b/tests/test_authorization_packet.py \
+        tools/ghb_phase1b/tests/test_coordinator.py tools/ghb_phase1b/tests/test_generation_contract.py \
+        tools/ghb_phase1b/tests/test_live_boundary.py tools/ghb_phase1b/tests/test_manifest.py \
+        tools/ghb_phase1b/tests/test_task9_freeze.py | sort > /tmp/task9.expected
+      diff -u /tmp/task9.expected /tmp/task9.actual
+      git diff --exit-code "$TASK8_8_REVIEWED_COMMIT" -- tools/ghb_phase1b/adapter.py \
+        tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
+        tools/ghb_phase1b/completion_authority_service.py tools/ghb_phase1b/execution_ledger.py \
+        tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/generation_termination.py \
+        tools/ghb_phase1b/transport_canary.py starter-pack experiments/generic-harness-benchmark
+      ```
 - [ ] Obtain independent max source/freeze review C/H/M=`0/0/0`; otherwise do not commit or proceed.
 - [ ] Commit as `feat(stage-d): freeze e4 source candidate`; write the resulting freeze commit/tree association
       only to the ignored non-authoritative Task9 report.
@@ -1459,7 +1707,10 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 and modify only `task_plan.md`, `findings.md`, `progress.md` for repository state. Host artifacts stay under the approved host root；不得记录密码、
 token、private key或socket secret。输入必须固定为Task11 reviewed pushed commit/tree、
-host identity、same fixed root、pinned different-UID Authority contract、e4 schedule/header与Task9 frozen source。
+host identity、same fixed root、pinned different-UID Authority contract、Task9 exact source freeze以及以下三个
+reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
+`stage-d-e4-task9-canary-ledger-header.json`、`stage-d-e4-task9-screen-ledger-header.json`。Task12只消费并独立
+重算这三份artifact；禁止从Task4/worktree重新build、接受替代path或另造schedule/header。
 
 **Produces**
 
@@ -1505,8 +1756,11 @@ runtime/tests remain byte-identical.
 reserve_first_e4_attempt prepare/commit C1->C2 -> local publish/history recovery -> exactly one Canary call ->
 receipt/review -> close/finalize -> handoff to Screen unopened H0`.
 
-- [ ] Verify Task12 active-state/Canary C1/Screen H0, null Canary permit, exact authorization/schedule/header/host,
-      global call count 0, no reservation/journal/marker and current pinned Authority heads.
+- [ ] Verify Task12 active-state/Canary C1 and the Screen namespace exactly as Task12 initially published it:
+      dormant/unopened, all permit/issue/intent/marker fields null, phase count 0 and byte/digest-equal to the frozen
+      Task9 Screen header. Do not call this initial namespace `H0`; exact `H0` is established for the first time by
+      the reviewed Canary close/finalize + handoff at this Task's end. Also verify exact authorization/schedule/
+      header/host, global call count 0, no reservation/journal/marker and current pinned Authority heads.
 - [ ] RED/read-only negative matrix on frozen interfaces: pre-open/foreign-head permit, wrong phase/schedule/header/
       host/authorization, expired/replayed/duck permit, generic first `reserve_attempt`, direct digest/verifier,
       missing issue event, and any effects before lock/current-head checks must all reject with side effects 0.

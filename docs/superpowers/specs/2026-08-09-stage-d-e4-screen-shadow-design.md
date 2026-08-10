@@ -2,10 +2,10 @@
 
 **Date:** 2026-08-09
 
-**Status:** Conceptual architecture approval received; reservation-history written-spec transition-alias fix is a
-non-authorizing placeholder pending fresh Critical/High/Medium=`0/0/0` review.
-Active implementation plan Task14/15 is stale/non-authoritative pending rewrite; Task8.7/8.8/9 runtime/tests and
-external execution remain blocked.
+**Status:** Written specification approved by the user at `903deff`. Active implementation-plan rewrite round 0
+(`6051bfb`) received independent Critical/High/Medium=`0/4/3`; fix round 1 is a non-authorizing docs-only candidate
+in progress. Task8.7/8.8/9 runtime/tests/evidence and all external execution remain blocked pending a fresh plan
+review at `0/0/0` and a separate implementation authorization.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -1376,18 +1376,19 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-本次 reservation-history transition-alias written-design fix 只允许修改本 active design、根三与 ignored
-`task-9-prerequisite-plan-fix-report.md`。Active implementation plan Task14/15 的 pre-open permit顺序已明确
-stale/non-authoritative，但本次保持逐字节只读；须等用户review本written spec后再单独授权rewrite/review。
-Task 8.7/8.8/9 的 runtime/tests/evidence仍须另行逐任务授权；本提交不授权任一implementation或external action。
+用户已批准本 written spec；active implementation plan round 0 `6051bfb` 的独立评审为
+Critical/High/Medium=`0/4/3`。当前 fix round 1 只允许修改 active plan、本设计的 status/本节
+plan-authority wording、根三与 ignored `task-9-prerequisite-plan-fix-report.md`。它是等待 fresh `0/0/0`
+plan review 的 non-authorizing candidate；Task8.7/8.8/9 runtime/tests/evidence仍须在plan review通过后另行授权，
+Task10+与所有push、host、Authority、permit、Canary、Screen/model外部动作仍blocked。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
 结论是没有未定义placeholder；issue event只推进audit tail而不推进execution head；first-reservation
 intent只用prepare前head-free fields，core→prepare→candidate→commit→proof单向；首次commit在Authority serialized
 lock内重验issue event/permit与window；已commit过期恢复只走fixed historical op。Active plan/runtime/tests
-保持read-only。该自审只说明written spec内部闭合，不能代替fresh review或
-未来独立plan/implementation review。
+中仅active plan可按本轮授权修订，runtime/tests保持read-only。该自审只说明written spec内部闭合，不能代替
+fresh plan review或未来独立implementation review。
 
 ## 12. 用户/运维唯一不可代理材料
 
