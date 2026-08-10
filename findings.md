@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.7 final plan fix round5 authorized/in progress after commit `83fe20b` review FAIL C/H/M=`0/1/0`；Task8.7/8.8/9 runtime/tests remain blocked；external actions blocked；Provider/model calls=0
+- Authority：permit-after-open architecture conceptually approved；written spec awaiting user review；active implementation plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime/tests and external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -50,6 +50,7 @@
 | F144 | round2仍沿用creation-time permit digest，Task12尚未签permit却必须建双ledger；若预置未来permit则越过Task13/14，若留null则现有first reserve equality无法绑定 | S1 | docs fix round3 | v1 null只允许empty/no-reservation；Task12/initial-release/handoff保持null；已签permit只在first reserve Authority transaction原子绑定且永久immutable |
 | F145 | round3虽延迟digest绑定，但public `reserve_attempt(..., permit_digest=...)`仍让caller可跳过sealed permit验证/消费；null state又与恢复journal禁止语句冲突 | S1 | docs fix round4 | exact closed `E4PhasePermit`；唯一first owner内部重验/派生digest/consume once；private capability primitive + bound steady owner；唯一exact journal recovery例外 |
 | F146 | round4 sealed owner仍未定义可机械复算的signed permit body/envelope、固定Authority issue/verify TCB、permit artifact与durable consume-marker lifecycle | S1 | final docs fix round5 | exact closed body/envelope/domain/full-envelope digest；pinned专用Authority ops；three-slot readonly permit；fixed sibling/journal/marker schema与no-replace every-prefix recovery |
+| F147 | round5让Task14在Screen尚为H0/unopened时签permit，再让Task15 open到H1；signed current-head因此必然stale，且postcommit H2恢复若复用fresh verifier会错误要求current回到issue-head H1 | S1 | conceptual architecture approved；written spec awaiting review | Task14 authorization-only且保持H0；Task15 fixed open H0→H1后即时issue/verify/seal exact H1 permit，再first-reserve H1→H2；postcommit由Authority append/history证明H1 previous→same candidate H2，不接受caller head/mode/verifier |
 
 ## Current Decisions
 
@@ -100,6 +101,7 @@
 | D57 | production call order固定为authorization signed record→live-boundary exact seal→coordinator opaque pass-through→ledger unique first owner | caller无法传digest/verifier/derived binding或以duck/subclass自证permit |
 | D58 | 单一sealed reservation-owner closure独占private digest capability；first path consume once，bound path只读ledger digest；null只允许exact first-journal recovery | 分离首次authorization consumption与后续reservation，同时使crash replay不产生第二ordinal/consume |
 | D59 | phase permit只由pinned CompletionAuthority closed issue/verify operations产生/验证；consume evidence是fixed final marker+journal+dir fsync，不是temp/`O_EXCL`存在 | 关闭caller signer/transport/key注入并让每个crash prefix从saved canonical bytes唯一恢复；transaction digest避免marker/candidate fixed point |
+| D60 | 采用approved `H0→H1→H2`：Task14只做risk/issuance authorization；Task15先open，再签验/封H1 permit，再first reserve；postcommit恢复证明append history而非current==signed head | 消除pre-open permit必然stale与postcommit current-head矛盾，同时保留open和first-reserve两个可独立持久/review的Authority transaction |
 
 ## Current Blockers
 
@@ -149,7 +151,10 @@
 - Task8.7 plan-fix round4 commit `83fe20b` review FAIL `0/1/0`：permit record/signer/verifier/transport与durable
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
-  prefix recovery；fresh round5 review若仍非`0/0/0`则停止并请求architecture裁决。
+  prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
+- 用户已conceptually approve D60。当前只把该架构写入active design；active implementation plan Task14/15的旧
+  `Task14 issue @ H0 -> Task15 open H1` 顺序明确stale/non-authoritative且本轮不修改。书面spec尚待用户review，
+  Task8.7 runtime与plan rewrite均未授权。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -158,11 +163,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7 final docs fix round5 authorized/in progress after `83fe20b` review FAIL `0/1/0`；Task8.7/8.8/9 runtime blocked；external blocked。
+- Current phase：permit-after-open conceptual architecture approved；written spec awaiting user review；active plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime blocked；external blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-history-retained / Task8.7-plan-fix-round5-authorized-in-progress / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
-- Next safe action：完成当前Task8.7 final docs fix round5与independent review；非`0/0/0`则停止并请求architecture裁决；PASS后Task8.7、Task8.8、Task9依次单独授权/review，
-  任一未`0/0/0`不得进入后继，更不得把source qualification当作Authority release。
+- Current authority：`Task8.6-history-retained / permit-after-open-written-spec-review-pending / active-plan-rewrite-not-authorized / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
+- Next safe action：用户review written spec；通过后另行授权active plan Task14/15 rewrite/review。新plan未完成前不得实施Task8.7或进入Task8.8/9，更不得把source qualification当作Authority release。
 
 ## Historical provenance
 

@@ -2,8 +2,8 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task 8.7 plan-fix round4 commit `83fe20b` review FAIL C/H/M=`0/1/0`; controller-authorized
-final docs fix round5 in progress, Task8.7/8.8/9 runtime/tests and external execution blocked
+**Status:** Conceptual architecture approval received; written spec awaiting user review. Active implementation plan
+Task14/15 is stale/non-authoritative pending rewrite; Task8.7/8.8/9 runtime/tests and external execution remain blocked.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -94,7 +94,7 @@ host deploy + bounded Home + Completion Authority state release (Task 12)
 fresh one-time Canary permit -> 1 Canary (Task 13)
         |
         v
-short-lived operator risk acceptance + independent review + Screen permit (Task 14)
+short-lived operator risk acceptance + independent review + issuance authorization only (Task 14)
         |
         v
 40 Screen shadow trials + independent review (Task 15)
@@ -331,7 +331,7 @@ closed/finalized Canary ledger、Task12 已预置的 dormant/unopened Screen led
 v2 与 current external anchor。Handoff 后 Screen 只变为 selected/active ledger，`phase_state` 仍 exact `unopened`；
 Task15 才能用冻结的 `open_execution_phase` transition 打开它。Task13 不创建第二个 Screen ledger、不签发 Screen
 permit，也不把 Canary state 跨 phase 复用。Screen ledger 的 `permit_digest` 在 handoff before/core/final/active-state
-semantic 中必须 exact null；handoff 不能提前绑定 Task14 尚未签发的 permit。
+semantic 中必须 exact null；handoff 不能提前绑定任何 Screen permit，Task14 也无签发权限。
 
 所有下列 object 都是 closed JSON object。Canonical bytes 统一为 UTF-8
 `json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")`，无 BOM/
@@ -666,7 +666,8 @@ review、readiness 和 permit 是四个不同对象，任一都不自动产生 u
 | Formal | `operator-risk-acceptance` | exact Screen report + independent Screen review | pure packet validation only; execution hard-denied | 0 executable this round |
 
 Canary 与 Screen 必须使用不同 authorization domain、nonce registry、phase scope 和 permit。Canary PASS
-不自动签发 Screen。Screen 的 permit 签发、验证、消费需明确用户授权，并绑定 exact pushed commit、host
+不自动签发 Screen。Task14 只建立 Screen risk/issuance authorization；Screen permit 必须由 Task15 在 Screen
+phase 已打开后即时签发、验证、封装并在 first reservation 消费。签发、验证、消费需明确用户授权，并绑定 exact pushed commit、host
 evidence、Authority attestation 和 risk record。Formal 本轮没有 permit issuer/consumer：仅允许 side-effect-
 free bundle/packet parser/validator；所有 public、CLI、operator/coordinator Formal 入口必须在 permit
 consumption、execution-ledger reservation 和 `Popen` 之前机械拒绝 `formal-disabled-this-round`。
@@ -700,6 +701,42 @@ null；handoff 只把 Screen 变为 selected/active/unopened，Task15 open trans
 不允许在已有 attempt/reservation、phase-local 调用计数非零、closed phase 或已绑定 permit 的
 revision 中重新出现。唯一恢复态例外是下文已完整 fsync 的 first-reservation journal；它不是可创建新
 reservation 的 steady null state。
+
+### 8.1 Phase-open、permit 与 first reservation 的唯一 head 状态机
+
+以下 `H0/H1/H2` 是同一 Completion Authority append-only execution chain 的 exact digest，不是 caller
+参数、local alias 或可选择的 recovery mode：
+
+`H*` 特指 `current_external_monotonic_head`，不等同于 wire common response 的 append-only audit
+`ledger_head`。Fixed issue/verify 可以向同一 Authority audit history追加 exact permit events并推进 audit
+`ledger_head`，但不得改变 execution head `H1`；envelope body绑定的`authority_current_head`始终是execution head。
+Recovery同时核对audit event顺序/digests与execution prepare/commit chain，禁止把两种head互换。
+
+| state | Authority 与 Screen state | 唯一允许的下一步 |
+|---|---|---|
+| `H0` | successful Canary close/finalize 与 `handoff_canary_to_screen` 已完整提交/发布；Screen selected/active 但 `phase_state=unopened`，ledger exact null/empty/ordinal=1，permit/first-reservation journal/consume marker/transaction 均 null/absent | Task14 只能完成 short-lived risk review 与 issuance authorization；它不调用 `open_execution_phase`，不调用 phase-permit issue/verify，不创建 envelope/marker/journal，也不推进 execution head |
+| `H1` | Task15 的 fixed `open_execution_phase` transaction 已从 exact `H0` prepare/commit，并已完成或 byte-identical recovery 全部 local publication；Screen exact `phase_state=open`，仍为 null/empty/ordinal=1，current Authority head exact `H1` | Task15 立即通过 fixed pinned Authority issue/verify operations 取得只绑定 `H1` 的 exact Screen envelope，由 `live_boundary` seal；任何其他 execution-head transition 插入即使该 permit stale |
+| `H2` | first `reserve_first_e4_attempt` 以 envelope signed issue-head `H1` 作为 exact prepare previous head，唯一 candidate 保留 reserved next `H2`，consume marker 已 durable，Authority commit 从 `H1` 推进到 `H2`，ordinal=1/final ledger/state 已发布或处于同 transaction recoverable prefix | 只允许完成同 transaction publish 或进入 bound steady reservation；不得再用 envelope head 与 current head 直接相等作为 postcommit recovery 条件 |
+
+Task15 顺序固定为 `Task14 reviewed issuance authorization @ H0 -> open H0→H1 -> issue+verify exact H1 ->
+live-boundary seal -> first-reserve prepare/commit H1→H2`。Open 必须先完成其 Authority commit 与全部 local
+publication/recovery，才可发起 issue；issue/verify/seal 与 first reserve 必须在同一短窗口内连续发生。若其间
+current head 不再为 `H1`，拒绝该 permit 且不自动重签、降级或重开 phase。
+
+Task14 不得预签 `H0` permit。任何 pre-open envelope，或任何 envelope signed
+`authority_current_head=H0` 在 Screen 已 open at `H1` 后进入 authorization/boundary/reservation，必须由 earliest
+local phase/head check 在 pinned Authority issue/verify、journal、marker、ordinal、Adapter、Guard、`Popen`、provider 或
+network 前拒绝；Authority call/mutation 及全部下游 effect spies 均为0。该负例不能通过 caller-supplied head、
+`mode=recovery`、verifier callback 或重签解释为合法。
+
+Canary 采用同一 ordering，不是例外：Task12 initial release 先把 Canary phase 完整打开并发布；Task13 才在该
+已打开 phase 的 exact current head（记作 `C1`）即时 issue/verify/seal Canary permit，first reservation 以 `C1`
+为 previous 并推进到唯一 `C2`。在 Canary open 之前签发的 permit 同样全 effect=0 拒绝；postcommit publish recovery
+同样用下述 Authority append/history chain 证明 `C1→C2`，不要求 current 仍等于 `C1`。
+
+采用该两事务设计而不采用以下替代：预签 `H0` 再对 head drift 特判会破坏 signed current-head binding；把
+open、issue 与 reserve 合成一个超大调用会混合 Task14 issuance authorization、phase state transition 与一次性消费，
+使每个 durable crash 边界不可独立 review。固定 `H0→H1→H2` 保留职责分离，并让每条边可由 Authority history 机械重算。
 
 Task8.7 新增 exact `stage_d_e4_phase_permit_v1`。所有 JSON 使用 UTF-8、无 BOM/换行、
 `sort_keys=True / separators=(",", ":") / ensure_ascii=False / allow_nan=False`；只允许 exact JSON
@@ -756,7 +793,7 @@ signer 与 body 都受签名保护。`permit_digest` 唯一定义为
 production wrapper 冻结专用 closed
 `issue_e4_phase_permit`/`verify_e4_phase_permit` operations：issue request 不接受 issued time、nonce、permit id、
 signer、key、algorithm、signature、verifier、transport/socket 或 Authority object，而由 different-UID service
-在核对 expected current execution head、closed authorization/schedule/header/host bindings 后生成 time/nonce/id、
+在核对 internally read current execution head、closed authorization/schedule/header/host bindings 后生成 time/nonce/id、
 签名并返回 canonical envelope bytes；verify request 只接受 exact envelope bytes，并在 service 端重验 schema、
 domain/key/signature/window/current head/replay。Wrapper只能取得 `get_completion_authority()` 返回的 exact concrete
 `ExternalCompletionAuthority`，以compile-time constant operation调用其现有模块内 `_request` transport；不得把
@@ -771,7 +808,9 @@ Wire protocol同样closed：issue request exact fields为
 `authority_contract_digest,authority_current_head,authorization_phase,authorization_record_digest,expires_at_utc,
 experiment_generation,host_binding_digest,ledger_header_digest,operation,protocol,schedule_digest`，其中
 `protocol=ghb-completion-authority-v1`、`operation=e4_phase_permit_issue`；service生成`issued_at_utc/permit_id/
-single_use_nonce`并验证caller requested expiry在900秒内。Issue response在现有closed common
+single_use_nonce`并验证caller requested expiry在900秒内。Wire field `authority_current_head` 只能由模块私有 fixed
+wrapper 从 fresh concrete Authority state 填入：Screen exact `H1`、Canary exact opened-phase `C1`；public caller/API
+均无 head 参数。Issue response在现有closed common
 `status,authority_id,algorithm,key_id,ledger_head`外exact增加 base64 `canonical_envelope`、
 `authority_current_head,permit_digest`。Verify request exact fields为
 `canonical_envelope,operation,protocol`且`operation=e4_phase_permit_verify`；response在common fields外exact增加
@@ -788,8 +827,9 @@ digest `str` 与把 envelope/body 都递归转换为 `MappingProxyType`/tuple/ex
 `type(value) is E4PhasePermit`、三槽逐字节/重算一致与 private identity seal，拒绝 mapping/Protocol/duck
 object/subclass/partially initialized object。生产调用序唯一为：
 
-1. `authorization.py` 先验证 exact signed authorization record，再经上述 fixed Authority issue/verify operations
-   取得并逐字节验证 exact canonical phase-permit envelope；
+1. phase-open transaction 已完整发布；`authorization.py` 先验证 exact signed authorization record 和 local
+   selected/open/null/empty state，再经上述 fixed Authority issue/verify operations 取得并逐字节验证只绑定该
+   opened-phase current head 的 exact canonical phase-permit envelope；
 2. `live_boundary.py` 在 fresh global-lock/host/Authority 检查后才封装 `E4PhasePermit`，不暴露任何可替换
    verifier/callback；
 3. `coordinator.py` 只透传 exact sealed object 与 slot/evidence-root，不读、算或传 permit digest，不单独
@@ -899,7 +939,8 @@ journal state 共同构成 evidence。每个 prefix（temp create、任一 short
 dir fsync、journal advance、temp unlink、second dir fsync）都有独立 crash injection。
 
 唯一 `null → sha256:<phase-permit>` 边是上述 owner 提交的 first `reserve_attempt` Authority
-transaction：Task13 绑定 Canary，Task15 绑定 Task14 已签发的 Screen permit。Owner 在 exact validity
+transaction：Task13 绑定 opened Canary head 后即时签发的 permit，Task15 绑定 open `H0→H1` 后即时签发的
+Screen permit。Owner 在 exact validity
 window 内将 saved envelope bytes、nonce/signature/derived digest 与 first-reserve journal 绑定并持久消费 permit
 exactly once。Digest-only core 绑定 before ledger permit null、derived digest、first slot/root/ordinal=1；final
 candidate、active-state v2、ledger snapshot/history/head 与 first attempt 绑定同一 digest。后续同 phase reservation
@@ -908,17 +949,28 @@ evidence_root_digest, replacement_of=None)`；它从 selected ledger 读取已�
 nonce consume marker。Commit 后 permit digest 在该 phase ledger、active state 与所有 attempts 中永久 immutable。
 
 First-reservation journal 的唯一恢复例外要求 before ledger 仍为 exact active/open/null/empty/ordinal=1，且只有
-上述一组 same-namespace files。Recovery 必须从 saved envelope sibling exact bytes 重新执行 canonical/schema/
-domain/key/signature/current binding/window/replay 验证，不接受 caller 重给 object/bytes。Unconsumed permit 只有在
-same authorization window仍current、fixed final marker absent、journal=`prepared|marker-*` 且 transaction tuple
-全等时才能继续一次；final marker已存在时只接受同 `transaction_digest`、same permit/nonce/heads、完整 exact
-marker和 journal。Transaction-owned temp/partial 必须由 journal 的 saved exact marker bytes byte-identically完成；
-Authority commit 前若 ownership/bytes/prefix无法唯一证明则 fail closed且不得 commit，Authority commit 后则只能
-以 saved candidate/final bytes完成同 transaction或进入 terminal uncertainty，绝不回滚/新建 transaction。
-`permit-consumed` 时 current Authority head 必须 exact previous，`authority-committed|publishing|finalized` 时必须
-exact reserved next head；candidate 与 Authority prepared/committed record都可独立重算。Missing envelope bytes、
-foreign/incomplete/drifted/duplicate journal/marker/temp、wrong mode/link/path、before/core/prepare/candidate/head/
-domain/key/signature/nonce/window 任一不等或 phase不唯一都 fail closed。Prepare、marker every-prefix、commit 与
+上述一组 same-namespace files。Public recovery 不接受 caller 重给 permit object/bytes、expected/current/previous/
+reserved head、state/mode selector、Authority/verifier callback 或 transport；fixed owner 只由 immutable journal
+state、saved envelope 与 Authority append/history 决定恢复分支。Recovery 从 saved envelope sibling exact bytes
+重验 canonical/schema/domain/key/signature/digest/replay 与 transaction bindings。Authority commit 前，unconsumed
+permit 只有在 same authorization window、current exact signed issue-head/prepare previous（Screen=`H1`）、fixed
+final marker absent、journal=`prepared|marker-*` 且 transaction tuple 全等时才能继续一次；`permit-consumed`
+时 current 仍必须 exact previous。
+
+Authority commit 后绝不要求 `current == signed_body.authority_current_head`，也不重新走 fresh live seal：fixed
+recovery 必须从 Authority append/history 机械证明 saved envelope 的 issue-head `H1` 是 exact first-reserve
+prepare previous，同一个 prepare record/token/core 产生同 transaction/candidate 的 reserved `H2`，commit record
+exact 接受该 candidate 且 current exact `H2`，中间没有 foreign/fork head。Journal/marker/envelope sibling、saved
+final lock/state/ledger bytes、publication bitmap、permit/nonce/previous/reserved/core/candidate/transaction/self
+digests 必须全部 exact 交叉相等；`authority-committed|publishing|finalized` 只允许以 saved bytes 完成同 transaction
+或进入 terminal uncertainty，绝不回滚、重签、重开、重reserve或新建 transaction。Final marker 已存在时也只
+接受同 transaction 与上述完整历史链。Postcommit 可以发生在 envelope expiry 之后：recovery重验signed timestamp
+bytes与Authority history已证明的commit-time validity，但不得再次要求`now <= expires_at_utc`。Transaction-owned
+temp/partial 必须由 journal 的 saved exact marker bytes
+byte-identically 完成。Missing/forked/unrelated history、current 非 `H2`、`H1` 不是 exact previous、different
+candidate/reserved head、caller recovery hint，以及 missing envelope bytes、foreign/incomplete/drifted/duplicate
+journal/marker/temp、wrong mode/link/path、before/core/prepare/candidate/head/domain/key/signature/nonce/window 任一
+不等或 phase 不唯一都 fail closed；其中window作为wall-clock eligibility只适用于precommit。Prepare、marker every-prefix、commit 与
 每个 partial-publish crash 只 byte-identical replay同一个 ordinal=1；同 permit/nonce 的普通或跨 phase replay永不
 进入 recovery。
 
@@ -1024,17 +1076,20 @@ response leaf 都位于该 trial root，避免 40 调用覆盖或混写。
 ## 10. Screen shadow 执行合同
 
 Screen schedule 只能在 Task 9 唯一冻结，为 8 个 task × 5 个 arm 的 40 个预注册 slot；Task 14 只能
-验证并绑定其 canonical digest、完成risk review并签发Screen permit，禁止生成、排序、替换或重冻结 schedule，
-也不得打开ledger、reserve attempt或把permit写入仍null的Screen ledger。每个 slot 还绑定 arm-specific
+验证并绑定其 canonical digest、完成 risk review 与 issuance authorization，禁止签发/验证/封装 Screen permit，
+禁止生成、排序、替换或重冻结 schedule，也不得调用 `open_execution_phase`、reserve attempt 或改变
+仍 unopened/null/empty 的 Screen ledger。每个 slot 还绑定 arm-specific
 decision contract：输入 schema digest、允许的 evaluator/oracle input digests、明确排除的 hidden answer/
 candidate-output/post-treatment inputs、arm-specific decision rule、threshold digest 和 expected failure
 classification。oracle 只能读取冻结的 task/arm public inputs 与预注册 evaluator inputs，不能读取同批
 candidate output 来生成 threshold 或标签。
 
-Task 15 只执行该 schedule。它先复验Task14 signed permit与selected/unopened/empty/null Screen ledger，调用冻结
-open transition仍保持null，再按`authorization` exact signed record → `live_boundary` exact `E4PhasePermit`
-→ `coordinator` opaque pass-through → `reserve_first_e4_attempt(...)` 的唯一production序执行Authority
-transaction，内部重验/派生digest/consume once并原子绑定唯一ordinal=1。后续40-slot reservations只调用
+Task 15 只执行该 schedule。它先复验 Task14 reviewed issuance authorization 与 selected/unopened/empty/null
+Screen ledger，在 fixed `open_execution_phase` transaction 中完整执行 `H0→H1` 且保持 permit null；只有该
+transaction commit/local publication/recovery 全部闭合后，才按 `authorization` 立即 fixed pinned
+issue+verify exact `H1` envelope → `live_boundary` exact `E4PhasePermit` seal → `coordinator` opaque pass-through →
+`reserve_first_e4_attempt(...)` prepare/commit `H1→H2` 的唯一 production 序执行，内部重验/派生 digest/consume
+once 并原子绑定唯一 ordinal=1。后续40-slot reservations只调用
 无permit/digest参数的`reserve_bound_e4_attempt(...)`，引用ledger已绑immutable digest且不再consume。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
 仅当预注册合同已定义、且持久 proof 证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行
@@ -1082,9 +1137,10 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-本次 Task 9 architecture fix 只允许修改本 active design、active implementation plan、根三与 ignored
-`task-9-prerequisite-plan-fix-report.md`。Task 8.7/8.8/9 的 runtime/tests/evidence 实施须等本 docs fix
-independent max review `0/0/0` 后另行逐任务授权；本提交本身不授权任一 implementation 或 external action。
+本次 permit-after-open written-design revision 只允许修改本 active design、根三与 ignored
+`task-9-prerequisite-plan-fix-report.md`。Active implementation plan Task14/15 的 pre-open permit顺序已明确
+stale/non-authoritative，但本次保持逐字节只读；须等用户review本written spec后再单独授权rewrite/review。
+Task 8.7/8.8/9 的 runtime/tests/evidence仍须另行逐任务授权；本提交不授权任一implementation或external action。
 
 ## 12. 用户/运维唯一不可代理材料
 
@@ -1146,12 +1202,18 @@ independent max review `0/0/0` 后另行逐任务授权；本提交本身不授�
   issue/verify operation、pinned socket/peer identity、exact `E4PhasePermit` slots/read-only snapshot 或 full-envelope
   digest任一漂移；production接受caller signer/verifier/transport/key/socket、通用sign/commit伪装permit、
   `test_only=true`或private seam产物；wrong signer/domain/key、missing saved envelope bytes仍进入first reserve；
+- Task14 调用 phase open 或 phase-permit issue/verify，Task15 未先完整提交/发布 `open_execution_phase H0→H1`
+  就签permit，Screen envelope不exact绑定`H1`，pre-open/old-`H0` permit在`H1`后未以all effects=0拒绝，或first
+  reserve不是唯一`H1→H2`；Canary未遵循open→issue/verify/seal→first-reserve同序；
 - steady/new reservation 在null ledger上接受任何journal，或first-reserve recovery例外缺missing/foreign/
   incomplete/unique journal、exact null/empty before bytes digest、core/prepare/candidate、permit consume marker、
-  publication bitmap或phase-appropriate current Authority head；permit sibling/journal/marker path/schema/status/
+  publication bitmap或phase-aware Authority chain state；permit sibling/journal/marker path/schema/status/
   transaction/nonce/head/selfdigest不闭合，core嵌raw permit/marker，candidate/state/ledger未绑定同一 transaction/
   marker/permit，marker publish把temp/`O_EXCL`存在当consumed，任一create/write/fsync/link/dirfsync prefix不能
   byte-identical恢复，或duplicate/ambiguous/drifted/tampered/replayed artifact未在新ordinal/effect前拒绝；
+- postcommit publish-prefix recovery要求current等于envelope signed issue-head，或未由fixed Authority history证明
+  issue-head=`H1` exact等于prepare previous、same transaction/candidate reserved=`H2`、commit/current=`H2`及全部
+  saved envelope/journal/marker/final artifacts exact；public recovery接受caller head/mode/verifier/hint；
 - locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
   verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
   或Task13/15修改runtime而非只执行冻结接口；
@@ -1205,7 +1267,14 @@ docs review 与 implementation review 依次达到
 `0/0/0`，只证明 closure mechanism。Task 8.7 还必须证明 explicit historical e3/current e4 分流、完整 e4
 production-candidate call graph、V3/ledger/readiness/canary contracts、active orphan逐ordinal Authority recovery、
 closed/finalized Canary→independent Screen ledger/header handoff、每个earliest/active-transition seam fresh verifier、
-global lock/Formal earliest deny 和 side effects=0；
+global lock/Formal earliest deny 和 side effects=0。Permit/head TDD 还必须逐一覆盖：Task14 尝试 open/issue；
+pre-open envelope；Screen open 后 old-`H0` envelope；`H0→H1` open 每个 prepare/commit/publish crash prefix；
+issue exact `H1` 后插入 foreign head；first-reserve `H1→H2` prepare/consume-marker/commit/publish 每个 prefix；
+missing/extra/forked Authority history、wrong previous/reserved/current/candidate/transaction；saved envelope/journal/
+marker/final bytes任一drift；以及 postcommit current=`H2`、signed issue-head=`H1` 的正向 byte-identical recovery。
+Pre-open/old-head cases必须断言Authority/ledger/journal/marker/ordinal/Adapter/Guard/Popen/provider/network effects全0；
+正向postcommit恢复必须证明未错误调用fresh-current seal且public签名无head/mode/verifier。Canary须镜像上述
+open-before-issue与`C1→C2` history-chain正负例；
 Task 8.8 必须在其 implementation review `0/0/0` 后建立新的 exact reviewed baseline，之后 Task 9 才可重启。
 Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
 fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。正式 commit/tree/closure 绑定由 Task 10 evidence

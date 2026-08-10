@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current gate：Task8.7 plan-fix round4 commit `83fe20b` independent review FAIL Critical/High/Medium=`0/1/0`；controller authorized final docs fix round5；Task8.7/8.8/9 runtime remain blocked pending fresh `0/0/0`
-- Authorization：`planning-authorized=true / task8.7-plan-fix-round5-authorized=true / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：recommended permit-after-open architecture has conceptual approval；written design spec awaiting user review；active implementation plan Task14/15 is stale/non-authoritative pending a separately authorized rewrite
+- Authorization：`design-writing-authorized=true / written-spec-review-pending=true / active-plan-rewrite-authorized=false / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.7/8.8/9 runtime/tests/evidence、push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据、顺序授权与独立 reviewer gate PASS 后才能执行
-- Next transition：完成Task8.7 final docs fix round5并取得independent review `PASS 0/0/0`；若仍有C/H/M则停止并请求architecture裁决；PASS后才可单独授权Task8.7 implementation，Task8.7/8.8 review依次`0/0/0`后才可重启Task9
+- Next transition：用户review本书面spec；review通过后另行授权重写active implementation plan Task14/15及其测试步骤；在新plan完成/review前不得实施Task8.7或进入Task8.8/9
 
 ## Current design decisions
 
@@ -62,7 +62,9 @@
   reservation-owner closure持有/调用capability，public first/bound front doors均不接受它。后续reservation只调用无
   permit/digest参数的`reserve_bound_e4_attempt` 引用已绑digest且不再consume。Steady/new null ledger必须
   no journal；唯一恢复例外要求fixed namespace envelope sibling/journal/consume marker、null/empty before、core/
-  prepare/candidate/publication bitmap与phase-appropriate current Authority head全闭合。Marker用transaction-bound
+  prepare/candidate/publication bitmap与phase-aware Authority history全闭合：precommit current等于signed issue/
+  previous head；postcommit current等于reserved head并由append chain证明issue head exact是该transaction previous。
+  Recovery无caller head/mode/verifier。Marker用transaction-bound
   temp full-write/fsync + hard-link no-replace + directory fsync；temp/`O_EXCL`存在不代表consumed，每个prefix只按
   saved exact bytes恢复，否则fail closed。
 - 正常locked earliest path先拒绝且Authority/downstream spies=0；synthetic reviewed-release control及每个active
@@ -80,8 +82,13 @@
 - Task 12 才由 exact pushed host 的 different-UID Completion Authority 原子发布部署态
   `locked=[e3] / permanently_locked=[e3] / dormant_only=false`。它先从Task9 headers在same fixed root预置两个
   dormant/unopened/null-permit ledgers，再调用Task8.7 frozen publication interface写active-state v2且只激活并打开
-  Canary、保持两phase permit null和Screen bytes不变；Task13签Canary permit，Task14签Screen permit，分别到Task13/
-  Task15 first reserve才绑定。
+  Canary、保持两phase permit null和Screen bytes不变。Task13仅在Canary已open后即时签Canary permit并以`C1→C2`
+  first reserve绑定。Canary handoff后Screen位于`H0` unopened/null；Task14仅完成risk/issuance authorization并保持
+  `H0`，Task15先`open_execution_phase H0→H1`，再即时issue/verify/seal exact `H1` Screen permit，first reserve
+  prepare/commit `H1→H2`。
+- Pre-open/old-`H0` permit在Screen open后必须以Authority与全部downstream effects=0拒绝。Postcommit publish-prefix
+  recovery不得要求current等于signed issue-head `H1`；它必须从fixed Authority append/history证明`H1`是same
+  transaction/candidate exact previous、reserved/current=`H2`且saved envelope/journal/marker/final bytes全部相等。
 - source eligibility、authority-state release、one-time permit 是三层独立权威；每个 earliest seam 必须使用固定
   production verifier，每次 active ledger open/reserve/start/commit/recover/close/handoff 必须提交 frozen external transition transaction 并
   推进 Authority head。e3 永久 locked。
@@ -93,7 +100,8 @@
 
 ## Current Scope
 
-- In scope：active design、active implementation plan、root three 与 ignored Task9 plan-fix report 的Task8.7 final docs fix round5。
+- In scope：active design、root three 与 ignored Task9 plan-fix report 的permit-after-open written-spec revision。
+- Read-only/stale：active implementation plan Task14/15；其现有pre-open permit顺序非权威，等待用户review本spec后另行授权重写。
 - Out of scope：Task8.7/8.8/9 runtime/tests/evidence implementation、Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
@@ -115,7 +123,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | implementation `7b1c335` + fix `e8356e56` exist | independently review exact commit-tree closure | final `PASS 0/0/0` and historical mechanism baseline triple are recorded | permission-deny | does not authorize external actions or become the post-migration Task9 baseline | e4-authority-source-closure | integration | Git object DB plus independent max review | implemented-reviewed-pass |
-| S-e4-downstream-preparation | local downstream reviewer | LIVE remains e3 and round4 left phase-permit signer/artifact semantics open | prepare exact e4 downstream allowlists and sealed first-reservation/two-phase lifecycle, then refreeze 11 owners | full GREEN, fixed Authority issue/verify, exact envelope/sealed owner/no-replace consume-marker recovery, orphan/handoff/freshness gates precede switch | permission-deny | old baseline historical；Task8.7/8.8/9 blocked | e4-downstream-preparation | integration | focused/full + injection/type/permit/schema/marker-prefix/replay + Git-object review | plan-fix-round5-in-progress |
+| S-e4-downstream-preparation | local downstream reviewer | LIVE remains e3；Task14 pre-open permit would bind stale H0 | review permit-after-open design before plan rewrite | Task14 authorization-only；Task15 open H0→H1 then issue/seal and first-reserve H1→H2；postcommit recovery proves the history chain | permission-deny | active plan stale；Task8.7/8.8/9 blocked | e4-downstream-preparation | design-review | written spec + head/crash/effect matrix | conceptual-approved-written-review-pending |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -137,15 +145,15 @@
 | e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-review-only；17/17/17；authorization scope exact | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | command | exact 11 `100644 blob` owners；API/CLI/bootstrap removal；canonical Git-tree closure；no external effects | implementation `7b1c335` + fix `e8356e56` final review PASS `0/0/0`；historical baseline independently recomputed | none | none | block | PASS historical mechanism；baseline superseded-for-Task9 |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | exact18/23；LIVE=e3；closed permit body/envelope/domain、pinned fixed Authority ops、three-slot sealed first owner、full-envelope digest、no-replace marker/every-prefix recovery、bound steady owner；orphan transaction；four-schema head-free handoff；active-state v2；fresh verifier；new11-owner baseline | Task8.7 implementation and Task8.8 reviews each require `0/0/0` | none | none | block | round5 docs fix only；runtime blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | exact18/23 unchanged；Task14 no open/issue；Task15 H0→H1 open before H1 permit and H1→H2 reserve；old-head effects0；postcommit history-chain recovery without caller head/mode/verifier；Canary mirror | user written-spec review, then separately authorized active-plan rewrite/review before Task8.7 implementation | none | none | block | design-only；active plan stale；runtime blocked |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
 - Task 8.6 implementation/fix final independent max review 已 `PASS 0/0/0`，但其baseline对Task9已superseded。
-  Task8.7 round4 commit `83fe20b` review `0/1/0`；当前只授权final docs fix round5。Task8.7/8.8/9 runtime均
-  blocked，必须按顺序授权/review。
+  Permit-after-open architecture仅conceptual approved；written spec仍待用户review，active implementation plan
+  Task14/15 stale/non-authoritative。Task8.7/8.8/9 runtime均blocked，必须先另行授权plan rewrite/review再按序推进。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
@@ -181,6 +189,9 @@
 - Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger open/reserve/start/commit/recover/close/
   handoff 未提交 frozen
   external transaction 并推进 current Authority head：停止。
+- Task14调用open/permit issue，Task15在`H0→H1`完整发布前issue，permit不exact绑定`H1`，first reserve不为
+  `H1→H2`，old/pre-open permit非all-effects-zero拒绝，或postcommit recovery要求current=`H1`而不是机械证明
+  `H1` previous→same candidate reserved/current `H2`：停止。
 - 任一外部动作缺少 exact 单独授权：不执行。
 - Task 15 后无论结果均 STOP；不得进入 Formal/M1/M2/DEP/probation/production。
 
