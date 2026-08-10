@@ -23,9 +23,11 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** Task8.7R docs-only recovery plan 是当前 gate；本提交只允许改 active plan/spec 与
-root three，必须取得 fresh context-isolated Critical/High/Medium=`0/0/0` plan review 后，才可另行授权
-Task8.7R local TDD。当前 runtime/test write authorization=false；Task8.8/9/10+ 与全部 external actions blocked。
+**Current plan-review status:** Task8.7R implementation 已在 exact `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` /
+`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` 完成独立 review `0/0/0`。Replacement Task8.8 的 scope-plan
+因 exact-six 合同强迫无意义 production edit 而暂停；当前只允许 active plan/spec/root three 的 exact-five
+docs-only 修订与 ignored brief/report，并等待 fresh context-isolated `0/0/0` review。Task8.8 implementation、
+Task9/10+ 与全部 external/model actions blocked/0。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -1333,22 +1335,50 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 
 ## Task 8.8：从 reviewed Task8.7R tree 重新冻结 exact 11-owner closure
 
-**Files**
+**Current scope-plan review boundary**
 
-- Modify: `tools/ghb_phase1b/frozen_inputs.py`
+Replacement Task8.8 implementation is paused and not authorized. The current repair may change only the tracked
+active plan、active spec、`task_plan.md`、`findings.md`、`progress.md` plus ignored Task8.8 brief/report. A fresh
+context-isolated review must return Critical/High/Medium=`0/0/0` against the exact docs-only commit/tree before a
+separate implementation authorization can name it as `TASK8_8_SCOPE_BASE_COMMIT/TREE`.
+
+**Files after separate implementation authorization**
+
+Default tracked write scope is exact five:
+
 - Modify: `tools/ghb_phase1b/tests/test_frozen_inputs.py`
-- Create: `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json`
+- Modify: `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json`
 - Modify: `task_plan.md`
 - Modify: `findings.md`
 - Modify: `progress.md`
-- Modify ignored: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.8-report.md`
+
+Conditional tracked write scope is exact six only if the post-artifact named independent production-invariant RED
+below still fails and mechanically identifies a production contract gap:
+
+- Conditionally modify: `tools/ghb_phase1b/frozen_inputs.py`
+
+No-op、comment-only、whitespace-only、format-only or metadata-only production changes are prohibited. Changed-path
+equality is a ceiling and an exact mode-specific result, not a requirement to manufacture a byte change. Ignored
+handoff files remain `task-8.8-brief.md` and `task-8.8-report.md`.
 
 **Input/output contract**
 
-Input is the exact Task8.7R implementation commit accepted by independent `0/0/0`; dirty worktree, unreviewed commit,
-the historical Task8.6 `e8356e56` baseline, and old Task8.8 `d6194a0`/`32cdbb6` are rejected for future Task9. Read only Git object-database raw blobs with exact
-mode `100644`. The closure `files` array must use the literal `_STAGE_D_PROTOCOL_OWNER_PATHS` order already frozen
-in `frozen_inputs.py`, exactly as follows (it is deliberately not alphabetically sorted):
+There are two deliberately distinct bases:
+
+1. `TASK8_7R_REVIEWED_COMMIT=9e552f68d8bf192b6200a5ac181b6b2c79894a0d` and
+   `TASK8_7R_REVIEWED_TREE=c8138802fb7a9c82eb8befee6bd461d0c507c6b5` are the sole raw Git-object source
+   for the six-field closure artifact and independent raw oracle. They are never the changed-path base or the
+   eventual Task8.8 direct parent.
+2. `TASK8_8_SCOPE_BASE_COMMIT/TREE` identify a future fresh-reviewed docs-only successor. That commit must descend
+   from the Task8.7R reviewed commit through an explicitly enumerated docs-only chain, resolve to the supplied tree,
+   be the exact clean `HEAD` before implementation, and become the eventual Task8.8 commit's exact direct parent.
+   Comparing it to `9e552f6` is permitted only after proving zero diff for all `tools/ghb_phase1b`, the old Task8.8
+   artifact, the exact 11 owners, `starter-pack`, and `experiments/generic-harness-benchmark`.
+
+Dirty worktree、unreviewed/abbreviated/mismatched scope base、historical Task8.6 `e8356e56` baseline, and old Task8.8
+`d6194a0`/`32cdbb6` are rejected for future Task9. Read artifact inputs only from the fixed Task8.7R Git object-database
+raw blobs with exact mode `100644`. The closure `files` array must use the literal `_STAGE_D_PROTOCOL_OWNER_PATHS`
+order already frozen in `frozen_inputs.py`, exactly as follows (it is deliberately not alphabetically sorted):
 
 ```text
 tools/ghb_phase1b/external_execution_lock.py
@@ -1373,6 +1403,10 @@ transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.p
 retaining the literal owner-order projection. Only Task9's three-entry selector-change array is independently sorted
 lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py`.
 
+- [ ] After the scope-plan commit has fresh review `0/0/0` and a separate implementation authorization, confirm clean
+      `HEAD == TASK8_8_SCOPE_BASE_COMMIT`, exact tree equality, the explicit docs-only ancestry chain, and protected
+      zero diff relative to Task8.7R. The preserved ignored RED patch remains non-authoritative and must not be
+      replayed before those gates close.
 - [ ] Add RED tests that recompute all 11 entries from the exact reviewed Task8.7R tree and reject worktree bytes,
       wrong mode/type/path/literal-order/OID, missing/extra owner, alphabetic reordering, symlink, historical Task8.6 baseline and any artifact
       carrying its own commit/tree/OID.
@@ -1380,13 +1414,18 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
       recompute that shares neither production parser nor emitted record object.
 - [ ] Run `python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs`; expected failure because the
       post-migration reviewed baseline is not yet recorded.
-- [ ] Minimally extend `frozen_inputs.py` only as required to read the explicit commit tree and emit canonical
-      record/digest; do not add launcher/API-digest/reflective imports or treat emitter output as trusted evidence.
 - [ ] Generate the six-field tracked artifact from the exact reviewed Task8.7R commit tree.
+- [ ] After the artifact exists, run exact named production-invariant gate
+      `Task88ProtocolClosureTests.test_independent_git_object_recompute` with the exact Task8.7R environment shown
+      below. Its independent raw oracle and artifact must already agree；only a remaining failure at the production
+      emitter equality is a qualifying RED. If the method passes, keep `frozen_inputs.py` byte-identical to
+      `TASK8_8_SCOPE_BASE_COMMIT` and use default exact-five scope. Only that qualifying RED may enter conditional
+      exact-six scope and minimally change `frozen_inputs.py`; preserve failing command/output in the ignored report
+      and rerun the same method GREEN. Never use a no-op/comment/whitespace/format change to satisfy scope.
 - [ ] Set `TASK8_7R_REVIEWED_COMMIT` to the full lowercase reviewed Task8.7R commit and
       `TASK8_7R_REVIEWED_TREE` to its exact tree; reject unset/abbreviated/unreviewed/mismatched inputs. Run this
-      exact gate (the named independent test parses raw `git cat-file` bytes without importing/calling the
-      production closure emitter):
+      exact gate (the named test builds its expected value from independent raw `git cat-file` parsing before
+      comparing both artifact and production emitter to that oracle):
 
       ```bash
       : "${TASK8_7R_REVIEWED_COMMIT:?reviewed Task8.7R commit required}"
@@ -1415,12 +1454,32 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
 
       ```bash
       git diff --check
-      git diff --name-only "$TASK8_7R_REVIEWED_COMMIT" -- | sort > /tmp/task8-8.actual
+      : "${TASK8_8_SCOPE_BASE_COMMIT:?reviewed Task8.8 docs-only scope base required}"
+      : "${TASK8_8_SCOPE_BASE_TREE:?reviewed Task8.8 docs-only scope tree required}"
+      test "$(git rev-parse --verify "$TASK8_8_SCOPE_BASE_COMMIT^{commit}")" = "$TASK8_8_SCOPE_BASE_COMMIT"
+      test "$(git rev-parse "$TASK8_8_SCOPE_BASE_COMMIT^{tree}")" = "$TASK8_8_SCOPE_BASE_TREE"
+      test "$(git rev-parse HEAD)" = "$TASK8_8_SCOPE_BASE_COMMIT"
+      git diff --name-only "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT" -- | sort > /tmp/task8-8.docs-chain.actual
+      printf '%s\n' docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md \
+        docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md \
+        findings.md progress.md task_plan.md | sort > /tmp/task8-8.docs-chain.allowed
+      comm -23 /tmp/task8-8.docs-chain.actual /tmp/task8-8.docs-chain.allowed > /tmp/task8-8.docs-chain.unexpected
+      test ! -s /tmp/task8-8.docs-chain.unexpected
+      git diff --exit-code "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT" -- \
+        tools/ghb_phase1b docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json \
+        starter-pack experiments/generic-harness-benchmark
+      git diff --name-only "$TASK8_8_SCOPE_BASE_COMMIT" -- | sort > /tmp/task8-8.actual
       printf '%s\n' docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json \
-        findings.md progress.md task_plan.md tools/ghb_phase1b/frozen_inputs.py \
-        tools/ghb_phase1b/tests/test_frozen_inputs.py | sort > /tmp/task8-8.expected
+        findings.md progress.md task_plan.md tools/ghb_phase1b/tests/test_frozen_inputs.py | sort > /tmp/task8-8.expected
+      if ! git diff --quiet "$TASK8_8_SCOPE_BASE_COMMIT" -- tools/ghb_phase1b/frozen_inputs.py; then
+        test "${TASK8_8_SCOPE_MODE:-}" = conditional6
+        printf '%s\n' tools/ghb_phase1b/frozen_inputs.py >> /tmp/task8-8.expected
+        sort -o /tmp/task8-8.expected /tmp/task8-8.expected
+      else
+        test "${TASK8_8_SCOPE_MODE:-default5}" = default5
+      fi
       diff -u /tmp/task8-8.expected /tmp/task8-8.actual
-      git diff --exit-code "$TASK8_7R_REVIEWED_COMMIT" -- tools/ghb_phase1b/generation_contract.py \
+      git diff --exit-code "$TASK8_8_SCOPE_BASE_COMMIT" -- tools/ghb_phase1b/generation_contract.py \
         starter-pack experiments/generic-harness-benchmark
       ```
 
@@ -1428,6 +1487,10 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
       external action.
 - [ ] Obtain independent max review C/H/M=`0/0/0`; otherwise stop before Task9.
 - [ ] Commit exact reviewed baseline as `docs(stage-d): freeze postmigration protocol closure`.
+- [ ] Verify the new commit's exact first parent equals `TASK8_8_SCOPE_BASE_COMMIT` and its changed paths equal the
+      selected default-five or conditional-six set with
+      `test "$(git rev-parse HEAD^)" = "$TASK8_8_SCOPE_BASE_COMMIT"` and the same name-only comparison；otherwise
+      reject the commit.
 - [ ] Record that commit OID and `commit^{tree}` in the ignored Task8.8 report for Task9 review input only; never
       add Task8.8 own identity to its tracked artifact.
 

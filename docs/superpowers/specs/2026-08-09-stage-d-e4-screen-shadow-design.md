@@ -2,10 +2,11 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task9 rejected candidate ran exact nine as `Ran 180 tests` / `FAILED (failures=2, errors=23)` and fresh
-runtime-scope review returned Critical/High/Medium=`1/2/1`. Historical Task8.7/Task8.8 evidence remains truthful but
-is non-authorizing for future Task9. Current gate is the docs-only Task8.7R recovery plan review; runtime/test write
-authorization=false. Task8.8/9/10+ and all external execution remain blocked.
+**Status:** Task8.7R implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree
+`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` completed fresh independent review `0/0/0`. Replacement Task8.8 is
+paused because its old exact-six path gate required a meaningless production edit even though the existing emitter
+matched the independent raw-object oracle. Current gate is an exact-five docs-only scope-plan repair awaiting fresh
+review；Task8.8 implementation、Task9/10+、external execution and model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -224,8 +225,13 @@ canonical closure record 的 exact closed schema 为：
 exact bytes 的 `sha256:<64-lowercase-hex>`。top-level 与 element 拒绝 missing/unknown keys、非 built-in
 container/scalar、path/order/count drift。record 是 UTF-8、`sort_keys=True`、
 `separators=(",",":")`、`ensure_ascii=False`、`allow_nan=False`、无末尾 LF 的 canonical JSON；closure digest 是
-`sha256:` 加 record bytes 的 lowercase SHA-256。commit/tree OID 不进入 content closure。Task 8.8 baseline 的
-freeze commit/tree association 只能在该 commit 完成后写入 ignored report，作为 Task 9
+`sha256:` 加 record bytes 的 lowercase SHA-256。commit/tree OID 不进入 content closure。Task8.7R reviewed
+commit/tree are solely the raw Git-object source for replacement Task8.8 artifact content；they are not its
+changed-path base or direct parent. A distinct future fresh-reviewed docs-only `TASK8_8_SCOPE_BASE_COMMIT/TREE` must
+be the clean implementation HEAD and the eventual freeze commit's exact direct parent. That scope base may descend
+from Task8.7R only through an explicitly enumerated docs-only chain, with zero diff for all `tools/ghb_phase1b`, the
+old Task8.8 artifact, all 11 owners, starter-pack and benchmark. Task 8.8 baseline 的 freeze commit/tree association
+只能在该 commit 完成后写入 ignored report，作为 Task 9
 定位候选的 non-authoritative handoff；它不能由同一 tracked commit 自证。
 
 Replacement Task 8.8 在 Task8.7R 完成 historical/current decoupling 后重新裁决 11 owners 为 8+3：
@@ -623,7 +629,12 @@ closure 外、无 commit/tree identity 的 closed baseline artifact：top-level 
 type `stage_d_e4_downstream_protocol_baseline_v1`、version `1`，两组 path 分别是上节 exact 8 和 3。
 artifact、ignored report 与 reviewer 都必须从同一 exact commit tree 重算 closure；Task 8.8 freeze commit 完成后，
 ignored report 才可关联 exact commit/tree。独立 reviewer 必须逐 blob 重算、核对 Task8.7R review target/full
-GREEN/lock/Formal/side-effects=0 并返回 `0/0/0`。旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
+GREEN/lock/Formal/side-effects=0 并返回 `0/0/0`。Implementation changed-path scope is default exact five：
+`test_frozen_inputs.py`、closure artifact、root three。Only a named independent production-invariant RED that still
+fails after the artifact is generated may add `frozen_inputs.py` as conditional exact sixth；no-op、comment-only、
+whitespace-only、format-only or metadata-only production edits are forbidden。The eventual Task8.8 commit must have
+the fresh-reviewed docs-only scope base as its exact direct parent；the artifact evidence identity remains the exact
+Task8.7R reviewed commit/tree. 旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
 `32cdbb6978ecb600d5e84bec548a1c381e7ed679` 明确为 `superseded-for-future-Task9 / historical-retained`，因为
 需要修复的 `adapter.py`、`transport_canary.py` 都是其八个 immutable owners；旧
 `e8356e56`/`4ef908bf`/`sha256:0f8c…9572` 继续仅作 Task8.6 historical mechanism evidence。
@@ -1409,10 +1420,12 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-Task8.7/Task8.8 的历史成功证据不重写，但 Task9 exact-nine `180 / 2F+23E` 及 fresh runtime-scope review
-`FAIL 1/2/1` 取代 F164 的 two-test-only diagnosis。当前只允许修订 active plan/spec/root three 与 ignored
-Task8.7R brief/report；该 docs-only candidate 等待 fresh context-isolated `0/0/0` review。只有该 verdict 可
-授权 Task8.7R local TDD；Task8.8/9/10+ runtime/tests/evidence 与所有 push、host/Home、Authority/socket、permit、
+Task8.7/Task8.8 的历史成功证据不重写；Task8.7R implementation exact `9e552f6`/`c813880` 已完成 fresh
+independent review `0/0/0`。Replacement Task8.8 scope reviewer returned `FAIL 0/2/1` because the old exact-six
+changed-path gate forced a production edit despite existing-emitter/independent-oracle equality。当前只允许修订
+active plan/spec/root three 与 ignored Task8.8 brief/report；该 exact-five docs-only candidate 等待 fresh
+context-isolated `0/0/0` review。只有该 verdict 后才可另行授权以其 exact commit/tree 为 scope base 的 Task8.8
+implementation；Task8.8 runtime/tests/evidence、Task9/10+ 与所有 push、host/Home、Authority/socket、permit、
 Provider/API/model、Canary、Screen external actions 仍 blocked/0。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
@@ -1523,7 +1536,11 @@ fresh plan review或未来独立implementation review。
 - locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
   verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
   或Task13/15修改runtime而非只执行冻结接口；
-- Task 8.8 未从 exact reviewed Task8.7R tree 重建 11 owners，沿用 `e8356e56` 或旧
+- Task 8.8 未从 exact reviewed Task8.7R tree 重建 11 owners，误把该 evidence identity 当 changed-path base/
+  direct parent，未使用 fresh-reviewed docs-only scope base 作为 clean HEAD 与 eventual commit exact parent，
+  default scope 不等于 test/artifact/root-three exact five，或没有 post-artifact named independent
+  production-invariant RED 就修改 `frozen_inputs.py`；以 no-op/comment/whitespace/format/metadata production edit
+  满足 exact-six，沿用 `e8356e56` 或旧
   `d6194a0`/`32cdbb6` 作为 future Task9 baseline，未明确
   adapter/transport 为迁移后 immutable owners，baseline artifact 含 commit/tree identity、缺少 exact closed fields，
   independent review 非 `0/0/0`，或在 full GREEN 前生成 freeze artifact；
