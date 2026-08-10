@@ -7,19 +7,19 @@
 | Risk Tier | high |
 | Impact Scope | external-system |
 | Template scale | compact |
-| Structural Index | not-needed; current work is bounded Task8.8 exact-five local closure freeze |
+| Structural Index | not-needed; current work is bounded Task9 docs-only scope-base preparation |
 
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.8 default exact-five implementation及full local validation complete；scope base `27542932`/`35836fb`，closure `sha256:7b44e963…916f`；commit candidate/implementation review pending
-- Authorization：`task8.7r-complete-reviewed=true / task8.8-scope-base-reviewed=true / task8.8-implementation-complete=true / task8.8-validation-complete=true / task8.8-commit-pending=true / task8.8-implementation-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：Task8.7R与replacement Task8.8 complete-reviewed；当前准备Task9 docs-only scope-base candidate，fresh exact-commit review pending
+- Authorization：`task8.7r-complete-reviewed=true / task8.8-replacement-complete-reviewed=true / task9-scope-base-preparation-authorized=true / task9-scope-base-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.8 commit与fresh implementation review pending；Task9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0
-- Next transition：完成Task8.8 default exact-five验证，以exact scope base `27542932`为direct parent提交 `docs(stage-d): freeze postmigration protocol closure`；postcommit在ignored report记录commit/tree，fresh implementation review `0/0/0`前不开始Task9
+- Blocked：Task9 runtime/tests/artifacts与Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
+- Next transition：以replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698`为sole parent提交exact-six docs-only scope base；只有该exact commit/tree fresh Critical/High/Medium=`0/0/0`后才可另行授权Task9 runtime
 
 ## Current design decisions
 
@@ -93,6 +93,12 @@
   相对`9e552f6`的explicit docs chain及全部protected zero-diff已通过。post-artifact named independent
   production-invariant gate PASS，故选择default exact-five：`test_frozen_inputs.py`、closure artifact、root three；
   `frozen_inputs.py`保持byte-identical，禁止no-op/comment/whitespace/format/metadata production edit。
+- Replacement Task8.8 exact commit/tree为 `bc6689c44095b16e76aa6f7f06a693df21728698` /
+  `dcd81defbb610558aacb0fdeafd4befff87f88d4`，exact sole parent为
+  `27542932cb9666e46bd17bef1dad1989b0d52627`；closure digest
+  `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`，fresh independent
+  Spec/Quality PASS、Critical/High/Medium=`0/0/0`。它是future Task9 evidence baseline；当前docs-only scope base
+  只能改变exact-six tracked docs且不得替换该artifact identity。
 - Scope-plan fix round1在endpoint subset/protected zero-diff前逐commit审计`9e552f6..TASK8_8_SCOPE_BASE`：ancestor、
   non-empty ancestry-path、single-parent且parent==previous、每步changed paths为exact-five docs非空子集、final
   previous==scope base；merge/side-branch/intermediate runtime drift全部拒绝。Fix1 exact target `29aed14` fresh
@@ -144,10 +150,10 @@
 
 ## Current Scope
 
-- In scope：default exact five：`tools/ghb_phase1b/tests/test_frozen_inputs.py`、`docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json`、`task_plan.md`、`findings.md`、`progress.md`；ignored `task-8.8-brief.md` / `task-8.8-report.md`只作handoff。
-- Read-only inputs：raw evidence `9e552f6`/`c813880`；reviewed scope base `27542932cb9666e46bd17bef1dad1989b0d52627` / `35836fb273de9b576c7a471bc31f64cc629a03a2`；saved RED patch SHA-256 `f3df3bcb4b0a56a9bfcc2beadeae3199913dd83940b1cc038becd3d716352730`。
-- Selected scope：post-artifact named independent production-invariant PASS，default exact-five；`tools/ghb_phase1b/frozen_inputs.py`相对scope base zero diff。
-- Out of scope：active plan/spec、`frozen_inputs.py`、Task9/10+、starter-pack、benchmark、其他evidence、push、host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：exact six tracked docs：Task8.8 independent-review summary、active plan、active spec、`task_plan.md`、`findings.md`、`progress.md`；ignored Task9 brief/ledger/scope-base report只作handoff。
+- Read-only inputs：reviewed replacement Task8.8 `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`；closure `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；review package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
+- Selected scope：docs-only Task9 scope-base preparation；fresh exact-commit review pending，`task9-runtime-authorized=false`。
+- Out of scope：all runtime/tests/Task8.8 artifact/Task9 artifacts、starter-pack、benchmark、其他evidence、push、host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
 

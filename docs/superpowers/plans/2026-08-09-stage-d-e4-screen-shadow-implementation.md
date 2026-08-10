@@ -24,10 +24,12 @@ release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并�
 Authority external head。
 
 **Current plan-review status:** Task8.7R implementation 已在 exact `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` /
-`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` 完成独立 review `0/0/0`。Replacement Task8.8 的 scope-plan
-因 exact-six 合同强迫无意义 production edit 而暂停；当前只允许 active plan/spec/root three 的 exact-five
-docs-only 修订与 ignored brief/report，并等待 fresh context-isolated `0/0/0` review。Task8.8 implementation、
-Task9/10+ 与全部 external/model actions blocked/0。
+`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` 完成独立 review `0/0/0`。Replacement Task8.8 exact
+`bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4` 也已完成独立
+Spec/Quality PASS、Critical/High/Medium=`0/0/0`；closure digest 为
+`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`。当前只准备 exact-six tracked docs 的
+新 Task9 docs-only scope-base candidate，并等待该 exact commit/tree 的 fresh `0/0/0` review。Task9 runtime
+保持 unauthorized，`LIVE=e3`；Task10+ 与全部 external/model actions blocked/0。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -1290,13 +1292,14 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 - [ ] Preserve the exact reviewed Task8.7 commit/tree as historical evidence；它不再是future Task8.8 direct input，
       必须先通过下述Task8.7R recovery；do not switch `LIVE` and do not perform any external action.
 
-## Task 8.7R：恢复 historical e3 / current e4 分流（当前 docs-only gate）
+## Task 8.7R：恢复 historical e3 / current e4 分流（complete-reviewed）
 
-**Plan-review boundary**
+**Completed review boundary**
 
-本节 docs-only 修订不授权 implementation。当前只允许 active plan/spec/root three 与 ignored
-`task-8.7r-plan-report.md`；fresh context-isolated plan review 必须为 Critical/High/Medium=`0/0/0`，该结果
-仅可授权后续 Task8.7R local TDD，不能授权 Task8.8/9、push 或任何 external/live action。
+本节 docs-only 修订与后续 implementation 已分别完成 review；最终 implementation exact
+`9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` 为
+Spec/Quality PASS、Critical/High/Medium=`0/0/0`。该结果只作为 replacement Task8.8 raw evidence source；不授权
+Task9 runtime、push 或任何 external/live action。
 
 **Runtime/test boundary after separate authorization**
 
@@ -1335,12 +1338,15 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 
 ## Task 8.8：从 reviewed Task8.7R tree 重新冻结 exact 11-owner closure
 
-**Current scope-plan review boundary**
+**Completed implementation/review boundary**
 
-Replacement Task8.8 implementation is paused and not authorized. The current repair may change only the tracked
-active plan、active spec、`task_plan.md`、`findings.md`、`progress.md` plus ignored Task8.8 brief/report. A fresh
-context-isolated review must return Critical/High/Medium=`0/0/0` against the exact docs-only commit/tree before a
-separate implementation authorization can name it as `TASK8_8_SCOPE_BASE_COMMIT/TREE`.
+Replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698` / tree
+`dcd81defbb610558aacb0fdeafd4befff87f88d4` has exact sole parent
+`27542932cb9666e46bd17bef1dad1989b0d52627` and completed fresh independent Spec/Quality PASS、
+Critical/High/Medium=`0/0/0` with findings none. Its six-field artifact closure digest is exact
+`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`。The current operation is only a new
+exact-six tracked-doc Task9 scope-base candidate awaiting fresh exact-commit review `0/0/0`; Task9 runtime remains
+unauthorized and `LIVE=e3`。
 
 **Files after separate implementation authorization**
 
@@ -1523,6 +1529,12 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
       add Task8.8 own identity to its tracked artifact.
 
 ## Task 9：最终只切六个 public selectors/aliases，并冻结 exact-eight binding
+
+**Current authorization boundary:** Replacement Task8.8 exact
+`bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4` is complete-reviewed
+`0/0/0`. The current operation only prepares a new docs-only scope-base candidate；Task9 runtime/tests/artifacts
+remain unauthorized，`LIVE=e3`，and a fresh exact-commit Critical/High/Medium=`0/0/0` verdict is the only next
+transition.
 
 Task9 只能在新 Task8.8 `0/0/0` review 与随后新 docs-only scope-base `0/0/0` review 后从 scratch 开始。
 旧 Task9 artifacts、report 与 preserved invalid-candidate patch 不得作为输入、生成种子或 authority；Task10 的

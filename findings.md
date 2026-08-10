@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 default exact-five implementation/full validation complete；commit candidate/review pending
-- Authority：`9e552f6`/`c813880`只作raw evidence；`27542932`/`35836fb`是clean changed-path base/direct parent；Task9/10+/external/model保持blocked/0
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R与replacement Task8.8 complete-reviewed；Task9 docs-only scope-base candidate/review pending
+- Authority：replacement Task8.8 `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`与closure `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`是future Task9 evidence baseline；Task9 runtime/Task10+/external/model保持blocked/0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -74,7 +74,8 @@
 | F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | closed / Task8.7R complete-reviewed | implementation `9e552f6`/`c813880`保持LIVE=e3，full gates与fresh review `0/0/0`；不越过后续Task8.8 scope gate |
 | F169 | exact-six gate强迫已满足invariant的`frozen_inputs.py`产生无意义diff，且混用artifact/changed-path base | S1 | closed in reviewed scope plan | emitter==raw oracle，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，仅post-artifact named production RED才conditional exact6 |
 | F170 | `a28d7eb` endpoint gate无法拒绝中间runtime change+revert或merge/side branch | S1 | closed / fix1 fresh PASS `0/0/0` | `29aed14`增加ancestor、non-empty linear ancestry、exact parent/previous、per-commit nonempty docs subset及final equality；actual `9e552→4a8c→a28d→29aed` PASS |
-| F171 | Task8.8必须重放RED且不得误入conditional6 | S1 | implemented / review pending | scope base fresh `0/0/0`；RED 32/2F/skip1→GREEN32/skip1；artifact `sha256:7b44…916f`，production zero diff |
+| F171 | Task8.8必须重放RED且不得误入conditional6 | S1 | closed / replacement review PASS `0/0/0` | exact `bc6689c`/`dcd81def`；RED 32/2F/skip1→GREEN32/skip1；artifact `sha256:7b44…916f`，production zero diff |
+| F172 | Task9 runtime前必须建立不替换Task8.8 evidence identity的fresh docs-only scope base | S1 | docs candidate / exact review pending | relative to `bc6689c`只允许exact-six docs；runtime/artifact/11 owners protected zero diff；fresh exact-commit C/H/M=`0/0/0`是唯一下一transition |
 
 ## Current Decisions
 
@@ -135,8 +136,8 @@
 | D67 | `eaf84d4` final plan review Spec/Quality PASS、`0/0/0`后仅授权Task8.7 local-only implementation | plan authority不推导Task8.8/9或任何external/Authority/model权限 |
 | D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
 | D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 8/3 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只能在独立`0/0/0`后使用reviewed Task8.8 commit/tree作为parent input |
-| D70 | Task8.8 `d6194a0`关闭`0/2/0`，rereview/controller PASS | effective `0/0/0`；仅授权Task9 local |
-| D71 | Task8.8 evidence baseline固定`d6194a0`，Task9 exact diff使用独立review的docs-only scope-base | plan修正不能污染Task9 allowlist，也不能把docs successor冒充Task8.8 review target；scope-base须证明runtime/artifact/11-owner零差异并成为freeze direct parent |
+| D70 | Historical Task8.8 `d6194a0`/`32cdbb6`曾关闭`0/2/0`并取得effective `0/0/0` | 该旧结论保持truthful但已`superseded-for-future-Task9 / historical-only / non-authorizing`；不得据此授权Task9 local/runtime或绑定future baseline；current replacement evidence是`bc6689c`/`dcd81def` |
+| D71 | Task8.8 evidence baseline与Task9 docs-only scope base保持架构分离；current reviewed replacement baseline固定`bc6689c`/`dcd81def` | docs successor不能冒充或替换Task8.8 review target；scope base只作future Task9 direct parent/diff base并须证明runtime/artifact/11-owner零差异；Task9 runtime在该exact scope-base rereview达到`0/0/0`前保持unauthorized |
 | D72 | 采用Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch恢复链 | `adapter.py`与`transport_canary.py`是旧baseline八个immutable owners且需修复，故old Task8.8/Task9 identities只作historical evidence；Task8.7R保持LIVE=e3并在原18/23 envelope内先闭合historical/current call graph，Task10 direct-parent语义保持但使用future identities |
 | D73 | fresh exact plan review只授权Task8.7R local-only TDD | exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`，package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`，Spec/Quality PASS与C/H/M=`0/0/0`；Task8.8/9/10+与external不因此解锁 |
 | D74 | Task8.7R implementation review曾推进replacement Task8.8 scope evaluation | exact `9e552f6`/`c813880`、Spec/Quality PASS与`0/0/0`；subsequent scope `FAIL 0/2/1`暂停implementation |
@@ -144,13 +145,14 @@
 | D76 | scope-base docs chain同时验证每个commit和endpoint | net zero diff不能发现中间受保护字节change+revert；线性逐commitgate拒绝merge/side-branch与任何非docs step |
 | D77 | `29aed14` review只授权mechanical scope-base successor，不直接启动实施 | successor必须parent=`29aed14`/root3-only；OID/tree只写ignored brief/report，tracked artifact不含identity；其fresh `0/0/0`后才启动default5/conditional6 |
 | D78 | `27542932` review后选择Task8.8 default exact-five | named independent PASS；artifact来自`9e552f6` raw blobs，commit须direct-parent scope base且production zero diff |
+| D79 | Replacement Task8.8 review后先建立exact-six docs-only Task9 scope base | `bc6689c`/`dcd81def`与artifact identity保持future Task9 evidence authority；scope base只作reviewed direct parent/diff base，不能授权runtime或替换tracked artifact identity |
 
 ## Current Blockers
 
-- Scope base `27542932`/`35836fb` fresh `0/0/0`；linear ancestry/protected zero-diff已复验。
-- Task8.8 default exact-five implementation/full validation complete；commit与fresh implementation review pending，review非`0/0/0`不得推进。
-- Task8.8 artifact以`9e552f6`/`c813880` raw blobs生成；post-artifact named production-invariant PASS，`frozen_inputs.py`保持zero diff，禁止制造production diff。
-- 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。replacement Task8.8 review后才能创建新Task9 scope-base，Task9从scratch且旧artifacts/patch不可复用。
+- Replacement Task8.8 `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4` fresh Spec/Quality PASS、C/H/M=`0/0/0`；review package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
+- 当前exact-six docs-only Task9 scope-base candidate必须以`bc6689c`为sole parent并接受fresh exact-commit review；非`0/0/0`不得推进。
+- Task8.8 artifact closure固定`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；scope base不得修改artifact、runtime或literal 11 owners。
+- 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。Task9必须从scratch且旧artifacts/patch不可复用。
 - Task10 direct-parent语义不变但使用future identities；Task10–15及全部外部动作仍顺序blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -160,10 +162,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 default exact-five implementation/full validation complete；commit candidate/review pending。
+- Current phase：Task9 docs-only scope-base preparation；candidate exact commit/tree fresh review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-base-reviewed / Task8.8-default5-candidate / Task9-10-external-blocked / model-calls-0`。
-- Next safe action：完成Task8.8 local gates，以`27542932`为direct parent提交exact-five freeze，记录commit/tree并取得fresh implementation review `0/0/0`；不得开始Task9。
+- Current authority：`Task8.7R-complete-reviewed / replacement-Task8.8-complete-reviewed / Task9-scope-base-review-pending / Task9-runtime-unauthorized / Task10-external-blocked / model-calls-0`。
+- Next safe action：提交以`bc6689c44095b16e76aa6f7f06a693df21728698`为sole parent的exact-six docs-only scope base并取得fresh exact-commit Critical/High/Medium=`0/0/0`；不得开始Task9 runtime。
 
 ## Historical provenance
 

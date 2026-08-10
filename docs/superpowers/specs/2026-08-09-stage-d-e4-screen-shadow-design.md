@@ -3,10 +3,12 @@
 **Date:** 2026-08-09
 
 **Status:** Task8.7R implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree
-`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` completed fresh independent review `0/0/0`. Replacement Task8.8 is
-paused because its old exact-six path gate required a meaningless production edit even though the existing emitter
-matched the independent raw-object oracle. Current gate is an exact-five docs-only scope-plan repair awaiting fresh
-review；Task8.8 implementation、Task9/10+、external execution and model calls remain blocked/0.
+`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` and replacement Task8.8
+`bc6689c44095b16e76aa6f7f06a693df21728698` / tree `dcd81defbb610558aacb0fdeafd4befff87f88d4`
+have each completed fresh independent review `0/0/0`. The replacement closure digest is exact
+`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`. Current gate is preparation of a new
+exact-six tracked-doc Task9 scope-base candidate awaiting fresh exact-commit review `0/0/0`；Task9 runtime is
+unauthorized、`LIVE=e3`，and Task10+/external execution/model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -1420,13 +1422,14 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-Task8.7/Task8.8 的历史成功证据不重写；Task8.7R implementation exact `9e552f6`/`c813880` 已完成 fresh
-independent review `0/0/0`。Replacement Task8.8 scope reviewer returned `FAIL 0/2/1` because the old exact-six
-changed-path gate forced a production edit despite existing-emitter/independent-oracle equality。当前只允许修订
-active plan/spec/root three 与 ignored Task8.8 brief/report；该 exact-five docs-only candidate 等待 fresh
-context-isolated `0/0/0` review。只有该 verdict 后才可另行授权以其 exact commit/tree 为 scope base 的 Task8.8
-implementation；Task8.8 runtime/tests/evidence、Task9/10+ 与所有 push、host/Home、Authority/socket、permit、
-Provider/API/model、Canary、Screen external actions 仍 blocked/0。
+Task8.7/旧Task8.8 的历史成功证据不重写；Task8.7R implementation exact `9e552f6`/`c813880` 已完成 fresh
+independent review `0/0/0`。Replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698` /
+`dcd81defbb610558aacb0fdeafd4befff87f88d4`、closure
+`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f` 已完成 fresh independent
+Spec/Quality PASS、Critical/High/Medium=`0/0/0`；旧 `d6194a0`/`32cdbb6` 只保留 historical/superseded provenance。
+当前只准备 active plan/spec、Task8.8 review summary 与 root three 的 exact-six tracked-doc Task9 scope-base
+candidate，并等待其 fresh exact-commit `0/0/0` review；Task9 runtime/tests/artifacts、Task10+ 与所有 push、
+host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
