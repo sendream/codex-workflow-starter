@@ -50,6 +50,7 @@ from .egress_guard import (
 )
 from .egress_receipt import EgressReceiptError, open_safe_directory
 from .generation_contract import (
+    E3_SOL_HIGH_GENERATION,
     LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
@@ -313,7 +314,7 @@ def parse_historical_route_readiness(value: object) -> dict[str, object]:
         value,
         record_type="stage-d-route-readiness-v2",
         schema_version=None,
-        generation=LIVE_SOL_HIGH_GENERATION,
+        generation=E3_SOL_HIGH_GENERATION,
     )
 
 

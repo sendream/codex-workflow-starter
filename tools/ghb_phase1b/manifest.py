@@ -9,10 +9,9 @@ from typing import Mapping
 
 from .frozen_inputs import FrozenInputs
 from .generation_contract import (
-    LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
-    validate_live_generation_name,
+    validate_generation_name,
 )
 from .provider_evidence import (
     ProviderEvidenceError,
@@ -430,11 +429,9 @@ def build_stage_d_manifest(
     if type(trial_cap) is not int or trial_cap != 120:
         raise ManifestError("Stage D trial_cap is fixed at 120")
     try:
-        validate_live_generation_name(experiment_generation)
+        validate_generation_name(experiment_generation)
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
-    if experiment_generation != LIVE_SOL_HIGH_GENERATION:
-        raise ManifestError("manifest must target the active Sol/high generation")
     if _MODEL.fullmatch(model) is None or "latest" in model.lower() or model != SOL_HIGH_MODEL:
         raise ManifestError("model route is invalid")
     try:
@@ -575,11 +572,9 @@ def validate_manifest(value: Mapping[str, object]) -> dict[str, object]:
     if value["trial_cap"] != 120:
         raise ManifestError("Stage D trial_cap is invalid")
     try:
-        validate_live_generation_name(value["experiment_generation"])
+        validate_generation_name(value["experiment_generation"])
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
-    if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
-        raise ManifestError("manifest.experiment_generation is not the active Sol/high generation")
     if _MODEL.fullmatch(value["model"]) is None or "latest" in value["model"].lower() or value["model"] != SOL_HIGH_MODEL:
         raise ManifestError("manifest.model is invalid")
     if value["reasoning_effort"] not in _EFFORTS or value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:

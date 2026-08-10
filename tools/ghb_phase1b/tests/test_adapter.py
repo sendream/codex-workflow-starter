@@ -25,10 +25,12 @@ from tools.ghb_phase1b.adapter import (
 )
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.egress_guard import EgressGuardError, HostEgressGuard
+from tools.ghb_phase1b.egress_guard import build_e4_guard_receipt_v3
 from tools.ghb_phase1b.egress_receipt import (
     EgressAttemptBinding,
     EgressAttemptBindingV3,
     EgressReceiptError,
+    validate_e4_egress_receipt_v3,
 )
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
 from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_e4_route_contract
@@ -1461,7 +1463,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.failure_domain, "candidate")
         self.assertFalse(escaped.exists())
 
-    def test_dormant_e4_adapter_persists_v3_receipt_with_explicit_root_and_ordinal(self) -> None:
+    def test_e4_adapter_uses_only_explicit_v3_builder_and_validator(self) -> None:
         digest = "sha256:" + "1" * 64
         route = _dormant_e4_route_contract()
         with tempfile.TemporaryDirectory() as raw:
@@ -1490,17 +1492,40 @@ class AdapterTests(unittest.TestCase):
                 ledger_attempt_ordinal=7,
                 evidence_root_digest=sealed.root_digest,
             )
-            result = run_e4_locked_adapter_v3(
-                AgentRequest(
-                    "screen-slot-1", workspace, b"prompt", 1, {},
-                    attempt_binding=binding, evidence_root=sealed.root,
-                ),
-                result=AgentRun(
-                    0, False, b"ok", b"", 1, 1, None,
-                    invocation_started=True,
-                ),
-                auth_route_contract=route,
-            )
+            with mock.patch.object(
+                adapter_module,
+                "build_e4_guard_receipt_v3",
+                create=True,
+                wraps=build_e4_guard_receipt_v3,
+            ) as current_builder, mock.patch.object(
+                adapter_module,
+                "validate_e4_egress_receipt_v3",
+                create=True,
+                wraps=validate_e4_egress_receipt_v3,
+            ) as current_validator, mock.patch.object(
+                adapter_module,
+                "validate_egress_receipt_v2",
+                side_effect=AssertionError("e4 adapter called legacy Receipt v2"),
+            ) as legacy_validator, mock.patch.object(
+                adapter_module.subprocess,
+                "Popen",
+                side_effect=AssertionError("dormant e4 adapter spawned a process"),
+            ) as popen:
+                result = run_e4_locked_adapter_v3(
+                    AgentRequest(
+                        "screen-slot-1", workspace, b"prompt", 1, {},
+                        attempt_binding=binding, evidence_root=sealed.root,
+                    ),
+                    result=AgentRun(
+                        0, False, b"ok", b"", 1, 1, None,
+                        invocation_started=True,
+                    ),
+                    auth_route_contract=route,
+                )
+            self.assertEqual(current_builder.call_count, 1)
+            self.assertEqual(current_validator.call_count, 1)
+            self.assertEqual(legacy_validator.call_count, 0)
+            self.assertEqual(popen.call_count, 0)
             self.assertIsNotNone(result.egress_receipt_path)
             receipt = json.loads(result.egress_receipt_path.read_text(encoding="utf-8"))
         self.assertEqual(receipt["schema_version"], 3)

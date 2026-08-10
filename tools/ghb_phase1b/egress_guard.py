@@ -40,8 +40,8 @@ if __package__:
         EgressAttemptBindingV3,
         EgressReceiptError,
         egress_receipt_self_digest,
+        validate_e4_egress_receipt_v3,
         validate_egress_receipt_v2,
-        validate_egress_receipt_v3,
     )
 else:  # Standalone proxy-bridge child; HostEgressGuard fails closed below.
     EGRESS_RECEIPT_RECORD_TYPE = "stage_d_egress_guard_receipt_v2"
@@ -125,9 +125,9 @@ def _validated_dormant_e4_route(value: object) -> dict[str, object]:
     if type(value) is not dict:
         raise EgressGuardError("dormant e4 egress guard Auth Route is invalid")
     try:
-        from .auth_route import validate_dormant_e4_auth_route_contract
+        from .auth_route import validate_e4_auth_route_contract_v2
 
-        route = validate_dormant_e4_auth_route_contract(value)
+        route = validate_e4_auth_route_contract_v2(value)
     except Exception:
         raise EgressGuardError(
             "dormant e4 egress guard Auth Route is invalid"
@@ -260,8 +260,8 @@ def build_dormant_e4_guard_receipt_v3(
     }
     receipt["self_digest"] = egress_receipt_self_digest(receipt)
     try:
-        validate_egress_receipt_v3(
-            receipt,
+        validate_e4_egress_receipt_v3(
+            value=receipt,
             expected_binding=attempt_binding,
             expected_policy_digest=str(policy["self_digest"]),
             expected_limits={

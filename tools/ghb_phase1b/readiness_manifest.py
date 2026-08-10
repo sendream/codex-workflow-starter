@@ -10,7 +10,7 @@ from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Mapping
 
-from .generation_contract import LIVE_SOL_HIGH_GENERATION
+from .generation_contract import E3_SOL_HIGH_GENERATION, LIVE_SOL_HIGH_GENERATION
 from .route_readiness import ROUTE_READINESS_CHECKS
 from .test_receipt import (
     TestReceiptError,
@@ -636,7 +636,7 @@ def parse_historical_readiness_manifest(value: object) -> dict[str, object]:
         value,
         record_type="stage-d-readiness-manifest-v2",
         schema_version=2,
-        generation=LIVE_SOL_HIGH_GENERATION,
+        generation=E3_SOL_HIGH_GENERATION,
     )
 
 

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
-from .generation_contract import LIVE_SOL_HIGH_GENERATION
+from .generation_contract import E3_SOL_HIGH_GENERATION
 from .external_execution_lock import E4_GENERATION
 
 
@@ -141,7 +141,7 @@ class EgressAttemptBinding:
     def __post_init__(self) -> None:
         if (
             type(self.experiment_generation) is not str
-            or self.experiment_generation != LIVE_SOL_HIGH_GENERATION
+            or self.experiment_generation != E3_SOL_HIGH_GENERATION
         ):
             raise EgressReceiptError("attempt binding experiment generation is invalid")
         if type(self.authorization_id) is not str or not self.authorization_id:

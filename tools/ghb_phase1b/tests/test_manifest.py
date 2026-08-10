@@ -102,6 +102,27 @@ class _SnapshotChangingManifest(dict[str, object]):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_historical_e3_v1_manifest_does_not_follow_a_future_live_alias(self) -> None:
+        historical = self._manifest()
+        with mock.patch.dict(
+            validate_manifest.__globals__,
+            {
+                "LIVE_SOL_HIGH_GENERATION": FUTURE_GENERATION,
+                "validate_live_generation_name": lambda _value: FUTURE_GENERATION,
+            },
+        ):
+            try:
+                validated = validate_manifest(historical)
+            except ManifestError:
+                validated = None
+        self.assertEqual(validated, historical)
+        future = dict(historical)
+        future["experiment_generation"] = FUTURE_GENERATION
+        with self.assertRaises(ManifestError):
+            validate_manifest(future)
+        with self.assertRaises(ManifestError):
+            self._manifest(experiment_generation=FUTURE_GENERATION)
+
     def _frozen(self) -> FrozenInputs:
         digest = "sha256:" + "a" * 64
         return FrozenInputs(
@@ -348,15 +369,12 @@ class ManifestTests(unittest.TestCase):
     def test_future_live_alias_cannot_reuse_the_old_e3_route_digest(self) -> None:
         existing = self._manifest()
         existing["experiment_generation"] = FUTURE_GENERATION
-        with (
-            mock.patch(
-                "tools.ghb_phase1b.manifest.validate_live_generation_name",
-                return_value=FUTURE_GENERATION,
-            ),
-            mock.patch(
-                "tools.ghb_phase1b.manifest.LIVE_SOL_HIGH_GENERATION",
-                FUTURE_GENERATION,
-            ),
+        with mock.patch.dict(
+            validate_manifest.__globals__,
+            {
+                "LIVE_SOL_HIGH_GENERATION": FUTURE_GENERATION,
+                "validate_live_generation_name": lambda _value: FUTURE_GENERATION,
+            },
         ):
             with self.subTest(boundary="builder"), self.assertRaisesRegex(
                 ManifestError, "manifest generation drifted from auth route"

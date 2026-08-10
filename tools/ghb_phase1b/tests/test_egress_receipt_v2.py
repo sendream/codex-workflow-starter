@@ -194,6 +194,34 @@ def _resign(value: dict[str, object]) -> dict[str, object]:
 
 
 class EgressReceiptV2Tests(unittest.TestCase):
+    def test_historical_e3_binding_does_not_follow_a_future_live_alias(self) -> None:
+        constructor_globals = EgressAttemptBinding.__post_init__.__globals__
+        with mock.patch.dict(
+            constructor_globals,
+            {
+                "LIVE_SOL_HIGH_GENERATION": (
+                    "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+                )
+            },
+        ):
+            try:
+                historical = _binding()
+            except EgressReceiptError:
+                historical = None
+            self.assertEqual(
+                getattr(historical, "experiment_generation", None),
+                "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+            )
+            with self.assertRaises(EgressReceiptError):
+                EgressAttemptBinding(
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_id="user-approval-1",
+                    authorization_scope_digest=_digest("scope"),
+                    single_use_nonce_digest=_digest("nonce-super-secret"),
+                    boundary_digest=_digest("boundary"),
+                    auth_route_contract_digest=str(_route()["self_digest"]),
+                )
+
     def test_receipt_v2_record_type_remains_distinct_from_v3(self) -> None:
         self.assertNotEqual(
             EGRESS_RECEIPT_RECORD_TYPE,

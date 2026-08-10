@@ -134,6 +134,25 @@ class _BehaviorManifest(dict[str, object]):
 
 
 class ReadinessManifestTests(unittest.TestCase):
+    def test_historical_e3_v2_parser_does_not_follow_a_future_live_alias(self) -> None:
+        parser_globals = parse_historical_readiness_manifest.__globals__
+        historical = _manifest()
+        with mock.patch.dict(
+            parser_globals,
+            {
+                "LIVE_SOL_HIGH_GENERATION": (
+                    "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+                )
+            },
+        ):
+            try:
+                parsed = parse_historical_readiness_manifest(historical)
+            except ReadinessManifestError:
+                parsed = None
+            self.assertEqual(parsed, historical)
+            with self.assertRaises(ReadinessManifestError):
+                parse_historical_readiness_manifest(_e4_manifest())
+
     def test_dormant_e4_readiness_bundle_binds_phase_packet_risk_and_decisions(self) -> None:
         from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
         from tools.ghb_phase1b.tests.test_route_readiness import _e4_readiness

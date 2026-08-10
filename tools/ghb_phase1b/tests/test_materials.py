@@ -129,6 +129,28 @@ def _rebind_auth_route(value: dict[str, object]) -> None:
 
 
 class MaterialsTests(unittest.TestCase):
+    def test_historical_e3_v1_materials_do_not_follow_a_future_live_alias(self) -> None:
+        with mock.patch.dict(
+            validate_materials_draft.__globals__,
+            {
+                "_EXPECTED_EXPERIMENT_GENERATION": (
+                    "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+                )
+            },
+        ):
+            try:
+                result = validate_materials_draft(_valid_e3_materials())
+            except MaterialsError:
+                result = None
+        self.assertEqual(
+            (
+                result["identity"]["experiment_generation"]
+                if type(result) is dict
+                else None
+            ),
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        )
+
     def test_config_example_adds_only_locked_non_secret_e4_placeholders(self) -> None:
         config = json.loads(CONFIG_EXAMPLE.read_text(encoding="utf-8"))
         draft = config["dormant_e4_runtime_draft"]

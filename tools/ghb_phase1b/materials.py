@@ -38,7 +38,7 @@ from .codex_bridge import (
     validate_provider_home_shape,
 )
 from .auth_route import AuthRouteError, validate_auth_route_contract
-from .generation_contract import LIVE_SOL_HIGH_GENERATION
+from .generation_contract import E3_SOL_HIGH_GENERATION
 
 
 MATERIALS_RECORD_TYPE = "stage_d_canary_materials_v1"
@@ -158,7 +158,6 @@ _RESOURCE_ARTIFACT_FIELDS = frozenset(
 )
 
 _EXPECTED_SUITE_GENERATION = "ghb-calibration-v2-g10"
-_EXPECTED_EXPERIMENT_GENERATION = LIVE_SOL_HIGH_GENERATION
 _EXPECTED_MODEL = "gpt-5.6-sol"
 _EXPECTED_REASONING_EFFORT = "high"
 _EXPECTED_FROZEN_BENCHMARK = "021ed4e0196d7149084f905453fae443510cf14e"
@@ -420,7 +419,7 @@ def _validate_configuration_artifact(
     _closed(artifact, _CONFIGURATION_ARTIFACT_FIELDS, "contracts.configuration.artifact")
     if artifact["record_type"] != "stage_d_configuration_contract_v1":
         raise MaterialsError("configuration artifact record_type is invalid")
-    if artifact["experiment_generation"] != _EXPECTED_EXPERIMENT_GENERATION:
+    if artifact["experiment_generation"] != E3_SOL_HIGH_GENERATION:
         raise MaterialsError("configuration experiment generation drifted")
     if artifact["model"] != _EXPECTED_MODEL or artifact["reasoning_effort"] != _EXPECTED_REASONING_EFFORT:
         raise MaterialsError("configuration model route drifted")
@@ -601,7 +600,7 @@ def _validate_identity(value: object) -> None:
         raise MaterialsError("identity.model_digest_kind is invalid")
     if identity["suite_generation"] != _EXPECTED_SUITE_GENERATION:
         raise MaterialsError("identity.suite_generation drifted")
-    if identity["experiment_generation"] != _EXPECTED_EXPERIMENT_GENERATION:
+    if identity["experiment_generation"] != E3_SOL_HIGH_GENERATION:
         raise MaterialsError("identity.experiment_generation drifted")
     if identity["frozen_benchmark_commit"] != _EXPECTED_FROZEN_BENCHMARK:
         raise MaterialsError("identity.frozen_benchmark_commit drifted")

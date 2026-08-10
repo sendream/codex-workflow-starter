@@ -29,6 +29,7 @@ from tools.ghb_phase1b.egress_receipt import (
     EgressAttemptBindingV3,
     EgressReceiptError,
     validate_egress_receipt_v2,
+    validate_e4_egress_receipt_v3,
 )
 from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_e4_route_contract
 from tools.ghb_phase1b.network_policy import (
@@ -91,6 +92,66 @@ def _validate_receipt(value: dict[str, object]) -> None:
 
 
 class EgressGuardTests(unittest.TestCase):
+    def test_e4_guard_uses_explicit_v2_route_and_v3_receipt_without_legacy_calls(self) -> None:
+        route = _dormant_e4_route_contract()
+        digest = "sha256:" + "1" * 64
+        binding = EgressAttemptBindingV3(
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            authorization_id="dormant-screen",
+            authorization_scope_digest=digest,
+            single_use_nonce_digest=digest,
+            boundary_digest=digest,
+            auth_route_contract_digest=str(route["self_digest"]),
+            authorization_phase="screen",
+            trial_id_digest=digest,
+            call_index=2,
+            schedule_digest=digest,
+            ledger_attempt_ordinal=3,
+            evidence_root_digest=digest,
+        )
+        from tools.ghb_phase1b import auth_route as auth_route_module
+
+        with mock.patch.object(
+            auth_route_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("e4 guard called legacy Auth Route v1"),
+        ) as legacy_route, mock.patch.object(
+            auth_route_module,
+            "validate_e4_auth_route_contract_v2",
+            wraps=auth_route_module.validate_e4_auth_route_contract_v2,
+        ) as current_route, mock.patch.object(
+            egress_guard_module,
+            "validate_egress_receipt_v2",
+            side_effect=AssertionError("e4 guard called legacy Receipt v2"),
+        ) as legacy_receipt, mock.patch.object(
+            egress_guard_module,
+            "validate_e4_egress_receipt_v3",
+            create=True,
+            wraps=validate_e4_egress_receipt_v3,
+        ) as current_receipt, mock.patch.object(
+            egress_guard_module.socket,
+            "create_connection",
+            side_effect=AssertionError("e4 guard builder opened network"),
+        ) as network, mock.patch.object(
+            egress_guard_module.socket,
+            "socket",
+            side_effect=AssertionError("e4 guard builder opened a socket"),
+        ) as socket:
+            receipt = build_e4_guard_receipt_v3(
+                auth_route_contract=route,
+                attempt_binding=binding,
+            )
+        self.assertEqual(
+            receipt["experiment_generation"],
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        )
+        self.assertEqual(current_route.call_count, 2)
+        self.assertEqual(current_receipt.call_count, 1)
+        self.assertEqual(legacy_route.call_count, 0)
+        self.assertEqual(legacy_receipt.call_count, 0)
+        self.assertEqual(network.call_count, 0)
+        self.assertEqual(socket.call_count, 0)
+
     def test_e4_network_policy_candidate_is_route_bound_and_closed(self) -> None:
         route = _dormant_e4_route_contract()
         policy = e4_network_policy_record_v3(auth_route_contract=route)

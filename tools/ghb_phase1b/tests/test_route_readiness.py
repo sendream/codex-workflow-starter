@@ -203,6 +203,25 @@ def _argv(
 
 
 class RouteReadinessTests(unittest.TestCase):
+    def test_historical_e3_v2_parser_does_not_follow_a_future_live_alias(self) -> None:
+        parser_globals = parse_historical_route_readiness.__globals__
+        historical = _historical_e3_readiness()
+        with mock.patch.dict(
+            parser_globals,
+            {
+                "LIVE_SOL_HIGH_GENERATION": (
+                    "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+                )
+            },
+        ):
+            try:
+                parsed = parse_historical_route_readiness(historical)
+            except ValueError:
+                parsed = None
+            self.assertEqual(parsed, historical)
+            with self.assertRaises(ValueError):
+                parse_historical_route_readiness(_e4_readiness())
+
     def test_dormant_e4_runtime_readiness_requires_pass_and_exact_route_policy_guard(self) -> None:
         value = _e4_readiness()
         result = validate_dormant_e4_route_readiness_runtime(

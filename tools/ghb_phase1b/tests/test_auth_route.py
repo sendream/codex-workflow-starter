@@ -4,6 +4,7 @@ import hashlib
 import json
 import unittest
 from collections.abc import Callable, Iterator, Mapping
+from unittest import mock
 
 from tools.ghb_phase1b.auth_route import (
     AuthRouteError,
@@ -114,6 +115,101 @@ class _LookupFailureMapping(Mapping[str, object]):
 
 
 class AuthRouteTests(unittest.TestCase):
+    def test_public_route_call_graph_stays_split_when_live_selector_moves(self) -> None:
+        from tools.ghb_phase1b import adapter as adapter_module
+        from tools.ghb_phase1b import codex_bridge as codex_bridge_module
+        from tools.ghb_phase1b import coordinator as coordinator_module
+        from tools.ghb_phase1b import network_policy as network_policy_module
+        from tools.ghb_phase1b import transport_canary as transport_canary_module
+        from tools.ghb_phase1b.network_policy import (
+            NetworkPolicyError,
+            e4_network_policy_record_v3,
+            network_policy_record,
+        )
+        from tools.ghb_phase1b.route_readiness import (
+            parse_historical_route_readiness,
+        )
+        from tools.ghb_phase1b.tests.test_route_readiness import (
+            _historical_e3_readiness,
+        )
+
+        e3 = _valid_contract()
+        e4 = _valid_e4_contract()
+        try:
+            historical_contract = parse_historical_e3_auth_route_contract_v1(e3)
+        except AuthRouteError:
+            historical_contract = None
+        self.assertEqual(historical_contract, e3)
+        self.assertEqual(validate_e4_auth_route_contract_v2(e4), e4)
+        with self.assertRaises(AuthRouteError):
+            parse_historical_e3_auth_route_contract_v1(e4)
+        with self.assertRaises(AuthRouteError):
+            validate_e4_auth_route_contract_v2(e3)
+        with mock.patch.object(
+            network_policy_module,
+            "validate_auth_route_contract",
+            wraps=validate_auth_route_contract,
+        ) as historical_route, mock.patch(
+            "tools.ghb_phase1b.auth_route.validate_e4_auth_route_contract_v2",
+            wraps=validate_e4_auth_route_contract_v2,
+        ) as current_route:
+            historical_policy = network_policy_record(auth_route_contract=e3)
+            try:
+                current_policy = e4_network_policy_record_v3(
+                    auth_route_contract=e4
+                )
+            except NetworkPolicyError:
+                current_policy = None
+        self.assertEqual(
+            historical_policy["auth_route_contract_digest"], e3["self_digest"]
+        )
+        self.assertEqual(
+            (
+                current_policy["auth_route_contract_digest"]
+                if type(current_policy) is dict
+                else None
+            ),
+            e4["self_digest"],
+        )
+        self.assertEqual(historical_route.call_count, 1)
+        self.assertEqual(current_route.call_count, 1)
+
+        parser_globals = parse_historical_route_readiness.__globals__
+        historical_readiness = _historical_e3_readiness()
+        with mock.patch.object(
+            adapter_module,
+            "run_e4_locked_adapter_v3",
+            side_effect=AssertionError("selector simulation called Adapter"),
+        ) as adapter, mock.patch.object(
+            codex_bridge_module,
+            "run_codex_bridge",
+            side_effect=AssertionError("selector simulation called Provider/API/model"),
+        ) as provider, mock.patch.object(
+            transport_canary_module,
+            "run_transport_canary",
+            side_effect=AssertionError("selector simulation called Canary"),
+        ) as canary, mock.patch.object(
+            coordinator_module,
+            "run_screen",
+            side_effect=AssertionError("selector simulation called Screen"),
+        ) as screen, mock.patch.dict(
+            parser_globals,
+            {
+                "LIVE_SOL_HIGH_GENERATION": (
+                    "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+                )
+            },
+        ):
+            try:
+                parsed = parse_historical_route_readiness(historical_readiness)
+            except ValueError:
+                parsed = None
+        self.assertEqual(parsed, historical_readiness)
+        self.assertEqual(adapter.call_count, 0)
+        self.assertEqual(provider.call_count, 0)
+        self.assertEqual(canary.call_count, 0)
+        self.assertEqual(screen.call_count, 0)
+
     def test_explicit_e3_history_and_e4_candidate_entrypoints_do_not_reinterpret_live(self) -> None:
         e4 = _valid_e4_contract()
         e3 = _valid_contract()

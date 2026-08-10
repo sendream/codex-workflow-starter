@@ -28,7 +28,7 @@ from .egress_guard import (
     EgressGuardError,
     HostEgressGuard,
     egress_guard_record,
-    build_dormant_e4_guard_receipt_v3,
+    build_e4_guard_receipt_v3,
     dormant_e4_egress_guard_record,
 )
 from .egress_receipt import (
@@ -39,8 +39,8 @@ from .egress_receipt import (
     open_safe_directory,
     persist_egress_receipt_v2,
     persist_egress_receipt_v3,
+    validate_e4_egress_receipt_v3,
     validate_egress_receipt_v2,
-    validate_egress_receipt_v3,
 )
 from .failure_taxonomy import classify_process_failure, summary_digest
 
@@ -457,7 +457,7 @@ def _run_dormant_e4_locked_adapter(
             raise AdapterError("dormant e4 pre-Popen result is invalid")
         return result
     route = auth_route_contract
-    receipt = build_dormant_e4_guard_receipt_v3(
+    receipt = build_e4_guard_receipt_v3(
         auth_route_contract=route,
         attempt_binding=attempt_binding,
     )
@@ -466,8 +466,8 @@ def _run_dormant_e4_locked_adapter(
     if type(host_socket) is not dict:  # pragma: no cover - builder invariant
         raise AdapterError("dormant e4 egress limits are invalid")
     try:
-        validate_egress_receipt_v3(
-            receipt,
+        validate_e4_egress_receipt_v3(
+            value=receipt,
             expected_binding=attempt_binding,
             expected_policy_digest=str(policy["self_digest"]),
             expected_limits={field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS},

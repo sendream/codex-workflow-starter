@@ -445,6 +445,46 @@ def _adapter(permit: LiveRunPermit) -> AuthorizedCommandAdapter:
 
 
 class TransportCanaryTests(unittest.TestCase):
+    def test_e4_transport_validators_never_construct_historical_v2_binding(self) -> None:
+        report = _dormant_e4_canary_report()
+        receipt = _dormant_e4_canary_receipt()
+        with mock.patch.object(
+            transport_canary_module,
+            "EgressAttemptBinding",
+            return_value=object(),
+        ) as historical_binding:
+            self.assertEqual(validate_e4_transport_canary_report_v3(report), report)
+            self.assertEqual(
+                validate_e4_transport_canary_receipt_v3(receipt), receipt
+            )
+            historical_report = dict(report)
+            historical_report["experiment_generation"] = (
+                "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+            )
+            historical_report["report_digest"] = _json_digest(
+                {
+                    key: item
+                    for key, item in historical_report.items()
+                    if key != "report_digest"
+                }
+            )
+            with self.assertRaises(ValueError):
+                validate_e4_transport_canary_report_v3(historical_report)
+            historical_receipt = dict(receipt)
+            historical_receipt["experiment_generation"] = (
+                "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+            )
+            historical_receipt["receipt_digest"] = _json_digest(
+                {
+                    key: item
+                    for key, item in historical_receipt.items()
+                    if key != "receipt_digest"
+                }
+            )
+            with self.assertRaises(ValueError):
+                validate_e4_transport_canary_receipt_v3(historical_receipt)
+        self.assertEqual(historical_binding.call_count, 0)
+
     def test_dormant_e4_report_v3_and_receipt_v2_are_pure_closed_records(self) -> None:
         report = _dormant_e4_canary_report()
         receipt = _dormant_e4_canary_receipt()
