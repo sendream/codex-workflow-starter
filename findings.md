@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R reviewed；Task8.8 fix1 `29aed14` fresh Spec/Plan PASS `0/0/0`；implementation-authorized/successor-review-gated
-- Authority：`9e552f6`/`c813880`只作raw evidence；本successor仅建立parent=`29aed14`的root3-only scope base；Task8.8 start、Task9/10+/external/model在successor review前blocked/0
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 default exact-five implementation/full validation complete；commit candidate/review pending
+- Authority：`9e552f6`/`c813880`只作raw evidence；`27542932`/`35836fb`是clean changed-path base/direct parent；Task9/10+/external/model保持blocked/0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -45,16 +45,16 @@
 | F139 | Canary和Screen虽有phase namespace，却缺closed Canary→new Screen ledger/header的Authority原子handoff，单phase active state会被跨用 | S1 | docs fix round1；strengthened round2 | fixed handoff选择独立但仍unopened的Screen；round2以head-free core、closed candidate/state/record及partial replay闭合 |
 | F140 | Task8.7 post-lock oracle一概要求Authority spy=0，未证明released control下三个earliest entry和每个active ledger transition fresh验证current head | S1 | docs fix round1 | locked path先拒绝且spy=0；reviewed-release control必须调用fixed production verifier，open/reserve/start/commit/recover/close/handoff逐次核对Authority/lock/selected ledger同head |
 | F141 | Task8.6段仍把historical baseline写成Task9 baseline来源 | S2 | closed in docs fix round1 | M1措辞改为historical/superseded-for-Task9；Task9只接受exact reviewed Task8.8 baseline |
-| F142 | round1 handoff core把previous head列为业务binding，破坏既有递归head-free/no-raw边界，且reserved head落点未限定 | S1 | docs fix round2 | expected previous仅prepare独立参数；reserved仅durable prepare record/final candidate；core只含closed business与before-sibling opaque digests |
-| F143 | round1未定义handoff core/candidate、active-state v2、handoff record closed schema，也未闭合两ledger/header/state的partial publish | S1 | docs fix round2 | exact type/version/canonical field order；lock/Canary/Screen/header/state before/final siblings+digests；每个partial prefix只允许saved candidate byte-identical replay |
-| F144 | round2仍沿用creation-time permit digest，Task12尚未签permit却必须建双ledger；若预置未来permit则越过Task13/14，若留null则现有first reserve equality无法绑定 | S1 | docs fix round3 | v1 null只允许empty/no-reservation；Task12/initial-release/handoff保持null；已签permit只在first reserve Authority transaction原子绑定且永久immutable |
-| F145 | round3虽延迟digest绑定，但public `reserve_attempt(..., permit_digest=...)`仍让caller可跳过sealed permit验证/消费；null state又与恢复journal禁止语句冲突 | S1 | docs fix round4 | exact closed `E4PhasePermit`；唯一first owner内部重验/派生digest/consume once；private capability primitive + bound steady owner；唯一exact journal recovery例外 |
-| F146 | round4 sealed owner仍未定义可机械复算的signed permit body/envelope、固定Authority issue/verify TCB、permit artifact与durable consume-marker lifecycle | S1 | final docs fix round5 | exact closed body/envelope/domain/full-envelope digest；pinned专用Authority ops；three-slot readonly permit；fixed sibling/journal/marker schema与no-replace every-prefix recovery |
-| F147 | round5让Task14在Screen尚为H0/unopened时签permit，再让Task15 open到H1；signed current-head因此必然stale，且postcommit H2恢复若复用fresh verifier会错误要求current回到issue-head H1 | S1 | design closed/user-approved；plan rewrite review pending | Task14 authorization-only且保持H0；Task15 fixed open H0→H1后即时issue/verify/seal exact H1 permit，再first-reserve H1→H2；postcommit由Authority append/history证明H1 previous→same candidate H2，不接受caller head/mode/verifier |
-| F148 | round0 written spec只泛称Authority history，permit envelope没有持久issue-event anchor，postcommit caller因此无法让fixed service机械定位H1签发事实且不依赖自带history | S1 | closed in written-spec fix round1 | exact issue event先append且不推进execution head；envelope签名绑定event digest；fixed read-only history op只从Authority自身ledger对saved envelope/journal/candidate返回closed proof，拒绝caller head/mode/verifier/history/path |
-| F149 | round1把first-reservation digest定义为含`previous/reserved/core_digest`的post-prepare tuple，同时又要求core携带该digest，形成无fixed point的core↔digest循环 | S1 | design closed/user-approved；plan review pending | exact pre-prepare `stage_d_e4_first_reservation_intent_v1`只含head-free known inputs；intent→core→prepare previous/reserved→candidate/marker/state/ledger→commit event→proof单向，后级digest不反写 |
-| F150 | round1只在issue/verify或first-owner早期检查permit window，prepare后到Authority commit前过期仍可推进execution head | S1 | design closed/user-approved；plan review pending | fixed commit在serialized lock内从private issue-event ledger重建permit，用Authority UTC clock强制`issued<=committed<=expires`；closed commit event/proof绑定digest+time，已commit后过期恢复只验historical committed time |
-| F151 | round2仍有三处把ordinal=1的exact first-reservation transition写成generic `reserve_attempt`，可把专用commit-event/permit/window-history分支误接到通用预留路径 | S2 | design fixed at `903deff` and user-approved；plan review pending | ordinal=1唯一kind=`reserve_first_e4_attempt`；generic `reserve_attempt`只允许已绑定permit/event的后续bound ordinal/replacement，且不得生成或接受first commit event、permit bind或window/history proof |
+| F142 | handoff core误含previous head且reserved落点不明 | S1 | docs fix round2 | previous仅prepare参数；reserved仅prepare/final candidate；core head-free |
+| F143 | handoff/active-state schema与partial publish未闭合 | S1 | docs fix round2 | closed canonical schemas、before/final digests及byte-identical prefix replay |
+| F144 | creation-time permit与Task12 null双ledger冲突 | S1 | docs fix round3 | empty ledger permit null；first reserve原子late-bind并永久immutable |
+| F145 | caller permit digest可绕过sealed验证/消费 | S1 | docs fix round4 | exact `E4PhasePermit`、unique first owner、private capability与closed recovery |
+| F146 | signed permit及durable consume lifecycle未冻结 | S1 | final docs fix round5 | closed envelope/domain、pinned Authority ops、readonly permit、no-replace marker recovery |
+| F147 | pre-open H0 permit在open到H1后必然stale | S1 | design closed/user-approved | Task15 H0→H1后issue，再first reserve H1→H2；postcommit查Authority history |
+| F148 | permit缺持久issue-event anchor | S1 | closed in written-spec fix round1 | append issue event、signature绑定event digest、fixed read-only history proof |
+| F149 | post-prepare digest反写core形成循环 | S1 | design closed/user-approved | head-free intent→core→prepare→candidate→commit→proof单向DAG |
+| F150 | commit linearization point未重验permit window | S1 | design closed/user-approved | Authority内部UTC在serialized commit重建并验证window；event/proof绑定时间 |
+| F151 | ordinal=1误用generic transition | S2 | design fixed `903deff` / approved | first专用`reserve_first_e4_attempt`；generic仅后续bound reservation |
 | F152 | 用户批准的design与旧active plan不一致 | S2 | closed `eaf84d4` | rewritten plan覆盖Task8.7 exact18/23、Task8.8 exact11、Task9六selector及Task12–15顺序gate |
 | F153 | `6051bfb`未冻结fresh unique40 schedule与两phase header | S1 | closed `eaf84d4` | Task9 fresh重建Task4 candidate；closed artifacts绑定caps/prior/phase IDs/null permits；Task12只消费这些 |
 | F154 | plan把commit event/time反向绑定precommit bytes | S1 | closed `eaf84d4` | precommit只绑定intent/core/heads；commit单向引用；postcommit proof/receipt才引用event/time |
@@ -74,6 +74,7 @@
 | F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | closed / Task8.7R complete-reviewed | implementation `9e552f6`/`c813880`保持LIVE=e3，full gates与fresh review `0/0/0`；不越过后续Task8.8 scope gate |
 | F169 | exact-six gate强迫已满足invariant的`frozen_inputs.py`产生无意义diff，且混用artifact/changed-path base | S1 | closed in reviewed scope plan | emitter==raw oracle，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，仅post-artifact named production RED才conditional exact6 |
 | F170 | `a28d7eb` endpoint gate无法拒绝中间runtime change+revert或merge/side branch | S1 | closed / fix1 fresh PASS `0/0/0` | `29aed14`增加ancestor、non-empty linear ancestry、exact parent/previous、per-commit nonempty docs subset及final equality；actual `9e552→4a8c→a28d→29aed` PASS |
+| F171 | Task8.8必须重放RED且不得误入conditional6 | S1 | implemented / review pending | scope base fresh `0/0/0`；RED 32/2F/skip1→GREEN32/skip1；artifact `sha256:7b44…916f`，production zero diff |
 
 ## Current Decisions
 
@@ -142,12 +143,13 @@
 | D75 | Task8.8分离raw evidence base与future reviewed docs-only scope base；default exact5，独立production RED才exact6 | `TASK8_7R_REVIEWED_*`只产artifact；`TASK8_8_SCOPE_BASE_*`是clean HEAD/direct parent；禁止manufactured production diff |
 | D76 | scope-base docs chain同时验证每个commit和endpoint | net zero diff不能发现中间受保护字节change+revert；线性逐commitgate拒绝merge/side-branch与任何非docs step |
 | D77 | `29aed14` review只授权mechanical scope-base successor，不直接启动实施 | successor必须parent=`29aed14`/root3-only；OID/tree只写ignored brief/report，tracked artifact不含identity；其fresh `0/0/0`后才启动default5/conditional6 |
+| D78 | `27542932` review后选择Task8.8 default exact-five | named independent PASS；artifact来自`9e552f6` raw blobs，commit须direct-parent scope base且production zero diff |
 
 ## Current Blockers
 
-- Fix1 `29aed14` package `41b2f37b…ebd6d` fresh Spec/Plan PASS `0/0/0`；controller full self-check exit0且以`Workflow source self-check passed`结束。
-- 本successor仅改root three；postcommit OID/tree记入ignored brief/report为candidate `TASK8_8_SCOPE_BASE_*`，fresh `0/0/0`前不得启动实施。
-- Future Task8.8以`9e552f6`/`c813880` raw blobs产artifact，以fresh-reviewed successor作direct parent；default exact5，仅post-artifact named production-invariant RED才conditional exact6；禁止制造production diff。
+- Scope base `27542932`/`35836fb` fresh `0/0/0`；linear ancestry/protected zero-diff已复验。
+- Task8.8 default exact-five implementation/full validation complete；commit与fresh implementation review pending，review非`0/0/0`不得推进。
+- Task8.8 artifact以`9e552f6`/`c813880` raw blobs生成；post-artifact named production-invariant PASS，`frozen_inputs.py`保持zero diff，禁止制造production diff。
 - 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。replacement Task8.8 review后才能创建新Task9 scope-base，Task9从scratch且旧artifacts/patch不可复用。
 - Task10 direct-parent语义不变但使用future identities；Task10–15及全部外部动作仍顺序blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
@@ -158,10 +160,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7R complete/reviewed；Task8.8 scope-plan fix1 reviewed `0/0/0`；implementation-authorized/successor-review-gated，尚未开始。
+- Current phase：Task8.8 default exact-five implementation/full validation complete；commit candidate/review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-plan-reviewed / implementation-authorized-successor-review-gated / Task9-10-external-blocked / model-calls-0`。
-- Next safe action：提交exact parent=`29aed14`、exact root3-only mechanical successor，在ignored brief/report记录其OID/tree并fresh review；该review `0/0/0`前不重放RED patch、不实施Task8.8。
+- Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-base-reviewed / Task8.8-default5-candidate / Task9-10-external-blocked / model-calls-0`。
+- Next safe action：完成Task8.8 local gates，以`27542932`为direct parent提交exact-five freeze，记录commit/tree并取得fresh implementation review `0/0/0`；不得开始Task9。
 
 ## Historical provenance
 

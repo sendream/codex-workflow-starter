@@ -52,8 +52,8 @@
       },
       {
         "path": "tools/ghb_phase1b/adapter.py",
-        "size": 54458,
-        "sha256": "sha256:7fd263d1b226beb03d883f1230e9a794ac5b9d6591a9c077c5b8b5e001f356a0"
+        "size": 54454,
+        "sha256": "sha256:083ffed96abeb9bf212282d8d928ca4f225ad851c60b1cc859b9bdfedfa8c5c0"
       },
       {
         "path": "tools/ghb_phase1b/transport_canary.py",
@@ -62,7 +62,7 @@
       }
     ]
   },
-  "protocol_closure_digest": "sha256:db1878a0bf6d5c0248479235db0b358c85b08525a5d8d98724410c57533d5102",
+  "protocol_closure_digest": "sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f",
   "immutable_owner_paths": [
     "tools/ghb_phase1b/external_execution_lock.py",
     "tools/ghb_phase1b/execution_ledger.py",

@@ -53,9 +53,11 @@ _BASELINE_SELECTOR_PATHS = (
     "tools/ghb_phase1b/live_boundary.py",
     "tools/ghb_phase1b/coordinator.py",
 )
-_TASK8_7_REVIEWED_COMMIT = "8a125c1cd05f923e41d35efe6bb7bb2eb50fca23"
-_TASK8_7_REVIEWED_TREE = "5c4dfa743648b8654fc7d8a26b1519d4eca9118d"
+_TASK8_7R_REVIEWED_COMMIT = "9e552f68d8bf192b6200a5ac181b6b2c79894a0d"
+_TASK8_7R_REVIEWED_TREE = "c8138802fb7a9c82eb8befee6bd461d0c507c6b5"
 _TASK8_6_HISTORICAL_COMMIT = "e8356e56d0abd83c9d1a20c6801282117af14e67"
+_TASK8_7_OLD_REVIEWED_COMMIT = "8a125c1cd05f923e41d35efe6bb7bb2eb50fca23"
+_TASK8_8_OLD_REVIEWED_COMMIT = "d6194a0d516d7261587b88bd7a5550657daceb87"
 _TASK8_8_ARTIFACT_FIELDS = (
     "record_type",
     "schema_version",
@@ -1111,24 +1113,24 @@ class Task88ProtocolClosureTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         recorded = self._load_artifact()
         independently_recomputed = _independent_protocol_closure(
-            root, _TASK8_7_REVIEWED_COMMIT, _TASK8_7_REVIEWED_TREE
+            root, _TASK8_7R_REVIEWED_COMMIT, _TASK8_7R_REVIEWED_TREE
         )
         self._assert_artifact_matches(recorded, independently_recomputed)
         self.assertEqual(
             recorded,
-            artifact_at_tree(root, _TASK8_7_REVIEWED_TREE),
+            artifact_at_tree(root, _TASK8_7R_REVIEWED_TREE),
         )
 
     @unittest.skipUnless(
-        os.environ.get("TASK8_7_REVIEWED_COMMIT")
-        or os.environ.get("TASK8_7_REVIEWED_TREE"),
-        "requires the exact reviewed Task8.7 commit/tree environment",
+        os.environ.get("TASK8_7R_REVIEWED_COMMIT")
+        or os.environ.get("TASK8_7R_REVIEWED_TREE"),
+        "requires the exact reviewed Task8.7R commit/tree environment",
     )
     def test_independent_git_object_recompute(self) -> None:
-        commit_oid = os.environ.get("TASK8_7_REVIEWED_COMMIT")
-        tree_oid = os.environ.get("TASK8_7_REVIEWED_TREE")
-        self.assertEqual(commit_oid, _TASK8_7_REVIEWED_COMMIT)
-        self.assertEqual(tree_oid, _TASK8_7_REVIEWED_TREE)
+        commit_oid = os.environ.get("TASK8_7R_REVIEWED_COMMIT")
+        tree_oid = os.environ.get("TASK8_7R_REVIEWED_TREE")
+        self.assertEqual(commit_oid, _TASK8_7R_REVIEWED_COMMIT)
+        self.assertEqual(tree_oid, _TASK8_7R_REVIEWED_TREE)
         root = Path(__file__).resolve().parents[3]
         independently_recomputed = _independent_protocol_closure(
             root, commit_oid, tree_oid  # type: ignore[arg-type]
@@ -1140,7 +1142,7 @@ class Task88ProtocolClosureTests(unittest.TestCase):
     def test_artifact_gate_rejects_schema_owner_and_identity_drift(self) -> None:
         root = Path(__file__).resolve().parents[3]
         expected = _independent_protocol_closure(
-            root, _TASK8_7_REVIEWED_COMMIT, _TASK8_7_REVIEWED_TREE
+            root, _TASK8_7R_REVIEWED_COMMIT, _TASK8_7R_REVIEWED_TREE
         )
         baseline = self._load_artifact()
         mutations: dict[str, object] = {}
@@ -1184,33 +1186,39 @@ class Task88ProtocolClosureTests(unittest.TestCase):
             wrong_selector_partition
         )
         top_identity = copy.deepcopy(baseline)
-        top_identity["commit_oid"] = _TASK8_7_REVIEWED_COMMIT
+        top_identity["commit_oid"] = _TASK8_7R_REVIEWED_COMMIT
         mutations["top-level own commit OID"] = top_identity
         nested_identity = copy.deepcopy(baseline)
         nested_identity["protocol_closure_record"]["source_tree_oid"] = (
-            _TASK8_7_REVIEWED_TREE
+            _TASK8_7R_REVIEWED_TREE
         )
         mutations["nested own tree OID"] = nested_identity
         wrong_digest = copy.deepcopy(baseline)
         wrong_digest["protocol_closure_digest"] = "sha256:" + "0" * 64
         mutations["wrong closure digest"] = wrong_digest
 
-        historical_closure = _independent_protocol_closure(
-            root,
-            _TASK8_6_HISTORICAL_COMMIT,
-            _git(root, "rev-parse", f"{_TASK8_6_HISTORICAL_COMMIT}^{{tree}}").stdout.strip(),
+        rejected_baselines = (
+            ("historical Task8.6 baseline", _TASK8_6_HISTORICAL_COMMIT),
+            ("old Task8.7 baseline", _TASK8_7_OLD_REVIEWED_COMMIT),
+            ("old Task8.8 baseline", _TASK8_8_OLD_REVIEWED_COMMIT),
         )
-        historical = {
-            "record_type": "stage_d_e4_downstream_protocol_baseline_v1",
-            "schema_version": 1,
-            "protocol_closure_record": historical_closure,
-            "protocol_closure_digest": _independent_protocol_digest(
-                historical_closure
-            ),
-            "immutable_owner_paths": list(_IMMUTABLE_PATHS),
-            "selector_owner_paths": list(_BASELINE_SELECTOR_PATHS),
-        }
-        mutations["historical Task8.6 baseline"] = historical
+        for name, commit_oid in rejected_baselines:
+            tree_oid = _git(
+                root, "rev-parse", f"{commit_oid}^{{tree}}"
+            ).stdout.strip()
+            rejected_closure = _independent_protocol_closure(
+                root, commit_oid, tree_oid
+            )
+            mutations[name] = {
+                "record_type": "stage_d_e4_downstream_protocol_baseline_v1",
+                "schema_version": 1,
+                "protocol_closure_record": rejected_closure,
+                "protocol_closure_digest": _independent_protocol_digest(
+                    rejected_closure
+                ),
+                "immutable_owner_paths": list(_IMMUTABLE_PATHS),
+                "selector_owner_paths": list(_BASELINE_SELECTOR_PATHS),
+            }
 
         for name, mutation in mutations.items():
             with self.subTest(name=name), self.assertRaises(AssertionError):
