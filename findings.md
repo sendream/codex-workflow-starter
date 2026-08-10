@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：permit-after-open architecture conceptually approved；reservation-history transition-alias written-spec fix is a non-authorizing review placeholder pending fresh `0/0/0`；active implementation plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime/tests and external actions blocked；Provider/model calls=0
+- Authority：HEAD `903deff` written spec user-approved；active implementation plan rewrite is a non-authorizing candidate pending fresh `0/0/0`；Task8.7/8.8/9 runtime/tests and external actions blocked；Provider/model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -50,11 +50,12 @@
 | F144 | round2仍沿用creation-time permit digest，Task12尚未签permit却必须建双ledger；若预置未来permit则越过Task13/14，若留null则现有first reserve equality无法绑定 | S1 | docs fix round3 | v1 null只允许empty/no-reservation；Task12/initial-release/handoff保持null；已签permit只在first reserve Authority transaction原子绑定且永久immutable |
 | F145 | round3虽延迟digest绑定，但public `reserve_attempt(..., permit_digest=...)`仍让caller可跳过sealed permit验证/消费；null state又与恢复journal禁止语句冲突 | S1 | docs fix round4 | exact closed `E4PhasePermit`；唯一first owner内部重验/派生digest/consume once；private capability primitive + bound steady owner；唯一exact journal recovery例外 |
 | F146 | round4 sealed owner仍未定义可机械复算的signed permit body/envelope、固定Authority issue/verify TCB、permit artifact与durable consume-marker lifecycle | S1 | final docs fix round5 | exact closed body/envelope/domain/full-envelope digest；pinned专用Authority ops；three-slot readonly permit；fixed sibling/journal/marker schema与no-replace every-prefix recovery |
-| F147 | round5让Task14在Screen尚为H0/unopened时签permit，再让Task15 open到H1；signed current-head因此必然stale，且postcommit H2恢复若复用fresh verifier会错误要求current回到issue-head H1 | S1 | conceptual architecture approved；written spec awaiting review | Task14 authorization-only且保持H0；Task15 fixed open H0→H1后即时issue/verify/seal exact H1 permit，再first-reserve H1→H2；postcommit由Authority append/history证明H1 previous→same candidate H2，不接受caller head/mode/verifier |
+| F147 | round5让Task14在Screen尚为H0/unopened时签permit，再让Task15 open到H1；signed current-head因此必然stale，且postcommit H2恢复若复用fresh verifier会错误要求current回到issue-head H1 | S1 | design closed/user-approved；plan rewrite review pending | Task14 authorization-only且保持H0；Task15 fixed open H0→H1后即时issue/verify/seal exact H1 permit，再first-reserve H1→H2；postcommit由Authority append/history证明H1 previous→same candidate H2，不接受caller head/mode/verifier |
 | F148 | round0 written spec只泛称Authority history，permit envelope没有持久issue-event anchor，postcommit caller因此无法让fixed service机械定位H1签发事实且不依赖自带history | S1 | closed in written-spec fix round1 | exact issue event先append且不推进execution head；envelope签名绑定event digest；fixed read-only history op只从Authority自身ledger对saved envelope/journal/candidate返回closed proof，拒绝caller head/mode/verifier/history/path |
-| F149 | round1把first-reservation digest定义为含`previous/reserved/core_digest`的post-prepare tuple，同时又要求core携带该digest，形成无fixed point的core↔digest循环 | S1 | written-spec fix round2；fresh review pending | exact pre-prepare `stage_d_e4_first_reservation_intent_v1`只含head-free known inputs；intent→core→prepare previous/reserved→candidate/marker/state/ledger→commit event→proof单向，后级digest不反写 |
-| F150 | round1只在issue/verify或first-owner早期检查permit window，prepare后到Authority commit前过期仍可推进execution head | S1 | written-spec fix round2；fresh review pending | fixed commit在serialized lock内从private issue-event ledger重建permit，用Authority UTC clock强制`issued<=committed<=expires`；closed commit event/proof绑定digest+time，已commit后过期恢复只验historical committed time |
-| F151 | round2仍有三处把ordinal=1的exact first-reservation transition写成generic `reserve_attempt`，可把专用commit-event/permit/window-history分支误接到通用预留路径 | S2 | transition-alias written-spec fix；fresh review pending | ordinal=1唯一kind=`reserve_first_e4_attempt`；generic `reserve_attempt`只允许已绑定permit/event的后续bound ordinal/replacement，且不得生成或接受first commit event、permit bind或window/history proof |
+| F149 | round1把first-reservation digest定义为含`previous/reserved/core_digest`的post-prepare tuple，同时又要求core携带该digest，形成无fixed point的core↔digest循环 | S1 | design closed/user-approved；plan review pending | exact pre-prepare `stage_d_e4_first_reservation_intent_v1`只含head-free known inputs；intent→core→prepare previous/reserved→candidate/marker/state/ledger→commit event→proof单向，后级digest不反写 |
+| F150 | round1只在issue/verify或first-owner早期检查permit window，prepare后到Authority commit前过期仍可推进execution head | S1 | design closed/user-approved；plan review pending | fixed commit在serialized lock内从private issue-event ledger重建permit，用Authority UTC clock强制`issued<=committed<=expires`；closed commit event/proof绑定digest+time，已commit后过期恢复只验historical committed time |
+| F151 | round2仍有三处把ordinal=1的exact first-reservation transition写成generic `reserve_attempt`，可把专用commit-event/permit/window-history分支误接到通用预留路径 | S2 | design fixed at `903deff` and user-approved；plan review pending | ordinal=1唯一kind=`reserve_first_e4_attempt`；generic `reserve_attempt`只允许已绑定permit/event的后续bound ordinal/replacement，且不得生成或接受first commit event、permit bind或window/history proof |
+| F152 | 用户批准的design与旧active plan不一致：旧Task14预签H0 permit，且无issue event、head-free intent、commit event/history proof的TDD步骤 | S2 | active plan rewritten；fresh `0/0/0` review pending | Task8.7 exact18/23实现全协议；8.8 exact11 refreeze；9仅六selector；12–15严格按C1/H0→H1→H2顺序且逐gate blocked |
 
 ## Current Decisions
 
@@ -110,6 +111,7 @@
 | D62 | first-reservation唯一跨artifact身份是prepare前fsync的closed head-free intent digest | 所有输入在prepare前已知；core只携intent digest，candidate/marker/state/ledger/proof再向前绑定core/previous/reserved，消除自引用 |
 | D63 | first-reservation Authority commit在serialized lock内重建permit并以内部UTC clock决定有效性 | validity必须在execution-head advance的linearization point成立；commit event保存`committed_at_utc`，history proof因此可在后续expiry后安全恢复 |
 | D64 | first-reservation owner、intent、commit event与Authority transition统一使用exact `reserve_first_e4_attempt`；generic `reserve_attempt`只服务已绑定permit/event的后续bound reservations | 让ordinal=1专用commit-time validity与history-proof branch不可被通用transition alias绕过或误实现 |
+| D65 | 用户书面批准`903deff` design后，active plan按writing-plans改为逐Task exact files/interfaces、RED/run/minimal GREEN/verify/commit；plan review不授权runtime | 把closed protocol转成可审查执行序列，同时保持Task8.7/8.8/9及external gates分离 |
 
 ## Current Blockers
 
@@ -160,12 +162,11 @@
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
   prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- 用户已conceptually approve D60。Round1 commit `88a0ec2`的scoped review为`FAIL 0/2/0`，round2 commit
+- 用户已书面批准包含D60–D64的HEAD `903deff` design。Round1 commit `88a0ec2`的scoped review为`FAIL 0/2/0`，round2 commit
   `f5cb5c0`进一步review为`FAIL 0/0/1`：F151指出三处first-reservation transition alias仍混用generic
   `reserve_attempt`。本fix按D64统一exact `reserve_first_e4_attempt`并禁止generic kind进入专用commit/permit/window
-  proof分支；它仍只是等待fresh `0/0/0` review的
-  non-authorizing placeholder；active implementation plan Task14/15仍逐字节未改且stale/non-authoritative，
-  Task8.7 runtime与plan rewrite均未授权。
+  proof分支。Active implementation plan现已按D65改写为non-authorizing review candidate；fresh plan review
+  `0/0/0`与后续Task8.7单独implementation授权前，runtime仍blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -174,10 +175,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：permit-after-open conceptual architecture approved；reservation-history transition-alias written-spec fix review pending；active plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime blocked；external blocked。
+- Current phase：HEAD `903deff` written spec已获用户批准；active implementation plan rewrite已写、fresh independent review pending；Task8.7/8.8/9 runtime blocked；external blocked。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.6-history-retained / reservation-history-transition-alias-review-pending-non-authorizing / active-plan-rewrite-not-authorized / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
-- Next safe action：fresh scoped review transition-alias written spec至`0/0/0`；通过后才可另行授权active plan Task14/15 rewrite/review。新plan未完成前不得实施Task8.7或进入Task8.8/9，更不得把source qualification当作Authority release。
+- Current authority：`Task8.6-history-retained / written-spec-user-approved / active-plan-rewrite-review-pending-non-authorizing / Task8.7-8.8-9-runtime-blocked / external-actions-gate-blocked / Authority-socket-host-model-push-actions=0`。
+- Next safe action：fresh independent max review active plan rewrite至`0/0/0`；通过后仍须单独授权Task8.7 implementation/review，Task8.8/9与external继续按序gate，更不得把source qualification当作Authority release。
 
 ## Historical provenance
 

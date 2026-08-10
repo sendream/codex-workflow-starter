@@ -3,8 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` or
 > `superpowers:executing-plans` to execute one authorized Task at a time with its review checkpoint.
 
-> **Execution rule:** 本计划不是实施或外部执行授权。每个 Task 都需要任务级明确授权；Task 11–15
-> 还分别需要对应外部动作的单独明确授权。实施时严格使用 TDD 和逐任务独立 review。
+> **Execution rule:** 本计划不是实施或外部执行授权。每个 Task 都需要覆盖其exact scope的明确授权；Task 11–15
+> 还必须由仍有效且精确覆盖该动作/target的用户umbrella或逐项授权、对应前置证据与独立review共同放行。
+> 实施时严格使用 TDD 和逐任务独立 review。
 
 **Goal:** 在唯一最终冻结的 e4 candidate 上建立可审计的 1 Canary + 40 Screen shadow 路径并强制停止。
 
@@ -20,9 +21,10 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** round4 commit `83fe20b` independent review FAIL Critical/High/Medium=`0/1/0`；本final
-round5只闭合Task8.7 signed permit/envelope/Authority operation与consume-artifact docs合同，Task8.7/8.8/9
-runtime/tests与全部external actions仍blocked；若本round fresh review仍非`0/0/0`则停止并请求architecture裁决。
+**Current plan-review status:** 用户已书面批准当前HEAD `903deff`所承载的最终design（包括
+issue event、head-free intent、commit-time event/history proof与`reserve_first_e4_attempt`时序）；本次只把该
+批准设计转写为可执行implementation plan。计划改写本身仍待fresh independent max review `0/0/0`，在此之前
+Task8.7/8.8/9 runtime/tests与全部external actions仍blocked。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -40,7 +42,7 @@ runtime/tests与全部external actions仍blocked；若本round fresh review仍�
 
 ### 0.1 TDD 与提交纪律
 
-Task 1–8.8 必须按以下顺序执行，不能把 RED 和 GREEN 合并为事后补测：
+Task 1–9 必须按以下顺序执行，不能把 RED 和 GREEN 合并为事后补测：
 
 1. 只改该 Task 的测试，运行精确 focused command，保存预期失败输出；
 2. 只改该 Task 允许的最小实现，运行 focused command 至 GREEN；
@@ -72,7 +74,8 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
 - Task 8.5 的旧 reflective fingerprint/direct Python bootstrap 不再是 authority。Task 8.6 实现/review 只证明
   commit-tree closure 机制；其 `e8356e56` baseline 为 `superseded-for-Task9 / historical-retained`。
 - Task 8.7 全程保持 `LIVE_SOL_HIGH_GENERATION=E3_SOL_HIGH_GENERATION`，完成 explicit historical e3 与 e4
-  production-candidate downstream 分流；Task 8.7 implementation review `0/0/0` 后才能进入 Task 8.8。
+  production-candidate downstream、dual ledger/handoff、permit issue event、head-free first reservation intent、
+  commit-time event与fixed Authority history proof；Task 8.7 implementation review `0/0/0` 后才能进入 Task 8.8。
 - Task 8.8 不建立 launcher/API digest；从迁移后 exact commit tree 重新冻结/review exact 11 owners。Task 9 对
   Task 8.8 baseline 固定 8 immutable raw blobs zero diff + 3 canonical selector changes，分别绑定 baseline/
   post-switch records/digests，不要求两者相等。
@@ -650,8 +653,9 @@ generation 执行 release，
   `(expected_previous_head, core_digest)` and returns an opaque token plus one reserved next head;
   `commit` accepts the token and final candidate and may advance only to that reserved head. The service derives
   peer UID from the socket, checks it against the pinned operator/Authority identities, and never accepts caller UID as proof.
-- Wire `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and `close_execution_phase` through the frozen
-  production transaction wrapper. Wire the existing Canary owner in `transport_canary.py` and the earliest
+- Wire the then-existing generic `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and
+  `close_execution_phase` through the frozen production transaction wrapper. Task8.7 supersedes ordinal-1 use with
+  dedicated `reserve_first_e4_attempt`; generic `reserve_attempt` remains only for later bound reservations. Wire the existing Canary owner in `transport_canary.py` and the earliest
   issuer/coordinator/live-boundary/adapter semantics to those transaction-enabled operations. Rename active Task 9
   “unlock” identifiers/docstrings in `external_execution_lock.py` and `adapter.py` to the three-layer source eligibility /
   authority-state release / one-time permit terminology. All production e3/e4 paths still hit
@@ -659,8 +663,9 @@ generation 执行 release，
 
 **Frozen external transition transaction**
 
-Every `initial-release`, `reserve_attempt`, `mark_invocation_started`, `commit_attempt`, and
-`close_execution_phase` uses one transaction, never a standalone “fresh check” or a commit-time head patch:
+Every Task8.5-era `initial-release`, generic later-bound `reserve_attempt`, `mark_invocation_started`,
+`commit_attempt`, and `close_execution_phase` uses one transaction, never a standalone “fresh check” or a
+commit-time head patch. Task8.7 adds the separately closed ordinal-1 transaction described in §8.7.4–8.7.5:
 
 1. Under the owner/mode/inode-checked local mutex, read the exact local lock and ledger before bytes and recovery journal,
    then call `execution_anchor_current`. Authority unavailable or a current head/binding different from the local expected
@@ -911,693 +916,398 @@ reviewer只从exact Task8.6 commit tree独立重建11-owner record、核验删�
 emitter未独立复算即受信、selector record或8 immutable equality失败、e3/e4解锁、side effect、scope越界均停止。
 外部动作始终为0，不重开Task8.5 fix-loop。
 
-## Task 8.7：在 `LIVE=e3` 下完成 e4 downstream production-candidate preparation
+## Task 8.7：在 `LIVE=e3` 下实现完整 e4 downstream 与首 reservation 协议
 
-**Files — production allowlist exact**
+**Boundary**
 
+本 Task 只做 local-only runtime/tests。整个 Task 中
+`LIVE_SOL_HIGH_GENERATION == E3_SOL_HIGH_GENERATION`，global lock 对 e3/e4 均保持 closed，
+Formal execution hard deny，Adapter/Popen/provider/network/model side effects 均为0。只有本节列出的exact
+18 production files与exact 23 tests可写；`generation_contract.py`、`frozen_inputs.py`、
+`test_frozen_inputs.py`及Task9六个selector的最终切换均只读。Task8.7 fresh independent review
+Critical/High/Medium=`0/0/0`前不得进入Task8.8。
+
+**Files — production allowlist exact 18**
+
+1. `tools/ghb_phase1b/auth_route.py`
+2. `tools/ghb_phase1b/authorization.py`
+3. `tools/ghb_phase1b/manifest.py`
+4. `tools/ghb_phase1b/live_boundary.py`
+5. `tools/ghb_phase1b/coordinator.py`
+6. `tools/ghb_phase1b/adapter.py`
+7. `tools/ghb_phase1b/egress_guard.py`
+8. `tools/ghb_phase1b/egress_receipt.py`
+9. `tools/ghb_phase1b/transport_canary.py`
+10. `tools/ghb_phase1b/route_readiness.py`
+11. `tools/ghb_phase1b/readiness_manifest.py`
+12. `tools/ghb_phase1b/codex_bridge.py`
+13. `tools/ghb_phase1b/network_policy.py`
+14. `tools/ghb_phase1b/materials.py`
+15. `tools/ghb_phase1b/config.example.json`
+16. `tools/ghb_phase1b/execution_ledger.py`
+17. `tools/ghb_phase1b/authority_deployment.py`
+18. `tools/ghb_phase1b/completion_authority_service.py`
+
+**Files — test allowlist exact 23**
+
+1. `tools/ghb_phase1b/tests/test_generation_contract.py`
+2. `tools/ghb_phase1b/tests/test_auth_route.py`
+3. `tools/ghb_phase1b/tests/test_authorization_packet.py`
+4. `tools/ghb_phase1b/tests/test_manifest.py`
+5. `tools/ghb_phase1b/tests/test_live_boundary.py`
+6. `tools/ghb_phase1b/tests/test_coordinator.py`
+7. `tools/ghb_phase1b/tests/test_adapter.py`
+8. `tools/ghb_phase1b/tests/test_codex_bridge.py`
+9. `tools/ghb_phase1b/tests/test_egress_guard.py`
+10. `tools/ghb_phase1b/tests/test_egress_integration.py`
+11. `tools/ghb_phase1b/tests/test_egress_receipt_v2.py`
+12. `tools/ghb_phase1b/tests/test_egress_receipt_v3.py`
+13. `tools/ghb_phase1b/tests/test_materials.py`
+14. `tools/ghb_phase1b/tests/test_route_readiness.py`
+15. `tools/ghb_phase1b/tests/test_readiness_manifest.py`
+16. `tools/ghb_phase1b/tests/test_transport_canary.py`
+17. `tools/ghb_phase1b/tests/test_stage_d_security_regressions.py`
+18. `tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py`
+19. `tools/ghb_phase1b/tests/test_external_execution_lock.py`
+20. `tools/ghb_phase1b/tests/test_formal_hard_deny.py`
+21. `tools/ghb_phase1b/tests/test_execution_ledger.py`
+22. `tools/ghb_phase1b/tests/test_authority_deployment.py`
+23. `tools/ghb_phase1b/tests/test_completion_authority_service.py`
+
+**Interfaces and exact artifacts**
+
+- Historical e3 continues through explicit `*_v2` / `historical_e3_*` parsers; new e4 candidates use explicit
+  `*_v3` / `e4_*` builders and validators. No helper may branch on `LIVE` to reinterpret an e3 object as e4.
+- Execution ledger keeps two same-root ledgers. `open_execution_phase` opens exactly one unopened ledger;
+  `handoff_canary_to_screen` closes/finalizes Canary and atomically publishes the unopened Screen header/state.
+  `recover_orphan_attempt` recovers one exact ordinal through one Authority transition; the plural scan may only
+  enumerate and call that exact operation.
+- The permit signed body is exact `stage_d_e4_phase_permit_body_v1` with lexicographic fields
+  `authority_contract_digest, authority_current_head, authorization_phase, authorization_record_digest,
+  experiment_generation, expires_at_utc, host_binding_digest, issued_at_utc, ledger_header_digest, permit_id,
+  record_type, schedule_digest, schema_version, single_use_nonce, test_only`.
+- The append-only audit record is exact `stage_d_e4_phase_permit_issue_event_v1` with fields
+  `algorithm, authorization_binding, event, issue_head, issued_at_utc, key_id, permit_id, previous_digest,
+  record_digest, record_type, schema_version, signer_identity, single_use_nonce, unsigned_body_digest`.
+  It does not advance the execution head. `issue_event_digest == record_digest`.
+- The full `stage_d_e4_phase_permit_v1` envelope has exact fields
+  `algorithm, issue_event_digest, key_id, record_type, schema_version, signature, signed_body, signer_identity`.
+  Signature input is
+  `b"stage-d-e4-phase-permit-signature-v1\\0" + canonical_json({algorithm, issue_event_digest, key_id,
+  signed_body, signer_identity})`; `permit_digest` is SHA-256 of exact canonical envelope bytes.
+- `completion_authority_service.py` plus module-private wrappers in `authority_deployment.py` own fixed
+  `issue_e4_phase_permit`, `verify_e4_phase_permit`, and
+  `verify_e4_first_reservation_history`. Production uses the pinned socket, exact concrete
+  `ExternalCompletionAuthority`, kernel peer UID and pinned key. No caller-supplied signer, key, head, clock,
+  mode, verifier, Authority, transport, socket, history, path or duck-typed object is accepted.
+- Issue wire request exact fields are `authority_contract_digest, authority_current_head, authorization_phase,
+  authorization_record_digest, expires_at_utc, experiment_generation, host_binding_digest, ledger_header_digest,
+  operation, protocol, schedule_digest`; service creates issued time/id/nonce and permits at most 900 seconds.
+  Issue response exact fields are `algorithm, authority_current_head, authority_id, canonical_envelope,
+  issue_event_digest, key_id, ledger_head, permit_digest, status`. Verify request is exactly
+  `canonical_envelope, operation, protocol`; verify response exact fields are `algorithm, authority_current_head,
+  authority_id, issue_event_digest, key_id, ledger_head, permit_digest, status, verified`.
+- `E4PhasePermit` is an exact frozen+slots read-only type with only
+  `_canonical_envelope_bytes, _permit_digest, _snapshot`; only fixed verified wrapper output can construct it.
+- First reservation public interface is exact:
+
+  ```python
+  reserve_first_e4_attempt(
+      *,
+      phase_permit: E4PhasePermit,
+      lock_root: Path,
+      ledger_root: Path,
+      slot_id: str,
+      evidence_root_digest: str,
+  ) -> dict[str, object]
+  ```
+
+  Authorization, live-boundary and coordinator call it in that order after fresh current
+  Authority/lock/ledger-head checks. Later reservations use
+  `reserve_bound_e4_attempt(*, lock_root, ledger_root, slot_id, evidence_root_digest,
+  replacement_of=None)`; callers never supply a digest/verifier/capability.
+- Pre-prepare exact `stage_d_e4_first_reservation_intent_v1` fields are
+  `active_state_before_bytes_digest, attempt_ordinal, authority_contract_digest, authorization_phase,
+  authorization_record_digest, evidence_root_digest, experiment_generation, host_binding_digest,
+  issue_event_digest, ledger_before_bytes_digest, ledger_header_digest, lock_before_bytes_digest,
+  permit_digest, permit_envelope_bytes_digest, record_type, runtime_commit, runtime_digest,
+  schedule_digest, schema_version, single_use_nonce_digest, slot_id, source_digest, transition_kind`.
+  It is persisted as `N.first-reservation-intent.v1.json` before core/prepare. It is head-free and contains no
+  core/prepare/candidate/marker/final/commit/proof digest or bytes.
+- Dependency is one-way:
+  `intent_digest -> core_digest -> Authority prepare(previous,reserved) -> candidate/marker/state/ledger ->
+  first commit event -> history proof`. Ordinal 1 transition kind is exactly
+  `reserve_first_e4_attempt`; generic `reserve_attempt` is only for later bound ordinals and can never emit a
+  first-reservation commit event, bind permit/event/intent, or yield a permit-window/history proof.
+- Exact first commit event `stage_d_e4_first_reservation_commit_event_v1` fields are
+  `authority_prepare_record_digest, candidate_digest, committed_at_utc, core_digest, event,
+  expected_previous_head, first_reservation_intent_digest, issue_event_digest, permit_digest,
+  prepare_token_digest, previous_digest, record_digest, record_type, reserved_next_head, schema_version,
+  transition_kind`. Under the serialized Authority lock, commit relocates the private issue event and enforces
+  `issued_at_utc <= committed_at_utc <= expires_at_utc` before append/head advance.
+- History request exact fields are
+  `canonical_candidate, canonical_envelope, canonical_journal, operation, protocol`. The fixed read-only
+  operation rebuilds its private audit/execution histories and returns exact
+  `stage_d_e4_first_reservation_history_proof_v1` with fields
+  `authority_audit_ledger_head, authority_current_execution_head, authority_prepare_record_digest,
+  authorization_binding_digest, authorization_phase, candidate_bytes_digest, candidate_digest,
+  commit_event_digest, committed_at_utc, core_digest, envelope_bytes_digest, expected_previous_head,
+  experiment_generation, first_reservation_intent_digest, issue_event_digest, journal_bytes_digest,
+  permit_digest, record_type, reserved_next_head, schema_version, verified`. `history_proof_digest` hashes those proof
+  bytes without entering the proof. Response exact fields are `algorithm, authority_id, canonical_history_proof,
+  commit_event_digest, committed_at_utc, history_proof_digest, key_id, ledger_head, status`.
+- For phase namespace `N`, owner-only siblings have fixed names `N.first-reservation-permit.v1.json`,
+  `N.first-reservation-intent.v1.json`, `N.first-reservation-journal.v1.json`, and
+  `N.phase-permit-consume-marker.v1.json`; root/leaf modes are exact 0700/0600, descriptor-relative regular nofollow,
+  nlink=1, with file and directory fsync.
+- Journal exact fields are `active_state_before_bytes_digest, authority_expected_previous_head,
+  authority_prepare_record_digest, authority_prepare_token_digest, authority_reserved_next_head, candidate_digest,
+  commit_event_digest, committed_at_utc, core_digest, final_active_state_bytes_digest,
+  final_ledger_head_bytes_digest, final_ledger_history_bytes_digest, final_ledger_snapshot_bytes_digest,
+  final_lock_bytes_digest, first_reservation_intent_digest, issue_event_digest, journal_state,
+  ledger_before_bytes_digest, lock_before_bytes_digest, permit_consume_marker_bytes_digest,
+  permit_consume_marker_self_digest, permit_digest, permit_envelope_bytes_digest, publication_bitmap, record_type,
+  schema_version, self_digest, single_use_nonce_digest`, with
+  `record_type=stage_d_e4_first_reservation_journal_v1` and version 1. State advances only `prepared -> marker-planned ->
+  marker-temp-created -> marker-bytes-fsynced -> marker-linked -> marker-directory-fsynced -> permit-consumed ->
+  authority-committed -> publishing -> finalized`; commit event/time are jointly null only before commit.
+- Consume marker exact fields are `authority_expected_previous_head, authority_prepare_record_digest,
+  authority_reserved_next_head, core_digest, first_reservation_intent_digest, issue_event_digest, permit_digest,
+  permit_envelope_bytes_digest, record_type, schema_version, self_digest, single_use_nonce_digest, status`, with
+  `record_type=stage_d_e4_phase_permit_consume_marker_v1`, version 1 and
+  `status=consumed-before-authority-commit`; it contains no candidate digest.
+  Journal/marker/candidate/state/ledger cross-bind permit/event/intent/core/previous/reserved and the committed
+  event/time. The consume marker uses no-replace temp+hardlink publication with fsync at every required prefix.
+  Postcommit local publication recovery accepts only the fixed history proof; expiry after successful commit is
+  allowed, while prepare-before-expiry/commit-after-expiry is terminal fail-closed evidence.
+
+**Focused command used after every microcycle**
+
+```bash
+python3 -m unittest \
+  tools.ghb_phase1b.tests.test_generation_contract \
+  tools.ghb_phase1b.tests.test_auth_route \
+  tools.ghb_phase1b.tests.test_authorization_packet \
+  tools.ghb_phase1b.tests.test_manifest \
+  tools.ghb_phase1b.tests.test_live_boundary \
+  tools.ghb_phase1b.tests.test_coordinator \
+  tools.ghb_phase1b.tests.test_adapter \
+  tools.ghb_phase1b.tests.test_codex_bridge \
+  tools.ghb_phase1b.tests.test_egress_guard \
+  tools.ghb_phase1b.tests.test_egress_integration \
+  tools.ghb_phase1b.tests.test_egress_receipt_v2 \
+  tools.ghb_phase1b.tests.test_egress_receipt_v3 \
+  tools.ghb_phase1b.tests.test_materials \
+  tools.ghb_phase1b.tests.test_route_readiness \
+  tools.ghb_phase1b.tests.test_readiness_manifest \
+  tools.ghb_phase1b.tests.test_transport_canary \
+  tools.ghb_phase1b.tests.test_stage_d_security_regressions \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations \
+  tools.ghb_phase1b.tests.test_external_execution_lock \
+  tools.ghb_phase1b.tests.test_formal_hard_deny \
+  tools.ghb_phase1b.tests.test_execution_ledger \
+  tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_completion_authority_service
+```
+
+### 8.7.1 Historical e3 split and e4 downstream candidates
+
+- [ ] In `test_generation_contract.py`, `test_auth_route.py`, `test_authorization_packet.py`,
+      `test_manifest.py`, `test_live_boundary.py` and `test_coordinator.py`, add RED cases that require
+      `LIVE=e3`, accept explicit historical e3 only on historical paths, reject e3 on every e4 candidate
+      validator, and reject e4 on legacy v2 validators.
+- [ ] Run the focused command; expected result is failure because e4-specific builders/validators and explicit
+      historical split do not exist.
+- [ ] Minimally implement named e3/e4 functions in `auth_route.py`, `authorization.py`, `manifest.py`,
+      `live_boundary.py`, and `coordinator.py`; do not edit `generation_contract.py`.
+- [ ] In receipt/readiness/canary/network/material tests, add RED coverage for Receipt v3, ledger/readiness v3,
+      canary v3 plus receipt v2 handoff, e4 network/material/config bindings, while v2 historical parsers remain
+      byte-compatible.
+- [ ] Run the focused command; expected result is failure at the first missing V3 candidate interface.
+- [ ] Minimally implement the explicit V3 candidate functions in `adapter.py`, `egress_guard.py`,
+      `egress_receipt.py`, `transport_canary.py`, `route_readiness.py`, `readiness_manifest.py`,
+      `codex_bridge.py`, `network_policy.py`, `materials.py`, and `config.example.json`.
+- [ ] Run the focused command; expected PASS with global lock, Formal deny and all side-effect spies unchanged.
+- [ ] Commit this microcycle as `feat(stage-d): prepare e4 downstream candidates`.
+
+### 8.7.2 Dual ledgers, orphan recovery and Canary-to-Screen handoff
+
+- [ ] In the three ledger/Authority test modules, add RED cases for same-root Canary and Screen ledgers,
+      dormant/empty/null-permit initialization, active-state v2, exact-one-ordinal orphan recovery, and two-phase
+      Canary-close/finalize to Screen-unopened handoff.
+- [ ] Add RED crash/replay cases for every prepare/commit/publication prefix; bind schedule, caps
+      (Canary 1, Screen 40, generation 41), prior count 1, headers and before/final ledger/history/snapshot/head
+      bytes/digests. Reject missing/extra/reordered/version-drifted artifacts and a single active state reused
+      across both phases.
+- [ ] Run the focused command; expected failure because the current plural in-place recovery and single-phase
+      transitions do not provide these contracts.
+- [ ] Minimally implement exact `recover_orphan_attempt`, enumeration-only plural recovery,
+      `handoff_canary_to_screen`, active-state v2 and the dual-ledger transaction/replay protocol in
+      `execution_ledger.py`, `authority_deployment.py` and `completion_authority_service.py`.
+- [ ] Run the focused command; expected PASS, including every partial publish, exact replay, foreign journal,
+      ancestor/path drift and fail-closed ambiguity case.
+- [ ] Commit this microcycle as `feat(stage-d): add e4 dual ledger handoff`.
+
+### 8.7.3 Fixed permit issue event, envelope and sealed type
+
+- [ ] Add RED schema/domain tests for every body/event/envelope/wire field above; cover wrong/missing/extra/order/
+      type/version, signer/domain/key/signature, issue-event/head/binding drift, replay, expiry and test-only
+      artifacts in production.
+- [ ] Add RED API tests proving public callers cannot inject signer, key, head, clock, verifier, Authority,
+      transport, socket, history or a duck/subclass object; private test seams require exact test Authority,
+      temporary root and literal `allow_test_seam is True`.
+- [ ] Run the focused command; expected failure because the three fixed operations and issue event do not exist.
+- [ ] Minimally add the closed schemas and fixed pinned issue/verify operations to
+      `completion_authority_service.py` and private production wrappers to `authority_deployment.py`; issue
+      event is durable before signing and verify is read-only.
+- [ ] Implement exact frozen+slots `E4PhasePermit`; reject public construction, mutation, subclassing and any
+      object that is not the exact fixed-wrapper result.
+- [ ] Run the focused command; expected PASS for schemas, canonical base64, peer UID, fixed key/socket and zero
+      execution-head change during issue/verify.
+- [ ] Commit this microcycle as `feat(stage-d): add sealed e4 phase permits`.
+
+### 8.7.4 Head-free intent and unique first reservation
+
+- [ ] Add RED tests for the exact intent schema and one-way dependency. Recursively reject a head representation,
+      raw bytes/object/tree, core/prepare/candidate/final/commit/proof field, or reverse digest in the intent/core.
+- [ ] Add RED call-chain cases proving authorization → live boundary → coordinator invokes only
+      `reserve_first_e4_attempt` for ordinal 1, consumes the exact sealed permit once, and rejects digest-only,
+      generic-kind, duck permit, wrong phase/head/schedule/header/host/Authority/nonce/window and replay inputs
+      before Adapter/Guard/Popen.
+- [ ] Add RED later-reservation cases proving only `reserve_bound_e4_attempt` may use the already-bound digest,
+      never consumes again, and generic `reserve_attempt` cannot create the first commit/event/proof.
+- [ ] Run the focused command; expected failure because the current public `reserve_attempt(... permit_digest=)`
+      is caller-forgeable and has no persisted head-free intent.
+- [ ] Minimally implement the two exact public interfaces and private unforgeable digest capability in
+      `execution_ledger.py`; wire the fresh verifier order through `authorization.py`, `live_boundary.py`
+      and `coordinator.py`.
+- [ ] Persist the exact intent sibling before core/prepare; make candidate, state, ledger and marker bind the
+      one-way intent/core/previous/reserved chain.
+- [ ] Run the focused command; expected PASS for first-consume exactly once and all lock-first effects=0 cases.
+- [ ] Commit this microcycle as `feat(stage-d): bind e4 permit on first reservation`.
+
+### 8.7.5 Commit-time validity, history proof and crash recovery
+
+- [ ] Add RED tests for the exact first commit event and serialized commit-time clock check. A permit that expires
+      after prepare but before commit must leave only terminal prepare/precommit evidence and must not advance
+      execution head, publish final state/ledger, admit ordinal or reach any downstream side effect.
+- [ ] Add RED history-operation tests for every exact request/proof field, canonical bytes and fixed private
+      retrieval. Reject missing/foreign/incomplete/tampered/forked histories, current head other than H2/C2,
+      mismatched intent/core/candidate/previous/reserved/event/permit, caller head/mode/verifier and generic
+      transition events.
+- [ ] Add RED recovery tests for marker create/write/fsync/link/dir-fsync and journal prepare/commit/publish
+      prefixes. Precommit recovery is byte-identical or terminal fail-closed; postcommit recovery must use the
+      historical proof, accept a now-expired but commit-time-valid permit, and never fresh-verify or reconsume it.
+- [ ] Run the focused command; expected failure because commit-event/history-proof operations are absent.
+- [ ] Minimally implement commit-time issue-event relocation and exact commit event in
+      `completion_authority_service.py`, fixed history wrapper in `authority_deployment.py`, and
+      journal/marker/publication recovery in `execution_ledger.py`.
+- [ ] Run the focused command; expected PASS for every crash prefix, exact replay and no-cycle mutation.
+- [ ] Commit this microcycle as `feat(stage-d): verify e4 reservation history`.
+
+### 8.7.6 Final lock and scope verification
+
+- [ ] Run the focused 23-module command and the repository full suite; expected PASS.
+- [ ] Run global lock/Formal hard-deny/mutation suites separately with Adapter, subprocess, socket, provider,
+      network and model spies; expected PASS and side effects exactly 0.
+- [ ] Verify `LIVE_SOL_HIGH_GENERATION == E3_SOL_HIGH_GENERATION`, exact 18/23 changed-file allowlists and no
+      diff in `generation_contract.py`, `frozen_inputs.py`, Task9 freeze tests, starter-pack or benchmark.
+- [ ] Run `git diff --check`, inspect permit/intent/event/proof type consistency and search for stale
+      `first_reservation_transaction_digest`, caller `permit_digest`, generic first
+      `transition_kind="reserve_attempt"`, TODO/TBD/placeholder and secret material; expected no stale hit.
+- [ ] Obtain fresh independent max review with Spec/Quality PASS and C/H/M=`0/0/0`; otherwise stop.
+- [ ] Commit final Task8.7 review fixes, if any, as `fix(stage-d): close e4 downstream preparation`.
+- [ ] Record the exact reviewed Task8.7 commit/tree for Task8.8 input; do not switch `LIVE` and do not perform
+      any external action.
+
+## Task 8.8：从 reviewed Task8.7 tree 重新冻结 exact 11-owner closure
+
+**Files**
+
+- Modify: `tools/ghb_phase1b/frozen_inputs.py`
+- Modify: `tools/ghb_phase1b/tests/test_frozen_inputs.py`
+- Create: `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json`
+- Modify: `task_plan.md`
+- Modify: `findings.md`
+- Modify: `progress.md`
+- Modify ignored: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.8-report.md`
+
+**Input/output contract**
+
+Input is the exact Task8.7 implementation commit accepted by independent `0/0/0`; dirty worktree, unreviewed commit,
+or the historical Task8.6 `e8356e56` baseline is rejected. Read only Git object-database raw blobs with exact
+mode `100644` for these 11 sorted production owners:
+
+```text
+tools/ghb_phase1b/adapter.py
+tools/ghb_phase1b/authority_deployment.py
+tools/ghb_phase1b/authority_deployment_cli.py
+tools/ghb_phase1b/authorization.py
+tools/ghb_phase1b/completion_authority_service.py
+tools/ghb_phase1b/coordinator.py
+tools/ghb_phase1b/execution_ledger.py
+tools/ghb_phase1b/external_execution_lock.py
+tools/ghb_phase1b/generation_termination.py
+tools/ghb_phase1b/live_boundary.py
+tools/ghb_phase1b/transport_canary.py
+```
+
+The canonical closure record stays non-self-referential. The tracked artifact exact top-level fields are
+`record_type, schema_version, protocol_closure_record, protocol_closure_digest, immutable_owner_paths,
+selector_owner_paths`; it contains no own commit/tree/OID. The partition is exact 8 immutable owners
+(`external_execution_lock.py, execution_ledger.py, generation_termination.py,
+completion_authority_service.py, authority_deployment.py, authority_deployment_cli.py, adapter.py,
+transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.py, coordinator.py`).
+
+- [ ] Add RED tests that recompute all 11 entries from the exact reviewed Task8.7 tree and reject worktree bytes,
+      wrong mode/type/path/order/OID, missing/extra owner, symlink, historical Task8.6 baseline and any artifact
+      carrying its own commit/tree/OID.
+- [ ] Add a nested owner-constant mutation and prove the raw-blob digest changes; add a second implementation
+      recompute that shares neither production parser nor emitted record object.
+- [ ] Run `python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs`; expected failure because the
+      post-migration reviewed baseline is not yet recorded.
+- [ ] Minimally extend `frozen_inputs.py` only as required to read the explicit commit tree and emit canonical
+      record/digest; do not add launcher/API-digest/reflective imports or treat emitter output as trusted evidence.
+- [ ] Generate the six-field tracked artifact from the exact reviewed Task8.7 commit tree.
+- [ ] Run the focused test, full repository suite, global-lock/Formal deny suites, and independent recompute;
+      expected PASS and runtime side effects 0.
+- [ ] Run `git diff --check`; verify exact Task8.8 scope, exact 11/8/3 sets, no source switch and no external action.
+- [ ] Obtain independent max review C/H/M=`0/0/0`; otherwise stop before Task9.
+- [ ] Commit exact reviewed baseline as `docs(stage-d): freeze postmigration protocol closure`.
+- [ ] Record that commit OID and `commit^{tree}` in the ignored Task8.8 report for Task9 review input only; never
+      add Task8.8 own identity to its tracked artifact.
+
+## Task 9：最终只切六个 public selectors/aliases，并冻结 exact-eight binding
+
+**Files — exact final selector edit**
+
+- Modify: `tools/ghb_phase1b/generation_contract.py`
 - Modify: `tools/ghb_phase1b/auth_route.py`
 - Modify: `tools/ghb_phase1b/authorization.py`
 - Modify: `tools/ghb_phase1b/manifest.py`
 - Modify: `tools/ghb_phase1b/live_boundary.py`
 - Modify: `tools/ghb_phase1b/coordinator.py`
-- Modify: `tools/ghb_phase1b/adapter.py`
-- Modify: `tools/ghb_phase1b/egress_guard.py`
-- Modify: `tools/ghb_phase1b/egress_receipt.py`
-- Modify: `tools/ghb_phase1b/transport_canary.py`
-- Modify: `tools/ghb_phase1b/route_readiness.py`
-- Modify: `tools/ghb_phase1b/readiness_manifest.py`
-- Modify: `tools/ghb_phase1b/codex_bridge.py`
-- Modify: `tools/ghb_phase1b/network_policy.py`
-- Modify: `tools/ghb_phase1b/materials.py`
-- Modify: `tools/ghb_phase1b/config.example.json`
-- Modify: `tools/ghb_phase1b/execution_ledger.py`
-- Modify: `tools/ghb_phase1b/authority_deployment.py`
-- Modify: `tools/ghb_phase1b/completion_authority_service.py`
-- Forbidden production: `generation_contract.py`、`frozen_inputs.py`、其余 runtime、starter、benchmark、tracked evidence。
 
-**Tests allowlist exact**
+**Files — paired tests and one freeze gate**
 
-`test_generation_contract.py`、`test_auth_route.py`、`test_authorization_packet.py`、`test_manifest.py`、
-`test_live_boundary.py`、`test_coordinator.py`、`test_adapter.py`、`test_codex_bridge.py`、`test_egress_guard.py`、
-`test_egress_integration.py`、`test_egress_receipt_v2.py`、`test_egress_receipt_v3.py`、`test_materials.py`、
-`test_route_readiness.py`、`test_readiness_manifest.py`、`test_transport_canary.py`、
-`test_stage_d_security_regressions.py`、`test_e4_phase_security_mutations.py`、`test_external_execution_lock.py`、
-`test_formal_hard_deny.py`、`test_execution_ledger.py`、`test_authority_deployment.py`、
-`test_completion_authority_service.py`。`test_frozen_inputs.py` 不在 Task 8.7 scope。
+- Modify: `tools/ghb_phase1b/tests/test_generation_contract.py`
+- Modify: `tools/ghb_phase1b/tests/test_auth_route.py`
+- Modify: `tools/ghb_phase1b/tests/test_authorization_packet.py`
+- Modify: `tools/ghb_phase1b/tests/test_manifest.py`
+- Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
+- Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify exactly one: `tools/ghb_phase1b/tests/test_frozen_inputs.py`
+- Or create exactly one instead: `tools/ghb_phase1b/tests/test_task9_freeze.py`
+- Create: `docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json`
+- Modify: `task_plan.md`
+- Modify: `findings.md`
+- Modify: `progress.md`
+- Modify ignored: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-9-report.md`
 
-**Interfaces and invariants**
+**Exact-eight contract**
 
-- Consumes: Task 1 ledger/Receipt v3/global lock、Task 5/6 dormant e4 schemas、Task 8.5 transaction wrappers。Review
-  已给出exact RED：active orphan recovery缺Authority transaction，且单phase active state不能表达Canary→Screen。
-  只允许在本Task exact 18 production/23 tests scope内扩展这些owner interfaces。
-- Produces: explicit e3 implementations and explicit e4 production-candidate implementations。Task 9 public aliases
-  只选择已存在实现，不再迁移下游逻辑。
-- `LIVE_SOL_HIGH_GENERATION` 与 `SOL_HIGH_CONTRACT` 全 Task 保持 e3。public e3 builders/validators/runners 行为不变；
-  e4 candidate 必须通过显式 e4 functions/types 调用，不得借 `LIVE` alias。
-- `EgressAttemptBinding` v2、readiness v2/readiness-manifest v2、Canary report v2/receipt v1 全部显式绑定
-  `E3_SOL_HIGH_GENERATION`；historical parser 不得引用 `LIVE_SOL_HIGH_GENERATION`。
-- e4 candidate exact uses: auth route v2；Route Readiness/Readiness Manifest v3；Execution Ledger v1；
-  `EgressAttemptBindingV3` + `guard-receipt-v3.json`；Transport Canary report v3 + persisted receipt v2；
-  network policy/egress guard v2 只在其 digest 显式绑定 e4 route v2 且拒绝 e3 current digest 时保留 schema v2。
-- `validate_dormant_e4_*` 继续表示 pure dormant parsing。新增/提升的 e4 candidate admission 不得伪装成该
-  dormant API；公开 alias 在 Task 9 前仍指向 e3 implementation。
-- e3 `config.example.json` 内容移入明确 historical block；独立 e4 candidate config/materials fixture 使用 e4 route/
-  readiness/V3 bindings，不能机械改写历史 fixture。
-- Execution Ledger v1 `permit_digest`改为late-bound nullable field。Task12 ledger creation exact只接受null；null state
-  仅允许dormant/unopened empty，或active `unopened|open` empty，且`attempts=[] / attempt_record_count=0 /
-  conservative_model_call_count=0 / next_attempt_ordinal=1`、无reservation/pending prepare。Initial release与handoff
-  不签phase permit并保持null；handoff core/record的`screen_permit_digest`及active-state v2 `permit_digest`必须null。
-- `live_boundary.E4PhasePermit` 是 exact three-slot built-in closed type，只能由模块私有 seal 构造，拒绝
-  mapping/Protocol/duck/subclass。Permit只能经fixed concrete CompletionAuthority专用closed issue/verify operation
-  产生/验证；生产序固定为 `authorization` exact signed record → `live_boundary`
-  fresh validate/seal → `coordinator` opaque pass-through → `execution_ledger.reserve_first_e4_attempt`。
-- 唯一 production first owner exact 签名为
-  `reserve_first_e4_attempt(*, phase_permit: E4PhasePermit, lock_root: Path, ledger_root: Path, slot_id: str,
-  evidence_root_digest: str) -> dict[str, object]`。它不接受permit digest/generation/phase/schedule/header/host/
-  Authority/head/verifier/callback/capability/replacement；内部重验generation/phase/schedule/header/host/Authority/
-  expiry/replay/nonce/domain/key/signer/signature并从canonical full-envelope bytes派生digest，first Authority transaction
-  用fixed saved envelope/journal/no-replace marker原子绑定core/candidate/active-state/ledger/ordinal=1并消费permit exactly once。
-- 旧public `reserve_attempt(..., permit_digest=...)` 不得用于e4 production。Digest-only mutation 只是
-  module-private primitive，要求不可导入/序列化/伪造的identity capability；只有模块内单一
-  sealed reservation-owner closure持有/使用该capability。Public first function与
-  `reserve_bound_e4_attempt(*, lock_root, ledger_root, slot_id, evidence_root_digest, replacement_of=None)` 都是不接受
-  capability的fixed front door并委派给同一owner。Bound path从selected ledger读已绑digest，不再接受permit/
-  digest或重复consume。
-- Active `recover_orphan_attempts()`先证明worker lease已dead，再按ordinal升序为每个reserved attempt执行一个
-  `recover_orphan_attempt` Authority transaction。该kind在service/deployment/ledger三处exact allowlist一致；绑定
-  ordinal、原permit/evidence-root digest、receipt=`null`与fresh recovery epoch。每个core/candidate可byte-identical
-  replay；conservative counters exact-once，已提交ordinal不能重复恢复。
-- `handoff_canary_to_screen(*, lock_root: Path, ledger_root: Path)`是唯一phase handoff owner，签名不接受Authority/head/
-  verifier/callback/binding。它要求Canary ledger closed/finalized、exact one committed conservative call、no active
-  worker；Task12已在同一fixed root预置独立dormant/unopened/empty Screen ledger与exact Task9 frozen header，prior count=1。
-  Handoff后Screen仅selected/active且`phase_state=unopened`，Task15才用冻结transition打开。
-- Handoff core递归no-Authority-head/no-raw，只含closed business和before-sibling opaque digests；
-  `expected_previous_head`仅为`execution_anchor_prepare(expected_previous_head, core)`独立参数并进入durable prepare
-  tuple，`reserved_next_head`仅进入durable prepare record与final candidate。Final candidate显式绑定previous/reserved、
-  core/prepare、全部before与final bytes/self digests；Authority commit只推进到已保留head且不改final bytes。
-- Production e4 candidate issuer、live boundary、coordinator三个earliest entry，以及每个active
-  open/reserve/start/commit/recover/close/handoff transition，使用现有固定
-  `verify_current_external_execution_anchor(lock_root=...,ledger_root=...,expected_binding=...)` fresh核对current
-  Authority/lock/selected ledger exact同一head；不缓存head，不接受caller Authority/head。正常locked path先拒绝且
-  Authority/downstream spies=0；synthetic reviewed-release control越过lock后必须调用production verifier，失败时
-  permit/ledger/Adapter/Guard/Popen/provider/network spies=0。
-
-**Permit lifecycle / first-reservation transaction**
-
-- Change `create_execution_ledger(..., permit_digest: str | None)` and v1 validation so production creation accepts only
-  exact null. A null ledger is valid only as dormant `unopened` empty or active `unopened|open` empty；both require exact
-  zero phase counters, ordinal=1, no attempts/reservations/recovery epoch/pending prepare. Screen generation prior count=1
-  remains valid because its phase conservative count is zero. Closed/nonempty/prepared/bound→null is always invalid.
-- Task12 creates both phase ledgers null. `initial-release` opens/selects Canary without binding a permit；handoff selects
-  Screen but leaves it unopened and null. Handoff validates parsed Screen ledger null before core, carries exact
-  `screen_permit_digest=null` in core/record, and publishes active-state v2 `permit_digest=null`.
-- Implement exact `stage_d_e4_phase_permit_v1` canonical JSON using UTF-8, no BOM/newline,
-  `sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False`, exact JSON builtins/NFC strings and rejection
-  of duplicate/missing/extra keys, float/bytes/subclass. Its non-null signed-body fields in lexicographic order are:
-
-```text
-authority_contract_digest
-authority_current_head
-authorization_phase
-authorization_record_digest
-experiment_generation
-expires_at_utc
-host_binding_digest
-issued_at_utc
-ledger_header_digest
-permit_id
-record_type
-schedule_digest
-schema_version
-single_use_nonce
-test_only
-```
-
-  Freeze `record_type=stage_d_e4_phase_permit_body_v1`, `schema_version=1` exact int,
-  `experiment_generation=ghb-stage-d-g10-gpt-5p6-sol-high-e4`, phase exact `canary|screen`, all digest/head fields as
-  lowercase `sha256:` values, permit id/nonce as 16–256 `[A-Za-z0-9._:-]` strings, timestamps exact UTC whole seconds,
-  `issued<=now<=expires` and `0<expires-issued<=900s`. Production requires `test_only=false`.
-- Freeze the non-null envelope fields in lexicographic order as
-  `algorithm,key_id,record_type,schema_version,signature,signed_body,signer_identity` with exact
-  `external-hmac-sha256-v1 / stage_d_e4_phase_permit_v1 / 1 / ghb-completion-authority-v1`, pinned SHA-256 key id and
-  64-lowercase-hex signature. Signature bytes are exactly
-  `b"stage-d-e4-phase-permit-signature-v1\\0" + canonical_json({algorithm,key_id,signed_body,signer_identity})` where the
-  braced object has those exact four fields; `permit_digest` is SHA-256 of exact canonical full-envelope bytes.
-- Add closed `issue_e4_phase_permit` / `verify_e4_phase_permit` methods and socket operations to
-  `CompletionAuthorityLedger`/`CompletionAuthorityServer` plus a module-private production wrapper in existing
-  `authority_deployment.py`. That wrapper obtains exact concrete `ExternalCompletionAuthority` from
-  `get_completion_authority()` and calls its existing internal `_request` only with compile-time constant operation names；
-  it never exposes operation/client/transport. `generation_termination.py` and its test remain outside Task8.7 diff.
-  Issue accepts only closed authorization/schedule/header/host/current-head bindings;
-  service generates issued time/nonce/permit id, validates requested expiry and current execution head, signs and returns exact
-  envelope bytes. Verify accepts only exact envelope bytes and revalidates schema/domain/key/signature/window/current head/
-  replay. Both must come from `get_completion_authority()` via operator-owned pins, fixed socket and pinned `SO_PEERCRED`;
-  no public signer/verifier/transport/key/socket/Authority injection and no generic sign/commit/verify/attest substitution.
-  The only private `_..._for_test` seam requires exact `allow_test_seam is True`, concrete `_TestCompletionAuthority` and
-  test-owned temporary root, signs `test_only=true`, and all production APIs/CLI reject it and its artifact.
-- Close wire fields exactly. `e4_phase_permit_issue` request has
-  `authority_contract_digest,authority_current_head,authorization_phase,authorization_record_digest,expires_at_utc,
-  experiment_generation,host_binding_digest,ledger_header_digest,operation,protocol,schedule_digest`；protocol is
-  `ghb-completion-authority-v1`, and service—not caller—adds issued time/permit id/nonce after validating requested expiry.
-  Its response is existing exact common `status,authority_id,algorithm,key_id,ledger_head` plus base64
-  `canonical_envelope,authority_current_head,permit_digest`. `e4_phase_permit_verify` request is exact
-  `canonical_envelope,operation,protocol`; response is common plus `authority_current_head,permit_digest,verified=true`.
-  Require standard padded base64 byte round-trip and append-only issue/verify events binding permit id/nonce/digest；unknown
-  request/response fields or replay producing a second permit/different envelope fail closed.
-- Add exact `E4PhasePermit` in `live_boundary.py` as `@dataclass(frozen=True, slots=True, init=False)` with slots only
-  `(_canonical_envelope_bytes,_permit_digest,_snapshot)`. Read-only properties return immutable exact bytes/digest and a
-  recursively deep-frozen `MappingProxyType`/tuple/scalar snapshot；there is no `__dict__`, setter, public constructor or
-  pickle/copy reducer. A module-private seal fills slots only after fixed Authority verify and fresh lock/host/head checks.
-  Every consumer validates exact type, private identity, slot bytes/digest/snapshot equality；mapping, Protocol/duck object,
-  subclass and partial object fail before callbacks. `authorization.py` owns issue/verify, `live_boundary.py` owns sealing,
-  `coordinator.py` treats the object as opaque, and the ledger owns consumption. These owners are already in exact 18 scope.
-- Freeze the only production first-reservation interface exactly as:
-
-```python
-def reserve_first_e4_attempt(
-    *,
-    phase_permit: E4PhasePermit,
-    lock_root: Path,
-    ledger_root: Path,
-    slot_id: str,
-    evidence_root_digest: str,
-) -> dict[str, object]: ...
-```
-
-  It accepts no caller-supplied permit digest, generation/phase/schedule/header/host/Authority/head/verifier/callback/
-  capability or replacement. Inside the fixed owner, revalidate exact type, canonical envelope bytes, generation, phase,
-  frozen schedule/header, pushed host, fresh Authority/lock/selected-ledger head, expiry window, replay registry, nonce,
-  signature domain/key/signer/signature, then derive the permit digest internally. A direct `permit_digest=` or `verifier=` keyword is a TypeError and
-  no fallback/overload/`**kwargs` may exist.
-- Remove the public e4 digest mutation surface. Keep a digest-only mutation primitive module-private behind an identity
-  capability that cannot be imported, serialized or passed by callers. One module-internal sealed reservation-owner closure
-  is the only capability holder/caller; the fixed public `reserve_first_e4_attempt` and no-permit/no-digest
-  `reserve_bound_e4_attempt(*, lock_root, ledger_root, slot_id, evidence_root_digest, replacement_of=None)` merely delegate
-  to it and cannot accept the capability. The first path persists/consumes the sealed permit exactly once
-  and binds one ordinal=1. Steady reservations read the immutable digest from the selected ledger and never read/reconsume
-  the permit or nonce marker. `evidence_root_digest` is evidence identity, not a caller-supplied permit digest.
-- For each existing phase namespace hash `N`, freeze the descriptor-relative names
-  `N.first-reservation-permit.v1.json`, `N.first-reservation-journal.v1.json` and
-  `N.phase-permit-consume-marker.v1.json`. Root is owner-only `0700`; all leaves are owner-only `0600`, regular,
-  nofollow, nlink=1, accessed under the same root fd and file+directory fsynced. The permit sibling is exact canonical
-  envelope bytes；journal stores only its bytes digest and head-free core stores only opaque `permit_digest`, never raw
-  permit/nonce/signature/marker/journal.
-- Freeze `stage_d_e4_first_reservation_journal_v1` / schema exact int 1 fields in lexicographic order:
-
-```text
-active_state_before_bytes_digest
-authority_expected_previous_head
-authority_prepare_record_digest
-authority_prepare_token_digest
-authority_reserved_next_head
-candidate_digest
-core_digest
-final_active_state_bytes_digest
-final_ledger_head_bytes_digest
-final_ledger_history_bytes_digest
-final_ledger_snapshot_bytes_digest
-final_lock_bytes_digest
-journal_state
-ledger_before_bytes_digest
-lock_before_bytes_digest
-permit_consume_marker_bytes_digest
-permit_consume_marker_self_digest
-permit_digest
-permit_envelope_bytes_digest
-publication_bitmap
-record_type
-schema_version
-self_digest
-single_use_nonce_digest
-transaction_digest
-```
-
-  All digests/heads are non-null canonical SHA-256；journal self digest removes only itself. `publication_bitmap` exact boolean keys are
-  `active_state/ledger_head/ledger_history/ledger_snapshot/lock`. Journal state advances only adjacent
-  `prepared -> marker-planned -> marker-temp-created -> marker-bytes-fsynced -> marker-linked ->
-  marker-directory-fsynced -> permit-consumed -> authority-committed -> publishing -> finalized`; each replace is
-  checked full-write, file fsync, atomic rename and parent dir fsync. Missing/extra/order/version/state skip/backtrack fail.
-- Freeze fixed final marker path `N.phase-permit-consume-marker.v1.json` and exact
-  `stage_d_e4_phase_permit_consume_marker_v1` / schema exact int 1 fields in lexicographic order:
-
-```text
-authority_expected_previous_head
-authority_prepare_record_digest
-authority_reserved_next_head
-core_digest
-permit_digest
-permit_envelope_bytes_digest
-record_type
-schema_version
-self_digest
-single_use_nonce_digest
-status
-transaction_digest
-```
-
-  Status is exact `consumed-before-authority-commit`; self digest removes only itself. Define `transaction_digest` as the
-  canonical SHA-256 of exact `{authority_expected_previous_head,authority_reserved_next_head,core_digest,permit_digest}`.
-  Marker omits candidate digest to avoid a fixed point. Marker/candidate/active-state v2/ledger v1 carry the same
-  transaction+permit digests；candidate additionally binds marker full-bytes+self digests, and state/ledger bind marker self
-  digest. Extend final-candidate closed fields with `first_reservation_transaction_digest`,
-  `permit_consume_marker_bytes_digest`, `permit_consume_marker_self_digest`, `permit_envelope_bytes_digest` and
-  `single_use_nonce_digest`; add nullable `first_reservation_transaction_digest` and
-  `permit_consume_marker_self_digest` to active-state v2 and ledger v1. Both are null only before first reservation, become
-  non-null with `permit_digest` at ordinal=1, and all three remain immutable.
-- Do not reuse old `consume_live_permit()` O_EXCL-existence semantics. After journal contains saved final marker bytes/
-  digests, create a transaction-bound same-directory `0600 O_NOFOLLOW|O_CLOEXEC|O_CREAT|O_EXCL` temp only as staging,
-  checked full-write and fd-fsync it, recheck regular/mode/inode/nlink/size, atomically no-replace hard-link it to the fixed
-  final name, fsync the directory, advance journal to `permit-consumed`, unlink temp and fsync the directory again. Temp/
-  O_EXCL/partial existence is never consumption evidence. Add crash injection after temp create, every short/partial write,
-  file fsync, link, first dir fsync, journal advance, unlink and second dir fsync.
-- The first Authority core carries exact null/empty before-ledger digest, internally derived permit digest, slot/root and
-  ordinal=1；final ledger/history/head, active-state v2, candidate and first attempt carry the same permit/transaction/marker
-  bindings. Persist/fsync exact envelope sibling, journal, candidate and saved marker bytes before consuming；then publish
-  the no-replace marker within the valid window, Authority-commit one head and publish one reservation. Repeated permit is
-  rejected; only this journal-bound transaction may return ordinal=1.
-- Steady/new-reservation validation requires null/empty ledger to have no journal. The sole transitional recovery exception
-  is exact active/open/null/empty/ordinal=1 before bytes plus the one fixed namespace artifact set. Recovery reads saved
-  envelope bytes and repeats canonical/schema/domain/key/signature/current-binding/window/replay checks；it never accepts a
-  replacement caller object/bytes. Unconsumed recovery continues once only while the same window is current and final
-  marker absent；consumed recovery accepts only the complete fixed marker for the same transaction/permit/nonce/heads.
-  A journal-owned temp/partial is completed byte-identically from saved marker bytes. Before Authority commit, inability to
-  prove ownership/bytes/prefix fails closed before commit；after commit only saved candidate/final bytes may complete the
-  same transaction, otherwise terminal uncertainty. At `permit-consumed`, current head equals previous；at
-  `authority-committed|publishing|finalized`, it equals reserved. Missing saved permit bytes, foreign/incomplete/duplicate/
-  ambiguous/tampered path/journal/marker/temp, mode/link/schema/status/selfdigest/head drift or ordinary/cross-phase replay
-  fails before new ordinal/effect.
-- Once non-null, `permit_digest` is immutable for the phase. Later reserve/start/commit/recover/close transactions bind the
-  existing digest and every attempt must equal it；no operation can replace/clear it. A permit already bound to another
-  phase/ledger, wrong/replayed/expired permit, direct digest injection or a second digest fails before journal creation,
-  ordinal allocation, Adapter/Guard/Popen/provider/network effects.
-
-**Handoff closed schemas / canonical order**
-
-全部四类 object 必须使用
-`json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")`，无 BOM/
-newline；key UTF-8 byte lexicographic order、array schema order、lowercase `sha256:`，拒绝 float、duplicate/missing/
-extra key与非exact scalar type。下列 exact fields 以 canonical key order 列出；self digest 对移除自身 digest 字段后的
-canonical bytes计算。
-
-`record_type=stage_d_canary_screen_handoff_core_v1` / `schema_version=1`（exact integer）：
-
-```text
-active_state_after_revision
-active_state_before_bytes_digest
-canary_conservative_model_call_count
-canary_finalized
-canary_ledger_after_revision
-canary_ledger_before_revision
-canary_ledger_head_before_bytes_digest
-canary_ledger_head_self_digest
-canary_ledger_header_digest
-canary_ledger_history_before_bytes_digest
-canary_ledger_self_digest
-canary_ledger_snapshot_before_bytes_digest
-canary_model_call_cap
-canary_phase_state
-canary_schedule_digest
-generation_call_count_before_phase
-generation_model_call_cap
-lock_after_revision
-lock_before_bytes_digest
-record_type
-runtime_commit
-runtime_digest
-schema_version
-screen_ledger_after_revision
-screen_ledger_before_revision
-screen_ledger_head_before_bytes_digest
-screen_ledger_head_self_digest
-screen_ledger_header_before_bytes_digest
-screen_ledger_header_digest
-screen_ledger_history_before_bytes_digest
-screen_ledger_self_digest
-screen_ledger_snapshot_before_bytes_digest
-screen_model_call_cap
-screen_permit_digest
-screen_phase_state
-screen_schedule_digest
-selected_phase
-source_digest
-transition_kind
-```
-
-Constants exact：kind `handoff_canary_to_screen`、selected phase `screen`、Canary `closed/finalized=true/call=1/cap=1`、
-Screen `unopened/prior=1/cap=40/permit=null`、generation cap=41。Canary after revision equals before；Screen after=before+1。
-`*_ledger_head_*_bytes_digest`只表示ledger-head artifact raw bytes的opaque digest，不是Authority head；closed recursive
-validator必须同时拒绝任何known Authority head field/value/encoding、raw/object/tree/token/final material。
-
-`record_type=stage_d_authority_execution_state_v2` / `schema_version=2`（exact integer）：
-
-```text
-attempt_ordinal
-authority_uid
-canary_conservative_model_call_count
-canary_finalized
-canary_ledger_head_self_digest
-canary_ledger_header_digest
-canary_ledger_revision
-canary_ledger_self_digest
-canary_model_call_cap
-canary_phase_state
-canary_schedule_digest
-current_external_monotonic_head
-evidence_root_digest
-experiment_generation
-first_reservation_transaction_digest
-generation_call_count_before_phase
-generation_model_call_cap
-lock_after_revision
-lock_after_self_digest
-lock_before_revision
-lock_before_self_digest
-permit_consume_marker_self_digest
-permit_digest
-previous_external_monotonic_head
-publication_status
-receipt_digest
-record_type
-runtime_commit
-runtime_digest
-schema_version
-screen_ledger_head_self_digest
-screen_ledger_header_digest
-screen_ledger_revision
-screen_ledger_self_digest
-screen_model_call_cap
-screen_phase_state
-screen_schedule_digest
-selected_phase
-self_digest
-source_digest
-state_revision
-test_only
-transition_core_digest
-transition_kind
-```
-
-Task12 initial publication与之后每个active transition只写v2。Initial state selected Canary、Canary open、Screen
-unopened/dormant、Canary not finalized且`permit_digest=null`；handoff final selected Screen、Canary closed/finalized、
-Screen仍unopened且`permit_digest=null`。previous/current只是在commit后
-验证的state facts；current exact等于Authority、lock与selected ledger head。Initial release/handoff/Task15 pre-reserve
-Screen open时attempt/permit/root/receipt、`first_reservation_transaction_digest` 与
-`permit_consume_marker_self_digest`全null；first reserve起三者为同一 transaction 的 immutable non-null bindings，
-close只令attempt/root/receipt为null而必须保留permit/transaction/marker bindings。
-
-`record_type=stage_d_canary_screen_handoff_record_v1` / `schema_version=1`（exact integer）：
-
-```text
-active_state_self_digest
-canary_conservative_model_call_count
-canary_finalized
-canary_ledger_head_self_digest
-canary_ledger_header_digest
-canary_ledger_revision
-canary_ledger_self_digest
-canary_model_call_cap
-canary_phase_state
-canary_schedule_digest
-core_digest
-final_active_state_bytes_digest
-final_canary_ledger_head_bytes_digest
-final_canary_ledger_history_bytes_digest
-final_canary_ledger_snapshot_bytes_digest
-final_lock_bytes_digest
-final_lock_self_digest
-final_screen_ledger_head_bytes_digest
-final_screen_ledger_header_bytes_digest
-final_screen_ledger_history_bytes_digest
-final_screen_ledger_snapshot_bytes_digest
-generation_call_count_before_phase
-generation_model_call_cap
-handoff_digest
-record_type
-runtime_commit
-runtime_digest
-schema_version
-screen_ledger_head_self_digest
-screen_ledger_header_digest
-screen_ledger_revision
-screen_ledger_self_digest
-screen_model_call_cap
-screen_permit_digest
-screen_phase_state
-screen_schedule_digest
-selected_phase
-source_digest
-transition_kind
-```
-
-Record无Authority head/token/raw/candidate digest；`handoff_digest`是self digest。它绑定closed Canary predecessor、
-unopened Screen和exact null `screen_permit_digest`、两phase schedule/header、1/40/41与prior=1、core及所有final
-artifact bytes，避免record↔candidate循环。
-
-`record_type=stage_d_canary_screen_handoff_candidate_v1` / `schema_version=1`（exact integer）：
-
-```text
-active_state_before_bytes_digest
-authority_prepare_record_digest
-canary_ledger_head_before_bytes_digest
-canary_ledger_history_before_bytes_digest
-canary_ledger_snapshot_before_bytes_digest
-candidate_digest
-core_digest
-expected_previous_head
-final_active_state_bytes_digest
-final_active_state_self_digest
-final_canary_ledger_head_bytes_digest
-final_canary_ledger_history_bytes_digest
-final_canary_ledger_self_digest
-final_canary_ledger_snapshot_bytes_digest
-final_handoff_record_bytes_digest
-final_lock_bytes_digest
-final_lock_self_digest
-final_screen_ledger_head_bytes_digest
-final_screen_ledger_header_bytes_digest
-final_screen_ledger_header_self_digest
-final_screen_ledger_history_bytes_digest
-final_screen_ledger_self_digest
-final_screen_ledger_snapshot_bytes_digest
-handoff_digest
-lock_before_bytes_digest
-prepare_token_digest
-record_type
-reserved_next_head
-schema_version
-screen_ledger_head_before_bytes_digest
-screen_ledger_header_before_bytes_digest
-screen_ledger_history_before_bytes_digest
-screen_ledger_snapshot_before_bytes_digest
-test_only
-transition_kind
-```
-
-Candidate只在prepare record已durable后建立；`candidate_digest`为self digest。Commit须验证exact previous/reserved tuple、
-core/prepare、before/final bytes/self和handoff digest，且不得生成/替换head或修改任何final bytes。
-
-**Handoff journal / publication order**
-
-Core前依次fsync exact siblings：
-`lock-before.bin,canary-ledger-history-before.bin,canary-ledger-snapshot-before.bin,canary-ledger-head-before.bin,
-screen-ledger-history-before.bin,screen-ledger-snapshot-before.bin,screen-ledger-head-before.bin,
-screen-ledger-header-before.bin,active-state-before.bin`。Prepare后持久`prepare-record.json`，再依次fsync
-`lock-after.bin,canary-ledger-history-after.bin,canary-ledger-snapshot-after.bin,canary-ledger-head-after.bin,
-screen-ledger-history-after.bin,screen-ledger-snapshot-after.bin,screen-ledger-head-after.bin,
-screen-ledger-header-after.bin,active-state-after.json,handoff-record.json,final-candidate.json`；这些`after` siblings就是
-transaction的exact final artifacts。Canary三份after bytes与Screen header after必须分别exact等于before；每次写后重读重算并directory-fsync。
-
-Commit后local publish fixed order为`lock → Canary immutable equality check → Screen history/snapshot/head → Screen
-header immutable equality check → active state → handoff record → finalized journal`。pre-prepare/post-prepare/
-post-candidate/post-commit和该publish order的每个one-file prefix均有crash injection；恢复只能使用相同saved core/
-prepare/candidate并byte-identical replay，否则在下一Authority transition/local mutation前fail closed。
-
-**RED → GREEN sequence**
-
-1. RED historical binding：重签 v2 receipt/readiness/canary fixtures 后切换测试用 `LIVE`，证明三个 historical
-   readers 与 `EgressAttemptBinding` 会错误改变含义；记录 exact failures。
-2. GREEN historical binding：只把这些 owners 固定到 explicit E3，focused + full GREEN；commit
-   `fix(stage-d): pin e3 historical runtime contracts`。
-3. RED route/readiness：证明 bridge/network/materials/current config 没有显式 e4/v2 route path，current writers 仍产
-   readiness v2；e3 artifacts 被 current candidate 接受或 e4 artifacts被 legacy validator拒绝。
-4. GREEN route/readiness：建立 explicit e4 route consumers、readiness v3 writers/manifest 与独立 e4 fixture；
-   `LIVE=e3` regression、focused + full GREEN；commit `feat(stage-d): prepare e4 route and readiness`。
-5. RED V3/ledger：证明 Adapter/HostEgressGuard/Canary/Screen candidate 仍建立 v2 binding、
-   `guard-receipt-v2.json`、Canary v2/receipt v1，且 Screen/Canary 未执行 ledger open/reserve/start/commit/close。
-6. GREEN V3/ledger：explicit e4 Adapter/Guard/Canary/Screen candidate 只使用 Binding/Receipt v3、Canary v3/
-   receipt v2 与两个独立phase ledger v1；crash/replacement/cap/receipt persistence tests GREEN。
-7. RED active recovery：把 dormant ledger release 为synthetic reviewed active control，建立dead-worker reservation；
-   现有`recover_orphan_attempts()`因没有Authority transition而RED。逐项注入live worker、wrong ordinal/order、epoch/
-   permit/evidence drift、prepare/commit/local-publish crash、old-head replay与重复恢复，全部必须在下一local mutation前RED。
-8. GREEN active recovery：service/deployment/ledger同时增加exact kind `recover_orphan_attempt`；active public recovery
-   按ordinal升序逐项transaction，exact-once计数并逐head推进；所有journal窗口byte-identical replay。完成focused+
-   full GREEN；commit `feat(stage-d): anchor e4 orphan recovery`。
-9. RED sealed permit lifecycle：先保留creation/null-empty负例，再证明现有public
-   `reserve_attempt(..., permit_digest=...)` 可直接注入digest。新增对 exact first-owner signature 的
-   `permit_digest=`/`verifier=`/generation/phase/header/host/Authority/callback/`**kwargs` 调用，伪造
-   capability、mapping/duck/subclass permit、wrong generation/phase/schedule/header/host/Authority、expired/replayed
-   nonce、wrong nonce/signature，全部在journal/consume/ordinal/effect前RED。逐field测试body/envelope missing/extra/
-   order/type/null/version/NFC/canonical bytes，wrong signer/domain/key/algorithm/signature、caller signer/verifier/
-   transport/key/socket注入、通用sign/commit伪装、private seam/`test_only=true`、E4PhasePermit wrong slots/snapshot，
-   并证明first reserve之后同phase steady reservation重复consume或仍接受permit/digest也必须RED。
-10. RED first-journal recovery：steady/new null ledger只允许no journal。对唯一transitional
-    first-reserve artifact set注入missing saved envelope bytes、foreign/incomplete/duplicate/ambiguous path/journal/
-    marker/temp、before/envelope/nonce/signature/domain/key/core/prepare/candidate/final artifact/publication bitmap/
-    marker status/transaction/selfdigest drift，以及`permit-consumed` current head非previous、`authority-committed|
-    publishing|finalized` current head非reserved，全部RED。对marker temp create、每次short/partial write、file fsync、
-    hard-link、first dir fsync、journal advance、unlink、second dir fsync与后续local publish每个prefix注入crash；正例
-    必须从saved exact envelope/marker/candidate bytes恢复原transaction/ordinal=1，tamper/replay不得被当作recovery。
-11. GREEN sealed permit lifecycle：在existing `authorization/live_boundary/coordinator/execution_ledger` owners内
-    并复用existing `completion_authority_service/authority_deployment` owners，实现专用closed
-    issue/verify operations、exact envelope/`E4PhasePermit`、fixed pinned transport、exact call order与上述唯first owner；移除e4 public digest surface，以
-    closure-held identity capability锁住private digest primitive。First owner内部fresh重验、派生digest、持久
-    envelope sibling/journal/candidate、以no-replace marker consume exactly once、绑定core/candidate/active-state/
-    ledger/ordinal=1；exact every-prefix recovery 不建第二transaction。`reserve_bound_e4_attempt` 只从selected ledger
-    引用immutable digest且不再consume。
-    完成focused+full GREEN；commit `feat(stage-d): seal first reservation permit`。
-12. RED phase handoff：证明closed Canary active ledger/state不能直接作为Screen ledger；Canary未finalized、0/2 calls、
-   active worker、Screen非dormant/unopened/empty、wrong schedule/header/caps/prior-count/old-head/repeat均RED。对四schema
-   逐项注入missing/extra/out-of-order key、wrong record type/version/type、raw/core head smuggling、before/final sibling
-   digest drift及Screen permit非null；对pre-prepare/post-prepare/post-candidate/post-commit与local publish每个one-file
-   prefix crash注入，任何partial publish/recovery/replay非byte-identical都RED。
-13. GREEN phase handoff：实现fixed `handoff_canary_to_screen(*,lock_root,ledger_root)`和exact同名Authority transition，
-    只使用head-free core、独立previous prepare参数、durable reserved head与closed final candidate，原子推进Authority
-    head并replay-safe发布独立但仍unopened的Screen ledger/header、active-state v2和handoff record；closed Canary bytes
-    保持immutable且Screen permit始终null。完成focused+full GREEN；commit
-    `feat(stage-d): bind canary screen ledger handoff`。
-14. RED admission/freshness：normal locked entry证明Authority/downstream spies=0；在temporary-root synthetic
-    reviewed-release control中，三个earliest entry和每个open/reserve/start/commit/recover/close/handoff分别注入
-    Authority unavailable/stale、lock-head/ledger-head mismatch，当前实现因未fresh调用production verifier而RED。
-15. GREEN admission/freshness：显式e4 packet/manifest/boundary/coordinator candidate串到第13步路径；normal lock仍先
-    deny，reviewed-release control必须调用fixed verifier且任何失败下游spies=0，不接受caller Authority/head。
-    真实public e3/e4 entry仍由global lock earliest deny，Formal deny更早；focused+full GREEN；commit
-    `feat(stage-d): prepare e4 candidate admission`。
-
-**Focused commands after every relevant step**
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
-  tools.ghb_phase1b.tests.test_auth_route tools.ghb_phase1b.tests.test_codex_bridge \
-  tools.ghb_phase1b.tests.test_egress_guard tools.ghb_phase1b.tests.test_egress_integration \
-  tools.ghb_phase1b.tests.test_egress_receipt_v2 tools.ghb_phase1b.tests.test_egress_receipt_v3
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
-  tools.ghb_phase1b.tests.test_route_readiness tools.ghb_phase1b.tests.test_readiness_manifest \
-  tools.ghb_phase1b.tests.test_materials tools.ghb_phase1b.tests.test_manifest
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
-  tools.ghb_phase1b.tests.test_authorization_packet tools.ghb_phase1b.tests.test_live_boundary \
-  tools.ghb_phase1b.tests.test_adapter tools.ghb_phase1b.tests.test_transport_canary \
-  tools.ghb_phase1b.tests.test_execution_ledger tools.ghb_phase1b.tests.test_coordinator
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
-  tools.ghb_phase1b.tests.test_execution_ledger tools.ghb_phase1b.tests.test_authority_deployment \
-  tools.ghb_phase1b.tests.test_completion_authority_service tools.ghb_phase1b.tests.test_authorization_packet \
-  tools.ghb_phase1b.tests.test_live_boundary tools.ghb_phase1b.tests.test_coordinator
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
-  tools.ghb_phase1b.tests.test_external_execution_lock tools.ghb_phase1b.tests.test_formal_hard_deny \
-  tools.ghb_phase1b.tests.test_stage_d_security_regressions tools.ghb_phase1b.tests.test_e4_phase_security_mutations
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
-/usr/bin/python3 -I -S -m compileall -q tools/ghb_phase1b
-git diff --check
-```
-
-**Review / stop**
-
-Independent max reviewer reconstructs both current e3 and explicit e4 candidate paths, verifies exact allowlist, every
-historical-E3/current-e4 split, V3/ledger/readiness/canary contracts, full GREEN, global lock/Formal earliest deny and
-side-effects=0；另逐core/candidate重建active orphan recovery与Canary→Screen phase handoff，核验每个fresh verifier
-seam、sealed exact-type first-reservation owner/call order、permit consume-once、journal recovery及Authority head
-progression，并逐字节独立重算permit body/envelope/signature input/digest、journal、marker与每个publish prefix。
-Verdict must Critical/High/Medium=`0/0/0`。Any historical reader using `LIVE`, e3
-fixture reused as current, legacy v2 output on e4, active recovery未使用exact transaction或重复计数、single-phase state
-跨Canary/Screen、Task12双ledger非null预置、first reserve不是唯一null→digest边/绑定后漂移/重复ordinal、
-first owner接受digest/verifier/duck/subclass或未内部重验并派生digest、private primitive无identity
-capability可调用、coordinator解包digest/单独consume、steady reserve重复consume、null ledger带非first或
-missing/foreign/incomplete/drifted/ambiguous journal、journal recovery与current Authority head不闭合、
-permit schema/domain/key/signer/fixed Authority operation/slots/snapshot/digest漂移、production接受test seam或caller
-signer/verifier/transport/key、missing saved envelope、marker path/status/transaction/nonce/head/selfdigest或任一
-create/write/fsync/link/dirfsync prefix不闭合、tamper/replay被当作recovery，
-Task12同root双ledger预置无法由frozen interface承载、handoff Screen permit非null、handoff core含Authority head/raw、previous/
-reserved越界、四closed schema/canonical order或siblings/digests漂移、Screen在handoff内被open、partial publish/recovery/
-replay不闭合、locked path调用Authority、reviewed-release path不fresh verify、
-Task13/15需要新runtime edit、scope drift、external action或non-GREEN commit stops Task8.7 and keeps Task8.8/9 blocked。
-
-## Task 8.8：从迁移后 tree 重新冻结 exact 11-owner protocol closure
-
-**Files**
-
-- Create tracked runtime-closure-external baseline artifact:
-  `docs/evidence/20260809-ghb-stage-d-e4-downstream-protocol-baseline.json`
-- Modify: root three only for the separately authorized review transition
-- Create ignored: `task-8.8-report.md`
-- Forbidden: all `tools/ghb_phase1b/**` runtime/tests、starter、benchmark、其他 evidence。
-
-**Baseline schema and partition**
-
-Tracked artifact top-level exact fields are
-`record_type,schema_version,protocol_closure_record,protocol_closure_digest,immutable_owner_paths,selector_owner_paths`；
-type exact `stage_d_e4_downstream_protocol_baseline_v1`，version exact integer `1`。Closure record/digest reuse Task 8.6
-canonical exact-11 schema but must be rebuilt from the post-Task8.7 staged/commit tree。Immutable paths exact are
-`external_execution_lock.py,execution_ledger.py,generation_termination.py,completion_authority_service.py,
-authority_deployment.py,authority_deployment_cli.py,adapter.py,transport_canary.py`；selector paths exact are
-`authorization.py,live_boundary.py,coordinator.py` in protocol-owner order。No commit/tree OID appears in the tracked
-artifact；the postcommit ignored report only locates the review candidate。
-
-**RED / GREEN / commands**
-
-RED rejects the old `e8356e56` triple as Task9 authority, any pre-Task8.7 commit, wrong review target, 11-owner or 8+3
-drift, non-`100644 blob`, artifact unknown/missing key, own commit/tree identity, and any Task8.7 production/test delta
-after its reviewed commit。GREEN computes the artifact from staged Git raw blobs, commits it, then independently recomputes
-from exact commit tree and requires byte equality。
-
-```bash
-test "$(git rev-parse HEAD)" = "${TASK8_7_REVIEWED_COMMIT}"
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
-/usr/bin/python3 -I -S -m compileall -q tools/ghb_phase1b
-TASK8_6_IMPLEMENTATION_COMMIT="${TASK8_7_REVIEWED_COMMIT}" python3 -m unittest \
-  tools.ghb_phase1b.tests.test_frozen_inputs.ProtocolCommitTreeEvidenceTests.test_independent_task8_6_commit_recompute -v
-git diff --check
-git diff --exit-code "${TASK8_7_REVIEWED_COMMIT}" -- tools/ghb_phase1b
-git check-ignore .superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-8.8-report.md
-```
-
-Commit `docs(stage-d): refreeze e4 downstream protocol`。Postcommit ignored report records exact Task8.8 commit/tree/
-closure only after commit。Independent reviewer uses a second Git-plumbing implementation, verifies Task8.7 review target,
-full GREEN, 11 blobs/8+3 partition and side-effects=0, and must return `0/0/0`。Only that exact reviewed Task8.8 commit/tree
-may be the Task9 baseline；the old Task8.6 triple remains historical and `superseded-for-Task9`。
-上面现存测试的 legacy environment/method 名仅是通用 commit-tree recompute compatibility seam，不把 Task8.7 tree
-重新解释为 Task8.6 baseline；tracked Task8.8 artifact 与 independent review 才建立新的 downstream baseline。
-
-## Task 9：唯一冻结 Screen schedule，并最终切换 e4 source eligibility
-
-**Files**
-
-- Modify, as the final runtime/test byte change: `generation_contract.py`、`auth_route.py`、`authorization.py`、
-  `manifest.py`、`live_boundary.py`、`coordinator.py`，仅各自 public selector/alias
-- Modify before that final edit: `test_generation_contract.py`、`test_auth_route.py`、
-  `test_authorization_packet.py`、`test_manifest.py`、`test_live_boundary.py`、`test_coordinator.py`
-- Modify `test_frozen_inputs.py` or create one independent `test_task9_freeze.py` module, exactly one choice, before the final edit
-- Create evidence outside runtime closure: unique schedule、baseline/post-switch closure records/digests、selector-change record/digest、
-  source/runtime/materials/readiness/manifest/Test Receipt digests
-- Forbidden: `frozen_inputs.py`、Task8.7 downstream implementation surfaces、其他8 immutable owners、active-state release、
-  external actions，以及source switch后的任何runtime/test edit
-
-**RED / GREEN**
-
-Task8.7或Task8.8独立review非`0/0/0`、baseline不是exact reviewed Task8.8 target、tree不是该commit的`^{tree}`、
-11-owner record/digest不是从该tree独立复算、错误复用superseded Task8.6 `e8356e56...` baseline、8 immutable owner
-raw blobs漂移、3 selectors超出exact reviewed switch/canonical change record、staged/postcommit records不同、
-post-switch record不是从final Task9 tree生成、错误要求baseline/post digest相等、source switch不是最后runtime/test编辑、
-或authority lock变化，均先RED并停止。先把paired alias tests写成public selector仍指向e3时会RED、explicit e4 candidates
-继续GREEN；再在chosen independent freeze test module写出baseline/selector/post-switch三项独立重算门禁。门禁未真实存在
-或未RED不得继续。
-
-GREEN先绑定并验证reviewed Task8.8 baseline commit/tree/record/digest，再冻结唯一40-slot schedule；全部tests、evidence、
-recompute与commit schedule先准备好。最后一次runtime/test edit只改上述六个public selectors/aliases，不改deep logic。
-对8 immutable owners比较baseline/post exact size+SHA256；对authorization/coordinator/live_boundary生成closed canonical
-JSON三元素before/after array及digest；whole-source digest覆盖六个selector文件。对staged tree运行`git write-tree`并生成
-post-switch record；提交后从exact Task9 commit tree重算并要求record/digest exact equal。再从post-switch tree重算
-全部派生摘要。Baseline与post-switch closure digests分别绑定，不设相等条件；任何emitter输出仍只是candidate evidence。
-
-Task9 tracked freeze source artifact 的 closed payload 只能包含以下 exact fields；它不绑定包含自身的 Git tree：
+The parent is the exact independently reviewed Task8.8 commit/tree and six-field artifact. The Task9 tracked artifact
+has exactly these fields and no Task9 own commit/tree/OID:
 
 ```text
 task8_8_baseline_commit_oid
@@ -1610,65 +1320,35 @@ task9_post_switch_protocol_closure_record
 task9_post_switch_protocol_closure_digest
 ```
 
-baseline commit exact 等于 Task8.8 implementation `0/0/0` review target；baseline tree exact 等于
-`task8_8_baseline_commit_oid^{tree}`；baseline record/digest 必须从该 tree 的 exact 11 `100644 blob` entries 重算。
-top-level 不含第九个 metadata 字段；OID exact 40 lowercase hex，records/digests 满足各自 closed schema，整个 payload
-用同一 UTF-8 canonical JSON 参数且拒绝 missing/unknown keys。这是既有 reviewed ancestor identity，不是 Task9 own identity。
+The first two fields must equal the reviewed Task8.8 commit and `commit^{tree}`; recomputation from that exact tree
+must equal its next two fields. Eight immutable owner raw blobs must be byte-identical to Task8.8. The three selector
+entries are closed canonical JSON
+`[{path,before_size,before_sha256,after_size,after_sha256}]`, lexicographically sorted by path, UTF-8 canonical
+JSON and SHA-256. Baseline and post-switch closure records/digests are both bound but are not required to be equal.
+The artifact cannot include its own staged tree, post-switch tree, freeze commit or any indirect own identity.
 
-tracked freeze artifacts 中递归禁止 `task9_staged_tree_oid`、`task9_post_switch_tree_oid`、
-`task9_post_switch_commit_oid`、`freeze_tree_oid`、`freeze_commit_oid` 或任何语义等价的 own-tree/own-commit 字段；
-否则 artifact bytes 会改变 tree OID，形成无 fixed point 的自引用。precommit staged tree OID 只可作为进程内 oracle，
-不得写入 tracked freeze artifact。提交后写 ignored `task-9-implementation-report.md`，记录 candidate freeze commit/
-tree 与 tracked records/digests 的 association；必须以 `git check-ignore` 和 clean status 证明其 nontracked，且该报告
-仅为 Task10 定位用 non-authoritative handoff。
-
-先写 RED contract tests：wrong/unreviewed baseline commit、baseline commit/tree mismatch、baseline record/digest 来自
-另一 tree、缺失/额外 eight-field key 均 fail closed。遍历 tracked freeze artifact 的每个 nested mapping/list，注入
-上述任一 forbidden key、同义 `own_commit`/`own_tree` 字段或当前 Task9 staged/tree/commit identity 也必须 fail closed；
-合法 exact eight-field payload 必须 canonical replay。另以 static scan 证明 tracked freeze artifact 不含 Task9 own
-identity，且 ignored report 即使篡改也不能改变 source-qualified validator 结果。
-
-**Commands**
-
-```bash
-# Choose exactly one real independent freeze gate before the selector edit.
-FREEZE_TEST_MODULE=tools.ghb_phase1b.tests.test_frozen_inputs  # or ...test_task9_freeze
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' -v
-/usr/bin/python3 -I -S -m compileall -q tools/ghb_phase1b
-# Independent reader A: baseline exact commit -> tree -> 11 raw blobs -> canonical record/digest.
-TASK8_8_PROTOCOL_COMMIT="${TASK8_8_PROTOCOL_COMMIT}" python3 -m unittest \
-  "${FREEZE_TEST_MODULE}.Task9FreezeEvidenceTests.test_independent_baseline_recompute" -v
-# Compare exact 8 immutable file records and build exact 3-selector canonical before/after array.
-TASK8_8_PROTOCOL_COMMIT="${TASK8_8_PROTOCOL_COMMIT}" TASK9_STAGED_TREE_OID="${TASK9_STAGED_TREE_OID}" \
-  python3 -m unittest "${FREEZE_TEST_MODULE}.Task9FreezeEvidenceTests.test_independent_selector_change_recompute" -v
-test "$(git write-tree)" = "${TASK9_STAGED_TREE_OID}"
-# After commit, require the committed tree and recomputed record equal the staged values.
-test "$(git rev-parse HEAD^{tree})" = "${TASK9_STAGED_TREE_OID}"
-TASK9_POST_SWITCH_COMMIT="$(git rev-parse HEAD)" python3 -m unittest \
-  "${FREEZE_TEST_MODULE}.Task9FreezeEvidenceTests.test_independent_post_switch_recompute" -v
-git diff --check
-git diff --exit-code "${TASK8_8_PROTOCOL_COMMIT}" HEAD -- \
-  tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/execution_ledger.py \
-  tools/ghb_phase1b/generation_termination.py tools/ghb_phase1b/completion_authority_service.py \
-  tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
-  tools/ghb_phase1b/adapter.py tools/ghb_phase1b/transport_canary.py
-git diff --exit-code HEAD -- starter-pack experiments/generic-harness-benchmark
-# Reject self-referential identity fields in every tracked Task9 freeze artifact.
-! git grep -n -E 'task9_(staged|post_switch)_(tree|commit)_oid|freeze_(tree|commit)_oid' HEAD -- docs/evidence
-git check-ignore .superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-9-implementation-report.md
-```
-
-**Commit / review / stop**
-
-`feat(stage-d): freeze e4 screen schedule`
-
-独立 final source/security reviewer从Task8.8 baseline与Task9 post-switch commit trees重建11-owner records、8 immutable
-zero-diff、canonical 3-selector record、schedule与全部post-switch摘要；不执行project digest API/launcher。对全部 tracked
-freeze artifacts 做 recursive schema/static scan，任何 own tree/commit identity field 都失败。Verdict必须 C/H/M=`0/0/0`。
-任一gate失败、selector change不是closed JSON、source switch后源码变化、evidence进入runtime closure、摘要来自
-pre-switch/worktree、ignored report 变成 tracked/authoritative、authority lock改变或任何外部动作发生即停止。
-Task9 freeze commit 只source-qualify并冻结非自引用记录，不正式绑定自身、不release/permit。Task8.7、Task8.8和Task9
-必须依序独立授权；当前docs fix不授权其中任何runtime/test edit。
+- [ ] RED: update only the six paired test modules plus the chosen single freeze-test module to require e4 public
+      selectors/aliases, retain explicit historical e3 parsers, and reject mixed generation/V2/V3 objects.
+- [ ] RED: require exact reviewed Task8.8 commit/tree provenance, 8 immutable zero diff, exact 3 selector changes,
+      exact-eight schema and independent raw-blob recompute. Reject wrong/unreviewed baseline commit, commit/tree
+      mismatch, record from another tree, missing/extra/reordered selector entry and any own-OID field.
+- [ ] Run the exact seven test modules; expected failure because `LIVE` and aliases still select e3.
+- [ ] GREEN: change only the six production selectors/aliases; do not change deep V3 logic, ledger, Authority,
+      adapter, transport, closure machinery or any other runtime/test file.
+- [ ] Generate the exact-eight tracked artifact from the reviewed Task8.8 tree and the staged six-selector result.
+- [ ] Run the exact seven tests, full repository suite, global-lock/Formal deny/mutation suites and a separate
+      raw-blob recompute; expected PASS, `LIVE=e4`, e3 historical-only, authority execution still locked and
+      side effects 0.
+- [ ] Verify exact 8 immutable owner byte zero-diff and exact 3 selector canonical diff; fail on any fourth owner
+      mutation even if the resulting closure digest is internally consistent.
+- [ ] Make the source switch the last runtime/test edit. After that point run only read-only checks and docs/report
+      updates; any runtime/test byte change invalidates the freeze and restarts Task9.
+- [ ] Run `git diff --check`, exact-scope scan, tracked-artifact recursive own-identity scan and secret scan.
+- [ ] Obtain independent max source/freeze review C/H/M=`0/0/0`; otherwise do not commit or proceed.
+- [ ] Commit as `feat(stage-d): freeze e4 source candidate`; write the resulting freeze commit/tree association
+      only to the ignored non-authoritative Task9 report.
+- [ ] Mandatory STOP: Task10 must independently bind the Task9 parent before push; Task11–15 remain externally
+      blocked and e4 remains authority-execution-locked.
 
 ## Task 10：clean-checkout evidence 与独立源码复核
 
@@ -1767,309 +1447,158 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 无授权、remote/ref/OID 不同、需 force、远端多余对象或 review 未通过。
 
-## Task 12：exact pushed host 部署与 Completion Authority state release
-
-**Files**
-
-- Local source changes: none
-- External host: only operator-packet exact deployment/state/materials/Authority/lock/ledger paths
-- Repository after result: non-secret host evidence/review plus root three only
-- Forbidden: runtime/test/starter/benchmark changes、secret bytes、permit issuance/consumption、Adapter/Popen/Provider/model
-
-**RED**
-
-在 local fake transcript 与 host preflight 分别证明以下任一条件都使 publication/permit/ledger/Adapter/Popen/model
-spies=0：owner/mode/path/CLI/Home/config/resource/route/policy/guard 任一缺失；Authority unavailable；same-UID；
-stale/rollback/old-head replay；历史 e2/e3 host evidence；Task 11 前 commit；anchor 未绑定 exact pushed commit、
-source/runtime digest、lock revision/self digest、schedule digest、ledger-header digest；全量恢复本地 lock/ledger；
-raw before bytes/object/tree 嵌入 core、raw-before sibling/core/candidate digest drift、nested head smuggling；
-proposed-core/prepare/final-bytes/commit/local-publish 五个 crash windows；Task9 frozen Screen header未在同一fixed root
-预置为canonical dormant/unopened/null-permit ledger，任一ledger提前non-null，或initial publication改变/激活Screen/
-绑定phase permit，或任一phase namespace出现first-reservation permit sibling/journal/consume marker；试图 release e3；
-创建第二 allowlist。
-
-**GREEN**
-
-在用户授权的 exact host 上只部署 Task 11 exact pushed commit，读取但不复制 bounded Home secret，生成 typed
-host facts和独立 host review。先从Task9 exact frozen Canary/Screen headers在同一packet-bound fixed ledger root调用
-Task8.7冻结的ledger creation interface，预置两个canonical `dormant_only=true / phase_state=unopened` namespace并逐字节
-且`permit_digest=null`，逐字节复验schedule/header/prior/caps；Screen prior exact1、caps exact40/41。然后只能调用 Task8.7 冻结、生产签名中没有
-Authority/head 参数的
-`publish_authority_execution_state(...)` 或其 `authority_deployment_cli.py` operator 子命令；CLI 只能经固定
-`get_completion_authority()` concrete client/pinned socket 调用 frozen `initial-release` transition transaction，
-不得重实现协议。different-UID Completion Authority 把 exact commit/source/runtime、lock before+after
-revision+self digest、两phase schedule/ledger headers 与 initial-release candidate 绑定到 fresh monotonic head；依次完成
-exact raw-before journal siblings 独立 fsync、只含其两个 opaque SHA-256 digest 且 recursively no-head/no-raw 的 core
-fsync、Authority prepare/token+reserved-head fsync、对 sibling/core/candidate digest equality 重算核对、exact final
-bytes/self/candidate fsync、commit same head 与 exact local publication，原子推进部署态为
-`locked_generations=[e3]`、`permanently_locked_generations=[e3]`、`dormant_only=false`，写出
-`stage_d_authority_execution_state_v2`：selected Canary active/open，Screen仍dormant/unopened且其ledger/header bytes
-不变，两个ledger及state selected-phase permit/transaction/consume-marker semantic仍exact null，且三个fixed
-first-reservation artifact paths均absent。立即调用
-`verify_current_external_execution_anchor(...)` 重建 current head。此 release 仍不签发 permit、不 reserve ledger、
-不调用模型；状态只能是 `e4-host-bound-and-authority-state-released / permit-not-issued`。
-
-**Commands**
-
-```bash
-test "$(git rev-parse HEAD)" = "${TASK11_EXACT_PUSHED_OID}"
-git diff --quiet "${TASK11_EXACT_PUSHED_OID}" -- tools/ghb_phase1b starter-pack experiments/generic-harness-benchmark
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
-  tools.ghb_phase1b.tests.test_external_execution_lock \
-  tools.ghb_phase1b.tests.test_execution_ledger \
-  tools.ghb_phase1b.tests.test_generation_termination \
-  tools.ghb_phase1b.tests.test_completion_authority_service \
-  tools.ghb_phase1b.tests.test_authority_deployment -v
-```
-
-随后只执行已冻结、带 sha256 digest 的 Task 12 operator packet：先运行 materials/readiness v3/host identity
-validators；再从Task9 headers在packet exact fixed root预置并复验两个dormant/unopened ledger，以 packet 内 exact
-roots/bindings 调用没有 Authority/head 参数的
-`publish_authority_execution_state(...)`（或冻结 CLI 的同一 operation）；重启 client 后调用
-`verify_current_external_execution_anchor(...)`；最后重放 unavailable/stale/rollback/old-head/e3-release/
-Screen-preload/header/state-v2/non-null-preload/premature-permit/second-allowlist rejection matrix。packet 记录每条命令、UID、cwd、allowed path 和 expected digest；执行前逐字节
-校验 packet digest。最终断言 permit issued/consumed、ledger attempts、Adapter、Popen、Provider/model calls 全为 0。
-
-**Commit**
-
-若记录公开结果：`docs(stage-d): record e4 host authority gate`
-
-**Review gate**
-
-host/root reviewer 与独立 verifier 从 Authority current head 和 local published state 双向重建 exact bindings，
-并复核 crash/replay/rejection matrix；Critical/High/Medium=`0/0/0`。Task 12 PASS 不签发 Canary。
-
-**Allowed external actions**
-
-仅用户明确授权的 exact host/root deployment、bounded Home metadata read、Authority operation；无模型调用。
-
-**Stop conditions**
-
-secret 将写入仓库；host/commit/source/runtime/lock/schedule/ledger binding drift；Authority unavailable/same-UID/
-stale/rollback/replay；local/Authority state 不一致或 crash recovery 不唯一；e3 被 release；第二 allowlist；任何
-Task9 frozen Screen header未在same fixed root预置为dormant/unopened、initial publication未写active-state v2或改变了
-Screen bytes、任一phase permit非null；permit/ledger attempt/Adapter/Popen/model effect；无独立 host review。
-
-## Task 13：一次性 e4 Transport Canary
-
-**Files**
-
-- Runtime/source: none
-- External private state: fresh Canary packet/permit/consumption/receipt/termination
-- Repository: only approved non-secret result projection and root three
-
-**RED**
-
-在签发前证明缺 fresh explicit user authorization、current different-UID Authority anchor、exact host binding 或
-exact route contract 时 permit 生成/启动失败；Authority unavailable/stale/rollback/old-head、过期/replay、
-Screen permit 和 e3 permit 均拒绝。对 issuer、public coordinator、live boundary 三个 earliest seam，以及 ledger
-open/reserve/start/commit/recover/close 的每个入口分别注入 stale/unavailable anchor，断言后续 permit/ledger/Adapter/Popen/
-model spies=0；只在初始 admission 校验一次 anchor 的实现必须 RED。
-另证明Task12 Canary ledger在first reserve前permit必须null；提前non-null、null但非empty、new/
-steady null带journal、direct digest/verifier injection、duck/subclass、wrong/replayed/expired/other-phase permit、
-nonce/signature/domain/key/envelope/slots drift、missing saved envelope、marker schema/path/status/transaction/selfdigest
-drift、marker create/write/fsync/link/dirfsync每个prefix crash、prepare/consume/commit/每个publish-prefix crash重复ordinal、first commit后第二permit漂移
-全部RED。唯一recovery正例必须从exact journal+Authority current head返回原ordinal=1；missing/
-foreign/incomplete/drifted/ambiguous journal不得恢复。
-另对每个 ledger operation 注入 raw before bytes/object/tree 进入 core、raw-before sibling digest drift 与 nested
-Authority-head field/value smuggling，均须在 Authority prepare 和下游 effect 前拒绝。
-
-**GREEN**
-
-Runtime/source保持none；只调用Task8.7完成并经Task8.8/9冻结的接口。用户另行明确授权后签发并独立验证
-one-time permit，执行 exactly 1 attempt / at most 1 model call /
-120 seconds / no retry。issuer/coordinator/live boundary 每个 earliest seam，以及 generation ledger 的 reserve、
-Popen 前 `mark_invocation_started`、终态 commit、phase close，都必须只使用 Task8.7 完成并经 Task8.8/9 冻结的
-production interface；其内部复用 Task8.5 transaction primitive，不在 Task13 新增或改写 runtime。
-Issuer只能经fixed `authority_deployment` production wrappers（内部取得`get_completion_authority()` exact concrete
-client）的 closed `issue_e4_phase_permit`/`verify_e4_phase_permit` operations取得exact canonical signed envelope，禁止caller signer/verifier/transport/key/
-socket与generic sign/commit。
-Task12 active/open/empty/null Canary ledger的first reservation只能调用 exact frozen
-`reserve_first_e4_attempt(phase_permit=sealed_canary, lock_root=..., ledger_root=..., slot_id=...,
-evidence_root_digest=...)`。`authorization`签exact record、`live_boundary`封exact `E4PhasePermit`、
-`coordinator`只opaque透传；ledger owner内部重验phase/generation/schedule/header/host/Authority/expiry/
-replay/nonce/domain/key/signature、派生full-envelope digest，fsync saved envelope/journal/candidate并以fixed
-no-replace marker consume exactly once，再原子写入同transaction的core/candidate/active-state/ledger/ordinal=1
-attempt。任一crash只从saved exact bytes与完整journal/marker闭合同一Authority head并replay同一reservation。Canary
-没有第二reservation；其后start/commit/close只引用该immutable bound digest，不再consume permit。
-每个 earliest seam 先调用无 Authority/head 参数的 `verify_current_external_execution_anchor(...)`；每个 ledger
-operation 则执行完整 external transition transaction，把 raw exact before bytes 作为独立 fsync 的 journal siblings，
-只把其 exact `lock_before_bytes_digest` / `ledger_before_bytes_digest` opaque SHA-256 scalars 放入 recursively
-no-head/no-raw core，并把 expected previous Authority head 仅作为 prepare 独立参数；由 prepare 持久绑定 tuple 并
-返回 token+reserved next head，重算核对 sibling/core/candidate digests 后 fsync exact final after bytes/candidate，
-再由 commit 推进到同一 head。
-不得缓存初始 anchor，也不得把 transition 降级为
-只读 revalidation。
-完整持久化 Canary v3、persisted receipt v2、
-Egress Receipt v3 和 permit consumption。crash/orphan 按已调用保守计数并使 e4 terminal。
-只有Canary local result exact PASS，且其ledger closed/finalized、exact one conservative call、no active worker后，
-才调用冻结的`handoff_canary_to_screen(...)`。它以同名Authority transaction把closed Canary predecessor和Task9
-冻结的Screen schedule/header/caps/prior-count绑定到新current head，使同root独立Screen ledger selected/active但仍
-`phase_state=unopened`；不签发Screen permit、不执行Screen open transition。Canary失败/不确定、handoff crash不可
-唯一恢复或binding drift均不得创建、激活或改变Screen state；Task15才调用冻结的open transition。
-
-**Commands**
-
-执行前再次运行 zero-model readiness、current-anchor negative matrix 和 permit verifier；执行命令固定 120 秒
-硬超时；每个 open/reserve/start/commit/recover/close/handoff 通过冻结 transaction 记录 before/after Authority heads；执行后立即运行 anchor-chain、
-receipt/termination/replay validator 和调用计数核对。
-
-**Commit**
-
-若公开投影获准：`docs(stage-d): record e4 transport canary outcome`
-
-**Review gate**
-
-独立 Canary reviewer 重建 result。只有 exact PASS 才能请求 Task 14；PASS 不自动授权 Screen。
-
-**Allowed external actions**
-
-仅用户对该 exact packet 明确授权的一次 Canary，最多 1 次模型调用。
-
-**Stop conditions**
-
-任何 Authority unavailable/stale/rollback/replay、anchor binding drift、失败或不确定结果使 e4 terminal；禁止
-retry/replacement，Screen 永久阻塞。任一 seam 未 fresh revalidate、ledger transition/handoff 未 Authority commit 并推进
-head，Canary first reserve未唯一绑定signed permit/重复ordinal/绑定后permit漂移，或超过/无法证明 1 call，
-也立即 terminal。First owner接受direct digest/verifier/duck/subclass，未内部重验并派生，
-coordinator解包/预消费，private primitive无identity capability可调用，或exact journal recovery不闭合
-也同样terminal。
-
-## Task 14：绑定 short-lived operator risk acceptance 并签发一次性 Screen permit
-
-**Files**
-
-- Runtime/source: none
-- External/private: non-secret acquisition record、operator risk acceptance/review、Screen packet/permit
-- Repository: approved non-secret projections and root three only
-
-**RED**
-
-证明没有 exact successful Canary predecessor、risk acceptance 超过 900 秒、collector/operator/reviewer/
-method/raw artifact/verdict/independence 任一缺失、claim 写成 provider freshness/backend identity、Task 9
-schedule/decision digest 漂移或 Screen permit 未单独授权时均不能签发/执行。
-
-**GREEN**
-
-在 Canary PASS 后由具名 collector 按批准方法形成 retained raw non-secret acquisition record，具名 operator
-签署 `short-lived-same-route-risk-accepted`，独立 reviewer 复算后，再由用户单独授权签发 40-call Screen
-permit。本 Task 只 validate/bind Task 9 的唯一 schedule/decision digests，禁止生成、排序、替换或重冻结；
-签发只能调用Task8.7 frozen fixed Authority `issue_e4_phase_permit`后立即调用其`verify_e4_phase_permit`，保存exact
-canonical envelope bytes供Task15 seal，不接受caller signer/verifier/transport/key/socket，且production拒绝
-`test_only=true`。本 Task不执行 trial，也不调用ledger open/reserve、不创建ledger-root permit sibling/journal/
-marker、不改变handoff留下的Screen permit/transaction/marker null bindings，且不把900秒窗口解释为Provider freshness。
-
-**Commands**
-
-运行 risk record canonical/window/identity/method/raw-artifact/verdict/independence verifier、review digest verifier、
-predecessor/host/Authority/permit verifier、Task 9 schedule equality 和 ledger-cap preflight；model-call count 仍为 1。
-
-**Commit**
-
-若公开投影获准：`docs(stage-d): accept bounded e4 screen risk`
-
-**Review gate**
-
-risk acquisition/acceptance 独立 review PASS；authorization reviewer 验证 Task 9 schedule 和 ledger 40 cap。
-两者不同于 Screen result reviewer，且都不提供 provider freshness/backend identity claim。
-
-**Allowed external actions**
-
-只有用户分别授权的 non-secret acquisition/risk acceptance 与 Screen permit issuance；本 Task 模型调用=0。
-
-**Stop conditions**
-
-risk record 过期/超界、身份/方法/raw artifact/review 不闭合、Canary/host/source drift、缺用户授权，或
-Task 9 schedule/decision digest 不完全相等；Task14若打开/reserve Screen ledger、把signed permit提前写入null
-ledger、在ledger root创建first-reservation sibling/journal/marker，或绕过fixed Authority operation也停止。
-
-## Task 15：执行 Screen40、独立复核并强制停止
-
-**Files**
-
-- Runtime/source: none
-- External/private: 40 per-trial evidence roots、Receipt v3、Screen report、permit consumption
-- Repository: approved non-secret Screen summary/review and root three only
-
-**RED**
-
-执行前验证第 41 个 counted Screen call、adaptive slot、重复 trial/root、index gap、wrong schedule、过期 risk acceptance、
-permit replay、runtime drift、Authority unavailable/stale/rollback/old-head 都在出站前失败。每个 earliest seam 与
-每个 ledger open/reserve/start/commit/recover/close 分别注入失败 anchor，后续 permit/ledger/Adapter/Popen/model spies=0。
-对每个 ledger operation 另注入 core raw-before payload、sibling/core/candidate digest drift 与 nested head smuggling，
-同样必须在 Authority prepare 和下游 effect 前失败。
-另拒绝缺少/漂移的Canary→Screen handoff record、single-phase ledger跨用、Screen ledger不是Task9冻结header或
-`generation_call_count_before_phase!=1`。
-另拒绝Task15开始前Screen permit非null、Screen permit未由Task14签发，或first reserve时null ledger非empty；注入
-direct digest/verifier、duck/subclass、wrong/replayed/expired/other-phase permit、wrong nonce/signature/signer/domain/key/
-algorithm/canonical envelope/slots/snapshot、missing saved envelope、marker wrong path/status/transaction/nonce/heads/
-selfdigest、marker create/write/fsync/link/dirfsync与first-binding prepare/consume/commit/每个publish-prefix crash、same
-request second ordinal、第二permit drift与后续slot重复consume。
-Exact journal+Authority head recovery必须返回同ordinal；missing/foreign/incomplete/drifted/ambiguous journal
-必须在下游effect前失败。
-任何 preflight 非 PASS 不启动 Screen。
-
-**GREEN**
-
-Runtime/source保持none；只调用Task8.7完成并经Task8.8/9冻结的fresh verifier、ledger transaction与phase-handoff
-接口。用户另行明确授权后只运行冻结的40-slot schedule；先验证selected Screen ledger/head与closed Canary
-predecessor/handoff record exact一致、ledger permit仍null且Task14 signed permit exact有效；调用frozen
-`open_execution_phase`时保持null，随后将Task14 permit经`authorization`验证、`live_boundary`封为exact
-`E4PhasePermit`（verification只经fixed Authority closed operation），`coordinator` opaque透传给唯一frozen
-`reserve_first_e4_attempt(...)`。Owner内部fresh重验/派生full-envelope digest、保存exact envelope并以fixed
-no-replace marker consume once，原子绑定同一transaction/marker/permit与Screen ordinal=1。以后每个新slot/replacement只调用无
-permit/digest参数的`reserve_bound_e4_attempt(...)`，从selected ledger引用immutable digest，不再consume，
-再分配唯一 root 并检查剩余 cap。禁止 retry/
-追加；只有预注册且有持久 pre-Popen proof 的 `invocation_started=false` infrastructure failure 可在同一
-slot 建立一次 replacement。每 slot 最多两个 attempt records/一个 replacement，而总 Screen conservative
-model-call count 仍不超过 40。issuer/coordinator/live boundary 每个 earliest seam 调用冻结的无 Authority/head
-参数 verifier；每次 ledger open、reserve、start、commit、recover、close 都执行 Task8.7冻结的full external transition
-transaction，把 raw exact before bytes 作为独立 fsync 的 journal siblings，仅将其两个 exact opaque SHA-256
-digests 放入 recursively no-head/no-raw core，并把 expected previous head 作为 prepare 独立参数；持久取得
-reserved next head，重算核对 sibling/core/candidate digests 后，在 commit 前 fsync 显式绑定相同 before digests、
-previous+reserved heads/core/final bytes+self 的 candidate，
-并由 commit 推进到同一 head；禁止复用初始或上一 slot head，
-也禁止只读校验后直接本地写入。
-结束后关闭 workers，构造报告，独立 reviewer 分别重算 anchor heads、attempts、calls、receipts 与所有 digests。
-
-**Commands**
-
-执行 exact operator packet；先复验Task14 signed Screen permit与null/empty selected Screen ledger，每个 earliest seam
-fresh verify Authority head；open保持permit null，first owner内部seal revalidation/digest derivation/consume完成
-唯一null→digest binding，之后reserve只调用bound owner，start/commit/
-recover/close分别以
-冻结 external transaction 完成 raw-before siblings 独立 fsync、digest-only core fsync、Authority prepare/reserved
-head、sibling/core/candidate digest 重算核对、final-byte fsync、commit 和 exact local publication，Popen 前写
-`invocation_started`，每个终态 commit Receipt/typed failure；每 slot 后运行
-anchor/ledger/receipt/cap checkpoint。批次后运行 40-slot conservation、
-no-active-worker、permit consumption、risk-acceptance-window-at-start、runtime zero-diff 和 independent review
-validator。负例固定第 41 个 counted Screen call、单 slot 第三个 attempt、第二个 replacement；总调用上限
-验证为 Canary conservative calls `<=1` + Screen conservative calls `<=40` = `<=41`。
-
-**Commit**
-
-若公开投影获准：`docs(stage-d): record e4 screen shadow review`
-
-**Review gate**
-
-独立 Screen result reviewer 给出 PASS/FAIL/INCONCLUSIVE，列 C/I/M。只有 PASS 才可标记
-`screen-shadow-reviewed / mandatory-stop`，并可请求新的 Formal design/Generation review；e4 本轮仍不能
-请求或签发 Formal authorization。其他结论同样不得重跑。
-
-**Allowed external actions**
-
-仅用户对 exact Screen permit/schedule 明确授权的最多 40 次模型调用。
-
-**Stop conditions**
-
-任一证据不可归因、receipt 丢失、调用计数不确定/超过 40、digest drift、unreviewed replacement、secret
-exposure、Authority unavailable/stale/rollback/replay、任一 anchor revalidation 缺失、ledger transition 未推进
-Authority head、Screen first reserve非唯一null→signed digest binding、重复ordinal、second permit drift、ledger 不确定或 permit
-问题，first owner接受direct digest/verifier/duck/subclass、后续slot重复consume或不走bound owner、
-first-journal/Authority recovery不唯一闭合，立即在可验证 current anchor 下 close Screen phase 并停止剩余 slots；若 current anchor 不可验证则禁止
-继续写入并记录 terminal uncertainty；closed 不可跨 permit/
-restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory STOP；
-不得运行 Formal、M1/M2、DEP、probation 或 production。
+## Task 12：exact pushed host 上发布 same-root dual-ledger initial release
+
+**Authorization and files**
+
+本 Task 是外部动作，必须在Task11 exact pushed OID通过、且仍有效的用户授权精确覆盖host/root/Authority后执行。
+源码与测试均只读；不得提交runtime/test。Create only
+
+- `docs/evidence/stage-d-e4-task12-authority-release.json`
+- ignored `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-12-report.md`
+
+and modify only `task_plan.md`, `findings.md`, `progress.md` for repository state. Host artifacts stay under the approved host root；不得记录密码、
+token、private key或socket secret。输入必须固定为Task11 reviewed pushed commit/tree、
+host identity、same fixed root、pinned different-UID Authority contract、e4 schedule/header与Task9 frozen source。
+
+**Produces**
+
+- same-root Canary ledger：selected/open，`permit_digest=null`、`issue_event_digest=null`、
+  `first_reservation_intent_digest=null`、attempt/reservation/call count均0；
+- same-root Screen ledger：dormant/unopened，所有permit/first-reservation fields为null，counts为0；
+- active-state v2选择Canary，并绑定两份ledger header/snapshot/history/head及fixed root；
+- exact initial-release Authority transition与host evidence。无permit、issue event、intent、journal、marker、
+  Adapter/Popen/provider/network/model effect。
+
+- [ ] Verify Task10 source evidence and Task11 remote/host review are exact, worktree/code immutable, user
+      authorization names the exact host/root/Authority and no secret is present in the packet.
+- [ ] RED/read-only preflight: validate both Task9 frozen ledger headers against the same fixed root and show the
+      publication interface rejects wrong root/owner/mode/symlink, wrong generation/schedule/header, non-null
+      permit field, pre-opened Screen or any existing attempt/sibling.
+- [ ] Run the frozen Task8.7 focused ledger/Authority tests against temporary local fixtures; expected PASS. A
+      failing preflight is a STOP, not permission to patch source.
+- [ ] On the approved host, create both unopened/null ledgers from the Task9 frozen headers, then call only the
+      frozen Task8.7 initial-release publication interface through the pinned Authority.
+- [ ] Verify byte/digest equality for lock before/final, Canary before/final, Screen before/final, active-state
+      before/final and Authority previous/reserved/current heads; selected phase is Canary, Screen remains
+      unopened and generation cap is 41.
+- [ ] Independently review host identity, owner/mode, pinned socket peer UID, full replay/crash record and zero
+      downstream side effects; require C/H/M=`0/0/0`.
+- [ ] Validate the closed non-secret Task12 evidence JSON, update root three, run docs/evidence validators and
+      commit only those tracked records as `docs(stage-d): record e4 authority release`.
+- [ ] STOP before Canary. Task13 requires its own gate and still-valid exact user authorization (umbrella or itemized).
+
+## Task 13：Canary already-open head 上签发、封装并消费一次 permit
+
+**Authorization and files**
+
+Task12 review and a still-valid user authorization exactly covering Canary are required. Source/tests are frozen and read-only. The
+Canary ledger is already open at exact head `C1`; this Task must not call `open_execution_phase`.
+Only frozen Task8.7 fixed issue/verify/history and reservation interfaces may execute. Create only
+`docs/evidence/stage-d-e4-task13-canary-result.json`, modify `task_plan.md`, `findings.md`, `progress.md`, and append ignored
+`.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-13-report.md`;
+runtime/tests remain byte-identical.
+
+**Order and outputs**
+
+`C1 -> issue event at C1 (audit only) -> issue/verify exact permit -> live_boundary seal ->
+reserve_first_e4_attempt prepare/commit C1->C2 -> local publish/history recovery -> exactly one Canary call ->
+receipt/review -> close/finalize -> handoff to Screen unopened H0`.
+
+- [ ] Verify Task12 active-state/Canary C1/Screen H0, null Canary permit, exact authorization/schedule/header/host,
+      global call count 0, no reservation/journal/marker and current pinned Authority heads.
+- [ ] RED/read-only negative matrix on frozen interfaces: pre-open/foreign-head permit, wrong phase/schedule/header/
+      host/authorization, expired/replayed/duck permit, generic first `reserve_attempt`, direct digest/verifier,
+      missing issue event, and any effects before lock/current-head checks must all reject with side effects 0.
+- [ ] Run the frozen Task8.7 Canary/ledger/Authority focused suites against fixtures; expected PASS. Any failure
+      stops external execution and cannot be repaired in this frozen tree.
+- [ ] Call the fixed pinned Authority issue operation at current `C1`; verify the durable issue event, canonical
+      envelope/signature/domain and exact `issue_event_digest`/`permit_digest`; then fixed verify and seal the
+      exact `E4PhasePermit` at live boundary.
+- [ ] Call `reserve_first_e4_attempt` once. Verify intent persisted before core/prepare, transition kind exactly
+      `reserve_first_e4_attempt`, commit-time validity, exact commit event and Authority execution head `C2`.
+- [ ] For each injected/observed publication-prefix crash, recover precommit only byte-identically and recover
+      postcommit only with `verify_e4_first_reservation_history`; current-wall-clock expiry after commit must not
+      invalidate a historically valid commit.
+- [ ] Execute exactly one Canary invocation under the reserved ordinal; record V3 receipt/evidence, conservative
+      count 1, no retry/replacement and no second permit consumption.
+- [ ] Close/finalize Canary and call the frozen two-ledger handoff. Verify Screen remains unopened at `H0`,
+      permit fields null, prior generation count 1, Screen cap 40 and generation cap 41.
+- [ ] Obtain independent Canary result and handoff review C/H/M=`0/0/0`; validate the non-secret evidence JSON,
+      update root three and commit only those tracked records as `docs(stage-d): record e4 canary result`.
+- [ ] STOP. Task14 is risk/issuance authorization only and needs its own gate plus still-valid exact user authorization.
+
+## Task 14：Screen risk 与 issuance authorization；不 open、不签 permit
+
+**Authorization and files**
+
+This is a bounded observation/decision task after Task13 review and exact user authorization. Source/tests are frozen. It may persist the
+approved Screen risk/issuance authorization record only; it must not open Screen, issue/verify/seal a permit,
+append a permit issue event, create envelope/intent/journal/marker, reserve an attempt or advance the Screen
+execution head. Screen remains unopened at exact `H0`. Create only
+`docs/evidence/stage-d-e4-task14-screen-admission.json`, modify `task_plan.md`, `findings.md`, `progress.md` and append ignored
+`.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-14-report.md`.
+
+- [ ] Verify Task13 reviewed artifacts, Screen H0/unopened/null permit, prior count 1, exact schedule/header/host,
+      provider observation inputs and the user authorization scope for this Task only.
+- [ ] Build and independently validate the short-lived risk/issuance authorization binding. If backend/epoch is
+      unavailable, use only the exact accepted claim
+      `short-lived-same-route-risk-accepted-not-provider-freshness-or-backend-identity`.
+- [ ] RED/read-only negative matrix: missing/expired/wrong-host/wrong-header/wrong-schedule authorization, any
+      open/issue/verify/seal/issue-event/envelope/journal/marker attempt, or any head/count/ledger mutation must be
+      rejected; all downstream effects remain 0.
+- [ ] Run frozen authorization/ledger/Authority focused suites against fixtures; expected PASS. Any failure is a
+      STOP and never authorizes a source patch.
+- [ ] Persist only the exact signed risk/issuance authorization record and its digest in the approved evidence
+      root; re-read it descriptor-bound and verify Screen is still H0/unopened/null.
+- [ ] Obtain independent admission review C/H/M=`0/0/0`; validate the non-secret admission JSON, update root three
+      and commit only those tracked records as `docs(stage-d): record e4 screen admission`.
+- [ ] STOP. No Screen permit exists. Task15 needs its own gate plus still-valid exact user authorization.
+
+## Task 15：先 open Screen，再签 H1 permit，执行 Screen40 并强制停止
+
+**Authorization and files**
+
+Task14 does not authorize execution. Task15 requires a still-valid user authorization exactly covering Screen40 plus reviewed Task14
+record. Source/tests remain frozen. Input state is Screen unopened `H0`, permit null, prior generation count 1.
+Create only `docs/evidence/stage-d-e4-task15-screen-shadow-result.json`, modify `task_plan.md`, `findings.md`, `progress.md` and append ignored
+`.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-15-report.md`; no runtime/test edit is permitted.
+
+**Normative order**
+
+1. Fixed `open_execution_phase` Authority transaction moves `H0 -> H1`; no permit is issued during open.
+2. Immediately at current H1, fixed pinned Authority appends the Screen permit issue event, issues/verifies the
+   exact H1-bound envelope and live boundary seals exact `E4PhasePermit`.
+3. `reserve_first_e4_attempt` persists the head-free intent, prepares/commits `H1 -> H2`, then publishes local
+   artifacts. A postcommit crash may recover only through exact issue+commit Authority history proof.
+4. Execute the first slot and at most 39 later slots through `reserve_bound_e4_attempt`; total Screen cap 40,
+   generation cap 41. Review, then mandatory STOP.
+
+- [ ] Verify Task14 record, current Screen H0/unopened/null state, prior count 1, exact Task9 source/schedule/header,
+      host/Authority binding and separate Task15 user authorization.
+- [ ] RED/read-only negative matrix: a permit issued at H0, any pre-open/old-H0 permit after open, open+issue in one
+      transaction, caller head/mode/verifier/clock, open replay/fork or downstream action before H1 must reject
+      with all model/network/provider effects 0.
+- [ ] Run frozen Screen/ledger/Authority focused suites against fixtures; expected PASS. Any failure stops.
+- [ ] Call the fixed open transaction only; verify exact journal/prepare/commit/replay and `H0 -> H1`, while
+      permit/event/intent/journal/marker fields remain null/absent.
+- [ ] At fresh current H1, call fixed issue then fixed verify; validate the durable H1 issue event, canonical
+      signature envelope, risk/issuance authorization binding and sealed exact `E4PhasePermit`.
+- [ ] Call `reserve_first_e4_attempt`; verify exact head-free intent, prepare/candidate, commit-time window,
+      dedicated commit event and `H1 -> H2`. Generic `reserve_attempt` must not perform this transition.
+- [ ] Exercise/observe every journal/consume-marker/publication prefix. Precommit recovery is exact byte replay or
+      fail-closed; postcommit recovery supplies exact saved envelope+journal+candidate bytes to the fixed history
+      operation and accepts only proof of issue at H1, commit H1→H2, same event/permit/intent/core/candidate and
+      current H2. No fresh-current permit verify is allowed.
+- [ ] Execute the first Screen slot, then use only `reserve_bound_e4_attempt` for remaining slots. Enforce at most
+      40 Screen calls, at most 41 generation calls, per-slot replacement policy, V3 receipts and per-trial roots.
+- [ ] After each call, verify current Authority/lock/ledger exact head at the earliest authorization,
+      live-boundary and coordinator seams; stop on any drift, expiry requiring a new reservation, cap, receipt,
+      provider, host or evidence uncertainty.
+- [ ] Close/finalize Screen, generate the exact Screen report and obtain independent Screen review C/H/M=`0/0/0`.
+- [ ] Validate the closed non-secret Screen result/review JSON, update root three and commit only those tracked
+      records as `docs(stage-d): record e4 screen shadow result`; do not claim Formal/M1/M2/DEP/probation/production.
+- [ ] Mandatory STOP regardless of result. Any future phase requires a new design, user authorization and review.
 
 ## 16. Traceability 与最终验收
 
@@ -2079,12 +1608,12 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 | `e4-generation-and-receipts` | e4-only live、e3 historical、Receipt v3/per-trial roots | 1, 2, 5, 6 | RED/GREEN logs + focused/full tests + independent reviews |
 | `e4-risk-and-decision-contract` | operator risk acceptance, Formal hard deny and arm-specific decisions | 2, 3, 4, 8 | mutation matrix + claim-boundary review |
 | `e4-authority-anchor-protocol` | production Authority不可注入；raw before bytes 仅作独立 fsync journal siblings，core 只含其 opaque SHA-256 digests 且递归 no-head/no-raw；独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + raw-embed/digest-drift/nested-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
-| `e4-downstream-preparation` | LIVE保持e3时完整准备e4 V3/ledger/readiness/canary/receipt downstream，active orphan exact Authority recovery、Canary→Screen two-ledger handoff、sealed first-reservation owner/consume-once/journal recovery与每seam fresh verifier；full suite/global lock/Formal deny/side-effects=0后重新冻结 | 8.7, 8.8 | exact 18/23 allowlists + focused/full GREEN + direct-injection/duck/replay/expiry/journal/recovery/handoff crash matrix + new reviewed exact-11 baseline；old e8356 baseline historical/superseded-for-Task9 |
+| `e4-downstream-preparation` | LIVE保持e3时完整准备e4 V3/ledger/readiness/canary/receipt downstream，active orphan exact Authority recovery、Canary→Screen two-ledger handoff、fixed issue event/envelope、head-free intent、专用first-reservation commit event、consume-once与historical proof recovery；full suite/global lock/Formal deny/side-effects=0后重新冻结 | 8.7, 8.8 | exact 18/23 allowlists + focused/full GREEN + schema/domain/direct-injection/replay/commit-expiry/history/journal/handoff crash matrix + new reviewed exact-11 baseline；old e8356 baseline historical/superseded-for-Task9 |
 | `e4-authority-source-closure` | exact 11-owner Git commit-tree raw blobs、canonical JSON/SHA-256；Task 9 partitions reviewed Task8.8 baseline as 8 immutable + 3 canonical selector changes and binds baseline/post-switch records | 8.6, 8.7, 8.8, 9, 10 | API/CLI/bootstrap removal、tree mode/type/OID/worktree divergence、nested constant mutation、post-migration refreeze、clean-clone second implementation per-blob recompute + sequential reviews `0/0/0` |
 | `e4-final-freeze` | all deep runtime changes occur in Task8.7；Task9 final runtime/test edit只切public selectors/aliases | 9, 10 | exact-eight Task8.8 binding + immutable commit + clean evidence + source review |
-| `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | separate user authorization + remote/host independent reviews |
-| `e4-canary` | exact one attempt/call/120/no retry | 13 | permit, receipts, result review; absent until executed |
-| `e4-screen-shadow` | bounded risk acceptance + at most 40 calls + independent review | 14, 15 | risk/review/permit/ledger/40 receipts/report/review; absent until executed |
+| `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | exact still-valid umbrella/itemized user authorization + remote/host independent reviews |
+| `e4-canary` | already-open C1签发/验证permit，首reservation C1→C2，exact one attempt/call/no retry | 13 | issue event + permit + intent/commit/history proof + receipts + result review；absent until executed |
+| `e4-screen-shadow` | Task14只作risk/issuance authorization；Task15先H0→H1 open，再签H1 permit并首reservation H1→H2，at most 40 calls + independent review | 14, 15 | risk authorization + open/issue/commit/history proof + ledger/40 receipts/report/review；absent until executed |
 | `post-screen-deny` | Formal/M1/M2/DEP/probation/production remain blocked | 15 | mandatory STOP state |
 
 本地 implementation acceptance 要求所有 Task 1–9 的 tests/validators/reviews 完成，但不得因此把 Task
@@ -2092,8 +1621,9 @@ restart 重开。无论 Screen/review 结果为何，Task 15 后都 mandatory ST
 
 ## 17. 唯一不可代理 handoff checklist
 
-- [ ] 用户逐项授权 Task 11 push、Task 12 host/root/Authority、Task 13 Canary、Task 14 observation/permit、
-      Task 15 Screen40；任何勾选都不能由代理推断。
+- [ ] 用户授权（逐项或仍有效且精确覆盖动作/target的umbrella）明确包含Task 11 push、Task 12
+      host/root/Authority、Task 13 Canary、Task 14 risk/issuance authorization、Task 15 Screen
+      open/permit/Screen40；任何勾选都不能由代理推断。
 - [ ] 运维给出 exact remote/ref、host、owner、approved paths、bounded Home/CLI/config/resource typed facts 和
       Authority output；secret bytes 不进入仓库。
 - [ ] 独立 reviewer 分别给出 source、remote、host、Canary、admission、Screen 结论。
