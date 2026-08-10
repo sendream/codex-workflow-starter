@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.8 implementation candidate从exact reviewed Task8.7 tree完成refreeze；independent max review pending；Task9 and external/Authority/model blocked；model calls=0
+- Authority：Task8.8 `76a492d` review FAIL `0/2/0`；fix round1 local-only in progress；Task9/external blocked；model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -63,8 +63,10 @@
 | F157 | Task13过早称Task12初始Screen为H0 | S2 | closed `eaf84d4` | 初始仅dormant/unopened/null；handoff首次建立H0 |
 | F158 | design/root未记录round0 review | S2 | closed `eaf84d4` | spec approved；round0 FAIL `0/4/3`；fix1 final PASS `0/0/0` |
 | F159 | Task8.7 final/8.8/9缺可执行最终gate | S2 | closed `eaf84d4` | 固定env/modules/full/lock/mutation/raw/scope命令 |
-| F160 | Task8.8 brief列出artifact `record_type`字段但未给exact值 | S2 | resolved before implementation | 主代理按approved design `docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md:595-600`消歧为`stage_d_e4_downstream_protocol_baseline_v1`、version 1；未扩大schema |
-| F161 | Task8.6 historical closure不能证明迁移后adapter/transport bytes | S1 | closed in Task8.8 candidate / review pending | exact `8a125c1` tree raw blobs重算digest `sha256:db1878…5102`；six-field artifact无own commit/tree/OID，第二实现逐blob复验并拒绝historical baseline |
+| F160 | brief缺artifact type exact值 | S2 | resolved | approved design消歧为`stage_d_e4_downstream_protocol_baseline_v1` v1 |
+| F161 | Task8.6 baseline不能证明迁移后owners | S1 | closed / rereview pending | `8a125c1` raw closure `sha256:db1878…5102`；six fields且无own Git identity |
+| F162 | nested mutation只走production emitter | S1 | fix round1 GREEN | 两个temp commit/tree均由独立raw `cat-file` oracle重算record/digest；production仅附加比对 |
+| F163 | artifact gate以宽松equality比较closure且从expected算digest | S1 | fix round1 GREEN | nested bool/float RED；actual record exact types、canonical bytes及从actual复算digest |
 
 ## Current Decisions
 

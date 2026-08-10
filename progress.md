@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 implementation candidate从`8a125c1cd05f923e41d35efe6bb7bb2eb50fca23`/`5c4dfa743648b8654fc7d8a26b1519d4eca9118d`完成exact11 refreeze；closure `sha256:db1878a0bf6d5c0248479235db0b358c85b08525a5d8d98724410c57533d5102`；independent max review pending
+- Current phase：Task8.8 `76a492d` independent review FAIL C/H/M=`0/2/0`；fix round1 H1/H2完成RED→GREEN，focused6/full32(skip1)/named1与scope均PASS
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.8-local-authorized=true / task8.8-implementation-candidate=true / task8.8-independent-review=false / task9-runtime-authorized=false / external-actions-gate-blocked`
+- Authorization：`task8.8-fix-round1-authorized=true / task8.8-independent-review=false / task9-runtime-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark changes：none；Task8.8 only adds the authorized six-field tracked closure artifact
 - Provider/model calls：0
-- Next Action：提交Task8.8 candidate、把其commit/tree仅写入ignored report，并执行independent max review；Task9及Provider/model/external/Authority/socket/host/push保持blocked/0
+- Next Action：完成fix round1完整验证/scope/commit并发起independent rereview；Task9及external/Authority/model/push保持blocked/0
 
 ## Round 2 fix state
 
@@ -112,7 +112,7 @@
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
   implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；HEAD
   `903deff` spec及`eaf84d4` plan authoritative/reviewed；Task8.7 through `8a125c1` complete，用户明确豁免额外
-  Task8.7 review；Task8.8 implementation candidate完成且full GREEN，independent max review pending。
+  Task8.7 review；Task8.8 `76a492d` review FAIL `0/2/0`，fix round1 candidate待完整验证/rereview。
 - Task 9：runtime/tests仍blocked，必须等待Task8.8 refreeze/review与单独授权；Task10–15仍由顺序前置阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -123,7 +123,7 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task8.8 local-only exact11 protocol refreeze implementation candidate |
+| Current operation | Task8.8 fix round1 local-only oracle hardening |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | explicit user acceptance of Task8.7 final evidence/additional-review waiver and Task8.8 local authorization |
@@ -162,8 +162,8 @@ Task8.8 exact-scope local-only authority；不授权Task9、Task10、push、Auth
 | Durable review summary | not-needed |
 | Review focus | full rewritten plan spec coverage, type/order consistency, executable gates and scope/authority boundaries |
 | Secret handling | not-needed |
-| Verdict | PENDING for Task8.8 candidate；historical plan review remains PASS |
-| Disposition | Task8.8 implementation candidate only；Task9/external blocked pending independent `0/0/0` and separate authority |
+| Verdict | Task8.8 `76a492d` FAIL C/H/M=`0/2/0`；fix round1 rereview pending |
+| Disposition | repair H1/H2 only；Task9/external blocked pending independent `0/0/0` and separate authority |
 | Fallback | any Task8.8 refreeze failure stops before Task9；no external action starts |
 
 ## Role Review Summary
@@ -239,7 +239,7 @@ Task8.8 exact-scope local-only authority；不授权Task9、Task10、push、Auth
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | TASK8.8 IMPLEMENTATION CANDIDATE | exact `8a125c1` raw tree closure independently recomputed；frozen32/full801/security47 PASS | PENDING REVIEW | six-field tracked Task8.8 artifact + ignored report | Task8.6 mechanism historical；Task9 waits for independent `0/0/0` |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FIX ROUND1 CANDIDATE | H1 independent nested raw records/digests；H2 actual nested exact/canonical/digest binding | PENDING REREVIEW | test oracle + ignored report | `76a492d` review `0/2/0`；Task9 blocked |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | IMPLEMENTATION COMPLETE / USER ACCEPTED | through `8a125c1`；targeted115/focused577/full795(skip1)/security47/scope41/LIVE=e3 PASS | PASS | ignored Task8.7 report + explicit user waiver | additional Task8.7 review non-blocking；Task8.8 local-only authorized |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |

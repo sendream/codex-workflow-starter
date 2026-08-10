@@ -1042,10 +1042,54 @@ class Task88ProtocolClosureTests(unittest.TestCase):
         )
         self.assertIs(type(artifact["schema_version"]), int)
         self.assertEqual(artifact["schema_version"], 1)
-        self.assertEqual(artifact["protocol_closure_record"], expected_closure)
+        closure = artifact["protocol_closure_record"]
+        self.assertIs(type(closure), dict)
+        self.assertTrue(all(type(key) is str for key in closure))
+        self.assertEqual(
+            frozenset(closure), frozenset({"record_type", "schema_version", "files"})
+        )
+        self.assertIs(type(closure["record_type"]), str)
+        self.assertEqual(
+            closure["record_type"],
+            "stage_d_authority_protocol_commit_tree_closure_v1",
+        )
+        self.assertIs(type(closure["schema_version"]), int)
+        self.assertEqual(closure["schema_version"], 1)
+        files = closure["files"]
+        self.assertIs(type(files), list)
+        self.assertEqual(len(files), len(_PROTOCOL_OWNER_PATHS))
+        for actual, expected_path in zip(
+            files, _PROTOCOL_OWNER_PATHS, strict=True
+        ):
+            self.assertIs(type(actual), dict)
+            self.assertTrue(all(type(key) is str for key in actual))
+            self.assertEqual(
+                frozenset(actual), frozenset({"path", "size", "sha256"})
+            )
+            self.assertIs(type(actual["path"]), str)
+            self.assertEqual(actual["path"], expected_path)
+            self.assertIs(type(actual["size"]), int)
+            self.assertGreaterEqual(actual["size"], 0)
+            self.assertIs(type(actual["sha256"]), str)
+        actual_canonical = json.dumps(
+            closure,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        expected_canonical = json.dumps(
+            expected_closure,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        self.assertEqual(actual_canonical, expected_canonical)
+        self.assertIs(type(artifact["protocol_closure_digest"]), str)
         self.assertEqual(
             artifact["protocol_closure_digest"],
-            _independent_protocol_digest(expected_closure),
+            "sha256:" + hashlib.sha256(actual_canonical).hexdigest(),
         )
         self.assertIs(type(artifact["immutable_owner_paths"]), list)
         self.assertEqual(
@@ -1107,6 +1151,14 @@ class Task88ProtocolClosureTests(unittest.TestCase):
         bool_version = copy.deepcopy(baseline)
         bool_version["schema_version"] = True
         mutations["bool schema version"] = bool_version
+        nested_bool_version = copy.deepcopy(baseline)
+        nested_bool_version["protocol_closure_record"]["schema_version"] = True
+        mutations["nested bool schema version"] = nested_bool_version
+        float_size = copy.deepcopy(baseline)
+        float_size["protocol_closure_record"]["files"][0]["size"] = float(
+            float_size["protocol_closure_record"]["files"][0]["size"]
+        )
+        mutations["nested float file size"] = float_size
         wrong_path = copy.deepcopy(baseline)
         wrong_path["protocol_closure_record"]["files"][0]["path"] = "wrong.py"
         mutations["wrong owner path"] = wrong_path
@@ -1212,6 +1264,12 @@ class Task88ProtocolClosureTests(unittest.TestCase):
                     artifact_at_tree(root, invalid_oid)
 
     def test_nested_owner_constant_mutation_changes_raw_blob_and_closure_digest(self) -> None:
+        independent_oracle_patcher = mock.patch(
+            f"{__name__}._independent_protocol_closure",
+            wraps=_independent_protocol_closure,
+        )
+        independent_oracle = independent_oracle_patcher.start()
+        self.addCleanup(independent_oracle_patcher.stop)
         artifact_at_tree = _protocol_api(
             "stage_d_protocol_baseline_artifact_at_tree"
         )
@@ -1220,17 +1278,38 @@ class Task88ProtocolClosureTests(unittest.TestCase):
         after_payload = b'PROTOCOL = {"phase": {"selector": "e4"}}\n'
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            _, before_tree = _protocol_repository(
+            before_commit, before_tree = _protocol_repository(
                 root, contents={owner: before_payload}
             )
             before = artifact_at_tree(root, before_tree)
             (root / owner).write_bytes(after_payload)
             _git(root, "add", owner)
             _git(root, "commit", "-qm", "nested constant mutation")
+            after_commit = _git(root, "rev-parse", "HEAD").stdout.strip()
             after_tree = _git(root, "rev-parse", "HEAD^{tree}").stdout.strip()
             after = artifact_at_tree(root, after_tree)
+            independent_before = _independent_protocol_closure(
+                root, before_commit, before_tree
+            )
+            independent_after = _independent_protocol_closure(
+                root, after_commit, after_tree
+            )
 
         owner_index = _PROTOCOL_OWNER_PATHS.index(owner)
+        independent_before_entry = independent_before["files"][owner_index]
+        independent_after_entry = independent_after["files"][owner_index]
+        self.assertNotEqual(
+            independent_before_entry["sha256"],
+            independent_after_entry["sha256"],
+        )
+        self.assertEqual(
+            independent_after_entry["sha256"],
+            "sha256:" + hashlib.sha256(after_payload).hexdigest(),
+        )
+        self.assertNotEqual(
+            _independent_protocol_digest(independent_before),
+            _independent_protocol_digest(independent_after),
+        )
         before_entry = before["protocol_closure_record"]["files"][owner_index]
         after_entry = after["protocol_closure_record"]["files"][owner_index]
         self.assertNotEqual(before_entry["sha256"], after_entry["sha256"])
@@ -1242,6 +1321,9 @@ class Task88ProtocolClosureTests(unittest.TestCase):
             before["protocol_closure_digest"],
             after["protocol_closure_digest"],
         )
+        self.assertEqual(before["protocol_closure_record"], independent_before)
+        self.assertEqual(after["protocol_closure_record"], independent_after)
+        self.assertEqual(independent_oracle.call_count, 2)
 
     def test_baseline_projection_and_task9_selector_change_orders_stay_distinct(self) -> None:
         artifact_at_tree = _protocol_api(
