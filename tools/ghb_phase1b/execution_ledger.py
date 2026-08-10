@@ -1632,16 +1632,65 @@ def _reserve_first_e4_attempt(
         marker_body.pop("self_digest")
         marker["self_digest"] = "sha256:" + hashlib.sha256(_canonical(marker_body)).hexdigest()
         marker_payload = _canonical(marker)
+        predicted_state = json.loads(json.dumps(state))
+        if predicted_state["permit_digest"] is None:
+            previous_digest = predicted_state["self_digest"]
+            predicted_state["permit_digest"] = phase_permit._permit_digest
+            predicted_state["revision"] = int(predicted_state["revision"]) + 1
+            predicted_state["previous_revision_digest"] = previous_digest
+            predicted_state["self_digest"] = _self_digest(predicted_state)
+        if not predicted_state["attempts"]:
+            worker_lease = _current_worker_lease()
+            predicted_reserved = {
+                "attempt_ordinal": 1,
+                "slot_id": slot_id,
+                "permit_digest": phase_permit._permit_digest,
+                "evidence_root_digest": evidence_root_digest,
+                "replacement_of": None,
+                "state": "reserved",
+                "invocation_started": None,
+                "popen_attempted": None,
+                "outcome": None,
+                "failure_stage": None,
+                "proof_digest": None,
+                "receipt_digest": None,
+                "diagnostic_digest": None,
+                **worker_lease,
+                "recovery_epoch": None,
+            }
+            previous_digest = predicted_state["self_digest"]
+            predicted_state["attempts"].append(predicted_reserved)
+            predicted_state["attempt_record_count"] = 1
+            predicted_state["next_attempt_ordinal"] = 2
+            predicted_state["revision"] = int(predicted_state["revision"]) + 1
+            predicted_state["previous_revision_digest"] = previous_digest
+            predicted_state["self_digest"] = _self_digest(predicted_state)
+        (
+            _predicted_history_name, predicted_snapshot, _predicted_head_name,
+            predicted_head,
+        ) = _state_artifact_payloads(name, predicted_state)
         candidate = {
+            "active_state_before_bytes_digest": intent["active_state_before_bytes_digest"],
             "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
             "candidate_digest": "",
             "core_digest": core_digest,
             "expected_previous_head": body["authority_current_head"],
+            "final_active_state_bytes_digest": intent["active_state_before_bytes_digest"],
+            "final_ledger_head_bytes_digest": "sha256:" + hashlib.sha256(predicted_head).hexdigest(),
+            "final_ledger_history_bytes_digest": "sha256:" + hashlib.sha256(predicted_snapshot).hexdigest(),
+            "final_ledger_snapshot_bytes_digest": "sha256:" + hashlib.sha256(predicted_snapshot).hexdigest(),
+            "final_lock_bytes_digest": intent["lock_before_bytes_digest"],
             "first_reservation_intent_digest": intent_digest,
             "issue_event_digest": envelope["issue_event_digest"],
+            "ledger_before_bytes_digest": intent["ledger_before_bytes_digest"],
+            "lock_before_bytes_digest": intent["lock_before_bytes_digest"],
+            "permit_consume_marker_bytes_digest": "sha256:" + hashlib.sha256(marker_payload).hexdigest(),
+            "permit_consume_marker_self_digest": marker["self_digest"],
             "permit_digest": phase_permit._permit_digest,
+            "permit_envelope_bytes_digest": intent["permit_envelope_bytes_digest"],
             "prepare_token_digest": prepared["prepare_token_digest"],
             "reserved_next_head": prepared["reserved_next_head"],
+            "single_use_nonce_digest": intent["single_use_nonce_digest"],
         }
         candidate_body = dict(candidate)
         candidate_body.pop("candidate_digest")
@@ -1658,9 +1707,9 @@ def _reserve_first_e4_attempt(
             "committed_at_utc": None,
             "core_digest": core_digest,
             "final_active_state_bytes_digest": intent["active_state_before_bytes_digest"],
-            "final_ledger_head_bytes_digest": intent["ledger_before_bytes_digest"],
-            "final_ledger_history_bytes_digest": intent["ledger_before_bytes_digest"],
-            "final_ledger_snapshot_bytes_digest": intent["ledger_before_bytes_digest"],
+            "final_ledger_head_bytes_digest": candidate["final_ledger_head_bytes_digest"],
+            "final_ledger_history_bytes_digest": candidate["final_ledger_history_bytes_digest"],
+            "final_ledger_snapshot_bytes_digest": candidate["final_ledger_snapshot_bytes_digest"],
             "final_lock_bytes_digest": intent["lock_before_bytes_digest"],
             "first_reservation_intent_digest": intent_digest,
             "issue_event_digest": envelope["issue_event_digest"],
@@ -1755,6 +1804,10 @@ def _reserve_first_e4_attempt(
         )
         root_fd = _open_private_root(ledger_root)
         try:
+            journal.update(
+                commit_event_digest=committed["commit_event_digest"],
+                committed_at_utc=committed["committed_at_utc"],
+            )
             persist_journal_state("authority-committed")
         finally:
             os.close(root_fd)
@@ -1805,12 +1858,17 @@ def _reserve_first_e4_attempt(
             history_name, _snapshot, head_name, head_payload = _state_artifact_payloads(name, final_state)
             history_payload = _read_named_payload(root_fd, history_name) or b""
             journal = json.loads(journal_payload.decode("utf-8"))
+            actual_final_digests = {
+                "final_ledger_head_bytes_digest": "sha256:" + hashlib.sha256(head_payload).hexdigest(),
+                "final_ledger_history_bytes_digest": "sha256:" + hashlib.sha256(history_payload).hexdigest(),
+                "final_ledger_snapshot_bytes_digest": "sha256:" + hashlib.sha256(final_snapshot).hexdigest(),
+            }
+            if any(candidate[field] != value for field, value in actual_final_digests.items()):
+                raise ExecutionLedgerError("first e4 reservation final artifacts escaped candidate")
             journal.update(
                 commit_event_digest=committed["commit_event_digest"],
                 committed_at_utc=committed["committed_at_utc"],
-                final_ledger_head_bytes_digest="sha256:" + hashlib.sha256(head_payload).hexdigest(),
-                final_ledger_history_bytes_digest="sha256:" + hashlib.sha256(history_payload).hexdigest(),
-                final_ledger_snapshot_bytes_digest="sha256:" + hashlib.sha256(final_snapshot).hexdigest(),
+                **actual_final_digests,
                 journal_state="finalized",
                 publication_bitmap={
                     "active_state": True,

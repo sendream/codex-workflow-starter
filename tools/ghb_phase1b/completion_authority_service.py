@@ -138,9 +138,16 @@ _E4_FIRST_JOURNAL_FIELDS = frozenset(
 )
 _E4_FIRST_CANDIDATE_FIELDS = frozenset(
     {
+        "active_state_before_bytes_digest",
         "authority_prepare_record_digest", "candidate_digest", "core_digest",
-        "expected_previous_head", "first_reservation_intent_digest", "issue_event_digest",
-        "permit_digest", "prepare_token_digest", "reserved_next_head",
+        "expected_previous_head", "final_active_state_bytes_digest",
+        "final_ledger_head_bytes_digest", "final_ledger_history_bytes_digest",
+        "final_ledger_snapshot_bytes_digest", "final_lock_bytes_digest",
+        "first_reservation_intent_digest", "issue_event_digest",
+        "ledger_before_bytes_digest", "lock_before_bytes_digest",
+        "permit_consume_marker_bytes_digest", "permit_consume_marker_self_digest",
+        "permit_digest", "permit_envelope_bytes_digest", "prepare_token_digest",
+        "reserved_next_head", "single_use_nonce_digest",
     }
 )
 _E4_CONSUME_MARKER_FIELDS = frozenset(
@@ -187,6 +194,8 @@ _E4_DUAL_HANDOFF_CANDIDATE_FIELDS = frozenset(
         "authority_prepare_record_digest",
         "canary_after_bytes_digest",
         "screen_after_bytes_digest",
+        "final_lock_bytes_digest",
+        "final_screen_active_state_bytes_digest",
         "test_only",
         "candidate_digest",
     }
@@ -1375,6 +1384,13 @@ class CompletionAuthorityLedger:
                 "authority_prepare_record_digest", "candidate_digest", "committed_at_utc",
                 "core_digest", "first_reservation_intent_digest", "issue_event_digest",
                 "permit_digest",
+            )) or any(journal.get(field) != candidate.get(field) for field in (
+                "active_state_before_bytes_digest", "final_active_state_bytes_digest",
+                "final_ledger_head_bytes_digest", "final_ledger_history_bytes_digest",
+                "final_ledger_snapshot_bytes_digest", "final_lock_bytes_digest",
+                "ledger_before_bytes_digest", "lock_before_bytes_digest",
+                "permit_consume_marker_bytes_digest", "permit_consume_marker_self_digest",
+                "permit_envelope_bytes_digest", "single_use_nonce_digest",
             )) or journal.get("authority_expected_previous_head") != event["expected_previous_head"] or journal.get("authority_reserved_next_head") != event["reserved_next_head"] or self._execution_head != event["reserved_next_head"]:
                 raise AuthorityProtocolError("e4 first reservation history diverged")
             binding = issue["authorization_binding"]

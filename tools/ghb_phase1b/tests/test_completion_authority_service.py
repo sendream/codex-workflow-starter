@@ -132,38 +132,35 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 first_reservation_intent_digest="sha256:" + "6" * 64,
                 core_digest="sha256:" + "7" * 64,
             )
-            candidate = {
-                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
-                "candidate_digest": "sha256:" + "8" * 64,
-                "core_digest": "sha256:" + "7" * 64,
-                "expected_previous_head": head,
-                "first_reservation_intent_digest": "sha256:" + "6" * 64,
-                "issue_event_digest": issued["issue_event_digest"],
-                "permit_digest": issued["permit_digest"],
-                "prepare_token_digest": prepared["prepare_token_digest"],
-                "reserved_next_head": prepared["reserved_next_head"],
-            }
-            candidate_body = dict(candidate)
-            candidate_body.pop("candidate_digest")
-            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
-                json.dumps(candidate_body, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest()
-            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
-                committed = ledger.commit_e4_first_reservation(
-                    prepare_token=prepared["prepare_token"], candidate=candidate
-                )
-            event = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
-            self.assertEqual(tuple(event), tuple(sorted(event)))
-            self.assertEqual(event["record_type"], "stage_d_e4_first_reservation_commit_event_v1")
-            self.assertEqual(event["transition_kind"], "reserve_first_e4_attempt")
-            self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
-            ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
             zero = "sha256:" + "0" * 64
             bound = "sha256:" + hashlib.sha256(b"bound-final-bytes").hexdigest()
             envelope_value = json.loads(envelope)
             nonce_digest = "sha256:" + hashlib.sha256(
                 envelope_value["signed_body"]["single_use_nonce"].encode()
             ).hexdigest()
+            candidate = {
+                "active_state_before_bytes_digest": zero,
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "candidate_digest": "sha256:" + "8" * 64,
+                "core_digest": "sha256:" + "7" * 64,
+                "expected_previous_head": head,
+                "final_active_state_bytes_digest": bound,
+                "final_ledger_head_bytes_digest": zero,
+                "final_ledger_history_bytes_digest": zero,
+                "final_ledger_snapshot_bytes_digest": zero,
+                "final_lock_bytes_digest": bound,
+                "first_reservation_intent_digest": "sha256:" + "6" * 64,
+                "issue_event_digest": issued["issue_event_digest"],
+                "ledger_before_bytes_digest": zero,
+                "lock_before_bytes_digest": zero,
+                "permit_consume_marker_bytes_digest": zero,
+                "permit_consume_marker_self_digest": zero,
+                "permit_digest": issued["permit_digest"],
+                "permit_envelope_bytes_digest": issued["permit_digest"],
+                "prepare_token_digest": prepared["prepare_token_digest"],
+                "reserved_next_head": prepared["reserved_next_head"],
+                "single_use_nonce_digest": nonce_digest,
+            }
             marker = {
                 "authority_expected_previous_head": head,
                 "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
@@ -185,6 +182,25 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 json.dumps(marker_body, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()
             marker_bytes = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
+            candidate["permit_consume_marker_bytes_digest"] = "sha256:" + hashlib.sha256(
+                marker_bytes
+            ).hexdigest()
+            candidate["permit_consume_marker_self_digest"] = marker["self_digest"]
+            candidate_body = dict(candidate)
+            candidate_body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(candidate_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
+                committed = ledger.commit_e4_first_reservation(
+                    prepare_token=prepared["prepare_token"], candidate=candidate
+                )
+            event = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(tuple(event), tuple(sorted(event)))
+            self.assertEqual(event["record_type"], "stage_d_e4_first_reservation_commit_event_v1")
+            self.assertEqual(event["transition_kind"], "reserve_first_e4_attempt")
+            self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
+            ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
             journal = {
                 "active_state_before_bytes_digest": zero,
                 "authority_expected_previous_head": head,
@@ -244,6 +260,65 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             }
             with self.assertRaises(AuthorityProtocolError):
                 ledger.verify_e4_first_reservation_history(arbitrary)
+            for field in (
+                "active_state_before_bytes_digest", "final_active_state_bytes_digest",
+                "final_ledger_head_bytes_digest", "final_ledger_history_bytes_digest",
+                "final_ledger_snapshot_bytes_digest", "final_lock_bytes_digest",
+                "ledger_before_bytes_digest", "lock_before_bytes_digest",
+                "permit_consume_marker_bytes_digest", "permit_consume_marker_self_digest",
+                "permit_envelope_bytes_digest", "single_use_nonce_digest",
+            ):
+                with self.subTest(drifted_binding=field):
+                    drifted_journal = dict(journal)
+                    drifted_journal[field] = "sha256:" + "9" * 64
+                    drifted_journal["self_digest"] = ""
+                    drifted_body = dict(drifted_journal)
+                    drifted_body.pop("self_digest")
+                    drifted_journal["self_digest"] = "sha256:" + hashlib.sha256(
+                        json.dumps(drifted_body, sort_keys=True, separators=(",", ":")).encode()
+                    ).hexdigest()
+                    drifted_request = {
+                        **arbitrary,
+                        "canonical_journal": base64.b64encode(
+                            json.dumps(drifted_journal, sort_keys=True, separators=(",", ":")).encode()
+                        ).decode(),
+                    }
+                    with self.assertRaises(AuthorityProtocolError):
+                        ledger.verify_e4_first_reservation_history(drifted_request)
+            for field in (
+                "active_state_before_bytes_digest", "final_active_state_bytes_digest",
+                "final_ledger_head_bytes_digest", "final_ledger_history_bytes_digest",
+                "final_ledger_snapshot_bytes_digest", "final_lock_bytes_digest",
+                "ledger_before_bytes_digest", "lock_before_bytes_digest",
+                "permit_consume_marker_bytes_digest", "permit_consume_marker_self_digest",
+                "permit_envelope_bytes_digest", "single_use_nonce_digest",
+            ):
+                with self.subTest(drifted_candidate_binding=field):
+                    drifted_candidate = dict(candidate)
+                    drifted_candidate[field] = "sha256:" + "9" * 64
+                    candidate_body = dict(drifted_candidate)
+                    candidate_body.pop("candidate_digest")
+                    drifted_candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                        json.dumps(candidate_body, sort_keys=True, separators=(",", ":")).encode()
+                    ).hexdigest()
+                    drifted_journal = dict(journal)
+                    drifted_journal[field] = drifted_candidate[field]
+                    drifted_journal["candidate_digest"] = drifted_candidate["candidate_digest"]
+                    drifted_body = dict(drifted_journal)
+                    drifted_body.pop("self_digest")
+                    drifted_journal["self_digest"] = "sha256:" + hashlib.sha256(
+                        json.dumps(drifted_body, sort_keys=True, separators=(",", ":")).encode()
+                    ).hexdigest()
+                    with self.assertRaises(AuthorityProtocolError):
+                        ledger.verify_e4_first_reservation_history({
+                            **arbitrary,
+                            "canonical_candidate": base64.b64encode(
+                                json.dumps(drifted_candidate, sort_keys=True, separators=(",", ":")).encode()
+                            ).decode(),
+                            "canonical_journal": base64.b64encode(
+                                json.dumps(drifted_journal, sort_keys=True, separators=(",", ":")).encode()
+                            ).decode(),
+                        })
             forked_candidate = dict(candidate)
             forked_candidate["candidate_digest"] = "sha256:" + "9" * 64
             forked_request = {
@@ -284,12 +359,28 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 core_digest="sha256:" + "7" * 64,
             )
             candidate = {
-                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"], "candidate_digest": "sha256:" + "8" * 64,
+                **{
+                    field: "sha256:" + "9" * 64
+                    for field in (
+                        "active_state_before_bytes_digest", "final_active_state_bytes_digest",
+                        "final_ledger_head_bytes_digest", "final_ledger_history_bytes_digest",
+                        "final_ledger_snapshot_bytes_digest", "final_lock_bytes_digest",
+                        "ledger_before_bytes_digest", "lock_before_bytes_digest",
+                        "permit_consume_marker_bytes_digest", "permit_consume_marker_self_digest",
+                        "permit_envelope_bytes_digest", "single_use_nonce_digest",
+                    )
+                },
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"], "candidate_digest": "",
                 "core_digest": "sha256:" + "7" * 64, "expected_previous_head": head,
                 "first_reservation_intent_digest": "sha256:" + "6" * 64, "issue_event_digest": issued["issue_event_digest"],
                 "permit_digest": issued["permit_digest"], "prepare_token_digest": prepared["prepare_token_digest"],
                 "reserved_next_head": prepared["reserved_next_head"],
             }
+            candidate_body = dict(candidate)
+            candidate_body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(candidate_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
             with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 16, tzinfo=timezone.utc)):
                 with self.assertRaises(AuthorityProtocolError):
                     ledger.commit_e4_first_reservation(prepare_token=prepared["prepare_token"], candidate=candidate)
@@ -492,6 +583,8 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
                 "canary_after_bytes_digest": "sha256:" + "5" * 64,
                 "screen_after_bytes_digest": "sha256:" + "6" * 64,
+                "final_lock_bytes_digest": "sha256:" + "7" * 64,
+                "final_screen_active_state_bytes_digest": "sha256:" + "8" * 64,
                 "test_only": True,
                 "candidate_digest": "",
             }

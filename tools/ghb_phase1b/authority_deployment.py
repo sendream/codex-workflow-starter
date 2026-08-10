@@ -206,7 +206,10 @@ _EXECUTION_STATE_FIELDS = frozenset(
     }
 )
 _EXECUTION_TRANSITIONS = frozenset(
-    {"initial-release", "reserve_attempt", "mark_invocation_started", "commit_attempt", "close_execution_phase", "recover_orphan_attempt"}
+    {
+        "initial-release", "reserve_attempt", "mark_invocation_started", "commit_attempt",
+        "close_execution_phase", "recover_orphan_attempt", "open_execution_phase",
+    }
 )
 _PRODUCTION_BINDING_FIELDS = frozenset(
     {"experiment_generation", "runtime_commit", "source_digest", "runtime_digest", "schedule_digest", "ledger_header_digest"}
@@ -304,7 +307,7 @@ def _validate_execution_state(
         raise AuthorityDeploymentError("authority execution state transition is not monotonic")
     kind = str(state["transition_kind"])
     optional = (state["permit_digest"], state["evidence_root_digest"], state["receipt_digest"])
-    if kind in {"initial-release", "close_execution_phase"}:
+    if kind in {"initial-release", "close_execution_phase", "open_execution_phase"}:
         if state["attempt_ordinal"] is not None or any(item is not None for item in optional):
             raise AuthorityDeploymentError("authority execution nullable fields drifted")
     else:
@@ -408,7 +411,9 @@ def validate_e4_authority_execution_state_v2(
     return state
 
 
-def _sealed_e4_phase_permit(response: object) -> E4PhasePermit:
+def _sealed_e4_phase_permit(
+    response: object, _constructor: Callable[..., E4PhasePermit] = _construct_e4_phase_permit
+) -> E4PhasePermit:
     allowed_response_fields = (
         frozenset(
             {
@@ -447,64 +452,7 @@ def _sealed_e4_phase_permit(response: object) -> E4PhasePermit:
         or envelope.get("signer_identity") != value.get("authority_id")
     ):
         raise AuthorityDeploymentError("e4 phase permit Authority response drifted")
-    return _construct_e4_phase_permit(envelope_bytes, permit_digest, {"response": value, "envelope": envelope})
-
-
-def _issue_e4_phase_permit_for_test(
-    *,
-    authority_contract_digest: str,
-    authority_current_head: str,
-    authorization_phase: str,
-    authorization_record_digest: str,
-    expires_at_utc: str,
-    experiment_generation: str,
-    host_binding_digest: str,
-    ledger_header_digest: str,
-    schedule_digest: str,
-    authority: object,
-    allow_test_seam: object,
-) -> E4PhasePermit:
-    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
-        raise AuthorityDeploymentError("e4 phase permit test seam is invalid")
-    response = authority.issue_e4_phase_permit(
-        {
-            "authority_contract_digest": authority_contract_digest,
-            "authority_current_head": authority_current_head,
-            "authorization_phase": authorization_phase,
-            "authorization_record_digest": authorization_record_digest,
-            "expires_at_utc": expires_at_utc,
-            "experiment_generation": experiment_generation,
-            "host_binding_digest": host_binding_digest,
-            "ledger_header_digest": ledger_header_digest,
-            "operation": "issue_e4_phase_permit",
-            "protocol": "stage-d-e4-phase-permit-wire-v1",
-            "schedule_digest": schedule_digest,
-        }
-    )
-    return _sealed_e4_phase_permit(dict(response))
-
-
-def _verify_e4_phase_permit_for_test(
-    *, canonical_envelope: bytes, authority: object, allow_test_seam: object
-) -> E4PhasePermit:
-    if (
-        allow_test_seam is not True
-        or type(authority) is not _TestCompletionAuthority
-        or type(canonical_envelope) is not bytes
-    ):
-        raise AuthorityDeploymentError("e4 phase permit verify test seam is invalid")
-    encoded = base64.b64encode(canonical_envelope).decode("ascii")
-    response = dict(
-        authority.verify_e4_phase_permit(
-            {
-                "canonical_envelope": encoded,
-                "operation": "verify_e4_phase_permit",
-                "protocol": "stage-d-e4-phase-permit-wire-v1",
-            }
-        )
-    )
-    response["canonical_envelope"] = encoded
-    return _sealed_e4_phase_permit(response)
+    return _constructor(envelope_bytes, permit_digest, {"response": value, "envelope": envelope})
 
 
 def _verify_e4_first_reservation_history_for_test(
@@ -566,26 +514,19 @@ def _fixed_e4_authority_request(
     return response
 
 
-def issue_e4_phase_permit(
-    *,
-    authority_contract_digest: str,
-    authority_current_head: str,
-    authorization_phase: str,
-    authorization_record_digest: str,
-    expires_at_utc: str,
-    experiment_generation: str,
-    host_binding_digest: str,
-    ledger_header_digest: str,
-    schedule_digest: str,
-) -> E4PhasePermit:
-    """Use only the pinned concrete external Authority to issue an e4 permit."""
-
-    authority = get_completion_authority()
-    if type(authority) is not ExternalCompletionAuthority:
-        raise AuthorityDeploymentError("fixed external Authority is unavailable")
-    response = _fixed_e4_authority_request(
-        authority,
-        {
+def _build_e4_permit_entrypoints(
+    seal_response: Callable[[object], E4PhasePermit],
+):
+    def issue(
+        *, authority_contract_digest: str, authority_current_head: str,
+        authorization_phase: str, authorization_record_digest: str,
+        expires_at_utc: str, experiment_generation: str,
+        host_binding_digest: str, ledger_header_digest: str, schedule_digest: str,
+    ) -> E4PhasePermit:
+        authority = get_completion_authority()
+        if type(authority) is not ExternalCompletionAuthority:
+            raise AuthorityDeploymentError("fixed external Authority is unavailable")
+        response = _fixed_e4_authority_request(authority, {
             "authority_contract_digest": authority_contract_digest,
             "authority_current_head": authority_current_head,
             "authorization_phase": authorization_phase,
@@ -597,30 +538,76 @@ def issue_e4_phase_permit(
             "operation": "issue_e4_phase_permit",
             "protocol": "stage-d-e4-phase-permit-wire-v1",
             "schedule_digest": schedule_digest,
-        },
-    )
-    return _sealed_e4_phase_permit(response)
+        })
+        return seal_response(response)
 
-
-def verify_e4_phase_permit(*, canonical_envelope: bytes) -> E4PhasePermit:
-    """Use only the pinned concrete external Authority to verify an e4 permit."""
-
-    if type(canonical_envelope) is not bytes:
-        raise AuthorityDeploymentError("e4 phase permit envelope must be exact bytes")
-    authority = get_completion_authority()
-    if type(authority) is not ExternalCompletionAuthority:
-        raise AuthorityDeploymentError("fixed external Authority is unavailable")
-    encoded = base64.b64encode(canonical_envelope).decode("ascii")
-    response = _fixed_e4_authority_request(
-        authority,
-        {
+    def verify(*, canonical_envelope: bytes) -> E4PhasePermit:
+        if type(canonical_envelope) is not bytes:
+            raise AuthorityDeploymentError("e4 phase permit envelope must be exact bytes")
+        authority = get_completion_authority()
+        if type(authority) is not ExternalCompletionAuthority:
+            raise AuthorityDeploymentError("fixed external Authority is unavailable")
+        encoded = base64.b64encode(canonical_envelope).decode("ascii")
+        response = _fixed_e4_authority_request(authority, {
             "canonical_envelope": encoded,
             "operation": "verify_e4_phase_permit",
             "protocol": "stage-d-e4-phase-permit-wire-v1",
-        },
-    )
-    response["canonical_envelope"] = encoded
-    return _sealed_e4_phase_permit(response)
+        })
+        response["canonical_envelope"] = encoded
+        return seal_response(response)
+
+    def issue_for_test(
+        *, authority_contract_digest: str, authority_current_head: str,
+        authorization_phase: str, authorization_record_digest: str,
+        expires_at_utc: str, experiment_generation: str,
+        host_binding_digest: str, ledger_header_digest: str, schedule_digest: str,
+        authority: object, allow_test_seam: object,
+    ) -> E4PhasePermit:
+        if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+            raise AuthorityDeploymentError("e4 phase permit test seam is invalid")
+        response = authority.issue_e4_phase_permit({
+            "authority_contract_digest": authority_contract_digest,
+            "authority_current_head": authority_current_head,
+            "authorization_phase": authorization_phase,
+            "authorization_record_digest": authorization_record_digest,
+            "expires_at_utc": expires_at_utc,
+            "experiment_generation": experiment_generation,
+            "host_binding_digest": host_binding_digest,
+            "ledger_header_digest": ledger_header_digest,
+            "operation": "issue_e4_phase_permit",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+            "schedule_digest": schedule_digest,
+        })
+        return seal_response(dict(response))
+
+    def verify_for_test(
+        *, canonical_envelope: bytes, authority: object, allow_test_seam: object,
+    ) -> E4PhasePermit:
+        if (
+            allow_test_seam is not True
+            or type(authority) is not _TestCompletionAuthority
+            or type(canonical_envelope) is not bytes
+        ):
+            raise AuthorityDeploymentError("e4 phase permit verify test seam is invalid")
+        encoded = base64.b64encode(canonical_envelope).decode("ascii")
+        response = dict(authority.verify_e4_phase_permit({
+            "canonical_envelope": encoded,
+            "operation": "verify_e4_phase_permit",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+        }))
+        response["canonical_envelope"] = encoded
+        return seal_response(response)
+
+    return issue, verify, issue_for_test, verify_for_test
+
+
+(
+    issue_e4_phase_permit,
+    verify_e4_phase_permit,
+    _issue_e4_phase_permit_for_test,
+    _verify_e4_phase_permit_for_test,
+) = _build_e4_permit_entrypoints(_sealed_e4_phase_permit)
+del _build_e4_permit_entrypoints, _sealed_e4_phase_permit, _construct_e4_phase_permit
 
 
 def verify_e4_first_reservation_history(
@@ -1732,13 +1719,23 @@ def _canonical_object_bytes(value: Mapping[str, object]) -> bytes:
     return _canonical(value)
 
 
-def _ledger_snapshot_path(root: Path) -> Path:
+def _ledger_snapshot_path(root: Path, *, schedule_digest: str | None = None) -> Path:
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         raise AuthorityDeploymentError("authority ledger root is unsafe")
     info = root.stat()
     if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
         raise AuthorityDeploymentError("authority ledger root is unsafe")
     candidates = [path for path in root.glob("*.json") if re.fullmatch(r"[0-9a-f]{64}\.json", path.name)]
+    if schedule_digest is not None:
+        selected: list[Path] = []
+        for path in candidates:
+            try:
+                value = json.loads(_private_file_bytes(path).decode("utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                continue
+            if type(value) is dict and value.get("schedule_digest") == schedule_digest:
+                selected.append(path)
+        candidates = selected
     if len(candidates) != 1:
         raise AuthorityDeploymentError("authority ledger snapshot is ambiguous")
     return candidates[0]
@@ -2030,7 +2027,9 @@ def _commit_authority_transition_unlocked(
     _validate_transaction_capability(_transaction_capability, authority, test_only)
     source_binding = _validate_production_binding(binding)
     lock_path = Path(lock_root) / "external-execution-lock.json"
-    ledger_path = _ledger_snapshot_path(Path(ledger_root))
+    ledger_path = _ledger_snapshot_path(
+        Path(ledger_root), schedule_digest=str(source_binding["schedule_digest"])
+    )
     recovered = _recover_authority_transition(
         lock_root=Path(lock_root), ledger_root=Path(ledger_root), ledger_path=ledger_path,
         binding=source_binding, authority=authority, test_only=test_only,
@@ -2460,7 +2459,15 @@ def _commit_authority_ledger_transition(
     if type(state_value) is not dict:
         raise AuthorityDeploymentError("active Authority execution state is invalid")
     binding = {key: state_value.get(key) for key in _PRODUCTION_BINDING_FIELDS}
-    validate_authority_execution_state(state_value, expected_binding=binding)
+    if state_value.get("record_type") == "stage_d_authority_execution_state_v2":
+        phase_binding = {
+            key: state_value.get(key) for key in _E4_EXECUTION_STATE_V2_BINDING_FIELDS
+        }
+        validate_e4_authority_execution_state_v2(
+            state_value, expected_binding=phase_binding
+        )
+    else:
+        validate_authority_execution_state(state_value, expected_binding=binding)
     _commit_production_authority_transaction(
         lock_root=Path(lock_root), ledger_root=Path(ledger_root), binding=binding,
         transition_kind=transition_kind,
@@ -2513,7 +2520,9 @@ def verify_current_external_execution_anchor(
         lock = validate_lock_record(
             json.loads(_private_file_bytes(Path(lock_root) / "external-execution-lock.json").decode("utf-8"))
         )
-        ledger_path = _ledger_snapshot_path(Path(ledger_root))
+        ledger_path = _ledger_snapshot_path(
+            Path(ledger_root), schedule_digest=str(binding["schedule_digest"])
+        )
         ledger_raw = json.loads(_private_file_bytes(ledger_path).decode("utf-8"))
         ledger = load_execution_ledger(
             root=Path(ledger_root),
@@ -2645,6 +2654,8 @@ def _handoff_canary_to_screen(
         "canary-head-after.bin",
         "screen-after.bin",
         "screen-head-after.bin",
+        "lock-after.bin",
+        "screen-active-after.bin",
     )
     allowed_journal_names = {
         "journal.json",
@@ -2707,13 +2718,18 @@ def _handoff_canary_to_screen(
         "record_type": "stage_d_e4_dual_ledger_handoff_journal_v1",
         "schema_version": 1,
         "journal_state": "prepare-attempted",
+        "final_lock_bytes_digest": None,
+        "final_screen_active_state_bytes_digest": None,
     }
     if status_path.exists():
         try:
             status = json.loads(_private_file_bytes(status_path).decode("utf-8"))
         except (UnicodeError, json.JSONDecodeError) as error:
             raise AuthorityDeploymentError("e4 dual-ledger handoff status is invalid") from error
-        if type(status) is not dict or set(status) != {"record_type", "schema_version", "journal_state"}:
+        if type(status) is not dict or set(status) != {
+            "record_type", "schema_version", "journal_state",
+            "final_lock_bytes_digest", "final_screen_active_state_bytes_digest",
+        }:
             raise AuthorityDeploymentError("e4 dual-ledger handoff status is invalid")
     else:
         _atomic_private_write(status_path, _canonical(status))
@@ -2721,7 +2737,14 @@ def _handoff_canary_to_screen(
 
     current = authority.execution_anchor_current()
     previous_head = current.get("current_external_monotonic_head")
-    if type(previous_head) is not str or _DIGEST.fullmatch(previous_head) is None:
+    authority_uid = current.get("authority_uid")
+    if (
+        type(previous_head) is not str
+        or _DIGEST.fullmatch(previous_head) is None
+        or type(authority_uid) is not int
+        or authority_uid < 0
+        or authority_uid == os.getuid()
+    ):
         raise AuthorityDeploymentError("e4 dual-ledger handoff Authority head is invalid")
     if prepare_path.exists():
         try:
@@ -2786,7 +2809,38 @@ def _handoff_canary_to_screen(
     canary_history, canary_bytes, _canary_head_name, canary_head_bytes = execution_ledger._state_artifact_payloads(canary_name, canary_after)
     screen_name = f"{execution_ledger._namespace(experiment_generation, 'screen')}.json"
     screen_history, screen_bytes, _screen_head_name, screen_head_bytes = execution_ledger._state_artifact_payloads(screen_name, screen_after)
-    final_payloads = (canary_bytes, canary_head_bytes, screen_bytes, screen_head_bytes)
+    from .external_execution_lock import external_execution_lock_self_digest
+
+    final_lock: dict[str, object] = {
+        "record_type": "stage_d_external_execution_lock_v1",
+        "schema_version": 1,
+        "locked_generations": ["ghb-stage-d-g10-gpt-5p6-sol-high-e3"],
+        "permanently_locked_generations": ["ghb-stage-d-g10-gpt-5p6-sol-high-e3"],
+        "source_digest": canary_ledger_header_digest,
+        "runtime_digest": screen_ledger_header_digest,
+        "dormant_only": False,
+        "external_monotonic_head_digest": reserved_head,
+        "external_anchor_authority_uid": authority_uid,
+        "revision": 1,
+        "self_digest": "",
+    }
+    final_lock["self_digest"] = external_execution_lock_self_digest(final_lock)
+    final_lock_bytes = _canonical(final_lock)
+    screen_active = build_e4_authority_execution_state_v2(binding={
+        "experiment_generation": experiment_generation,
+        "authorization_phase": "screen",
+        "ledger_namespace": execution_ledger._namespace(experiment_generation, "screen"),
+        "runtime_commit": "0" * 40,
+        "source_digest": canary_ledger_header_digest,
+        "runtime_digest": screen_ledger_header_digest,
+        "schedule_digest": screen_schedule_digest,
+        "ledger_header_digest": screen_ledger_header_digest,
+    })
+    screen_active_bytes = _canonical(screen_active)
+    final_payloads = (
+        canary_bytes, canary_head_bytes, screen_bytes, screen_head_bytes,
+        final_lock_bytes, screen_active_bytes,
+    )
     for name, payload in zip(final_names, final_payloads, strict=True):
         path = journal / name
         if path.exists():
@@ -2804,10 +2858,17 @@ def _handoff_canary_to_screen(
         "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
         "canary_after_bytes_digest": _digest(canary_bytes),
         "screen_after_bytes_digest": _digest(screen_bytes),
+        "final_lock_bytes_digest": _digest(final_lock_bytes),
+        "final_screen_active_state_bytes_digest": _digest(screen_active_bytes),
         "test_only": test_only,
         "candidate_digest": "",
     }
     candidate["candidate_digest"] = _candidate_digest(candidate)
+    for field in ("final_lock_bytes_digest", "final_screen_active_state_bytes_digest"):
+        if status[field] not in {None, candidate[field]}:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff final binding drifted")
+        status[field] = candidate[field]
+    _atomic_private_write(status_path, _canonical(status))
     candidate_bytes = _canonical(candidate)
     if candidate_path.exists():
         if _private_file_bytes(candidate_path) != candidate_bytes:
@@ -2849,6 +2910,17 @@ def _handoff_canary_to_screen(
             snapshot_payload=screen_bytes,
             head_payload=screen_head_bytes,
         )
+        for final_name, final_payload in (
+            ("external-execution-lock.json", final_lock_bytes),
+            ("authority-execution-state.json", screen_active_bytes),
+        ):
+            existing_final = execution_ledger._read_named_payload(root_fd, final_name)
+            if existing_final is None:
+                execution_ledger._publish_payload(
+                    root_fd, final_name, final_payload, replace=False
+                )
+            elif existing_final != final_payload:
+                raise AuthorityDeploymentError("e4 dual-ledger handoff final publication drifted")
         status["journal_state"] = "screen-published"
         _atomic_private_write(status_path, _canonical(status))
         _e4_handoff_failpoint("screen-published")

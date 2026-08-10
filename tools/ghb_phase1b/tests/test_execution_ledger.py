@@ -85,6 +85,18 @@ class ExecutionLedgerTests(unittest.TestCase):
                             authority=authority,
                             allow_test_seam=True,
                         )
+                namespace = ledger._namespace(E4, "screen")
+                journal_path = root / f"{namespace}.first-reservation-journal.v1.json"
+                if journal_path.exists():
+                    durable = json.loads(journal_path.read_text())
+                    if durable["journal_state"] in {"authority-committed", "publishing", "finalized"}:
+                        self.assertRegex(durable["commit_event_digest"], r"^sha256:[0-9a-f]{64}$")
+                        self.assertRegex(
+                            durable["committed_at_utc"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
+                        )
+                    else:
+                        self.assertIsNone(durable["commit_event_digest"])
+                        self.assertIsNone(durable["committed_at_utc"])
                 with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
                     recovered = ledger._reserve_first_e4_attempt_for_test(
                         phase_permit=permit, lock_root=root, ledger_root=root,
@@ -93,7 +105,6 @@ class ExecutionLedgerTests(unittest.TestCase):
                         allow_test_seam=True,
                     )
                 self.assertEqual(recovered["attempt_ordinal"], 1)
-                namespace = ledger._namespace(E4, "screen")
                 journal = json.loads((root / f"{namespace}.first-reservation-journal.v1.json").read_text())
                 self.assertEqual(journal["journal_state"], "finalized")
                 self.assertNotEqual(authority.execution_anchor_current()["current_external_monotonic_head"], head)

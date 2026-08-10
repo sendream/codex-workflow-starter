@@ -106,11 +106,31 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
         from tools.ghb_phase1b import authority_deployment as deployment
 
         self.assertFalse(hasattr(deployment, "_E4_PERMIT_CONSTRUCTION_TOKEN"))
+        for name in (
+            "_construct_e4_phase_permit", "_sealed_e4_phase_permit",
+            "_build_e4_permit_entrypoints",
+        ):
+            self.assertFalse(hasattr(deployment, name))
         with self.assertRaises(TypeError):
             deployment.E4PhasePermit(
                 b"{}", "sha256:" + hashlib.sha256(b"{}").hexdigest(),
                 {"envelope": {}, "response": {}}, object(),
             )
+        constructed_by: list[str] = []
+        for name, value in vars(deployment).items():
+            if not callable(value):
+                continue
+            try:
+                candidate = value(
+                    b"{}",
+                    "sha256:" + hashlib.sha256(b"{}").hexdigest(),
+                    {"envelope": {}, "response": {}},
+                )
+            except (TypeError, ValueError, deployment.AuthorityDeploymentError):
+                continue
+            if type(candidate) is deployment.E4PhasePermit:
+                constructed_by.append(name)
+        self.assertEqual(constructed_by, [])
 
     def test_fixed_wrapper_returns_exact_sealed_e4_phase_permit(self) -> None:
         from dataclasses import FrozenInstanceError
@@ -236,6 +256,75 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                     result["authority_current_head"],
                     authority.execution_anchor_current()["current_external_monotonic_head"],
                 )
+                journal = root / ".e4-dual-ledger-handoff"
+                lock_bytes = (root / "external-execution-lock.json").read_bytes()
+                active_bytes = (root / "authority-execution-state.json").read_bytes()
+                candidate = json.loads((journal / "final-candidate.json").read_text())
+                status = json.loads((journal / "journal.json").read_text())
+                self.assertEqual(
+                    candidate["final_lock_bytes_digest"],
+                    "sha256:" + hashlib.sha256(lock_bytes).hexdigest(),
+                )
+                self.assertEqual(
+                    candidate["final_screen_active_state_bytes_digest"],
+                    "sha256:" + hashlib.sha256(active_bytes).hexdigest(),
+                )
+                self.assertEqual(status["journal_state"], "finalized")
+                self.assertEqual(status["final_lock_bytes_digest"], candidate["final_lock_bytes_digest"])
+                self.assertEqual(
+                    status["final_screen_active_state_bytes_digest"],
+                    candidate["final_screen_active_state_bytes_digest"],
+                )
+                active = json.loads(active_bytes)
+                binding = {
+                    key: active[key]
+                    for key in (
+                        "experiment_generation", "runtime_commit", "source_digest",
+                        "runtime_digest", "schedule_digest", "ledger_header_digest",
+                    )
+                }
+
+                def open_with_test_authority(**values):
+                    authority_deployment._commit_authority_transition_for_test(
+                        lock_root=values["lock_root"], ledger_root=values["ledger_root"],
+                        binding=binding, authority=authority,
+                        transition_kind=values["transition_kind"],
+                        attempt_ordinal=values["attempt_ordinal"],
+                        permit_digest=values["permit_digest"],
+                        evidence_root_digest=values["evidence_root_digest"],
+                        receipt_digest=values["receipt_digest"],
+                        allow_test_seam=True, ledger_mutate=values["mutate"],
+                    )
+                    return execution_ledger.load_execution_ledger(
+                        root=root,
+                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                        authorization_phase="screen",
+                    )
+
+                handoff_head = authority.execution_anchor_current()["current_external_monotonic_head"]
+                with mock.patch.object(
+                    authority_deployment, "_commit_authority_ledger_transition",
+                    side_effect=open_with_test_authority,
+                ) as fixed_open:
+                    opened = execution_ledger.open_execution_phase(
+                        root=root,
+                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                        authorization_phase="screen",
+                    )
+                    self.assertEqual(opened["phase_state"], "open")
+                    opened_head = authority.execution_anchor_current()["current_external_monotonic_head"]
+                    self.assertNotEqual(opened_head, handoff_head)
+                    with self.assertRaises(execution_ledger.ExecutionLedgerError):
+                        execution_ledger.open_execution_phase(
+                            root=root,
+                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                            authorization_phase="screen",
+                        )
+                    self.assertEqual(
+                        authority.execution_anchor_current()["current_external_monotonic_head"],
+                        opened_head,
+                    )
+                self.assertEqual(fixed_open.call_count, 2)
 
     def test_dual_handoff_rejects_foreign_missing_and_drifted_journal_artifacts(self) -> None:
         from tools.ghb_phase1b import authority_deployment, execution_ledger
