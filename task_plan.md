@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.8 final `d6194a0d516d7261587b88bd7a5550657daceb87`（tree `32cdbb6978ecb600d5e84bec548a1c381e7ed679`）effective review `0/0/0`；Task9 preflight发现两条遗漏的LIVE=e3测试oracle，隔离plan review确认为High；docs-only修正待exact commit review，runtime/test保持零改动
+- Current gate：Task8.8 final `d6194a0d516d7261587b88bd7a5550657daceb87`（tree `32cdbb6978ecb600d5e84bec548a1c381e7ed679`）effective review `0/0/0`；Task9 scope-base `7eef999` exact review确认计划/Git合同闭合，但root review authorization/packet/evidence integrity为`0/2/1`；当前只修root+ignored packet/report，runtime/test保持零改动
 - Authorization：`task8.8-complete=true / task9-plan-fix-in-review=true / task9-runtime-paused=true / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task9 runtime/test等待docs-only scope修正的exact独立review；Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked
-- Next transition：提交并独立review Task9 docs-only scope fix；通过后再实施最后六个public selectors/aliases、八个paired tests、fresh schedule/headers与exact-eight freeze
+- Next transition：提交root reviewer-contract fix并由原exact reviewer scoped rereview；`0/0/0`后再实施最后六个public selectors/aliases、八个paired tests、fresh schedule/headers与exact-eight freeze
 
 ## Current design decisions
 

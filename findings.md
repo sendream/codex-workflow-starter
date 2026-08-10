@@ -69,6 +69,8 @@
 | F163 | artifact gate以宽松equality比较closure且从expected算digest | S1 | fix round1 GREEN | nested bool/float RED；actual record exact types、canonical bytes及从actual复算digest |
 | F164 | Task9 exact scope漏列两条LIVE=e3 oracle，切换后必然破坏full discovery与security47 | S1 | docs-only plan fix / exact review pending | 纳入`test_egress_integration.py`与`test_stage_d_security_regressions.py`；只改各自LIVE oracle并在最后六selector编辑前完成；e3 fixtures保持historical；Task8.8 evidence baseline与Task9 docs scope baseline分离 |
 | F165 | active spec status与Task9 ignored report名仍停在旧plan round1 | S2 | docs-only plan fix / exact review pending | status/§11同步至Task8.8 complete与Task9 paused；报告名统一为`task-9-report.md`；不改变设计合同 |
+| F166 | `7eef999` root review-only boundary含implementation token，started reviewer又缺valid packet/main disposition | S1 | root/ignored packet fix in progress | 移除boundary歧义；透明补录exact started-review packet/result并以high strict validator/captured run验证；disposition改为accepted；fresh scoped rereview前Task9仍paused |
+| F167 | ignored prerequisite report错误宣称full self-check PASS | S2 | corrected | 保留真实通过的scope/object/Task8.8 gates；明确full wrapper因F166 exit1并取代旧PASS claim |
 
 ## Current Decisions
 

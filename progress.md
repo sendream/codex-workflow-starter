@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 final `d6194a0` effective `0/0/0`；Task9 preflight发现两条遗漏LIVE=e3 oracle，docs-only scope fix待exact独立review，runtime/test paused
+- Current phase：Task8.8 final `d6194a0` effective `0/0/0`；Task9 scope-base `7eef999` plan/Git checks PASS但root reviewer-contract review `0/2/1` FAIL；root/ignored packet fix in progress，local source changes paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`task8.8-complete=true / task9-plan-fix-in-review=true / task9-runtime-paused=true / task10-runtime-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark changes：none；current change is docs/root only
 - Provider/model calls：0
-- Next Action：提交并独立review Task9 docs-only scope baseline；PASS后再恢复exact six-selector/eight-test/freeze TDD；Task10及external保持blocked/0
+- Next Action：提交root reviewer-contract successor并scoped rereview；`0/0/0`后再恢复exact six-selector/eight-oracle/freeze TDD；Task10及external保持blocked/0
 
 ## Round 2 fix state
 
@@ -128,11 +128,11 @@
 | Write authorization | none |
 | Authorization source | explicit user instruction requiring fresh context-isolated role review |
 | Allowed write scope | not-needed |
-| Prohibited actions | runtime-write / external-write / push / deploy / authority / model-call |
+| Prohibited actions | local-source-change / external-write / push / authority / model-call |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-当前review-only状态不授权Task9 runtime/test/freeze；fresh exact commit review PASS后才可按active plan恢复local TDD。
+当前review-only状态不授权后续本地或外部变更；fresh exact commit review PASS后才可按active plan恢复local TDD。
 
 ## Reviewer Start Authority
 
@@ -140,12 +140,12 @@
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | explicit user instruction requiring fresh context-isolated role review |
-| Run ID | `20260811-stage-d-task9-plan-conflict-review` |
+| Run ID | `20260811-stage-d-task9-scope-base-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | completed after Task9 plan-conflict review |
+| Expires | completed after Task9 scope-base scoped rereview |
 
 ## Isolated Reviewer
 
@@ -153,7 +153,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task9 LIVE=e4 final gate conflicts with two omitted LIVE=e3 test oracles |
+| Reason | exact Task9 scope-base must close plan/Git and root reviewer-governance gates before local authorization |
 | Authorization scope | task |
 | Authorization source | explicit user instruction requiring fresh context-isolated role review |
 | Start required | yes |
@@ -165,24 +165,24 @@
 | Reasoning effort | max |
 | Timeout policy | review-incomplete on controller timeout |
 | Runtime-enforced budget | hard-timeout 20 minutes；bounded active docs/tests |
-| Input package | active spec/Task9–10 plan/root three/Task9 brief plus generation contract and two conflicting tests |
-| Packet validator status | not-needed |
-| Packet validator command | not-needed |
-| Packet validator exit code | not-needed |
-| Packet validator artifact | not-needed |
-| Packet retention | not-needed |
+| Input package | `.agent-state/runs/20260811-stage-d-task9-scope-base-review/role-review/plan-consistency` |
+| Packet validator status | pass |
+| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260811-stage-d-task9-scope-base-review/role-review/plan-consistency --risk-tier high --require-result --format json` |
+| Packet validator exit code | 0 |
+| Packet validator artifact | `.agent-state/runs/20260811-stage-d-task9-scope-base-review/outputs/stdout.txt` |
+| Packet retention | retained-local-ignored |
 | Durable review summary | not-needed |
-| Review focus | paired-test exact scope；Task8.8 evidence vs Task9 scope baseline；Task10 parent；active spec drift |
+| Review focus | exact Git/object/plan invariants；root review authorization/packet/evidence-integrity gates |
 | Secret handling | metadata-only |
 | Verdict | FAIL |
-| Disposition | accepted-as-finding-only |
+| Disposition | accepted |
 | Fallback | not-needed |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task9 plan-conflict reviewer | assessment-only | not-needed | exact paired-test/scope/provenance/spec consistency | FAIL 0/2/2 | accepted-as-finding-only | corrected docs candidate requires fresh exact review |
+| Task9 scope-base reviewer | assessment-only | `.agent-state/runs/20260811-stage-d-task9-scope-base-review/role-review/plan-consistency` | exact Git/object/plan and root reviewer gates | FAIL 0/2/1 | accepted | root/packet/report fix requires scoped rereview |
 
 ## Historical review summary
 
@@ -259,8 +259,9 @@
 ## Validation
 
 - Task8.8 final validation：baseline RED及H1/H2 RED均按预期失败；controller GREEN frozen32(skip1)、independent raw recompute1、full801(skip2)、security47、scope/recursive identity/commit-tree均PASS；review chain effective`0/0/0`；LIVE=e3、side effects=0。
-- Task9 preflight：两条现状oracle单测PASS且都硬绑定LIVE=e3；`d6194a0..220e3a7`整个`tools/ghb_phase1b`零diff；隔离plan review判定active plan High conflict，runtime/test edits=0。
+- Task9 preflight：两条现状oracle各自PASS且都硬绑定LIVE=e3；`d6194a0..220e3a7`整个`tools/ghb_phase1b`零diff；隔离plan review判定active plan High conflict，local source changes=0。
 - Active spec仅同步旧status/§11时态与ignored报告名；设计合同不变。
+- Task9 scope-base review：exact Git/object/allowlist/11-owner/plan/brief checks PASS；root review authorization、started-review packet与full wrapper evidence integrity FAIL `0/2/1`；旧self-check PASS claim已纠正，packet high-strict capture PASS，scoped rereview pending。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
