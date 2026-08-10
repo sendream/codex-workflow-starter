@@ -1453,16 +1453,44 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
 - [ ] Run the exact scope/diff gate:
 
       ```bash
+      set -euo pipefail
       git diff --check
       : "${TASK8_8_SCOPE_BASE_COMMIT:?reviewed Task8.8 docs-only scope base required}"
       : "${TASK8_8_SCOPE_BASE_TREE:?reviewed Task8.8 docs-only scope tree required}"
       test "$(git rev-parse --verify "$TASK8_8_SCOPE_BASE_COMMIT^{commit}")" = "$TASK8_8_SCOPE_BASE_COMMIT"
       test "$(git rev-parse "$TASK8_8_SCOPE_BASE_COMMIT^{tree}")" = "$TASK8_8_SCOPE_BASE_TREE"
       test "$(git rev-parse HEAD)" = "$TASK8_8_SCOPE_BASE_COMMIT"
-      git diff --name-only "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT" -- | sort > /tmp/task8-8.docs-chain.actual
       printf '%s\n' docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md \
         docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md \
         findings.md progress.md task_plan.md | sort > /tmp/task8-8.docs-chain.allowed
+
+      git merge-base --is-ancestor "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT"
+      mapfile -t task8_8_docs_chain < <(
+        git rev-list --reverse --ancestry-path \
+          "$TASK8_7R_REVIEWED_COMMIT..$TASK8_8_SCOPE_BASE_COMMIT"
+      )
+      test "${#task8_8_docs_chain[@]}" -gt 0
+      task8_8_previous="$TASK8_7R_REVIEWED_COMMIT"
+      for task8_8_commit in "${task8_8_docs_chain[@]}"; do
+        read -r task8_8_resolved task8_8_parent task8_8_extra <<< "$(
+          git rev-list --parents -n 1 "$task8_8_commit"
+        )"
+        test "$task8_8_resolved" = "$task8_8_commit"
+        test -n "${task8_8_parent:-}"
+        test -z "${task8_8_extra:-}"
+        test "$task8_8_parent" = "$task8_8_previous"
+        git diff --name-only "$task8_8_parent" "$task8_8_commit" -- | sort -u \
+          > /tmp/task8-8.docs-chain.step.actual
+        test -s /tmp/task8-8.docs-chain.step.actual
+        comm -23 /tmp/task8-8.docs-chain.step.actual /tmp/task8-8.docs-chain.allowed \
+          > /tmp/task8-8.docs-chain.step.unexpected
+        test ! -s /tmp/task8-8.docs-chain.step.unexpected
+        task8_8_previous="$task8_8_commit"
+      done
+      test "$task8_8_previous" = "$TASK8_8_SCOPE_BASE_COMMIT"
+
+      git diff --name-only "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT" -- | sort \
+        > /tmp/task8-8.docs-chain.actual
       comm -23 /tmp/task8-8.docs-chain.actual /tmp/task8-8.docs-chain.allowed > /tmp/task8-8.docs-chain.unexpected
       test ! -s /tmp/task8-8.docs-chain.unexpected
       git diff --exit-code "$TASK8_7R_REVIEWED_COMMIT" "$TASK8_8_SCOPE_BASE_COMMIT" -- \

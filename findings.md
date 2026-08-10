@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task8.7R complete/reviewed；Task8.8 scope-plan repair docs-only/review pending，implementation paused/not authorized
-- Authority：Task8.7R `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` review `0/0/0`只保留为raw evidence input；Task8.8 scope reviewer `FAIL 0/2/1`；Task8.8 implementation、Task9/10+/external/model blocked/0
+- 当前状态：e2 terminal；e3 historical-only/locked；e4 Task8.7R complete/reviewed；Task8.8 scope-plan fix round1 docs-only/review pending，implementation paused/not authorized
+- Authority：Task8.7R `9e552f6`/`c813880`只作raw evidence input；scope-conflict review `FAIL 0/2/1`；scope-plan `a28d7eb` first review `FAIL 0/1/0`；Task8.8 implementation、Task9/10+/external/model blocked/0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -73,6 +73,7 @@
 | F167 | ignored prerequisite report错误宣称full self-check PASS | S2 | corrected | 保留真实通过的scope/object/Task8.8 gates；明确full wrapper因F166 exit1并取代旧PASS claim |
 | F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | closed / Task8.7R complete-reviewed | implementation `9e552f6`/`c813880`保持LIVE=e3，full gates与fresh review `0/0/0`；不越过后续Task8.8 scope gate |
 | F169 | Task8.8 exact-six gate强迫已满足production invariant的`frozen_inputs.py`产生无意义diff，并混用artifact evidence base与changed-path base | S1 | docs repair / review pending | scope review `FAIL 0/2/1`；existing emitter与independent raw oracle相等，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，只有post-artifact named production-invariant RED才conditional exact6 |
+| F170 | `a28d7eb`只验证Task8.7R→scope-base endpoint net docs subset，无法拒绝中间runtime commit被later revert抵消或非线性merge/side branch | S1 | fix round1 / review pending | first review `FAIL 0/1/0`；新增ancestor、non-empty ancestry-path、single exact parent、parent==previous、per-commit nonempty exact-five-docs subset及final equality gate |
 
 ## Current Decisions
 
@@ -139,10 +140,11 @@
 | D73 | fresh exact plan review只授权Task8.7R local-only TDD | exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree `562a16796d64abf6f9ad7d984950e5da67ef41e2`，package SHA-256 `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`，Spec/Quality PASS与C/H/M=`0/0/0`；Task8.8/9/10+与external不因此解锁 |
 | D74 | Task8.7R implementation review曾推进replacement Task8.8 scope evaluation | exact `9e552f6`/`c813880`、Spec/Quality PASS与`0/0/0`；subsequent scope `FAIL 0/2/1`暂停implementation |
 | D75 | Task8.8分离raw evidence base与future reviewed docs-only scope base；default exact5，独立production RED才exact6 | `TASK8_7R_REVIEWED_*`只产artifact；`TASK8_8_SCOPE_BASE_*`是clean HEAD/direct parent；禁止manufactured production diff |
+| D76 | scope-base docs chain同时验证每个commit和endpoint | net zero diff不能发现中间受保护字节change+revert；线性逐commitgate拒绝merge/side-branch与任何非docs step |
 
 ## Current Blockers
 
-- 当前只授权active plan/spec/root three与ignored Task8.8 brief/report的docs-only scope repair；fresh review pending，Task8.8 implementation未授权。
+- 当前只授权active plan/root three与ignored Task8.8 brief/report的fix round1；fresh review pending，spec/runtime/tests/artifact零修改，Task8.8 implementation未授权。
 - Future Task8.8以`9e552f6`/`c813880` raw blobs产artifact，以future reviewed docs-only scope base作direct parent；default exact5，named independent production RED才conditional exact6，禁止no-op/comment/whitespace。
 - 旧Task8.7/Task8.8成功证据保持truthful；`d6194a0`/`32cdbb6`对future Task9已superseded。replacement Task8.8 review后才能创建新Task9 scope-base，Task9从scratch且旧artifacts/patch不可复用。
 - Task10 direct-parent语义不变但使用future identities；Task10–15及全部外部动作仍顺序blocked。
@@ -154,10 +156,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7R complete/reviewed；Task8.8 scope-plan repair docs-only/review pending，implementation paused。
+- Current phase：Task8.7R complete/reviewed；Task8.8 scope-plan fix round1 docs-only/review pending，implementation paused。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`Task8.7R-complete-reviewed / Task8.8-scope-plan-docs-only / implementation-not-authorized / Task9-10-external-blocked / model-calls-0`。
-- Next safe action：提交并fresh review exact-five docs-only repair；`0/0/0`前不重放RED patch、不实施Task8.8。
+- Next safe action：提交并fresh review ancestry-gate fix round1；`0/0/0`前不重放RED patch、不实施Task8.8。
 
 ## Historical provenance
 

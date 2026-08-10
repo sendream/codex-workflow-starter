@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.7R implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree `c8138802fb7a9c82eb8befee6bd461d0c507c6b5` complete/reviewed `0/0/0`；Task8.8 scope reviewer `FAIL 0/2/1` 后，当前为 exact-five docs-only scope-plan repair / review pending，implementation paused/not authorized
+- Current gate：Task8.7R implementation `9e552f6`/`c813880` complete/reviewed `0/0/0`；Task8.8 scope-plan `a28d7eb` first review `FAIL 0/1/0`（H1 ancestry-chain gate）；当前为fix round1 docs-only/review pending，implementation paused/not authorized
 - Authorization：`task8.7r-complete-reviewed=true / task8.8-scope-plan-repair-docs-only=true / task8.8-scope-review-pending=true / task8.8-implementation-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.8 implementation/runtime/tests/evidence未授权；Task9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0
-- Next transition：提交并fresh review exact-five docs-only scope-plan repair；只有review `0/0/0` 后才可另行授权以其 exact commit/tree 为 `TASK8_8_SCOPE_BASE` 的 Task8.8 implementation
+- Next transition：提交并fresh review scope-plan fix round1；只有review `0/0/0` 后才可另行授权以其 exact commit/tree 为 `TASK8_8_SCOPE_BASE` 的 Task8.8 implementation
 
 ## Current design decisions
 
@@ -94,6 +94,9 @@
   starter、benchmark zero diff。默认exact-five为`test_frozen_inputs.py`、closure artifact、root three；只有
   post-artifact named independent production-invariant RED才可条件增加`frozen_inputs.py`，禁止no-op/comment/
   whitespace/format/metadata production edit。
+- Scope-plan fix round1在endpoint subset/protected zero-diff前逐commit审计`9e552f6..TASK8_8_SCOPE_BASE`：ancestor、
+  non-empty ancestry-path、single-parent且parent==previous、每步changed paths为exact-five docs非空子集、final
+  previous==scope base；merge/side-branch/intermediate runtime drift全部拒绝。
 - Replacement Task8.8 review后先创建/review新docs-only Task9 scope-base；Task9从scratch开始，generator与all
   paired/freeze tests（含corrected lexicographic `SOURCE_FIELDS`）先写，六个public selectors/aliases是最后runtime/test
   bytes；旧artifacts/report/invalid patch不可复用。8 immutable owner raw blobs zero diff，
@@ -138,8 +141,8 @@
 
 ## Current Scope
 
-- In scope：tracked exact five docs only：active plan、active spec、`task_plan.md`、`findings.md`、`progress.md`；另允许ignored `task-8.8-brief.md` / `task-8.8-report.md`。目标是修复Task8.8 scope contract并形成review package，不实施Task8.8。
-- Read-only input：Task8.7R `9e552f6`/`c813880`及review package；scope reviewer `FAIL 0/2/1`；existing emitter与independent raw oracle exact相等，closure `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；ignored RED patch仅保留不重放。
+- In scope：tracked exact four docs only：active plan、`task_plan.md`、`findings.md`、`progress.md`；active spec只读且必须zero diff；另允许ignored `task-8.8-brief.md` / `task-8.8-report.md`。目标是修复H1 ancestry gate并形成review package，不实施Task8.8。
+- Read-only input：Task8.7R `9e552f6`/`c813880`；scope-conflict review `FAIL 0/2/1`；scope-plan `a28d7eb` first review `FAIL 0/1/0`；existing emitter/raw oracle equality与ignored RED patch保持不变。
 - Out of scope：Task8.8 implementation/runtime/tests/artifact、Task9/10+、starter-pack、benchmark、其他evidence、push、host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
