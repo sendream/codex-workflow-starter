@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review-only`
-- Current gate：用户已书面批准`903deff` design；active plan round0 `6051bfb` independent review正式FAIL `0/4/3`，当前仅docs fix round1 authorized/in progress，仍是non-authorizing candidate
-- Authorization：`written-spec-user-approved=true / plan-fix-round1-authorized=true / active-plan-review-pending=true / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Lifecycle state：`in_progress`
+- Current gate：active plan fix1 commit `eaf84d4` independent final review PASS，Spec/Quality PASS、Critical/High/Medium=`0/0/0`；rewritten plan authoritative/reviewed；Task8.7 local-only implementation authorized/in progress
+- Authorization：`written-spec-user-approved=true / active-plan-reviewed=true / task8.7-local-implementation-authorized=true / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.7/8.8/9 runtime/tests/evidence、push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据、顺序授权与独立 reviewer gate PASS 后才能执行
-- Next transition：先完成本轮exact-five docs fix与验证，再由fresh independent max reviewer对修订plan达到`0/0/0`；通过后仍须单独授权Task8.7 local implementation，未通过则只修plan且runtime保持blocked
+- Blocked：Task8.8/9 runtime/tests/evidence、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；必须按active plan前置证据、顺序授权与独立review gate推进
+- Next transition：严格按reviewed active plan以local-only TDD实施Task8.7 exact 18 production/23 tests；fresh implementation review达`0/0/0`后才可请求Task8.8
 
 ## Current design decisions
 
@@ -118,9 +118,9 @@
 
 ## Current Scope
 
-- In scope：active implementation plan、active design仅status/§11 plan-authority wording、root three与ignored Task9 prerequisite plan-fix report的review fix。
-- Read-only/authoritative input：用户已批准design其余内容；runtime/tests/starter/benchmark/evidence均保持字节不变。
-- Out of scope：Task8.7/8.8/9 runtime/tests/evidence implementation、Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
+- In scope：仅root three与ignored Task9 prerequisite plan-fix report的review closeout/Task8.7 authorization state transition。
+- Read-only/authoritative input：reviewed active design与implementation plan；本transition中runtime/tests/starter/benchmark/evidence均保持字节不变。
+- Out of scope：本transition中Task8.7 implementation；Task8.8/9 runtime/tests/evidence、Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -141,7 +141,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | implementation `7b1c335` + fix `e8356e56` exist | independently review exact commit-tree closure | final `PASS 0/0/0` and historical mechanism baseline triple are recorded | permission-deny | does not authorize external actions or become the post-migration Task9 baseline | e4-authority-source-closure | integration | Git object DB plus independent max review | implemented-reviewed-pass |
-| S-e4-downstream-preparation | local downstream reviewer | approved design at `903deff`, round0 plan review FAIL `0/4/3`, LIVE remains e3 | review fix1 against exact interfaces/order/artifact gates | 18/23 TDD precedes literal-order 11-owner refreeze；Task9 fresh unique40+two headers then six-selector final switch；first-reserve DAG/Authority append closed；Task13 only calls Screen H0 after handoff | permission-deny | plan review grants no runtime/external authority；generic kind cannot bind first permit/event/intent/proof | e4-downstream-preparation | design-review | spec coverage/type/order/scope/command review | plan-fix-round1-review-pending |
+| S-e4-downstream-preparation | local implementer | fix1 `eaf84d4` is final-reviewed `PASS 0/0/0`, LIVE remains e3 | execute only reviewed Task8.7 exact18/23 local TDD | e4 downstream/ledger/permit/history candidate is built under global lock with all external/model effects 0；Task8.8/9 remain blocked | permission-deny | local implementation cannot switch LIVE, refreeze, contact Authority or infer external authority | e4-downstream-preparation | integration | focused/full/lock/Formal/mutation tests + independent implementation review | implementation-authorized-in-progress |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -160,18 +160,17 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | e3 permanently locked | live mutation tests | none | none | block | planned Task 1/8 tests |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
-| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/high/external-system/plan-review-only；17/17/17；authorization scope exact | validators plus independent rereview PASS | none | none | block | current design/plan/root state and review verdict |
+| e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17；Task8.7-only authorization exact | validators plus final plan review PASS | none | none | block | design/plan reviewed；later scopes remain blocked |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | command | exact 11 `100644 blob` owners；API/CLI/bootstrap removal；canonical Git-tree closure；no external effects | implementation `7b1c335` + fix `e8356e56` final review PASS `0/0/0`；historical baseline independently recomputed | none | none | block | PASS historical mechanism；baseline superseded-for-Task9 |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | exact18/23 + executable final gate；Task8.8 literal-order exact11 + raw recompute；Task9 only6 selectors + exact-eight + fresh unique40/two headers；precommit DAG one-way；authorization binding exact9 + crash-safe append；Task13 H0 only after handoff | fresh plan review `0/0/0`, then separate Task8.7 implementation authorization/review | none | none | block | approved design + fix1 plan candidate；runtime blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | exact18/23 + executable focused/full/lock/Formal/mutation gates；LIVE=e3；external/model effects0；reviewed DAG/schemas unchanged | plan `eaf84d4` final PASS `0/0/0`；fresh Task8.7 implementation review still required | none | none | block | authoritative plan；Task8.7 local-only authorized/in progress，implementation evidence absent |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
 - Task 8.6 implementation/fix final independent max review 已 `PASS 0/0/0`，但其baseline对Task9已superseded。
-  HEAD `903deff` written spec已获用户批准；rewritten active plan仍待fresh `0/0/0` review。Task8.7/8.8/9
-  runtime均blocked，必须先关闭plan review gate、再单独授权Task8.7并按序推进。
+  Plan `eaf84d4` final review已`PASS 0/0/0`；Task8.7仅local-only authorized，Task8.8/9仍blocked并按序推进。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。

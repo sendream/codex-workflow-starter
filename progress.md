@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review-only`
-- Current phase：`903deff` written spec user-approved；plan round0 `6051bfb` review FAIL `0/4/3`；docs fix1 authorized/in progress；Task8.7/8.8/9 runtime/tests blocked
+- Lifecycle state：`in_progress`
+- Current phase：plan fix1 `eaf84d4` independent final review Spec/Quality PASS、Critical/High/Medium=`0/0/0`；rewritten plan authoritative/reviewed；Task8.7 local-only implementation authorized/in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`written-spec-user-approved=true / active-plan-rewrite-authorized=true / active-plan-review-pending=true / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/starter/benchmark/evidence JSON changes：none in this docs-only transition；the failed Task9 attempt was uncommitted and reverted
+- Authorization：`written-spec-user-approved=true / active-plan-reviewed=true / task8.7-local-implementation-authorized=true / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark/evidence JSON changes：none in this root-state transition
 - Provider/model calls：0
-- Next Action：fresh independent max review active plan rewrite至`0/0/0`；通过后仍须单独授权Task8.7 implementation；Task8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
+- Next Action：按reviewed active plan以local-only TDD实施Task8.7 exact18/23并取得fresh implementation `0/0/0`；Task8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
 
 ## Round 2 fix state
 
@@ -111,9 +111,9 @@
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
   implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；HEAD
-  `903deff` written spec已获用户批准；active plan round0 `6051bfb` review FAIL `0/4/3`，fix round1 docs-only
-  authorized/in progress且仍是non-authorizing candidate。
-- Task 8.7/8.8/9：runtime/tests均blocked，必须依次单独授权与独立review；Task10–15仍由顺序前置和review gate阻塞。
+  `903deff` written spec已获用户批准；plan fix1 `eaf84d4` final review Spec/Quality PASS、`0/0/0`，plan
+  authoritative/reviewed；Task8.7 local-only implementation authorized/in progress。
+- Task 8.8/9：runtime/tests仍blocked，必须等待Task8.7 implementation/review并依次单独授权；Task10–15仍由顺序前置和review gate阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -123,17 +123,17 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only active implementation plan review fix round1 |
+| Current operation | docs-only plan review closeout and Task8.7 local implementation authorization transition |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | user acceptance of plan review `0/4/3` and explicit fix-round1 task |
-| Allowed write scope | active implementation plan、active design status/§11 plan-authority wording、root three、ignored Task9 prerequisite plan-fix report；runtime/tests read-only |
-| Prohibited actions | Task8.7/8.8/9 runtime/tests/evidence implementation, Task10+, starter/benchmark, push, host/Home, deploy, Authority/socket, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
+| Authorization source | independent final review of `eaf84d4` PASS `0/0/0` plus explicit Task8.7 local implementation authorization transition |
+| Allowed write scope | root three and ignored Task9 prerequisite plan-fix report only |
+| Prohibited actions | during this transition: design/plan/runtime/tests/evidence；afterward Task8.8/9 and Task10+ remain blocked；always starter/benchmark, push, host/Home, deploy, real Authority/socket, active-state release, live permit, Provider/API/model, Canary, Screen/Formal, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-这里的 validator enum `implementation-authorized / implement-authorized` 只授权本次exact-five docs fix；
-不授权Task8.7/8.8/9 runtime/tests/evidence、Task10、push、Authority/socket/model或其他外部动作。
+这里的 validator enum `implementation-authorized / implement-authorized` 授权本次root state transition，并记录
+后续Task8.7 exact-scope local-only implementation authority；不授权Task8.8/9、Task10、push、Authority/socket/model或其他外部动作。
 
 ## Isolated Reviewer
 
@@ -141,7 +141,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | plan round0 review found four High and three Medium gaps；fix1 closes them before any Task8.7 implementation |
+| Reason | fix1 `eaf84d4` has completed independent final plan review and permits the bounded Task8.7 transition |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -160,17 +160,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | fresh unique40/two headers；one-way pre/postcommit DAG；literal owner order；exact9 binding/crash-safe append；Task13 H0 boundary；status and executable gates |
+| Review focus | full rewritten plan spec coverage, type/order consistency, executable gates and scope/authority boundaries |
 | Secret handling | not-needed |
-| Verdict | FAIL（plan round0 `6051bfb` Critical/High/Medium=`0/4/3`；fix1 rereview pending） |
-| Disposition | docs-only fix1 in progress；Task8.7/8.8/9 runtime and external execution remain blocked |
-| Fallback | any nonzero plan-review finding returns to docs-only fix；no implementation or external action starts |
+| Verdict | PASS（fix1 `eaf84d4` Spec/Quality PASS；Critical/High/Medium=`0/0/0`） |
+| Disposition | rewritten plan authoritative/reviewed；Task8.7 local-only authorized；Task8.8/9 and external remain blocked |
+| Fallback | any Task8.7 implementation finding returns to local-only fix/review；no Task8.8 or external action starts |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| active implementation plan reviewer | assessment-only | approved design + `6051bfb` plan | schedule/header freeze, DAG, owner order, binding/append, phase naming, status, commands | FAIL `0/4/3` | needs-more-evidence | fresh `0/0/0` required；runtime/external blocked |
+| active implementation plan reviewer | assessment-only | approved design + fix1 `eaf84d4` | complete spec coverage, quality, type/order, executable gates and scope | PASS Spec/Quality `0/0/0` | accepted | none for plan；implementation evidence still absent |
 
 ## Historical review summary
 
@@ -215,7 +215,8 @@
   commit event、permit bind或window/history proof。
 - Transition-alias design commit `903deff` 后用户书面批准current spec。Plan rewrite round0 commit `6051bfb`
   independent review FAIL `0/4/3`；fix1按F153–F159关闭schedule/header、DAG、owner order、Authority append、
-  H0 naming、status与executable gate缺口，仍未授权runtime或external action。
+  H0 naming、status与executable gate缺口。Fix1 commit `eaf84d4` independent final review Spec/Quality PASS、
+  Critical/High/Medium=`0/0/0`；plan authoritative/reviewed，只推进Task8.7 local-only implementation authority。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -237,24 +238,24 @@
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | IMPLEMENTATION REVIEW PASS | final independent max C/H/M=`0/0/0` after `7b1c335` + `e8356e56`；baseline triple independently reproduced | PASS | `e8356e56` plus ignored Task8.6 report/review handoff | historical mechanism retained；baseline superseded-for-Task9 |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | PLAN FIX1 REVIEW PENDING | round0 `6051bfb` FAIL `0/4/3`；fix1 adds exact schedule/headers, one-way DAG, literal owners, exact9 append and executable gates | BLOCKED | active design + fix1 plan candidate；implementation absent | fresh plan `0/0/0`, then separate Task8.7 implementation authorization/review required |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | PLAN REVIEW PASS / IMPLEMENTATION AUTHORIZED | fix1 `eaf84d4` Spec/Quality PASS、C/H/M=`0/0/0`；exact18/23 local scope authorized | BLOCKED | authoritative design/plan；implementation absent | Task8.7 local-only in progress；fresh implementation `0/0/0` required before Task8.8 |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
-- Active implementation-plan fix1 precommit validation：root byte counts `<36000` each；snapshot
-  `complete / plan-review-only / high / external-system`；strict traceability `17/17/17`；active-task
-  migration/reviewer assessment/review authorization PASS；18/23/literal11/schema/order/DAG/H0/command self-review、
-  exact-five scope、runtime/tests/starter/benchmark/evidence zero diff与`git diff --check` PASS；single repository
-  self-check session `61674` exit 0（`Workflow source self-check passed`；missing required eval negative按预期失败）。
+- Plan review closeout/Task8.7 authorization transition validation：strict traceability `17/17/17`；active-task
+  migration、reviewer assessment、review authorization与snapshot `complete / in_progress / high / external-system`
+  均PASS；唯一repository self-check session `65537` exit `0`并以`Workflow source self-check passed`结束（missing-case
+  failure为预期反向场景）；root three均`<36000` bytes；exact-three tracked scope、ignored-report状态、`git diff --check`
+  与design/plan/runtime/tests/starter-pack/benchmark/evidence zero diff均PASS。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
-- Current artifacts：Task8.6 historical implementation/fix through `e8356e56`、superseded baseline、user-approved
-  design、`6051bfb` review `0/4/3`与fix1 plan/root/ignored report candidate。
-- Current authority：fix1 is non-authorizing and awaits fresh `0/0/0` review；Task8.7/8.8/9 runtime、Task10 and external/live actions remain blocked。
+- Current artifacts：Task8.6 historical implementation/fix、user-approved design、rewritten plan `eaf84d4`与final
+  independent Spec/Quality PASS `0/0/0`。
+- Current authority：Task8.7 exact18/23 local-only implementation authorized/in progress；Task8.8/9、Task10及external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh independent max review active plan rewrite至`0/0/0`；通过后才可单独授权Task8.7 implementation/review，Task8.8/9继续逐项授权/review；Task9 review完成后才可进入Task10。
+- Next transition：按authoritative plan实施并review Task8.7至`0/0/0`；之后才可请求Task8.8，Task9/10及external继续顺序blocked。
