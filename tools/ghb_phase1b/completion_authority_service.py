@@ -1123,8 +1123,6 @@ class CompletionAuthorityLedger:
             if issue is None or self._permit_envelope_from_event(issue)[1] != canonical_envelope:
                 raise AuthorityProtocolError("e4 first reservation issue history is unknown")
             previous = str(issue["issue_head"])
-            if previous != self._execution_head:
-                raise AuthorityProtocolError("e4 first reservation Authority head drifted")
             binding = (previous + "\0" + permit_digest + "\0" + first_reservation_intent_digest + "\0" + core_digest).encode("ascii")
             token = hmac.new(self._secret, b"e4-first-reservation-prepare\0" + binding, hashlib.sha256).hexdigest()
             token_digest = _digest(token.encode("ascii"))
@@ -1135,6 +1133,8 @@ class CompletionAuthorityLedger:
                     raise AuthorityProtocolError("e4 first reservation prepare replay drifted")
                 record_digest = replay["authority_prepare_record_digest"]
             else:
+                if previous != self._execution_head:
+                    raise AuthorityProtocolError("e4 first reservation Authority head drifted")
                 self._append({
                     "record_type": "ghb-authority-ledger-event-v1",
                     "event": "execution_anchor_prepare",
@@ -1189,7 +1189,11 @@ class CompletionAuthorityLedger:
             if replay is not None:
                 if replay["candidate_digest"] != candidate["candidate_digest"]:
                     raise AuthorityProtocolError("e4 first reservation commit replay drifted")
-                return self._execution_anchor_current_unlocked()
+                return {
+                    **self._execution_anchor_current_unlocked(),
+                    "commit_event_digest": replay["record_digest"],
+                    "committed_at_utc": replay["committed_at_utc"],
+                }
             state = self._execution_tokens.get(token_digest)
             issue = next(
                 (item for item in self._phase_permit_issues.values() if item["record_digest"] == candidate["issue_event_digest"]),
@@ -1813,11 +1817,33 @@ class CompletionAuthorityServer:
         if request.get("protocol") == _E4_PERMIT_PROTOCOL and operation in {
             "issue_e4_phase_permit", "verify_e4_phase_permit",
             "verify_e4_first_reservation_history",
+            "prepare_e4_first_reservation", "commit_e4_first_reservation",
         }:
             if operation == "issue_e4_phase_permit":
                 result = self.ledger.issue_e4_phase_permit(request)
             elif operation == "verify_e4_phase_permit":
                 result = self.ledger.verify_e4_phase_permit(request)
+            elif operation == "prepare_e4_first_reservation":
+                if set(request) != {
+                    "canonical_envelope", "core_digest", "first_reservation_intent_digest",
+                    "operation", "protocol",
+                }:
+                    raise AuthorityProtocolError("e4 first reservation prepare request is invalid")
+                try:
+                    canonical_envelope = base64.b64decode(request["canonical_envelope"], validate=True)
+                except (TypeError, ValueError) as error:
+                    raise AuthorityProtocolError("e4 first reservation prepare envelope is invalid") from error
+                result = self.ledger.prepare_e4_first_reservation(
+                    canonical_envelope=canonical_envelope,
+                    first_reservation_intent_digest=request["first_reservation_intent_digest"],
+                    core_digest=request["core_digest"],
+                )
+            elif operation == "commit_e4_first_reservation":
+                if set(request) != {"candidate", "operation", "prepare_token", "protocol"}:
+                    raise AuthorityProtocolError("e4 first reservation commit request is invalid")
+                result = self.ledger.commit_e4_first_reservation(
+                    prepare_token=request["prepare_token"], candidate=request["candidate"]
+                )
             else:
                 result = self.ledger.verify_e4_first_reservation_history(request)
             connection.sendall(_canonical(result) + b"\n")

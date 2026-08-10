@@ -648,6 +648,39 @@ def verify_e4_first_reservation_history(
     })
 
 
+def _prepare_e4_first_reservation(
+    *, canonical_envelope: bytes, first_reservation_intent_digest: str, core_digest: str
+) -> dict[str, object]:
+    if type(canonical_envelope) is not bytes:
+        raise AuthorityDeploymentError("e4 first reservation prepare envelope must be exact bytes")
+    authority = get_completion_authority()
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    return _fixed_e4_authority_request(authority, {
+        "canonical_envelope": base64.b64encode(canonical_envelope).decode("ascii"),
+        "core_digest": core_digest,
+        "first_reservation_intent_digest": first_reservation_intent_digest,
+        "operation": "prepare_e4_first_reservation",
+        "protocol": "stage-d-e4-phase-permit-wire-v1",
+    })
+
+
+def _commit_e4_first_reservation(
+    *, prepare_token: str, candidate: Mapping[str, object]
+) -> dict[str, object]:
+    authority = get_completion_authority()
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    if type(candidate) is not dict:
+        raise AuthorityDeploymentError("e4 first reservation candidate must be exact")
+    return _fixed_e4_authority_request(authority, {
+        "candidate": candidate.copy(),
+        "operation": "commit_e4_first_reservation",
+        "prepare_token": prepare_token,
+        "protocol": "stage-d-e4-phase-permit-wire-v1",
+    })
+
+
 def _validate_production_binding(value: Mapping[str, object]) -> dict[str, object]:
     _require_exact_execution_tree(value)
     if type(value) is not dict or set(value) != _PRODUCTION_BINDING_FIELDS:

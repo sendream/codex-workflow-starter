@@ -17,6 +17,61 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def test_first_e4_reservation_recovers_every_durable_prefix_byte_identically(self) -> None:
+        from tools.ghb_phase1b import authority_deployment, completion_authority_service
+
+        ledger = self._module()
+        labels = (
+            "intent-persisted", "authority-prepared", "journal-prepared",
+            "marker-published", "authority-committed", "local-published",
+            "journal-finalized",
+        )
+        for label in labels:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw) / "ledger"
+                authority_root = Path(raw) / "authority"
+                root.mkdir(mode=0o700)
+                authority_root.mkdir(mode=0o700)
+                ledger.create_execution_ledger(
+                    root=root, experiment_generation=E4, authorization_phase="screen",
+                    schedule_slots=("slot-001",), schedule_digest=DIGEST,
+                    permit_digest=None, generation_call_count_before_phase=1,
+                )
+                ledger.open_execution_phase(root=root, experiment_generation=E4, authorization_phase="screen")
+                authority = authority_deployment._TestCompletionAuthority(authority_root)
+                head = authority.execution_anchor_current()["current_external_monotonic_head"]
+                with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc)):
+                    permit = authority_deployment._issue_e4_phase_permit_for_test(
+                        authority_contract_digest="sha256:" + "1" * 64,
+                        authority_current_head=head, authorization_phase="screen",
+                        authorization_record_digest="sha256:" + "2" * 64,
+                        expires_at_utc="2026-08-10T00:15:00Z", experiment_generation=E4,
+                        host_binding_digest="sha256:" + "3" * 64,
+                        ledger_header_digest="sha256:" + "4" * 64,
+                        schedule_digest=DIGEST, authority=authority, allow_test_seam=True,
+                    )
+                def failpoint(observed: str) -> None:
+                    if observed == label:
+                        raise RuntimeError(label)
+                with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)), mock.patch.object(ledger, "_e4_first_reservation_failpoint", side_effect=failpoint):
+                    with self.assertRaisesRegex(RuntimeError, label):
+                        ledger._reserve_first_e4_attempt_for_test(
+                            phase_permit=permit, lock_root=root, ledger_root=root,
+                            slot_id="slot-001", evidence_root_digest="sha256:" + "6" * 64,
+                            allow_test_seam=True,
+                        )
+                with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
+                    recovered = ledger._reserve_first_e4_attempt_for_test(
+                        phase_permit=permit, lock_root=root, ledger_root=root,
+                        slot_id="slot-001", evidence_root_digest="sha256:" + "6" * 64,
+                        allow_test_seam=True,
+                    )
+                self.assertEqual(recovered["attempt_ordinal"], 1)
+                namespace = ledger._namespace(E4, "screen")
+                journal = json.loads((root / f"{namespace}.first-reservation-journal.v1.json").read_text())
+                self.assertEqual(journal["journal_state"], "finalized")
+                self.assertNotEqual(authority.execution_anchor_current()["current_external_monotonic_head"], head)
+
     def test_first_e4_reservation_uses_sealed_permit_and_persists_head_free_intent(self) -> None:
         from tools.ghb_phase1b import authority_deployment, completion_authority_service
 
@@ -120,6 +175,10 @@ class ExecutionLedgerTests(unittest.TestCase):
         self.assertEqual(
             tuple(inspect.signature(ledger.reserve_bound_e4_attempt).parameters),
             ("lock_root", "ledger_root", "slot_id", "evidence_root_digest", "replacement_of"),
+        )
+        self.assertNotIn(
+            "_first_reservation_capability",
+            inspect.signature(ledger.reserve_attempt).parameters,
         )
 
     def test_same_root_dual_ledgers_support_null_permit_and_canary_screen_handoff(self) -> None:

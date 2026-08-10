@@ -25,6 +25,33 @@ GENERATION_MODEL_CALL_CAP = 41
 SCREEN_ATTEMPT_RECORD_CAP = 80
 _FIRST_E4_RESERVATION_CAPABILITY = object()
 
+
+def _e4_first_reservation_failpoint(_label: str) -> None:
+    """Private crash-test seam; production execution is a no-op."""
+
+
+class _FixedE4FirstReservationAuthority:
+    """Non-injectable adapter over the pinned production Authority operations."""
+
+    def prepare_e4_first_reservation(self, **values: object) -> dict[str, object]:
+        from .authority_deployment import _prepare_e4_first_reservation
+
+        return _prepare_e4_first_reservation(**values)  # type: ignore[arg-type]
+
+    def commit_e4_first_reservation(self, **values: object) -> dict[str, object]:
+        from .authority_deployment import _commit_e4_first_reservation
+
+        return _commit_e4_first_reservation(**values)  # type: ignore[arg-type]
+
+    def verify_e4_first_reservation_history(self, request: dict[str, object]) -> dict[str, object]:
+        from .authority_deployment import verify_e4_first_reservation_history
+
+        return verify_e4_first_reservation_history(
+            canonical_candidate=base64.b64decode(str(request["canonical_candidate"]), validate=True),
+            canonical_envelope=base64.b64decode(str(request["canonical_envelope"]), validate=True),
+            canonical_journal=base64.b64decode(str(request["canonical_journal"]), validate=True),
+        )
+
 _TERMINAL_OUTCOMES = frozenset(
     {
         "success",
@@ -998,7 +1025,7 @@ def bind_execution_phase_permit(
     )
 
 
-def reserve_attempt(
+def _reserve_attempt(
     *,
     root: Path | None,
     experiment_generation: str,
@@ -1124,6 +1151,29 @@ def mark_invocation_started(*, root: Path | None, experiment_generation: str, au
         authorization_phase=authorization_phase, mutate=mutate,
         authority_transition_kind="mark_invocation_started",
         authority_attempt_ordinal=attempt_ordinal,
+    )
+
+
+def reserve_attempt(
+    *,
+    root: Path | None,
+    experiment_generation: str,
+    authorization_phase: str,
+    slot_id: str,
+    permit_digest: str,
+    evidence_root_digest: str,
+    replacement_of: int | None = None,
+) -> dict[str, object]:
+    """Historical/dormant generic reservation; ordinal-one e4 is sealed elsewhere."""
+
+    return _reserve_attempt(
+        root=root,
+        experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+        slot_id=slot_id,
+        permit_digest=permit_digest,
+        evidence_root_digest=evidence_root_digest,
+        replacement_of=replacement_of,
     )
 
 
@@ -1382,8 +1432,8 @@ def _reserve_first_e4_attempt(
         if (
             state["schema_version"] != 2
             or state["phase_state"] != "open"
-            or state["permit_digest"] is not None
-            or state["attempts"]
+            or state["permit_digest"] not in {None, phase_permit._permit_digest}
+            or len(state["attempts"]) > 1
             or state["schedule_digest"] != body.get("schedule_digest")
             or slot_id not in state["schedule_slots"]
         ):
@@ -1391,8 +1441,10 @@ def _reserve_first_e4_attempt(
         namespace = _namespace(generation, phase)
         permit_name = f"{namespace}.first-reservation-permit.v1.json"
         intent_name = f"{namespace}.first-reservation-intent.v1.json"
-        if permit_name in os.listdir(root_fd) or intent_name in os.listdir(root_fd):
-            raise ExecutionLedgerError("first e4 reservation has already been attempted")
+        existing_permit = _read_named_payload(root_fd, permit_name)
+        existing_intent = _read_named_payload(root_fd, intent_name)
+        if (existing_permit is None) != (existing_intent is None):
+            raise ExecutionLedgerError("first e4 reservation intent publication is incomplete")
         lock_path = lock_root / "external-execution-lock.json"
         active_path = lock_root / "authority-execution-state.json"
         if test_seam:
@@ -1421,7 +1473,7 @@ def _reserve_first_e4_attempt(
                 or active.get("current_external_monotonic_head") != body.get("authority_current_head")
             ):
                 raise ExecutionLedgerError("first e4 reservation active binding drifted")
-        intent: dict[str, object] = {
+        proposed_intent: dict[str, object] = {
             "active_state_before_bytes_digest": "sha256:" + hashlib.sha256(active_before_bytes).hexdigest(),
             "attempt_ordinal": 1,
             "authority_contract_digest": body["authority_contract_digest"],
@@ -1447,12 +1499,36 @@ def _reserve_first_e4_attempt(
             "transition_kind": "reserve_first_e4_attempt",
         }
         permit_payload = phase_permit._canonical_envelope_bytes
-        intent_payload = _canonical(intent)
-        _publish_payload(root_fd, permit_name, permit_payload, replace=False)
-        _publish_payload(root_fd, intent_name, intent_payload, replace=False)
+        if existing_intent is None:
+            intent = proposed_intent
+            intent_payload = _canonical(intent)
+            _publish_payload(root_fd, permit_name, permit_payload, replace=False)
+            _publish_payload(root_fd, intent_name, intent_payload, replace=False)
+        else:
+            if existing_permit != permit_payload:
+                raise ExecutionLedgerError("first e4 reservation permit replay drifted")
+            try:
+                intent = json.loads(existing_intent.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise ExecutionLedgerError("first e4 reservation intent is invalid") from error
+            if (
+                type(intent) is not dict
+                or _canonical(intent) != existing_intent
+                or set(intent) != set(proposed_intent)
+                or any(intent.get(field) != proposed_intent[field] for field in (
+                    "attempt_ordinal", "authorization_phase", "evidence_root_digest",
+                    "experiment_generation", "issue_event_digest", "ledger_header_digest",
+                    "permit_digest", "permit_envelope_bytes_digest", "record_type",
+                    "schedule_digest", "schema_version", "single_use_nonce_digest", "slot_id",
+                    "transition_kind",
+                ))
+            ):
+                raise ExecutionLedgerError("first e4 reservation intent replay drifted")
+            intent_payload = existing_intent
     finally:
         os.close(root_fd)
-    authority = snapshot.get("_test_authority") if test_seam else None
+    _e4_first_reservation_failpoint("intent-persisted")
+    authority = snapshot.get("_test_authority") if test_seam else _FixedE4FirstReservationAuthority()
     candidate_payload: bytes | None = None
     journal_payload: bytes | None = None
     if authority is not None:
@@ -1472,6 +1548,7 @@ def _reserve_first_e4_attempt(
             first_reservation_intent_digest=intent_digest,
             core_digest=core_digest,
         )
+        _e4_first_reservation_failpoint("authority-prepared")
         marker = {
             "authority_expected_previous_head": body["authority_current_head"],
             "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
@@ -1543,28 +1620,79 @@ def _reserve_first_e4_attempt(
         journal_payload = _canonical(journal)
         root_fd = _open_private_root(ledger_root)
         try:
-            _publish_payload(root_fd, f"{namespace}.first-reservation-journal.v1.json", journal_payload, replace=False)
-            _publish_payload(root_fd, f"{namespace}.phase-permit-consume-marker.v1.json", marker_payload, replace=False)
+            journal_name = f"{namespace}.first-reservation-journal.v1.json"
+            marker_name = f"{namespace}.phase-permit-consume-marker.v1.json"
+            existing_journal = _read_named_payload(root_fd, journal_name)
+            if existing_journal is None:
+                _publish_payload(root_fd, journal_name, journal_payload, replace=False)
+            else:
+                try:
+                    recovered_journal = json.loads(existing_journal.decode("utf-8"))
+                except (UnicodeError, json.JSONDecodeError) as error:
+                    raise ExecutionLedgerError("first e4 reservation journal is invalid") from error
+                if (
+                    type(recovered_journal) is not dict
+                    or _canonical(recovered_journal) != existing_journal
+                    or set(recovered_journal) != set(journal)
+                    or any(recovered_journal.get(field) != journal[field] for field in (
+                        "authority_expected_previous_head", "authority_prepare_record_digest",
+                        "authority_prepare_token_digest", "authority_reserved_next_head",
+                        "candidate_digest", "core_digest", "first_reservation_intent_digest",
+                        "issue_event_digest", "permit_consume_marker_bytes_digest",
+                        "permit_consume_marker_self_digest", "permit_digest",
+                        "permit_envelope_bytes_digest", "record_type", "schema_version",
+                        "single_use_nonce_digest",
+                    ))
+                ):
+                    raise ExecutionLedgerError("first e4 reservation journal replay drifted")
+                journal_payload = existing_journal
+            _e4_first_reservation_failpoint("journal-prepared")
+            existing_marker = _read_named_payload(root_fd, marker_name)
+            if existing_marker is None:
+                _publish_payload(root_fd, marker_name, marker_payload, replace=False)
+            elif existing_marker != marker_payload:
+                raise ExecutionLedgerError("first e4 reservation consume marker drifted")
         finally:
             os.close(root_fd)
+        _e4_first_reservation_failpoint("marker-published")
         committed = authority.commit_e4_first_reservation(
             prepare_token=prepared["prepare_token"], candidate=candidate
         )
-    bind_execution_phase_permit(
-        root=ledger_root,
-        experiment_generation=generation,
-        authorization_phase=phase,
-        permit_digest=phase_permit._permit_digest,
+        _e4_first_reservation_failpoint("authority-committed")
+    current = load_execution_ledger(
+        root=ledger_root, experiment_generation=generation, authorization_phase=phase
     )
-    reserved = reserve_attempt(
-        root=ledger_root,
-        experiment_generation=generation,
-        authorization_phase=phase,
-        slot_id=slot_id,
-        permit_digest=phase_permit._permit_digest,
-        evidence_root_digest=evidence_root_digest,
-        _first_reservation_capability=_FIRST_E4_RESERVATION_CAPABILITY,
-    )
+    if current["permit_digest"] is None:
+        bind_execution_phase_permit(
+            root=ledger_root,
+            experiment_generation=generation,
+            authorization_phase=phase,
+            permit_digest=phase_permit._permit_digest,
+        )
+        current = load_execution_ledger(
+            root=ledger_root, experiment_generation=generation, authorization_phase=phase
+        )
+    if current["permit_digest"] != phase_permit._permit_digest:
+        raise ExecutionLedgerError("first e4 reservation bound permit drifted")
+    if not current["attempts"]:
+        reserved = _reserve_attempt(
+            root=ledger_root,
+            experiment_generation=generation,
+            authorization_phase=phase,
+            slot_id=slot_id,
+            permit_digest=phase_permit._permit_digest,
+            evidence_root_digest=evidence_root_digest,
+            _first_reservation_capability=_FIRST_E4_RESERVATION_CAPABILITY,
+        )
+    else:
+        reserved = dict(current["attempts"][0])
+        if (
+            reserved.get("slot_id") != slot_id
+            or reserved.get("permit_digest") != phase_permit._permit_digest
+            or reserved.get("evidence_root_digest") != evidence_root_digest
+        ):
+            raise ExecutionLedgerError("first e4 reservation local replay drifted")
+    _e4_first_reservation_failpoint("local-published")
     if authority is not None and candidate_payload is not None and journal_payload is not None:
         root_fd = _open_private_root(ledger_root)
         try:
@@ -1590,6 +1718,7 @@ def _reserve_first_e4_attempt(
             _publish_payload(root_fd, f"{namespace}.first-reservation-journal.v1.json", journal_payload, replace=True)
         finally:
             os.close(root_fd)
+        _e4_first_reservation_failpoint("journal-finalized")
         history = authority.verify_e4_first_reservation_history({
             "canonical_candidate": base64.b64encode(candidate_payload).decode("ascii"),
             "canonical_envelope": base64.b64encode(phase_permit._canonical_envelope_bytes).decode("ascii"),

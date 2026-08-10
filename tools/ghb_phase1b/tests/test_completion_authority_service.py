@@ -164,6 +164,25 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             self.assertEqual(proof["record_type"], "stage_d_e4_first_reservation_history_proof_v1")
             self.assertTrue(proof["verified"])
             self.assertNotIn("history_proof_digest", proof)
+            forked_candidate = dict(candidate)
+            forked_candidate["candidate_digest"] = "sha256:" + "9" * 64
+            forked_request = {
+                "canonical_candidate": base64.b64encode(json.dumps(forked_candidate, sort_keys=True, separators=(",", ":")).encode()).decode(),
+                "canonical_envelope": issued["canonical_envelope"],
+                "canonical_journal": base64.b64encode(b'{"record_type":"stage_d_e4_first_reservation_journal_v1"}').decode(),
+                "operation": "verify_e4_first_reservation_history",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+            }
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_e4_first_reservation_history(forked_request)
+            missing = dict(forked_request)
+            missing.pop("canonical_journal")
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_e4_first_reservation_history(missing)
+            noncanonical = dict(forked_request)
+            noncanonical["canonical_candidate"] = base64.b64encode(b'{ "candidate_digest":"sha256:' + b'9' * 64 + b'"}').decode()
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_e4_first_reservation_history(noncanonical)
 
     def test_e4_first_commit_after_expiry_is_terminal_and_head_preserving(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
