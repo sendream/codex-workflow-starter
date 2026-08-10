@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.8 `76a492d` review FAIL `0/2/0`；fix round1 local-only in progress；Task9/external blocked；model calls=0
+- Authority：Task8.8 final `d6194a0` effective review `0/0/0` complete；Task9 local-only authorized/in progress；Task10/external blocked；model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -127,6 +127,7 @@
 | D67 | `eaf84d4` final plan review Spec/Quality PASS、`0/0/0`后仅授权Task8.7 local-only implementation | plan authority不推导Task8.8/9或任何external/Authority/model权限 |
 | D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
 | D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 8/3 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只能在独立`0/0/0`后使用reviewed Task8.8 commit/tree作为parent input |
+| D70 | Task8.8 `d6194a0`关闭`0/2/0`，rereview/controller PASS | effective `0/0/0`；仅授权Task9 local |
 
 ## Current Blockers
 
@@ -146,7 +147,7 @@
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
 - Task 8.6 implementation commit `7b1c335` 与 fix `e8356e56` 已由 final independent max review `PASS 0/0/0`
   收口；Task8.6 complete/reviewed。scope audit使其baseline对Task9成为historical/superseded；Task9旧授权已停在
-  reverted uncommitted attempt。Task8.7已complete，Task8.8 local-only authorized/in progress，Task9仍blocked。e3/e4 authority lock 仍 closed，
+  reverted uncommitted attempt。Task8.7/8.8已complete；Task9 local-only authorized/in progress。e3/e4 authority lock 仍 closed，
   真实 Authority release 只允许在未来 Task12。
 - Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
   采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
@@ -177,8 +178,7 @@
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
   prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- Task8.8 candidate从`8a125c1`/`5c4dfa7`重建exact11 closure；frozen32(skip1)/independent1/full801(skip1)/security47
-  PASS，LIVE仍e3；独立max review仍pending，Task9与external继续blocked。
+- Task8.8 final `d6194a0` exact11 closure：initial `0/2/0`后两项ADDRESSED/no-new-breakage；controller frozen32(skip1)/independent1/full801(skip2)/security47/scope/identity PASS，LIVE=e3；Task9 local-only，external blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -187,10 +187,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 implementation candidate complete；independent max review pending。
+- Current phase：Task8.8 complete/reviewed；Task9 local-only authorized/in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.8-implementation-candidate / independent-review-pending / Task9-external-blocked`。
-- Next safe action：提交exact Task8.8 freeze candidate，记录commit/tree到ignored report，并执行independent max review。
+- Current authority：`Task8.8-complete-reviewed / Task9-local-only-authorized / Task10-external-blocked`。
+- Next safe action：按active plan实施Task9 exact six-selector switch、schedule/headers与exact-eight freeze并独立review。
 
 ## Historical provenance
 
