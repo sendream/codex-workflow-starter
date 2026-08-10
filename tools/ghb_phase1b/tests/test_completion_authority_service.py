@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -105,6 +106,170 @@ def _execution_candidate(previous: str, prepared: dict[str, object], core: dict[
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_e4_phase_permit_issue_is_durable_replayable_and_head_preserving(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "ledger.jsonl"
+            ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            request = {
+                "authority_contract_digest": "sha256:" + "1" * 64,
+                "authority_current_head": head,
+                "authorization_phase": "screen",
+                "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:15:00Z",
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "ledger_header_digest": "sha256:" + "4" * 64,
+                "operation": "issue_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": "sha256:" + "5" * 64,
+            }
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                first = ledger.issue_e4_phase_permit(request)
+                second = ledger.issue_e4_phase_permit(request)
+            self.assertEqual(first, second)
+            self.assertEqual(
+                ledger.execution_anchor_current()["current_external_monotonic_head"],
+                head,
+            )
+            envelope = json.loads(base64.b64decode(first["canonical_envelope"]))
+            self.assertEqual(
+                tuple(envelope),
+                (
+                    "algorithm",
+                    "issue_event_digest",
+                    "key_id",
+                    "record_type",
+                    "schema_version",
+                    "signature",
+                    "signed_body",
+                    "signer_identity",
+                ),
+            )
+            self.assertEqual(envelope["record_type"], "stage_d_e4_phase_permit_v1")
+            self.assertEqual(
+                tuple(envelope["signed_body"]),
+                (
+                    "authority_contract_digest",
+                    "authority_current_head",
+                    "authorization_phase",
+                    "authorization_record_digest",
+                    "experiment_generation",
+                    "expires_at_utc",
+                    "host_binding_digest",
+                    "issued_at_utc",
+                    "ledger_header_digest",
+                    "permit_id",
+                    "record_type",
+                    "schedule_digest",
+                    "schema_version",
+                    "single_use_nonce",
+                    "test_only",
+                ),
+            )
+            events = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(json.loads(events[0])["record_type"], "stage_d_e4_phase_permit_issue_event_v1")
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 5, tzinfo=timezone.utc),
+            ):
+                verified = ledger.verify_e4_phase_permit(
+                    {
+                        "canonical_envelope": first["canonical_envelope"],
+                        "operation": "verify_e4_phase_permit",
+                        "protocol": "stage-d-e4-phase-permit-wire-v1",
+                    }
+                )
+            self.assertIs(verified["verified"], True)
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 1)
+
+    def test_e4_phase_permit_recovers_fsynced_event_before_envelope_response(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "ledger.jsonl"
+            secret = b"authority-test-secret"
+            ledger = CompletionAuthorityLedger(path, secret=secret)
+            head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            request = {
+                "authority_contract_digest": "sha256:" + "1" * 64,
+                "authority_current_head": head,
+                "authorization_phase": "canary",
+                "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:15:00Z",
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "ledger_header_digest": "sha256:" + "4" * 64,
+                "operation": "issue_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": "sha256:" + "5" * 64,
+            }
+            real_envelope = ledger._permit_envelope_from_event
+            calls = 0
+
+            def crash_once(event):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    raise RuntimeError("crash after durable issue event")
+                return real_envelope(event)
+
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ), mock.patch.object(ledger, "_permit_envelope_from_event", side_effect=crash_once):
+                with self.assertRaises(RuntimeError):
+                    ledger.issue_e4_phase_permit(request)
+            restarted = CompletionAuthorityLedger(path, secret=secret)
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 1, tzinfo=timezone.utc),
+            ):
+                recovered = restarted.issue_e4_phase_permit(request)
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 1)
+            self.assertEqual(recovered["issue_event_digest"], json.loads(path.read_text(encoding="utf-8"))["record_digest"])
+
+    def test_e4_phase_permit_rejects_wire_schema_head_window_and_tampering(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(
+                Path(raw) / "ledger.jsonl", secret=b"authority-test-secret"
+            )
+            head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            base = {
+                "authority_contract_digest": "sha256:" + "1" * 64,
+                "authority_current_head": head,
+                "authorization_phase": "canary",
+                "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:20:00Z",
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "ledger_header_digest": "sha256:" + "4" * 64,
+                "operation": "issue_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": "sha256:" + "5" * 64,
+            }
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                for mutation in ("extra", "head", "window"):
+                    candidate = dict(base)
+                    if mutation == "extra":
+                        candidate["caller_clock"] = "forbidden"
+                    elif mutation == "head":
+                        candidate["authority_current_head"] = "sha256:" + "9" * 64
+                    else:
+                        candidate["expires_at_utc"] = "2026-08-10T00:20:01Z"
+                    with self.subTest(mutation=mutation), self.assertRaises(AuthorityProtocolError):
+                        ledger.issue_e4_phase_permit(candidate)
+
     def test_dual_handoff_prepare_commit_replays_one_reserved_head(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger = CompletionAuthorityLedger(

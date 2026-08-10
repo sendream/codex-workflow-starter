@@ -9,27 +9,65 @@ service or an incomplete rejection matrix is always ``blocked``.
 from __future__ import annotations
 
 import hashlib
+import base64
 import fcntl
 import json
 import os
 import re
 import secrets
 import stat
-from dataclasses import dataclass
+import socket
+from dataclasses import FrozenInstanceError, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Mapping
+from types import MappingProxyType
 
 from .generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
     get_completion_authority,
+    _validate_connected_peer,
 )
 from .completion_authority_service import CompletionAuthorityLedger
 
 
 class AuthorityDeploymentError(ValueError):
     """Deployment contract or evidence is malformed."""
+
+
+_E4_PERMIT_CONSTRUCTION_TOKEN = object()
+
+
+class E4PhasePermit:
+    """Sealed, read-only result of the fixed e4 permit verifier."""
+
+    __slots__ = ("_canonical_envelope_bytes", "_permit_digest", "_snapshot")
+
+    def __init_subclass__(cls, **_kwargs: object) -> None:
+        raise TypeError("E4PhasePermit cannot be subclassed")
+
+    def __init__(
+        self,
+        canonical_envelope_bytes: bytes,
+        permit_digest: str,
+        snapshot: Mapping[str, object],
+        construction_token: object,
+    ) -> None:
+        if (
+            construction_token is not _E4_PERMIT_CONSTRUCTION_TOKEN
+            or type(canonical_envelope_bytes) is not bytes
+            or type(permit_digest) is not str
+            or _DIGEST.fullmatch(permit_digest) is None
+            or type(snapshot) is not dict
+        ):
+            raise TypeError("E4PhasePermit construction is sealed")
+        object.__setattr__(self, "_canonical_envelope_bytes", canonical_envelope_bytes)
+        object.__setattr__(self, "_permit_digest", permit_digest)
+        object.__setattr__(self, "_snapshot", MappingProxyType(snapshot.copy()))
+
+    def __setattr__(self, _name: str, _value: object) -> None:
+        raise FrozenInstanceError("E4PhasePermit is frozen")
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -359,6 +397,208 @@ def validate_e4_authority_execution_state_v2(
     return state
 
 
+def _sealed_e4_phase_permit(response: object) -> E4PhasePermit:
+    allowed_response_fields = (
+        frozenset(
+            {
+            "algorithm", "authority_current_head", "authority_id", "canonical_envelope",
+            "issue_event_digest", "key_id", "ledger_head", "permit_digest", "status",
+            }
+        ),
+        frozenset(
+            {
+            "algorithm", "authority_current_head", "authority_id", "issue_event_digest",
+            "canonical_envelope", "key_id", "ledger_head", "permit_digest", "status", "verified",
+            }
+        ),
+    )
+    if type(response) is not dict or frozenset(response) not in allowed_response_fields:
+        raise AuthorityDeploymentError("e4 phase permit Authority response is invalid")
+    value = response.copy()
+    canonical = value.get("canonical_envelope")
+    if type(canonical) is str:
+        try:
+            envelope_bytes = base64.b64decode(canonical, validate=True)
+            envelope = json.loads(envelope_bytes.decode("utf-8"))
+        except (ValueError, UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityDeploymentError("e4 phase permit envelope is invalid") from error
+    else:
+        raise AuthorityDeploymentError("verified e4 phase permit response lacks envelope")
+    permit_digest = value.get("permit_digest")
+    if (
+        type(envelope) is not dict
+        or _canonical(envelope) != envelope_bytes
+        or type(permit_digest) is not str
+        or permit_digest != _digest(envelope_bytes)
+        or envelope.get("issue_event_digest") != value.get("issue_event_digest")
+        or envelope.get("algorithm") != value.get("algorithm")
+        or envelope.get("key_id") != value.get("key_id")
+        or envelope.get("signer_identity") != value.get("authority_id")
+    ):
+        raise AuthorityDeploymentError("e4 phase permit Authority response drifted")
+    return E4PhasePermit(
+        envelope_bytes,
+        permit_digest,
+        {"response": value, "envelope": envelope},
+        _E4_PERMIT_CONSTRUCTION_TOKEN,
+    )
+
+
+def _issue_e4_phase_permit_for_test(
+    *,
+    authority_contract_digest: str,
+    authority_current_head: str,
+    authorization_phase: str,
+    authorization_record_digest: str,
+    expires_at_utc: str,
+    experiment_generation: str,
+    host_binding_digest: str,
+    ledger_header_digest: str,
+    schedule_digest: str,
+    authority: object,
+    allow_test_seam: object,
+) -> E4PhasePermit:
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+        raise AuthorityDeploymentError("e4 phase permit test seam is invalid")
+    response = authority.issue_e4_phase_permit(
+        {
+            "authority_contract_digest": authority_contract_digest,
+            "authority_current_head": authority_current_head,
+            "authorization_phase": authorization_phase,
+            "authorization_record_digest": authorization_record_digest,
+            "expires_at_utc": expires_at_utc,
+            "experiment_generation": experiment_generation,
+            "host_binding_digest": host_binding_digest,
+            "ledger_header_digest": ledger_header_digest,
+            "operation": "issue_e4_phase_permit",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+            "schedule_digest": schedule_digest,
+        }
+    )
+    return _sealed_e4_phase_permit(dict(response))
+
+
+def _verify_e4_phase_permit_for_test(
+    *, canonical_envelope: bytes, authority: object, allow_test_seam: object
+) -> E4PhasePermit:
+    if (
+        allow_test_seam is not True
+        or type(authority) is not _TestCompletionAuthority
+        or type(canonical_envelope) is not bytes
+    ):
+        raise AuthorityDeploymentError("e4 phase permit verify test seam is invalid")
+    encoded = base64.b64encode(canonical_envelope).decode("ascii")
+    response = dict(
+        authority.verify_e4_phase_permit(
+            {
+                "canonical_envelope": encoded,
+                "operation": "verify_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+            }
+        )
+    )
+    response["canonical_envelope"] = encoded
+    return _sealed_e4_phase_permit(response)
+
+
+def _fixed_e4_authority_request(
+    authority: ExternalCompletionAuthority, request: dict[str, object]
+) -> dict[str, object]:
+    """Send one exact e4 wire request through the already pinned Authority."""
+
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    payload = _canonical(request) + b"\n"
+    chunks: list[bytes] = []
+    try:
+        before = authority.path.stat()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(authority.timeout_seconds)
+            client.connect(str(authority.path))
+            after = authority.path.stat()
+            if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                raise AuthorityDeploymentError("fixed external Authority endpoint changed")
+            _validate_connected_peer(
+                client,
+                expected_uid=authority.expected_service_uid,
+                expected_gid=authority.expected_service_gid,
+            )
+            client.sendall(payload)
+            while True:
+                chunk = client.recv(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                if b"\n" in chunk or sum(map(len, chunks)) > 131072:
+                    break
+    except (OSError, GenerationTerminationError) as error:
+        raise AuthorityDeploymentError("fixed external Authority request failed") from error
+    try:
+        response = json.loads(b"".join(chunks).splitlines()[0].decode("utf-8"))
+    except (IndexError, UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("fixed external Authority response is invalid") from error
+    if type(response) is not dict:
+        raise AuthorityDeploymentError("fixed external Authority response is invalid")
+    return response
+
+
+def issue_e4_phase_permit(
+    *,
+    authority_contract_digest: str,
+    authority_current_head: str,
+    authorization_phase: str,
+    authorization_record_digest: str,
+    expires_at_utc: str,
+    experiment_generation: str,
+    host_binding_digest: str,
+    ledger_header_digest: str,
+    schedule_digest: str,
+) -> E4PhasePermit:
+    """Use only the pinned concrete external Authority to issue an e4 permit."""
+
+    authority = get_completion_authority()
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    response = _fixed_e4_authority_request(
+        authority,
+        {
+            "authority_contract_digest": authority_contract_digest,
+            "authority_current_head": authority_current_head,
+            "authorization_phase": authorization_phase,
+            "authorization_record_digest": authorization_record_digest,
+            "expires_at_utc": expires_at_utc,
+            "experiment_generation": experiment_generation,
+            "host_binding_digest": host_binding_digest,
+            "ledger_header_digest": ledger_header_digest,
+            "operation": "issue_e4_phase_permit",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+            "schedule_digest": schedule_digest,
+        },
+    )
+    return _sealed_e4_phase_permit(response)
+
+
+def verify_e4_phase_permit(*, canonical_envelope: bytes) -> E4PhasePermit:
+    """Use only the pinned concrete external Authority to verify an e4 permit."""
+
+    if type(canonical_envelope) is not bytes:
+        raise AuthorityDeploymentError("e4 phase permit envelope must be exact bytes")
+    authority = get_completion_authority()
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    encoded = base64.b64encode(canonical_envelope).decode("ascii")
+    response = _fixed_e4_authority_request(
+        authority,
+        {
+            "canonical_envelope": encoded,
+            "operation": "verify_e4_phase_permit",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+        },
+    )
+    response["canonical_envelope"] = encoded
+    return _sealed_e4_phase_permit(response)
+
+
 def _validate_production_binding(value: Mapping[str, object]) -> dict[str, object]:
     _require_exact_execution_tree(value)
     if type(value) is not dict or set(value) != _PRODUCTION_BINDING_FIELDS:
@@ -406,6 +646,12 @@ class _TestCompletionAuthority:
 
     def dual_ledger_handoff_commit(self, prepare_token: str, final_candidate: Mapping[str, object]) -> Mapping[str, object]:
         return {**self._ledger.dual_ledger_handoff_commit(prepare_token, final_candidate), "authority_uid": self.authority_uid}
+
+    def issue_e4_phase_permit(self, request: object) -> Mapping[str, object]:
+        return self._ledger.issue_e4_phase_permit(request)
+
+    def verify_e4_phase_permit(self, request: object) -> Mapping[str, object]:
+        return self._ledger.verify_e4_phase_permit(request)
 
 
 def _canonical(value: Mapping[str, object]) -> bytes:
@@ -2501,6 +2747,7 @@ def _handoff_canary_to_screen_for_test(
 __all__ = [
     "AuthorityDeploymentContract",
     "AuthorityDeploymentError",
+    "E4PhasePermit",
     "attach_external_attestation",
     "build_observation_leaf",
     "build_authority_probe_result",
@@ -2510,6 +2757,8 @@ __all__ = [
     "merge_operator_observation",
     "run_authority_deployment_probe",
     "publish_authority_execution_state",
+    "issue_e4_phase_permit",
+    "verify_e4_phase_permit",
     "validate_authority_execution_state",
     "validate_e4_authority_execution_state_v2",
     "verify_current_external_execution_anchor",

@@ -96,6 +96,54 @@ def _active_transition_fixture(raw: str) -> tuple[dict[str, object], Path, objec
 
 
 class AuthorityDeploymentContractTests(unittest.TestCase):
+    def test_fixed_wrapper_returns_exact_sealed_e4_phase_permit(self) -> None:
+        from dataclasses import FrozenInstanceError
+        from tools.ghb_phase1b import authority_deployment
+
+        with tempfile.TemporaryDirectory() as raw:
+            authority_root = Path(raw) / "authority"
+            authority_root.mkdir(mode=0o700)
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            head = authority.execution_anchor_current()["current_external_monotonic_head"]
+            with mock.patch(
+                "tools.ghb_phase1b.completion_authority_service._utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                permit = authority_deployment._issue_e4_phase_permit_for_test(
+                    authority_contract_digest="sha256:" + "1" * 64,
+                    authority_current_head=head,
+                    authorization_phase="screen",
+                    authorization_record_digest="sha256:" + "2" * 64,
+                    expires_at_utc="2026-08-10T00:15:00Z",
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    host_binding_digest="sha256:" + "3" * 64,
+                    ledger_header_digest="sha256:" + "4" * 64,
+                    schedule_digest="sha256:" + "5" * 64,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            self.assertIs(type(permit), authority_deployment.E4PhasePermit)
+            self.assertEqual(
+                tuple(slot for slot in permit.__slots__),
+                ("_canonical_envelope_bytes", "_permit_digest", "_snapshot"),
+            )
+            with self.assertRaises((AttributeError, FrozenInstanceError)):
+                permit._permit_digest = "sha256:" + "0" * 64
+            with self.assertRaises(TypeError):
+                authority_deployment.E4PhasePermit()
+            with self.assertRaises(TypeError):
+                type("DuckPermit", (authority_deployment.E4PhasePermit,), {})
+            with mock.patch(
+                "tools.ghb_phase1b.completion_authority_service._utc_now",
+                return_value=datetime(2026, 8, 10, 0, 5, tzinfo=timezone.utc),
+            ):
+                verified = authority_deployment._verify_e4_phase_permit_for_test(
+                    canonical_envelope=permit._canonical_envelope_bytes,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            self.assertEqual(verified._permit_digest, permit._permit_digest)
+
     def test_dual_handoff_recovers_every_durable_prefix_byte_identically(self) -> None:
         from tools.ghb_phase1b import authority_deployment, execution_ledger
 

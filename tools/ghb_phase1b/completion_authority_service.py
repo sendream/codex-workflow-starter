@@ -52,6 +52,50 @@ _ATTESTATION_BODY_FIELDS = frozenset(
 )
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _ATTESTATION_TTL = timedelta(minutes=10)
+_E4_PERMIT_PROTOCOL = "stage-d-e4-phase-permit-wire-v1"
+_E4_PERMIT_ISSUE_REQUEST_FIELDS = frozenset(
+    {
+        "authority_contract_digest", "authority_current_head", "authorization_phase",
+        "authorization_record_digest", "expires_at_utc", "experiment_generation",
+        "host_binding_digest", "ledger_header_digest", "operation", "protocol",
+        "schedule_digest",
+    }
+)
+_E4_PERMIT_BODY_FIELDS = (
+    "authority_contract_digest", "authority_current_head", "authorization_phase",
+    "authorization_record_digest", "experiment_generation", "expires_at_utc",
+    "host_binding_digest", "issued_at_utc", "ledger_header_digest", "permit_id",
+    "record_type", "schedule_digest", "schema_version", "single_use_nonce", "test_only",
+)
+_E4_PERMIT_BINDING_FIELDS = (
+    "authority_contract_digest", "authorization_phase", "authorization_record_digest",
+    "experiment_generation", "expires_at_utc", "host_binding_digest",
+    "ledger_header_digest", "schedule_digest", "test_only",
+)
+_E4_PERMIT_EVENT_FIELDS = frozenset(
+    {
+        "algorithm", "authorization_binding", "event", "issue_head", "issued_at_utc",
+        "key_id", "permit_id", "previous_digest", "record_digest", "record_type",
+        "schema_version", "signer_identity", "single_use_nonce", "unsigned_body_digest",
+    }
+)
+_E4_PERMIT_ENVELOPE_FIELDS = (
+    "algorithm", "issue_event_digest", "key_id", "record_type", "schema_version",
+    "signature", "signed_body", "signer_identity",
+)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_whole_utc(value: object) -> datetime:
+    if type(value) is not str or re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value) is None:
+        raise AuthorityProtocolError("e4 phase permit timestamp is invalid")
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as error:
+        raise AuthorityProtocolError("e4 phase permit timestamp is invalid") from error
 _TRANSITION_KINDS = frozenset(
     {
         "initial-release",
@@ -446,6 +490,7 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares: dict[str, dict[str, object]] = {}
         self._execution_tokens: dict[str, dict[str, object]] = {}
+        self._phase_permit_issues: dict[tuple[str, str, str], dict[str, object]] = {}
         self._attestation_challenges: dict[str, dict[str, str]] = {}
         self._ensure_parent()
         with self._serialized():
@@ -481,6 +526,7 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares = {}
         self._execution_tokens = {}
+        self._phase_permit_issues = {}
 
     @staticmethod
     def _validate_private_regular_fd(fd: int, path: Path, label: str) -> tuple[int, int]:
@@ -569,6 +615,9 @@ class CompletionAuthorityLedger:
                 os.close(fd)
 
     def _apply_event(self, event: Mapping[str, object]) -> None:
+        if event.get("record_type") == "stage_d_e4_phase_permit_issue_event_v1":
+            self._apply_phase_permit_issue_event(event)
+            return
         if event.get("event") in {"execution_anchor_prepare", "execution_anchor_commit"}:
             self._apply_execution_event(event)
             return
@@ -612,6 +661,48 @@ class CompletionAuthorityLedger:
             state["state"] = "aborted"
         else:
             raise AuthorityProtocolError("ledger event type is invalid")
+
+    def _apply_phase_permit_issue_event(self, event: Mapping[str, object]) -> None:
+        if set(event) != _E4_PERMIT_EVENT_FIELDS:
+            raise AuthorityProtocolError("e4 phase permit issue event fields are not closed")
+        binding = event.get("authorization_binding")
+        if type(binding) is not dict or tuple(binding) != _E4_PERMIT_BINDING_FIELDS:
+            raise AuthorityProtocolError("e4 phase permit authorization binding is invalid")
+        if (
+            event.get("event") != "issue_e4_phase_permit"
+            or event.get("schema_version") != 1
+            or event.get("algorithm") != self.algorithm
+            or event.get("key_id") != self.key_id
+            or event.get("signer_identity") != self.authority_id
+            or binding.get("experiment_generation") != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+            or binding.get("authorization_phase") not in {"canary", "screen"}
+            or type(binding.get("test_only")) is not bool
+            or binding.get("test_only") is not False
+        ):
+            raise AuthorityProtocolError("e4 phase permit issue event identity drifted")
+        for field in (
+            "authority_contract_digest", "authorization_record_digest", "host_binding_digest",
+            "ledger_header_digest", "schedule_digest",
+        ):
+            if type(binding.get(field)) is not str or _DIGEST.fullmatch(str(binding[field])) is None:
+                raise AuthorityProtocolError("e4 phase permit issue binding digest is invalid")
+        for field in ("issue_head", "unsigned_body_digest", "record_digest"):
+            if type(event.get(field)) is not str or _DIGEST.fullmatch(str(event[field])) is None:
+                raise AuthorityProtocolError("e4 phase permit issue event digest is invalid")
+        _parse_whole_utc(binding.get("expires_at_utc"))
+        _parse_whole_utc(event.get("issued_at_utc"))
+        if type(event.get("permit_id")) is not str or not event["permit_id"]:
+            raise AuthorityProtocolError("e4 phase permit identity is invalid")
+        if type(event.get("single_use_nonce")) is not str or not event["single_use_nonce"]:
+            raise AuthorityProtocolError("e4 phase permit nonce is invalid")
+        namespace = (
+            str(binding["experiment_generation"]),
+            str(binding["authorization_phase"]),
+            str(binding["authorization_record_digest"]),
+        )
+        if namespace in self._phase_permit_issues:
+            raise AuthorityProtocolError("e4 phase permit namespace has duplicate issue events")
+        self._phase_permit_issues[namespace] = dict(event)
 
     def _apply_execution_event(self, event: Mapping[str, object]) -> None:
         event_type = event.get("event")
@@ -735,6 +826,210 @@ class CompletionAuthorityLedger:
                 else self._execution_prepares[self._execution_head]["core_digest"]
             ),
         }
+
+    def _permit_envelope_from_event(self, event: Mapping[str, object]) -> tuple[dict[str, object], bytes]:
+        binding = dict(event["authorization_binding"])  # validated persisted built-in
+        body: dict[str, object] = {
+            "authority_contract_digest": binding["authority_contract_digest"],
+            "authority_current_head": event["issue_head"],
+            "authorization_phase": binding["authorization_phase"],
+            "authorization_record_digest": binding["authorization_record_digest"],
+            "experiment_generation": binding["experiment_generation"],
+            "expires_at_utc": binding["expires_at_utc"],
+            "host_binding_digest": binding["host_binding_digest"],
+            "issued_at_utc": event["issued_at_utc"],
+            "ledger_header_digest": binding["ledger_header_digest"],
+            "permit_id": event["permit_id"],
+            "record_type": "stage_d_e4_phase_permit_body_v1",
+            "schedule_digest": binding["schedule_digest"],
+            "schema_version": 1,
+            "single_use_nonce": event["single_use_nonce"],
+            "test_only": binding["test_only"],
+        }
+        if tuple(body) != _E4_PERMIT_BODY_FIELDS or _digest(_canonical(body)) != event["unsigned_body_digest"]:
+            raise AuthorityProtocolError("e4 phase permit issue event cannot rebuild body")
+        signature_body = {
+            "algorithm": self.algorithm,
+            "issue_event_digest": event["record_digest"],
+            "key_id": self.key_id,
+            "signed_body": body,
+            "signer_identity": self.authority_id,
+        }
+        message = b"stage-d-e4-phase-permit-signature-v1\0" + _canonical(signature_body)
+        signature = hmac.new(self._secret, message, hashlib.sha256).hexdigest()
+        envelope: dict[str, object] = {
+            "algorithm": self.algorithm,
+            "issue_event_digest": event["record_digest"],
+            "key_id": self.key_id,
+            "record_type": "stage_d_e4_phase_permit_v1",
+            "schema_version": 1,
+            "signature": signature,
+            "signed_body": body,
+            "signer_identity": self.authority_id,
+        }
+        if tuple(envelope) != _E4_PERMIT_ENVELOPE_FIELDS:
+            raise AuthorityProtocolError("e4 phase permit envelope ordering drifted")
+        return envelope, _canonical(envelope)
+
+    def issue_e4_phase_permit(self, request: object) -> dict[str, object]:
+        """Durably issue or replay one exact e4 phase permit without advancing execution head."""
+
+        _exact_json_tree(request)
+        if type(request) is not dict or set(request) != _E4_PERMIT_ISSUE_REQUEST_FIELDS:
+            raise AuthorityProtocolError("e4 phase permit issue request fields are not closed")
+        candidate = request.copy()
+        if (
+            candidate["operation"] != "issue_e4_phase_permit"
+            or candidate["protocol"] != _E4_PERMIT_PROTOCOL
+            or candidate["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+            or candidate["authorization_phase"] not in {"canary", "screen"}
+        ):
+            raise AuthorityProtocolError("e4 phase permit issue request identity is invalid")
+        for field in (
+            "authority_contract_digest", "authority_current_head", "authorization_record_digest",
+            "host_binding_digest", "ledger_header_digest", "schedule_digest",
+        ):
+            if type(candidate[field]) is not str or _DIGEST.fullmatch(candidate[field]) is None:
+                raise AuthorityProtocolError("e4 phase permit issue request digest is invalid")
+        expires = _parse_whole_utc(candidate["expires_at_utc"])
+        with self._serialized():
+            namespace = (
+                str(candidate["experiment_generation"]),
+                str(candidate["authorization_phase"]),
+                str(candidate["authorization_record_digest"]),
+            )
+            existing = self._phase_permit_issues.get(namespace)
+            expected_binding = {
+                "authority_contract_digest": candidate["authority_contract_digest"],
+                "authorization_phase": candidate["authorization_phase"],
+                "authorization_record_digest": candidate["authorization_record_digest"],
+                "experiment_generation": candidate["experiment_generation"],
+                "expires_at_utc": candidate["expires_at_utc"],
+                "host_binding_digest": candidate["host_binding_digest"],
+                "ledger_header_digest": candidate["ledger_header_digest"],
+                "schedule_digest": candidate["schedule_digest"],
+                "test_only": False,
+            }
+            if existing is not None:
+                if (
+                    existing["authorization_binding"] != expected_binding
+                    or existing["issue_head"] != candidate["authority_current_head"]
+                ):
+                    raise AuthorityProtocolError("e4 phase permit issue replay drifted")
+                event = existing
+            else:
+                now = _utc_now().astimezone(timezone.utc).replace(microsecond=0)
+                if expires < now or expires > now + timedelta(seconds=900):
+                    raise AuthorityProtocolError("e4 phase permit validity window is invalid")
+                if candidate["authority_current_head"] != self._execution_head:
+                    raise AuthorityProtocolError("e4 phase permit Authority head is stale")
+                issued_at = _utc_timestamp(now)
+                permit_id = "e4-permit-" + secrets.token_hex(16)
+                nonce = secrets.token_hex(32)
+                body = {
+                    "authority_contract_digest": candidate["authority_contract_digest"],
+                    "authority_current_head": candidate["authority_current_head"],
+                    "authorization_phase": candidate["authorization_phase"],
+                    "authorization_record_digest": candidate["authorization_record_digest"],
+                    "experiment_generation": candidate["experiment_generation"],
+                    "expires_at_utc": candidate["expires_at_utc"],
+                    "host_binding_digest": candidate["host_binding_digest"],
+                    "issued_at_utc": issued_at,
+                    "ledger_header_digest": candidate["ledger_header_digest"],
+                    "permit_id": permit_id,
+                    "record_type": "stage_d_e4_phase_permit_body_v1",
+                    "schedule_digest": candidate["schedule_digest"],
+                    "schema_version": 1,
+                    "single_use_nonce": nonce,
+                    "test_only": False,
+                }
+                event_body = {
+                    "algorithm": self.algorithm,
+                    "authorization_binding": expected_binding,
+                    "event": "issue_e4_phase_permit",
+                    "issue_head": candidate["authority_current_head"],
+                    "issued_at_utc": issued_at,
+                    "key_id": self.key_id,
+                    "permit_id": permit_id,
+                    "record_type": "stage_d_e4_phase_permit_issue_event_v1",
+                    "schema_version": 1,
+                    "signer_identity": self.authority_id,
+                    "single_use_nonce": nonce,
+                    "unsigned_body_digest": _digest(_canonical(body)),
+                }
+                self._append(event_body)
+                event = {
+                    **event_body,
+                    "previous_digest": self._last_digest,
+                }
+                # Re-read the one durable event so record/previous digests come from the chain.
+                self._synchronize_from_disk()
+                event = self._phase_permit_issues[namespace]
+            _envelope, envelope_bytes = self._permit_envelope_from_event(event)
+            permit_digest = _digest(envelope_bytes)
+            return {
+                "algorithm": self.algorithm,
+                "authority_current_head": self._execution_head,
+                "authority_id": self.authority_id,
+                "canonical_envelope": base64.b64encode(envelope_bytes).decode("ascii"),
+                "issue_event_digest": event["record_digest"],
+                "key_id": self.key_id,
+                "ledger_head": self._head_digest_unlocked(),
+                "permit_digest": permit_digest,
+                "status": "issued",
+            }
+
+    def verify_e4_phase_permit(self, request: object) -> dict[str, object]:
+        """Read-only verification of one canonical issued e4 permit envelope."""
+
+        _exact_json_tree(request)
+        if type(request) is not dict or tuple(request) != ("canonical_envelope", "operation", "protocol"):
+            raise AuthorityProtocolError("e4 phase permit verify request fields are not closed")
+        if request["operation"] != "verify_e4_phase_permit" or request["protocol"] != _E4_PERMIT_PROTOCOL:
+            raise AuthorityProtocolError("e4 phase permit verify request identity is invalid")
+        encoded = request["canonical_envelope"]
+        if type(encoded) is not str:
+            raise AuthorityProtocolError("e4 phase permit envelope encoding is invalid")
+        try:
+            envelope_bytes = base64.b64decode(encoded, validate=True)
+            envelope = json.loads(envelope_bytes.decode("utf-8"))
+        except (ValueError, UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityProtocolError("e4 phase permit envelope encoding is invalid") from error
+        if (
+            type(envelope) is not dict
+            or tuple(envelope) != _E4_PERMIT_ENVELOPE_FIELDS
+            or _canonical(envelope) != envelope_bytes
+        ):
+            raise AuthorityProtocolError("e4 phase permit envelope is not canonical")
+        with self._serialized():
+            issue_digest = envelope.get("issue_event_digest")
+            event = next(
+                (item for item in self._phase_permit_issues.values() if item["record_digest"] == issue_digest),
+                None,
+            )
+            if event is None:
+                raise AuthorityProtocolError("e4 phase permit issue event is unknown")
+            expected, expected_bytes = self._permit_envelope_from_event(event)
+            if envelope != expected or envelope_bytes != expected_bytes:
+                raise AuthorityProtocolError("e4 phase permit envelope drifted")
+            body = envelope["signed_body"]
+            now = _utc_now().astimezone(timezone.utc).replace(microsecond=0)
+            issued = _parse_whole_utc(body["issued_at_utc"])
+            expires = _parse_whole_utc(body["expires_at_utc"])
+            if not issued <= now <= expires:
+                raise AuthorityProtocolError("e4 phase permit is outside its validity window")
+            permit_digest = _digest(envelope_bytes)
+            return {
+                "algorithm": self.algorithm,
+                "authority_current_head": self._execution_head,
+                "authority_id": self.authority_id,
+                "issue_event_digest": issue_digest,
+                "key_id": self.key_id,
+                "ledger_head": self._head_digest_unlocked(),
+                "permit_digest": permit_digest,
+                "status": "verified",
+                "verified": True,
+            }
 
     def execution_anchor_prepare(
         self, expected_previous_head: str, proposed_after_core: Mapping[str, object]
@@ -1246,9 +1541,21 @@ class CompletionAuthorityServer:
             if b"\n" in data:
                 break
         request = json.loads(data.splitlines()[0].decode("utf-8"))
-        if not isinstance(request, Mapping) or request.get("protocol") != "ghb-completion-authority-v1":
+        if not isinstance(request, Mapping):
             raise AuthorityProtocolError("request protocol is invalid")
         operation = request.get("operation")
+        if request.get("protocol") == _E4_PERMIT_PROTOCOL and operation in {
+            "issue_e4_phase_permit", "verify_e4_phase_permit"
+        }:
+            result = (
+                self.ledger.issue_e4_phase_permit(request)
+                if operation == "issue_e4_phase_permit"
+                else self.ledger.verify_e4_phase_permit(request)
+            )
+            connection.sendall(_canonical(result) + b"\n")
+            return
+        if request.get("protocol") != "ghb-completion-authority-v1":
+            raise AuthorityProtocolError("request protocol is invalid")
         if operation == "probe":
             result = self.ledger.probe()
         elif operation == "attestation_challenge":
