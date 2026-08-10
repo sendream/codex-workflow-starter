@@ -475,7 +475,13 @@ def _issue_e4_phase_permit_for_test(
             "schedule_digest": schedule_digest,
         }
     )
-    return _sealed_e4_phase_permit(dict(response))
+    sealed = _sealed_e4_phase_permit(dict(response))
+    return E4PhasePermit(
+        sealed._canonical_envelope_bytes,
+        sealed._permit_digest,
+        {**dict(sealed._snapshot), "_test_authority": authority},
+        _E4_PERMIT_CONSTRUCTION_TOKEN,
+    )
 
 
 def _verify_e4_phase_permit_for_test(
@@ -498,7 +504,31 @@ def _verify_e4_phase_permit_for_test(
         )
     )
     response["canonical_envelope"] = encoded
-    return _sealed_e4_phase_permit(response)
+    sealed = _sealed_e4_phase_permit(response)
+    return E4PhasePermit(
+        sealed._canonical_envelope_bytes,
+        sealed._permit_digest,
+        {**dict(sealed._snapshot), "_test_authority": authority},
+        _E4_PERMIT_CONSTRUCTION_TOKEN,
+    )
+
+
+def _verify_e4_first_reservation_history_for_test(
+    *, canonical_candidate: bytes, canonical_envelope: bytes, canonical_journal: bytes,
+    authority: object, allow_test_seam: object,
+) -> dict[str, object]:
+    if (
+        allow_test_seam is not True or type(authority) is not _TestCompletionAuthority
+        or any(type(item) is not bytes for item in (canonical_candidate, canonical_envelope, canonical_journal))
+    ):
+        raise AuthorityDeploymentError("e4 first reservation history test seam is invalid")
+    return dict(authority.verify_e4_first_reservation_history({
+        "canonical_candidate": base64.b64encode(canonical_candidate).decode("ascii"),
+        "canonical_envelope": base64.b64encode(canonical_envelope).decode("ascii"),
+        "canonical_journal": base64.b64encode(canonical_journal).decode("ascii"),
+        "operation": "verify_e4_first_reservation_history",
+        "protocol": "stage-d-e4-phase-permit-wire-v1",
+    }))
 
 
 def _fixed_e4_authority_request(
@@ -599,6 +629,25 @@ def verify_e4_phase_permit(*, canonical_envelope: bytes) -> E4PhasePermit:
     return _sealed_e4_phase_permit(response)
 
 
+def verify_e4_first_reservation_history(
+    *, canonical_candidate: bytes, canonical_envelope: bytes, canonical_journal: bytes
+) -> dict[str, object]:
+    """Retrieve one fixed read-only first-reservation history proof."""
+
+    if any(type(item) is not bytes for item in (canonical_candidate, canonical_envelope, canonical_journal)):
+        raise AuthorityDeploymentError("e4 first reservation history inputs must be exact bytes")
+    authority = get_completion_authority()
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("fixed external Authority is unavailable")
+    return _fixed_e4_authority_request(authority, {
+        "canonical_candidate": base64.b64encode(canonical_candidate).decode("ascii"),
+        "canonical_envelope": base64.b64encode(canonical_envelope).decode("ascii"),
+        "canonical_journal": base64.b64encode(canonical_journal).decode("ascii"),
+        "operation": "verify_e4_first_reservation_history",
+        "protocol": "stage-d-e4-phase-permit-wire-v1",
+    })
+
+
 def _validate_production_binding(value: Mapping[str, object]) -> dict[str, object]:
     _require_exact_execution_tree(value)
     if type(value) is not dict or set(value) != _PRODUCTION_BINDING_FIELDS:
@@ -652,6 +701,15 @@ class _TestCompletionAuthority:
 
     def verify_e4_phase_permit(self, request: object) -> Mapping[str, object]:
         return self._ledger.verify_e4_phase_permit(request)
+
+    def prepare_e4_first_reservation(self, **values: object) -> Mapping[str, object]:
+        return self._ledger.prepare_e4_first_reservation(**values)  # type: ignore[arg-type]
+
+    def commit_e4_first_reservation(self, **values: object) -> Mapping[str, object]:
+        return self._ledger.commit_e4_first_reservation(**values)  # type: ignore[arg-type]
+
+    def verify_e4_first_reservation_history(self, request: object) -> Mapping[str, object]:
+        return self._ledger.verify_e4_first_reservation_history(request)
 
 
 def _canonical(value: Mapping[str, object]) -> bytes:
@@ -2759,6 +2817,7 @@ __all__ = [
     "publish_authority_execution_state",
     "issue_e4_phase_permit",
     "verify_e4_phase_permit",
+    "verify_e4_first_reservation_history",
     "validate_authority_execution_state",
     "validate_e4_authority_execution_state_v2",
     "verify_current_external_execution_anchor",

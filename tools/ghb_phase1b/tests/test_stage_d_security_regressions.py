@@ -98,6 +98,18 @@ class _ModelInvocationCounter:
 
 
 class StageDSecurityRegressionTests(unittest.TestCase):
+    def test_e4_permit_work_leaves_live_generation_on_e3(self) -> None:
+        from tools.ghb_phase1b import generation_contract
+
+        self.assertEqual(
+            generation_contract.LIVE_SOL_HIGH_GENERATION,
+            generation_contract.E3_SOL_HIGH_GENERATION,
+        )
+        self.assertNotEqual(
+            generation_contract.LIVE_SOL_HIGH_GENERATION,
+            generation_contract.E4_SOL_HIGH_GENERATION,
+        )
+
     def test_single_layer_mutations_fail_at_real_runtime_admission_with_closed_codes(self) -> None:
         def mutate_manifest(value: dict[str, object]) -> None:
             value["manifest"]["record_type"] = "stage_d_manifest_wrong"

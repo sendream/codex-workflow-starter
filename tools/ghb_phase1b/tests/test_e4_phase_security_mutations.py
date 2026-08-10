@@ -147,6 +147,11 @@ def _receipt(binding: EgressAttemptBindingV3) -> dict[str, object]:
 
 
 class E4PhaseSecurityMutationTests(unittest.TestCase):
+    def test_digest_only_object_cannot_cross_first_reservation_boundary(self) -> None:
+        forged = type("ForgedPermit", (), {"_permit_digest": "sha256:" + "a" * 64})()
+        with self.assertRaises(authorization.AuthorizationError):
+            authorization.validate_e4_first_reservation_permit(forged)
+
     def _assert_resigned_packet_envelope(
         self, packet: dict[str, object], expected_scope: str
     ) -> None:

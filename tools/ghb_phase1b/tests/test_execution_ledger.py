@@ -58,15 +58,21 @@ class ExecutionLedgerTests(unittest.TestCase):
                     authority=authority,
                     allow_test_seam=True,
                 )
-            first = ledger._reserve_first_e4_attempt_for_test(
-                phase_permit=permit,
-                lock_root=root,
-                ledger_root=root,
-                slot_id="slot-001",
-                evidence_root_digest="sha256:" + "6" * 64,
-                allow_test_seam=True,
-            )
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc),
+            ):
+                first = ledger._reserve_first_e4_attempt_for_test(
+                    phase_permit=permit,
+                    lock_root=root,
+                    ledger_root=root,
+                    slot_id="slot-001",
+                    evidence_root_digest="sha256:" + "6" * 64,
+                    allow_test_seam=True,
+                )
             self.assertEqual(first["attempt_ordinal"], 1)
+            self.assertRegex(first["history_proof_digest"], r"^sha256:[0-9a-f]{64}$")
             namespace = ledger._namespace(E4, "screen")
             intent = json.loads(
                 (root / f"{namespace}.first-reservation-intent.v1.json").read_text(

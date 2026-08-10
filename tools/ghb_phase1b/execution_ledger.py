@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import hashlib
 import json
@@ -1451,13 +1452,111 @@ def _reserve_first_e4_attempt(
         _publish_payload(root_fd, intent_name, intent_payload, replace=False)
     finally:
         os.close(root_fd)
+    authority = snapshot.get("_test_authority") if test_seam else None
+    candidate_payload: bytes | None = None
+    journal_payload: bytes | None = None
+    if authority is not None:
+        intent_digest = "sha256:" + hashlib.sha256(intent_payload).hexdigest()
+        core = {
+            "evidence_root_digest": evidence_root_digest,
+            "first_reservation_intent_digest": intent_digest,
+            "permit_digest": phase_permit._permit_digest,
+            "record_type": "stage_d_e4_first_reservation_core_v1",
+            "schema_version": 1,
+            "slot_id": slot_id,
+            "transition_kind": "reserve_first_e4_attempt",
+        }
+        core_digest = "sha256:" + hashlib.sha256(_canonical(core)).hexdigest()
+        prepared = authority.prepare_e4_first_reservation(
+            canonical_envelope=phase_permit._canonical_envelope_bytes,
+            first_reservation_intent_digest=intent_digest,
+            core_digest=core_digest,
+        )
+        marker = {
+            "authority_expected_previous_head": body["authority_current_head"],
+            "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+            "authority_reserved_next_head": prepared["reserved_next_head"],
+            "core_digest": core_digest,
+            "first_reservation_intent_digest": intent_digest,
+            "issue_event_digest": envelope["issue_event_digest"],
+            "permit_digest": phase_permit._permit_digest,
+            "permit_envelope_bytes_digest": "sha256:" + hashlib.sha256(phase_permit._canonical_envelope_bytes).hexdigest(),
+            "record_type": "stage_d_e4_phase_permit_consume_marker_v1",
+            "schema_version": 1,
+            "self_digest": "",
+            "single_use_nonce_digest": intent["single_use_nonce_digest"],
+            "status": "consumed-before-authority-commit",
+        }
+        marker_body = dict(marker)
+        marker_body.pop("self_digest")
+        marker["self_digest"] = "sha256:" + hashlib.sha256(_canonical(marker_body)).hexdigest()
+        marker_payload = _canonical(marker)
+        candidate = {
+            "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+            "candidate_digest": "",
+            "core_digest": core_digest,
+            "expected_previous_head": body["authority_current_head"],
+            "first_reservation_intent_digest": intent_digest,
+            "issue_event_digest": envelope["issue_event_digest"],
+            "permit_digest": phase_permit._permit_digest,
+            "prepare_token_digest": prepared["prepare_token_digest"],
+            "reserved_next_head": prepared["reserved_next_head"],
+        }
+        candidate_body = dict(candidate)
+        candidate_body.pop("candidate_digest")
+        candidate["candidate_digest"] = "sha256:" + hashlib.sha256(_canonical(candidate_body)).hexdigest()
+        candidate_payload = _canonical(candidate)
+        empty_digest = "sha256:" + hashlib.sha256(b"").hexdigest()
+        journal = {
+            "active_state_before_bytes_digest": intent["active_state_before_bytes_digest"],
+            "authority_expected_previous_head": body["authority_current_head"],
+            "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+            "authority_prepare_token_digest": prepared["prepare_token_digest"],
+            "authority_reserved_next_head": prepared["reserved_next_head"],
+            "candidate_digest": candidate["candidate_digest"],
+            "commit_event_digest": None,
+            "committed_at_utc": None,
+            "core_digest": core_digest,
+            "final_active_state_bytes_digest": empty_digest,
+            "final_ledger_head_bytes_digest": empty_digest,
+            "final_ledger_history_bytes_digest": empty_digest,
+            "final_ledger_snapshot_bytes_digest": empty_digest,
+            "final_lock_bytes_digest": empty_digest,
+            "first_reservation_intent_digest": intent_digest,
+            "issue_event_digest": envelope["issue_event_digest"],
+            "journal_state": "marker-planned",
+            "ledger_before_bytes_digest": intent["ledger_before_bytes_digest"],
+            "lock_before_bytes_digest": intent["lock_before_bytes_digest"],
+            "permit_consume_marker_bytes_digest": "sha256:" + hashlib.sha256(marker_payload).hexdigest(),
+            "permit_consume_marker_self_digest": marker["self_digest"],
+            "permit_digest": phase_permit._permit_digest,
+            "permit_envelope_bytes_digest": intent["permit_envelope_bytes_digest"],
+            "publication_bitmap": {},
+            "record_type": "stage_d_e4_first_reservation_journal_v1",
+            "schema_version": 1,
+            "self_digest": "",
+            "single_use_nonce_digest": intent["single_use_nonce_digest"],
+        }
+        journal_body = dict(journal)
+        journal_body.pop("self_digest")
+        journal["self_digest"] = "sha256:" + hashlib.sha256(_canonical(journal_body)).hexdigest()
+        journal_payload = _canonical(journal)
+        root_fd = _open_private_root(ledger_root)
+        try:
+            _publish_payload(root_fd, f"{namespace}.first-reservation-journal.v1.json", journal_payload, replace=False)
+            _publish_payload(root_fd, f"{namespace}.phase-permit-consume-marker.v1.json", marker_payload, replace=False)
+        finally:
+            os.close(root_fd)
+        committed = authority.commit_e4_first_reservation(
+            prepare_token=prepared["prepare_token"], candidate=candidate
+        )
     bind_execution_phase_permit(
         root=ledger_root,
         experiment_generation=generation,
         authorization_phase=phase,
         permit_digest=phase_permit._permit_digest,
     )
-    return reserve_attempt(
+    reserved = reserve_attempt(
         root=ledger_root,
         experiment_generation=generation,
         authorization_phase=phase,
@@ -1466,6 +1565,40 @@ def _reserve_first_e4_attempt(
         evidence_root_digest=evidence_root_digest,
         _first_reservation_capability=_FIRST_E4_RESERVATION_CAPABILITY,
     )
+    if authority is not None and candidate_payload is not None and journal_payload is not None:
+        root_fd = _open_private_root(ledger_root)
+        try:
+            name = f"{namespace}.json"
+            final_state, final_snapshot = _read_canonical_file(root_fd, name)
+            history_name, _snapshot, head_name, head_payload = _state_artifact_payloads(name, final_state)
+            history_payload = _read_named_payload(root_fd, history_name) or b""
+            journal = json.loads(journal_payload.decode("utf-8"))
+            journal.update(
+                commit_event_digest=committed["commit_event_digest"],
+                committed_at_utc=committed["committed_at_utc"],
+                final_ledger_head_bytes_digest="sha256:" + hashlib.sha256(head_payload).hexdigest(),
+                final_ledger_history_bytes_digest="sha256:" + hashlib.sha256(history_payload).hexdigest(),
+                final_ledger_snapshot_bytes_digest="sha256:" + hashlib.sha256(final_snapshot).hexdigest(),
+                journal_state="finalized",
+                publication_bitmap={"ledger": True, "marker": True},
+                self_digest="",
+            )
+            journal_body = dict(journal)
+            journal_body.pop("self_digest")
+            journal["self_digest"] = "sha256:" + hashlib.sha256(_canonical(journal_body)).hexdigest()
+            journal_payload = _canonical(journal)
+            _publish_payload(root_fd, f"{namespace}.first-reservation-journal.v1.json", journal_payload, replace=True)
+        finally:
+            os.close(root_fd)
+        history = authority.verify_e4_first_reservation_history({
+            "canonical_candidate": base64.b64encode(candidate_payload).decode("ascii"),
+            "canonical_envelope": base64.b64encode(phase_permit._canonical_envelope_bytes).decode("ascii"),
+            "canonical_journal": base64.b64encode(journal_payload).decode("ascii"),
+            "operation": "verify_e4_first_reservation_history",
+            "protocol": "stage-d-e4-phase-permit-wire-v1",
+        })
+        reserved = {**reserved, "history_proof_digest": history["history_proof_digest"]}
+    return reserved
 
 
 def reserve_first_e4_attempt(

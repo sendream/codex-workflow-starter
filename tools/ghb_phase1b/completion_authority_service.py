@@ -107,6 +107,18 @@ _TRANSITION_KINDS = frozenset(
         "handoff_canary_to_screen",
     }
 )
+_E4_FIRST_COMMIT_FIELDS = frozenset(
+    {
+        "authority_prepare_record_digest", "candidate_digest", "committed_at_utc",
+        "core_digest", "event", "expected_previous_head",
+        "first_reservation_intent_digest", "issue_event_digest", "permit_digest",
+        "prepare_token_digest", "previous_digest", "record_digest", "record_type",
+        "reserved_next_head", "schema_version", "transition_kind",
+    }
+)
+_E4_HISTORY_REQUEST_FIELDS = frozenset(
+    {"canonical_candidate", "canonical_envelope", "canonical_journal", "operation", "protocol"}
+)
 _E4_DUAL_LEDGER_HANDOFF_FIELDS = frozenset(
     {
         "experiment_generation",
@@ -491,6 +503,7 @@ class CompletionAuthorityLedger:
         self._execution_prepares: dict[str, dict[str, object]] = {}
         self._execution_tokens: dict[str, dict[str, object]] = {}
         self._phase_permit_issues: dict[tuple[str, str, str], dict[str, object]] = {}
+        self._first_reservation_commits: dict[str, dict[str, object]] = {}
         self._attestation_challenges: dict[str, dict[str, str]] = {}
         self._ensure_parent()
         with self._serialized():
@@ -527,6 +540,7 @@ class CompletionAuthorityLedger:
         self._execution_prepares = {}
         self._execution_tokens = {}
         self._phase_permit_issues = {}
+        self._first_reservation_commits = {}
 
     @staticmethod
     def _validate_private_regular_fd(fd: int, path: Path, label: str) -> tuple[int, int]:
@@ -618,6 +632,9 @@ class CompletionAuthorityLedger:
         if event.get("record_type") == "stage_d_e4_phase_permit_issue_event_v1":
             self._apply_phase_permit_issue_event(event)
             return
+        if event.get("record_type") == "stage_d_e4_first_reservation_commit_event_v1":
+            self._apply_first_reservation_commit_event(event)
+            return
         if event.get("event") in {"execution_anchor_prepare", "execution_anchor_commit"}:
             self._apply_execution_event(event)
             return
@@ -661,6 +678,49 @@ class CompletionAuthorityLedger:
             state["state"] = "aborted"
         else:
             raise AuthorityProtocolError("ledger event type is invalid")
+
+    def _apply_first_reservation_commit_event(self, event: Mapping[str, object]) -> None:
+        if set(event) != _E4_FIRST_COMMIT_FIELDS:
+            raise AuthorityProtocolError("e4 first reservation commit fields are not closed")
+        if (
+            event.get("event") != "commit_e4_first_reservation"
+            or event.get("record_type") != "stage_d_e4_first_reservation_commit_event_v1"
+            or event.get("schema_version") != 1
+            or event.get("transition_kind") != "reserve_first_e4_attempt"
+        ):
+            raise AuthorityProtocolError("e4 first reservation commit identity is invalid")
+        for field in _E4_FIRST_COMMIT_FIELDS - {
+            "committed_at_utc", "event", "record_type", "schema_version", "transition_kind"
+        }:
+            if event.get(field) is not None and (
+                type(event.get(field)) is not str or _DIGEST.fullmatch(str(event[field])) is None
+            ):
+                raise AuthorityProtocolError("e4 first reservation commit digest is invalid")
+        committed_at = _parse_whole_utc(event.get("committed_at_utc"))
+        issue = next(
+            (item for item in self._phase_permit_issues.values() if item["record_digest"] == event["issue_event_digest"]),
+            None,
+        )
+        prepared = self._execution_tokens.get(str(event["prepare_token_digest"]))
+        if (
+            issue is None
+            or prepared is None
+            or prepared["state"] != "prepared"
+            or prepared["expected_previous_head"] != event["expected_previous_head"]
+            or prepared["reserved_next_head"] != event["reserved_next_head"]
+            or prepared["core_digest"] != event["core_digest"]
+            or prepared["authority_prepare_record_digest"] != event["authority_prepare_record_digest"]
+            or self._execution_head != event["expected_previous_head"]
+            or not _parse_whole_utc(issue["issued_at_utc"]) <= committed_at <= _parse_whole_utc(issue["authorization_binding"]["expires_at_utc"])
+        ):
+            raise AuthorityProtocolError("e4 first reservation commit history diverged")
+        permit_digest = _digest(self._permit_envelope_from_event(issue)[1])
+        if permit_digest != event["permit_digest"]:
+            raise AuthorityProtocolError("e4 first reservation permit binding drifted")
+        prepared["state"] = "committed"
+        prepared["candidate_digest"] = event["candidate_digest"]
+        self._execution_head = str(event["reserved_next_head"])
+        self._first_reservation_commits[str(event["permit_digest"])] = dict(event)
 
     def _apply_phase_permit_issue_event(self, event: Mapping[str, object]) -> None:
         if set(event) != _E4_PERMIT_EVENT_FIELDS:
@@ -1029,6 +1089,212 @@ class CompletionAuthorityLedger:
                 "permit_digest": permit_digest,
                 "status": "verified",
                 "verified": True,
+            }
+
+    def prepare_e4_first_reservation(
+        self,
+        *,
+        canonical_envelope: bytes,
+        first_reservation_intent_digest: str,
+        core_digest: str,
+    ) -> dict[str, object]:
+        """Reserve one execution head for the unique ordinal-one permit consume."""
+
+        if (
+            type(canonical_envelope) is not bytes
+            or any(type(item) is not str or _DIGEST.fullmatch(item) is None for item in (
+                first_reservation_intent_digest, core_digest
+            ))
+        ):
+            raise AuthorityProtocolError("e4 first reservation prepare input is invalid")
+        try:
+            envelope = json.loads(canonical_envelope.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityProtocolError("e4 first reservation envelope is invalid") from error
+        if type(envelope) is not dict or _canonical(envelope) != canonical_envelope:
+            raise AuthorityProtocolError("e4 first reservation envelope is not canonical")
+        permit_digest = _digest(canonical_envelope)
+        issue_digest = envelope.get("issue_event_digest")
+        with self._serialized():
+            issue = next(
+                (item for item in self._phase_permit_issues.values() if item["record_digest"] == issue_digest),
+                None,
+            )
+            if issue is None or self._permit_envelope_from_event(issue)[1] != canonical_envelope:
+                raise AuthorityProtocolError("e4 first reservation issue history is unknown")
+            previous = str(issue["issue_head"])
+            if previous != self._execution_head:
+                raise AuthorityProtocolError("e4 first reservation Authority head drifted")
+            binding = (previous + "\0" + permit_digest + "\0" + first_reservation_intent_digest + "\0" + core_digest).encode("ascii")
+            token = hmac.new(self._secret, b"e4-first-reservation-prepare\0" + binding, hashlib.sha256).hexdigest()
+            token_digest = _digest(token.encode("ascii"))
+            reserved = _digest(hmac.new(self._secret, b"e4-first-reservation-head\0" + binding, hashlib.sha256).digest())
+            replay = self._execution_prepares.get(previous)
+            if replay is not None:
+                if replay["core_digest"] != core_digest or replay["prepare_token_digest"] != token_digest:
+                    raise AuthorityProtocolError("e4 first reservation prepare replay drifted")
+                record_digest = replay["authority_prepare_record_digest"]
+            else:
+                self._append({
+                    "record_type": "ghb-authority-ledger-event-v1",
+                    "event": "execution_anchor_prepare",
+                    "expected_previous_head": previous,
+                    "reserved_next_head": reserved,
+                    "core_digest": core_digest,
+                    "prepare_token_digest": token_digest,
+                    "lock_before_bytes_digest": first_reservation_intent_digest,
+                    "ledger_before_bytes_digest": permit_digest,
+                    "transition_kind": "reserve_attempt",
+                })
+                record_digest = self._last_digest
+                state = {
+                    "expected_previous_head": previous, "reserved_next_head": reserved,
+                    "core_digest": core_digest, "prepare_token_digest": token_digest,
+                    "authority_prepare_record_digest": record_digest, "state": "prepared",
+                    "candidate_digest": None, "lock_before_bytes_digest": first_reservation_intent_digest,
+                    "ledger_before_bytes_digest": permit_digest, "transition_kind": "reserve_attempt",
+                }
+                self._execution_prepares[previous] = state
+                self._execution_tokens[token_digest] = state
+            return {
+                "authority_prepare_record_digest": record_digest,
+                "prepare_token": token,
+                "prepare_token_digest": token_digest,
+                "reserved_next_head": reserved,
+            }
+
+    def commit_e4_first_reservation(
+        self, *, prepare_token: str, candidate: object
+    ) -> dict[str, object]:
+        """Append the exact commit event only while the issued permit is valid."""
+
+        fields = {
+            "authority_prepare_record_digest", "candidate_digest", "core_digest",
+            "expected_previous_head", "first_reservation_intent_digest", "issue_event_digest",
+            "permit_digest", "prepare_token_digest", "reserved_next_head",
+        }
+        if (
+            type(prepare_token) is not str
+            or re.fullmatch(r"[0-9a-f]{64}", prepare_token) is None
+            or type(candidate) is not dict
+            or set(candidate) != fields
+            or any(type(value) is not str or _DIGEST.fullmatch(value) is None for value in candidate.values())
+        ):
+            raise AuthorityProtocolError("e4 first reservation candidate is invalid")
+        token_digest = _digest(prepare_token.encode("ascii"))
+        if candidate["prepare_token_digest"] != token_digest:
+            raise AuthorityProtocolError("e4 first reservation token drifted")
+        with self._serialized():
+            replay = self._first_reservation_commits.get(str(candidate["permit_digest"]))
+            if replay is not None:
+                if replay["candidate_digest"] != candidate["candidate_digest"]:
+                    raise AuthorityProtocolError("e4 first reservation commit replay drifted")
+                return self._execution_anchor_current_unlocked()
+            state = self._execution_tokens.get(token_digest)
+            issue = next(
+                (item for item in self._phase_permit_issues.values() if item["record_digest"] == candidate["issue_event_digest"]),
+                None,
+            )
+            now = _utc_now().astimezone(timezone.utc).replace(microsecond=0)
+            if (
+                state is None or state["state"] != "prepared" or issue is None
+                or state["expected_previous_head"] != candidate["expected_previous_head"]
+                or state["reserved_next_head"] != candidate["reserved_next_head"]
+                or state["core_digest"] != candidate["core_digest"]
+                or state["authority_prepare_record_digest"] != candidate["authority_prepare_record_digest"]
+                or self._execution_head != candidate["expected_previous_head"]
+                or _digest(self._permit_envelope_from_event(issue)[1]) != candidate["permit_digest"]
+                or not _parse_whole_utc(issue["issued_at_utc"]) <= now <= _parse_whole_utc(issue["authorization_binding"]["expires_at_utc"])
+            ):
+                raise AuthorityProtocolError("e4 first reservation commit is invalid")
+            body = {
+                "authority_prepare_record_digest": candidate["authority_prepare_record_digest"],
+                "candidate_digest": candidate["candidate_digest"],
+                "committed_at_utc": _utc_timestamp(now),
+                "core_digest": candidate["core_digest"],
+                "event": "commit_e4_first_reservation",
+                "expected_previous_head": candidate["expected_previous_head"],
+                "first_reservation_intent_digest": candidate["first_reservation_intent_digest"],
+                "issue_event_digest": candidate["issue_event_digest"],
+                "permit_digest": candidate["permit_digest"],
+                "prepare_token_digest": candidate["prepare_token_digest"],
+                "record_type": "stage_d_e4_first_reservation_commit_event_v1",
+                "reserved_next_head": candidate["reserved_next_head"],
+                "schema_version": 1,
+                "transition_kind": "reserve_first_e4_attempt",
+            }
+            self._append(body)
+            state["state"] = "committed"
+            state["candidate_digest"] = candidate["candidate_digest"]
+            self._execution_head = str(candidate["reserved_next_head"])
+            committed = {**body, "previous_digest": None, "record_digest": self._last_digest}
+            self._first_reservation_commits[str(candidate["permit_digest"])] = committed
+            return {
+                **self._execution_anchor_current_unlocked(),
+                "commit_event_digest": self._last_digest,
+                "committed_at_utc": body["committed_at_utc"],
+            }
+
+    def verify_e4_first_reservation_history(self, request: object) -> dict[str, object]:
+        """Rebuild one proof from the private append-only histories without mutation."""
+
+        if type(request) is not dict or set(request) != _E4_HISTORY_REQUEST_FIELDS:
+            raise AuthorityProtocolError("e4 first reservation history request fields are not closed")
+        if request["operation"] != "verify_e4_first_reservation_history" or request["protocol"] != _E4_PERMIT_PROTOCOL:
+            raise AuthorityProtocolError("e4 first reservation history request is invalid")
+        decoded: dict[str, bytes] = {}
+        for field in ("canonical_candidate", "canonical_envelope", "canonical_journal"):
+            try:
+                if type(request[field]) is not str:
+                    raise ValueError
+                decoded[field] = base64.b64decode(request[field], validate=True)
+                value = json.loads(decoded[field].decode("utf-8"))
+                if type(value) is not dict or _canonical(value) != decoded[field]:
+                    raise ValueError
+            except (ValueError, UnicodeError, json.JSONDecodeError) as error:
+                raise AuthorityProtocolError("e4 first reservation history bytes are invalid") from error
+        candidate = json.loads(decoded["canonical_candidate"])
+        envelope = json.loads(decoded["canonical_envelope"])
+        with self._serialized():
+            permit_digest = _digest(decoded["canonical_envelope"])
+            event = self._first_reservation_commits.get(permit_digest)
+            issue = next((item for item in self._phase_permit_issues.values() if item["record_digest"] == envelope.get("issue_event_digest")), None)
+            if event is None or issue is None or any(event.get(field) != candidate.get(field) for field in (
+                "authority_prepare_record_digest", "candidate_digest", "core_digest", "expected_previous_head",
+                "first_reservation_intent_digest", "issue_event_digest", "permit_digest", "reserved_next_head",
+            )) or self._execution_head != event["reserved_next_head"]:
+                raise AuthorityProtocolError("e4 first reservation history diverged")
+            binding = issue["authorization_binding"]
+            proof = {
+                "authority_audit_ledger_head": self._head_digest_unlocked(),
+                "authority_current_execution_head": self._execution_head,
+                "authority_prepare_record_digest": event["authority_prepare_record_digest"],
+                "authorization_binding_digest": _digest(_canonical(binding)),
+                "authorization_phase": binding["authorization_phase"],
+                "candidate_bytes_digest": _digest(decoded["canonical_candidate"]),
+                "candidate_digest": event["candidate_digest"],
+                "commit_event_digest": event["record_digest"],
+                "committed_at_utc": event["committed_at_utc"],
+                "core_digest": event["core_digest"],
+                "envelope_bytes_digest": _digest(decoded["canonical_envelope"]),
+                "expected_previous_head": event["expected_previous_head"],
+                "experiment_generation": binding["experiment_generation"],
+                "first_reservation_intent_digest": event["first_reservation_intent_digest"],
+                "issue_event_digest": event["issue_event_digest"],
+                "journal_bytes_digest": _digest(decoded["canonical_journal"]),
+                "permit_digest": event["permit_digest"],
+                "record_type": "stage_d_e4_first_reservation_history_proof_v1",
+                "reserved_next_head": event["reserved_next_head"],
+                "schema_version": 1,
+                "verified": True,
+            }
+            proof_bytes = _canonical(proof)
+            return {
+                "algorithm": self.algorithm, "authority_id": self.authority_id,
+                "canonical_history_proof": base64.b64encode(proof_bytes).decode("ascii"),
+                "commit_event_digest": event["record_digest"], "committed_at_utc": event["committed_at_utc"],
+                "history_proof_digest": _digest(proof_bytes), "key_id": self.key_id,
+                "ledger_head": self._head_digest_unlocked(), "status": "verified",
             }
 
     def execution_anchor_prepare(
@@ -1545,13 +1811,15 @@ class CompletionAuthorityServer:
             raise AuthorityProtocolError("request protocol is invalid")
         operation = request.get("operation")
         if request.get("protocol") == _E4_PERMIT_PROTOCOL and operation in {
-            "issue_e4_phase_permit", "verify_e4_phase_permit"
+            "issue_e4_phase_permit", "verify_e4_phase_permit",
+            "verify_e4_first_reservation_history",
         }:
-            result = (
-                self.ledger.issue_e4_phase_permit(request)
-                if operation == "issue_e4_phase_permit"
-                else self.ledger.verify_e4_phase_permit(request)
-            )
+            if operation == "issue_e4_phase_permit":
+                result = self.ledger.issue_e4_phase_permit(request)
+            elif operation == "verify_e4_phase_permit":
+                result = self.ledger.verify_e4_phase_permit(request)
+            else:
+                result = self.ledger.verify_e4_first_reservation_history(request)
             connection.sendall(_canonical(result) + b"\n")
             return
         if request.get("protocol") != "ghb-completion-authority-v1":

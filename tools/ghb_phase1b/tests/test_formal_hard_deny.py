@@ -54,6 +54,15 @@ def formal_permit() -> live_boundary.LiveRunPermit:
 
 
 class FormalHardDenyTests(unittest.TestCase):
+    def test_e4_phase_permit_protocol_does_not_create_a_formal_entrypoint(self) -> None:
+        with self.assertRaises(coordinator.CoordinatorError) as raised:
+            coordinator.run_formal(
+                manifest=coordinator_manifest(),
+                adapter=object(),  # type: ignore[arg-type]
+                output_root=Path("/tmp/unused-stage-d-formal"),
+            )
+        self.assertEqual(str(raised.exception), FORMAL_DENIAL)
+
     def test_run_formal_denies_before_bundle_adapter_ledger_and_process(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

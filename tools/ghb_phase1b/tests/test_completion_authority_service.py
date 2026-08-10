@@ -106,6 +106,96 @@ def _execution_candidate(previous: str, prepared: dict[str, object], core: dict[
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_e4_first_commit_event_and_history_proof_are_exact_and_commit_time_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "ledger.jsonl"
+            ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            request = {
+                "authority_contract_digest": "sha256:" + "1" * 64,
+                "authority_current_head": head,
+                "authorization_phase": "screen",
+                "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:15:00Z",
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "ledger_header_digest": "sha256:" + "4" * 64,
+                "operation": "issue_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": "sha256:" + "5" * 64,
+            }
+            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc)):
+                issued = ledger.issue_e4_phase_permit(request)
+            envelope = base64.b64decode(issued["canonical_envelope"])
+            prepared = ledger.prepare_e4_first_reservation(
+                canonical_envelope=envelope,
+                first_reservation_intent_digest="sha256:" + "6" * 64,
+                core_digest="sha256:" + "7" * 64,
+            )
+            candidate = {
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "candidate_digest": "sha256:" + "8" * 64,
+                "core_digest": "sha256:" + "7" * 64,
+                "expected_previous_head": head,
+                "first_reservation_intent_digest": "sha256:" + "6" * 64,
+                "issue_event_digest": issued["issue_event_digest"],
+                "permit_digest": issued["permit_digest"],
+                "prepare_token_digest": prepared["prepare_token_digest"],
+                "reserved_next_head": prepared["reserved_next_head"],
+            }
+            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
+                committed = ledger.commit_e4_first_reservation(
+                    prepare_token=prepared["prepare_token"], candidate=candidate
+                )
+            event = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(tuple(event), tuple(sorted(event)))
+            self.assertEqual(event["record_type"], "stage_d_e4_first_reservation_commit_event_v1")
+            self.assertEqual(event["transition_kind"], "reserve_first_e4_attempt")
+            self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
+            ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            proof_response = ledger.verify_e4_first_reservation_history({
+                "canonical_candidate": base64.b64encode(json.dumps(candidate, sort_keys=True, separators=(",", ":")).encode()).decode(),
+                "canonical_envelope": issued["canonical_envelope"],
+                "canonical_journal": base64.b64encode(b'{"record_type":"stage_d_e4_first_reservation_journal_v1"}').decode(),
+                "operation": "verify_e4_first_reservation_history",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+            })
+            proof = json.loads(base64.b64decode(proof_response["canonical_history_proof"]))
+            self.assertEqual(proof["record_type"], "stage_d_e4_first_reservation_history_proof_v1")
+            self.assertTrue(proof["verified"])
+            self.assertNotIn("history_proof_digest", proof)
+
+    def test_e4_first_commit_after_expiry_is_terminal_and_head_preserving(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(Path(raw) / "ledger.jsonl", secret=b"authority-test-secret")
+            head = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            request = {
+                "authority_contract_digest": "sha256:" + "1" * 64, "authority_current_head": head,
+                "authorization_phase": "screen", "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:15:00Z", "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64, "ledger_header_digest": "sha256:" + "4" * 64,
+                "operation": "issue_e4_phase_permit", "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": "sha256:" + "5" * 64,
+            }
+            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc)):
+                issued = ledger.issue_e4_phase_permit(request)
+            prepared = ledger.prepare_e4_first_reservation(
+                canonical_envelope=base64.b64decode(issued["canonical_envelope"]),
+                first_reservation_intent_digest="sha256:" + "6" * 64,
+                core_digest="sha256:" + "7" * 64,
+            )
+            candidate = {
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"], "candidate_digest": "sha256:" + "8" * 64,
+                "core_digest": "sha256:" + "7" * 64, "expected_previous_head": head,
+                "first_reservation_intent_digest": "sha256:" + "6" * 64, "issue_event_digest": issued["issue_event_digest"],
+                "permit_digest": issued["permit_digest"], "prepare_token_digest": prepared["prepare_token_digest"],
+                "reserved_next_head": prepared["reserved_next_head"],
+            }
+            with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 16, tzinfo=timezone.utc)):
+                with self.assertRaises(AuthorityProtocolError):
+                    ledger.commit_e4_first_reservation(prepare_token=prepared["prepare_token"], candidate=candidate)
+            self.assertEqual(ledger.execution_anchor_current()["current_external_monotonic_head"], head)
+
     def test_e4_phase_permit_issue_is_durable_replayable_and_head_preserving(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             path = Path(raw) / "ledger.jsonl"

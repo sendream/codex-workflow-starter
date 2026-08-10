@@ -34,6 +34,11 @@ class BehaviorMapping(Mapping[str, object]):
 
 
 class ExternalExecutionLockTests(unittest.TestCase):
+    def test_e4_first_reservation_does_not_open_global_generation_lock(self) -> None:
+        lock = self._module()
+        with self.assertRaises(lock.ExternalExecutionLockError):
+            lock.assert_generation_execution_allowed(E4)
+
     def _module(self):
         try:
             return importlib.import_module("tools.ghb_phase1b.external_execution_lock")
