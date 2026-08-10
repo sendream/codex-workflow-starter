@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：plan `eaf84d4` final-reviewed Spec/Quality PASS `0/0/0`；Task8.7 local-only authorized/in progress；Task8.8/9 and external/Authority/model blocked；model calls=0
+- Authority：Task8.7 through `8a125c1` complete with user-accepted final evidence/additional-review waiver；Task8.8 local-only authorized/in progress；Task9 and external/Authority/model blocked；model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -36,9 +36,9 @@
 | F130 | Task9 tracked freeze artifact 若写入其自身 staged/tree/commit OID，artifact bytes 会改变目标 tree，形成无 fixed point 的 Git 自引用 | S0 | closed in docs fix round3 | Task9 exact eight fields只增加既有reviewed baseline commit/tree；仍拒绝Task9 own identity；postcommit ignored report仅handoff；Task10 child绑定parent freeze |
 | F131 | 根 stop clauses 仍保留已撤销的 launcher/CPython/FIFO/10+3 合同，造成 current authority stale | S2 | closed in docs fix round3 | 改为 exact 11 `100644 blob` owners、8+3 canonical、non-self-referential freeze、Task10 second implementation 与 API/CLI/launcher absent |
 | F132 | round3 payload 只有 closure/selector records+digests，无法证明 baseline closure 来自 exact reviewed Task8.6 implementation commit tree | S1 | closed / docs independent max review PASS `0/0/0` at `797a420` | Task9 exact eight fields新增 baseline commit/tree；验证 review target、`commit^{tree}`与closure/tree；Task10再次提取并复验 |
-| F133 | 首次Task9尝试只切public selectors，但auth→manifest→boundary→coordinator→adapter/egress/readiness/canary实际仍是e3/legacy downstream | S0 | plan fix in progress | Task8.7在LIVE=e3下按exact allowlists完整准备e4 production candidate，先full GREEN与独立review再切alias |
-| F134 | 旧8 immutable集合把adapter/transport_canary当作不得变更，但它们恰需迁移到V3/ledger/canary-v3+receipt-v2 | S1 | plan fix in progress | 先在Task8.7迁移，Task8.8再以迁移后tree重新裁决相同cardinality 8+3；不复用旧blob equality |
-| F135 | route/readiness/receipt historical parsers仍通过LIVE解释generation，直接切LIVE会破坏e3 historical binding | S1 | plan fix in progress | Task8.7显式固定historical e3，新增e4 candidate v3 readers/records，Task9只切public live alias |
+| F133 | 首次Task9尝试只切public selectors，但downstream仍是e3/legacy | S0 | closed `8a125c1` | Task8.7在LIVE=e3下完成exact41 downstream candidate；Task8.8先refreeze再允许Task9 |
+| F134 | 旧8 immutable集合包含Task8.7需迁移的owners | S1 | closed `8a125c1` | Task8.8从迁移后tree重新裁决8+3，不复用旧e8356 equality |
+| F135 | historical parsers通过LIVE解释generation会破坏e3 binding | S1 | closed `8a125c1` | historical e3与e4 candidate v3 reader/records已拆分，LIVE仍e3 |
 | F136 | 旧Task9禁止修改`test_frozen_inputs.py`却调用尚不存在的freeze test methods，无法形成真实RED gate | S1 | plan fix in progress | Task9在final selector edit前可选择修改该module或新增独立freeze module，exact one choice，并先证明RED |
 | F137 | 失败Task9 attempt仅有uncommitted tree；focused 145 green但full suite为44 failures+158 errors，不能形成freeze baseline | S0 | reverted / no accepted implementation | apply_patch已回退，未提交；e4可按Task8.7/8.8重新stage，无需虚构e5 |
 | F138 | active `recover_orphan_attempts()`调用无Authority transition kind，release后会退化为local-only mutation且不可证明exact-once replay | S1 | docs fix round1 | Task8.7纳入ledger/deployment/service三owner，按ordinal逐个`recover_orphan_attempt` transaction，绑定attempt/recovery epoch并闭合crash/replay |
@@ -55,7 +55,7 @@
 | F149 | round1把first-reservation digest定义为含`previous/reserved/core_digest`的post-prepare tuple，同时又要求core携带该digest，形成无fixed point的core↔digest循环 | S1 | design closed/user-approved；plan review pending | exact pre-prepare `stage_d_e4_first_reservation_intent_v1`只含head-free known inputs；intent→core→prepare previous/reserved→candidate/marker/state/ledger→commit event→proof单向，后级digest不反写 |
 | F150 | round1只在issue/verify或first-owner早期检查permit window，prepare后到Authority commit前过期仍可推进execution head | S1 | design closed/user-approved；plan review pending | fixed commit在serialized lock内从private issue-event ledger重建permit，用Authority UTC clock强制`issued<=committed<=expires`；closed commit event/proof绑定digest+time，已commit后过期恢复只验historical committed time |
 | F151 | round2仍有三处把ordinal=1的exact first-reservation transition写成generic `reserve_attempt`，可把专用commit-event/permit/window-history分支误接到通用预留路径 | S2 | design fixed at `903deff` and user-approved；plan review pending | ordinal=1唯一kind=`reserve_first_e4_attempt`；generic `reserve_attempt`只允许已绑定permit/event的后续bound ordinal/replacement，且不得生成或接受first commit event、permit bind或window/history proof |
-| F152 | 用户批准的design与旧active plan不一致：旧Task14预签H0 permit，且无issue event、head-free intent、commit event/history proof的TDD步骤 | S2 | active plan rewritten；fresh `0/0/0` review pending | Task8.7 exact18/23实现全协议；8.8 exact11 refreeze；9仅六selector；12–15严格按C1/H0→H1→H2顺序且逐gate blocked |
+| F152 | 用户批准的design与旧active plan不一致 | S2 | closed `eaf84d4` | rewritten plan覆盖Task8.7 exact18/23、Task8.8 exact11、Task9六selector及Task12–15顺序gate |
 | F153 | `6051bfb`未冻结fresh unique40 schedule与两phase header | S1 | closed `eaf84d4` | Task9 fresh重建Task4 candidate；closed artifacts绑定caps/prior/phase IDs/null permits；Task12只消费这些 |
 | F154 | plan把commit event/time反向绑定precommit bytes | S1 | closed `eaf84d4` | precommit只绑定intent/core/heads；commit单向引用；postcommit proof/receipt才引用event/time |
 | F155 | Task8.8把11 owners误写成alphabetic order | S1 | closed `eaf84d4` | closure用literal owner order；仅3-selector change array lexicographic |
@@ -121,6 +121,7 @@
 | D65 | 用户书面批准`903deff` design后，active plan按writing-plans改为逐Task exact files/interfaces、RED/run/minimal GREEN/verify/commit；plan review不授权runtime | 把closed protocol转成可审查执行序列，同时保持Task8.7/8.8/9及external gates分离 |
 | D66 | 接受`6051bfb` review `0/4/3`并仅做exact-five docs fix；Task9冻结fresh schedule/headers，first-reserve保持单向DAG，Task8.8恢复literal owner order，Authority issue复用单一crash-safe append TCB | 关闭H1–H4/M1–M3且不扩大runtime/external authority |
 | D67 | `eaf84d4` final plan review Spec/Quality PASS、`0/0/0`后仅授权Task8.7 local-only implementation | plan authority不推导Task8.8/9或任何external/Authority/model权限 |
+| D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
 
 ## Current Blockers
 
@@ -140,7 +141,7 @@
   fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
 - Task 8.6 implementation commit `7b1c335` 与 fix `e8356e56` 已由 final independent max review `PASS 0/0/0`
   收口；Task8.6 complete/reviewed。scope audit使其baseline对Task9成为historical/superseded；Task9旧授权已停在
-  reverted uncommitted attempt。Task8.7现仅local-only authorized/in progress，Task8.8/9仍blocked。e3/e4 authority lock 仍 closed，
+  reverted uncommitted attempt。Task8.7已complete，Task8.8 local-only authorized/in progress，Task9仍blocked。e3/e4 authority lock 仍 closed，
   真实 Authority release 只允许在未来 Task12。
 - Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
   采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
@@ -171,8 +172,8 @@
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
   prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- Plan fix1 `eaf84d4` independent final review Spec/Quality PASS、`0/0/0`；plan authoritative/reviewed，Task8.7
-  local-only implementation authorized/in progress。Task8.8/9与external/Authority/model仍blocked。
+- Task8.7 commits through `8a125c1` complete；final targeted115/focused577/full795(skip1)/security47/scope41/
+  LIVE=e3 evidence PASS。用户明确豁免额外Task8.7 review并授权Task8.8 local-only；Task9与external仍blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -181,10 +182,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：`eaf84d4` plan final review PASS `0/0/0`；Task8.7 local-only implementation authorized/in progress。
+- Current phase：Task8.7 through `8a125c1` complete；Task8.8 local-only authorized/in progress。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`plan-reviewed / Task8.7-local-only-authorized / Task8.8-9-blocked / external-Authority-socket-host-model-push-blocked`。
-- Next safe action：按reviewed plan实施Task8.7 exact18/23并取fresh implementation `0/0/0`；此前不进Task8.8。
+- Current authority：`Task8.7-complete-user-accepted / Task8.8-local-only-authorized / Task9-external-blocked`。
+- Next safe action：从`8a125c1` tree实施Task8.8 exact11 protocol closure refreeze与independent recompute/review。
 
 ## Historical provenance
 
