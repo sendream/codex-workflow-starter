@@ -105,6 +105,76 @@ def _execution_candidate(previous: str, prepared: dict[str, object], core: dict[
 
 
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def test_dual_handoff_prepare_commit_replays_one_reserved_head(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger = CompletionAuthorityLedger(
+                Path(raw) / "ledger.jsonl", secret=b"authority-test-secret"
+            )
+            previous = ledger.execution_anchor_current()["current_external_monotonic_head"]
+            core = {
+                "record_type": "stage_d_e4_dual_ledger_handoff_core_v1",
+                "schema_version": 1,
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "canary_before_bytes_digest": "sha256:" + "1" * 64,
+                "schedule_digest": "sha256:" + "2" * 64,
+                "canary_ledger_header_digest": "sha256:" + "3" * 64,
+                "screen_ledger_header_digest": "sha256:" + "4" * 64,
+                "generation_call_count_before_screen": 1,
+                "canary_cap": 1,
+                "screen_cap": 40,
+                "generation_cap": 41,
+            }
+            prepared = ledger.dual_ledger_handoff_prepare(previous, core)
+            self.assertEqual(prepared, ledger.dual_ledger_handoff_prepare(previous, core))
+            candidate = {
+                "record_type": "stage_d_e4_dual_ledger_handoff_candidate_v1",
+                "schema_version": 1,
+                "expected_previous_head": previous,
+                "reserved_next_head": prepared["reserved_next_head"],
+                "core_digest": prepared["core_digest"],
+                "prepare_token_digest": "sha256:" + hashlib.sha256(
+                    str(prepared["prepare_token"]).encode("ascii")
+                ).hexdigest(),
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "canary_after_bytes_digest": "sha256:" + "5" * 64,
+                "screen_after_bytes_digest": "sha256:" + "6" * 64,
+                "test_only": True,
+                "candidate_digest": "",
+            }
+            body = dict(candidate)
+            body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            committed = ledger.dual_ledger_handoff_commit(
+                str(prepared["prepare_token"]), candidate
+            )
+            self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
+            self.assertEqual(
+                committed,
+                ledger.dual_ledger_handoff_commit(
+                    str(prepared["prepare_token"]), candidate
+                ),
+            )
+
+    def test_dual_ledger_handoff_binding_is_canonical_and_head_free(self) -> None:
+        binding = completion_authority_service.validate_e4_dual_ledger_handoff_binding(
+            {
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "canary_ledger_header_digest": "sha256:" + "1" * 64,
+                "screen_ledger_header_digest": "sha256:" + "2" * 64,
+                "schedule_digest": "sha256:" + "3" * 64,
+                "generation_call_count_before_screen": 1,
+                "canary_cap": 1,
+                "screen_cap": 40,
+                "generation_cap": 41,
+            }
+        )
+        self.assertEqual(binding["generation_call_count_before_screen"], 1)
+        self.assertNotIn("authority_current_head", binding)
+        self.assertNotIn("expected_previous_head", binding)
+        self.assertNotIn("reserved_next_head", binding)
+
     def test_append_retries_eintr_and_short_writes_before_success(self) -> None:
         for mode in ("eintr", "short"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as raw:

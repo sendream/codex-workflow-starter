@@ -59,8 +59,108 @@ _TRANSITION_KINDS = frozenset(
         "mark_invocation_started",
         "commit_attempt",
         "close_execution_phase",
+        "recover_orphan_attempt",
+        "handoff_canary_to_screen",
     }
 )
+_E4_DUAL_LEDGER_HANDOFF_FIELDS = frozenset(
+    {
+        "experiment_generation",
+        "canary_ledger_header_digest",
+        "screen_ledger_header_digest",
+        "schedule_digest",
+        "generation_call_count_before_screen",
+        "canary_cap",
+        "screen_cap",
+        "generation_cap",
+    }
+)
+_E4_DUAL_HANDOFF_CORE_FIELDS = _E4_DUAL_LEDGER_HANDOFF_FIELDS | {
+    "record_type",
+    "schema_version",
+    "canary_before_bytes_digest",
+}
+_E4_DUAL_HANDOFF_CANDIDATE_FIELDS = frozenset(
+    {
+        "record_type",
+        "schema_version",
+        "expected_previous_head",
+        "reserved_next_head",
+        "core_digest",
+        "prepare_token_digest",
+        "authority_prepare_record_digest",
+        "canary_after_bytes_digest",
+        "screen_after_bytes_digest",
+        "test_only",
+        "candidate_digest",
+    }
+)
+
+
+def validate_e4_dual_ledger_handoff_binding(value: object) -> dict[str, object]:
+    """Validate the closed, head-free Canary-to-Screen handoff binding."""
+
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_LEDGER_HANDOFF_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger handoff fields are not closed")
+    binding = value.copy()
+    if (
+        binding["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or type(binding["generation_call_count_before_screen"]) is not int
+        or binding["generation_call_count_before_screen"] != 1
+        or type(binding["canary_cap"]) is not int
+        or binding["canary_cap"] != 1
+        or type(binding["screen_cap"]) is not int
+        or binding["screen_cap"] != 40
+        or type(binding["generation_cap"]) is not int
+        or binding["generation_cap"] != 41
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger handoff binding is invalid")
+    for field in (
+        "canary_ledger_header_digest",
+        "screen_ledger_header_digest",
+        "schedule_digest",
+    ):
+        if type(binding[field]) is not str or _DIGEST.fullmatch(binding[field]) is None:
+            raise AuthorityProtocolError("e4 dual-ledger handoff digest is invalid")
+    return binding
+
+
+def _validate_e4_dual_handoff_core(value: object) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_HANDOFF_CORE_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger handoff core fields are not closed")
+    core = value.copy()
+    if core.pop("record_type") != "stage_d_e4_dual_ledger_handoff_core_v1" or core.pop("schema_version") != 1:
+        raise AuthorityProtocolError("e4 dual-ledger handoff core is invalid")
+    before = core.pop("canary_before_bytes_digest")
+    validate_e4_dual_ledger_handoff_binding(core)
+    if type(before) is not str or _DIGEST.fullmatch(before) is None:
+        raise AuthorityProtocolError("e4 dual-ledger handoff before digest is invalid")
+    return value.copy()
+
+
+def _validate_e4_dual_handoff_candidate(value: object) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_HANDOFF_CANDIDATE_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger handoff candidate fields are not closed")
+    candidate = value.copy()
+    if (
+        candidate["record_type"] != "stage_d_e4_dual_ledger_handoff_candidate_v1"
+        or candidate["schema_version"] != 1
+        or type(candidate["test_only"]) is not bool
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger handoff candidate is invalid")
+    for field in _E4_DUAL_HANDOFF_CANDIDATE_FIELDS - {
+        "record_type", "schema_version", "test_only"
+    }:
+        if type(candidate[field]) is not str or _DIGEST.fullmatch(candidate[field]) is None:
+            raise AuthorityProtocolError("e4 dual-ledger handoff candidate digest is invalid")
+    body = candidate.copy()
+    supplied = body.pop("candidate_digest")
+    if supplied != _digest(_canonical(body)):
+        raise AuthorityProtocolError("e4 dual-ledger handoff candidate self digest is invalid")
+    return candidate
 _TRANSITION_CORE_FIELDS = frozenset(
     {
         "record_type",
@@ -266,7 +366,7 @@ def _validate_proposed_after_business(core: Mapping[str, object]) -> None:
         attempt["state"] != "reserved" or attempt["invocation_started"] is not True
     ):
         raise AuthorityProtocolError("authority invocation-start transition business is invalid")
-    if kind == "commit_attempt" and attempt["state"] != "committed":
+    if kind in {"commit_attempt", "recover_orphan_attempt"} and attempt["state"] != "committed":
         raise AuthorityProtocolError("authority commit transition business is invalid")
 
 
@@ -703,6 +803,110 @@ class CompletionAuthorityLedger:
                 "core_digest": core_digest,
                 "authority_prepare_record_digest": record_digest,
             }
+
+    def dual_ledger_handoff_prepare(
+        self, expected_previous_head: str, proposed_core: Mapping[str, object]
+    ) -> dict[str, object]:
+        """Reserve one Authority head for the exact dual-ledger handoff core."""
+
+        if type(expected_previous_head) is not str or _DIGEST.fullmatch(expected_previous_head) is None:
+            raise AuthorityProtocolError("e4 handoff previous execution head is invalid")
+        core = _validate_e4_dual_handoff_core(proposed_core)
+        with self._serialized():
+            core_digest = _digest(_canonical(core))
+            tuple_bytes = (expected_previous_head + "\0" + core_digest).encode("ascii")
+            token = hmac.new(self._secret, b"e4-dual-handoff-prepare\0" + tuple_bytes, hashlib.sha256).hexdigest()
+            token_digest = _digest(token.encode("ascii"))
+            reserved = _digest(hmac.new(self._secret, b"e4-dual-handoff-head\0" + tuple_bytes, hashlib.sha256).digest())
+            replay = self._execution_prepares.get(expected_previous_head)
+            if replay is not None:
+                if replay["core_digest"] != core_digest or replay["transition_kind"] != "handoff_canary_to_screen":
+                    raise AuthorityProtocolError("e4 dual-ledger handoff prepare drifted")
+                return {
+                    "prepare_token": token,
+                    "reserved_next_head": replay["reserved_next_head"],
+                    "core_digest": core_digest,
+                    "authority_prepare_record_digest": replay["authority_prepare_record_digest"],
+                }
+            if expected_previous_head != self._execution_head:
+                raise AuthorityProtocolError("e4 dual-ledger handoff previous head is stale")
+            self._append(
+                {
+                    "record_type": "ghb-authority-ledger-event-v1",
+                    "event": "execution_anchor_prepare",
+                    "expected_previous_head": expected_previous_head,
+                    "reserved_next_head": reserved,
+                    "core_digest": core_digest,
+                    "prepare_token_digest": token_digest,
+                    "lock_before_bytes_digest": core["canary_before_bytes_digest"],
+                    "ledger_before_bytes_digest": core["schedule_digest"],
+                    "transition_kind": "handoff_canary_to_screen",
+                }
+            )
+            record_digest = self._last_digest
+            state = {
+                "expected_previous_head": expected_previous_head,
+                "reserved_next_head": reserved,
+                "core_digest": core_digest,
+                "prepare_token_digest": token_digest,
+                "authority_prepare_record_digest": record_digest,
+                "state": "prepared",
+                "candidate_digest": None,
+                "lock_before_bytes_digest": core["canary_before_bytes_digest"],
+                "ledger_before_bytes_digest": core["schedule_digest"],
+                "transition_kind": "handoff_canary_to_screen",
+            }
+            self._execution_prepares[expected_previous_head] = state
+            self._execution_tokens[token_digest] = state
+            return {
+                "prepare_token": token,
+                "reserved_next_head": reserved,
+                "core_digest": core_digest,
+                "authority_prepare_record_digest": record_digest,
+            }
+
+    def dual_ledger_handoff_commit(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> dict[str, object]:
+        """Commit the exact dual-ledger candidate and advance one Authority head."""
+
+        if type(prepare_token) is not str or re.fullmatch(r"[0-9a-f]{64}", prepare_token) is None:
+            raise AuthorityProtocolError("e4 dual-ledger handoff token is invalid")
+        candidate = _validate_e4_dual_handoff_candidate(final_candidate)
+        token_digest = _digest(prepare_token.encode("ascii"))
+        with self._serialized():
+            state = self._execution_tokens.get(token_digest)
+            if state is None or state["transition_kind"] != "handoff_canary_to_screen":
+                raise AuthorityProtocolError("e4 dual-ledger handoff token is unknown")
+            if (
+                candidate["expected_previous_head"] != state["expected_previous_head"]
+                or candidate["reserved_next_head"] != state["reserved_next_head"]
+                or candidate["core_digest"] != state["core_digest"]
+                or candidate["prepare_token_digest"] != token_digest
+                or candidate["authority_prepare_record_digest"] != state["authority_prepare_record_digest"]
+            ):
+                raise AuthorityProtocolError("e4 dual-ledger handoff candidate escaped prepare")
+            if state["state"] == "committed":
+                if state["candidate_digest"] != candidate["candidate_digest"]:
+                    raise AuthorityProtocolError("e4 dual-ledger handoff commit replay drifted")
+                return self._execution_anchor_current_unlocked()
+            if self._execution_head != state["expected_previous_head"]:
+                raise AuthorityProtocolError("e4 dual-ledger handoff head advanced")
+            self._append(
+                {
+                    "record_type": "ghb-authority-ledger-event-v1",
+                    "event": "execution_anchor_commit",
+                    "expected_previous_head": state["expected_previous_head"],
+                    "reserved_next_head": state["reserved_next_head"],
+                    "core_digest": state["core_digest"],
+                    "prepare_token_digest": token_digest,
+                    "candidate_digest": candidate["candidate_digest"],
+                }
+            )
+            state["state"] = "committed"
+            state["candidate_digest"] = candidate["candidate_digest"]
+            self._execution_head = str(state["reserved_next_head"])
+            return self._execution_anchor_current_unlocked()
 
     def execution_anchor_commit(
         self, prepare_token: str, final_candidate: Mapping[str, object]
@@ -1155,7 +1359,7 @@ class CompletionAuthorityServer:
             self._server.close()
 
 
-__all__ = ["AuthorityProtocolError", "CompletionAuthorityLedger", "CompletionAuthorityServer"]
+__all__ = ["AuthorityProtocolError", "CompletionAuthorityLedger", "CompletionAuthorityServer", "validate_e4_dual_ledger_handoff_binding"]
 
 
 def _service_main() -> int:

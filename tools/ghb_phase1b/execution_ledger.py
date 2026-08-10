@@ -476,7 +476,14 @@ def _validate_state(value: object) -> dict[str, object]:
         or len(set(state["schedule_slots"])) != len(state["schedule_slots"])
         or any(not _is_schedule_slot(slot) for slot in state["schedule_slots"])
         or not _is_digest(state["schedule_digest"])
-        or not _is_digest(state["permit_digest"])
+        or not (
+            _is_digest(state["permit_digest"])
+            or (
+                state["permit_digest"] is None
+                and state["phase_state"] == "unopened"
+                and not state["attempts"]
+            )
+        )
         or type(state["generation_call_count_before_phase"]) is not int
         or state["generation_call_count_before_phase"]
         != (0 if state["authorization_phase"] == "canary" else 1)
@@ -790,6 +797,36 @@ def _publish_journaled_state_artifacts(
     return _read_state(root_fd, name)
 
 
+def _publish_new_journaled_state_artifacts(
+    root_fd: int,
+    name: str,
+    *,
+    history_payload: bytes,
+    snapshot_payload: bytes,
+    head_payload: bytes,
+) -> dict[str, object]:
+    """Idempotently publish a journal-validated brand-new ledger namespace."""
+
+    final_state = _validate_state_artifact_payloads(
+        name, history_payload, snapshot_payload, head_payload
+    )
+    history_name, _snapshot, head_name, _head = _state_artifact_payloads(
+        name, final_state
+    )
+    for artifact_name, final_payload in (
+        (history_name, history_payload),
+        (name, snapshot_payload),
+        (head_name, head_payload),
+    ):
+        existing = _read_named_payload(root_fd, artifact_name)
+        if existing == final_payload:
+            continue
+        if existing is not None:
+            raise ExecutionLedgerError("new execution ledger publication conflicts")
+        _publish_payload(root_fd, artifact_name, final_payload, replace=False)
+    return _read_state(root_fd, name)
+
+
 def _locked(
     root: Path | None,
     experiment_generation: str,
@@ -815,7 +852,7 @@ def create_execution_ledger(
     authorization_phase: str,
     schedule_slots: tuple[str, ...],
     schedule_digest: str,
-    permit_digest: str,
+    permit_digest: str | None,
     generation_call_count_before_phase: int,
 ) -> dict[str, object]:
     if type(schedule_slots) is not tuple or not schedule_slots:
@@ -824,7 +861,9 @@ def create_execution_ledger(
         set(schedule_slots)
     ) != len(schedule_slots):
         raise ExecutionLedgerError("execution ledger schedule is invalid")
-    if not _is_digest(schedule_digest) or not _is_digest(permit_digest):
+    if not _is_digest(schedule_digest) or not (
+        _is_digest(permit_digest) or permit_digest is None
+    ):
         raise ExecutionLedgerError("execution ledger binding digest is invalid")
     if (
         type(generation_call_count_before_phase) is not int
@@ -917,11 +956,38 @@ def _transition(
 
 def open_execution_phase(*, root: Path | None, experiment_generation: str, authorization_phase: str) -> dict[str, object]:
     def mutate(state: dict[str, object]) -> None:
-        if state["phase_state"] != "unopened":
+        if state["phase_state"] != "unopened" or not _is_digest(state["permit_digest"]):
             raise ExecutionLedgerError("execution phase cannot be opened")
         state["phase_state"] = "open"
 
     return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+
+
+def bind_execution_phase_permit(
+    *,
+    root: Path | None,
+    experiment_generation: str,
+    authorization_phase: str,
+    permit_digest: str,
+) -> dict[str, object]:
+    """Bind one permit to an unopened dormant ledger exactly once."""
+
+    def mutate(state: dict[str, object]) -> None:
+        if (
+            state["phase_state"] != "unopened"
+            or state["permit_digest"] is not None
+            or not _is_digest(permit_digest)
+            or state["attempts"]
+        ):
+            raise ExecutionLedgerError("execution phase permit cannot be bound")
+        state["permit_digest"] = permit_digest
+
+    return _transition(
+        root=root,
+        experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+        mutate=mutate,
+    )
 
 
 def reserve_attempt(
@@ -1109,15 +1175,16 @@ def commit_attempt(
     )
 
 
-def recover_orphan_attempts(
+def recover_orphan_attempt(
     *,
     root: Path | None,
     experiment_generation: str,
     authorization_phase: str,
-) -> tuple[int, ...]:
+    attempt_ordinal: int,
+) -> dict[str, object]:
     recovery_epoch = _new_recovery_epoch()
     recovery_epoch_digest = str(recovery_epoch["recovery_epoch_digest"])
-    recovered: list[int] = []
+    recovered: dict[str, object] = {}
 
     def mutate(state: dict[str, object]) -> None:
         if state["phase_state"] != "open":
@@ -1127,38 +1194,119 @@ def recover_orphan_attempts(
             for epoch in state["recovery_epochs"]
         ):
             raise ExecutionLedgerError("recovery epoch was already used")
-        orphans = [attempt for attempt in state["attempts"] if attempt["state"] == "reserved"]
-        if not orphans:
-            raise ExecutionLedgerError("no orphan execution attempts exist")
-        if any(_worker_may_be_active(attempt) for attempt in orphans):
+        if (
+            type(attempt_ordinal) is not int
+            or not 1 <= attempt_ordinal <= len(state["attempts"])
+        ):
+            raise ExecutionLedgerError("orphan execution attempt ordinal is invalid")
+        attempt = state["attempts"][attempt_ordinal - 1]
+        if attempt["state"] != "reserved":
+            raise ExecutionLedgerError("named execution attempt is not an orphan")
+        if _worker_may_be_active(attempt):
             raise ExecutionLedgerError("orphan worker may still be active")
         state["recovery_epochs"].append(recovery_epoch)
         phase_cap = 1 if authorization_phase == "canary" else SCREEN_MODEL_CALL_CAP
-        for attempt in orphans:
-            if attempt["invocation_started"] is None:
-                if state["conservative_model_call_count"] >= phase_cap or state["generation_conservative_model_call_count"] >= GENERATION_MODEL_CALL_CAP:
-                    raise ExecutionLedgerError("orphan recovery would exceed model call cap")
-                attempt["invocation_started"] = True
-                state["conservative_model_call_count"] = int(state["conservative_model_call_count"]) + 1
-                state["generation_conservative_model_call_count"] = int(state["generation_conservative_model_call_count"]) + 1
-            attempt.update(
-                {
-                    "state": "committed",
-                    "popen_attempted": True,
-                    "outcome": "crash_orphan_failure",
-                    "failure_stage": "crash-orphan",
-                    "proof_digest": None,
-                    "receipt_digest": None,
-                    "diagnostic_digest": "sha256:" + hashlib.sha256(
-                        f"orphan:{attempt['attempt_ordinal']}".encode("ascii")
-                    ).hexdigest(),
-                    "recovery_epoch": recovery_epoch_digest,
-                }
-            )
-            recovered.append(int(attempt["attempt_ordinal"]))
+        if attempt["invocation_started"] is None:
+            if state["conservative_model_call_count"] >= phase_cap or state["generation_conservative_model_call_count"] >= GENERATION_MODEL_CALL_CAP:
+                raise ExecutionLedgerError("orphan recovery would exceed model call cap")
+            attempt["invocation_started"] = True
+            state["conservative_model_call_count"] = int(state["conservative_model_call_count"]) + 1
+            state["generation_conservative_model_call_count"] = int(state["generation_conservative_model_call_count"]) + 1
+        attempt.update(
+            {
+                "state": "committed",
+                "popen_attempted": True,
+                "outcome": "crash_orphan_failure",
+                "failure_stage": "crash-orphan",
+                "proof_digest": None,
+                "receipt_digest": None,
+                "diagnostic_digest": "sha256:" + hashlib.sha256(
+                    f"orphan:{attempt['attempt_ordinal']}".encode("ascii")
+                ).hexdigest(),
+                "recovery_epoch": recovery_epoch_digest,
+            }
+        )
+        recovered.update(attempt)
 
-    _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
-    return tuple(recovered)
+    _transition(
+        root=root,
+        experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+        mutate=mutate,
+        authority_transition_kind="recover_orphan_attempt",
+        authority_attempt_ordinal=attempt_ordinal,
+    )
+    return recovered.copy()
+
+
+def recover_orphan_attempts(
+    *,
+    root: Path | None,
+    experiment_generation: str,
+    authorization_phase: str,
+) -> tuple[int, ...]:
+    """Enumerate orphan ordinals and recover each through the singular operation."""
+
+    state = load_execution_ledger(
+        root=root,
+        experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+    )
+    ordinals = tuple(
+        int(attempt["attempt_ordinal"])
+        for attempt in state["attempts"]
+        if attempt["state"] == "reserved"
+    )
+    if not ordinals:
+        raise ExecutionLedgerError("no orphan execution attempts exist")
+    for ordinal in ordinals:
+        recover_orphan_attempt(
+            root=root,
+            experiment_generation=experiment_generation,
+            authorization_phase=authorization_phase,
+            attempt_ordinal=ordinal,
+        )
+    return ordinals
+
+
+def handoff_canary_to_screen(
+    *,
+    root: Path | None,
+    experiment_generation: str,
+    screen_schedule_slots: tuple[str, ...],
+    screen_schedule_digest: str,
+) -> dict[str, dict[str, object]]:
+    """Finalize Canary and publish one dormant, unopened Screen ledger."""
+
+    selected_root = _selected_root(root)
+    canary_before = load_execution_ledger(
+        root=selected_root,
+        experiment_generation=experiment_generation,
+        authorization_phase="canary",
+    )
+    if (
+        canary_before["phase_state"] != "open"
+        or any(item["state"] != "committed" for item in canary_before["attempts"])
+    ):
+        raise ExecutionLedgerError("Canary cannot hand off to Screen")
+    canary = close_execution_phase(
+        root=selected_root,
+        experiment_generation=experiment_generation,
+        authorization_phase="canary",
+    )
+    try:
+        screen = create_execution_ledger(
+            root=selected_root,
+            experiment_generation=experiment_generation,
+            authorization_phase="screen",
+            schedule_slots=screen_schedule_slots,
+            schedule_digest=screen_schedule_digest,
+            permit_digest=None,
+            generation_call_count_before_phase=1,
+        )
+    except Exception as error:
+        raise ExecutionLedgerError("Canary-to-Screen handoff failed closed") from error
+    return {"canary": canary, "screen": screen}
 
 
 def close_execution_phase(*, root: Path | None, experiment_generation: str, authorization_phase: str) -> dict[str, object]:
@@ -1181,11 +1329,14 @@ __all__ = [
     "SCREEN_ATTEMPT_RECORD_CAP",
     "SCREEN_MODEL_CALL_CAP",
     "close_execution_phase",
+    "bind_execution_phase_permit",
     "commit_attempt",
     "create_execution_ledger",
     "load_execution_ledger",
     "mark_invocation_started",
     "open_execution_phase",
+    "handoff_canary_to_screen",
+    "recover_orphan_attempt",
     "recover_orphan_attempts",
     "reserve_attempt",
 ]

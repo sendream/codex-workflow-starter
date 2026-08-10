@@ -157,11 +157,28 @@ _EXECUTION_STATE_FIELDS = frozenset(
     }
 )
 _EXECUTION_TRANSITIONS = frozenset(
-    {"initial-release", "reserve_attempt", "mark_invocation_started", "commit_attempt", "close_execution_phase"}
+    {"initial-release", "reserve_attempt", "mark_invocation_started", "commit_attempt", "close_execution_phase", "recover_orphan_attempt"}
 )
 _PRODUCTION_BINDING_FIELDS = frozenset(
     {"experiment_generation", "runtime_commit", "source_digest", "runtime_digest", "schedule_digest", "ledger_header_digest"}
 )
+_E4_EXECUTION_STATE_V2_BINDING_FIELDS = frozenset(
+    {
+        "experiment_generation",
+        "authorization_phase",
+        "ledger_namespace",
+        "runtime_commit",
+        "source_digest",
+        "runtime_digest",
+        "schedule_digest",
+        "ledger_header_digest",
+    }
+)
+_E4_EXECUTION_STATE_V2_FIELDS = _E4_EXECUTION_STATE_V2_BINDING_FIELDS | {
+    "record_type",
+    "schema_version",
+    "self_digest",
+}
 
 
 def _require_exact_execution_tree(value: object) -> None:
@@ -286,6 +303,62 @@ def validate_authority_execution_state(
     return _validate_execution_state(value, expected_binding=expected_binding, allow_test_only=False)
 
 
+def build_e4_authority_execution_state_v2(
+    *, binding: Mapping[str, object]
+) -> dict[str, object]:
+    """Build the closed phase-qualified active-state v2 candidate."""
+
+    if type(binding) is not dict or set(binding) != _E4_EXECUTION_STATE_V2_BINDING_FIELDS:
+        raise AuthorityDeploymentError("e4 authority execution state binding is invalid")
+    state: dict[str, object] = {
+        "record_type": "stage_d_authority_execution_state_v2",
+        "schema_version": 2,
+        **binding,
+        "self_digest": "",
+    }
+    state["self_digest"] = _execution_state_digest(state)
+    return validate_e4_authority_execution_state_v2(
+        state, expected_binding=binding
+    )
+
+
+def validate_e4_authority_execution_state_v2(
+    value: object, *, expected_binding: Mapping[str, object]
+) -> dict[str, object]:
+    """Validate the exact phase-qualified active-state v2 candidate."""
+
+    _require_exact_execution_tree(value)
+    _require_exact_execution_tree(expected_binding)
+    if (
+        type(value) is not dict
+        or set(value) != _E4_EXECUTION_STATE_V2_FIELDS
+        or type(expected_binding) is not dict
+        or set(expected_binding) != _E4_EXECUTION_STATE_V2_BINDING_FIELDS
+    ):
+        raise AuthorityDeploymentError("e4 authority execution state fields are not closed")
+    state = value.copy()
+    if any(state[key] != item for key, item in expected_binding.items()):
+        raise AuthorityDeploymentError("e4 authority execution state binding drifted")
+    if (
+        state["record_type"] != "stage_d_authority_execution_state_v2"
+        or state["schema_version"] != 2
+        or state["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or state["authorization_phase"] not in {"canary", "screen"}
+        or type(state["ledger_namespace"]) is not str
+        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", state["ledger_namespace"])
+        is None
+        or type(state["runtime_commit"]) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", state["runtime_commit"]) is None
+    ):
+        raise AuthorityDeploymentError("e4 authority execution state is invalid")
+    for field in ("source_digest", "runtime_digest", "schedule_digest", "ledger_header_digest", "self_digest"):
+        if type(state[field]) is not str or _DIGEST.fullmatch(state[field]) is None:
+            raise AuthorityDeploymentError("e4 authority execution state digest is invalid")
+    if state["self_digest"] != _execution_state_digest(state):
+        raise AuthorityDeploymentError("e4 authority execution state self digest is invalid")
+    return state
+
+
 def _validate_production_binding(value: Mapping[str, object]) -> dict[str, object]:
     _require_exact_execution_tree(value)
     if type(value) is not dict or set(value) != _PRODUCTION_BINDING_FIELDS:
@@ -327,6 +400,12 @@ class _TestCompletionAuthority:
 
     def execution_anchor_commit(self, prepare_token: str, final_candidate: Mapping[str, object]) -> Mapping[str, object]:
         return {**self._ledger.execution_anchor_commit(prepare_token, final_candidate), "authority_uid": self.authority_uid}
+
+    def dual_ledger_handoff_prepare(self, expected_previous_head: str, proposed_core: Mapping[str, object]) -> Mapping[str, object]:
+        return self._ledger.dual_ledger_handoff_prepare(expected_previous_head, proposed_core)
+
+    def dual_ledger_handoff_commit(self, prepare_token: str, final_candidate: Mapping[str, object]) -> Mapping[str, object]:
+        return {**self._ledger.dual_ledger_handoff_commit(prepare_token, final_candidate), "authority_uid": self.authority_uid}
 
 
 def _canonical(value: Mapping[str, object]) -> bytes:
@@ -2135,6 +2214,290 @@ def verify_current_external_execution_anchor(
     return validated
 
 
+def _e4_handoff_failpoint(_label: str) -> None:
+    """Private crash-test seam; production execution is a no-op."""
+
+
+def _handoff_canary_to_screen_for_test(
+    *,
+    root: Path,
+    experiment_generation: str,
+    screen_schedule_slots: tuple[str, ...],
+    screen_schedule_digest: str,
+    canary_ledger_header_digest: str,
+    screen_ledger_header_digest: str,
+    authority: object,
+    allow_test_seam: object,
+) -> dict[str, object]:
+    """Journal and recover the two-ledger Authority handoff in a private root."""
+
+    from . import execution_ledger
+
+    if (
+        allow_test_seam is not True
+        or type(authority) is not _TestCompletionAuthority
+        or not isinstance(root, Path)
+        or not root.is_absolute()
+        or root.is_symlink()
+        or not root.is_dir()
+        or root.stat().st_uid != os.getuid()
+        or stat.S_IMODE(root.stat().st_mode) != 0o700
+        or experiment_generation != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or type(screen_schedule_slots) is not tuple
+        or not screen_schedule_slots
+        or any(type(item) is not str for item in screen_schedule_slots)
+        or any(
+            type(item) is not str or _DIGEST.fullmatch(item) is None
+            for item in (
+                screen_schedule_digest,
+                canary_ledger_header_digest,
+                screen_ledger_header_digest,
+            )
+        )
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger handoff test seam is invalid")
+    journal = root / ".e4-dual-ledger-handoff"
+    if journal.exists():
+        if journal.is_symlink() or not journal.is_dir() or stat.S_IMODE(journal.stat().st_mode) != 0o700:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff journal is unsafe")
+    else:
+        journal.mkdir(mode=0o700)
+        directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+        _e4_handoff_failpoint("journal-created")
+
+    status_path = journal / "journal.json"
+    before_path = journal / "canary-before.bin"
+    core_path = journal / "handoff-core.json"
+    prepare_path = journal / "prepare-record.json"
+    candidate_path = journal / "final-candidate.json"
+    final_names = (
+        "canary-after.bin",
+        "canary-head-after.bin",
+        "screen-after.bin",
+        "screen-head-after.bin",
+    )
+    allowed_journal_names = {
+        "journal.json",
+        "canary-before.bin",
+        "handoff-core.json",
+        "prepare-record.json",
+        "final-candidate.json",
+        *final_names,
+    }
+    if any(path.name not in allowed_journal_names for path in journal.iterdir()):
+        raise AuthorityDeploymentError("e4 dual-ledger handoff journal has a foreign sibling")
+    if not before_path.exists():
+        if any(path.exists() for path in (status_path, core_path, prepare_path, candidate_path)):
+            raise AuthorityDeploymentError("e4 dual-ledger handoff journal is incomplete")
+        canary_name = f"{execution_ledger._namespace(experiment_generation, 'canary')}.json"
+        root_fd = execution_ledger._open_private_root(root)
+        try:
+            canary_before = execution_ledger._read_state(root_fd, canary_name)
+            canary_before_bytes = execution_ledger._canonical(canary_before)
+        finally:
+            os.close(root_fd)
+        if canary_before["phase_state"] != "open" or any(
+            item["state"] != "committed" for item in canary_before["attempts"]
+        ):
+            raise AuthorityDeploymentError("e4 Canary cannot hand off to Screen")
+        _atomic_private_write(before_path, canary_before_bytes)
+        _e4_handoff_failpoint("before-persisted")
+    else:
+        canary_before_bytes = _private_file_bytes(before_path)
+        try:
+            canary_before = execution_ledger._validate_state(
+                json.loads(canary_before_bytes.decode("utf-8"))
+            )
+        except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff before image is invalid") from error
+        canary_name = f"{execution_ledger._namespace(experiment_generation, 'canary')}.json"
+    core: dict[str, object] = {
+        "record_type": "stage_d_e4_dual_ledger_handoff_core_v1",
+        "schema_version": 1,
+        "experiment_generation": experiment_generation,
+        "canary_before_bytes_digest": _digest(canary_before_bytes),
+        "schedule_digest": screen_schedule_digest,
+        "canary_ledger_header_digest": canary_ledger_header_digest,
+        "screen_ledger_header_digest": screen_ledger_header_digest,
+        "generation_call_count_before_screen": 1,
+        "canary_cap": 1,
+        "screen_cap": 40,
+        "generation_cap": 41,
+    }
+    core_bytes = _canonical(core)
+    if status_path.exists() and not core_path.exists():
+        raise AuthorityDeploymentError("e4 dual-ledger handoff core is missing")
+    if core_path.exists():
+        if _private_file_bytes(core_path) != core_bytes:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff core drifted")
+    else:
+        _atomic_private_write(core_path, core_bytes)
+        _e4_handoff_failpoint("core-persisted")
+    status = {
+        "record_type": "stage_d_e4_dual_ledger_handoff_journal_v1",
+        "schema_version": 1,
+        "journal_state": "prepare-attempted",
+    }
+    if status_path.exists():
+        try:
+            status = json.loads(_private_file_bytes(status_path).decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff status is invalid") from error
+        if type(status) is not dict or set(status) != {"record_type", "schema_version", "journal_state"}:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff status is invalid")
+    else:
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("prepare-attempted")
+
+    current = authority.execution_anchor_current()
+    previous_head = current.get("current_external_monotonic_head")
+    if type(previous_head) is not str or _DIGEST.fullmatch(previous_head) is None:
+        raise AuthorityDeploymentError("e4 dual-ledger handoff Authority head is invalid")
+    if prepare_path.exists():
+        try:
+            prepared = json.loads(_private_file_bytes(prepare_path).decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as error:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff prepare is invalid") from error
+        expected_previous = prepared.get("expected_previous_head")
+    else:
+        expected_previous = previous_head
+        response = authority.dual_ledger_handoff_prepare(str(expected_previous), core)
+        prepared = {"expected_previous_head": expected_previous, **response}
+        _atomic_private_write(prepare_path, _canonical(prepared))
+        status["journal_state"] = "authority-prepared"
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("authority-prepared")
+    token = prepared.get("prepare_token")
+    reserved_head = prepared.get("reserved_next_head")
+    if (
+        type(token) is not str
+        or re.fullmatch(r"[0-9a-f]{64}", token) is None
+        or type(expected_previous) is not str
+        or _DIGEST.fullmatch(expected_previous) is None
+        or type(reserved_head) is not str
+        or _DIGEST.fullmatch(reserved_head) is None
+        or prepared.get("core_digest") != _digest(core_bytes)
+        or type(prepared.get("authority_prepare_record_digest")) is not str
+        or _DIGEST.fullmatch(str(prepared["authority_prepare_record_digest"])) is None
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger handoff prepare drifted")
+
+    canary_after = dict(canary_before)
+    canary_after.update(
+        phase_state="closed",
+        dormant_only=False,
+        external_monotonic_head_digest=reserved_head,
+        revision=int(canary_before["revision"]) + 1,
+        previous_revision_digest=canary_before["self_digest"],
+        self_digest="",
+    )
+    screen_after: dict[str, object] = {
+        "record_type": execution_ledger.EXECUTION_LEDGER_RECORD_TYPE,
+        "schema_version": 1,
+        "experiment_generation": experiment_generation,
+        "authorization_phase": "screen",
+        "phase_state": "unopened",
+        "schedule_slots": list(screen_schedule_slots),
+        "schedule_digest": screen_schedule_digest,
+        "permit_digest": None,
+        "generation_call_count_before_phase": 1,
+        "attempt_record_count": 0,
+        "conservative_model_call_count": 0,
+        "generation_conservative_model_call_count": 1,
+        "next_attempt_ordinal": 1,
+        "attempts": [],
+        "recovery_epochs": [],
+        "dormant_only": False,
+        "external_monotonic_head_digest": reserved_head,
+        "revision": 1,
+        "previous_revision_digest": None,
+        "self_digest": "",
+    }
+    canary_history, canary_bytes, _canary_head_name, canary_head_bytes = execution_ledger._state_artifact_payloads(canary_name, canary_after)
+    screen_name = f"{execution_ledger._namespace(experiment_generation, 'screen')}.json"
+    screen_history, screen_bytes, _screen_head_name, screen_head_bytes = execution_ledger._state_artifact_payloads(screen_name, screen_after)
+    final_payloads = (canary_bytes, canary_head_bytes, screen_bytes, screen_head_bytes)
+    for name, payload in zip(final_names, final_payloads, strict=True):
+        path = journal / name
+        if path.exists():
+            if _private_file_bytes(path) != payload:
+                raise AuthorityDeploymentError("e4 dual-ledger handoff final artifact drifted")
+        else:
+            _atomic_private_write(path, payload)
+    candidate: dict[str, object] = {
+        "record_type": "stage_d_e4_dual_ledger_handoff_candidate_v1",
+        "schema_version": 1,
+        "expected_previous_head": expected_previous,
+        "reserved_next_head": reserved_head,
+        "core_digest": prepared["core_digest"],
+        "prepare_token_digest": _digest(token.encode("ascii")),
+        "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+        "canary_after_bytes_digest": _digest(canary_bytes),
+        "screen_after_bytes_digest": _digest(screen_bytes),
+        "test_only": True,
+        "candidate_digest": "",
+    }
+    candidate["candidate_digest"] = _candidate_digest(candidate)
+    candidate_bytes = _canonical(candidate)
+    if candidate_path.exists():
+        if _private_file_bytes(candidate_path) != candidate_bytes:
+            raise AuthorityDeploymentError("e4 dual-ledger handoff candidate drifted")
+    else:
+        _atomic_private_write(candidate_path, candidate_bytes)
+        status["journal_state"] = "candidate-persisted"
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("candidate-persisted")
+
+    current = authority.execution_anchor_current()
+    if current.get("current_external_monotonic_head") == expected_previous:
+        current = authority.dual_ledger_handoff_commit(token, candidate)
+        status["journal_state"] = "authority-committed"
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("authority-committed")
+    if (
+        current.get("current_external_monotonic_head") != reserved_head
+        or current.get("candidate_digest") != candidate["candidate_digest"]
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger handoff Authority history drifted")
+    root_fd = execution_ledger._open_private_root(root)
+    try:
+        canary = execution_ledger._publish_journaled_state_artifacts(
+            root_fd,
+            canary_name,
+            history_payload=canary_bytes,
+            snapshot_payload=canary_bytes,
+            head_payload=canary_head_bytes,
+            before_state=canary_before,
+        )
+        status["journal_state"] = "canary-published"
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("canary-published")
+        screen = execution_ledger._publish_new_journaled_state_artifacts(
+            root_fd,
+            screen_name,
+            history_payload=screen_bytes,
+            snapshot_payload=screen_bytes,
+            head_payload=screen_head_bytes,
+        )
+        status["journal_state"] = "screen-published"
+        _atomic_private_write(status_path, _canonical(status))
+        _e4_handoff_failpoint("screen-published")
+    finally:
+        os.close(root_fd)
+    status["journal_state"] = "finalized"
+    _atomic_private_write(status_path, _canonical(status))
+    return {
+        "canary": canary,
+        "screen": screen,
+        "authority_current_head": reserved_head,
+        "candidate_digest": candidate["candidate_digest"],
+    }
+
+
 __all__ = [
     "AuthorityDeploymentContract",
     "AuthorityDeploymentError",
@@ -2142,11 +2505,13 @@ __all__ = [
     "build_observation_leaf",
     "build_authority_probe_result",
     "build_authority_execution_state_candidate",
+    "build_e4_authority_execution_state_v2",
     "evaluate_rejection_matrix",
     "merge_operator_observation",
     "run_authority_deployment_probe",
     "publish_authority_execution_state",
     "validate_authority_execution_state",
+    "validate_e4_authority_execution_state_v2",
     "verify_current_external_execution_anchor",
     "verify_authority_deployment_binding",
     "verify_authority_deployment_evidence",

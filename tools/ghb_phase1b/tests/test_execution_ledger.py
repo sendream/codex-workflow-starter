@@ -16,6 +16,66 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def test_same_root_dual_ledgers_support_null_permit_and_canary_screen_handoff(self) -> None:
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "dual"
+            root.mkdir(mode=0o700)
+            canary = ledger.create_execution_ledger(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="canary",
+                schedule_slots=("canary-001",),
+                schedule_digest=DIGEST,
+                permit_digest=None,
+                generation_call_count_before_phase=0,
+            )
+            self.assertIsNone(canary["permit_digest"])
+            ledger.bind_execution_phase_permit(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="canary",
+                permit_digest=OTHER_DIGEST,
+            )
+            ledger.open_execution_phase(
+                root=root, experiment_generation=E4, authorization_phase="canary"
+            )
+            result = ledger.handoff_canary_to_screen(
+                root=root,
+                experiment_generation=E4,
+                screen_schedule_slots=("screen-001",),
+                screen_schedule_digest="sha256:" + "c" * 64,
+            )
+            self.assertEqual(result["canary"]["phase_state"], "closed")
+            self.assertEqual(result["screen"]["phase_state"], "unopened")
+            self.assertIsNone(result["screen"]["permit_digest"])
+            self.assertEqual(result["screen"]["generation_call_count_before_phase"], 1)
+
+    def test_recover_orphan_attempt_recovers_only_the_named_ordinal(self) -> None:
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            ledger, root, _snapshot = self._create(raw)
+            self._reserve_in_crashed_worker(
+                ledger,
+                root,
+                (("slot-001", "sha256:" + "1" * 64),),
+            )
+            recovered = ledger.recover_orphan_attempt(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+                attempt_ordinal=1,
+            )
+            self.assertEqual(recovered["attempt_ordinal"], 1)
+            self.assertEqual(recovered["outcome"], "crash_orphan_failure")
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger.recover_orphan_attempt(
+                    root=root,
+                    experiment_generation=E4,
+                    authorization_phase="screen",
+                    attempt_ordinal=1,
+                )
+
     def test_public_active_operation_rejects_test_only_state_without_local_mutation(self) -> None:
         from tools.ghb_phase1b import authority_deployment, external_execution_lock
 
