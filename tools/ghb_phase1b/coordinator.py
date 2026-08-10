@@ -392,6 +392,12 @@ def _run_dormant_e4_locked_phase(
         raise CoordinatorError("dormant e4 locked phase failed closed") from error
 
 
+def run_e4_downstream_candidate_v3(**values: object) -> dict[str, object]:
+    """Run the local-only e4 downstream candidate with the global lock closed."""
+
+    return _run_dormant_e4_locked_phase(**values)
+
+
 def _recover_dormant_e4_locked_phase(
     *,
     authorization_packet: object,
@@ -1019,5 +1025,6 @@ __all__ = [
     "CoordinatorError",
     "TrialEvaluation",
     "run_authorized_screen",
+    "run_e4_downstream_candidate_v3",
     "run_screen",
 ]

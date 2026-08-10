@@ -18,8 +18,10 @@ from tools.ghb_phase1b.manifest import (
     build_stage_d_manifest,
     canonical_runtime_artifact_digest,
     dormant_e4_manifest_canonical_bytes,
+    parse_e4_manifest_v2,
     parse_dormant_e4_manifest,
     validate_dormant_e4_manifest,
+    validate_e4_manifest_v2,
     validate_manifest,
     validate_runtime_artifacts,
 )
@@ -521,6 +523,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_config_example_contains_one_secret_free_exact_e3_route(self) -> None:
         config = json.loads(CONFIG_EXAMPLE.read_text(encoding="utf-8"))
+        self.assertEqual(config["e4_downstream_candidate_schema_version"], 3)
         route = validate_auth_route_contract(config["auth_route_contract"])
         self.assertEqual(config["credential_material"], "excluded")
         self.assertEqual(config["auth_metadata_digest"], route["auth_metadata_digest"])
@@ -533,6 +536,18 @@ class ManifestTests(unittest.TestCase):
 
 
 class DormantE4ManifestTests(unittest.TestCase):
+    def test_explicit_e4_v2_manifest_entrypoints_are_generation_closed(self) -> None:
+        _packet, context, _expected_scope = _dormant_packet_case("screen")
+        candidate = context["manifest"]
+        self.assertEqual(validate_e4_manifest_v2(candidate), candidate)
+        self.assertEqual(
+            parse_e4_manifest_v2(dormant_e4_manifest_canonical_bytes(candidate)),
+            candidate,
+        )
+        historical = dict(candidate, experiment_generation=LIVE_SOL_HIGH_GENERATION)
+        with self.assertRaises(ManifestError):
+            validate_e4_manifest_v2(historical)
+
     def test_each_phase_manifest_is_closed_and_execution_locked(self) -> None:
         for phase in ("canary", "screen", "formal"):
             _packet, context, _expected_scope = _dormant_packet_case(phase)

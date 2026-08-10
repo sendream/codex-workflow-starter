@@ -115,6 +115,7 @@ class GenerationContractTests(unittest.TestCase):
                 self.assertEqual(hostile.callback_count, 0)
 
     def test_e3_is_the_only_live_sol_high_generation(self) -> None:
+        self.assertNotEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
         self.assertEqual(
             LIVE_SOL_HIGH_GENERATION,
             "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
@@ -123,6 +124,8 @@ class GenerationContractTests(unittest.TestCase):
             validate_live_generation_name(LIVE_SOL_HIGH_GENERATION),
             LIVE_SOL_HIGH_GENERATION,
         )
+        with self.assertRaises(ValueError):
+            validate_live_generation_name(E4_SOL_HIGH_GENERATION)
 
     def test_sol_high_generation_is_explicit_and_capped(self) -> None:
         self.assertEqual(SOL_HIGH_CONTRACT.experiment_generation, LIVE_SOL_HIGH_GENERATION)

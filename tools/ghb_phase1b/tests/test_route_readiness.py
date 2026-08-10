@@ -16,6 +16,7 @@ from tools.ghb_phase1b.route_readiness import (
     parse_historical_route_readiness,
     validate_dormant_e4_route_readiness,
     validate_dormant_e4_route_readiness_runtime,
+    validate_e4_route_readiness_v3,
     write_readiness_report,
 )
 from tools.ghb_phase1b.codex_bridge import (
@@ -240,7 +241,7 @@ class RouteReadinessTests(unittest.TestCase):
         e4 = _e4_readiness()
         historical = _historical_e3_readiness()
 
-        self.assertEqual(validate_dormant_e4_route_readiness(e4), e4)
+        self.assertEqual(validate_e4_route_readiness_v3(e4), e4)
         self.assertEqual(parse_historical_route_readiness(historical), historical)
         with self.assertRaises(ValueError):
             validate_dormant_e4_route_readiness(historical)

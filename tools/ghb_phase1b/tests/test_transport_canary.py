@@ -65,6 +65,8 @@ from tools.ghb_phase1b.transport_canary import (
     validate_historical_persisted_transport_canary_report,
     validate_dormant_e4_transport_canary_receipt,
     validate_dormant_e4_transport_canary_report,
+    validate_e4_transport_canary_receipt_v3,
+    validate_e4_transport_canary_report_v3,
     validate_persisted_transport_canary_report,
 )
 import tools.ghb_phase1b.transport_canary as transport_canary_module

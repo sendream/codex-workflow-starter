@@ -1159,6 +1159,18 @@ def validate_dormant_e4_transport_canary_receipt(
     return receipt
 
 
+def validate_e4_transport_canary_report_v3(value: object) -> dict[str, object]:
+    """Validate the explicit e4 Canary report v3 candidate."""
+
+    return validate_dormant_e4_transport_canary_report(value)
+
+
+def validate_e4_transport_canary_receipt_v3(value: object) -> dict[str, object]:
+    """Validate the e4 handoff receipt v2 used by the v3 Canary."""
+
+    return validate_dormant_e4_transport_canary_receipt(value)
+
+
 def parse_historical_transport_canary_report(value: object) -> dict[str, object]:
     """Parse an e3/v2 report structurally for audit use only."""
 
@@ -2228,5 +2240,7 @@ __all__ = [
     "validate_historical_persisted_transport_canary_report",
     "validate_dormant_e4_transport_canary_receipt",
     "validate_dormant_e4_transport_canary_report",
+    "validate_e4_transport_canary_receipt_v3",
+    "validate_e4_transport_canary_report_v3",
     "validate_persisted_transport_canary_report",
 ]

@@ -59,6 +59,10 @@ def network_policy_record(
     """Build the exact v2 policy from one validated e3 Auth Route."""
 
     route = _validated_route(auth_route_contract)
+    return _network_policy_record_from_route(route)
+
+
+def _network_policy_record_from_route(route: Mapping[str, object]) -> dict[str, object]:
     host = route["connect_host"]
     policy: dict[str, object] = {
         "record_type": NETWORK_POLICY_RECORD_TYPE,
@@ -132,6 +136,25 @@ def validate_network_policy_record(
         raise NetworkPolicyError("network policy is not the approved closed policy")
 
 
+def e4_network_policy_record_v3(*, auth_route_contract: object) -> dict[str, object]:
+    """Build the unchanged closed policy for an explicit e4 route candidate."""
+
+    from .auth_route import validate_e4_auth_route_contract_v2
+
+    route = validate_e4_auth_route_contract_v2(auth_route_contract)
+    return _network_policy_record_from_route(route)
+
+
+def validate_e4_network_policy_record_v3(
+    value: object, *, auth_route_contract: object
+) -> None:
+    """Validate an e4 route-bound policy without live network activity."""
+
+    expected = e4_network_policy_record_v3(auth_route_contract=auth_route_contract)
+    if type(value) is not dict or value != expected:
+        raise NetworkPolicyError("e4 network policy is not the approved closed policy")
+
+
 def validate_codex_exec_argv(
     argv: Sequence[str], *, auth_route_contract: Mapping[str, object]
 ) -> None:
@@ -178,9 +201,11 @@ __all__ = [
     "NETWORK_POLICY_ID",
     "NETWORK_POLICY_RECORD_TYPE",
     "NetworkPolicyError",
+    "e4_network_policy_record_v3",
     "network_policy_cli_overrides",
     "network_policy_digest",
     "network_policy_record",
     "validate_codex_exec_argv",
     "validate_network_policy_record",
+    "validate_e4_network_policy_record_v3",
 ]

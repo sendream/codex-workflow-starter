@@ -273,6 +273,18 @@ def build_dormant_e4_guard_receipt_v3(
     return receipt
 
 
+def build_e4_guard_receipt_v3(**values: object) -> dict[str, object]:
+    """Build the explicit e4/v3 guard receipt candidate."""
+
+    return build_dormant_e4_guard_receipt_v3(**values)
+
+
+def e4_egress_guard_record_v3(*, auth_route_contract: object) -> dict[str, object]:
+    """Build the route-bound e4 guard policy without network activity."""
+
+    return dormant_e4_egress_guard_record(auth_route_contract=auth_route_contract)
+
+
 def validate_egress_guard_record(
     value: Mapping[str, object], *, auth_route_contract: Mapping[str, object]
 ) -> None:
@@ -1206,6 +1218,8 @@ __all__ = [
     "PROXY_MAX_CONCURRENT_CONNECTIONS",
     "PROXY_SHUTDOWN_GRACE_SECONDS",
     "EgressGuardError",
+    "build_e4_guard_receipt_v3",
+    "e4_egress_guard_record_v3",
     "HostEgressGuard",
     "egress_guard_digest",
     "egress_guard_record",

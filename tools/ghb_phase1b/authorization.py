@@ -1114,6 +1114,40 @@ def parse_dormant_e4_packet(
         raise AuthorizationError(_DORMANT_E4_PACKET_ERROR) from None
 
 
+def validate_e4_authorization_packet_v2(
+    value: object,
+    *,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+) -> dict[str, object]:
+    """Validate the explicit e4/v2 packet candidate only."""
+
+    return validate_dormant_e4_packet(
+        value,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=expected_authorization_scope_digest,
+        verification_time_utc=verification_time_utc,
+    )
+
+
+def parse_e4_authorization_packet_v2(
+    payload: bytes,
+    *,
+    validation_context: object,
+    expected_authorization_scope_digest: object,
+    verification_time_utc: object,
+) -> dict[str, object]:
+    """Parse canonical bytes for the explicit e4/v2 packet candidate."""
+
+    return parse_dormant_e4_packet(
+        payload,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=expected_authorization_scope_digest,
+        verification_time_utc=verification_time_utc,
+    )
+
+
 __all__ = [
     "AuthorizationError",
     "authorization_scope_digest",
@@ -1122,7 +1156,9 @@ __all__ = [
     "dormant_e4_packet_self_digest",
     "issue_authorization_packet",
     "parse_dormant_e4_packet",
+    "parse_e4_authorization_packet_v2",
     "route_contract_digest",
     "validate_authorization_packet",
     "validate_dormant_e4_packet",
+    "validate_e4_authorization_packet_v2",
 ]

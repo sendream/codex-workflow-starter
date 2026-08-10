@@ -30,6 +30,7 @@ from tools.ghb_phase1b.codex_bridge import (
     _terminate_child_group,
     validate_live_bridge_argv,
     validate_codex_exec_argv,
+    validate_e4_bridge_candidate_v3,
 )
 from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
 from tools.ghb_phase1b.diagnostic_envelope import parse_bridge_failure_stderr
@@ -162,6 +163,19 @@ else:
 
 
 class CodexBridgeTests(unittest.TestCase):
+    def test_e4_bridge_candidate_is_validation_only(self) -> None:
+        route = _route_contract("sha256:" + "2" * 64)
+        route.update(
+            record_type="stage_d_auth_egress_route_contract_v2",
+            contract_id="stage-d-chatgpt-route-v2",
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        )
+        route["self_digest"] = auth_route_contract_digest(route)
+        self.assertEqual(
+            validate_e4_bridge_candidate_v3(auth_route_contract=route),
+            {"experiment_generation": route["experiment_generation"], "execution_locked": True},
+        )
+
     def _closed_live_argv(self) -> tuple[list[str], Path]:
         root = Path(tempfile.mkdtemp(prefix="ghb-live-bridge-argv-test-"))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)

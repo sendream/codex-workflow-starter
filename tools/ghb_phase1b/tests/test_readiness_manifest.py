@@ -16,6 +16,7 @@ from tools.ghb_phase1b.readiness_manifest import (
     parse_historical_readiness_manifest,
     validate_dormant_e4_readiness_manifest,
     validate_dormant_e4_readiness_bundle,
+    validate_e4_readiness_manifest_v3,
     validate_historical_readiness_manifest,
     validate_readiness_manifest,
 )
@@ -252,7 +253,7 @@ class ReadinessManifestTests(unittest.TestCase):
         e4 = _e4_manifest()
 
         self.assertEqual(parse_historical_readiness_manifest(historical), historical)
-        self.assertEqual(validate_dormant_e4_readiness_manifest(e4), e4)
+        self.assertEqual(validate_e4_readiness_manifest_v3(e4), e4)
         with self.assertRaises(ReadinessManifestError):
             validate_dormant_e4_readiness_manifest(historical)
         with self.assertRaises(ReadinessManifestError):

@@ -12,9 +12,11 @@ from tools.ghb_phase1b.authorization import (
     authorization_scope_digest,
     dormant_e4_packet_canonical_bytes,
     dormant_e4_packet_self_digest,
+    parse_e4_authorization_packet_v2,
     parse_dormant_e4_packet,
     validate_authorization_packet,
     validate_dormant_e4_packet,
+    validate_e4_authorization_packet_v2,
 )
 from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.generation_contract import (
@@ -924,6 +926,39 @@ def _dormant_packet_case(
 
 
 class DormantE4AuthorizationPacketTests(unittest.TestCase):
+    def test_explicit_e4_v2_entrypoints_reject_historical_e3(self) -> None:
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        validated = validate_e4_authorization_packet_v2(
+            packet,
+            validation_context=context,
+            expected_authorization_scope_digest=expected_scope,
+            verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+        )
+        canonical = dormant_e4_packet_canonical_bytes(
+            packet,
+            validation_context=context,
+            expected_authorization_scope_digest=expected_scope,
+            verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+        )
+        self.assertEqual(validated, packet)
+        self.assertEqual(
+            parse_e4_authorization_packet_v2(
+                canonical,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            ),
+            packet,
+        )
+        historical = dict(packet, experiment_generation=E3_SOL_HIGH_GENERATION)
+        with self.assertRaises(AuthorizationError):
+            validate_e4_authorization_packet_v2(
+                historical,
+                validation_context=context,
+                expected_authorization_scope_digest=expected_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
+
     def _resign(self, value: dict[str, object]) -> None:
         scope = {
             key: item

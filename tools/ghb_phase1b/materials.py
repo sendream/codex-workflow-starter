@@ -927,6 +927,12 @@ def validate_dormant_e4_materials(
         raise MaterialsError("dormant e4 materials are invalid") from None
 
 
+def validate_e4_materials_v3(value: object, **values: object) -> dict[str, object]:
+    """Validate the explicit e4 runtime-material candidate without host reads."""
+
+    return validate_dormant_e4_materials(value, **values)
+
+
 def validate_materials_runtime(value: object) -> dict[str, object]:
     """Validate materials against the current host before live execution.
 
@@ -971,6 +977,7 @@ __all__ = [
     "load_materials_template",
     "validate_materials_draft",
     "validate_dormant_e4_materials",
+    "validate_e4_materials_v3",
     "validate_operator_materials",
     "validate_materials_runtime",
 ]

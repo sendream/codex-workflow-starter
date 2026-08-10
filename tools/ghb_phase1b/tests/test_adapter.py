@@ -21,6 +21,7 @@ from tools.ghb_phase1b.adapter import (
     AuthorizedCommandAdapter,
     CommandAdapter,
     _run_dormant_e4_locked_adapter,
+    run_e4_locked_adapter_v3,
 )
 from tools.ghb_phase1b.auth_route import build_auth_route_contract
 from tools.ghb_phase1b.egress_guard import EgressGuardError, HostEgressGuard
@@ -1489,7 +1490,7 @@ class AdapterTests(unittest.TestCase):
                 ledger_attempt_ordinal=7,
                 evidence_root_digest=sealed.root_digest,
             )
-            result = _run_dormant_e4_locked_adapter(
+            result = run_e4_locked_adapter_v3(
                 AgentRequest(
                     "screen-slot-1", workspace, b"prompt", 1, {},
                     attempt_binding=binding, evidence_root=sealed.root,

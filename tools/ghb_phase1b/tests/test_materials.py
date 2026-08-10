@@ -14,6 +14,7 @@ from tools.ghb_phase1b.materials import (
     load_materials_template,
     validate_materials_draft,
     validate_dormant_e4_materials,
+    validate_e4_materials_v3,
 )
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
@@ -184,7 +185,7 @@ class MaterialsTests(unittest.TestCase):
             "route_readiness": route,
             "readiness_manifest": readiness,
         }
-        result = validate_dormant_e4_materials(
+        result = validate_e4_materials_v3(
             value,
             expected_authorization_scope_digest=scope,
             verification_time_utc=datetime(2026, 8, 9, 0, 8, tzinfo=timezone.utc),

@@ -77,6 +77,15 @@ def _live_command(bridge: Path, executable: Path, home: Path) -> tuple[str, ...]
 
 
 class ZeroModelEgressIntegrationTests(unittest.TestCase):
+    def test_live_integration_generation_remains_e3_while_e4_is_candidate_only(self) -> None:
+        from tools.ghb_phase1b.generation_contract import (
+            E3_SOL_HIGH_GENERATION,
+            E4_SOL_HIGH_GENERATION,
+            LIVE_SOL_HIGH_GENERATION,
+        )
+        self.assertEqual(LIVE_SOL_HIGH_GENERATION, E3_SOL_HIGH_GENERATION)
+        self.assertNotEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
+
     @staticmethod
     def _upstream_worker(listener: socket.socket, received: list[bytes]) -> None:
         listener.settimeout(10)

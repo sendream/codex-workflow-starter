@@ -59,6 +59,7 @@ class EgressReceiptV3Tests(unittest.TestCase):
             "EgressAttemptBindingV3",
             "persist_egress_receipt_v3",
             "validate_egress_receipt_v3",
+            "validate_e4_egress_receipt_v3",
         )
         for name in required:
             self.assertTrue(hasattr(module, name), f"{name} is missing")

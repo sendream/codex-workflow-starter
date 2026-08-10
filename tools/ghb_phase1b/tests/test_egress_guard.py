@@ -19,6 +19,7 @@ from tools.ghb_phase1b.egress_guard import (
     _tls_client_hello_sni,
     _RECEIPT_LIMIT_FIELDS,
     build_dormant_e4_guard_receipt_v3,
+    build_e4_guard_receipt_v3,
     egress_guard_digest,
     egress_guard_record,
     validate_connect_authority,
@@ -36,6 +37,8 @@ from tools.ghb_phase1b.network_policy import (
     network_policy_record,
     validate_codex_exec_argv,
     validate_network_policy_record,
+    e4_network_policy_record_v3,
+    validate_e4_network_policy_record_v3,
 )
 from tools.ghb_phase1b.sandbox_runtime import SandboxError, build_sandbox_argv
 
@@ -88,6 +91,20 @@ def _validate_receipt(value: dict[str, object]) -> None:
 
 
 class EgressGuardTests(unittest.TestCase):
+    def test_e4_network_policy_candidate_is_route_bound_and_closed(self) -> None:
+        route = _dormant_e4_route_contract()
+        policy = e4_network_policy_record_v3(auth_route_contract=route)
+        self.assertIsNone(
+            validate_e4_network_policy_record_v3(
+                policy, auth_route_contract=route
+            )
+        )
+        drifted = dict(policy, allowed_connect_ports=[443, 8443])
+        with self.assertRaises(NetworkPolicyError):
+            validate_e4_network_policy_record_v3(
+                drifted, auth_route_contract=route
+            )
+
     def test_dormant_e4_guard_receipt_is_v3_and_fully_attempt_bound(self) -> None:
         digest = "sha256:" + "1" * 64
         route = _dormant_e4_route_contract()
@@ -105,7 +122,7 @@ class EgressGuardTests(unittest.TestCase):
             ledger_attempt_ordinal=3,
             evidence_root_digest=digest,
         )
-        receipt = build_dormant_e4_guard_receipt_v3(
+        receipt = build_e4_guard_receipt_v3(
             auth_route_contract=route, attempt_binding=binding
         )
         self.assertEqual(receipt["record_type"], "stage_d_egress_guard_receipt_v3")

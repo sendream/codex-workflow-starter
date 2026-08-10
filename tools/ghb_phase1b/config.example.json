@@ -1,5 +1,6 @@
 {
   "record_type": "stage_d_live_config_example",
+  "e4_downstream_candidate_schema_version": 3,
   "suite_generation": "ghb-calibration-v2-g10",
   "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
   "approved_executable": "/usr/bin/false",

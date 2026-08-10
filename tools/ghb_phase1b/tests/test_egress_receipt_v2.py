@@ -194,6 +194,12 @@ def _resign(value: dict[str, object]) -> dict[str, object]:
 
 
 class EgressReceiptV2Tests(unittest.TestCase):
+    def test_receipt_v2_record_type_remains_distinct_from_v3(self) -> None:
+        self.assertNotEqual(
+            EGRESS_RECEIPT_RECORD_TYPE,
+            egress_receipt_module.EGRESS_RECEIPT_V3_RECORD_TYPE,
+        )
+
     def _validate(
         self,
         value: dict[str, object],

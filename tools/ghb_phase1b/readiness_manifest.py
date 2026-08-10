@@ -503,6 +503,12 @@ def validate_dormant_e4_readiness_manifest(value: object) -> dict[str, object]:
     )
 
 
+def validate_e4_readiness_manifest_v3(value: object) -> dict[str, object]:
+    """Validate only the explicit e4 readiness-manifest v3 candidate."""
+
+    return validate_dormant_e4_readiness_manifest(value)
+
+
 def validate_dormant_e4_readiness_bundle(
     *,
     route_readiness: object,
@@ -696,6 +702,7 @@ __all__ = [
     "parse_historical_readiness_manifest",
     "validate_dormant_e4_readiness_manifest",
     "validate_dormant_e4_readiness_bundle",
+    "validate_e4_readiness_manifest_v3",
     "validate_historical_readiness_manifest",
     "validate_readiness_manifest",
 ]

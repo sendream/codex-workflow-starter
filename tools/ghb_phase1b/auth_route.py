@@ -192,10 +192,22 @@ def validate_dormant_e4_auth_route_contract(value: object) -> dict[str, object]:
     )
 
 
+def validate_e4_auth_route_contract_v2(value: object) -> dict[str, object]:
+    """Validate only the explicit e4/v2 downstream candidate contract."""
+
+    return validate_dormant_e4_auth_route_contract(value)
+
+
 def parse_historical_auth_route_contract(value: object) -> dict[str, object]:
     """Parse the superseded e3/v1 route for audit use only."""
 
     return _validate_exact_auth_route_contract(value, fixed_values=_FIXED_VALUES)
+
+
+def parse_historical_e3_auth_route_contract_v1(value: object) -> dict[str, object]:
+    """Parse only the explicit historical e3/v1 route contract."""
+
+    return parse_historical_auth_route_contract(value)
 
 
 def build_auth_route_contract(
@@ -223,6 +235,31 @@ def build_auth_route_contract(
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 
+def build_e4_auth_route_contract_v2(
+    *,
+    provider_id: str,
+    endpoint_contract_digest: str,
+    auth_metadata: Mapping[str, object],
+    provider_home_digest: str,
+) -> dict[str, object]:
+    """Build the exact e4/v2 downstream candidate without live admission."""
+
+    try:
+        metadata = _validated_auth_metadata(auth_metadata)
+        body: dict[str, object] = {
+            **_DORMANT_E4_FIXED_VALUES,
+            "provider_id": provider_id,
+            "endpoint_contract_digest": endpoint_contract_digest,
+            "auth_mode": metadata["auth_mode"],
+            "auth_metadata_digest": metadata["auth_metadata_digest"],
+            "provider_home_digest": provider_home_digest,
+        }
+        body["self_digest"] = auth_route_contract_digest(body)
+        return validate_e4_auth_route_contract_v2(body)
+    except Exception:
+        raise AuthRouteError(_ERROR_MESSAGE) from None
+
+
 __all__ = [
     "AUTH_ROUTE_CONTRACT_ID",
     "AUTH_ROUTE_EXPERIMENT_GENERATION",
@@ -230,7 +267,10 @@ __all__ = [
     "AuthRouteError",
     "auth_route_contract_digest",
     "build_auth_route_contract",
+    "build_e4_auth_route_contract_v2",
+    "parse_historical_e3_auth_route_contract_v1",
     "parse_historical_auth_route_contract",
     "validate_dormant_e4_auth_route_contract",
+    "validate_e4_auth_route_contract_v2",
     "validate_auth_route_contract",
 ]

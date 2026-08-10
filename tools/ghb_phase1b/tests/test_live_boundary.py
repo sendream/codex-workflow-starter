@@ -25,6 +25,7 @@ from tools.ghb_phase1b.live_boundary import (
     authorize_live_run,
     validate_canary_prelive_review,
     validate_dormant_e4_boundary,
+    validate_e4_boundary_candidate_v2,
     validate_live_boundary,
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
@@ -1247,7 +1248,7 @@ class DormantE4LiveBoundaryTests(unittest.TestCase):
     def test_pure_boundary_accepts_each_phase_but_never_unlocks_execution(self) -> None:
         for phase in ("canary", "screen", "formal"):
             packet, context, expected_scope = _dormant_packet_case(phase)
-            result = validate_dormant_e4_boundary(
+            result = validate_e4_boundary_candidate_v2(
                 authorization_packet=packet,
                 validation_context=context,
                 expected_authorization_scope_digest=expected_scope,

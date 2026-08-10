@@ -21,6 +21,7 @@ from tools.ghb_phase1b.coordinator import (
     CoordinatorError,
     _DormantE4LockedAttempt,
     _run_dormant_e4_locked_phase,
+    run_e4_downstream_candidate_v3,
     _recover_dormant_e4_locked_phase,
     TrialEvaluation,
     _adapter_boundary,
@@ -661,7 +662,7 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
             evidence_root = root / "evidence"
             ledger_root.mkdir(mode=0o700)
             evidence_root.mkdir(mode=0o700)
-            aggregate = _run_dormant_e4_locked_phase(
+            aggregate = run_e4_downstream_candidate_v3(
                 authorization_packet=packet,
                 validation_context=context,
                 expected_authorization_scope_digest=expected_scope,

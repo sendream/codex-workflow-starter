@@ -874,6 +874,12 @@ def validate_egress_receipt_v3(
     )
 
 
+def validate_e4_egress_receipt_v3(**values: object) -> EgressReceiptValidation:
+    """Validate the explicit e4 Receipt v3 candidate."""
+
+    return validate_egress_receipt_v3(**values)
+
+
 __all__ = [
     "EGRESS_RECEIPT_RECORD_TYPE",
     "EGRESS_RECEIPT_V3_RECORD_TYPE",
@@ -890,4 +896,5 @@ __all__ = [
     "persist_egress_receipt_v3",
     "validate_egress_receipt_v2",
     "validate_egress_receipt_v3",
+    "validate_e4_egress_receipt_v3",
 ]

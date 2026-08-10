@@ -1347,6 +1347,20 @@ def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
     return 0
 
 
+def validate_e4_bridge_candidate_v3(
+    *, auth_route_contract: object
+) -> dict[str, object]:
+    """Validate the e4 bridge binding without host reads or a child process."""
+
+    from .auth_route import validate_e4_auth_route_contract_v2
+
+    route = validate_e4_auth_route_contract_v2(auth_route_contract)
+    return {
+        "experiment_generation": route["experiment_generation"],
+        "execution_locked": True,
+    }
+
+
 if __name__ == "__main__":  # pragma: no cover - exercised by adapter integration
     raise SystemExit(main())
 
@@ -1368,5 +1382,6 @@ __all__ = [
     "prepare_codex_home_snapshot",
     "run_codex_bridge",
     "validate_live_bridge_argv",
+    "validate_e4_bridge_candidate_v3",
     "validate_codex_exec_argv",
 ]

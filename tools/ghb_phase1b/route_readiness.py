@@ -276,6 +276,12 @@ def validate_dormant_e4_route_readiness(value: object) -> dict[str, object]:
     )
 
 
+def validate_e4_route_readiness_v3(value: object) -> dict[str, object]:
+    """Validate only the explicit e4 route-readiness v3 candidate."""
+
+    return validate_dormant_e4_route_readiness(value)
+
+
 def validate_dormant_e4_route_readiness_runtime(
     value: object,
     *,
@@ -773,5 +779,6 @@ __all__ = [
     "parse_historical_route_readiness",
     "validate_dormant_e4_route_readiness",
     "validate_dormant_e4_route_readiness_runtime",
+    "validate_e4_route_readiness_v3",
     "write_readiness_report",
 ]

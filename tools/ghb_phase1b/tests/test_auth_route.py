@@ -9,7 +9,10 @@ from tools.ghb_phase1b.auth_route import (
     AuthRouteError,
     auth_route_contract_digest,
     build_auth_route_contract,
+    build_e4_auth_route_contract_v2,
+    parse_historical_e3_auth_route_contract_v1,
     parse_historical_auth_route_contract,
+    validate_e4_auth_route_contract_v2,
     validate_dormant_e4_auth_route_contract,
     validate_auth_route_contract,
 )
@@ -111,6 +114,23 @@ class _LookupFailureMapping(Mapping[str, object]):
 
 
 class AuthRouteTests(unittest.TestCase):
+    def test_explicit_e3_history_and_e4_candidate_entrypoints_do_not_reinterpret_live(self) -> None:
+        e4 = _valid_e4_contract()
+        e3 = _valid_contract()
+        self.assertEqual(validate_e4_auth_route_contract_v2(e4), e4)
+        self.assertEqual(parse_historical_e3_auth_route_contract_v1(e3), e3)
+        with self.assertRaises(AuthRouteError):
+            validate_e4_auth_route_contract_v2(e3)
+        with self.assertRaises(AuthRouteError):
+            parse_historical_e3_auth_route_contract_v1(e4)
+        built = build_e4_auth_route_contract_v2(
+            provider_id="openai",
+            endpoint_contract_digest=_ENDPOINT_DIGEST,
+            auth_metadata=_valid_auth_metadata(),
+            provider_home_digest=_PROVIDER_HOME_DIGEST,
+        )
+        self.assertEqual(built, e4)
+
     def test_e4_route_v2_is_dormant_and_e3_route_v1_is_historical(self) -> None:
         e4 = _valid_e4_contract()
         historical = _valid_contract()

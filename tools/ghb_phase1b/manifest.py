@@ -825,6 +825,18 @@ def parse_dormant_e4_manifest(payload: bytes) -> dict[str, object]:
         raise ManifestError(_DORMANT_E4_MANIFEST_ERROR) from None
 
 
+def validate_e4_manifest_v2(value: object) -> dict[str, object]:
+    """Validate only the explicit e4/v2 manifest candidate."""
+
+    return validate_dormant_e4_manifest(value)
+
+
+def parse_e4_manifest_v2(payload: bytes) -> dict[str, object]:
+    """Parse only canonical e4/v2 manifest candidate bytes."""
+
+    return parse_dormant_e4_manifest(payload)
+
+
 __all__ = [
     "ManifestError",
     "build_stage_d_manifest",
@@ -832,7 +844,9 @@ __all__ = [
     "dormant_e4_manifest_canonical_bytes",
     "dormant_e4_manifest_self_digest",
     "parse_dormant_e4_manifest",
+    "parse_e4_manifest_v2",
     "validate_dormant_e4_manifest",
+    "validate_e4_manifest_v2",
     "validate_manifest",
     "validate_runtime_artifacts",
 ]

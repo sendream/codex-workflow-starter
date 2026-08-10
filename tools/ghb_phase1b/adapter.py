@@ -484,6 +484,12 @@ def _run_dormant_e4_locked_adapter(
     )
 
 
+def run_e4_locked_adapter_v3(request: object, **values: object) -> AgentRun:
+    """Exercise the local-only e4/v3 adapter candidate without spawning."""
+
+    return _run_dormant_e4_locked_adapter(request, **values)
+
+
 def _snapshot_non_live_request(
     request: AgentRequest,
 ) -> tuple[str, Path, bytes, float, dict[str, str], None, None]:
@@ -1387,4 +1393,5 @@ __all__ = [
     "AuthorizedCommandAdapter",
     "CommandAdapter",
     "ZeroModelFakeAdapter",
+    "run_e4_locked_adapter_v3",
 ]

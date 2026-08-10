@@ -592,6 +592,12 @@ def validate_dormant_e4_boundary(
     }
 
 
+def validate_e4_boundary_candidate_v2(**values: object) -> dict[str, object]:
+    """Validate the explicit e4 boundary candidate while execution stays locked."""
+
+    return validate_dormant_e4_boundary(**values)
+
+
 def validate_live_boundary(
     *,
     manifest: Mapping[str, object],
@@ -1041,5 +1047,6 @@ __all__ = [
     "consume_live_permit",
     "validate_canary_prelive_review",
     "validate_dormant_e4_boundary",
+    "validate_e4_boundary_candidate_v2",
     "validate_live_boundary",
 ]
