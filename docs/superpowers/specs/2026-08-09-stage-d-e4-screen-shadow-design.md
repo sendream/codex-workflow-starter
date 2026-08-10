@@ -2,7 +2,8 @@
 
 **Date:** 2026-08-09
 
-**Status:** Conceptual architecture approval received; historical-proof written-spec fix round 1 awaiting user review.
+**Status:** Conceptual architecture approval received; reservation-history written-spec fix round 2 is a
+non-authorizing placeholder pending fresh Critical/High/Medium=`0/0/0` review.
 Active implementation plan Task14/15 is stale/non-authoritative pending rewrite; Task8.7/8.8/9 runtime/tests and
 external execution remain blocked.
 
@@ -413,7 +414,7 @@ canary_schedule_digest
 current_external_monotonic_head
 evidence_root_digest
 experiment_generation
-first_reservation_transaction_digest
+first_reservation_intent_digest
 generation_call_count_before_phase
 generation_model_call_cap
 issue_event_digest
@@ -454,8 +455,8 @@ after handoff it has `selected_phase=screen`、Canary `closed/finalized`、Scree
 lock and selected Screen ledger head. Canary revision/self/ledger-head-self remain the immutable predecessor, while Screen
 revision/self/ledger-head-self identify the newly active unopened namespace. Initial publication、handoff与Task15
 pre-reservation Screen open的attempt/permit/evidence/receipt、`issue_event_digest`、
-`first_reservation_transaction_digest` 与 `permit_consume_marker_self_digest` fields均为null。Permit issue只产生
-Authority audit event/envelope，不发布active state；first reserve才把issue-event、permit、transaction与marker四个
+`first_reservation_intent_digest` 与 `permit_consume_marker_self_digest` fields均为null。Permit issue只产生
+Authority audit event/envelope，不发布active state；first reserve才把issue-event、permit、intent与marker四个
 non-null bindings原子写入state。它们在start/commit/recover/close继续immutable；close仅允许attempt/evidence/
 receipt为null，不能把任一 binding 清回null。
 
@@ -718,9 +719,9 @@ Recovery同时核对audit event顺序/digests与execution prepare/commit chain�
 
 | state | Authority 与 Screen state | 唯一允许的下一步 |
 |---|---|---|
-| `H0` | successful Canary close/finalize 与 `handoff_canary_to_screen` 已完整提交/发布；Screen selected/active 但 `phase_state=unopened`，ledger exact null/empty/ordinal=1，permit/issue-event/first-reservation journal/consume marker/transaction 均 null/absent | Task14 只能完成 short-lived risk review 与 issuance authorization；它不调用 `open_execution_phase`，不调用 phase-permit issue/verify，不创建 issue event/envelope/marker/journal，也不推进 execution head |
+| `H0` | successful Canary close/finalize 与 `handoff_canary_to_screen` 已完整提交/发布；Screen selected/active 但 `phase_state=unopened`，ledger exact null/empty/ordinal=1，permit/issue-event/first-reservation journal/consume marker/intent 均 null/absent | Task14 只能完成 short-lived risk review 与 issuance authorization；它不调用 `open_execution_phase`，不调用 phase-permit issue/verify，不创建 issue event/envelope/marker/journal，也不推进 execution head |
 | `H1` | Task15 的 fixed `open_execution_phase` transaction 已从 exact `H0` prepare/commit，并已完成或 byte-identical recovery 全部 local publication；Screen exact `phase_state=open`，仍为 null/empty/ordinal=1，current Authority head exact `H1` | Task15 立即通过 fixed pinned Authority issue/verify operations 取得只绑定 `H1` 的 exact Screen envelope，由 `live_boundary` seal；任何其他 execution-head transition 插入即使该 permit stale |
-| `H2` | first `reserve_first_e4_attempt` 以 envelope issue-event/signed issue-head `H1` 作为 exact prepare previous head，唯一 candidate 绑定event/permit/transaction并保留reserved next `H2`，consume marker已durable，Authority commit从`H1`推进到`H2`，ordinal=1/final ledger/state已发布或处于同transaction recoverable prefix | 只允许凭fixed history proof完成同transaction publish或进入bound steady reservation；不得再用envelope head与current head直接相等作为postcommit recovery条件 |
+| `H2` | first `reserve_first_e4_attempt` 以 envelope issue-event/signed issue-head `H1` 作为 exact prepare previous head，唯一 candidate 绑定event/permit/intent/core并保留reserved next `H2`，consume marker已durable，Authority commit从`H1`推进到`H2`，ordinal=1/final ledger/state已发布或处于同transaction recoverable prefix | 只允许凭fixed history proof完成同transaction publish或进入bound steady reservation；不得再用envelope head与current head直接相等作为postcommit recovery条件 |
 
 Task15 顺序固定为 `Task14 reviewed issuance authorization @ H0 -> open H0→H1 -> issue+verify exact H1 ->
 live-boundary seal -> first-reserve prepare/commit H1→H2`。Open 必须先完成其 Authority commit 与全部 local
@@ -816,7 +817,7 @@ issued-time类型与body相同。`previous_digest`是null或Authority audit-chai
 自身字段后canonical full record的SHA-256，并已包含Authority写入的`previous_digest`。`unsigned_body_digest`是上面
 exact signed-body canonical bytes的SHA-256；service从body与binding逐字段重算且拒绝任何不等。
 `issue_event_digest`唯一等于该fsync后record的`record_digest`。Issue event本身不含`issue_event_digest`、signature、
-envelope/permit/transaction/candidate/proof digest，不推进execution head，因此不存在fixed point。
+envelope/permit/intent/core/candidate/commit/proof digest，不推进execution head，因此不存在fixed point。
 
 同一 `(experiment_generation,authorization_phase,authorization_record_digest)` namespace只允许一条issue event。
 Append前crash不产生permit，可重新开始；partial append使Authority ledger校验失败并terminal fail closed；fsynced append后、
@@ -867,6 +868,96 @@ padded base64并decode/re-encode逐字节相同；所有closed/common/event/enve
 Normal verify也是read-only：它不追加verify event、不改变audit/execution head，response `ledger_head`只是本次
 serialized读取复验得到的current audit tail。
 
+First reservation在prepare之前先持久唯一head-free intent。Exact
+`stage_d_e4_first_reservation_intent_v1` fields按lexicographic order闭合为：
+
+```text
+active_state_before_bytes_digest
+attempt_ordinal
+authority_contract_digest
+authorization_phase
+authorization_record_digest
+evidence_root_digest
+experiment_generation
+host_binding_digest
+issue_event_digest
+ledger_before_bytes_digest
+ledger_header_digest
+lock_before_bytes_digest
+permit_digest
+permit_envelope_bytes_digest
+record_type
+runtime_commit
+runtime_digest
+schedule_digest
+schema_version
+single_use_nonce_digest
+slot_id
+source_digest
+transition_kind
+```
+
+Constants/types为`record_type=stage_d_e4_first_reservation_intent_v1`、`schema_version=1` exact int、
+generation exact e4、phase exact `canary|screen`、`attempt_ordinal=1`、
+`transition_kind=reserve_first_e4_attempt`；`runtime_commit`是40 lowercase Git hex，`slot_id`是1–128字符
+`[A-Za-z0-9][A-Za-z0-9._:-]*`，所有`*_digest`值均从exact saved envelope/body/event、signed
+authorization、lock/active-state/ledger before siblings、schedule/header/host/source/runtime和evidence-root重算为
+`sha256:`加64 lowercase hex。`first_reservation_intent_digest` 唯一为该exact canonical object bytes的
+SHA-256，不嵌入intent自身。Intent必须在core与Authority prepare前以fixed
+`N.first-reservation-intent.v1.json` owner-only sibling full-write/fsync/rename/dir-fsync；其后不可改写。
+
+Intent只包含prepare前已知的closed business values和before-bytes opaque digests；递归拒绝raw
+bytes/object/tree/serialization、任何Authority previous/current/reserved/next head的field或value、
+`core_digest`、prepare token/record、candidate/marker/final bytes/self digest、commit event/time与history proof。
+First-reservation core携带该exact opaque `first_reservation_intent_digest`；core中因通用transition
+schema而重复的before/business fields必须与intent projection逐字段相等，但intent绝不反向携带
+core digest。Authority prepare仅在持久验证intent/core关系后，将独立
+`expected_previous_head`、`core_digest`与从core解出的intent digest绑定到prepare record，再返回唯一
+`reserved_next_head`。Final candidate、consume marker、active-state v2、ledger v1/ordinal-1 attempt均分别
+显式绑定同一intent/core/previous/reserved；任何后级object不反向写入intent/core。
+
+First-reservation `execution_anchor_commit` 是fixed Authority branch，在descriptor-bound private ledger的同一
+serialized lock内以candidate的`issue_event_digest`定位唯一issue event，从event与pinned private key重建
+exact signed body/envelope、复验signature并重算permit digest，再要求event/permit/intent/core/candidate/
+previous/reserved/prepare token全部exact相等。Service在该critical section内、commit append前通过内部
+Authority UTC clock捕获whole-second `committed_at_utc`，必须满足
+`issued_at_utc <= committed_at_utc <= expires_at_utc`。Caller不能传clock/time/head/mode/verifier。
+
+Exact first-reservation commit event fields按lexicographic order闭合为：
+
+```text
+authority_prepare_record_digest
+candidate_digest
+committed_at_utc
+core_digest
+event
+expected_previous_head
+first_reservation_intent_digest
+issue_event_digest
+permit_digest
+prepare_token_digest
+previous_digest
+record_digest
+record_type
+reserved_next_head
+schema_version
+transition_kind
+```
+
+Constants为`record_type=stage_d_e4_first_reservation_commit_event_v1`、`schema_version=1` exact int、
+`event=e4_first_reservation_commit`、`transition_kind=reserve_first_e4_attempt`。
+`previous_digest`是Authority audit-chain predecessor，不是execution `expected_previous_head`；`record_digest`是删除
+自身后对包含`previous_digest`的exact canonical record求SHA-256，`commit_event_digest` 唯一等于
+`record_digest`且只作外部引用。First commit response在既有current-state fields外必须返回exact
+`commit_event_digest` 和 `committed_at_utc`，local journal只在commit成功后记录它们。
+
+若clock已早于issue或prepare后超过expiry，首次commit必须在append前拒绝，不生成commit
+event、不推进execution head、不发布final local state/ledger、不admit ordinal，也不进入
+Adapter/Guard/`Popen`/provider/network/model。已durable的prepare audit event、intent/journal/marker precommit
+artifacts保留为terminal fail-closed evidence，不可伪称Authority整体“effects=0”或自动重签。反之，exact
+token/candidate已commit的replay从已有event返回同一digest/time，只复验记录的
+`issued_at_utc <= committed_at_utc <= expires_at_utc`，不再以当前时间拒绝、不追加、不推进head。
+
 Postcommit local publication recovery不得调用fresh-current `verify_e4_phase_permit`，只允许调用fixed pinned、read-only
 `verify_e4_first_reservation_history`。其public wrapper不接受head/mode/verifier/transport/path/history/record。Wire
 request exact lexicographic fields为：
@@ -881,53 +972,64 @@ protocol
 
 三个canonical payload均为standard padded base64 string，decode后必须是exact canonical UTF-8 closed JSON bytes且
 re-encode相同；`operation=e4_first_reservation_history_verify`、protocol固定。三份bytes都必须提供：envelope证明签发
-内容，candidate证明commit目标，journal证明本地恢复请求确实绑定同一saved transaction；省略journal会留下caller可
+内容，candidate证明commit目标，journal证明本地恢复请求确实绑定同一saved intent/transaction；省略journal会留下caller可
 替换的本地recovery状态。Service在同一`CompletionAuthorityLedger` descriptor-bound path与内部serialized lock下从
 genesis重新读取固定audit ledger，逐条重算`previous_digest/record_digest`至当前tail，并从同一ledger的execution
 prepare/commit records重建current execution head；caller不能提供或覆盖任何history/source/path/head/mode。
 
 History operation先重算envelope/signature/event并按record digest定位唯一issue event，证明其issue head exact
-`H1|C1`及authorization binding；再重算journal/candidate schema/self/bytes/core/permit/issue-event/transaction bindings，
-定位exact prepare record（previous=`H1|C1`、reserved=`H2|C2`、same core/token）与exact commit record（same final
-candidate/transaction/permit/issue event），并要求current execution head exact `H2|C2`且不存在后续execution
-transition/fork。Operation不append、不推进audit/execution head。
+`H1|C1`及authorization binding；再重算journal/candidate schema/self/bytes/intent/core/permit/issue-event bindings，
+定位exact prepare record（previous=`H1|C1`、reserved=`H2|C2`、same intent/core/token）与exact commit event
+（same candidate/intent/core/previous/reserved/permit/issue event）。Commit event必须从private issue-event ledger重建permit，
+验证其exact `commit_event_digest/committed_at_utc`且
+`issued_at_utc <= committed_at_utc <= expires_at_utc`；该historical check不参考当前wall clock。Operation还要求
+current execution head exact `H2|C2`且不存在后续execution transition/fork；它不append、不推进
+audit/execution head。
 
 成功时构造 exact `stage_d_e4_first_reservation_history_proof_v1`，field order为：
 
 ```text
 authority_audit_ledger_head
-authority_commit_record_digest
 authority_current_execution_head
 authority_prepare_record_digest
 authorization_binding_digest
 authorization_phase
 candidate_bytes_digest
 candidate_digest
+commit_event_digest
+committed_at_utc
 core_digest
 envelope_bytes_digest
 expected_previous_head
 experiment_generation
+first_reservation_intent_digest
 issue_event_digest
 journal_bytes_digest
 permit_digest
 record_type
 reserved_next_head
 schema_version
-transaction_digest
 verified
 ```
 
 Constants为`record_type=stage_d_e4_first_reservation_history_proof_v1`、`schema_version=1` exact int、
 `verified=true`、generation exact e4、phase exact`canary|screen`；其余`*_digest`/heads全为SHA-256，
-`authorization_binding_digest`对issue-event exact nested binding计算。`history_proof_digest`定义为exact canonical
-proof bytes的SHA-256且不嵌入proof，避免self cycle。Response exact fields为`algorithm,authority_id,
-canonical_history_proof,history_proof_digest,key_id,ledger_head,status`；proof的`authority_audit_ledger_head`必须等于
+`authorization_binding_digest`对issue-event exact nested binding计算。Proof中`committed_at_utc`为exact UTC
+whole-second，`commit_event_digest`必须等于已验证commit event的`record_digest`。
+`history_proof_digest`定义为exact canonical proof bytes的SHA-256且不嵌入proof，避免self cycle。
+Response exact fields为`algorithm,authority_id,canonical_history_proof,commit_event_digest,committed_at_utc,
+history_proof_digest,key_id,ledger_head,status`；response的event/time必须与proof exact相等，proof的
+`authority_audit_ledger_head`必须等于
 response `ledger_head`。Local owner须重验proof canonical bytes/digest，并逐项匹配saved envelope/journal/candidate与
 本地marker/final artifacts后才发布；proof不写回candidate/journal/state/ledger，retry重新执行固定查询。
 
-完整digest dependency严格单向：`signed body -> unsigned_body_digest -> issue event record/issue_event_digest ->
-envelope signature/full permit_digest -> core/prepare/candidate/transaction/journal/marker/state/ledger -> history proof`。
-任何前级object都禁止携带后级digest；proof及其digest只作read-only recovery response，不能反向进入受证明bytes。
+完整digest dependency严格单向：`signed body -> unsigned_body_digest -> issue event /
+issue_event_digest -> envelope signature / permit_digest -> first-reservation intent / intent digest -> core /
+core digest -> prepare previous+reserved -> marker + candidate + final state/ledger bytes -> commit event -> postcommit
+journal/history proof -> local publish`。Intent不含core/heads/candidate/final/proof；candidate/state/ledger不含commit
+event/proof；proof及其digest只作read-only recovery response，不能反向进入受证明bytes。拒绝“先以
+previous/reserved/core/candidate计算transaction digest再把digest写回core”的fixed point，也拒绝不绑定prepare的
+postcommit-only digest；上述pre-prepare head-free intent是唯一选定方案。
 
 `live_boundary.py` 冻结 exact built-in `E4PhasePermit`：
 `@dataclass(frozen=True, slots=True, init=False)` 的 slots 只有
@@ -968,13 +1070,15 @@ journal、ordinal、permit consumption 和下游 effect。
 该 capability 只由模块内单一 sealed reservation-owner closure 持有并调用；public first/bound functions
 只是不接受 capability 的固定前门，均委派给该同一 owner，无第二 capability holder。
 
-每个 phase namespace（现有 `_namespace(generation, phase)` 的 64 lowercase hex，记作 `N`）固定三个
+每个 phase namespace（现有 `_namespace(generation, phase)` 的 64 lowercase hex，记作 `N`）固定四个
 descriptor-relative regular-file names：`N.first-reservation-permit.v1.json`、
+`N.first-reservation-intent.v1.json`、
 `N.first-reservation-journal.v1.json`、`N.phase-permit-consume-marker.v1.json`。Root 必须 owner-only `0700`；
 leaf 必须 owner-only `0600`、regular、nofollow、nlink=1，同一 root fd 下读写且 file+directory fsync。Permit sibling
-逐字节保存 exact signed canonical envelope；journal 只保存其 bytes digest，head-free Authority core只保存opaque
-`issue_event_digest`与`permit_digest`，绝不嵌raw permit、nonce、signature、marker或journal object。First-reservation
-core与final candidate还必须绑定同一transaction；ledger/active-state/ordinal=1 attempt从commit起携带同一对digests。
+逐字节保存 exact signed canonical envelope；intent sibling保存上文exact head-free canonical intent；journal保存
+两者digests。Head-free Authority core只以opaque `first_reservation_intent_digest`绑定这组
+issue-event/permit/before/business输入，绝不嵌raw permit、nonce、signature、marker或journal object。Final
+candidate、ledger/active-state/ordinal=1 attempt自commit起均绑定同一intent/core/previous/reserved。
 
 First-reservation journal exact closed fields（lexicographic）为：
 
@@ -985,12 +1089,15 @@ authority_prepare_record_digest
 authority_prepare_token_digest
 authority_reserved_next_head
 candidate_digest
+commit_event_digest
+committed_at_utc
 core_digest
 final_active_state_bytes_digest
 final_ledger_head_bytes_digest
 final_ledger_history_bytes_digest
 final_ledger_snapshot_bytes_digest
 final_lock_bytes_digest
+first_reservation_intent_digest
 issue_event_digest
 journal_state
 ledger_before_bytes_digest
@@ -1004,11 +1111,12 @@ record_type
 schema_version
 self_digest
 single_use_nonce_digest
-transaction_digest
 ```
 
-Constants 为 `record_type=stage_d_e4_first_reservation_journal_v1`、`schema_version=1`；所有 `*_digest`/heads
-为 non-null SHA-256 digest，`self_digest`删除自身后对canonical journal计算；`publication_bitmap` exact object 仅含 boolean keys
+Constants 为 `record_type=stage_d_e4_first_reservation_journal_v1`、`schema_version=1`；除
+`commit_event_digest=null / committed_at_utc=null`在Authority commit前是唯一例外，所有 `*_digest`/heads
+为 non-null SHA-256 digest；commit成功后两者必须同时non-null并与Authority response/event exact相等。
+`self_digest`删除自身后对canonical journal计算；`publication_bitmap` exact object 仅含 boolean keys
 `active_state/ledger_head/ledger_history/ledger_snapshot/lock`。`journal_state` 只允许单向相邻状态
 `prepared -> marker-planned -> marker-temp-created -> marker-bytes-fsynced -> marker-linked ->
 marker-directory-fsynced -> permit-consumed -> authority-committed -> publishing -> finalized`，每次 journal
@@ -1021,6 +1129,7 @@ authority_expected_previous_head
 authority_prepare_record_digest
 authority_reserved_next_head
 core_digest
+first_reservation_intent_digest
 issue_event_digest
 permit_digest
 permit_envelope_bytes_digest
@@ -1029,20 +1138,17 @@ schema_version
 self_digest
 single_use_nonce_digest
 status
-transaction_digest
 ```
 
 Constants 为 `record_type=stage_d_e4_phase_permit_consume_marker_v1`、`schema_version=1`、
 `status=consumed-before-authority-commit`；`self_digest` 是删除自身后 canonical object 的 digest。Marker 不含
-candidate digest，避免 candidate↔marker fixed point；`transaction_digest` 唯一定义为 canonical exact object
-`{authority_expected_previous_head,authority_reserved_next_head,core_digest,issue_event_digest,permit_digest}` 的
-SHA-256。Marker、final candidate、active-state v2 与 ledger v1 都携带 exact same `transaction_digest`/
-`issue_event_digest`/`permit_digest`；candidate
+candidate digest，避免 candidate↔marker fixed point。Marker、final candidate、active-state v2 与 ledger v1 都携带
+exact same `first_reservation_intent_digest`/`core_digest`/previous/reserved/`issue_event_digest`/`permit_digest`；candidate
 另绑定 marker full-bytes/self digest，active state/ledger 另绑定 marker self digest，形成无环交叉绑定。Null/empty
-before ledger 的 `issue_event_digest`、`first_reservation_transaction_digest` 与
+before ledger 的 `issue_event_digest`、`first_reservation_intent_digest` 与
 `permit_consume_marker_self_digest` 都必须 null；first reserve 后三者 non-null 且与 permit digest 一起永久
-immutable。Task8.7 扩展 existing final candidate exact fields为 `first_reservation_transaction_digest /
-issue_event_digest / permit_digest / permit_consume_marker_bytes_digest /
+immutable。Task8.7 扩展 existing final candidate exact fields为 `first_reservation_intent_digest / issue_event_digest /
+permit_digest / permit_consume_marker_bytes_digest /
 permit_consume_marker_self_digest / permit_envelope_bytes_digest / single_use_nonce_digest`，并将状态绑定写入
 active-state v2、ledger snapshot/history/head 所证明的 v1 state 与 ordinal=1 attempt。
 
@@ -1058,10 +1164,10 @@ dir fsync、journal advance、temp unlink、second dir fsync）都有独立 cras
 唯一 `null → sha256:<phase-permit>` 边是上述 owner 提交的 first `reserve_attempt` Authority
 transaction：Task13 绑定 opened Canary head 后即时签发的 permit，Task15 绑定 open `H0→H1` 后即时签发的
 Screen permit。Owner 在 exact validity
-window 内将 saved envelope bytes、nonce/signature/derived permit digest、issue-event digest 与 first-reserve journal
-绑定并持久消费 permit exactly once。Digest-only core 绑定 before ledger两个null字段、两个derived digests、first
-slot/root/ordinal=1；final candidate、active-state v2、ledger snapshot/history/head 与 first attempt绑定同一对digests
-和transaction。后续同 phase reservation
+window 内将 saved envelope bytes、nonce/signature/derived permit digest、issue-event digest 与 first-reserve intent/journal
+绑定并持久消费 permit exactly once。Digest-only core携带prepare前已fsync的head-free intent digest；final
+candidate、active-state v2、ledger snapshot/history/head 与 first attempt都绑定同一
+intent/core/previous/reserved/event/permit。后续同 phase reservation
 只调用无 permit/digest 参数的 `reserve_bound_e4_attempt(*, lock_root, ledger_root, slot_id,
 evidence_root_digest, replacement_of=None)`；它从 selected ledger 读取已绑 digest，不再读 sealed permit 或触碰
 nonce consume marker。Commit 后 permit/issue-event digests在该phase ledger、active state与所有attempts中永久immutable。
@@ -1069,30 +1175,34 @@ nonce consume marker。Commit 后 permit/issue-event digests在该phase ledger�
 First-reservation journal 的唯一恢复例外要求 before ledger 仍为 exact active/open/null/empty/ordinal=1，且只有
 上述一组 same-namespace files。Public recovery 不接受 caller 重给 permit object/bytes、expected/current/previous/
 reserved head、state/mode selector、Authority/verifier callback 或 transport；fixed owner 只由 immutable journal
-state、saved envelope 与 fixed Authority operations决定恢复分支。Recovery 从 saved envelope sibling exact bytes
-重验 canonical/schema/domain/key/signature/issue-event/permit digests、replay 与 transaction bindings。Authority commit 前，unconsumed
+state、saved envelope/intent 与 fixed Authority operations决定恢复分支。Recovery 从 saved envelope/intent sibling exact bytes
+重验 canonical/schema/domain/key/signature/issue-event/permit/intent digests、replay 与 core/previous/reserved bindings。Authority commit 前，unconsumed
 permit 只有在 same authorization window、current exact signed issue-head/prepare previous（Screen=`H1`）、fixed
-final marker absent、journal=`prepared|marker-*` 且 transaction tuple 全等时才能继续一次；`permit-consumed`
+final marker absent、journal=`prepared|marker-*` 且 intent/core/prepare/candidate tuple 全等时才能继续一次；`permit-consumed`
 时 current 仍必须 exact previous。
+不论fresh verify时是否仍在window内，首次Authority commit都必须在自己的serialized lock内再次定位
+private issue event/permit并按上文Authority UTC clock复验validity；prepare时合法但commit时过期不能继续。
 
 Authority commit 后绝不要求 `current == signed_body.authority_current_head`，也不重新走fresh live seal或normal
 `verify_e4_phase_permit`。Fixed recovery必须把saved envelope/journal/candidate exact canonical bytes交给唯一
 `verify_e4_first_reservation_history` fixed operation，并只接受上文closed proof。该proof机械证明saved envelope的
 issue-event存在、issue-head `H1` 是exact first-reserve prepare previous，同一个prepare record/token/core/
-permit/issue-event产生同transaction/candidate的reserved `H2`，commit record exact接受该candidate且current exact
+permit/issue-event/intent产生同candidate的reserved `H2`，commit event exact接受该candidate，携带同一
+intent/core/previous/reserved与在permit window内的`committed_at_utc`，且current exact
 `H2`，中间没有foreign/fork execution head。Journal/marker/envelope sibling、saved
-final lock/state/ledger bytes、publication bitmap、permit/nonce/previous/reserved/core/candidate/transaction/self
-digests 与returned proof fields/digest必须全部exact交叉相等；`authority-committed|publishing|finalized`只允许以saved bytes完成同transaction
+final lock/state/ledger bytes、publication bitmap、permit/nonce/intent/previous/reserved/core/candidate/commit-event/self
+digests 与commit time/returned proof fields/digest必须全部exact交叉相等；`authority-committed|publishing|finalized`只允许以saved bytes完成同transaction
 或进入 terminal uncertainty，绝不回滚、重签、重开、重reserve或新建 transaction。Final marker 已存在时也只
 接受同 transaction 与上述完整历史链。Postcommit 可以发生在 envelope expiry 之后：recovery重验signed timestamp
 bytes与Authority history已证明的commit-time validity，但不得再次要求`now <= expires_at_utc`。Transaction-owned
 temp/partial 必须由 journal 的 saved exact marker bytes byte-identically完成。History proof不持久回写到任何受证明
 artifact，避免candidate/journal→proof→candidate fixed point；每次retry从Authority固定source重新生成。Missing/
 forked/unrelated audit或execution history、missing/wrong issue event、current非`H2`、`H1`不是exact previous、different
-candidate/reserved head/event/permit/transaction、caller recovery hint，以及 missing envelope bytes、foreign/
+candidate/reserved head/event/permit/intent/core/commit event/time、caller recovery hint，以及 missing envelope/intent bytes、foreign/
 incomplete/drifted/duplicate journal/marker/temp、wrong mode/link/path、before/core/prepare/candidate/head/domain/key/
 signature/nonce/window/proof任一
-不等或 phase 不唯一都 fail closed；其中window作为wall-clock eligibility只适用于precommit。Prepare、marker every-prefix、commit 与
+不等或 phase 不唯一都 fail closed；其中current wall-clock window只适用于precommit，已commit恢复只验证
+persisted `issued_at_utc <= committed_at_utc <= expires_at_utc`。Prepare、marker every-prefix、commit 与
 每个 partial-publish crash 只 byte-identical replay同一个 ordinal=1；同 permit/nonce 的普通或跨 phase replay永不
 进入 recovery。
 
@@ -1150,7 +1260,10 @@ transition transaction；current anchor 不是一次性启动条件，也不能�
    与 candidate fsync 后才能 commit，之后不得重算或补写 head。
 5. `execution_anchor_commit(token, final_candidate)` 验证 candidate 是该 token/core/reserved head 的唯一闭合扩展，
    append commit 并只把 Authority current head 推进到同一个 `reserved_next_head`；exact token/candidate replay
-   幂等，不得在 commit 时生成或替换 head。
+   幂等，不得在 commit 时生成或替换 head。`reserve_first_e4_attempt` 是该通用grammar的
+   fixed closed branch：它还必须按§8.1在同一serialized lock内重建private issue event/permit，复验
+   intent/core/candidate/previous/reserved并以Authority UTC clock确认commit-time window，然后才可append
+   exact first-reservation commit event和推进head。
 6. Authority commit 后才把 journal 中 byte-identical final after bytes atomic rename + file/directory fsync；再次
    查询 Authority current，核对 candidate/reserved head/local bytes 后原子 finalize journal。
 
@@ -1211,7 +1324,7 @@ Screen ledger，在 fixed `open_execution_phase` transaction 中完整执行 `H0
 transaction commit/local publication/recovery 全部闭合后，才按 `authorization` 立即 fixed pinned
 issue-event append+issue/verify exact `H1` envelope → `live_boundary` exact `E4PhasePermit` seal → `coordinator` opaque pass-through →
 `reserve_first_e4_attempt(...)` prepare/commit `H1→H2` 的唯一 production 序执行，内部重验/派生permit+issue-event
-digests/consume once并原子绑定唯一ordinal=1与transaction。后续40-slot reservations只调用
+digests/consume once并原子绑定唯一ordinal=1与intent/core/previous/reserved。后续40-slot reservations只调用
 无permit/digest参数的`reserve_bound_e4_attempt(...)`，引用ledger已绑immutable digest且不再consume。禁止 adaptive
 selection、追加试验、失败后重跑、把 Canary 计入 Screen 40，或用一个 trial 替换另一个 trial。
 仅当预注册合同已定义、且持久 proof 证明模型调用从未开始的基础设施失败，才允许在同一 slot 内执行
@@ -1259,15 +1372,17 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-本次 historical-proof written-design revision 只允许修改本 active design、根三与 ignored
+本次 reservation-history written-design fix round 2 只允许修改本 active design、根三与 ignored
 `task-9-prerequisite-plan-fix-report.md`。Active implementation plan Task14/15 的 pre-open permit顺序已明确
 stale/non-authoritative，但本次保持逐字节只读；须等用户review本written spec后再单独授权rewrite/review。
 Task 8.7/8.8/9 的 runtime/tests/evidence仍须另行逐任务授权；本提交不授权任一implementation或external action。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、audit/execution head混用、schema field/order/type、
-caller-injectable history/head/verifier、digest fixed point、pre/postcommit分支、Canary parity与write scope。结论是没有
-未定义placeholder；issue event只推进audit tail而不推进execution head；postcommit只走fixed historical op；所有
-digest依赖单向；active plan/runtime/tests保持read-only。该自审只说明written spec内部闭合，不能代替用户review或
+caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
+结论是没有未定义placeholder；issue event只推进audit tail而不推进execution head；first-reservation
+intent只用prepare前head-free fields，core→prepare→candidate→commit→proof单向；首次commit在Authority serialized
+lock内重验issue event/permit与window；已commit过期恢复只走fixed historical op。Active plan/runtime/tests
+保持read-only。该自审只说明written spec内部闭合，不能代替fresh review或
 未来独立plan/implementation review。
 
 ## 12. 用户/运维唯一不可代理材料
@@ -1321,7 +1436,7 @@ digest依赖单向；active plan/runtime/tests保持read-only。该自审只说�
 - Task12 任一ledger预置non-null permit/issue-event、两个null字段不成对、null ledger非empty或带pending
   reservation；initial release/handoff提前绑定phase permit/event、handoff Screen任一digest非null；first
   `reserve_attempt`不是唯一null→exact signed permit+issue-event binding、未在core/candidate/active-state/ledger/
-  first attempt绑定同一event/permit/transaction、crash/replay产生多个ordinal，或绑定后任一digest漂移；
+  first attempt绑定同一event/permit/intent/core/previous/reserved、crash/replay产生多个ordinal，或绑定后任一digest漂移；
 - e4 production 仍暴露 `reserve_attempt(..., permit_digest=...)`或任何其他direct digest injection；first owner
   不是 exact `reserve_first_e4_attempt` 签名、接受caller generation/phase/header/host/Authority/verifier/
   callback/capability/replacement；接受duck/subclass/非exact `E4PhasePermit`，或未内部重验generation/phase/
@@ -1333,19 +1448,30 @@ digest依赖单向；active plan/runtime/tests保持read-only。该自审只说�
   exact issue-event digest，或产生任一digest cycle；fixed issue/verify/history operation、pinned socket/peer identity、
   exact `E4PhasePermit` slots/read-only snapshot/full-envelope digest任一漂移；production接受caller signer/verifier/
   transport/key/socket/head/history/path/mode、通用sign/commit伪装permit、`test_only=true`或private seam产物；
+- `stage_d_e4_first_reservation_intent_v1`字段/type/order/version漂移，不是prepare前fsync的canonical
+  sibling，遗漏lock/state/ledger before、phase/schedule/header/slot/evidence/authorization/host/source/runtime/event/
+  permit binding，或包含raw bytes、任何Authority head、core/prepare/candidate/marker/final/commit/proof field/value；
+  core未携带same intent digest，prepare/candidate/marker/state/ledger/proof未绑定same intent/core/previous/reserved，
+  或任何后级digest反写产生fixed point；
+- first-reservation Authority commit未在serialized lock中从private issue-event ledger重建event/permit、
+  接受caller time/head/mode/verifier，未复验event/permit/intent/core/candidate/previous/reserved，或未以内部UTC
+  clock强制`issued_at_utc <= committed_at_utc <= expires_at_utc`；prepare后过期仍append commit/
+  推进execution head/发布final artifacts/admit ordinal/触发downstream，commit event closed schema/selfdigest漂移，
+  exact committed replay在过期后重追加或改变digest/time/head，或postcommit recovery错用当前wall clock拒绝；
 - Task14 调用 phase open 或 phase-permit issue/verify，Task15 未先完整提交/发布 `open_execution_phase H0→H1`
   就签permit，Screen envelope不exact绑定`H1`，pre-open/old-`H0` permit在`H1`后未以all effects=0拒绝，或first
   reserve不是唯一`H1→H2`；Canary未遵循open→issue/verify/seal→first-reserve同序；
 - steady/new reservation 在null ledger上接受任何journal，或first-reserve recovery例外缺missing/foreign/
   incomplete/unique journal、exact null/empty before bytes digest、core/prepare/candidate、permit consume marker、
-  publication bitmap或phase-aware Authority chain state；permit sibling/journal/marker path/schema/status/
-  transaction/nonce/head/selfdigest不闭合，core嵌raw permit/marker，candidate/state/ledger未绑定同一 transaction/
-  marker/permit/issue-event，marker publish把temp/`O_EXCL`存在当consumed，任一create/write/fsync/link/dirfsync prefix不能
+  publication bitmap或phase-aware Authority chain state；permit/intent sibling/journal/marker path/schema/status/
+  nonce/intent/core/previous/reserved/selfdigest不闭合，core嵌raw permit/marker，candidate/state/ledger未绑定同一
+  intent/core/previous/reserved/marker/permit/issue-event，marker publish把temp/`O_EXCL`存在当consumed，任一create/write/fsync/link/dirfsync prefix不能
   byte-identical恢复，或duplicate/ambiguous/drifted/tampered/replayed artifact未在新ordinal/effect前拒绝；
 - postcommit publish-prefix recovery要求current等于envelope signed issue-head、调用normal fresh verify，或未由fixed
   `verify_e4_first_reservation_history`从自身descriptor-bound ledger证明issue event/head=`H1` exact等于prepare previous、
-  same core/token/transaction/candidate/permit/event reserved=`H2`、commit/current=`H2`及全部saved envelope/journal/
-  marker/final artifacts exact；request/response/proof schema/base64/digest/tail漂移，proof被写回受证明artifact，public
+  same intent/core/token/candidate/permit/event reserved=`H2`、commit event的digest/time与window无法证明、
+  current非`H2`或全部saved envelope/intent/journal/marker/final artifacts不exact；request/response/proof
+  schema/base64/commit-event digest/time/digest/tail漂移，proof被写回受证明artifact，public
   recovery接受caller head/mode/verifier/history/path/hint，或Canary未镜像同一`C1→C2`证明；
 - locked earliest entry晚于Authority verifier或下游effect，synthetic reviewed-release control未调用fixed production
   verifier，任一active open/reserve/start/commit/recover/close/handoff未fresh核对Authority/lock/selected-ledger同一head，
@@ -1406,15 +1532,26 @@ issue event missing/extra/order/schema/version、unsigned-body/authorization bin
 issue head/signer/domain/key/algorithm、duplicate namespace、append前/partial append/fsync后-response前每个crash与exact
 replay；envelope missing/wrong/swapped issue-event digest或signature domain omission；issue exact`H1`后插入foreign head；
 first-reserve `H1→H2` prepare/consume-marker/commit/publish每个prefix；core/candidate/journal/marker/state/ledger任一
-permit/event/transaction交叉binding drift；
+permit/event/intent/core/previous/reserved交叉binding drift；
+first-reservation intent missing/extra/out-of-order/type/version，任一prepare前input drift，attempt ordinal非1，
+raw/head/nested smuggling，将core/previous/reserved/candidate/marker/final/commit/proof任一field/value塞入intent，
+以及intent digest在prepare前与prepare返回reserved/candidate建立后保持不变的正例；
+Authority UTC boundary在exact issued/expires second接受、早/晚一秒拒绝、caller clock/time注入与
+clock rollback拒绝，prepare时有效但commit前过期必须无commit event/head advance/final local publish/
+ordinal/downstream，但保留已有prepare与precommit artifacts并terminal fail closed；
+commit event missing/extra/out-of-order/type/version、wrong event/time/audit previous/selfdigest/intent/core/candidate/
+previous/reserved/permit/issue-event、partial append，exact committed replay在expiry后返回同一event digest/time且不append/
+不推进head；
 history request missing/extra/out-of-order/noncanonical/base64-invalid/foreign envelope|journal|candidate bytes，caller
 history/path/head/mode/verifier注入，Authority audit chain missing/fork/tamper、prepare/commit record missing或wrong previous/
-reserved/core/token/candidate/transaction/permit/event、current非`H2`，proof schema/digest/audit-tail不等、proof对changed
-journal/candidate replay；以及postcommit current=`H2`、signed issue-head=`H1`（含permit已过期）的正向byte-identical recovery。
+reserved/intent/core/token/candidate/permit/event/commit-event/time、committed time不在signed window、current非`H2`，
+proof schema/digest/audit-tail不等、proof对changed journal/candidate replay；以及postcommit current=`H2`、signed
+issue-head=`H1`（含permit已过期）但historical committed time在window内的正向byte-identical recovery。
 Pre-open/old-head cases必须断言Authority/ledger/journal/marker/ordinal/Adapter/Guard/Popen/provider/network effects全0；
 正向postcommit恢复必须证明normal fresh verify/seal spy=0、history operation只读且public签名无head/mode/verifier/
-history/path；任一negative均断言Authority mutation/ledger/journal/marker/ordinal/Adapter/Guard/Popen/provider/network
-effects=0。Canary须镜像上述open-before-issue、issue-event与`C1→C2` history-proof正负例。
+history/path。Prepare前negative均断言Authority mutation和全downstream effects=0；prepare后commit过期负例只断言
+无commit event/execution-head advance/final publication/ordinal/downstream，不否认已durable prepare/precommit evidence。
+Canary须镜像上述open-before-issue、issue-event、intent、commit-time validity与`C1→C2` history-proof正负例。
 Task 8.8 必须在其 implementation review `0/0/0` 后建立新的 exact reviewed baseline，之后 Task 9 才可重启。
 Task 9 review 只绑定 post-source-switch commit；其派生摘要均从该 tree 重算，摘要
 fixture 不进入 runtime closure，且 authority lock 仍拒绝 e4。正式 commit/tree/closure 绑定由 Task 10 evidence
