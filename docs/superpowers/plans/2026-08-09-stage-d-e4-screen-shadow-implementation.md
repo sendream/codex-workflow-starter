@@ -15,17 +15,17 @@ contracts；每个提交保持完整 Stage-D GREEN。Task 8.5 以 local-only TDD
 external monotonic anchor 协议而不调用真实 Authority、不 release。Task 8.5 reflection/bootstrap digest 在最终
 review 留下两个 High 后触发 fix-loop breaker；Task 8.6 删除该 in-repo trust gate，改用 exact Git commit-tree
 raw-blob protocol closure evidence。Task 9 scope audit 证明六个 selector 无法把 legacy e3/v1/v2 downstream
-直接变成 e4 live。Task 8.7 因而先在 `LIVE=e3` 下准备完整 e4 production-candidate downstream，Task 8.8
-从迁移后 tree 重新冻结/review exact 11 owners；Task 9 最后只切 public aliases/selectors 与非自引用 freeze，Task 10 的
+直接变成 e4 live；被拒 candidate 的 exact-nine 运行得到 `Ran 180 tests`、`FAILED (failures=2, errors=23)`，
+fresh runtime-scope review 为 Critical/High/Medium=`1/2/1`。历史 Task8.7/Task8.8 对未来 Task9 不再授权。
+Task 8.7R 因而在 `LIVE=e3` 下重新拆分 historical e3 与 current e4 调用图，随后 Task 8.8 从新的 reviewed
+recovery tree 重新冻结/review exact 11 owners；Task 9 再从 scratch 只切 public aliases/selectors 与非自引用 freeze，Task 10 的
 child evidence commit 才正式绑定 parent freeze commit/tree/closure；authority lock 继续拒绝。Task 12 才在 exact pushed host 发布 different-UID Authority 锚定的部署态
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** 用户已书面批准`903deff`所承载的最终design（包括 issue event、head-free
-intent、commit-time event/history proof与`reserve_first_e4_attempt`时序）。Plan rewrite round 0 `6051bfb`
-independent review为Critical/High/Medium=`0/4/3`；当前fix round 1是等待fresh `0/0/0` review的
-non-authorizing candidate。在review通过并另行取得Task8.7 implementation authorization前，Task8.7/8.8/9
-runtime/tests/evidence与全部external actions仍blocked。
+**Current plan-review status:** Task8.7R docs-only recovery plan 是当前 gate；本提交只允许改 active plan/spec 与
+root three，必须取得 fresh context-isolated Critical/High/Medium=`0/0/0` plan review 后，才可另行授权
+Task8.7R local TDD。当前 runtime/test write authorization=false；Task8.8/9/10+ 与全部 external actions blocked。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -74,10 +74,13 @@ call cap 或 claim truthfulness，必须升级 Important 并在本 Task 内修�
   Screen 40 / Generation 41 cap 不变；任何层不能替代下一层。
 - Task 8.5 的旧 reflective fingerprint/direct Python bootstrap 不再是 authority。Task 8.6 实现/review 只证明
   commit-tree closure 机制；其 `e8356e56` baseline 为 `superseded-for-Task9 / historical-retained`。
-- Task 8.7 全程保持 `LIVE_SOL_HIGH_GENERATION=E3_SOL_HIGH_GENERATION`，完成 explicit historical e3 与 e4
-  production-candidate downstream、dual ledger/handoff、permit issue event、head-free first reservation intent、
-  commit-time event与fixed Authority history proof；Task 8.7 implementation review `0/0/0` 后才能进入 Task 8.8。
-- Task 8.8 不建立 launcher/API digest；从迁移后 exact commit tree 重新冻结/review exact 11 owners。Task 9 对
+- Task 8.7 的成功证据保持历史真实，但 Task9 rejected candidate 证明 historical/current Auth Route split 未闭合；
+  F135 已重新打开，旧 Task8.7 completion claim 不授权未来 Task9。
+- Task 8.7R 全程保持 `LIVE_SOL_HIGH_GENERATION=E3_SOL_HIGH_GENERATION`，复用原 Task8.7 exact 18-production/
+  23-test envelope，先以 RED 分离 explicit historical e3 与 current e4 call graph，再做最小 production decoupling；
+  plan review 与 implementation review 必须依次各自达到 `0/0/0`。
+- Task 8.8 不建立 launcher/API digest；从 exact reviewed Task8.7R implementation tree 重新冻结/review exact
+  11 owners。旧 `d6194a0`/`32cdbb6` 为 `superseded-for-future-Task9 / historical-retained`。Task 9 对新
   Task 8.8 baseline 固定 8 immutable raw blobs zero diff + 3 canonical selector changes，分别绑定 baseline/
   post-switch records/digests，不要求两者相等。
 - 未提交失败 tree `5d81eb5c44936b71cede64c0d527162559579ec6` 与其两个过早 artifacts 只有诊断意义；
@@ -917,7 +920,7 @@ reviewer只从exact Task8.6 commit tree独立重建11-owner record、核验删�
 emitter未独立复算即受信、selector record或8 immutable equality失败、e3/e4解锁、side effect、scope越界均停止。
 外部动作始终为0，不重开Task8.5 fix-loop。
 
-## Task 8.7：在 `LIVE=e3` 下实现完整 e4 downstream 与首 reservation 协议
+## Task 8.7：在 `LIVE=e3` 下实现完整 e4 downstream 与首 reservation 协议（historical）
 
 **Boundary**
 
@@ -1282,10 +1285,53 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
       `transition_kind="reserve_attempt"`, TODO/TBD/placeholder and secret material; expected no stale hit.
 - [ ] Obtain fresh independent max review with Spec/Quality PASS and C/H/M=`0/0/0`; otherwise stop.
 - [ ] Commit final Task8.7 review fixes, if any, as `fix(stage-d): close e4 downstream preparation`.
-- [ ] Record the exact reviewed Task8.7 commit/tree for Task8.8 input; do not switch `LIVE` and do not perform
-      any external action.
+- [ ] Preserve the exact reviewed Task8.7 commit/tree as historical evidence；它不再是future Task8.8 direct input，
+      必须先通过下述Task8.7R recovery；do not switch `LIVE` and do not perform any external action.
 
-## Task 8.8：从 reviewed Task8.7 tree 重新冻结 exact 11-owner closure
+## Task 8.7R：恢复 historical e3 / current e4 分流（当前 docs-only gate）
+
+**Plan-review boundary**
+
+本节 docs-only 修订不授权 implementation。当前只允许 active plan/spec/root three 与 ignored
+`task-8.7r-plan-report.md`；fresh context-isolated plan review 必须为 Critical/High/Medium=`0/0/0`，该结果
+仅可授权后续 Task8.7R local TDD，不能授权 Task8.8/9、push 或任何 external/live action。
+
+**Runtime/test boundary after separate authorization**
+
+- Exact write envelope 复用原 Task8.7 上述 numbered 18 production 与 23 tests；任何 changed production/test path
+  必须在该 envelope 内且最终 exact scope equality 成立。
+- `LIVE=e3` 保持不变；`generation_contract.py`、`frozen_inputs.py`、`test_frozen_inputs.py`、starter-pack 与
+  benchmark 禁止修改，Task9 selectors 禁止切换。
+- Confirmed production lower-bound paths exact 为 `auth_route.py`、`adapter.py`、`egress_guard.py`、
+  `egress_receipt.py`、`transport_canary.py`、`route_readiness.py`、`readiness_manifest.py`、`network_policy.py`、
+  `materials.py`。`codex_bridge.py`、`manifest.py`、`config.example.json` 是 confirmed exposure points；是否需要
+  byte change 只能由 RED public call-graph evidence 决定，不能预先假定。
+
+**Exact TDD order**
+
+1. RED explicit historical e3 v1/v2：独立于 mutable/current `LIVE` aliases 接受 e3、拒绝 e4；禁止 historical
+   e3 binding 引用 `LIVE_SOL_HIGH_GENERATION`。
+2. RED e4 active/candidate chain：只接受 Auth Route v2、Binding/Receipt v3、readiness/manifest v3；以 spy
+   证明 legacy v1/v2 validator/builder 调用次数 exact 0，禁止 e3 fixture 进入 current e4 validator。
+3. RED public Auth Route current-vs-historical call-graph matrix 与 selector-simulation gate；模拟未来 selector
+   时仍须保持两条链 generation-closed。
+4. GREEN minimal production decoupling；`LIVE=e3` 不变，不切换任何 Task9 selector，只有 RED call graph
+   证明必要的 exposure point 才可修改。
+5. 运行原 Task8.7 exact focused 23、full discovery、security47、compile/diff/scope gates，并证明 Adapter、
+   subprocess、socket、Provider/API/model、network、Canary、Screen side effects exact 0。
+6. Fresh independent implementation review Critical/High/Medium=`0/0/0`；否则 Task8.8 不得开始。
+
+**Recovery handoff**
+
+- 旧 Task8.7/Task8.8 成功证据保持 historical truthful，但不授权未来 Task9。
+- Task8.7R implementation review 通过后，Task8.8 必须从其 exact reviewed commit/tree 重新运行并创建新的
+  reviewed 11-owner baseline；旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
+  `32cdbb6978ecb600d5e84bec548a1c381e7ed679` 标为 `superseded-for-future-Task9`，因为需要修复的
+  `adapter.py`、`transport_canary.py` 都属于其八个 immutable owners。
+- 只有新 Task8.8 review `0/0/0` 后，才可创建并 review 新 docs-only Task9 scope-base。Task9 必须从 scratch
+  执行；旧 artifacts、ignored report authority 与 `task-9-invalid-candidate.patch` 均不可复用。
+
+## Task 8.8：从 reviewed Task8.7R tree 重新冻结 exact 11-owner closure
 
 **Files**
 
@@ -1299,8 +1345,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 
 **Input/output contract**
 
-Input is the exact Task8.7 implementation commit accepted by independent `0/0/0`; dirty worktree, unreviewed commit,
-or the historical Task8.6 `e8356e56` baseline is rejected. Read only Git object-database raw blobs with exact
+Input is the exact Task8.7R implementation commit accepted by independent `0/0/0`; dirty worktree, unreviewed commit,
+the historical Task8.6 `e8356e56` baseline, and old Task8.8 `d6194a0`/`32cdbb6` are rejected for future Task9. Read only Git object-database raw blobs with exact
 mode `100644`. The closure `files` array must use the literal `_STAGE_D_PROTOCOL_OWNER_PATHS` order already frozen
 in `frozen_inputs.py`, exactly as follows (it is deliberately not alphabetically sorted):
 
@@ -1327,7 +1373,7 @@ transport_canary.py`) plus exact 3 selectors (`authorization.py, live_boundary.p
 retaining the literal owner-order projection. Only Task9's three-entry selector-change array is independently sorted
 lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py`.
 
-- [ ] Add RED tests that recompute all 11 entries from the exact reviewed Task8.7 tree and reject worktree bytes,
+- [ ] Add RED tests that recompute all 11 entries from the exact reviewed Task8.7R tree and reject worktree bytes,
       wrong mode/type/path/literal-order/OID, missing/extra owner, alphabetic reordering, symlink, historical Task8.6 baseline and any artifact
       carrying its own commit/tree/OID.
 - [ ] Add a nested owner-constant mutation and prove the raw-blob digest changes; add a second implementation
@@ -1336,22 +1382,22 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
       post-migration reviewed baseline is not yet recorded.
 - [ ] Minimally extend `frozen_inputs.py` only as required to read the explicit commit tree and emit canonical
       record/digest; do not add launcher/API-digest/reflective imports or treat emitter output as trusted evidence.
-- [ ] Generate the six-field tracked artifact from the exact reviewed Task8.7 commit tree.
-- [ ] Set `TASK8_7_REVIEWED_COMMIT` to the full lowercase reviewed Task8.7 commit and
-      `TASK8_7_REVIEWED_TREE` to its exact tree; reject unset/abbreviated/unreviewed/mismatched inputs. Run this
+- [ ] Generate the six-field tracked artifact from the exact reviewed Task8.7R commit tree.
+- [ ] Set `TASK8_7R_REVIEWED_COMMIT` to the full lowercase reviewed Task8.7R commit and
+      `TASK8_7R_REVIEWED_TREE` to its exact tree; reject unset/abbreviated/unreviewed/mismatched inputs. Run this
       exact gate (the named independent test parses raw `git cat-file` bytes without importing/calling the
       production closure emitter):
 
       ```bash
-      : "${TASK8_7_REVIEWED_COMMIT:?reviewed Task8.7 commit required}"
-      : "${TASK8_7_REVIEWED_TREE:?reviewed Task8.7 tree required}"
-      test "$(git rev-parse --verify "$TASK8_7_REVIEWED_COMMIT^{commit}")" = "$TASK8_7_REVIEWED_COMMIT"
-      test "$(git rev-parse "$TASK8_7_REVIEWED_COMMIT^{tree}")" = "$TASK8_7_REVIEWED_TREE"
+      : "${TASK8_7R_REVIEWED_COMMIT:?reviewed Task8.7R commit required}"
+      : "${TASK8_7R_REVIEWED_TREE:?reviewed Task8.7R tree required}"
+      test "$(git rev-parse --verify "$TASK8_7R_REVIEWED_COMMIT^{commit}")" = "$TASK8_7R_REVIEWED_COMMIT"
+      test "$(git rev-parse "$TASK8_7R_REVIEWED_COMMIT^{tree}")" = "$TASK8_7R_REVIEWED_TREE"
       PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
-        TASK8_7_REVIEWED_COMMIT="$TASK8_7_REVIEWED_COMMIT" TASK8_7_REVIEWED_TREE="$TASK8_7_REVIEWED_TREE" \
+        TASK8_7R_REVIEWED_COMMIT="$TASK8_7R_REVIEWED_COMMIT" TASK8_7R_REVIEWED_TREE="$TASK8_7R_REVIEWED_TREE" \
         python3 -m unittest tools.ghb_phase1b.tests.test_frozen_inputs -v
       PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
-        TASK8_7_REVIEWED_COMMIT="$TASK8_7_REVIEWED_COMMIT" TASK8_7_REVIEWED_TREE="$TASK8_7_REVIEWED_TREE" \
+        TASK8_7R_REVIEWED_COMMIT="$TASK8_7R_REVIEWED_COMMIT" TASK8_7R_REVIEWED_TREE="$TASK8_7R_REVIEWED_TREE" \
         python3 -m unittest \
         tools.ghb_phase1b.tests.test_frozen_inputs.Task88ProtocolClosureTests.test_independent_git_object_recompute -v
       PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest discover \
@@ -1369,12 +1415,12 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
 
       ```bash
       git diff --check
-      git diff --name-only "$TASK8_7_REVIEWED_COMMIT" -- | sort > /tmp/task8-8.actual
+      git diff --name-only "$TASK8_7R_REVIEWED_COMMIT" -- | sort > /tmp/task8-8.actual
       printf '%s\n' docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json \
         findings.md progress.md task_plan.md tools/ghb_phase1b/frozen_inputs.py \
         tools/ghb_phase1b/tests/test_frozen_inputs.py | sort > /tmp/task8-8.expected
       diff -u /tmp/task8-8.expected /tmp/task8-8.actual
-      git diff --exit-code "$TASK8_7_REVIEWED_COMMIT" -- tools/ghb_phase1b/generation_contract.py \
+      git diff --exit-code "$TASK8_7R_REVIEWED_COMMIT" -- tools/ghb_phase1b/generation_contract.py \
         starter-pack experiments/generic-harness-benchmark
       ```
 
@@ -1386,6 +1432,10 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
       add Task8.8 own identity to its tracked artifact.
 
 ## Task 9：最终只切六个 public selectors/aliases，并冻结 exact-eight binding
+
+Task9 只能在新 Task8.8 `0/0/0` review 与随后新 docs-only scope-base `0/0/0` review 后从 scratch 开始。
+旧 Task9 artifacts、report 与 preserved invalid-candidate patch 不得作为输入、生成种子或 authority；Task10 的
+direct-parent semantics 不变，但必须绑定未来新 Task9 freeze commit/tree 及未来新 Task8.8 baseline identities。
 
 **Files — exact final selector edit**
 
@@ -1512,6 +1562,20 @@ the only order that differs from `_STAGE_D_PROTOCOL_OWNER_PATHS`. Baseline and p
 are both bound but are not required to be equal.
 The artifact cannot include its own staged tree, post-switch tree, freeze commit or any indirect own identity.
 
+Generator/test semantic `SOURCE_FIELDS` 必须是下列 exact lexicographic tuple；不得按 payload 的叙述顺序或
+旧 candidate iteration order 比较：
+
+```text
+task8_8_baseline_commit_oid
+task8_8_baseline_protocol_closure_digest
+task8_8_baseline_protocol_closure_record
+task8_8_baseline_tree_oid
+task9_post_switch_protocol_closure_digest
+task9_post_switch_protocol_closure_record
+task9_selector_change_digest
+task9_selector_change_record
+```
+
 - [ ] RED: update only the eight paired test modules plus the chosen single freeze-test module to require e4 public
       selectors/aliases, retain explicit historical e3 parsers/fixtures, and reject mixed generation/V2/V3 objects.
       In `test_egress_integration.py` and `test_stage_d_security_regressions.py`, change only the respective public
@@ -1527,8 +1591,8 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
       `LIVE` and aliases still select e3 and the four freeze artifacts do not exist.
 - [ ] GREEN: change only the six production selectors/aliases; do not change deep V3 logic, ledger, Authority,
       adapter, transport, closure machinery or any runtime/test file outside the exact lists above.
-- [ ] Before the source switch, add the generator and all RED/freeze tests, including both cross-suite `LIVE` oracles.
-      Then make the six selector changes the
+- [ ] Before the source switch, add the generator and all paired/freeze tests, including the corrected lexicographic
+      `SOURCE_FIELDS`; prove their RED state against the new reviewed scope-base. Then make the six selector changes the
       last runtime/test edit. Set the two environment variables to the full lowercase independently reviewed
       Task8.8 commit and its exact tree, and generate all four artifacts:
 
@@ -1765,10 +1829,10 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
 - [ ] RED/read-only preflight: validate both Task9 frozen ledger headers against the same fixed root and show the
       publication interface rejects wrong root/owner/mode/symlink, wrong generation/schedule/header, non-null
       permit field, pre-opened Screen or any existing attempt/sibling.
-- [ ] Run the frozen Task8.7 focused ledger/Authority tests against temporary local fixtures; expected PASS. A
+- [ ] Run the frozen Task8.7R focused ledger/Authority tests against temporary local fixtures; expected PASS. A
       failing preflight is a STOP, not permission to patch source.
 - [ ] On the approved host, create both unopened/null ledgers from the Task9 frozen headers, then call only the
-      frozen Task8.7 initial-release publication interface through the pinned Authority.
+      frozen Task8.7R initial-release publication interface through the pinned Authority.
 - [ ] Verify byte/digest equality for lock before/final, Canary before/final, Screen before/final, active-state
       before/final and Authority previous/reserved/current heads; selected phase is Canary, Screen remains
       unopened and generation cap is 41.
@@ -1784,7 +1848,7 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
 
 Task12 review and a still-valid user authorization exactly covering Canary are required. Source/tests are frozen and read-only. The
 Canary ledger is already open at exact head `C1`; this Task must not call `open_execution_phase`.
-Only frozen Task8.7 fixed issue/verify/history and reservation interfaces may execute. Create only
+Only frozen Task8.7R fixed issue/verify/history and reservation interfaces may execute. Create only
 `docs/evidence/stage-d-e4-task13-canary-result.json`, modify `task_plan.md`, `findings.md`, `progress.md`, and append ignored
 `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-13-report.md`;
 runtime/tests remain byte-identical.
@@ -1803,7 +1867,7 @@ receipt/review -> close/finalize -> handoff to Screen unopened H0`.
 - [ ] RED/read-only negative matrix on frozen interfaces: pre-open/foreign-head permit, wrong phase/schedule/header/
       host/authorization, expired/replayed/duck permit, generic first `reserve_attempt`, direct digest/verifier,
       missing issue event, and any effects before lock/current-head checks must all reject with side effects 0.
-- [ ] Run the frozen Task8.7 Canary/ledger/Authority focused suites against fixtures; expected PASS. Any failure
+- [ ] Run the frozen Task8.7R Canary/ledger/Authority focused suites against fixtures; expected PASS. Any failure
       stops external execution and cannot be repaired in this frozen tree.
 - [ ] Call the fixed pinned Authority issue operation at current `C1`; verify the durable issue event, canonical
       envelope/signature/domain and exact `issue_event_digest`/`permit_digest`; then fixed verify and seal the
@@ -1903,7 +1967,7 @@ Create only `docs/evidence/stage-d-e4-task15-screen-shadow-result.json`, modify 
 | `e4-authority-anchor-protocol` | production Authority不可注入；raw before bytes 仅作独立 fsync journal siblings，core 只含其 opaque SHA-256 digests 且递归 no-head/no-raw；独立 previous-head 参数、durable prepare tuple/reserved head、pre-commit final candidate 外部单调提交并闭合五窗口 recovery | 8.5 | focused/full TDD + raw-embed/digest-drift/nested-head-smuggling/tuple-binding/rollback/reserved-head/crash matrix + independent max review `0/0/0` |
 | `e4-downstream-preparation` | LIVE保持e3时完整准备e4 V3/ledger/readiness/canary/receipt downstream，active orphan exact Authority recovery、Canary→Screen two-ledger handoff、fixed issue event/envelope、head-free intent、专用first-reservation commit event、consume-once与historical proof recovery；full suite/global lock/Formal deny/side-effects=0后重新冻结 | 8.7, 8.8 | exact 18/23 allowlists + focused/full GREEN + schema/domain/direct-injection/replay/commit-expiry/history/journal/handoff crash matrix + new reviewed exact-11 baseline；old e8356 baseline historical/superseded-for-Task9 |
 | `e4-authority-source-closure` | exact 11-owner Git commit-tree raw blobs、canonical JSON/SHA-256；Task 9 partitions reviewed Task8.8 baseline as 8 immutable + 3 canonical selector changes and binds baseline/post-switch records | 8.6, 8.7, 8.8, 9, 10 | API/CLI/bootstrap removal、tree mode/type/OID/worktree divergence、nested constant mutation、post-migration refreeze、clean-clone second implementation per-blob recompute + sequential reviews `0/0/0` |
-| `e4-final-freeze` | all deep runtime changes occur in Task8.7；Task9 final runtime/test edit只切public selectors/aliases | 9, 10 | exact-eight Task8.8 binding + immutable commit + clean evidence + source review |
+| `e4-final-freeze` | all deep runtime changes occur by Task8.7R；Task9 final runtime/test edit只切public selectors/aliases | 9, 10 | exact-eight replacement Task8.8 binding + immutable commit + clean evidence + source review |
 | `e4-push-host-authority` | exact remote and host-bound candidate | 11, 12 | exact still-valid umbrella/itemized user authorization + remote/host independent reviews |
 | `e4-canary` | already-open C1签发/验证permit，首reservation C1→C2，exact one attempt/call/no retry | 13 | issue event + permit + intent/commit/history proof + receipts + result review；absent until executed |
 | `e4-screen-shadow` | Task14只作risk/issuance authorization；Task15先H0→H1 open，再签H1 permit并首reservation H1→H2，at most 40 calls + independent review | 14, 15 | risk authorization + open/issue/commit/history proof + ledger/40 receipts/report/review；absent until executed |
