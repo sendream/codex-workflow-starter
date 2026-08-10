@@ -1404,6 +1404,8 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
 - Modify: `tools/ghb_phase1b/tests/test_manifest.py`
 - Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
 - Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify: `tools/ghb_phase1b/tests/test_egress_integration.py`
+- Modify: `tools/ghb_phase1b/tests/test_stage_d_security_regressions.py`
 - Create exactly one independent freeze gate: `tools/ghb_phase1b/tests/test_task9_freeze.py`
 - Create: `docs/superpowers/scripts/stage_d_e4_task9_freeze.py` — artifact generator only, outside production closure
 - Create: `docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json`
@@ -1480,7 +1482,13 @@ from an unreviewed worktree candidate or trust artifact claims without recomputa
 
 **Exact-eight contract**
 
-The parent is the exact independently reviewed Task8.8 commit/tree and six-field artifact. The Task9 tracked artifact
+The evidence baseline is the exact independently reviewed Task8.8 commit/tree and six-field artifact. A later
+docs-only prerequisite/scope-baseline commit MUST NOT replace that Task8.8 identity in the tracked artifact. Before
+Task9 starts, independently review exact `TASK9_SCOPE_BASE_COMMIT` / `TASK9_SCOPE_BASE_TREE`: it must descend from the
+reviewed Task8.8 commit, change only the explicitly authorized plan/root/review documents, leave the Task8.8 tracked
+artifact and all `tools/ghb_phase1b` bytes unchanged, and reproduce all 11 owner raw blobs from Task8.8. It remains the
+exact `HEAD` throughout the uncommitted Task9 implementation and becomes the Task9 freeze commit's direct parent. The
+Task9 tracked artifact
 has exactly these fields and no Task9 own commit/tree/OID:
 
 ```text
@@ -1504,8 +1512,10 @@ the only order that differs from `_STAGE_D_PROTOCOL_OWNER_PATHS`. Baseline and p
 are both bound but are not required to be equal.
 The artifact cannot include its own staged tree, post-switch tree, freeze commit or any indirect own identity.
 
-- [ ] RED: update only the six paired test modules plus the chosen single freeze-test module to require e4 public
-      selectors/aliases, retain explicit historical e3 parsers, and reject mixed generation/V2/V3 objects.
+- [ ] RED: update only the eight paired test modules plus the chosen single freeze-test module to require e4 public
+      selectors/aliases, retain explicit historical e3 parsers/fixtures, and reject mixed generation/V2/V3 objects.
+      In `test_egress_integration.py` and `test_stage_d_security_regressions.py`, change only the respective public
+      `LIVE` selector oracle from e3 to e4; retain their explicit historical e3 fixtures and regressions.
 - [ ] RED: require exact reviewed Task8.8 commit/tree provenance, 8 immutable zero diff, exact 3 selector changes,
       exact-eight schema and independent raw-blob recompute. Reject wrong/unreviewed baseline commit, commit/tree
       mismatch, record from another tree, literal owner-order drift, missing/extra/reordered selector entry and any
@@ -1513,11 +1523,12 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
 - [ ] RED in `test_task9_freeze.py`: independently rebuild the Task4 candidate and both exact headers; reject a
       trusted/cached candidate, non-unique/not-40/task-arm reorder, slot/decision-contract drift, wrong phase ID,
       cap/prior/generation/null-permit drift, unknown/missing/reordered field and every digest mismatch.
-- [ ] Run the exact seven test modules with reviewed Task8.8 commit/tree environment; expected failure because
-      `LIVE` and aliases still select e3 and the three freeze artifacts do not exist.
+- [ ] Run the exact nine test modules with reviewed Task8.8 commit/tree environment; expected failure because
+      `LIVE` and aliases still select e3 and the four freeze artifacts do not exist.
 - [ ] GREEN: change only the six production selectors/aliases; do not change deep V3 logic, ledger, Authority,
-      adapter, transport, closure machinery or any other runtime/test file.
-- [ ] Before the source switch, add the generator and all RED/freeze tests. Then make the six selector changes the
+      adapter, transport, closure machinery or any runtime/test file outside the exact lists above.
+- [ ] Before the source switch, add the generator and all RED/freeze tests, including both cross-suite `LIVE` oracles.
+      Then make the six selector changes the
       last runtime/test edit. Set the two environment variables to the full lowercase independently reviewed
       Task8.8 commit and its exact tree, and generate all four artifacts:
 
@@ -1548,6 +1559,8 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
         tools.ghb_phase1b.tests.test_manifest \
         tools.ghb_phase1b.tests.test_live_boundary \
         tools.ghb_phase1b.tests.test_coordinator \
+        tools.ghb_phase1b.tests.test_egress_integration \
+        tools.ghb_phase1b.tests.test_stage_d_security_regressions \
         tools.ghb_phase1b.tests.test_task9_freeze -v
       PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
         TASK8_8_REVIEWED_COMMIT="$TASK8_8_REVIEWED_COMMIT" TASK8_8_REVIEWED_TREE="$TASK8_8_REVIEWED_TREE" \
@@ -1571,7 +1584,23 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
 - [ ] Run `git diff --check`, tracked-artifact recursive own-identity scan, secret scan, and this exact scope oracle:
 
       ```bash
-      git diff --name-only "$TASK8_8_REVIEWED_COMMIT" -- | sort > /tmp/task9.actual
+      : "${TASK9_SCOPE_BASE_COMMIT:?reviewed Task9 scope-base commit required}"
+      : "${TASK9_SCOPE_BASE_TREE:?reviewed Task9 scope-base tree required}"
+      test "$(git rev-parse --verify "$TASK9_SCOPE_BASE_COMMIT^{commit}")" = "$TASK9_SCOPE_BASE_COMMIT"
+      test "$(git rev-parse "$TASK9_SCOPE_BASE_COMMIT^{tree}")" = "$TASK9_SCOPE_BASE_TREE"
+      test "$(git rev-parse HEAD)" = "$TASK9_SCOPE_BASE_COMMIT"
+      git merge-base --is-ancestor "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT"
+      git diff --name-only "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT" -- | sort \
+        > /tmp/task9.scope-base.actual
+      printf '%s\n' \
+        docs/superpowers/evidence/stage-d-e4-task8-8-independent-review.md \
+        docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md \
+        docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md \
+        findings.md progress.md task_plan.md | sort > /tmp/task9.scope-base.expected
+      diff -u /tmp/task9.scope-base.expected /tmp/task9.scope-base.actual
+      git diff --exit-code "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT" -- \
+        tools/ghb_phase1b docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json
+      git diff --name-only "$TASK9_SCOPE_BASE_COMMIT" -- | sort > /tmp/task9.actual
       printf '%s\n' \
         docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json \
         docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json \
@@ -1583,10 +1612,12 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
         tools/ghb_phase1b/live_boundary.py tools/ghb_phase1b/manifest.py \
         tools/ghb_phase1b/tests/test_auth_route.py tools/ghb_phase1b/tests/test_authorization_packet.py \
         tools/ghb_phase1b/tests/test_coordinator.py tools/ghb_phase1b/tests/test_generation_contract.py \
+        tools/ghb_phase1b/tests/test_egress_integration.py \
         tools/ghb_phase1b/tests/test_live_boundary.py tools/ghb_phase1b/tests/test_manifest.py \
+        tools/ghb_phase1b/tests/test_stage_d_security_regressions.py \
         tools/ghb_phase1b/tests/test_task9_freeze.py | sort > /tmp/task9.expected
       diff -u /tmp/task9.expected /tmp/task9.actual
-      git diff --exit-code "$TASK8_8_REVIEWED_COMMIT" -- tools/ghb_phase1b/adapter.py \
+      git diff --exit-code "$TASK9_SCOPE_BASE_COMMIT" -- tools/ghb_phase1b/adapter.py \
         tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
         tools/ghb_phase1b/completion_authority_service.py tools/ghb_phase1b/execution_ledger.py \
         tools/ghb_phase1b/external_execution_lock.py tools/ghb_phase1b/generation_termination.py \
@@ -1594,7 +1625,8 @@ The artifact cannot include its own staged tree, post-switch tree, freeze commit
       ```
 - [ ] Obtain independent max source/freeze review C/H/M=`0/0/0`; otherwise do not commit or proceed.
 - [ ] Commit as `feat(stage-d): freeze e4 source candidate`; write the resulting freeze commit/tree association
-      only to the ignored non-authoritative Task9 report.
+      plus the distinct Task8.8 evidence baseline and Task9 scope baseline associations only to the ignored
+      non-authoritative Task9 report.
 - [ ] Mandatory STOP: Task10 must independently bind the Task9 parent before push; Task11–15 remain externally
       blocked and e4 remains authority-execution-locked.
 
@@ -1628,9 +1660,15 @@ selector_change_digest,post_switch_closure_digest`；type 为
 含 evidence commit 自身 OID/tree。两个 baseline fields 必须与 parent eight-field artifact exact equal。独立 reviewer只从公开 typed evidence 给出 verdict；结论最多
 `eligible-to-request-separate-push-authorization`。
 
+Task10还必须从freeze commit直接解析parent list，要求exactly one parent且该first/only parent等于独立review的
+`TASK9_SCOPE_BASE_COMMIT`、其tree等于`TASK9_SCOPE_BASE_TREE`。再从reviewed Task8.8 baseline到该scope-base独立
+重放Task9规定的exact docs allowlist，并证明全部`tools/ghb_phase1b`、Task8.8 tracked artifact和11 owner raw blobs
+零差异。scope-base只约束Git ancestry/diff边界，不进入Task9 exact-eight artifact或Task10 v2 binding字段。
+
 **Commands**
 
-重复 Task 9 全门禁；另验证 `git remote -v` 为空、detached HEAD 等于 freeze commit、Git object format/
+重复 Task 9 全门禁；另验证 `git remote -v` 为空、detached HEAD 等于 freeze commit、freeze exact-one first parent/tree
+等于reviewed Task9 scope-base且该base通过docs allowlist/runtime-artifact-owner零差异复算、Git object format/
 commit/tree identity、ignored report 不作为输入 authority、第二实现逐 blob recompute equality、runtime/benchmark 相对
 freeze 零差异、evidence canonical replay PASS。提交 evidence 后验证其 first parent exact 等于 freeze commit，binding
 中的 freeze tree exact 等于 `freeze_commit^{tree}`，baseline commit/tree exact 等于 parent artifact 且通过 review-target/
@@ -1651,7 +1689,8 @@ commit/tree 与三个 canonical digests。Task9 ignored report 只能定位，�
 
 **Stop conditions**
 
-clean checkout 不可复现、任一 raw blob/record/digest/selector change 与 tracked freeze evidence 不等、wrong/unreviewed
+clean checkout 不可复现、freeze parent数量不为1或first parent/tree不是reviewed Task9 scope-base、scope-base docs allowlist或
+runtime/artifact/11-owner zero-diff不闭合、任一 raw blob/record/digest/selector change 与 tracked freeze evidence 不等、wrong/unreviewed
 baseline commit、baseline commit/tree或closure/tree mismatch、evidence commit 不以 exact freeze commit 为 parent、
 binding 嵌入 evidence 自身 identity、receipt count/skip 漂移、review 非 PASS，
 源码发生变化、parent artifact不是exact Task8.8 eight-field schema、或错误接受superseded Task8.6 baseline。

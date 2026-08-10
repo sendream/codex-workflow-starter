@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.8 final `d6194a0d516d7261587b88bd7a5550657daceb87`（tree `32cdbb6978ecb600d5e84bec548a1c381e7ed679`）；initial review `0/2/0`，fix round1 scoped rereview两项均ADDRESSED且无新breakage，final effective C/H/M=`0/0/0`；controller frozen32(skip1)/independent1/full801(skip2)/security47/scope/identity均PASS
-- Authorization：`task8.8-complete=true / task9-local-source-authorized=true / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：Task8.8 final `d6194a0d516d7261587b88bd7a5550657daceb87`（tree `32cdbb6978ecb600d5e84bec548a1c381e7ed679`）effective review `0/0/0`；Task9 preflight发现两条遗漏的LIVE=e3测试oracle，隔离plan review确认为High；docs-only修正待exact commit review，runtime/test保持零改动
+- Authorization：`task8.8-complete=true / task9-plan-fix-in-review=true / task9-runtime-paused=true / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；Task9仅获active plan exact local source/test/freeze authority
-- Next transition：实施Task9最后六个public selectors/aliases、fresh schedule/headers与exact-eight freeze并独立review；Task10及external保持blocked
+- Blocked：Task9 runtime/test等待docs-only scope修正的exact独立review；Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked
+- Next transition：提交并独立review Task9 docs-only scope fix；通过后再实施最后六个public selectors/aliases、八个paired tests、fresh schedule/headers与exact-eight freeze
 
 ## Current design decisions
 
@@ -86,6 +86,10 @@
   ignored Task9 report 仅作定位 handoff。Task10 clean clone 以第二实现逐 blob 复算，并由 child evidence commit
   正式绑定 parent freeze commit/tree/closure。baseline/post-switch digests 不要求相等。状态精确为
   `e4-final-candidate-frozen / source-qualified / authority-execution-locked`，随后从 post-switch tree 重算摘要。
+- Task9 RED范围含八个paired modules：除六个owner配对测试外，先把`test_egress_integration.py`与
+  `test_stage_d_security_regressions.py`各自唯一的public LIVE oracle切为e4；其余显式e3 fixtures保持historical。
+  Task8.8 evidence baseline固定`d6194a0`；另用经review的docs-only `TASK9_SCOPE_BASE_COMMIT/TREE`作exact diff/direct parent，
+  并证明两者之间全部`tools/ghb_phase1b`、Task8.8 artifact与11 owners零差异。
 - Task9另冻结fresh Task4 rebuild得到的unique40 Screen schedule与exact Canary/Screen header wrappers；headers绑定
   exact phase IDs、caps/prior counts与all-null permit fields，Task12只消费/重算这些reviewed tracked artifacts。
 - First-reservation precommit marker/candidate/final state/ledger绝不含commit event/time；commit event单向绑定
@@ -118,9 +122,9 @@
 
 ## Current Scope
 
-- In scope：本次root three、tracked Task8.8 review summary与ignored Task8.8 report的review closeout/Task9 local-only authorization transition。
-- Read-only/authoritative input：Task8.8 final commit/tree、initial review、fix diff/scoped rereview、controller exact verification与reviewed active design/implementation plan。
-- Out of scope：本transition中的Task9 implementation；Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
+- In scope：active plan、active spec status/authority/report-name文字、root three与ignored Task9 brief/prerequisite report的docs-only scope correction及exact review。
+- Read-only/authoritative input：Task8.8 final commit/tree/artifact、Task9 conflict reviewer `0/2/2`、两条LIVE oracle与reviewed design contracts。
+- Out of scope：Task9 runtime/tests/evidence implementation；Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
 ## Behavior Scenarios
@@ -170,11 +174,11 @@
 ## Risks and stop conditions
 
 - Task 8.6 implementation/fix final independent max review 已 `PASS 0/0/0`，但其baseline对Task9已superseded。
-  Task8.8 final `d6194a0`已从`8a125c1` exact tree重建并经initial review+fix scoped rereview有效收口`0/0/0`；Task9 local-only authorized。
+  Task8.8 final `d6194a0`已从`8a125c1` exact tree重建并经initial review+fix scoped rereview有效收口`0/0/0`；Task9 runtime等待docs-only exact review。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
-- Task 8.5/8.7/8.8 接触真实 Authority/release，Task 9 改 authority lock，或 Task 9 source switch 后任何 runtime/test 编辑：停止；后者新建 successor。
+- Task 8.5/8.7/8.8 接触真实 Authority/release，Task 9 改 authority lock、遗漏两条cross-suite LIVE oracle，或 Task 9 source switch 后任何 runtime/test 编辑：停止；后者新建 successor。
 - Task 8.5 生产 API 可注入 Authority/head、production 接受 `test_only`、事务未绑定 before/after state 或 crash/
   rollback/replay 不闭合，或独立 review Critical/High/Medium 非 `0/0/0`：停止，不进入 Task 9。
 - proposed-after core 嵌 raw before bytes/object/tree、含 raw-before/head-bearing nested field/value、任一 Authority

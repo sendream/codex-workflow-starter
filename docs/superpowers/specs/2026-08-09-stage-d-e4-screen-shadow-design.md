@@ -2,10 +2,10 @@
 
 **Date:** 2026-08-09
 
-**Status:** Written specification approved by the user at `903deff`. Active implementation-plan rewrite round 0
-(`6051bfb`) received independent Critical/High/Medium=`0/4/3`; fix round 1 is a non-authorizing docs-only candidate
-in progress. Task8.7/8.8/9 runtime/tests/evidence and all external execution remain blocked pending a fresh plan
-review at `0/0/0` and a separate implementation authorization.
+**Status:** Written specification approved by the user at `903deff`; active plan fix `eaf84d4` received independent
+Critical/High/Medium=`0/0/0`. Task8.7 and Task8.8 are complete; Task9 preflight found an exact paired-test/scope
+omission, so the current docs-only correction awaits exact independent review and Task9 runtime/tests remain paused.
+Task10+ and all external execution remain blocked.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -245,7 +245,7 @@ top-level 不含 `record_type`/`schema_version` 或其他第九字段；两个 O
 字段；Task 8.8 baseline identity 是既有 reviewed ancestor，不是 Task 9 own identity。任何 Task 9 own identity 会使
 artifact bytes 反过来改变其所声称绑定的 tree，形成不可解的 Git 自引用。
 
-Task 9 commit 后另写 ignored `task-9-implementation-report.md`，仅记录 freeze commit/tree 与上述 tracked records/
+Task 9 commit 后另写 ignored `task-9-report.md`，仅记录 freeze commit/tree 与上述 tracked records/
 digests 的关联，供 Task 10 定位候选。该报告必须保持 untracked+ignored，是 non-authoritative handoff，不能参与
 source-qualified 结论。Task 10 从 exact freeze commit 的 clean detached checkout 重新读取 Git object DB，以第二实现
 重算 11 owners、8 immutable 与 3 selectors，并从 parent eight-field artifact 提取、复验 exact reviewed Task 8.8 baseline
@@ -1376,11 +1376,11 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-用户已批准本 written spec；active implementation plan round 0 `6051bfb` 的独立评审为
-Critical/High/Medium=`0/4/3`。当前 fix round 1 只允许修改 active plan、本设计的 status/本节
-plan-authority wording、根三与 ignored `task-9-prerequisite-plan-fix-report.md`。它是等待 fresh `0/0/0`
-plan review 的 non-authorizing candidate；Task8.7/8.8/9 runtime/tests/evidence仍须在plan review通过后另行授权，
-Task10+与所有push、host、Authority、permit、Canary、Screen/model外部动作仍blocked。
+用户已批准本 written spec；active implementation plan fix `eaf84d4` 已经独立评审
+Critical/High/Medium=`0/0/0`。Task8.7与Task8.8随后完成。Task9 preflight发现两份cross-suite tests仍硬编码
+`LIVE=e3`但未在exact Task9 paired-test/scope中列出；当前只允许修订active plan、本设计的status/本节
+plan-authority wording与报告名、根三及ignored SDD brief/report。该docs-only candidate等待fresh exact review；
+Task9 runtime/tests/evidence保持paused，Task10+与所有push、host、Authority、permit、Canary、Screen/model外部动作仍blocked。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。

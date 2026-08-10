@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.8 final `d6194a0` effective review `0/0/0` complete；Task9 local-only authorized/in progress；Task10/external blocked；model calls=0
+- Authority：Task8.8 final `d6194a0` effective review `0/0/0` complete；Task9 docs-only scope fix in review、runtime paused；Task10/external blocked；model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -67,6 +67,8 @@
 | F161 | Task8.6 baseline不能证明迁移后owners | S1 | closed / rereview pending | `8a125c1` raw closure `sha256:db1878…5102`；six fields且无own Git identity |
 | F162 | nested mutation只走production emitter | S1 | fix round1 GREEN | 两个temp commit/tree均由独立raw `cat-file` oracle重算record/digest；production仅附加比对 |
 | F163 | artifact gate以宽松equality比较closure且从expected算digest | S1 | fix round1 GREEN | nested bool/float RED；actual record exact types、canonical bytes及从actual复算digest |
+| F164 | Task9 exact scope漏列两条LIVE=e3 oracle，切换后必然破坏full discovery与security47 | S1 | docs-only plan fix / exact review pending | 纳入`test_egress_integration.py`与`test_stage_d_security_regressions.py`；只改各自LIVE oracle并在最后六selector编辑前完成；e3 fixtures保持historical；Task8.8 evidence baseline与Task9 docs scope baseline分离 |
+| F165 | active spec status与Task9 ignored report名仍停在旧plan round1 | S2 | docs-only plan fix / exact review pending | status/§11同步至Task8.8 complete与Task9 paused；报告名统一为`task-9-report.md`；不改变设计合同 |
 
 ## Current Decisions
 
@@ -128,57 +130,14 @@
 | D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
 | D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 8/3 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只能在独立`0/0/0`后使用reviewed Task8.8 commit/tree作为parent input |
 | D70 | Task8.8 `d6194a0`关闭`0/2/0`，rereview/controller PASS | effective `0/0/0`；仅授权Task9 local |
+| D71 | Task8.8 evidence baseline固定`d6194a0`，Task9 exact diff使用独立review的docs-only scope-base | plan修正不能污染Task9 allowlist，也不能把docs successor冒充Task8.8 review target；scope-base须证明runtime/artifact/11-owner零差异并成为freeze direct parent |
 
 ## Current Blockers
 
-- Task 1 已完成 global lock、ledger、per-trial evidence 与 dormant Receipt v3，并由隔离 max reviewer 判定 `PASS`（Critical 0 / High 0 / Medium 0）。
-- Task 8 cross-layer mutation matrix 及 fix round 已由独立 max review 收口（Critical/High/Medium=`0/0/0`）。
-- 首轮独立 Task 9 前置审查 FAIL（Critical/High/Medium=`1/2/1`）已确认 dormant/null-anchor 冲突；方案 A 已写入。
-- 方案 A 首版 docs 独立 review FAIL（Critical/High/Medium=`2/1/2`）：caller-injectable Authority 与静态 anchor
-  check 不闭合，Task 8.5 owner/Task 9 scope/traceability/stale scan 不完整；本 round1 docs fix 已按上述 closed
-  production boundary 与 external transition transaction 修订。
-- round1 docs rereview FAIL（Critical/High/Medium=`0/1/0`）：next head 在 commit 后才返回却被要求进入 commit 前
-  final bytes/self digest；round2 已改为 core→durable prepare reservation→final bytes→commit same head。
-- round2 docs rereview FAIL（Critical/High/Medium=`0/0/1`）：head-free core 仍列 expected previous head；round3 已将
-  previous head 移为 prepare 独立参数并闭合 prepare tuple/final candidate。
-- round3 docs rereview FAIL（Critical/High/Medium=`0/0/1`）：active raw before bytes 自带 previous/current heads 却
-  仍被放入 recursively no-head core；round4 改为 raw sibling + digest-only core，并经独立 max rereview `PASS 0/0/0` 收口。
-- Task 8.5 已实施至 fix5 `afa9f3b`；最终 review 保留 2 High（nested global constant、pre-parse sitecustomize），
-  fix-loop breaker 已关闭，旧 reflection/bootstrap 不能成为 Task 9 gate。
-- Task 8.6 implementation commit `7b1c335` 与 fix `e8356e56` 已由 final independent max review `PASS 0/0/0`
-  收口；Task8.6 complete/reviewed。scope audit使其baseline对Task9成为historical/superseded；Task9旧授权已停在
-  reverted uncommitted attempt。Task8.7/8.8已complete；Task9 local-only authorized/in progress。e3/e4 authority lock 仍 closed，
-  真实 Authority release 只允许在未来 Task12。
-- Task 8.6 docs round1 verdict FAIL `1/1/2` 已由 controller 以架构简化处置：删除 launcher/API gate，
-  采用 11-owner commit-tree closure、8+3 canonical selector record 与 Task10 independent recompute。
-- Task 8.6 docs round2 verdict FAIL `1/0/1`：Task9 tracked artifact 自绑定 own tree/commit，且 root clauses stale。
-  Fix round3 已拆成 non-self-referential freeze、ignored handoff 与 parent-bound evidence commit，并删除旧 launcher 条款。
-- Task 8.6 docs round3 verdict FAIL `0/1/0`：artifact 未绑定 reviewed baseline provenance。Fix round4 改为 exact
-  eight fields，并要求 Task9/Task10 分别复验 review target、commit/tree 与 closure/tree。
-- Task 8.6 docs round4 commit `797a420` independent max verdict PASS `0/0/0`；docs complete/reviewed，未发现
-  unresolved Critical/High/Medium。
-- Task 8.6 implementation `7b1c335`、fix `e8356e56` final independent max verdict PASS `0/0/0`；historical
-  baseline commit/tree/closure 已独立重算闭合，但Task8.8必须在downstream migration后生成新的Task9 authority。
-- Failed Task9 tree `5d81eb5c...` never became a commit；focused audit 145 GREEN but full suite reported
-  44 failures + 158 errors，相关patch已apply_patch回退。无accepted freeze或external execution，因此保持e4 identity。
-- Task8.7 plan commit `315b712` independent review正式FAIL `0/3/1`；H1–H3/M1分别由exact18/23 scope、
-  `recover_orphan_attempt`、`handoff_canary_to_screen`、lock-first/released-control fresh verifier与Task8.8-only
-  baseline wording修订。Fresh docs review未`0/0/0`前Task8.7 runtime不得开始。
-- Task8.7 plan-fix commit `62b47a7` review FAIL `0/2/0`：handoff core错误包含previous且schemas/artifact publication
-  未closed；round2改为head-free core、独立previous/durable reserved、四closed schemas与same-root dual-ledger
-  Task12 publication。Fresh round2 review未`0/0/0`前runtime仍blocked。
-- Task8.7 plan-fix round2 commit `e39a0e2` review FAIL `0/1/0`：permit lifecycle仍要求creation-time non-null，
-  与Task12先建双ledger、Task13/14后签permit冲突。Round3固定null-empty边界与first-reservation atomic binding；
-  fresh round3 review未`0/0/0`前runtime仍blocked。
-- Task8.7 plan-fix round3 commit `a26ed4c` review FAIL `0/1/0`：first reserve仍接受caller-supplied digest，
-  未把sealed permit验证/消费与唯一ledger owner闭合，且null/no-journal与crash recovery例外冲突。
-  Round4固定exact `E4PhasePermit`、unique first owner/private capability/bound steady owner与exact journal recovery；
-  fresh round4 review未`0/0/0`前runtime仍blocked。
-- Task8.7 plan-fix round4 commit `83fe20b` review FAIL `0/1/0`：permit record/signer/verifier/transport与durable
-  consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
-  operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
-  prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- Task8.8 final `d6194a0` exact11 closure：initial `0/2/0`后两项ADDRESSED/no-new-breakage；controller frozen32(skip1)/independent1/full801(skip2)/security47/scope/identity PASS，LIVE=e3；Task9 local-only，external blocked。
+- Task1–8.8 local implementation/review已闭合；历史fix/review链由Git与archive保留，不再作为current blocker重复展开。
+- Task9 preflight发现F164并保持零runtime/test改动；隔离plan review确认High，docs-only修正待exact commit review。
+- Task8.8 final `d6194a0` exact11 closure effective `0/0/0`；controller full801(skip2)/security47/scope/identity PASS，LIVE=e3，side effects=0。
+- Task9通过后也只改变source eligibility；authority lock不变。Task10–15及全部外部动作仍顺序blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -187,10 +146,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 complete/reviewed；Task9 local-only authorized/in progress。
+- Current phase：Task8.8 complete/reviewed；Task9 docs-only scope fix in review，runtime/test paused。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.8-complete-reviewed / Task9-local-only-authorized / Task10-external-blocked`。
-- Next safe action：按active plan实施Task9 exact six-selector switch、schedule/headers与exact-eight freeze并独立review。
+- Current authority：`Task8.8-complete-reviewed / Task9-plan-fix-review-only / Task10-external-blocked`。
+- Next safe action：exact review docs-only scope-base commit；PASS后才可恢复Task9 TDD。
 
 ## Historical provenance
 

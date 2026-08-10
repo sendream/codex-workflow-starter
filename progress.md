@@ -4,20 +4,20 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 final `d6194a0`；initial review `0/2/0`后fix round1 scoped rereview H1/H2均ADDRESSED/no-new-breakage，final effective `0/0/0`；Task9 local-only authorized/in progress
+- Current phase：Task8.8 final `d6194a0` effective `0/0/0`；Task9 preflight发现两条遗漏LIVE=e3 oracle，docs-only scope fix待exact独立review，runtime/test paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.8-complete=true / task9-local-source-authorized=true / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/starter/benchmark changes：none；Task8.8 only adds the authorized six-field tracked closure artifact
+- Authorization：`task8.8-complete=true / task9-plan-fix-in-review=true / task9-runtime-paused=true / task10-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark changes：none；current change is docs/root only
 - Provider/model calls：0
-- Next Action：实施Task9 exact six-selector/alias switch、fresh schedule/headers、exact-eight freeze与独立review；Task10及external/Authority/model/push保持blocked/0
+- Next Action：提交并独立review Task9 docs-only scope baseline；PASS后再恢复exact six-selector/eight-test/freeze TDD；Task10及external保持blocked/0
 
 ## Round 2 fix state
 
 - H1：ledger 设计已分离 attempt records 与 conservative model calls；40 slots 不变，每 slot 最多
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 仅切 source eligibility，Task 12 才改变 deployed authority state。
-- H3：Task 9 source eligibility switch 是最后一次源码编辑；全部派生摘要从 post-switch tree 重算，fixture 在 runtime closure 外。
+- H3：Task 9 两条cross-suite LIVE oracle与其余RED/freeze tests必须先写；六个source selector是最后runtime/test编辑；派生摘要从post-switch tree重算。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
 - Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
   Authority state release，Task 13/15 per-seam fixed verification/per-ledger-transition external commit。
@@ -113,7 +113,7 @@
   implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；HEAD
   `903deff` spec及`eaf84d4` plan authoritative/reviewed；Task8.7 through `8a125c1` complete，用户明确豁免额外
   Task8.7 review；Task8.8 final `d6194a0` effective review `0/0/0` complete。
-- Task 9：local source/test/freeze authorized/in progress；Task10–15仍由顺序前置阻塞。
+- Task 9：docs-only scope fix in review；runtime/test paused；Task10–15仍由顺序前置阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -122,18 +122,17 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | docs-only Task8.8 review closeout and Task9 local authorization transition |
+| Mode | review-only |
+| Current operation | exact Task9 docs-only scope candidate review |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | explicit user instruction allowing fresh context-isolated role review to satisfy sequential authorization；Task8.8 review chain effective `0/0/0` |
-| Allowed write scope | this transition: root three + tracked review summary + ignored Task8.8 report；next: active-plan exact Task9 local scope |
-| Prohibited actions | Task10+, starter/benchmark, push, host/Home, deploy, real Authority/socket, active-state release, live permit, Provider/API/model, Canary, Screen/Formal, M1/M2/DEP/probation/production |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Write authorization | none |
+| Authorization source | explicit user instruction requiring fresh context-isolated role review |
+| Allowed write scope | not-needed |
+| Prohibited actions | runtime-write / external-write / push / deploy / authority / model-call |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-这里的 validator enum `implementation-authorized / implement-authorized` 授权本次root state transition，并记录
-Task9 exact-scope local-only source/test/freeze authority；不授权Task10、push、Authority/socket/model或其他外部动作。
+当前review-only状态不授权Task9 runtime/test/freeze；fresh exact commit review PASS后才可按active plan恢复local TDD。
 
 ## Reviewer Start Authority
 
@@ -141,12 +140,12 @@ Task9 exact-scope local-only source/test/freeze authority；不授权Task10、pu
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | explicit user instruction requiring fresh context-isolated role review |
-| Run ID | `20260811-stage-d-task8-8-independent-review` |
+| Run ID | `20260811-stage-d-task9-plan-conflict-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | completed after Task8.8 scoped rereview |
+| Expires | completed after Task9 plan-conflict review |
 
 ## Isolated Reviewer
 
@@ -154,7 +153,7 @@ Task9 exact-scope local-only source/test/freeze authority；不授权Task10、pu
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task8.8 initial review findings require scoped independent closure before Task9 |
+| Reason | Task9 LIVE=e4 final gate conflicts with two omitted LIVE=e3 test oracles |
 | Authorization scope | task |
 | Authorization source | explicit user instruction requiring fresh context-isolated role review |
 | Start required | yes |
@@ -163,27 +162,27 @@ Task9 exact-scope local-only source/test/freeze authority；不授权Task10、pu
 | Reviewer tool | fresh isolated Codex subagent |
 | Review mode | direct-local-isolated |
 | Model policy | `gpt-5.6-sol` |
-| Reasoning effort | max initial / high scoped rereview |
+| Reasoning effort | max |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-timeout 20 minutes；hard-file-limit 4 review inputs |
-| Input package | Task8.8 brief/report plus initial and scoped diff packages under `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/` |
+| Runtime-enforced budget | hard-timeout 20 minutes；bounded active docs/tests |
+| Input package | active spec/Task9–10 plan/root three/Task9 brief plus generation contract and two conflicting tests |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | `docs/superpowers/evidence/stage-d-e4-task8-8-independent-review.md` |
-| Review focus | initial `0/2/0`；H1/H2 scoped closure；final effective `0/0/0` |
+| Durable review summary | not-needed |
+| Review focus | paired-test exact scope；Task8.8 evidence vs Task9 scope baseline；Task10 parent；active spec drift |
 | Secret handling | metadata-only |
-| Verdict | PASS |
-| Disposition | accepted |
+| Verdict | FAIL |
+| Disposition | accepted-as-finding-only |
 | Fallback | not-needed |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task8.8 source/security reviewer | assessment-only | `docs/superpowers/evidence/stage-d-e4-task8-8-independent-review.md` | raw Git-object independence, nested mutation, actual canonical/type/digest binding | PASS | accepted | none |
+| Task9 plan-conflict reviewer | assessment-only | not-needed | exact paired-test/scope/provenance/spec consistency | FAIL 0/2/2 | accepted-as-finding-only | corrected docs candidate requires fresh exact review |
 
 ## Historical review summary
 
@@ -252,20 +251,22 @@ Task9 exact-scope local-only source/test/freeze authority；不授权Task10、pu
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | IMPLEMENTATION REVIEW PASS | final `d6194a0`；H1/H2 RED→GREEN；controller frozen32(skip1)/independent1/full801(skip2)/security47/scope/identity PASS | PASS | tracked artifact + ignored report + independent review chain | effective C/H/M=`0/0/0`；Task9 local-only authorized |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | IMPLEMENTATION REVIEW PASS | final `d6194a0`；H1/H2 RED→GREEN；controller frozen32(skip1)/independent1/full801(skip2)/security47/scope/identity PASS | PASS | tracked artifact + ignored report + independent review chain | effective C/H/M=`0/0/0`；F164 pauses Task9 runtime pending docs review |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | IMPLEMENTATION COMPLETE / USER ACCEPTED | through `8a125c1`；targeted115/focused577/full795(skip1)/security47/scope41/LIVE=e3 PASS | PASS | ignored Task8.7 report + explicit user waiver | additional Task8.7 review non-blocking；Task8.8 local-only authorized |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | PLAN FIX IN REVIEW | F164：两条LIVE=e3 oracle漏出exact scope；docs-only correction pending exact review | BLOCKED | active plan/root diff | runtime/freeze/external not run |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
 - Task8.8 final validation：baseline RED及H1/H2 RED均按预期失败；controller GREEN frozen32(skip1)、independent raw recompute1、full801(skip2)、security47、scope/recursive identity/commit-tree均PASS；review chain effective`0/0/0`；LIVE=e3、side effects=0。
+- Task9 preflight：两条现状oracle单测PASS且都硬绑定LIVE=e3；`d6194a0..220e3a7`整个`tools/ghb_phase1b`零diff；隔离plan review判定active plan High conflict，runtime/test edits=0。
+- Active spec仅同步旧status/§11时态与ignored报告名；设计合同不变。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：Task8.6 historical closure、reviewed Task8.7 tree、Task8.8 final `d6194a0`/tree、six-field non-self-referential closure artifact与review report。
-- Current authority：Task8.8 complete/reviewed；Task9 local-only authorized/in progress；Task10及external/live actions remain blocked。
+- Current authority：Task8.8 complete/reviewed；Task9 docs-only scope fix in review且runtime paused；Task10及external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：执行Task9 exact final source switch/freeze与independent review；Task10及external继续blocked。
+- Next transition：exact review docs-only scope-baseline commit；通过后执行Task9 final source switch/freeze；Task10及external继续blocked。
