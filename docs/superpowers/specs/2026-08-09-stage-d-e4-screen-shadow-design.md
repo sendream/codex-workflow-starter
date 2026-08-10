@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-09
 
-**Status:** Conceptual architecture approval received; reservation-history written-spec fix round 2 is a
+**Status:** Conceptual architecture approval received; reservation-history written-spec transition-alias fix is a
 non-authorizing placeholder pending fresh Critical/High/Medium=`0/0/0` review.
 Active implementation plan Task14/15 is stale/non-authoritative pending rewrite; Task8.7/8.8/9 runtime/tests and
 external execution remain blocked.
@@ -1161,7 +1161,7 @@ consumption evidence；只有 fixed final marker 的 exact bytes+self digest、f
 journal state 共同构成 evidence。每个 prefix（temp create、任一 short/partial write、file fsync、link、first
 dir fsync、journal advance、temp unlink、second dir fsync）都有独立 crash injection。
 
-唯一 `null → sha256:<phase-permit>` 边是上述 owner 提交的 first `reserve_attempt` Authority
+唯一 `null → sha256:<phase-permit>` 边是上述 owner 提交的 exact `reserve_first_e4_attempt` Authority
 transaction：Task13 绑定 opened Canary head 后即时签发的 permit，Task15 绑定 open `H0→H1` 后即时签发的
 Screen permit。Owner 在 exact validity
 window 内将 saved envelope bytes、nonce/signature/derived permit digest、issue-event digest 与 first-reserve intent/journal
@@ -1229,9 +1229,13 @@ replacement、重复 ordinal/root、closed phase reopen 都必须在出站前 fa
 record 不消耗模型调用 cap，但仍永久保留并受 per-slot attempt/replacement cap。permit registry、execution
 ledger 与 Receipt 是相互校验的不同状态源，不能靠任一单独对象推导另两个对象已成功。
 
-Task 12 的 `initial-release` 和进入 Task 13 后每次 ledger `reserve_attempt`、
-`mark_invocation_started`、`commit_attempt`、`close_execution_phase` 都必须使用同一个 Authority-backed
-transition transaction；current anchor 不是一次性启动条件，也不能用只读“重验”代替写事务：
+Authority-backed execution transition kind 列表明确区分 `initial-release`、仅供每个 phase
+`attempt_ordinal=1` 的 `reserve_first_e4_attempt`、仅供 permit/event 已绑定且 ordinal 大于 1 的后续
+slot/replacement 的 `reserve_attempt`、`mark_invocation_started`、`commit_attempt`、
+`recover_orphan_attempt`、`close_execution_phase`、`handoff_canary_to_screen` 与 `open_execution_phase`。
+Public `reserve_bound_e4_attempt(...)` 只能产生其中的 generic `reserve_attempt`，不得产生或冒充
+`reserve_first_e4_attempt`。Task 12 的 `initial-release` 与进入 Task 13 后的每个适用 ledger transition 都必须使用
+同一个 Authority-backed transaction grammar；current anchor 不是一次性启动条件，也不能用只读“重验”代替写事务：
 
 1. 持有 owner/mode/inode-checked 本地 mutex，读取 lock/ledger exact before bytes、revision+self digest 与 recovery
    journal，再从 different-UID Authority 读取 current committed head。unavailable、head/binding 不等于本地预期
@@ -1372,12 +1376,12 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-本次 reservation-history written-design fix round 2 只允许修改本 active design、根三与 ignored
+本次 reservation-history transition-alias written-design fix 只允许修改本 active design、根三与 ignored
 `task-9-prerequisite-plan-fix-report.md`。Active implementation plan Task14/15 的 pre-open permit顺序已明确
 stale/non-authoritative，但本次保持逐字节只读；须等用户review本written spec后再单独授权rewrite/review。
 Task 8.7/8.8/9 的 runtime/tests/evidence仍须另行逐任务授权；本提交不授权任一implementation或external action。
 
-本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、audit/execution head混用、schema field/order/type、
+本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
 结论是没有未定义placeholder；issue event只推进audit tail而不推进execution head；first-reservation
 intent只用prepare前head-free fields，core→prepare→candidate→commit→proof单向；首次commit在Authority serialized
@@ -1435,8 +1439,11 @@ lock内重验issue event/permit与window；已commit过期恢复只走fixed hist
   digests不闭合、Screen在handoff中被open、partial publish/crash recovery/replay不唯一；
 - Task12 任一ledger预置non-null permit/issue-event、两个null字段不成对、null ledger非empty或带pending
   reservation；initial release/handoff提前绑定phase permit/event、handoff Screen任一digest非null；first
-  `reserve_attempt`不是唯一null→exact signed permit+issue-event binding、未在core/candidate/active-state/ledger/
-  first attempt绑定同一event/permit/intent/core/previous/reserved、crash/replay产生多个ordinal，或绑定后任一digest漂移；
+  transition kind不是exact `reserve_first_e4_attempt`、`reserve_first_e4_attempt`不是唯一null→exact signed
+  permit+issue-event binding、未在core/candidate/active-state/ledger/first attempt绑定同一event/permit/intent/core/
+  previous/reserved、crash/replay产生多个ordinal，或绑定后任一digest漂移；generic `reserve_attempt`接受ordinal=1、
+  生成/接受`stage_d_e4_first_reservation_commit_event_v1`、绑定permit/issue-event/intent、执行permit-window
+  history proof，或以任何方式进入first-reservation commit/recovery分支；
 - e4 production 仍暴露 `reserve_attempt(..., permit_digest=...)`或任何其他direct digest injection；first owner
   不是 exact `reserve_first_e4_attempt` 签名、接受caller generation/phase/header/host/Authority/verifier/
   callback/capability/replacement；接受duck/subclass/非exact `E4PhasePermit`，或未内部重验generation/phase/
@@ -1533,6 +1540,8 @@ issue head/signer/domain/key/algorithm、duplicate namespace、append前/partial
 replay；envelope missing/wrong/swapped issue-event digest或signature domain omission；issue exact`H1`后插入foreign head；
 first-reserve `H1→H2` prepare/consume-marker/commit/publish每个prefix；core/candidate/journal/marker/state/ledger任一
 permit/event/intent/core/previous/reserved交叉binding drift；
+ordinal=1使用generic `reserve_attempt`、后续bound ordinal使用`reserve_first_e4_attempt`，以及generic kind生成或接受
+first-reservation commit event、permit bind或window/history proof的拒绝负例；
 first-reservation intent missing/extra/out-of-order/type/version，任一prepare前input drift，attempt ordinal非1，
 raw/head/nested smuggling，将core/previous/reserved/candidate/marker/final/commit/proof任一field/value塞入intent，
 以及intent digest在prepare前与prepare返回reserved/candidate建立后保持不变的正例；

@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current phase：permit-after-open architecture conceptually approved；reservation-history written-spec fix round 2 is a non-authorizing review placeholder pending fresh `0/0/0`；active implementation plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime/tests blocked
+- Current phase：permit-after-open architecture conceptually approved；reservation-history transition-alias written-spec fix is a non-authorizing review placeholder pending fresh `0/0/0`；active implementation plan Task14/15 stale/non-authoritative pending rewrite；Task8.7/8.8/9 runtime/tests blocked
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`design-writing-authorized=true / written-spec-review-pending=true / active-plan-rewrite-authorized=false / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark/evidence JSON changes：none in this docs-only transition；the failed Task9 attempt was uncommitted and reverted
 - Provider/model calls：0
-- Next Action：fresh scoped review round2 written spec至`0/0/0`；通过后才可另行授权active implementation plan Task14/15 rewrite/review；Task8.7/8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
+- Next Action：fresh scoped review transition-alias written spec至`0/0/0`；通过后才可另行授权active implementation plan Task14/15 rewrite/review；Task8.7/8.8/9及Provider/model/external/Authority/socket/host/push保持blocked/0
 
 ## Round 2 fix state
 
@@ -101,6 +101,9 @@
   linearization point重验。Round2冻结exact pre-prepare head-free intent、intent→core→prepare→candidate→commit
   event→proof DAG，并在serialized commit内从private issue-event ledger重建permit、以Authority UTC clock验证
   `issued<=committed<=expires`；commit event/proof绑定digest+time，后续expiry不破坏已commit publish recovery。
+- Reservation-history round2 commit `f5cb5c0` scoped review `FAIL 0/0/1`：三处first-reservation prose仍混用
+  generic `reserve_attempt`，使ordinal=1可能绕过专用commit event/permit binding/window-history branch。本fix统一
+  exact `reserve_first_e4_attempt`，把generic kind限定为已绑定permit/event的后续bound reservations。
 
 ## Current gate state
 
@@ -108,7 +111,7 @@
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：Task 0 design/plan review PASS；Task 1–8 implementation/review PASS；Task 8.5 fix5 digest gate blocked；Task 8.6
   implementation through `e8356e56` final reviewed `PASS 0/0/0`，baseline历史保留但对Task9 superseded；当前仅
-  reservation-history written-spec fix round2只是待fresh `0/0/0` review的non-authorizing placeholder。
+  reservation-history transition-alias written-spec fix只是待fresh `0/0/0` review的non-authorizing placeholder。
 - Task 8.7/8.8/9：runtime/tests均blocked，必须依次单独授权与独立review；Task10–15仍由顺序前置和review gate阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -119,10 +122,10 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | docs-only reservation-history written-spec fix round 2 review pending |
+| Current operation | docs-only reservation-history transition-alias written-spec fix review pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | controller-authorized design-only fix of scoped review findings F149/F150 |
+| Authorization source | controller-authorized design-only fix of scoped review finding F151 |
 | Allowed write scope | active design、root three、ignored Task9 plan-fix report only；active implementation plan read-only/stale |
 | Prohibited actions | Task8.7/8.8/9 runtime/tests/evidence implementation, Task10+, starter/benchmark, push, host/Home, deploy, Authority/socket, active-state release, live permit issuance/consumption, Provider/API/model call, Canary, Screen/Formal execution, M1/M2/DEP/probation/production |
 | Finding disposition policy | implementation-approved |
@@ -137,7 +140,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | scoped review of round1 commit `88a0ec2` found two unresolved Highs: a first-reservation digest/core fixed point and no commit-time permit-window recheck |
+| Reason | scoped review of round2 commit `f5cb5c0` found one unresolved Medium: first-reservation prose still aliases the ordinal-1 transition to generic `reserve_attempt` |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -156,17 +159,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact pre-prepare head-free intent and no-cycle DAG；serialized Authority commit-time UTC validity；closed commit event/history proof digest+time；Canary mirror |
+| Review focus | exact ordinal-1 `reserve_first_e4_attempt` kind；generic `reserve_attempt` only for later bound reservations；generic kind cannot generate first commit event/permit bind/window-history proof |
 | Secret handling | not-needed |
-| Verdict | FAIL（Critical 0 / High 2 / Medium 0） |
-| Disposition | Highs accepted as F149/F150；written-spec fix round2 applied as review-pending placeholder；active plan/runtime/external remain blocked |
+| Verdict | FAIL（Critical 0 / High 0 / Medium 1） |
+| Disposition | Medium accepted as F151；transition-alias written-spec fix applied as review-pending placeholder；active plan/runtime/external remain blocked |
 | Fallback | written spec not approved means no plan rewrite or implementation；Task8.7/8.8/9 and external execution remain blocked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| scoped reservation-history design reviewer | assessment-only | controller-supplied verdict against `88a0ec2` | no-cycle first-reservation ordering and commit-time permit validity | FAIL `0/2/0` | accepted | F149/F150 addressed by D62/D63；fresh `0/0/0` review required；active plan stale/runtime blocked |
+| scoped reservation-history design reviewer | assessment-only | controller-supplied verdict against `f5cb5c0` | first-reservation exact transition alias and generic-kind rejection | FAIL `0/0/1` | accepted | F151 addressed by D64；fresh `0/0/0` review required；active plan stale/runtime blocked |
 
 ## Historical review summary
 
@@ -206,6 +209,9 @@
 - Historical-proof written design round1 commit `88a0ec2`：scoped verdict FAIL（Critical 0 / High 2 / Medium 0）；
   round2必须以prepare前head-free intent取代循环transaction digest，并在Authority commit linearization point重验
   permit window。
+- Reservation-history written design round2 commit `f5cb5c0`：scoped verdict FAIL（Critical 0 / High 0 / Medium 1）；
+  transition-alias fix必须让ordinal=1只使用`reserve_first_e4_attempt`，并禁止generic `reserve_attempt`生成专用
+  commit event、permit bind或window/history proof。
 - 旧 e3 reviewer authority/records 与完整结果只在历史归档中保留，全部 expired/non-current。
 - 历史记录不能启动 reviewer、implementation、push、host、Authority 或 live execution。
 
@@ -227,13 +233,13 @@
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | IMPLEMENTATION REVIEW PASS | final independent max C/H/M=`0/0/0` after `7b1c335` + `e8356e56`；baseline triple independently reproduced | PASS | `e8356e56` plus ignored Task8.6 report/review handoff | historical mechanism retained；baseline superseded-for-Task9 |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | RESERVATION-HISTORY ROUND2 REVIEW PENDING | exact pre-prepare intent→core→prepare→candidate→commit-event→proof DAG；serialized commit UTC validity；postcommit expiry-safe history recovery | BLOCKED | active design + root state；active plan stale；implementation absent | fresh `0/0/0` written-spec review then separately authorized plan rewrite/review required |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TRANSITION-ALIAS FIX REVIEW PENDING | exact pre-prepare intent→core→prepare→candidate→commit-event→proof DAG；ordinal-1 exact kind；generic bound-only；serialized commit UTC validity；postcommit expiry-safe history recovery | BLOCKED | active design + root state；active plan stale；implementation absent | fresh `0/0/0` written-spec review then separately authorized plan rewrite/review required |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | NOT RUN | no runtime/freeze/external evidence | BLOCKED | not produced | future maximum then STOP |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
-- Reservation-history round2 design-fix precommit validation：root byte counts `<36000` each；snapshot
+- Reservation-history transition-alias design-fix precommit validation：root byte counts `<36000` each；snapshot
   `complete / plan-review-only / high / external-system`；strict traceability `17/17/17`；active-task
   migration/reviewer assessment/review authorization PASS；placeholder/old-order/scope scan PASS；active plan/runtime/tests/
   starter/benchmark/evidence diff zero；single full repository self-check PASS (`Workflow source self-check passed`)。
@@ -242,8 +248,8 @@
 ## Handoff
 
 - Current artifacts：Task8.6 historical implementation/fix through `e8356e56`、superseded-for-Task9 baseline triple、
-  reservation-history active written-spec fix round2、root state、ignored Task9 plan-fix report；active implementation plan Task14/15 stale/non-authoritative。
-- Current authority：round2 written design is a non-authorizing placeholder awaiting fresh `0/0/0` review；active plan rewrite、Task8.7/8.8/9 runtime、Task10 and external/live actions remain blocked。
+  reservation-history active transition-alias written-spec fix、root state、ignored Task9 plan-fix report；active implementation plan Task14/15 stale/non-authoritative。
+- Current authority：transition-alias written design is a non-authorizing placeholder awaiting fresh `0/0/0` review；active plan rewrite、Task8.7/8.8/9 runtime、Task10 and external/live actions remain blocked。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh scoped review written spec至`0/0/0`；通过后才可另行授权active plan Task14/15 rewrite/review。新plan完成前不实施Task8.7，Task8.7/8.8/9后续仍须依次单独授权/review；Task9 review完成后才可进入Task10。
+- Next transition：fresh scoped review transition-alias written spec至`0/0/0`；通过后才可另行授权active plan Task14/15 rewrite/review。新plan完成前不实施Task8.7，Task8.7/8.8/9后续仍须依次单独授权/review；Task9 review完成后才可进入Task10。

@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-review-only`
-- Current gate：recommended permit-after-open architecture has conceptual approval；reservation-history written-spec fix round 2 is a non-authorizing review placeholder pending fresh `0/0/0`；active implementation plan Task14/15 is stale/non-authoritative pending a separately authorized rewrite
+- Current gate：recommended permit-after-open architecture has conceptual approval；reservation-history transition-alias written-spec fix is a non-authorizing review placeholder pending fresh `0/0/0`；active implementation plan Task14/15 is stale/non-authoritative pending a separately authorized rewrite
 - Authorization：`design-writing-authorized=true / written-spec-review-pending=true / active-plan-rewrite-authorized=false / task8.7-implementation-authorized=false / task8.8-authorized=false / task9-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.7/8.8/9 runtime/tests/evidence、push、host/Home、Authority、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production；这些阶段虽有本轮用户总授权，仍须对应前置证据、顺序授权与独立 reviewer gate PASS 后才能执行
-- Next transition：fresh scoped review必须对round2 written spec达到`0/0/0`；其后才可另行授权重写active implementation plan Task14/15及其测试步骤；在新plan完成/review前不得实施Task8.7或进入Task8.8/9
+- Next transition：fresh scoped review必须对transition-alias written spec达到`0/0/0`；其后才可另行授权重写active implementation plan Task14/15及其测试步骤；在新plan完成/review前不得实施Task8.7或进入Task8.8/9
 
 ## Current design decisions
 
@@ -68,6 +68,10 @@
   Recovery无caller head/mode/verifier。Marker用transaction-bound
   temp full-write/fsync + hard-link no-replace + directory fsync；temp/`O_EXCL`存在不代表consumed，每个prefix只按
   saved exact bytes恢复，否则fail closed。
+- Authority transition kind对first/bound预留不共享alias：每phase ordinal=1唯一使用
+  `reserve_first_e4_attempt`并可生成专用commit event、绑定permit/event/intent及执行commit-time window/history proof；
+  后续已绑定ordinal/replacement才由`reserve_bound_e4_attempt`产生generic `reserve_attempt`，该generic kind不得进入
+  任一first-reservation commit/recovery分支。
 - 正常locked earliest path先拒绝且Authority/downstream spies=0；synthetic reviewed-release control及每个active
   open/reserve/start/commit/recover/close/handoff seam都调用fixed production fresh verifier核对Authority/lock/selected
   ledger exact同一head。Task13/15 runtime/source为none，只执行Task8.7完成、Task8.8/9冻结的接口。
@@ -106,8 +110,8 @@
 
 ## Current Scope
 
-- In scope：active design、root three 与 ignored Task9 plan-fix report 的reservation-history written-spec fix round 2。
-- Read-only/stale：active implementation plan Task14/15；其现有pre-open permit顺序非权威，等待round2 spec fresh `0/0/0` review后另行授权重写。
+- In scope：active design、root three 与 ignored Task9 plan-fix report 的reservation-history transition-alias written-spec fix。
+- Read-only/stale：active implementation plan Task14/15；其现有pre-open permit顺序非权威，等待transition-alias spec fresh `0/0/0` review后另行授权重写。
 - Out of scope：Task8.7/8.8/9 runtime/tests/evidence implementation、Task 10+、starter-pack、benchmark、push、host/Home、Authority/socket、live permit issuance/consumption、
   Provider/API/model call、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与 production。
 
@@ -129,7 +133,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | implementation `7b1c335` + fix `e8356e56` exist | independently review exact commit-tree closure | final `PASS 0/0/0` and historical mechanism baseline triple are recorded | permission-deny | does not authorize external actions or become the post-migration Task9 baseline | e4-authority-source-closure | integration | Git object DB plus independent max review | implemented-reviewed-pass |
-| S-e4-downstream-preparation | local downstream reviewer | LIVE remains e3；round1 first-reserve digest was cyclic and permit validity was not rechecked at commit | review head-free intent/commit-event/history-proof design before plan rewrite | Task15 H0→H1 then issue H1；pre-prepare intent→core→prepare→candidate→commit→proof is acyclic；Authority commit records exact in-window time | permission-deny | active plan stale；Task8.7/8.8/9 blocked；no caller head/time/history/verifier | e4-downstream-preparation | design-review | exact schemas + no-cycle/time/crash matrix | reservation-history-fix-round2-review-pending |
+| S-e4-downstream-preparation | local downstream reviewer | LIVE remains e3；round2 review found generic/first transition alias ambiguity | review exact ordinal-1 kind plus head-free intent/commit-event/history-proof before plan rewrite | Task15 H0→H1 then issue H1；ordinal1 only `reserve_first_e4_attempt`；later bound only `reserve_attempt`；Authority commit records exact in-window time | permission-deny | active plan stale；Task8.7/8.8/9 blocked；generic kind cannot bind permit or emit first commit/proof | e4-downstream-preparation | design-review | exact alias + schemas/no-cycle/time/crash matrix | transition-alias-fix-review-pending |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -158,7 +162,7 @@
 ## Risks and stop conditions
 
 - Task 8.6 implementation/fix final independent max review 已 `PASS 0/0/0`，但其baseline对Task9已superseded。
-  Permit-after-open architecture仅conceptual approved；reservation-history written-spec fix round2仍待fresh `0/0/0` review，active implementation plan
+  Permit-after-open architecture仅conceptual approved；reservation-history transition-alias written-spec fix仍待fresh `0/0/0` review，active implementation plan
   Task14/15 stale/non-authoritative。Task8.7/8.8/9 runtime均blocked，必须先另行授权plan rewrite/review再按序推进。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
@@ -179,6 +183,8 @@
 - Task12双ledger提前non-null、null ledger非empty/有reservation、initial release/handoff绑定permit或Screen handoff
   permit非null，first reserve非唯一null→signed permit边、digest未贯穿core/candidate/state/ledger/first attempt、
   crash/replay重复ordinal、绑定后second permit drift，均停止。
+- Ordinal=1非exact `reserve_first_e4_attempt`，后续bound reservation非generic `reserve_attempt`，或generic
+  kind生成/接受first-reservation commit event、绑定permit/event/intent、执行window/history proof：停止。
 - First owner非exact signature、接受caller digest/verifier/derived binding/duck/subclass，未内部重验
   generation/phase/schedule/header/host/Authority/expiry/replay/nonce/signature并派生digest，private primitive可在无
   identity capability时调用，coordinator解包或预consume，steady reservation重复consume/仍接受permit/
