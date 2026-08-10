@@ -92,10 +92,26 @@ def _active_transition_fixture(raw: str) -> tuple[dict[str, object], Path, objec
         permit_digest=digest("6"),
         generation_call_count_before_phase=0,
     )
+    execution_ledger.bind_execution_phase_permit(
+        root=state_root,
+        experiment_generation=str(binding["experiment_generation"]),
+        authorization_phase="canary",
+        permit_digest=digest("6"),
+    )
     return binding, state_root, authority_deployment._TestCompletionAuthority(authority_root)
 
 
 class AuthorityDeploymentContractTests(unittest.TestCase):
+    def test_e4_permit_constructor_capability_is_not_importable_and_snapshot_is_data_only(self) -> None:
+        from tools.ghb_phase1b import authority_deployment as deployment
+
+        self.assertFalse(hasattr(deployment, "_E4_PERMIT_CONSTRUCTION_TOKEN"))
+        with self.assertRaises(TypeError):
+            deployment.E4PhasePermit(
+                b"{}", "sha256:" + hashlib.sha256(b"{}").hexdigest(),
+                {"envelope": {}, "response": {}}, object(),
+            )
+
     def test_fixed_wrapper_returns_exact_sealed_e4_phase_permit(self) -> None:
         from dataclasses import FrozenInstanceError
         from tools.ghb_phase1b import authority_deployment
@@ -173,6 +189,12 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                     permit_digest="sha256:" + "2" * 64,
                     generation_call_count_before_phase=0,
                 )
+                execution_ledger.bind_execution_phase_permit(
+                    root=root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                    permit_digest="sha256:" + "2" * 64,
+                )
                 execution_ledger.open_execution_phase(
                     root=root,
                     experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
@@ -232,6 +254,12 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                     schedule_digest="sha256:" + "1" * 64,
                     permit_digest="sha256:" + "2" * 64,
                     generation_call_count_before_phase=0,
+                )
+                execution_ledger.bind_execution_phase_permit(
+                    root=root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                    permit_digest="sha256:" + "2" * 64,
                 )
                 execution_ledger.open_execution_phase(
                     root=root,
@@ -419,7 +447,7 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                 def publish_then_crash(root_fd, name, payload, *, replace):
                     nonlocal crashed
                     real_publish(root_fd, name, payload, replace=replace)
-                    is_history = ".revision-00000000000000000002.json" in name
+                    is_history = ".revision-00000000000000000003.json" in name
                     is_snapshot = name.endswith(".json") and ".revision-" not in name and not name.endswith(".head.json")
                     if not crashed and ((window == "history" and is_history) or (window == "snapshot" and is_snapshot)):
                         crashed = True
@@ -1048,6 +1076,12 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                 schedule_digest=binding["schedule_digest"],
                 permit_digest=digest("6"),
                 generation_call_count_before_phase=0,
+            )
+            execution_ledger.bind_execution_phase_permit(
+                root=ledger_root,
+                experiment_generation=binding["experiment_generation"],
+                authorization_phase="canary",
+                permit_digest=digest("6"),
             )
             authority = authority_deployment._TestCompletionAuthority(authority_root)
             state = authority_deployment._publish_authority_execution_state_for_test(

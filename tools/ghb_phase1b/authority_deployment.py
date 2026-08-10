@@ -36,38 +36,49 @@ class AuthorityDeploymentError(ValueError):
     """Deployment contract or evidence is malformed."""
 
 
-_E4_PERMIT_CONSTRUCTION_TOKEN = object()
+def _build_e4_phase_permit_type():
+    construction_capability = object()
+
+    class E4PhasePermit:
+        """Sealed, read-only result of the fixed e4 permit verifier."""
+
+        __slots__ = ("_canonical_envelope_bytes", "_permit_digest", "_snapshot")
+
+        def __init_subclass__(cls, **_kwargs: object) -> None:
+            raise TypeError("E4PhasePermit cannot be subclassed")
+
+        def __init__(self, canonical_envelope_bytes: bytes, permit_digest: str,
+                     snapshot: Mapping[str, object], capability: object) -> None:
+            if (
+                capability is not construction_capability
+                or type(canonical_envelope_bytes) is not bytes
+                or type(permit_digest) is not str
+                or _DIGEST.fullmatch(permit_digest) is None
+                or type(snapshot) is not dict
+                or set(snapshot) != {"response", "envelope"}
+                or type(snapshot["response"]) is not dict
+                or type(snapshot["envelope"]) is not dict
+            ):
+                raise TypeError("E4PhasePermit construction is sealed")
+            object.__setattr__(self, "_canonical_envelope_bytes", canonical_envelope_bytes)
+            object.__setattr__(self, "_permit_digest", permit_digest)
+            object.__setattr__(self, "_snapshot", MappingProxyType({
+                "response": MappingProxyType(snapshot["response"].copy()),
+                "envelope": MappingProxyType(snapshot["envelope"].copy()),
+            }))
+
+        def __setattr__(self, _name: str, _value: object) -> None:
+            raise FrozenInstanceError("E4PhasePermit is frozen")
+
+    def construct(canonical_envelope_bytes: bytes, permit_digest: str,
+                  snapshot: dict[str, object]) -> E4PhasePermit:
+        return E4PhasePermit(canonical_envelope_bytes, permit_digest, snapshot, construction_capability)
+
+    return E4PhasePermit, construct
 
 
-class E4PhasePermit:
-    """Sealed, read-only result of the fixed e4 permit verifier."""
-
-    __slots__ = ("_canonical_envelope_bytes", "_permit_digest", "_snapshot")
-
-    def __init_subclass__(cls, **_kwargs: object) -> None:
-        raise TypeError("E4PhasePermit cannot be subclassed")
-
-    def __init__(
-        self,
-        canonical_envelope_bytes: bytes,
-        permit_digest: str,
-        snapshot: Mapping[str, object],
-        construction_token: object,
-    ) -> None:
-        if (
-            construction_token is not _E4_PERMIT_CONSTRUCTION_TOKEN
-            or type(canonical_envelope_bytes) is not bytes
-            or type(permit_digest) is not str
-            or _DIGEST.fullmatch(permit_digest) is None
-            or type(snapshot) is not dict
-        ):
-            raise TypeError("E4PhasePermit construction is sealed")
-        object.__setattr__(self, "_canonical_envelope_bytes", canonical_envelope_bytes)
-        object.__setattr__(self, "_permit_digest", permit_digest)
-        object.__setattr__(self, "_snapshot", MappingProxyType(snapshot.copy()))
-
-    def __setattr__(self, _name: str, _value: object) -> None:
-        raise FrozenInstanceError("E4PhasePermit is frozen")
+E4PhasePermit, _construct_e4_phase_permit = _build_e4_phase_permit_type()
+del _build_e4_phase_permit_type
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -436,12 +447,7 @@ def _sealed_e4_phase_permit(response: object) -> E4PhasePermit:
         or envelope.get("signer_identity") != value.get("authority_id")
     ):
         raise AuthorityDeploymentError("e4 phase permit Authority response drifted")
-    return E4PhasePermit(
-        envelope_bytes,
-        permit_digest,
-        {"response": value, "envelope": envelope},
-        _E4_PERMIT_CONSTRUCTION_TOKEN,
-    )
+    return _construct_e4_phase_permit(envelope_bytes, permit_digest, {"response": value, "envelope": envelope})
 
 
 def _issue_e4_phase_permit_for_test(
@@ -475,13 +481,7 @@ def _issue_e4_phase_permit_for_test(
             "schedule_digest": schedule_digest,
         }
     )
-    sealed = _sealed_e4_phase_permit(dict(response))
-    return E4PhasePermit(
-        sealed._canonical_envelope_bytes,
-        sealed._permit_digest,
-        {**dict(sealed._snapshot), "_test_authority": authority},
-        _E4_PERMIT_CONSTRUCTION_TOKEN,
-    )
+    return _sealed_e4_phase_permit(dict(response))
 
 
 def _verify_e4_phase_permit_for_test(
@@ -504,13 +504,7 @@ def _verify_e4_phase_permit_for_test(
         )
     )
     response["canonical_envelope"] = encoded
-    sealed = _sealed_e4_phase_permit(response)
-    return E4PhasePermit(
-        sealed._canonical_envelope_bytes,
-        sealed._permit_digest,
-        {**dict(sealed._snapshot), "_test_authority": authority},
-        _E4_PERMIT_CONSTRUCTION_TOKEN,
-    )
+    return _sealed_e4_phase_permit(response)
 
 
 def _verify_e4_first_reservation_history_for_test(
@@ -2555,7 +2549,38 @@ def _e4_handoff_failpoint(_label: str) -> None:
     """Private crash-test seam; production execution is a no-op."""
 
 
-def _handoff_canary_to_screen_for_test(
+class _FixedE4DualHandoffAuthority:
+    """Non-injectable adapter for the pinned external dual-ledger operations."""
+
+    def __init__(self) -> None:
+        authority = get_completion_authority()
+        if type(authority) is not ExternalCompletionAuthority:
+            raise AuthorityDeploymentError("fixed external Authority is unavailable")
+        self._authority = authority
+
+    def execution_anchor_current(self) -> Mapping[str, object]:
+        return self._authority.execution_anchor_current()
+
+    def dual_ledger_handoff_prepare(
+        self, expected_previous_head: str, proposed_core: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        return self._authority._request(
+            "dual_ledger_handoff_prepare",
+            expected_previous_head=expected_previous_head,
+            proposed_core=dict(proposed_core),
+        )
+
+    def dual_ledger_handoff_commit(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        return self._authority._request(
+            "dual_ledger_handoff_commit",
+            prepare_token=prepare_token,
+            final_candidate=dict(final_candidate),
+        )
+
+
+def _handoff_canary_to_screen(
     *,
     root: Path,
     experiment_generation: str,
@@ -2564,15 +2589,19 @@ def _handoff_canary_to_screen_for_test(
     canary_ledger_header_digest: str,
     screen_ledger_header_digest: str,
     authority: object,
-    allow_test_seam: object,
+    test_only: bool,
 ) -> dict[str, object]:
-    """Journal and recover the two-ledger Authority handoff in a private root."""
+    """Journal and recover the one fixed two-ledger Authority handoff."""
 
     from . import execution_ledger
 
     if (
-        allow_test_seam is not True
-        or type(authority) is not _TestCompletionAuthority
+        type(test_only) is not bool
+        or (
+            type(authority) is not _TestCompletionAuthority
+            if test_only
+            else type(authority) is not _FixedE4DualHandoffAuthority
+        )
         or not isinstance(root, Path)
         or not root.is_absolute()
         or root.is_symlink()
@@ -2775,7 +2804,7 @@ def _handoff_canary_to_screen_for_test(
         "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
         "canary_after_bytes_digest": _digest(canary_bytes),
         "screen_after_bytes_digest": _digest(screen_bytes),
-        "test_only": True,
+        "test_only": test_only,
         "candidate_digest": "",
     }
     candidate["candidate_digest"] = _candidate_digest(candidate)
@@ -2833,6 +2862,54 @@ def _handoff_canary_to_screen_for_test(
         "authority_current_head": reserved_head,
         "candidate_digest": candidate["candidate_digest"],
     }
+
+
+def _fixed_handoff_canary_to_screen(
+    *,
+    root: Path,
+    experiment_generation: str,
+    screen_schedule_slots: tuple[str, ...],
+    screen_schedule_digest: str,
+    canary_ledger_header_digest: str,
+    screen_ledger_header_digest: str,
+) -> dict[str, object]:
+    """Run the public handoff only against the pinned external Authority."""
+
+    return _handoff_canary_to_screen(
+        root=root,
+        experiment_generation=experiment_generation,
+        screen_schedule_slots=screen_schedule_slots,
+        screen_schedule_digest=screen_schedule_digest,
+        canary_ledger_header_digest=canary_ledger_header_digest,
+        screen_ledger_header_digest=screen_ledger_header_digest,
+        authority=_FixedE4DualHandoffAuthority(),
+        test_only=False,
+    )
+
+
+def _handoff_canary_to_screen_for_test(
+    *,
+    root: Path,
+    experiment_generation: str,
+    screen_schedule_slots: tuple[str, ...],
+    screen_schedule_digest: str,
+    canary_ledger_header_digest: str,
+    screen_ledger_header_digest: str,
+    authority: object,
+    allow_test_seam: object,
+) -> dict[str, object]:
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+        raise AuthorityDeploymentError("e4 dual-ledger handoff test seam is invalid")
+    return _handoff_canary_to_screen(
+        root=root,
+        experiment_generation=experiment_generation,
+        screen_schedule_slots=screen_schedule_slots,
+        screen_schedule_digest=screen_schedule_digest,
+        canary_ledger_header_digest=canary_ledger_header_digest,
+        screen_ledger_header_digest=screen_ledger_header_digest,
+        authority=authority,
+        test_only=True,
+    )
 
 
 __all__ = [

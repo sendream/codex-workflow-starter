@@ -640,6 +640,20 @@ class CoordinatorTests(unittest.TestCase):
 
 
 class DormantE4LockedVerticalTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module, execution_ledger
+
+        def reserve_for_dormant_test(**values):
+            return execution_ledger._reserve_attempt_for_test(
+                **values, allow_test_seam=True
+            )
+
+        patcher = mock.patch.object(
+            coordinator_module, "reserve_attempt", side_effect=reserve_for_dormant_test
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @staticmethod
     def _started_result(*, return_code: int = 0, stderr: bytes = b"") -> AgentRun:
         failed = return_code != 0
@@ -1119,13 +1133,15 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
             child = os.fork()
             if child == 0:
                 try:
-                    reserve_attempt(
+                    from tools.ghb_phase1b import execution_ledger
+                    execution_ledger._reserve_attempt_for_test(
                         root=root,
                         experiment_generation=str(packet["experiment_generation"]),
                         authorization_phase="screen",
                         slot_id=header["schedule_slots"][0],
                         permit_digest=str(packet["self_digest"]),
                         evidence_root_digest="sha256:" + "7" * 64,
+                        allow_test_seam=True,
                     )
                 except BaseException:
                     os._exit(2)

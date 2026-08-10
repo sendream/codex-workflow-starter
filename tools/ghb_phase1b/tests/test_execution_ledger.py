@@ -17,14 +17,38 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def test_new_e4_ledger_ignores_caller_permit_and_generic_first_reservation_is_inert(self) -> None:
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            created = ledger.create_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="screen",
+                schedule_slots=("slot-001",), schedule_digest=DIGEST,
+                permit_digest=DIGEST, generation_call_count_before_phase=1,
+            )
+            self.assertEqual(created["schema_version"], 2)
+            self.assertIsNone(created["permit_digest"])
+            ledger.open_execution_phase(root=root, experiment_generation=E4, authorization_phase="screen")
+            before = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+            with mock.patch("tools.ghb_phase1b.authority_deployment._commit_authority_ledger_transition") as authority:
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger.reserve_attempt(
+                        root=root, experiment_generation=E4, authorization_phase="screen",
+                        slot_id="slot-001", permit_digest=DIGEST,
+                        evidence_root_digest=OTHER_DIGEST,
+                    )
+            self.assertEqual({p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}, before)
+            authority.assert_not_called()
+
     def test_first_e4_reservation_recovers_every_durable_prefix_byte_identically(self) -> None:
         from tools.ghb_phase1b import authority_deployment, completion_authority_service
 
         ledger = self._module()
         labels = (
             "intent-persisted", "authority-prepared", "journal-prepared",
-            "marker-published", "authority-committed", "local-published",
-            "journal-finalized",
+            "marker-planned", "marker-temp-created", "marker-bytes-fsynced",
+            "marker-linked", "marker-directory-fsynced", "permit-consumed",
+            "authority-committed", "publishing", "local-published", "journal-finalized",
         )
         for label in labels:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as raw:
@@ -58,12 +82,14 @@ class ExecutionLedgerTests(unittest.TestCase):
                         ledger._reserve_first_e4_attempt_for_test(
                             phase_permit=permit, lock_root=root, ledger_root=root,
                             slot_id="slot-001", evidence_root_digest="sha256:" + "6" * 64,
+                            authority=authority,
                             allow_test_seam=True,
                         )
                 with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
                     recovered = ledger._reserve_first_e4_attempt_for_test(
                         phase_permit=permit, lock_root=root, ledger_root=root,
                         slot_id="slot-001", evidence_root_digest="sha256:" + "6" * 64,
+                        authority=authority,
                         allow_test_seam=True,
                     )
                 self.assertEqual(recovered["attempt_ordinal"], 1)
@@ -124,6 +150,7 @@ class ExecutionLedgerTests(unittest.TestCase):
                     ledger_root=root,
                     slot_id="slot-001",
                     evidence_root_digest="sha256:" + "6" * 64,
+                    authority=authority,
                     allow_test_seam=True,
                 )
             self.assertEqual(first["attempt_ordinal"], 1)
@@ -161,6 +188,7 @@ class ExecutionLedgerTests(unittest.TestCase):
                     ledger_root=root,
                     slot_id="slot-001",
                     evidence_root_digest="sha256:" + "8" * 64,
+                    authority=authority,
                     allow_test_seam=True,
                 )
 
@@ -182,10 +210,14 @@ class ExecutionLedgerTests(unittest.TestCase):
         )
 
     def test_same_root_dual_ledgers_support_null_permit_and_canary_screen_handoff(self) -> None:
+        from tools.ghb_phase1b import authority_deployment
+
         ledger = self._module()
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "dual"
+            authority_root = Path(raw) / "authority"
             root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
             canary = ledger.create_execution_ledger(
                 root=root,
                 experiment_generation=E4,
@@ -205,16 +237,111 @@ class ExecutionLedgerTests(unittest.TestCase):
             ledger.open_execution_phase(
                 root=root, experiment_generation=E4, authorization_phase="canary"
             )
-            result = ledger.handoff_canary_to_screen(
+            result = authority_deployment._handoff_canary_to_screen_for_test(
                 root=root,
                 experiment_generation=E4,
                 screen_schedule_slots=("screen-001",),
                 screen_schedule_digest="sha256:" + "c" * 64,
+                canary_ledger_header_digest=DIGEST,
+                screen_ledger_header_digest=OTHER_DIGEST,
+                authority=authority_deployment._TestCompletionAuthority(authority_root),
+                allow_test_seam=True,
             )
             self.assertEqual(result["canary"]["phase_state"], "closed")
             self.assertEqual(result["screen"]["phase_state"], "unopened")
             self.assertIsNone(result["screen"]["permit_digest"])
             self.assertEqual(result["screen"]["generation_call_count_before_phase"], 1)
+
+    def test_public_handoff_failure_before_authority_prepare_leaves_canary_byte_identical(self) -> None:
+        from tools.ghb_phase1b import authority_deployment
+
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger.create_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="canary",
+                schedule_slots=("canary-001",), schedule_digest=DIGEST,
+                permit_digest=None, generation_call_count_before_phase=0,
+            )
+            ledger.bind_execution_phase_permit(
+                root=root, experiment_generation=E4, authorization_phase="canary",
+                permit_digest=DIGEST,
+            )
+            ledger.open_execution_phase(root=root, experiment_generation=E4, authorization_phase="canary")
+            before = ledger.load_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="canary"
+            )
+            with mock.patch.object(
+                authority_deployment, "_fixed_handoff_canary_to_screen",
+                side_effect=RuntimeError("before-prepare"),
+            ) as fixed:
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger.handoff_canary_to_screen(
+                        root=root, experiment_generation=E4,
+                        screen_schedule_slots=("screen-001",),
+                        screen_schedule_digest=OTHER_DIGEST,
+                    )
+            fixed.assert_called_once()
+            self.assertEqual(
+                ledger.load_execution_ledger(
+                    root=root, experiment_generation=E4, authorization_phase="canary"
+                ),
+                before,
+            )
+
+    def test_public_handoff_recovers_after_canary_publication_through_same_journal(self) -> None:
+        from tools.ghb_phase1b import authority_deployment
+
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "ledger"
+            authority_root = Path(raw) / "authority"
+            root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            ledger.create_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="canary",
+                schedule_slots=("canary-001",), schedule_digest=DIGEST,
+                permit_digest=None, generation_call_count_before_phase=0,
+            )
+            ledger.bind_execution_phase_permit(
+                root=root, experiment_generation=E4, authorization_phase="canary",
+                permit_digest=DIGEST,
+            )
+            ledger.open_execution_phase(
+                root=root, experiment_generation=E4, authorization_phase="canary"
+            )
+
+            def fixed_test_handoff(**values):
+                return authority_deployment._handoff_canary_to_screen_for_test(
+                    **values, authority=authority, allow_test_seam=True
+                )
+
+            with mock.patch.object(
+                authority_deployment, "_fixed_handoff_canary_to_screen",
+                side_effect=fixed_test_handoff,
+            ), mock.patch.object(
+                authority_deployment, "_e4_handoff_failpoint",
+                side_effect=lambda label: (_ for _ in ()).throw(RuntimeError("after-close"))
+                if label == "canary-published" else None,
+            ):
+                with self.assertRaises(ledger.ExecutionLedgerError):
+                    ledger.handoff_canary_to_screen(
+                        root=root, experiment_generation=E4,
+                        screen_schedule_slots=("screen-001",),
+                        screen_schedule_digest=OTHER_DIGEST,
+                    )
+            with mock.patch.object(
+                authority_deployment, "_fixed_handoff_canary_to_screen",
+                side_effect=fixed_test_handoff,
+            ):
+                recovered = ledger.handoff_canary_to_screen(
+                    root=root, experiment_generation=E4,
+                    screen_schedule_slots=("screen-001",),
+                    screen_schedule_digest=OTHER_DIGEST,
+                )
+            self.assertEqual(recovered["canary"]["phase_state"], "closed")
+            self.assertEqual(recovered["screen"]["phase_state"], "unopened")
 
     def test_recover_orphan_attempt_recovers_only_the_named_ordinal(self) -> None:
         ledger = self._module()
@@ -339,8 +466,23 @@ class ExecutionLedgerTests(unittest.TestCase):
             permit_digest=OTHER_DIGEST,
             generation_call_count_before_phase=1,
         )
+        ledger.bind_execution_phase_permit(
+            root=root, experiment_generation=E4, authorization_phase="screen",
+            permit_digest=OTHER_DIGEST,
+        )
         ledger.open_execution_phase(root=root, experiment_generation=E4, authorization_phase="screen")
-        return ledger, root, snapshot
+        class HistoricalTestFacade:
+            def __getattr__(self, name):
+                return getattr(ledger, name)
+
+            @staticmethod
+            def reserve_attempt(**values):
+                return ledger._reserve_attempt(
+                    **values,
+                    _first_reservation_capability=ledger._FIRST_E4_RESERVATION_CAPABILITY,
+                )
+
+        return HistoricalTestFacade(), root, snapshot
 
     def _reserve_in_crashed_worker(
         self,
@@ -528,13 +670,14 @@ class ExecutionLedgerTests(unittest.TestCase):
     def test_only_proven_pre_popen_failure_gets_one_replacement_and_never_a_third_attempt(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger, root, _snapshot = self._create(raw, slots=("slot-001",))
-            ledger.reserve_attempt(
+            ledger._reserve_attempt(
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="screen",
                 slot_id="slot-001",
                 permit_digest=OTHER_DIGEST,
                 evidence_root_digest="sha256:" + "1" * 64,
+                _first_reservation_capability=ledger._FIRST_E4_RESERVATION_CAPABILITY,
             )
             ledger.commit_attempt(
                 root=root,
@@ -598,18 +741,23 @@ class ExecutionLedgerTests(unittest.TestCase):
                 permit_digest=OTHER_DIGEST,
                 generation_call_count_before_phase=0,
             )
+            ledger.bind_execution_phase_permit(
+                root=root, experiment_generation=E4, authorization_phase="canary",
+                permit_digest=OTHER_DIGEST,
+            )
             ledger.open_execution_phase(
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="canary",
             )
-            ledger.reserve_attempt(
+            ledger._reserve_attempt(
                 root=root,
                 experiment_generation=E4,
                 authorization_phase="canary",
                 slot_id="canary-001",
                 permit_digest=OTHER_DIGEST,
                 evidence_root_digest="sha256:" + "1" * 64,
+                _first_reservation_capability=ledger._FIRST_E4_RESERVATION_CAPABILITY,
             )
             ledger.commit_attempt(
                 root=root,
@@ -904,13 +1052,15 @@ class ExecutionLedgerTests(unittest.TestCase):
             head_path = root / f"{namespace}.head.json"
             history_paths = sorted(root.glob(f"{namespace}.revision-*.json"))
             self.assertTrue(head_path.is_file())
-            self.assertEqual(len(history_paths), 2)
+            self.assertEqual(len(history_paths), 3)
             first = json.loads(history_paths[0].read_text())
             second = json.loads(history_paths[1].read_text())
+            third = json.loads(history_paths[2].read_text())
             head = json.loads(head_path.read_text())
             self.assertIsNone(first["previous_revision_digest"])
             self.assertEqual(second["previous_revision_digest"], first["self_digest"])
-            self.assertEqual(head["revision"], second["revision"])
+            self.assertEqual(third["previous_revision_digest"], second["self_digest"])
+            self.assertEqual(head["revision"], third["revision"])
             history_paths[0].unlink()
             with self.assertRaises(ledger.ExecutionLedgerError):
                 ledger.load_execution_ledger(

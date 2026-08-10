@@ -147,6 +147,18 @@ def _receipt(binding: EgressAttemptBindingV3) -> dict[str, object]:
 
 
 class E4PhaseSecurityMutationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        def reserve_for_legacy_mutation_test(**values):
+            return execution_ledger._reserve_attempt_for_test(
+                **values, allow_test_seam=True
+            )
+
+        patcher = mock.patch.object(
+            execution_ledger, "reserve_attempt", side_effect=reserve_for_legacy_mutation_test
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_digest_only_object_cannot_cross_first_reservation_boundary(self) -> None:
         forged = type("ForgedPermit", (), {"_permit_digest": "sha256:" + "a" * 64})()
         with self.assertRaises(authorization.AuthorizationError):
@@ -1017,13 +1029,14 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             )
             execution_ledger.open_execution_phase(root=ledger_root, experiment_generation=E4, authorization_phase="screen")
             for index in range(1, 41):
-                reserved = execution_ledger.reserve_attempt(
+                reserved = execution_ledger._reserve_attempt_for_test(
                     root=ledger_root,
                     experiment_generation=E4,
                     authorization_phase="screen",
                     slot_id=f"slot-{index:03d}",
                     permit_digest=digest_b,
                     evidence_root_digest="sha256:" + f"{index:064x}",
+                    allow_test_seam=True,
                 )
                 execution_ledger.mark_invocation_started(
                     root=ledger_root,
@@ -1052,13 +1065,14 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 execution_ledger.ExecutionLedgerError,
                 "^execution ledger model call cap exhausted$",
             ):
-                execution_ledger.reserve_attempt(
+                execution_ledger._reserve_attempt_for_test(
                     root=ledger_root,
                     experiment_generation=E4,
                     authorization_phase="screen",
                     slot_id="slot-041",
                     permit_digest=digest_b,
                     evidence_root_digest="sha256:" + "e" * 64,
+                    allow_test_seam=True,
                 )
 
     def test_crash_recovery_counts_uncertain_invocation_and_never_replaces_it(self) -> None:
@@ -1079,13 +1093,14 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             child = os.fork()
             if child == 0:
                 try:
-                    execution_ledger.reserve_attempt(
+                    execution_ledger._reserve_attempt_for_test(
                         root=ledger_root,
                         experiment_generation=E4,
                         authorization_phase="screen",
                         slot_id="slot-001",
                         permit_digest=digest_b,
                         evidence_root_digest="sha256:" + "1" * 64,
+                        allow_test_seam=True,
                     )
                 except BaseException:
                     os._exit(2)
@@ -1106,7 +1121,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 execution_ledger.ExecutionLedgerError,
                 "^execution ledger replacement proof is invalid$",
             ):
-                execution_ledger.reserve_attempt(
+                execution_ledger._reserve_attempt_for_test(
                     root=ledger_root,
                     experiment_generation=E4,
                     authorization_phase="screen",
@@ -1114,6 +1129,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                     permit_digest=digest_b,
                     evidence_root_digest="sha256:" + "2" * 64,
                     replacement_of=1,
+                    allow_test_seam=True,
                 )
 
     def test_all_formal_selectors_have_reachable_controls_then_deny_first(self) -> None:

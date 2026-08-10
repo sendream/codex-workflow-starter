@@ -11,6 +11,7 @@ import re
 import secrets
 import stat
 from pathlib import Path
+from types import MappingProxyType
 from typing import Callable, Mapping
 
 from .external_execution_lock import E4_GENERATION
@@ -686,7 +687,10 @@ def _read_state(root_fd: int, name: str) -> dict[str, object]:
     return snapshot
 
 
-def _publish_payload(root_fd: int, name: str, payload: bytes, *, replace: bool) -> None:
+def _publish_payload(
+    root_fd: int, name: str, payload: bytes, *, replace: bool,
+    durable_prefix: Callable[[str], None] | None = None,
+) -> None:
     temp_name = f".{name}.{secrets.token_hex(16)}.tmp"
     fd = -1
     try:
@@ -696,6 +700,8 @@ def _publish_payload(root_fd: int, name: str, payload: bytes, *, replace: bool) 
             0o600,
             dir_fd=root_fd,
         )
+        if durable_prefix is not None:
+            durable_prefix("marker-temp-created")
         offset = 0
         while offset < len(payload):
             written = os.write(fd, payload[offset:])
@@ -703,6 +709,8 @@ def _publish_payload(root_fd: int, name: str, payload: bytes, *, replace: bool) 
                 raise OSError
             offset += written
         os.fsync(fd)
+        if durable_prefix is not None:
+            durable_prefix("marker-bytes-fsynced")
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1 or info.st_size != len(payload):
             raise OSError
@@ -719,8 +727,12 @@ def _publish_payload(root_fd: int, name: str, payload: bytes, *, replace: bool) 
                 follow_symlinks=False,
             )
             os.unlink(temp_name, dir_fd=root_fd)
+            if durable_prefix is not None:
+                durable_prefix("marker-linked")
         temp_name = ""
         os.fsync(root_fd)
+        if durable_prefix is not None:
+            durable_prefix("marker-directory-fsynced")
     except OSError as error:
         raise ExecutionLedgerError("execution ledger persistence failed") from error
     finally:
@@ -906,13 +918,13 @@ def create_execution_ledger(
     def action(root_fd: int, name: str) -> dict[str, object]:
         state: dict[str, object] = {
             "record_type": EXECUTION_LEDGER_RECORD_TYPE,
-            "schema_version": 2 if permit_digest is None else 1,
+            "schema_version": 2,
             "experiment_generation": experiment_generation,
             "authorization_phase": authorization_phase,
             "phase_state": "unopened",
             "schedule_slots": list(schedule_slots),
             "schedule_digest": schedule_digest,
-            "permit_digest": permit_digest,
+            "permit_digest": None,
             "generation_call_count_before_phase": generation_call_count_before_phase,
             "attempt_record_count": 0,
             "conservative_model_call_count": 0,
@@ -994,7 +1006,11 @@ def open_execution_phase(*, root: Path | None, experiment_generation: str, autho
             raise ExecutionLedgerError("execution phase cannot be opened")
         state["phase_state"] = "open"
 
-    return _transition(root=root, experiment_generation=experiment_generation, authorization_phase=authorization_phase, mutate=mutate)
+    return _transition(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, mutate=mutate,
+        authority_transition_kind="open_execution_phase",
+    )
 
 
 def bind_execution_phase_permit(
@@ -1043,11 +1059,7 @@ def _reserve_attempt(
         nonlocal reserved
         if state["phase_state"] != "open":
             raise ExecutionLedgerError("execution phase is not open")
-        if (
-            state["schema_version"] == 2
-            and not state["attempts"]
-            and _first_reservation_capability is not _FIRST_E4_RESERVATION_CAPABILITY
-        ):
+        if not state["attempts"] and _first_reservation_capability is not _FIRST_E4_RESERVATION_CAPABILITY:
             raise ExecutionLedgerError("first e4 reservation requires a sealed phase permit")
         if type(slot_id) is not str or slot_id not in state["schedule_slots"]:
             raise ExecutionLedgerError("execution ledger slot is not scheduled")
@@ -1174,6 +1186,39 @@ def reserve_attempt(
         permit_digest=permit_digest,
         evidence_root_digest=evidence_root_digest,
         replacement_of=replacement_of,
+    )
+
+
+def _reserve_attempt_for_test(
+    *, root: Path, experiment_generation: str, authorization_phase: str,
+    slot_id: str, permit_digest: str, evidence_root_digest: str,
+    replacement_of: int | None = None, allow_test_seam: object,
+) -> dict[str, object]:
+    if (
+        allow_test_seam is not True
+        or type(root) is not type(Path("."))
+        or not root.is_absolute()
+        or root.is_symlink()
+        or not root.is_dir()
+        or root.stat().st_uid != os.getuid()
+        or stat.S_IMODE(root.stat().st_mode) != 0o700
+    ):
+        raise ExecutionLedgerError("first reservation test seam is disabled")
+    current = load_execution_ledger(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase,
+    )
+    if current["permit_digest"] is None:
+        bind_execution_phase_permit(
+            root=root, experiment_generation=experiment_generation,
+            authorization_phase=authorization_phase, permit_digest=permit_digest,
+        )
+    return _reserve_attempt(
+        root=root, experiment_generation=experiment_generation,
+        authorization_phase=authorization_phase, slot_id=slot_id,
+        permit_digest=permit_digest, evidence_root_digest=evidence_root_digest,
+        replacement_of=replacement_of,
+        _first_reservation_capability=_FIRST_E4_RESERVATION_CAPABILITY,
     )
 
 
@@ -1341,7 +1386,7 @@ def handoff_canary_to_screen(
     screen_schedule_slots: tuple[str, ...],
     screen_schedule_digest: str,
 ) -> dict[str, dict[str, object]]:
-    """Finalize Canary and publish one dormant, unopened Screen ledger."""
+    """Finalize Canary and publish Screen in one fixed Authority transaction."""
 
     selected_root = _selected_root(root)
     canary_before = load_execution_ledger(
@@ -1349,29 +1394,46 @@ def handoff_canary_to_screen(
         experiment_generation=experiment_generation,
         authorization_phase="canary",
     )
-    if (
-        canary_before["phase_state"] != "open"
-        or any(item["state"] != "committed" for item in canary_before["attempts"])
+    if canary_before["phase_state"] not in {"open", "closed"} or any(
+        item["state"] != "committed" for item in canary_before["attempts"]
     ):
         raise ExecutionLedgerError("Canary cannot hand off to Screen")
-    canary = close_execution_phase(
-        root=selected_root,
-        experiment_generation=experiment_generation,
-        authorization_phase="canary",
-    )
+    if canary_before["phase_state"] == "closed" and not (
+        selected_root / ".e4-dual-ledger-handoff"
+    ).is_dir():
+        raise ExecutionLedgerError("Canary handoff is already committed or ambiguous")
+    canary_header_binding = {
+        "authorization_phase": "canary",
+        "experiment_generation": experiment_generation,
+        "schedule_digest": canary_before["schedule_digest"],
+        "schedule_slots": canary_before["schedule_slots"],
+    }
+    screen_header_binding = {
+        "authorization_phase": "screen",
+        "experiment_generation": experiment_generation,
+        "schedule_digest": screen_schedule_digest,
+        "schedule_slots": list(screen_schedule_slots),
+    }
     try:
-        screen = create_execution_ledger(
+        from .authority_deployment import _fixed_handoff_canary_to_screen
+
+        result = _fixed_handoff_canary_to_screen(
             root=selected_root,
             experiment_generation=experiment_generation,
-            authorization_phase="screen",
-            schedule_slots=screen_schedule_slots,
-            schedule_digest=screen_schedule_digest,
-            permit_digest=None,
-            generation_call_count_before_phase=1,
+            screen_schedule_slots=screen_schedule_slots,
+            screen_schedule_digest=screen_schedule_digest,
+            canary_ledger_header_digest="sha256:"
+            + hashlib.sha256(_canonical(canary_header_binding)).hexdigest(),
+            screen_ledger_header_digest="sha256:"
+            + hashlib.sha256(_canonical(screen_header_binding)).hexdigest(),
         )
     except Exception as error:
         raise ExecutionLedgerError("Canary-to-Screen handoff failed closed") from error
-    return {"canary": canary, "screen": screen}
+    if type(result) is not dict or set(result) != {
+        "authority_current_head", "canary", "candidate_digest", "screen"
+    }:
+        raise ExecutionLedgerError("Canary-to-Screen handoff result is invalid")
+    return {"canary": result["canary"], "screen": result["screen"]}  # type: ignore[return-value]
 
 
 def close_execution_phase(*, root: Path | None, experiment_generation: str, authorization_phase: str) -> dict[str, object]:
@@ -1395,6 +1457,7 @@ def _reserve_first_e4_attempt(
     slot_id: str,
     evidence_root_digest: str,
     test_seam: bool,
+    test_authority: object | None,
 ) -> dict[str, object]:
     if (
         type(phase_permit) is not E4PhasePermit
@@ -1408,10 +1471,11 @@ def _reserve_first_e4_attempt(
     ):
         raise ExecutionLedgerError("first e4 reservation input is invalid")
     snapshot = phase_permit._snapshot
-    if type(snapshot.get("envelope")) is not dict or type(snapshot.get("response")) is not dict:
+    proxy_type = type(MappingProxyType({}))
+    if type(snapshot.get("envelope")) is not proxy_type or type(snapshot.get("response")) is not proxy_type:
         raise ExecutionLedgerError("sealed e4 phase permit snapshot is invalid")
-    envelope = snapshot["envelope"]
-    response = snapshot["response"]
+    envelope = dict(snapshot["envelope"])
+    response = dict(snapshot["response"])
     body = envelope.get("signed_body")
     if (
         type(body) is not dict
@@ -1448,8 +1512,8 @@ def _reserve_first_e4_attempt(
         lock_path = lock_root / "external-execution-lock.json"
         active_path = lock_root / "authority-execution-state.json"
         if test_seam:
-            lock_before_bytes = lock_path.read_bytes() if lock_path.is_file() and not lock_path.is_symlink() else b""
-            active_before_bytes = active_path.read_bytes() if active_path.is_file() and not active_path.is_symlink() else b""
+            lock_before_bytes = lock_path.read_bytes() if lock_path.is_file() and not lock_path.is_symlink() else b'{"test_only":true}'
+            active_before_bytes = active_path.read_bytes() if active_path.is_file() and not active_path.is_symlink() else b'{"test_only":true}'
             runtime_commit = "0" * 40
             runtime_digest = "sha256:" + hashlib.sha256(b"").hexdigest()
             source_digest = runtime_digest
@@ -1528,7 +1592,7 @@ def _reserve_first_e4_attempt(
     finally:
         os.close(root_fd)
     _e4_first_reservation_failpoint("intent-persisted")
-    authority = snapshot.get("_test_authority") if test_seam else _FixedE4FirstReservationAuthority()
+    authority = test_authority if test_seam else _FixedE4FirstReservationAuthority()
     candidate_payload: bytes | None = None
     journal_payload: bytes | None = None
     if authority is not None:
@@ -1583,7 +1647,6 @@ def _reserve_first_e4_attempt(
         candidate_body.pop("candidate_digest")
         candidate["candidate_digest"] = "sha256:" + hashlib.sha256(_canonical(candidate_body)).hexdigest()
         candidate_payload = _canonical(candidate)
-        empty_digest = "sha256:" + hashlib.sha256(b"").hexdigest()
         journal = {
             "active_state_before_bytes_digest": intent["active_state_before_bytes_digest"],
             "authority_expected_previous_head": body["authority_current_head"],
@@ -1594,14 +1657,14 @@ def _reserve_first_e4_attempt(
             "commit_event_digest": None,
             "committed_at_utc": None,
             "core_digest": core_digest,
-            "final_active_state_bytes_digest": empty_digest,
-            "final_ledger_head_bytes_digest": empty_digest,
-            "final_ledger_history_bytes_digest": empty_digest,
-            "final_ledger_snapshot_bytes_digest": empty_digest,
-            "final_lock_bytes_digest": empty_digest,
+            "final_active_state_bytes_digest": intent["active_state_before_bytes_digest"],
+            "final_ledger_head_bytes_digest": intent["ledger_before_bytes_digest"],
+            "final_ledger_history_bytes_digest": intent["ledger_before_bytes_digest"],
+            "final_ledger_snapshot_bytes_digest": intent["ledger_before_bytes_digest"],
+            "final_lock_bytes_digest": intent["lock_before_bytes_digest"],
             "first_reservation_intent_digest": intent_digest,
             "issue_event_digest": envelope["issue_event_digest"],
-            "journal_state": "marker-planned",
+            "journal_state": "prepared",
             "ledger_before_bytes_digest": intent["ledger_before_bytes_digest"],
             "lock_before_bytes_digest": intent["lock_before_bytes_digest"],
             "permit_consume_marker_bytes_digest": "sha256:" + hashlib.sha256(marker_payload).hexdigest(),
@@ -1645,20 +1708,61 @@ def _reserve_first_e4_attempt(
                     ))
                 ):
                     raise ExecutionLedgerError("first e4 reservation journal replay drifted")
+                journal = recovered_journal
                 journal_payload = existing_journal
             _e4_first_reservation_failpoint("journal-prepared")
+            journal_states = (
+                "prepared", "marker-planned", "marker-temp-created",
+                "marker-bytes-fsynced", "marker-linked", "marker-directory-fsynced",
+                "permit-consumed", "authority-committed", "publishing", "finalized",
+            )
+
+            def persist_journal_state(state: str) -> None:
+                nonlocal journal_payload
+                if state not in journal_states or journal.get("journal_state") not in journal_states:
+                    raise ExecutionLedgerError("first e4 reservation journal state is invalid")
+                if journal_states.index(str(journal["journal_state"])) < journal_states.index(state):
+                    journal.update(journal_state=state, self_digest="")
+                    journal_body = dict(journal)
+                    journal_body.pop("self_digest")
+                    journal["self_digest"] = "sha256:" + hashlib.sha256(
+                        _canonical(journal_body)
+                    ).hexdigest()
+                    journal_payload = _canonical(journal)
+                    _publish_payload(root_fd, journal_name, journal_payload, replace=True)
+                _e4_first_reservation_failpoint(state)
+
+            persist_journal_state("marker-planned")
             existing_marker = _read_named_payload(root_fd, marker_name)
             if existing_marker is None:
-                _publish_payload(root_fd, marker_name, marker_payload, replace=False)
+                _publish_payload(
+                    root_fd, marker_name, marker_payload, replace=False,
+                    durable_prefix=persist_journal_state,
+                )
             elif existing_marker != marker_payload:
                 raise ExecutionLedgerError("first e4 reservation consume marker drifted")
+            else:
+                for state_name in (
+                    "marker-temp-created", "marker-bytes-fsynced", "marker-linked",
+                    "marker-directory-fsynced",
+                ):
+                    persist_journal_state(state_name)
+            persist_journal_state("permit-consumed")
         finally:
             os.close(root_fd)
-        _e4_first_reservation_failpoint("marker-published")
         committed = authority.commit_e4_first_reservation(
             prepare_token=prepared["prepare_token"], candidate=candidate
         )
-        _e4_first_reservation_failpoint("authority-committed")
+        root_fd = _open_private_root(ledger_root)
+        try:
+            persist_journal_state("authority-committed")
+        finally:
+            os.close(root_fd)
+        root_fd = _open_private_root(ledger_root)
+        try:
+            persist_journal_state("publishing")
+        finally:
+            os.close(root_fd)
     current = load_execution_ledger(
         root=ledger_root, experiment_generation=generation, authorization_phase=phase
     )
@@ -1708,7 +1812,14 @@ def _reserve_first_e4_attempt(
                 final_ledger_history_bytes_digest="sha256:" + hashlib.sha256(history_payload).hexdigest(),
                 final_ledger_snapshot_bytes_digest="sha256:" + hashlib.sha256(final_snapshot).hexdigest(),
                 journal_state="finalized",
-                publication_bitmap={"ledger": True, "marker": True},
+                publication_bitmap={
+                    "active_state": True,
+                    "ledger_head": True,
+                    "ledger_history": True,
+                    "ledger_snapshot": True,
+                    "lock": True,
+                    "marker": True,
+                },
                 self_digest="",
             )
             journal_body = dict(journal)
@@ -1759,6 +1870,7 @@ def reserve_first_e4_attempt(
         slot_id=slot_id,
         evidence_root_digest=evidence_root_digest,
         test_seam=False,
+        test_authority=None,
     )
 
 
@@ -1769,9 +1881,12 @@ def _reserve_first_e4_attempt_for_test(
     ledger_root: Path,
     slot_id: str,
     evidence_root_digest: str,
+    authority: object,
     allow_test_seam: object,
 ) -> dict[str, object]:
-    if allow_test_seam is not True:
+    from .authority_deployment import _TestCompletionAuthority
+
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
         raise ExecutionLedgerError("first e4 reservation test seam is disabled")
     return _reserve_first_e4_attempt(
         phase_permit=phase_permit,
@@ -1780,6 +1895,7 @@ def _reserve_first_e4_attempt_for_test(
         slot_id=slot_id,
         evidence_root_digest=evidence_root_digest,
         test_seam=True,
+        test_authority=authority,
     )
 
 

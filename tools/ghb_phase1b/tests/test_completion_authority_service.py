@@ -143,6 +143,11 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "prepare_token_digest": prepared["prepare_token_digest"],
                 "reserved_next_head": prepared["reserved_next_head"],
             }
+            candidate_body = dict(candidate)
+            candidate_body.pop("candidate_digest")
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(candidate_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
             with mock.patch.object(completion_authority_service, "_utc_now", return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc)):
                 committed = ledger.commit_e4_first_reservation(
                     prepare_token=prepared["prepare_token"], candidate=candidate
@@ -153,10 +158,76 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             self.assertEqual(event["transition_kind"], "reserve_first_e4_attempt")
             self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
             ledger = CompletionAuthorityLedger(path, secret=b"authority-test-secret")
+            zero = "sha256:" + "0" * 64
+            bound = "sha256:" + hashlib.sha256(b"bound-final-bytes").hexdigest()
+            envelope_value = json.loads(envelope)
+            nonce_digest = "sha256:" + hashlib.sha256(
+                envelope_value["signed_body"]["single_use_nonce"].encode()
+            ).hexdigest()
+            marker = {
+                "authority_expected_previous_head": head,
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "authority_reserved_next_head": prepared["reserved_next_head"],
+                "core_digest": candidate["core_digest"],
+                "first_reservation_intent_digest": candidate["first_reservation_intent_digest"],
+                "issue_event_digest": candidate["issue_event_digest"],
+                "permit_digest": candidate["permit_digest"],
+                "permit_envelope_bytes_digest": candidate["permit_digest"],
+                "record_type": "stage_d_e4_phase_permit_consume_marker_v1",
+                "schema_version": 1,
+                "self_digest": "",
+                "single_use_nonce_digest": nonce_digest,
+                "status": "consumed-before-authority-commit",
+            }
+            marker_body = dict(marker)
+            marker_body.pop("self_digest")
+            marker["self_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(marker_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            marker_bytes = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
+            journal = {
+                "active_state_before_bytes_digest": zero,
+                "authority_expected_previous_head": head,
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "authority_prepare_token_digest": prepared["prepare_token_digest"],
+                "authority_reserved_next_head": prepared["reserved_next_head"],
+                "candidate_digest": candidate["candidate_digest"],
+                "commit_event_digest": event["record_digest"],
+                "committed_at_utc": event["committed_at_utc"],
+                "core_digest": candidate["core_digest"],
+                "final_active_state_bytes_digest": bound,
+                "final_ledger_head_bytes_digest": zero,
+                "final_ledger_history_bytes_digest": zero,
+                "final_ledger_snapshot_bytes_digest": zero,
+                "final_lock_bytes_digest": bound,
+                "first_reservation_intent_digest": candidate["first_reservation_intent_digest"],
+                "issue_event_digest": candidate["issue_event_digest"],
+                "journal_state": "finalized",
+                "ledger_before_bytes_digest": zero,
+                "lock_before_bytes_digest": zero,
+                "permit_consume_marker_bytes_digest": "sha256:" + hashlib.sha256(marker_bytes).hexdigest(),
+                "permit_consume_marker_self_digest": marker["self_digest"],
+                "permit_digest": candidate["permit_digest"],
+                "permit_envelope_bytes_digest": candidate["permit_digest"],
+                "publication_bitmap": {
+                    "active_state": True, "ledger_head": True, "ledger_history": True,
+                    "ledger_snapshot": True, "lock": True, "marker": True,
+                },
+                "record_type": "stage_d_e4_first_reservation_journal_v1",
+                "schema_version": 1,
+                "self_digest": zero,
+                "single_use_nonce_digest": nonce_digest,
+            }
+            journal_body = dict(journal)
+            journal_body.pop("self_digest")
+            journal["self_digest"] = "sha256:" + hashlib.sha256(
+                json.dumps(journal_body, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            journal_bytes = json.dumps(journal, sort_keys=True, separators=(",", ":")).encode()
             proof_response = ledger.verify_e4_first_reservation_history({
                 "canonical_candidate": base64.b64encode(json.dumps(candidate, sort_keys=True, separators=(",", ":")).encode()).decode(),
                 "canonical_envelope": issued["canonical_envelope"],
-                "canonical_journal": base64.b64encode(b'{"record_type":"stage_d_e4_first_reservation_journal_v1"}').decode(),
+                "canonical_journal": base64.b64encode(journal_bytes).decode(),
                 "operation": "verify_e4_first_reservation_history",
                 "protocol": "stage-d-e4-phase-permit-wire-v1",
             })
@@ -164,6 +235,15 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             self.assertEqual(proof["record_type"], "stage_d_e4_first_reservation_history_proof_v1")
             self.assertTrue(proof["verified"])
             self.assertNotIn("history_proof_digest", proof)
+            arbitrary = {
+                "canonical_candidate": base64.b64encode(json.dumps(candidate, sort_keys=True, separators=(",", ":")).encode()).decode(),
+                "canonical_envelope": issued["canonical_envelope"],
+                "canonical_journal": base64.b64encode(b'{"record_type":"stage_d_e4_first_reservation_journal_v1"}').decode(),
+                "operation": "verify_e4_first_reservation_history",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+            }
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.verify_e4_first_reservation_history(arbitrary)
             forked_candidate = dict(candidate)
             forked_candidate["candidate_digest"] = "sha256:" + "9" * 64
             forked_request = {
