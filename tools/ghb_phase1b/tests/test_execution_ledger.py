@@ -6,6 +6,7 @@ import os
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +17,105 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def test_first_e4_reservation_uses_sealed_permit_and_persists_head_free_intent(self) -> None:
+        from tools.ghb_phase1b import authority_deployment, completion_authority_service
+
+        ledger = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "ledger"
+            authority_root = Path(raw) / "authority"
+            root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            ledger.create_execution_ledger(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+                schedule_slots=("slot-001", "slot-002"),
+                schedule_digest=DIGEST,
+                permit_digest=None,
+                generation_call_count_before_phase=1,
+            )
+            ledger.open_execution_phase(
+                root=root, experiment_generation=E4, authorization_phase="screen"
+            )
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            head = authority.execution_anchor_current()["current_external_monotonic_head"]
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                permit = authority_deployment._issue_e4_phase_permit_for_test(
+                    authority_contract_digest="sha256:" + "1" * 64,
+                    authority_current_head=head,
+                    authorization_phase="screen",
+                    authorization_record_digest="sha256:" + "2" * 64,
+                    expires_at_utc="2026-08-10T00:15:00Z",
+                    experiment_generation=E4,
+                    host_binding_digest="sha256:" + "3" * 64,
+                    ledger_header_digest="sha256:" + "4" * 64,
+                    schedule_digest=DIGEST,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            first = ledger._reserve_first_e4_attempt_for_test(
+                phase_permit=permit,
+                lock_root=root,
+                ledger_root=root,
+                slot_id="slot-001",
+                evidence_root_digest="sha256:" + "6" * 64,
+                allow_test_seam=True,
+            )
+            self.assertEqual(first["attempt_ordinal"], 1)
+            namespace = ledger._namespace(E4, "screen")
+            intent = json.loads(
+                (root / f"{namespace}.first-reservation-intent.v1.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(intent["record_type"], "stage_d_e4_first_reservation_intent_v1")
+            self.assertEqual(intent["transition_kind"], "reserve_first_e4_attempt")
+            forbidden = {
+                "core_digest",
+                "authority_prepare_record_digest",
+                "authority_prepare_token_digest",
+                "authority_reserved_next_head",
+                "candidate_digest",
+                "commit_event_digest",
+                "committed_at_utc",
+                "history_proof_digest",
+            }
+            self.assertTrue(forbidden.isdisjoint(intent))
+            later = ledger.reserve_bound_e4_attempt(
+                lock_root=root,
+                ledger_root=root,
+                slot_id="slot-002",
+                evidence_root_digest="sha256:" + "7" * 64,
+            )
+            self.assertEqual(later["attempt_ordinal"], 2)
+            with self.assertRaises(ledger.ExecutionLedgerError):
+                ledger._reserve_first_e4_attempt_for_test(
+                    phase_permit=permit,
+                    lock_root=root,
+                    ledger_root=root,
+                    slot_id="slot-001",
+                    evidence_root_digest="sha256:" + "8" * 64,
+                    allow_test_seam=True,
+                )
+
+    def test_first_and_later_e4_reservation_public_signatures_are_closed(self) -> None:
+        import inspect
+
+        ledger = self._module()
+        self.assertEqual(
+            tuple(inspect.signature(ledger.reserve_first_e4_attempt).parameters),
+            ("phase_permit", "lock_root", "ledger_root", "slot_id", "evidence_root_digest"),
+        )
+        self.assertEqual(
+            tuple(inspect.signature(ledger.reserve_bound_e4_attempt).parameters),
+            ("lock_root", "ledger_root", "slot_id", "evidence_root_digest", "replacement_of"),
+        )
+
     def test_same_root_dual_ledgers_support_null_permit_and_canary_screen_handoff(self) -> None:
         ledger = self._module()
         with tempfile.TemporaryDirectory() as raw:

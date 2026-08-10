@@ -2643,7 +2643,7 @@ def _handoff_canary_to_screen_for_test(
     )
     screen_after: dict[str, object] = {
         "record_type": execution_ledger.EXECUTION_LEDGER_RECORD_TYPE,
-        "schema_version": 1,
+        "schema_version": 2,
         "experiment_generation": experiment_generation,
         "authorization_phase": "screen",
         "phase_state": "unopened",

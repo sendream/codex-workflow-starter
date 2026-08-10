@@ -187,6 +187,19 @@ def _packet() -> dict[str, object]:
 
 
 class AuthorizationPacketTests(unittest.TestCase):
+    def test_e4_first_reservation_authorization_requires_exact_sealed_permit(self) -> None:
+        from tools.ghb_phase1b import authorization, authority_deployment
+
+        with self.assertRaises(AuthorizationError):
+            authorization.validate_e4_first_reservation_permit(object())
+        self.assertIs(
+            authorization.validate_e4_first_reservation_permit,
+            authorization.validate_e4_first_reservation_permit,
+        )
+        self.assertEqual(authority_deployment.E4PhasePermit.__slots__, (
+            "_canonical_envelope_bytes", "_permit_digest", "_snapshot"
+        ))
+
     def test_approved_argv_requires_a_structurally_bound_bridge_entrypoint(self) -> None:
         value = _packet()
         argv = list(value["approved_argv"])

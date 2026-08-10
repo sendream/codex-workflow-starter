@@ -694,6 +694,17 @@ def _composite_review() -> dict[str, object]:
 
 
 class LiveBoundaryTests(unittest.TestCase):
+    def test_e4_first_reservation_boundary_calls_authorization_first(self) -> None:
+        from tools.ghb_phase1b import live_boundary
+
+        permit = object()
+        with mock.patch(
+            "tools.ghb_phase1b.authorization.validate_e4_first_reservation_permit",
+            return_value=permit,
+        ) as validate:
+            self.assertIs(live_boundary.validate_e4_first_reservation_permit(permit), permit)
+        validate.assert_called_once_with(permit)
+
     def setUp(self) -> None:
         self._auth_metadata_patch = mock.patch(
             "tools.ghb_phase1b.live_boundary.read_auth_metadata",

@@ -1148,6 +1148,16 @@ def parse_e4_authorization_packet_v2(
     )
 
 
+def validate_e4_first_reservation_permit(value: object) -> object:
+    """Admit only the fixed wrapper's sealed permit into the reservation chain."""
+
+    from .authority_deployment import E4PhasePermit
+
+    if type(value) is not E4PhasePermit:
+        raise AuthorizationError("e4 first reservation requires an exact sealed phase permit")
+    return value
+
+
 __all__ = [
     "AuthorizationError",
     "authorization_scope_digest",
@@ -1161,4 +1171,5 @@ __all__ = [
     "validate_authorization_packet",
     "validate_dormant_e4_packet",
     "validate_e4_authorization_packet_v2",
+    "validate_e4_first_reservation_permit",
 ]

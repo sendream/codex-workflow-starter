@@ -37,13 +37,14 @@ from .execution_ledger import (
     open_execution_phase,
     recover_orphan_attempts,
     reserve_attempt,
+    reserve_first_e4_attempt,
 )
 from .trial_evidence import (
     TrialEvidenceError,
     allocate_trial_evidence_root,
     read_trial_evidence_file,
 )
-from .live_boundary import validate_dormant_e4_boundary
+from .live_boundary import validate_dormant_e4_boundary, validate_e4_first_reservation_permit
 from .evidence import append_record, write_report
 from .live_boundary import LiveRunPermit, authorize_live_run
 from .frozen_inputs import (
@@ -68,6 +69,26 @@ from .external_execution_lock import (
 
 class CoordinatorError(ValueError):
     """Stage D execution cannot continue under the frozen contract."""
+
+
+def reserve_e4_first_attempt(
+    *,
+    phase_permit: object,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+) -> dict[str, object]:
+    """Pass ordinal one through authorization and the live boundary in order."""
+
+    sealed = validate_e4_first_reservation_permit(phase_permit)
+    return reserve_first_e4_attempt(
+        phase_permit=sealed,  # type: ignore[arg-type]
+        lock_root=lock_root,
+        ledger_root=ledger_root,
+        slot_id=slot_id,
+        evidence_root_digest=evidence_root_digest,
+    )
 
 
 FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
@@ -1026,5 +1047,6 @@ __all__ = [
     "TrialEvaluation",
     "run_authorized_screen",
     "run_e4_downstream_candidate_v3",
+    "reserve_e4_first_attempt",
     "run_screen",
 ]

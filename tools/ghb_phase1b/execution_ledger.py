@@ -14,6 +14,7 @@ from typing import Callable, Mapping
 
 from .external_execution_lock import E4_GENERATION
 from .generation_termination import authority_root
+from .authority_deployment import E4PhasePermit
 
 
 EXECUTION_LEDGER_RECORD_TYPE = "stage_d_generation_phase_execution_ledger_v1"
@@ -21,6 +22,7 @@ EXECUTION_LEDGER_HEAD_RECORD_TYPE = "stage_d_generation_phase_execution_ledger_h
 SCREEN_MODEL_CALL_CAP = 40
 GENERATION_MODEL_CALL_CAP = 41
 SCREEN_ATTEMPT_RECORD_CAP = 80
+_FIRST_E4_RESERVATION_CAPABILITY = object()
 
 _TERMINAL_OUTCOMES = frozenset(
     {
@@ -466,7 +468,7 @@ def _validate_state(value: object) -> dict[str, object]:
     )
     if (
         state["record_type"] != EXECUTION_LEDGER_RECORD_TYPE
-        or state["schema_version"] != 1
+        or state["schema_version"] not in {1, 2}
         or state["experiment_generation"] != E4_GENERATION
         or state["authorization_phase"] not in {"canary", "screen"}
         or state["phase_state"] not in {"unopened", "open", "closed"}
@@ -480,7 +482,8 @@ def _validate_state(value: object) -> dict[str, object]:
             _is_digest(state["permit_digest"])
             or (
                 state["permit_digest"] is None
-                and state["phase_state"] == "unopened"
+                and state["schema_version"] == 2
+                and state["phase_state"] in {"unopened", "open"}
                 and not state["attempts"]
             )
         )
@@ -875,7 +878,7 @@ def create_execution_ledger(
     def action(root_fd: int, name: str) -> dict[str, object]:
         state: dict[str, object] = {
             "record_type": EXECUTION_LEDGER_RECORD_TYPE,
-            "schema_version": 1,
+            "schema_version": 2 if permit_digest is None else 1,
             "experiment_generation": experiment_generation,
             "authorization_phase": authorization_phase,
             "phase_state": "unopened",
@@ -956,7 +959,10 @@ def _transition(
 
 def open_execution_phase(*, root: Path | None, experiment_generation: str, authorization_phase: str) -> dict[str, object]:
     def mutate(state: dict[str, object]) -> None:
-        if state["phase_state"] != "unopened" or not _is_digest(state["permit_digest"]):
+        if state["phase_state"] != "unopened" or (
+            not _is_digest(state["permit_digest"])
+            and not (state["schema_version"] == 2 and state["permit_digest"] is None)
+        ):
             raise ExecutionLedgerError("execution phase cannot be opened")
         state["phase_state"] = "open"
 
@@ -970,11 +976,12 @@ def bind_execution_phase_permit(
     authorization_phase: str,
     permit_digest: str,
 ) -> dict[str, object]:
-    """Bind one permit to an unopened dormant ledger exactly once."""
+    """Bind one permit to an eligible e4 ledger exactly once."""
 
     def mutate(state: dict[str, object]) -> None:
         if (
-            state["phase_state"] != "unopened"
+            state["phase_state"] not in {"unopened", "open"}
+            or state["schema_version"] != 2
             or state["permit_digest"] is not None
             or not _is_digest(permit_digest)
             or state["attempts"]
@@ -999,6 +1006,7 @@ def reserve_attempt(
     permit_digest: str,
     evidence_root_digest: str,
     replacement_of: int | None = None,
+    _first_reservation_capability: object | None = None,
 ) -> dict[str, object]:
     reserved: dict[str, object] = {}
     worker_lease = _current_worker_lease()
@@ -1007,6 +1015,12 @@ def reserve_attempt(
         nonlocal reserved
         if state["phase_state"] != "open":
             raise ExecutionLedgerError("execution phase is not open")
+        if (
+            state["schema_version"] == 2
+            and not state["attempts"]
+            and _first_reservation_capability is not _FIRST_E4_RESERVATION_CAPABILITY
+        ):
+            raise ExecutionLedgerError("first e4 reservation requires a sealed phase permit")
         if type(slot_id) is not str or slot_id not in state["schedule_slots"]:
             raise ExecutionLedgerError("execution ledger slot is not scheduled")
         if permit_digest != state["permit_digest"]:
@@ -1322,6 +1336,236 @@ def close_execution_phase(*, root: Path | None, experiment_generation: str, auth
     )
 
 
+def _reserve_first_e4_attempt(
+    *,
+    phase_permit: E4PhasePermit,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+    test_seam: bool,
+) -> dict[str, object]:
+    if (
+        type(phase_permit) is not E4PhasePermit
+        or type(lock_root) is not type(Path("."))
+        or type(ledger_root) is not type(Path("."))
+        or not lock_root.is_absolute()
+        or not ledger_root.is_absolute()
+        or not _is_digest(evidence_root_digest)
+        or type(slot_id) is not str
+        or not _is_schedule_slot(slot_id)
+    ):
+        raise ExecutionLedgerError("first e4 reservation input is invalid")
+    snapshot = phase_permit._snapshot
+    if type(snapshot.get("envelope")) is not dict or type(snapshot.get("response")) is not dict:
+        raise ExecutionLedgerError("sealed e4 phase permit snapshot is invalid")
+    envelope = snapshot["envelope"]
+    response = snapshot["response"]
+    body = envelope.get("signed_body")
+    if (
+        type(body) is not dict
+        or body.get("experiment_generation") != E4_GENERATION
+        or body.get("authorization_phase") not in {"canary", "screen"}
+        or body.get("test_only") is not False
+        or envelope.get("issue_event_digest") != response.get("issue_event_digest")
+        or phase_permit._permit_digest != "sha256:" + hashlib.sha256(phase_permit._canonical_envelope_bytes).hexdigest()
+    ):
+        raise ExecutionLedgerError("sealed e4 phase permit binding is invalid")
+    generation = str(body["experiment_generation"])
+    phase = str(body["authorization_phase"])
+    root_fd = _open_private_root(ledger_root)
+    try:
+        name = f"{_namespace(generation, phase)}.json"
+        state, ledger_before_bytes = _read_canonical_file(root_fd, name)
+        state = _validate_state(state)
+        if (
+            state["schema_version"] != 2
+            or state["phase_state"] != "open"
+            or state["permit_digest"] is not None
+            or state["attempts"]
+            or state["schedule_digest"] != body.get("schedule_digest")
+            or slot_id not in state["schedule_slots"]
+        ):
+            raise ExecutionLedgerError("first e4 reservation ledger is not eligible")
+        namespace = _namespace(generation, phase)
+        permit_name = f"{namespace}.first-reservation-permit.v1.json"
+        intent_name = f"{namespace}.first-reservation-intent.v1.json"
+        if permit_name in os.listdir(root_fd) or intent_name in os.listdir(root_fd):
+            raise ExecutionLedgerError("first e4 reservation has already been attempted")
+        lock_path = lock_root / "external-execution-lock.json"
+        active_path = lock_root / "authority-execution-state.json"
+        if test_seam:
+            lock_before_bytes = lock_path.read_bytes() if lock_path.is_file() and not lock_path.is_symlink() else b""
+            active_before_bytes = active_path.read_bytes() if active_path.is_file() and not active_path.is_symlink() else b""
+            runtime_commit = "0" * 40
+            runtime_digest = "sha256:" + hashlib.sha256(b"").hexdigest()
+            source_digest = runtime_digest
+        else:
+            if any(path.is_symlink() or not path.is_file() for path in (lock_path, active_path)):
+                raise ExecutionLedgerError("first e4 reservation active state is unavailable")
+            lock_before_bytes = lock_path.read_bytes()
+            active_before_bytes = active_path.read_bytes()
+            try:
+                active = json.loads(active_before_bytes.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise ExecutionLedgerError("first e4 reservation active state is invalid") from error
+            runtime_commit = active.get("runtime_commit")
+            runtime_digest = active.get("runtime_digest")
+            source_digest = active.get("source_digest")
+            if (
+                type(runtime_commit) is not str
+                or re.fullmatch(r"[0-9a-f]{40}", runtime_commit) is None
+                or not _is_digest(runtime_digest)
+                or not _is_digest(source_digest)
+                or active.get("current_external_monotonic_head") != body.get("authority_current_head")
+            ):
+                raise ExecutionLedgerError("first e4 reservation active binding drifted")
+        intent: dict[str, object] = {
+            "active_state_before_bytes_digest": "sha256:" + hashlib.sha256(active_before_bytes).hexdigest(),
+            "attempt_ordinal": 1,
+            "authority_contract_digest": body["authority_contract_digest"],
+            "authorization_phase": phase,
+            "authorization_record_digest": body["authorization_record_digest"],
+            "evidence_root_digest": evidence_root_digest,
+            "experiment_generation": generation,
+            "host_binding_digest": body["host_binding_digest"],
+            "issue_event_digest": envelope["issue_event_digest"],
+            "ledger_before_bytes_digest": "sha256:" + hashlib.sha256(ledger_before_bytes).hexdigest(),
+            "ledger_header_digest": body["ledger_header_digest"],
+            "lock_before_bytes_digest": "sha256:" + hashlib.sha256(lock_before_bytes).hexdigest(),
+            "permit_digest": phase_permit._permit_digest,
+            "permit_envelope_bytes_digest": "sha256:" + hashlib.sha256(phase_permit._canonical_envelope_bytes).hexdigest(),
+            "record_type": "stage_d_e4_first_reservation_intent_v1",
+            "runtime_commit": runtime_commit,
+            "runtime_digest": runtime_digest,
+            "schedule_digest": body["schedule_digest"],
+            "schema_version": 1,
+            "single_use_nonce_digest": "sha256:" + hashlib.sha256(str(body["single_use_nonce"]).encode("utf-8")).hexdigest(),
+            "slot_id": slot_id,
+            "source_digest": source_digest,
+            "transition_kind": "reserve_first_e4_attempt",
+        }
+        permit_payload = phase_permit._canonical_envelope_bytes
+        intent_payload = _canonical(intent)
+        _publish_payload(root_fd, permit_name, permit_payload, replace=False)
+        _publish_payload(root_fd, intent_name, intent_payload, replace=False)
+    finally:
+        os.close(root_fd)
+    bind_execution_phase_permit(
+        root=ledger_root,
+        experiment_generation=generation,
+        authorization_phase=phase,
+        permit_digest=phase_permit._permit_digest,
+    )
+    return reserve_attempt(
+        root=ledger_root,
+        experiment_generation=generation,
+        authorization_phase=phase,
+        slot_id=slot_id,
+        permit_digest=phase_permit._permit_digest,
+        evidence_root_digest=evidence_root_digest,
+        _first_reservation_capability=_FIRST_E4_RESERVATION_CAPABILITY,
+    )
+
+
+def reserve_first_e4_attempt(
+    *,
+    phase_permit: E4PhasePermit,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+) -> dict[str, object]:
+    """Fresh-verify and consume one sealed permit for ordinal 1 only."""
+
+    if type(phase_permit) is not E4PhasePermit:
+        raise ExecutionLedgerError("first e4 reservation requires an exact sealed permit")
+    try:
+        from .authority_deployment import verify_e4_phase_permit
+
+        verified = verify_e4_phase_permit(
+            canonical_envelope=phase_permit._canonical_envelope_bytes
+        )
+    except Exception as error:
+        raise ExecutionLedgerError("first e4 reservation permit verification failed") from error
+    if type(verified) is not E4PhasePermit or verified._permit_digest != phase_permit._permit_digest:
+        raise ExecutionLedgerError("first e4 reservation permit verification drifted")
+    return _reserve_first_e4_attempt(
+        phase_permit=verified,
+        lock_root=lock_root,
+        ledger_root=ledger_root,
+        slot_id=slot_id,
+        evidence_root_digest=evidence_root_digest,
+        test_seam=False,
+    )
+
+
+def _reserve_first_e4_attempt_for_test(
+    *,
+    phase_permit: E4PhasePermit,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+    allow_test_seam: object,
+) -> dict[str, object]:
+    if allow_test_seam is not True:
+        raise ExecutionLedgerError("first e4 reservation test seam is disabled")
+    return _reserve_first_e4_attempt(
+        phase_permit=phase_permit,
+        lock_root=lock_root,
+        ledger_root=ledger_root,
+        slot_id=slot_id,
+        evidence_root_digest=evidence_root_digest,
+        test_seam=True,
+    )
+
+
+def reserve_bound_e4_attempt(
+    *,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+    replacement_of: int | None = None,
+) -> dict[str, object]:
+    """Reserve a later ordinal using only the permit already bound in the ledger."""
+
+    if type(lock_root) is not type(Path(".")) or type(ledger_root) is not type(Path(".")):
+        raise ExecutionLedgerError("bound e4 reservation roots are invalid")
+    candidates: list[dict[str, object]] = []
+    root_fd = _open_private_root(ledger_root)
+    try:
+        for candidate in os.listdir(root_fd):
+            if re.fullmatch(r"[0-9a-f]{64}\.json", candidate) is None:
+                continue
+            try:
+                state = _read_state(root_fd, candidate)
+            except ExecutionLedgerError:
+                continue
+            if (
+                state["schema_version"] == 2
+                and state["phase_state"] == "open"
+                and state["attempts"]
+                and _is_digest(state["permit_digest"])
+            ):
+                candidates.append(state)
+    finally:
+        os.close(root_fd)
+    if len(candidates) != 1:
+        raise ExecutionLedgerError("bound e4 reservation ledger is ambiguous")
+    state = candidates[0]
+    return reserve_attempt(
+        root=ledger_root,
+        experiment_generation=str(state["experiment_generation"]),
+        authorization_phase=str(state["authorization_phase"]),
+        slot_id=slot_id,
+        permit_digest=str(state["permit_digest"]),
+        evidence_root_digest=evidence_root_digest,
+        replacement_of=replacement_of,
+    )
+
+
 __all__ = [
     "EXECUTION_LEDGER_RECORD_TYPE",
     "ExecutionLedgerError",
@@ -1338,5 +1582,7 @@ __all__ = [
     "handoff_canary_to_screen",
     "recover_orphan_attempt",
     "recover_orphan_attempts",
+    "reserve_bound_e4_attempt",
+    "reserve_first_e4_attempt",
     "reserve_attempt",
 ]

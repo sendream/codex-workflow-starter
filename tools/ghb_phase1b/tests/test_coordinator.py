@@ -123,6 +123,42 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
 
 
 class CoordinatorTests(unittest.TestCase):
+    def test_e4_first_reservation_uses_live_boundary_then_exact_first_api(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        permit = object()
+        root = Path("/tmp/e4-reservation-test-root")
+        expected = {"attempt_ordinal": 1}
+        with mock.patch.object(
+            coordinator_module,
+            "validate_e4_first_reservation_permit",
+            return_value=permit,
+        ) as boundary, mock.patch.object(
+            coordinator_module,
+            "reserve_first_e4_attempt",
+            return_value=expected,
+        ) as reserve, mock.patch.object(
+            coordinator_module,
+            "reserve_attempt",
+        ) as generic:
+            result = coordinator_module.reserve_e4_first_attempt(
+                phase_permit=permit,
+                lock_root=root,
+                ledger_root=root,
+                slot_id="slot-001",
+                evidence_root_digest="sha256:" + "a" * 64,
+            )
+        self.assertEqual(result, expected)
+        boundary.assert_called_once_with(permit)
+        reserve.assert_called_once_with(
+            phase_permit=permit,
+            lock_root=root,
+            ledger_root=root,
+            slot_id="slot-001",
+            evidence_root_digest="sha256:" + "a" * 64,
+        )
+        generic.assert_not_called()
+
     @mock.patch("tools.ghb_phase1b.coordinator.assert_benchmark_tree_unchanged")
     @mock.patch("tools.ghb_phase1b.coordinator.stage_d_source_digest")
     def test_authorized_boundary_rechecks_stage_d_source_digest(

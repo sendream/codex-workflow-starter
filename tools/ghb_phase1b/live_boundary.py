@@ -1039,6 +1039,14 @@ def consume_live_permit(permit: LiveRunPermit, *, phase: str) -> None:
         _CONSUMED_NONCES.add(nonce)
 
 
+def validate_e4_first_reservation_permit(value: object) -> object:
+    """Run the authorization layer before the coordinator reaches the ledger."""
+
+    from . import authorization
+
+    return authorization.validate_e4_first_reservation_permit(value)
+
+
 __all__ = [
     "LiveBoundaryError",
     "LiveRunPermit",
@@ -1048,5 +1056,6 @@ __all__ = [
     "validate_canary_prelive_review",
     "validate_dormant_e4_boundary",
     "validate_e4_boundary_candidate_v2",
+    "validate_e4_first_reservation_permit",
     "validate_live_boundary",
 ]
