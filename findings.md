@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：e2 terminal；e3 historical-only/locked；e4 Task 8 implementation/review complete
-- Authority：Task8.7 through `8a125c1` complete with user-accepted final evidence/additional-review waiver；Task8.8 local-only authorized/in progress；Task9 and external/Authority/model blocked；model calls=0
+- Authority：Task8.8 implementation candidate从exact reviewed Task8.7 tree完成refreeze；independent max review pending；Task9 and external/Authority/model blocked；model calls=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -63,6 +63,8 @@
 | F157 | Task13过早称Task12初始Screen为H0 | S2 | closed `eaf84d4` | 初始仅dormant/unopened/null；handoff首次建立H0 |
 | F158 | design/root未记录round0 review | S2 | closed `eaf84d4` | spec approved；round0 FAIL `0/4/3`；fix1 final PASS `0/0/0` |
 | F159 | Task8.7 final/8.8/9缺可执行最终gate | S2 | closed `eaf84d4` | 固定env/modules/full/lock/mutation/raw/scope命令 |
+| F160 | Task8.8 brief列出artifact `record_type`字段但未给exact值 | S2 | resolved before implementation | 主代理按approved design `docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md:595-600`消歧为`stage_d_e4_downstream_protocol_baseline_v1`、version 1；未扩大schema |
+| F161 | Task8.6 historical closure不能证明迁移后adapter/transport bytes | S1 | closed in Task8.8 candidate / review pending | exact `8a125c1` tree raw blobs重算digest `sha256:db1878…5102`；six-field artifact无own commit/tree/OID，第二实现逐blob复验并拒绝historical baseline |
 
 ## Current Decisions
 
@@ -122,6 +124,7 @@
 | D66 | 接受`6051bfb` review `0/4/3`并仅做exact-five docs fix；Task9冻结fresh schedule/headers，first-reserve保持单向DAG，Task8.8恢复literal owner order，Authority issue复用单一crash-safe append TCB | 关闭H1–H4/M1–M3且不扩大runtime/external authority |
 | D67 | `eaf84d4` final plan review Spec/Quality PASS、`0/0/0`后仅授权Task8.7 local-only implementation | plan authority不推导Task8.8/9或任何external/Authority/model权限 |
 | D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
+| D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 8/3 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只能在独立`0/0/0`后使用reviewed Task8.8 commit/tree作为parent input |
 
 ## Current Blockers
 
@@ -172,8 +175,8 @@
   consumption artifact仍未closed。Final round5固定canonical body/envelope/signature domain、dedicated pinned Authority
   operations、three-slot readonly snapshot、saved envelope、journal/marker schemas与每个create/write/fsync/link/dirfsync
   prefix recovery；commit `1eaa4f6` 已写入，但其Task14 pre-open permit顺序由F147取代。
-- Task8.7 commits through `8a125c1` complete；final targeted115/focused577/full795(skip1)/security47/scope41/
-  LIVE=e3 evidence PASS。用户明确豁免额外Task8.7 review并授权Task8.8 local-only；Task9与external仍blocked。
+- Task8.8 candidate从`8a125c1`/`5c4dfa7`重建exact11 closure；frozen32(skip1)/independent1/full801(skip1)/security47
+  PASS，LIVE仍e3；独立max review仍pending，Task9与external继续blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -182,10 +185,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7 through `8a125c1` complete；Task8.8 local-only authorized/in progress。
+- Current phase：Task8.8 implementation candidate complete；independent max review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7-complete-user-accepted / Task8.8-local-only-authorized / Task9-external-blocked`。
-- Next safe action：从`8a125c1` tree实施Task8.8 exact11 protocol closure refreeze与independent recompute/review。
+- Current authority：`Task8.8-implementation-candidate / independent-review-pending / Task9-external-blocked`。
+- Next safe action：提交exact Task8.8 freeze candidate，记录commit/tree到ignored report，并执行independent max review。
 
 ## Historical provenance
 

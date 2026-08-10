@@ -1,0 +1,81 @@
+{
+  "record_type": "stage_d_e4_downstream_protocol_baseline_v1",
+  "schema_version": 1,
+  "protocol_closure_record": {
+    "record_type": "stage_d_authority_protocol_commit_tree_closure_v1",
+    "schema_version": 1,
+    "files": [
+      {
+        "path": "tools/ghb_phase1b/external_execution_lock.py",
+        "size": 12862,
+        "sha256": "sha256:ef5bf40939b50dfbacaf30a8c14e3e37d52c6e4d5e6d3b4405a2195764420216"
+      },
+      {
+        "path": "tools/ghb_phase1b/execution_ledger.py",
+        "size": 89113,
+        "sha256": "sha256:e47d93aeeaae3b7a7fe65200bb507f461d60760bdf976b2e82c34abc216b8b25"
+      },
+      {
+        "path": "tools/ghb_phase1b/generation_termination.py",
+        "size": 56695,
+        "sha256": "sha256:eb3eb71df4d6d8d981827da3ab7afdb519d8f1ba4e530cc1b7ccc0d0ccd35f8b"
+      },
+      {
+        "path": "tools/ghb_phase1b/completion_authority_service.py",
+        "size": 106668,
+        "sha256": "sha256:9a316dbebbba857e7ec6f2831b23f2a8eed67e1095be99fa1f8b0b5f576ff617"
+      },
+      {
+        "path": "tools/ghb_phase1b/authority_deployment.py",
+        "size": 141665,
+        "sha256": "sha256:7f67f6965ad9d315bad370a11fd5485a32a994a17128851b8de98913be1ff7b5"
+      },
+      {
+        "path": "tools/ghb_phase1b/authority_deployment_cli.py",
+        "size": 6112,
+        "sha256": "sha256:d01d80458618f99290d1196d8d8e97522ac99df8ee85091bba89a4e9074c9ad9"
+      },
+      {
+        "path": "tools/ghb_phase1b/authorization.py",
+        "size": 46082,
+        "sha256": "sha256:46ce724098d7ae2292505ad108b0af0c50739e85ef6a5fe6fe9ae7b6d329ba0a"
+      },
+      {
+        "path": "tools/ghb_phase1b/live_boundary.py",
+        "size": 44195,
+        "sha256": "sha256:f260e1da6ddae1fdf813f2bd6606273aa1b38aec6309c17fb316245c49ba82e8"
+      },
+      {
+        "path": "tools/ghb_phase1b/coordinator.py",
+        "size": 44287,
+        "sha256": "sha256:c65e70024567044c674e5caf7f29f9cece896f79ca9b3fc792573707ed41e039"
+      },
+      {
+        "path": "tools/ghb_phase1b/adapter.py",
+        "size": 54458,
+        "sha256": "sha256:7fd263d1b226beb03d883f1230e9a794ac5b9d6591a9c077c5b8b5e001f356a0"
+      },
+      {
+        "path": "tools/ghb_phase1b/transport_canary.py",
+        "size": 93556,
+        "sha256": "sha256:1f5a4e40b296799c64c301a12c7109aa80b839597e0300ec717c4dbda1706d2c"
+      }
+    ]
+  },
+  "protocol_closure_digest": "sha256:db1878a0bf6d5c0248479235db0b358c85b08525a5d8d98724410c57533d5102",
+  "immutable_owner_paths": [
+    "tools/ghb_phase1b/external_execution_lock.py",
+    "tools/ghb_phase1b/execution_ledger.py",
+    "tools/ghb_phase1b/generation_termination.py",
+    "tools/ghb_phase1b/completion_authority_service.py",
+    "tools/ghb_phase1b/authority_deployment.py",
+    "tools/ghb_phase1b/authority_deployment_cli.py",
+    "tools/ghb_phase1b/adapter.py",
+    "tools/ghb_phase1b/transport_canary.py"
+  ],
+  "selector_owner_paths": [
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/coordinator.py"
+  ]
+}

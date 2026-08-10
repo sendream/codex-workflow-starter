@@ -38,6 +38,39 @@ _SELECTOR_PATHS = (
     "tools/ghb_phase1b/coordinator.py",
     "tools/ghb_phase1b/live_boundary.py",
 )
+_IMMUTABLE_PATHS = (
+    "tools/ghb_phase1b/external_execution_lock.py",
+    "tools/ghb_phase1b/execution_ledger.py",
+    "tools/ghb_phase1b/generation_termination.py",
+    "tools/ghb_phase1b/completion_authority_service.py",
+    "tools/ghb_phase1b/authority_deployment.py",
+    "tools/ghb_phase1b/authority_deployment_cli.py",
+    "tools/ghb_phase1b/adapter.py",
+    "tools/ghb_phase1b/transport_canary.py",
+)
+_BASELINE_SELECTOR_PATHS = (
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/coordinator.py",
+)
+_TASK8_7_REVIEWED_COMMIT = "8a125c1cd05f923e41d35efe6bb7bb2eb50fca23"
+_TASK8_7_REVIEWED_TREE = "5c4dfa743648b8654fc7d8a26b1519d4eca9118d"
+_TASK8_6_HISTORICAL_COMMIT = "e8356e56d0abd83c9d1a20c6801282117af14e67"
+_TASK8_8_ARTIFACT_FIELDS = (
+    "record_type",
+    "schema_version",
+    "protocol_closure_record",
+    "protocol_closure_digest",
+    "immutable_owner_paths",
+    "selector_owner_paths",
+)
+_TASK8_8_ARTIFACT = (
+    Path(__file__).resolve().parents[3]
+    / "docs"
+    / "superpowers"
+    / "evidence"
+    / "stage-d-e4-task8-8-source-closure.json"
+)
 
 
 def _git(root: Path, *arguments: str, text: bool = True) -> subprocess.CompletedProcess:
@@ -150,6 +183,115 @@ def _protocol_api(name: str):
     if value is None:
         raise AssertionError(f"missing commit-tree protocol API: {name}")
     return value
+
+
+def _independent_git(root: Path, *arguments: str) -> bytes:
+    completed = subprocess.run(
+        [
+            "git",
+            "--no-replace-objects",
+            "-c",
+            f"safe.directory={root.resolve()}",
+            "-C",
+            str(root.resolve()),
+            *arguments,
+        ],
+        check=True,
+        capture_output=True,
+        env={
+            "PATH": os.defpath,
+            "LANG": "C",
+            "LC_ALL": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+        },
+    )
+    return completed.stdout
+
+
+def _independent_tree_entries(payload: bytes) -> list[tuple[bytes, bytes, str]]:
+    entries: list[tuple[bytes, bytes, str]] = []
+    remaining = payload
+    while remaining:
+        header, separator, tail = remaining.partition(b"\0")
+        if not separator or b" " not in header or len(tail) < 20:
+            raise AssertionError("independent raw tree parser rejected malformed bytes")
+        mode, name = header.split(b" ", 1)
+        object_oid = tail[:20].hex()
+        entries.append((mode, name, object_oid))
+        remaining = tail[20:]
+    return entries
+
+
+def _independent_protocol_closure(
+    root: Path, commit_oid: str, expected_tree_oid: str
+) -> dict[str, object]:
+    lowercase_hex = frozenset("0123456789abcdef")
+    for label, oid in (("commit", commit_oid), ("tree", expected_tree_oid)):
+        if len(oid) != 40 or any(character not in lowercase_hex for character in oid):
+            raise AssertionError(f"independent {label} OID is not exact lowercase SHA-1")
+    if _independent_git(root, "cat-file", "-t", commit_oid) != b"commit\n":
+        raise AssertionError("independent reviewed input is not a commit")
+    raw_commit = _independent_git(root, "cat-file", "commit", commit_oid)
+    first_line, separator, _ = raw_commit.partition(b"\n")
+    if not separator or not first_line.startswith(b"tree "):
+        raise AssertionError("independent raw commit has no leading tree header")
+    observed_tree_oid = first_line.removeprefix(b"tree ").decode("ascii")
+    if observed_tree_oid != expected_tree_oid:
+        raise AssertionError("independent reviewed commit/tree mismatch")
+    if _independent_git(root, "cat-file", "-t", expected_tree_oid) != b"tree\n":
+        raise AssertionError("independent reviewed tree is not a tree")
+
+    files: list[dict[str, object]] = []
+    for relative in _PROTOCOL_OWNER_PATHS:
+        current_tree_oid = expected_tree_oid
+        components = relative.encode("utf-8").split(b"/")
+        for index, component in enumerate(components):
+            raw_tree = _independent_git(root, "cat-file", "tree", current_tree_oid)
+            matches = [
+                entry
+                for entry in _independent_tree_entries(raw_tree)
+                if entry[1] == component
+            ]
+            if len(matches) != 1:
+                raise AssertionError("independent owner path is missing or duplicated")
+            mode, _, object_oid = matches[0]
+            object_type = _independent_git(
+                root, "cat-file", "-t", object_oid
+            )
+            if index < len(components) - 1:
+                if mode != b"40000" or object_type != b"tree\n":
+                    raise AssertionError("independent owner ancestor is not a tree")
+                current_tree_oid = object_oid
+                continue
+            if mode != b"100644" or object_type != b"blob\n":
+                raise AssertionError("independent owner is not an exact 100644 blob")
+            payload = _independent_git(root, "cat-file", "blob", object_oid)
+            files.append(
+                {
+                    "path": relative,
+                    "size": len(payload),
+                    "sha256": "sha256:" + hashlib.sha256(payload).hexdigest(),
+                }
+            )
+    return {
+        "record_type": "stage_d_authority_protocol_commit_tree_closure_v1",
+        "schema_version": 1,
+        "files": files,
+    }
+
+
+def _independent_protocol_digest(record: object) -> str:
+    canonical = json.dumps(
+        record,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
 
 
 class FrozenInputsTests(unittest.TestCase):
@@ -856,6 +998,272 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
         self.assertEqual(
             record_digest(record),
             "sha256:" + hashlib.sha256(canonical).hexdigest(),
+        )
+
+
+class Task88ProtocolClosureTests(unittest.TestCase):
+    def _load_artifact(self) -> dict[str, object]:
+        value = json.loads(_TASK8_8_ARTIFACT.read_text(encoding="utf-8"))
+        if type(value) is not dict:
+            raise AssertionError("Task8.8 artifact must be an exact object")
+        return value
+
+    def _assert_no_identity_fields(self, value: object) -> None:
+        if type(value) is dict:
+            for key, child in value.items():
+                if type(key) is not str:
+                    raise AssertionError("Task8.8 artifact keys must be strings")
+                normalized = key.lower()
+                if (
+                    normalized in {"commit", "tree", "oid"}
+                    or normalized.endswith(("_commit", "_tree", "_oid"))
+                    or "commit_oid" in normalized
+                    or "tree_oid" in normalized
+                ):
+                    raise AssertionError(
+                        "Task8.8 artifact must not carry its own Git identity"
+                    )
+                self._assert_no_identity_fields(child)
+        elif type(value) is list:
+            for child in value:
+                self._assert_no_identity_fields(child)
+
+    def _assert_artifact_matches(
+        self, artifact: object, expected_closure: dict[str, object]
+    ) -> None:
+        if type(artifact) is not dict:
+            raise AssertionError("Task8.8 artifact must be an exact object")
+        self._assert_no_identity_fields(artifact)
+        self.assertEqual(tuple(artifact), _TASK8_8_ARTIFACT_FIELDS)
+        self.assertIs(type(artifact["record_type"]), str)
+        self.assertEqual(
+            artifact["record_type"],
+            "stage_d_e4_downstream_protocol_baseline_v1",
+        )
+        self.assertIs(type(artifact["schema_version"]), int)
+        self.assertEqual(artifact["schema_version"], 1)
+        self.assertEqual(artifact["protocol_closure_record"], expected_closure)
+        self.assertEqual(
+            artifact["protocol_closure_digest"],
+            _independent_protocol_digest(expected_closure),
+        )
+        self.assertIs(type(artifact["immutable_owner_paths"]), list)
+        self.assertEqual(
+            artifact["immutable_owner_paths"], list(_IMMUTABLE_PATHS)
+        )
+        self.assertIs(type(artifact["selector_owner_paths"]), list)
+        self.assertEqual(
+            artifact["selector_owner_paths"], list(_BASELINE_SELECTOR_PATHS)
+        )
+
+    def test_tracked_postmigration_baseline_is_recorded(self) -> None:
+        self.assertTrue(
+            _TASK8_8_ARTIFACT.is_file(),
+            "reviewed post-migration Task8.7 baseline is not recorded",
+        )
+        artifact_at_tree = _protocol_api(
+            "stage_d_protocol_baseline_artifact_at_tree"
+        )
+        root = Path(__file__).resolve().parents[3]
+        recorded = self._load_artifact()
+        independently_recomputed = _independent_protocol_closure(
+            root, _TASK8_7_REVIEWED_COMMIT, _TASK8_7_REVIEWED_TREE
+        )
+        self._assert_artifact_matches(recorded, independently_recomputed)
+        self.assertEqual(
+            recorded,
+            artifact_at_tree(root, _TASK8_7_REVIEWED_TREE),
+        )
+
+    @unittest.skipUnless(
+        os.environ.get("TASK8_7_REVIEWED_COMMIT")
+        or os.environ.get("TASK8_7_REVIEWED_TREE"),
+        "requires the exact reviewed Task8.7 commit/tree environment",
+    )
+    def test_independent_git_object_recompute(self) -> None:
+        commit_oid = os.environ.get("TASK8_7_REVIEWED_COMMIT")
+        tree_oid = os.environ.get("TASK8_7_REVIEWED_TREE")
+        self.assertEqual(commit_oid, _TASK8_7_REVIEWED_COMMIT)
+        self.assertEqual(tree_oid, _TASK8_7_REVIEWED_TREE)
+        root = Path(__file__).resolve().parents[3]
+        independently_recomputed = _independent_protocol_closure(
+            root, commit_oid, tree_oid  # type: ignore[arg-type]
+        )
+        self._assert_artifact_matches(
+            self._load_artifact(), independently_recomputed
+        )
+
+    def test_artifact_gate_rejects_schema_owner_and_identity_drift(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        expected = _independent_protocol_closure(
+            root, _TASK8_7_REVIEWED_COMMIT, _TASK8_7_REVIEWED_TREE
+        )
+        baseline = self._load_artifact()
+        mutations: dict[str, object] = {}
+
+        wrong_type = copy.deepcopy(baseline)
+        wrong_type["record_type"] = "stage_d_e4_other_baseline_v1"
+        mutations["wrong record type"] = wrong_type
+        bool_version = copy.deepcopy(baseline)
+        bool_version["schema_version"] = True
+        mutations["bool schema version"] = bool_version
+        wrong_path = copy.deepcopy(baseline)
+        wrong_path["protocol_closure_record"]["files"][0]["path"] = "wrong.py"
+        mutations["wrong owner path"] = wrong_path
+        missing_owner = copy.deepcopy(baseline)
+        missing_owner["protocol_closure_record"]["files"].pop()
+        mutations["missing owner"] = missing_owner
+        extra_owner = copy.deepcopy(baseline)
+        extra_owner["protocol_closure_record"]["files"].append(
+            copy.deepcopy(extra_owner["protocol_closure_record"]["files"][-1])
+        )
+        mutations["extra owner"] = extra_owner
+        alphabetic = copy.deepcopy(baseline)
+        alphabetic["protocol_closure_record"]["files"].sort(
+            key=lambda item: item["path"]
+        )
+        mutations["alphabetic owner order"] = alphabetic
+        wrong_immutable_partition = copy.deepcopy(baseline)
+        wrong_immutable_partition["immutable_owner_paths"].reverse()
+        mutations["wrong immutable projection"] = wrong_immutable_partition
+        wrong_selector_partition = copy.deepcopy(baseline)
+        wrong_selector_partition["selector_owner_paths"] = list(_SELECTOR_PATHS)
+        mutations["Task9 order substituted for baseline projection"] = (
+            wrong_selector_partition
+        )
+        top_identity = copy.deepcopy(baseline)
+        top_identity["commit_oid"] = _TASK8_7_REVIEWED_COMMIT
+        mutations["top-level own commit OID"] = top_identity
+        nested_identity = copy.deepcopy(baseline)
+        nested_identity["protocol_closure_record"]["source_tree_oid"] = (
+            _TASK8_7_REVIEWED_TREE
+        )
+        mutations["nested own tree OID"] = nested_identity
+        wrong_digest = copy.deepcopy(baseline)
+        wrong_digest["protocol_closure_digest"] = "sha256:" + "0" * 64
+        mutations["wrong closure digest"] = wrong_digest
+
+        historical_closure = _independent_protocol_closure(
+            root,
+            _TASK8_6_HISTORICAL_COMMIT,
+            _git(root, "rev-parse", f"{_TASK8_6_HISTORICAL_COMMIT}^{{tree}}").stdout.strip(),
+        )
+        historical = {
+            "record_type": "stage_d_e4_downstream_protocol_baseline_v1",
+            "schema_version": 1,
+            "protocol_closure_record": historical_closure,
+            "protocol_closure_digest": _independent_protocol_digest(
+                historical_closure
+            ),
+            "immutable_owner_paths": list(_IMMUTABLE_PATHS),
+            "selector_owner_paths": list(_BASELINE_SELECTOR_PATHS),
+        }
+        mutations["historical Task8.6 baseline"] = historical
+
+        for name, mutation in mutations.items():
+            with self.subTest(name=name), self.assertRaises(AssertionError):
+                self._assert_artifact_matches(mutation, expected)
+
+    def test_emitter_ignores_worktree_and_rejects_mode_type_symlink_and_oid(self) -> None:
+        artifact_at_tree = _protocol_api(
+            "stage_d_protocol_baseline_artifact_at_tree"
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "worktree"
+            commit, tree_oid = _protocol_repository(root)
+            baseline = artifact_at_tree(root, tree_oid)
+            for relative in _PROTOCOL_OWNER_PATHS:
+                (root / relative).write_bytes(b"dirty-worktree-bytes\n")
+            _git(root, "add", ".")
+            self.assertEqual(artifact_at_tree(root, commit), baseline)
+
+            invalid_repositories = {
+                "missing": {"missing": _PROTOCOL_OWNER_PATHS[0]},
+                "executable": {"executable": _PROTOCOL_OWNER_PATHS[0]},
+                "symlink": {"symlink": _PROTOCOL_OWNER_PATHS[0]},
+                "tree": {"tree": _PROTOCOL_OWNER_PATHS[0]},
+            }
+            for name, arguments in invalid_repositories.items():
+                with self.subTest(name=name):
+                    invalid_root = Path(raw) / name
+                    _, invalid_tree = _protocol_repository(
+                        invalid_root, **arguments
+                    )
+                    with self.assertRaises(FrozenInputError):
+                        artifact_at_tree(invalid_root, invalid_tree)
+
+            blob_oid = _git(
+                root, "rev-parse", f"{tree_oid}:{_PROTOCOL_OWNER_PATHS[0]}"
+            ).stdout.strip()
+            _git(root, "tag", "-am", "tag", "protocol-tag", commit)
+            tag_oid = _git(
+                root, "rev-parse", "protocol-tag^{tag}"
+            ).stdout.strip()
+            for invalid_oid in (
+                tree_oid[:12],
+                tree_oid.upper(),
+                "f" * 40,
+                blob_oid,
+                tag_oid,
+            ):
+                with self.subTest(oid=invalid_oid), self.assertRaises(
+                    FrozenInputError
+                ):
+                    artifact_at_tree(root, invalid_oid)
+
+    def test_nested_owner_constant_mutation_changes_raw_blob_and_closure_digest(self) -> None:
+        artifact_at_tree = _protocol_api(
+            "stage_d_protocol_baseline_artifact_at_tree"
+        )
+        owner = "tools/ghb_phase1b/execution_ledger.py"
+        before_payload = b'PROTOCOL = {"phase": {"selector": "e3"}}\n'
+        after_payload = b'PROTOCOL = {"phase": {"selector": "e4"}}\n'
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _, before_tree = _protocol_repository(
+                root, contents={owner: before_payload}
+            )
+            before = artifact_at_tree(root, before_tree)
+            (root / owner).write_bytes(after_payload)
+            _git(root, "add", owner)
+            _git(root, "commit", "-qm", "nested constant mutation")
+            after_tree = _git(root, "rev-parse", "HEAD^{tree}").stdout.strip()
+            after = artifact_at_tree(root, after_tree)
+
+        owner_index = _PROTOCOL_OWNER_PATHS.index(owner)
+        before_entry = before["protocol_closure_record"]["files"][owner_index]
+        after_entry = after["protocol_closure_record"]["files"][owner_index]
+        self.assertNotEqual(before_entry["sha256"], after_entry["sha256"])
+        self.assertEqual(
+            after_entry["sha256"],
+            "sha256:" + hashlib.sha256(after_payload).hexdigest(),
+        )
+        self.assertNotEqual(
+            before["protocol_closure_digest"],
+            after["protocol_closure_digest"],
+        )
+
+    def test_baseline_projection_and_task9_selector_change_orders_stay_distinct(self) -> None:
+        artifact_at_tree = _protocol_api(
+            "stage_d_protocol_baseline_artifact_at_tree"
+        )
+        selector_record = _protocol_api("stage_d_protocol_selector_change_record")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _, before_tree = _protocol_repository(root)
+            for relative in _SELECTOR_PATHS:
+                (root / relative).write_bytes(b"changed-selector\n")
+            _git(root, "add", *_SELECTOR_PATHS)
+            _git(root, "commit", "-qm", "selectors")
+            after_tree = _git(root, "rev-parse", "HEAD^{tree}").stdout.strip()
+            baseline = artifact_at_tree(root, before_tree)
+            changes = selector_record(root, before_tree, after_tree)
+
+        self.assertEqual(
+            baseline["selector_owner_paths"], list(_BASELINE_SELECTOR_PATHS)
+        )
+        self.assertEqual(
+            [entry["path"] for entry in changes], list(_SELECTOR_PATHS)
         )
 
 

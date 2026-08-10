@@ -49,6 +49,21 @@ _STAGE_D_PROTOCOL_SELECTOR_PATHS = (
     "tools/ghb_phase1b/coordinator.py",
     "tools/ghb_phase1b/live_boundary.py",
 )
+_STAGE_D_PROTOCOL_IMMUTABLE_PATHS = (
+    "tools/ghb_phase1b/external_execution_lock.py",
+    "tools/ghb_phase1b/execution_ledger.py",
+    "tools/ghb_phase1b/generation_termination.py",
+    "tools/ghb_phase1b/completion_authority_service.py",
+    "tools/ghb_phase1b/authority_deployment.py",
+    "tools/ghb_phase1b/authority_deployment_cli.py",
+    "tools/ghb_phase1b/adapter.py",
+    "tools/ghb_phase1b/transport_canary.py",
+)
+_STAGE_D_PROTOCOL_BASELINE_SELECTOR_PATHS = (
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/coordinator.py",
+)
 _PROTOCOL_CLOSURE_FIELDS = frozenset({"record_type", "schema_version", "files"})
 _PROTOCOL_FILE_FIELDS = frozenset({"path", "size", "sha256"})
 _PROTOCOL_SELECTOR_FIELDS = frozenset(
@@ -57,6 +72,7 @@ _PROTOCOL_SELECTOR_FIELDS = frozenset(
 _PROTOCOL_CLOSURE_RECORD_TYPE = (
     "stage_d_authority_protocol_commit_tree_closure_v1"
 )
+_PROTOCOL_BASELINE_RECORD_TYPE = "stage_d_e4_downstream_protocol_baseline_v1"
 
 
 class FrozenInputError(ValueError):
@@ -547,6 +563,24 @@ def stage_d_protocol_closure_digest(record: object) -> str:
     return "sha256:" + hashlib.sha256(canonical).hexdigest()
 
 
+def stage_d_protocol_baseline_artifact_at_tree(
+    source_root: Path, tree_oid: str
+) -> dict[str, object]:
+    """Build the non-self-referential Task 8.8 protocol baseline artifact."""
+
+    closure = stage_d_protocol_closure_record_at_tree(source_root, tree_oid)
+    return {
+        "record_type": _PROTOCOL_BASELINE_RECORD_TYPE,
+        "schema_version": 1,
+        "protocol_closure_record": closure,
+        "protocol_closure_digest": stage_d_protocol_closure_digest(closure),
+        "immutable_owner_paths": list(_STAGE_D_PROTOCOL_IMMUTABLE_PATHS),
+        "selector_owner_paths": list(
+            _STAGE_D_PROTOCOL_BASELINE_SELECTOR_PATHS
+        ),
+    }
+
+
 def stage_d_protocol_selector_change_record(
     source_root: Path, before_tree_oid: str, after_tree_oid: str
 ) -> list[dict[str, object]]:
@@ -582,6 +616,7 @@ __all__ = [
     "assert_benchmark_tree_unchanged",
     "stage_d_source_digest",
     "stage_d_source_digest_at_commit",
+    "stage_d_protocol_baseline_artifact_at_tree",
     "stage_d_protocol_closure_digest",
     "stage_d_protocol_closure_record_at_tree",
     "stage_d_protocol_selector_change_record",
