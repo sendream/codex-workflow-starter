@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 reviewed `0/0/0`；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four fix review pending
-- Authority：Task8.8 complete-reviewed；Task9 scope-base candidate不授权runtime，Task10+/external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；Task9 local exact gate曾PASS但full discovery因Transport旧e3/v2链`1F+44E`；architecture review FAIL `1/2/0`
+- Authority：当前仅Transport contract docs fix；Task8.7R-T runtime、final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -79,7 +79,8 @@
 | F173 | Public e3/e4 signatures/schema及mutable callers不兼容；first reopened plan又依赖旧identity、Auth Route映射含糊且scope oracle仍误用exact41 equality | S0/S1 | closed-reviewed `f67e6ef` / `29bd758` | fresh no-context Spec/Quality PASS `0/0/0`；exact six signatures/Auth Route exact five and 11/18、15/23 named-RED implementation evidence reviewed；`LIVE=e3` |
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
-| F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3，runtime preflight必失败 | S1 | fix candidate / review pending | 累计diff改为active plan+root3 exact4；每步single-parent、nonempty且四文档allowlist；artifact/runtime/spec/review evidence零差异 |
+| F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
+| F177 | Task9切`LIVE=e4`后Transport public runner仍绑定`LiveRunPermit`、Binding/receipt v2与report/receipt v2/v1；e4只有validator/fake seam | S0/S1 | open / docs contract review pending | exact gate `195/195`后full `1F+44E`；independent architecture FAIL `1/2/0`；先实现explicit historical e3/v2 + sealed real e4/v3 runner，再做7+4 Task8.8与七-selector Task9 |
 
 ## Current Decisions
 
@@ -104,7 +105,7 @@
 | D31 | historical fix1 launcher descriptor identity | superseded by controller D33 |
 | D32 | historical fix1 nonblocking leaf reader | superseded by controller D33 |
 | D33 | Controller 撤销 D27–D32 的 in-repo launcher trust gate，改用 exact Git commit-tree raw-blob evidence | 同时移除 LD/exec/import/bootstrap 信任闭合问题，并缩小权威面 |
-| D34 | closure 回到原 Task8.5 exact 11 owners；Task9 用 8 immutable + 3 canonical selector-change JSON | 只冻结 production owner blobs，允许已 review selector switch 且不依赖 diff presentation |
+| D34 | closure保持exact 11 owners；final Task9用7 immutable + 4 canonical selector-change JSON | Transport成为第4 selector；closure仍只绑定production owner blobs且不依赖diff presentation |
 | D35 | Task10 detached clean clone 以第二实现逐 blob 复算；emitter 非单点信任 | 证据效力来自 Git object DB 与独立相等，不是 project helper 自证 |
 | D36 | freeze commit 只冻结非自引用 records/digests；commit 后 ignored report 只定位，不是 authority | 同一 tracked commit 无法包含自身稳定 tree/commit identity |
 | D37 | Task10 evidence commit 必须以 exact freeze commit 为 parent，并在 tracked binding 中正式绑定 parent tree 与三个 canonical digests | child 可稳定绑定 parent，且独立第二实现提供证据效力 |
@@ -115,13 +116,13 @@
 | D42 | historical：Task8.6 final implementation review `PASS 0/0/0` 曾推进一次Task9 local-only attempt | implementation closure不推导external authority；该attempt由后续scope audit停止并回退 |
 | D43 | Task8.7先在LIVE=e3下完成exact 18 production + 23 test downstream preparation | public source switch前必须让整条e4候选链、Authority recovery/handoff可运行且保留historical e3语义 |
 | D44 | Task8.8从迁移后reviewed tree重建/review exact11 owner closure；e8356只保留历史 | adapter/transport迁移后旧baseline不能再证明Task9 immutable set |
-| D45 | Task9只做六个public selectors/aliases与exact-one independent freeze test gate，且source switch为最后runtime/test edit | 把deep migration、freeze provenance和最终资格切换拆成顺序可审查阶段 |
+| D45 | Task9只做七个public selectors/aliases与exact-one independent freeze test gate，且source switch为最后runtime/test edit | Transport deep migration必须在Task8.7R-T完成，Task9仅切public alias |
 | D46 | Task10 binding升级v2并从parent exact-eight artifact复验Task8.8 baseline | clean child evidence必须绑定新baseline与parent freeze，不能继承superseded provenance |
 | D47 | 未提交失败attempt已回退；e4继续重stage，不创建e5 | 没有accepted freeze commit或external execution，不产生新generation identity |
 | D48 | active orphan按ordinal逐个使用exact `recover_orphan_attempt` Authority transaction | singular transaction复用既有attempt binding并使每次head/counter推进可独立replay |
 | D49 | Canary closed/finalized后只由`handoff_canary_to_screen`选择独立且仍unopened的Screen ledger/header | 两phase state不能改名跨用；Task15才open Screen；Authority head原子推进且local multi-file publish可恢复 |
 | D50 | lock-first deny与released-control freshness分开测试 | locked时任何Authority/downstream effect为0；只有越过reviewed lock后才必须fresh production verify |
-| D51 | Task13/15 source-none，仅执行Task8.7R实现并经replacement Task8.8/Task9冻结的接口 | live阶段不得发现缺口后修改runtime或制造e4内补丁 |
+| D51 | Task13/15 source-none以Task8.7R-T real V3 runner通过review并经final Task8.8/Task9/10冻结为前提 | live阶段不得发现缺口后改runtime或用fake V3包装 |
 | D52 | handoff复用Task8.5 transaction grammar：head-free core→独立previous prepare→durable reserved→closed final candidate | 防止Authority head回流business core并限定previous/reserved唯一合法位置 |
 | D53 | handoff四schema固定v1/v2 closed canonical字段，journal覆盖lock/Canary/Screen/header/state before/final | 使missing/extra/order/version、digest drift与每个partial publish prefix可机械fail closed |
 | D54 | Task12从Task9 headers在same fixed root预置两个dormant/unopened ledger，再调用Task8.7R frozen publication | active-state v2把Canary转为selected/open且不改变Screen dormant/unopened bytes；Task13/15继续source-none |
@@ -139,10 +140,10 @@
 | D66 | 接受`6051bfb` review `0/4/3`并仅做exact-five docs fix；Task9冻结fresh schedule/headers，first-reserve保持单向DAG，Task8.8恢复literal owner order，Authority issue复用单一crash-safe append TCB | 关闭H1–H4/M1–M3且不扩大runtime/external authority |
 | D67 | `eaf84d4` final plan review Spec/Quality PASS、`0/0/0`后仅授权Task8.7 local-only implementation | plan authority不推导Task8.8/9或任何external/Authority/model权限 |
 | D68 | 用户接受Task8.7 through `8a125c1` final evidence并豁免额外Task8.7 review；Task8.8 local-only authorized | 避免重复审查阻断refreeze；不推导Task9或external权限 |
-| D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 8/3 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只能在独立`0/0/0`后使用reviewed Task8.8 commit/tree作为parent input |
+| D69 | Task8.8 artifact只保存exact六字段、literal 11-owner closure与literal-order 7/4 projection；自身Git identity只进ignored report | 避免freeze self-reference；Task9只使用fresh reviewed final baseline |
 | D70 | Historical Task8.8 identities/reviews remain truthful but non-authorizing | 不得授权recovery/future Task9或填充future baseline参数 |
 | D71 | Future Task8.8 raw evidence identity与docs-only scope base架构分离且全部参数化 | raw source只接受future independently reviewed reopened Task8.7R commit/tree；docs successor只能作future direct parent/diff base |
-| D72 | 采用Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch恢复链 | `adapter.py`与`transport_canary.py`是旧baseline八个immutable owners且需修复，故old Task8.8/Task9 identities只作historical evidence；Task8.7R保持LIVE=e3并在原18/23 envelope内先闭合historical/current call graph，Task10 direct-parent语义保持但使用future identities |
+| D72 | 采用Task8.7R-T→final Task8.8→one Task9 scope-base→Task9 scratch链 | bounded Transport closure保持LIVE=e3；final baseline改7+4；Task10 direct-parent语义不变 |
 | D73 | Historical plan review曾只授权old Task8.7R local-only TDD | old target/package/PASS remains non-authorizing after F173 |
 | D74 | Historical Task8.7R implementation review曾推进replacement Task8.8 scope evaluation | old implementation/tree/PASS remains truthful but non-authorizing |
 | D75 | Task8.8分离raw evidence base与future reviewed docs-only scope base；default exact5，独立production RED才exact6 | `TASK8_7R_REVIEWED_*`只产artifact；`TASK8_8_SCOPE_BASE_*`是clean HEAD/direct parent；禁止manufactured production diff |
@@ -153,14 +154,15 @@
 | D80 | Historical `9a88e81`/`fc7e902` plan review只曾授权reopened Task8.7R local-only TDD | 该授权已由完成并reviewed的implementation successor消费，不单独授权Task8.8/9/10+或external/model action |
 | D81 | 接受exact `f67e6effc18b186466cff02e279a14bed09aeaa8` / `29bd75868f30f361584d9e186d8f30e3a5518ffe` Task8.7R implementation为complete-reviewed `0/0/0` | 该identity是唯一future Task8.8 raw Git-object source；旧Task8.7R/Task8.8/Task9-scope identities继续historical/non-authorizing |
 | D82 | 接受exact `2b627061`/`9fcb07f` scope base fresh Spec/Plan PASS `0/0/0` | 只授权Task8.8 default5/conditional6 local rebuild，不替代raw evidence identity |
-| D83 | Task8.8 default exact-five `d3081a8`/`86a180e` fresh review PASS `0/0/0` | closure `sha256:35d4…4571`；`frozen_inputs.py` byte-identical；它是唯一Task9 evidence baseline，但不授权runtime |
-| D84 | Task9 scope base采用linear docs chain与累计exact4 | `d3081a8→3645e2b→fix`逐步只允许active plan+root3，最终四文件必须全出现；fresh review前runtime仍未授权 |
+| D83 | Historical Task8.8 `d3081a8`/`86a180e` review PASS `0/0/0` | closure `sha256:35d4…4571`真实但因F177 non-authorizing |
+| D84 | Historical Task9 scope base `50cde356`闭合linear exact4 docs oracle | F177使其仅保留provenance，不授权runtime |
+| D85 | 接受architecture resolution：explicit e3/v2 runner + sealed e4/v3 runner；public alias Task9前e3、Task9第七selector切e4 | e4读取Task13已reserve ordinal1并内部派生permit/reservation/evidence binding、commit/persist三类V3 evidence；禁止二次reserve/caller digests/dual dispatcher/fake result |
 
 ## Current Blockers
 
-- Task8.8 exact `d3081a8`/`86a180e`、closure `sha256:35d4…4571`已独立reviewed；固定review report/package hashes `0ab4…32b8` / `d6ec…35a1`。
-- Current fix commit scope exact active plan+root3；累计scope exact4且线性逐步受限；Task8.8 artifact/11 owners/runtime/tests/spec/review evidence/starter/benchmark zero diff；fresh review `0/0/0`前runtime停止。
-- Task9 starts from scratch；diagnostic patch/report are history only, never input/seed/authority。Task10 direct-parent semantics use future identities；Task10–15 remain blocked。
+- Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
+- Fresh docs `0/0/0`前Task8.7R-T runtime停止；其review后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
+- Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
 - Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
@@ -169,10 +171,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 complete-reviewed；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four scope-oracle fix candidate review pending；artifact digest `sha256:35d4…4571`。
+- Current phase：Transport contract docs fix/review pending；Task9 diagnostic exact `195/195`后full `1F+44E`，architecture FAIL `1/2/0`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.8-complete-reviewed / Task9-scope-base-candidate / scope-review-pending / Task9-runtime+Task10+-external-blocked / model-calls-0`。
-- Next safe action：提交exact-four cumulative scope fix并强制停止；fresh exact-commit review `0/0/0`后直接启动Task9 local TDD。
+- Current authority：`docs-only / Task8.7R-T+final-Task8.8+Task9/10+-external blocked / model-calls-0`。
+- Next safe action：提交active plan/spec/root3 exact-five docs fix；fresh no-context `0/0/0`后立即Task8.7R-T TDD。
 
 ## Historical provenance
 

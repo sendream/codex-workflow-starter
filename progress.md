@@ -4,20 +4,20 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 exact `d3081a8`/`86a180e` reviewed `0/0/0`；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four scope-oracle fix candidate review pending
+- Current phase：Task9 exact gate曾`195/195`，full discovery因Transport Canary旧e3/v2 execution chain为`1F+44E`；fresh architecture review FAIL `1/2/0`，docs contract fix/review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.8-complete-reviewed=true / task9-scope-base-candidate=true / task9-scope-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/spec/starter/benchmark changes：zero；fix tracked changes exact active plan + root three
+- Authorization：`transport-contract-docs-only=true / task8.7r-t-runtime=false / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark changes：zero；tracked docs scope exact active plan + spec + root three
 - Provider/model calls：0
-- Next Action：提交scope-oracle fix并强制停止；fresh exact-commit scope review `0/0/0`后直接启动Task9 local TDD
+- Next Action：提交exact-five Transport contract docs fix；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 runner
 
 ## Round 2 fix state
 
 - H1：ledger 设计已分离 attempt records 与 conservative model calls；40 slots 不变，每 slot 最多
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 仅切 source eligibility，Task 12 才改变 deployed authority state。
-- H3：F164 two-test-only diagnosis已由F168取代；Task8.7R先恢复historical/current public Auth Route call graph，Task9后续从scratch且all paired/freeze tests与generator先于最后六selector edits。
+- H3：F164/F168 historical selector问题已由reviewed Task8.7R关闭；F177证明Task9还需先闭合Transport real V3 runner，随后all paired/freeze tests与generator先于最后七selector edits。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
 - H5：fresh Task9 direct-rebinding evidence是`183/3F+112E`，independent selector conflict review为`1/2/0`；
   exact historical symbols、callable signature/schema matrix、all-public-alias+LIVE poisoning、non-paired caller
@@ -25,6 +25,8 @@
 - H6：reopened selector implementation/fix exact `f67e6ef`/`29bd758` fresh no-context review PASS `0/0/0`；
   exact six historical APIs、Auth Route exact-five mapping、11/18 production、15/23 tests、26/26 named RED and `LIVE=e3`
   are complete-reviewed；the exact tree is the sole future Task8.8 raw source.
+- H7：fresh Task9 local exact gate `195/195`后full `1F+44E`全部落在Transport old V2 chain；independent architecture
+  review `1/2/0`要求explicit e3/v2 runner、sealed e4/v3 runner、7+4 freeze与第七selector，旧Task8.8/scope降为historical。
 - Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
   Authority state release，Task 13/15 per-seam fixed verification/per-ledger-transition external commit。
 - Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
@@ -137,8 +139,8 @@
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：历史证据保留；Task8.8 exact-five `d3081a8`/`86a180e` fresh reviewed PASS `0/0/0`。
-- Task8.8：closure `sha256:35d4…4571`与literal11 raw objects已独立复算；Task9 first scope review `0/1/0`只发现旧exact-six oracle，exact-four fix review pending；runtime与Task10–15顺序阻塞。
+- e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
+- Current：Transport exact runners/real V3 path docs fix pending；fresh docs review前runtime、final 7+4 Task8.8、Task9 exact-ten与Task10–15阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -148,24 +150,24 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task9 scope-oracle docs fix；scope rereview pending |
+| Current operation | Transport Canary contract docs fix；fresh plan review pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | fresh Task9 scope review FAIL `0/1/0` + `task-9-scope-base-v3-fix1-brief.md` |
-| Allowed write scope | exact active plan + root three；postcommit identity only in ignored scope-base report |
-| Prohibited actions | Task8.8 artifact/owners、active spec/review evidence、Task9 runtime/tests/artifacts、Task10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | user continuation goal + fresh context-isolated Transport architecture verdict `1/2/0` |
+| Allowed write scope | exact active plan + active spec + root three；postcommit package/report ignored only |
+| Prohibited actions | all runtime/tests/artifacts、Task8.8/9/10+ implementation、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task9 exact-four cumulative docs fix与gates；不扩展到Task9 runtime、Task10+或external/model action。
+本边界只授权Transport contract exact-five docs fix与gates；fresh `0/0/0`后才单独授权Task8.7R-T local TDD。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task9 scope-base fix1 brief requires fresh exact-commit rereview after fix |
-| Run ID | `20260811-stage-d-task9-scope-base-v3-fix1-review` |
+| Authority source | 用户要求无上下文独立角色审查；current docs fix requires fresh exact-commit review |
+| Run ID | `20260811-stage-d-transport-contract-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -178,7 +180,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | Task9 runtime cannot start until this docs-only scope base receives fresh no-context `0/0/0` review |
+| Reason | Task8.7R-T runtime cannot start until exact docs contract receives fresh no-context `0/0/0` review |
 | Authorization scope | task |
 | Authorization source | current Task9 docs-only scope-base boundary |
 | Start required | no |
@@ -189,7 +191,7 @@
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit fix exact4/cumulative exact4 plus fixed read-only inputs；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit exact5 docs plus fixed read-only code/diagnostic inputs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
@@ -197,17 +199,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `3645e2b`；cumulative exact4 linear chain；Task8.8 artifact/11 owners/runtime/tests/spec/review evidence zero diff；Task9 runtime/later blocked/0 |
+| Review focus | e3/v2+e4/v3 runner interfaces；sealed binding/no fake；bounded scope；7+4 freeze；seven-selector exact-ten；runtime zero diff |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
-| Fallback | controller keeps Task9 runtime/later blocked and starts the exact postcommit reviewer |
+| Fallback | controller keeps runtime/later blocked and fixes only concrete review findings |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task9 scope-base v3 reviewer | assessment-only | exact `3645e2b`/`b0483c5` and sole brief/report | root3 scope、raw closure、active Task9 executable oracle | Spec/Plan FAIL；C/H/M=`0/1/0` | accepted | exact-six oracle mismatch；fix review pending；runtime/later blocked/0 |
+| Fresh Transport architecture reviewer | assessment-only | clean `50cde356` + current source/diagnostic patches | real e4 runner、ledger/adapter/receipt chain、freeze partition | Spec/Plan FAIL；C/H/M=`1/2/0` | accepted | docs fix/review pending；runtime/later blocked/0 |
 
 ## Historical review summary
 
@@ -310,12 +312,17 @@
 - Fresh Task9 selector conflict review：clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / `7ab3b9147b7751f5c64f933774a26758c05c95f2`；patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；Spec/Plan FAIL、C/H/M=`1/2/0`；production/artifacts/external actions=0。只授权本docs repair。
 - Fresh Task8.7R implementation review：exact `f67e6ef`/`29bd758`；fixed report/package `aa7e2233…b035` / `92c48092…778`；Spec/Quality PASS、C/H/M=`0/0/0`。
 - Current Task8.8 v3：scope base exact `2b627061`/`9fcb07f` reviewed PASS `0/0/0`；RED 32/2F/skip1 only old artifact；GREEN exact-env32(skip1)+named1、full825(skip2)、security50、schema/raw/scope/compile/static/LIVE/side-effects、root-state与`--all` PASS；digest `sha256:35d4…4571`。
+- Fresh Task9 Transport diagnostic：pre-switch historical/future mapping PASS；selector RED符合预期；post-switch exact
+  gate `195/195 OK`；full discovery `835`得到`1 failure + 44 errors`，均由public Transport runner进入旧e3/v2链。
+  Candidate exact paths已恢复，HEAD `50cde356` tracked clean；两份invalid patch仅ignored diagnostic。
+- Context-isolated Transport architecture review：Spec/Plan FAIL、C/H/M=`1/2/0`；only alias/test fix rejected；required
+  sealed real e4/v3 runner、7+4 final baseline、Task9 seventh selector/exact-ten；no external/model action。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
-- Current artifacts：Task8.8 v3 exact-six closure candidate from reviewed raw Git objects；older Task8.8/Task9 artifacts are historical/non-authorizing。
-- Current authority：Task8.8 complete-reviewed；Task9 scope-oracle fix candidate / review pending；Task9 runtime/10+及external/model/live actions blocked/0。
+- Current artifacts：Task8.8 v3 `d3081a8`/`86a180e` closure remains historical/non-authorizing；invalid Task9 patches are diagnostic only。
+- Current authority：Transport contract docs fix/review only；Task8.7R-T runtime、final Task8.8、Task9/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成exact-four docs gates，以exact subject提交，在ignored scope-base report记录commit/tree后强制停止；fresh exact-commit `0/0/0`后直接启动Task9 local TDD。
+- Next transition：完成exact-five docs gates并提交；fresh no-context Spec/Plan `0/0/0`后立即启动Task8.7R-T local TDD。
