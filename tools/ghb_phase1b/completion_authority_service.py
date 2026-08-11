@@ -673,6 +673,38 @@ def _validate_e4_dual_candidate(value: object) -> dict[str, object]:
     return candidate
 
 
+def _e4_dual_core_from_candidate(
+    candidate: Mapping[str, object]
+) -> dict[str, object]:
+    active = candidate["final_active_state"]
+    core = {
+        "active_state_before_bytes_digest": candidate["active_state_before_bytes_digest"],
+        "canary_head_before_bytes_digest": candidate["canary_head_before_bytes_digest"],
+        "canary_header_before_bytes_digest": candidate["canary_header_before_bytes_digest"],
+        "canary_history_before_bytes_digest": candidate["canary_history_before_bytes_digest"],
+        "canary_snapshot_before_bytes_digest": candidate["canary_snapshot_before_bytes_digest"],
+        "first_reservation_intent_bytes_digest": candidate["first_reservation_intent_bytes_digest"],
+        "fixed_root_binding_digest": candidate["fixed_root_binding_digest"],
+        "lock_before_bytes_digest": candidate["lock_before_bytes_digest"],
+        "permit_envelope_bytes_digest": candidate["permit_envelope_bytes_digest"],
+        "proposed_after_business": {
+            field: active[field] for field in _E4_DUAL_BUSINESS_FIELDS
+        },
+        "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
+        "schema_version": 1,
+        "screen_head_before_bytes_digest": candidate["screen_head_before_bytes_digest"],
+        "screen_header_before_bytes_digest": candidate["screen_header_before_bytes_digest"],
+        "screen_history_before_bytes_digest": candidate["screen_history_before_bytes_digest"],
+        "screen_snapshot_before_bytes_digest": candidate["screen_snapshot_before_bytes_digest"],
+        "task12_packet_digest": candidate["task12_packet_digest"],
+        "test_only": candidate["test_only"],
+        "transition_kind": candidate["transition_kind"],
+    }
+    if set(core) != _E4_DUAL_CORE_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger reconstructed core is invalid")
+    return core
+
+
 def _validate_e4_dual_business_delta(
     previous: Mapping[str, object], proposed: Mapping[str, object]
 ) -> None:
@@ -1015,7 +1047,6 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares: dict[str, dict[str, object]] = {}
         self._execution_tokens: dict[str, dict[str, object]] = {}
-        self._dual_prepared_business: dict[str, dict[str, object]] = {}
         self._phase_permit_issues: dict[tuple[str, str, str], dict[str, object]] = {}
         self._first_reservation_commits: dict[str, dict[str, object]] = {}
         self._attestation_challenges: dict[str, dict[str, str]] = {}
@@ -1053,7 +1084,6 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares = {}
         self._execution_tokens = {}
-        self._dual_prepared_business = {}
         self._phase_permit_issues = {}
         self._first_reservation_commits = {}
 
@@ -2162,7 +2192,6 @@ class CompletionAuthorityLedger:
                 raise AuthorityProtocolError("e4 dual-ledger prepared state is invalid")
             self._execution_prepares[expected_previous_head] = state
             self._execution_tokens[token_digest] = state
-            self._dual_prepared_business[core_digest] = dict(business)
             return {
                 "authority_prepare_record_digest": self._last_digest,
                 "core_digest": core_digest,
@@ -2354,11 +2383,14 @@ class CompletionAuthorityLedger:
                 "snapshot_before_bytes_digest": candidate["screen_snapshot_before_bytes_digest"],
             }))
             active = candidate["final_active_state"]
-            prepared_business = self._dual_prepared_business.get(str(state["core_digest"]))
+            reconstructed_core_digest = _digest(
+                _canonical(_e4_dual_core_from_candidate(candidate))
+            )
             if (
                 candidate["expected_previous_head"] != state["expected_previous_head"]
                 or candidate["reserved_next_head"] != state["reserved_next_head"]
                 or candidate["core_digest"] != state["core_digest"]
+                or reconstructed_core_digest != state["core_digest"]
                 or candidate["prepare_token_digest"] != token_digest
                 or candidate["authority_prepare_record_digest"]
                 != state["authority_prepare_record_digest"]
@@ -2382,11 +2414,6 @@ class CompletionAuthorityLedger:
                 != candidate["final_screen_head_self_digest"]
                 or active["screen_ledger_self_digest"]
                 != candidate["final_screen_snapshot_self_digest"]
-                or (
-                    prepared_business is not None
-                    and any(active[field] != prepared_business[field]
-                            for field in _E4_DUAL_BUSINESS_FIELDS)
-                )
             ):
                 raise AuthorityProtocolError("e4 dual-ledger candidate escaped prepare")
             if state["transition_kind"] == "initial-release" and (
