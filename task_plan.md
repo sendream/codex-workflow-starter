@@ -33,7 +33,7 @@
   the null projection for core equality. Task4 exact13 adds service+test but the cumulative exact8/9 ceiling is unchanged.
   The prior amendment also locks no-argument fixed-root pin/provider, real
   live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
-  and true pre-edit P01–P08 RED；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
+  and historical intended P01–P08 mapping；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
   不是调用方向。Exact ceiling remains 8 production/9 tests.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。

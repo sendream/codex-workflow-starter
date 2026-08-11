@@ -99,7 +99,7 @@ tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md
 permitted protected-path delta. From `TASK12P_SCOPE_BASE_COMMIT` through the Task5 final source, every plan, spec,
 evidence, starter-pack and benchmark path must be byte-identical.
 
-## Named RED Ledger
+## Historical Intended P01–P08 Mapping
 
 | id | changed production path | named failing behavior |
 |---|---|---|
@@ -112,9 +112,9 @@ evidence, starter-pack and benchmark path must be byte-identical.
 | P07 | `live_boundary.py` | `test_live_boundary_revalidates_current_anchor_before_sealing_permit` |
 | P08 | `coordinator.py` | `test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport` |
 
-The original contemporaneous P01–P08 test-only diff/path hashes are unrecoverable and are not claimed as passed. Task5
-must record the closed retrospective regression-kill evidence, current named GREEN, and the unresolved provenance debt
-in the ignored implementation report `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`.
+This is the historical intended P01–P08 mapping, not a claim that original test-first chronology was proved. The
+current Task5 gate is uniformly eight isolated retrospective regression-kills plus current named GREENs and the
+unresolved provenance debt, recorded in `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`.
 
 ## Test Fixture Contract
 
@@ -822,17 +822,19 @@ not evidence of broken current behavior. Do not call the following evidence RED,
 snapshot. It is a fresh, isolated, reversible **retrospective regression-kill** supplement to the committed diffs,
 current named GREENs, full verification, and final current-source review.
 
-Run this closed oracle exactly once for P01–P08 before the focused suites. It records each historical parent and
-production commit/blob, the current committed blob, patch SHA, command, exit, expected failure classification, and
-post-restoration clean result in the ignored implementation report. Each mutation is a one-symbol call-graph or public
-contract kill; it is restored before the next row and no import, syntax, or fixture failure is accepted.
+Run this closed oracle exactly once for P01–P08 before the focused suites. It first archives the exact current `HEAD`
+into a fresh `TemporaryDirectory`; every named GREEN, mutation kill and restoration occurs only in that extracted tree.
+The main worktree is checked before and after each row by current blob plus path status only and is never written by this
+oracle. Each row records its historical parent and production commit/blob, current committed blob, normalized GREEN
+output, mutation SHA, normalized failure fingerprint, exact fingerprint regex, required side-effect assertion and
+post-restoration GREEN result in the ignored implementation report. A mutation is a one-symbol call-graph or public
+contract kill; no import, syntax, or fixture failure is an accepted fingerprint.
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
-import hashlib, json, os, subprocess
+import hashlib, io, json, os, re, subprocess, tarfile, tempfile
 from pathlib import Path
 
-report = Path('.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md')
 rows = (
     ('P01', 'tools/ghb_phase1b/authority_deployment.py',
      'publish_e4_initial_release',
@@ -840,102 +842,148 @@ rows = (
      'tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority',
      'def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:',
      'def publish_e4_initial_release(*, retrospective_fixed_root: Path) -> dict[str, object]:',
-     'AssertionError: fixed-root public contract killed'),
+     r"^AssertionError: Tuples differ: \('retrospective_fixed_root',\) != \('fixed_root',\)$",
+     'signature tuple rejects renamed fixed_root'),
     ('P02', 'tools/ghb_phase1b/authority_deployment_cli.py',
      'main',
      '045b2aa52ccd3ce7523a2184781ed70e99d9dd7f', 'f83b71f8bea9ada162c0725fbfdcebba4e05c063',
      'tools.ghb_phase1b.tests.test_authority_deployment_cli.AuthorityDeploymentCliTests.test_e4_initial_release_cli_is_the_only_noninjectable_release_surface',
      '        return 0\n    if arguments and arguments[0] in {\n        "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"\n    }:',
      '        return 1\n    if arguments and arguments[0] in {\n        "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"\n    }:',
-     'AssertionError: initial-release CLI success path killed'),
+     r'^AssertionError: 1 != 0$',
+     'named CLI test rejects nonzero initial-release return'),
     ('P03', 'tools/ghb_phase1b/completion_authority_service.py',
      'CompletionAuthorityLedger.execution_anchor_prepare',
      '21b727ef2e76707fda90c6d9a3345da986e779c6', '27454356c44864a4b402d444d3e44b7be5874734',
      'tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks',
      '            return self._execution_anchor_prepare_e4_dual(\n                expected_previous_head, proposed_after_core\n            )',
      '            raise AuthorityProtocolError("retrospective P03 regression kill")',
-     'AuthorityProtocolError: dual prepare call-graph killed'),
+     r'^tools\.ghb_phase1b\.completion_authority_service\.AuthorityProtocolError: retrospective P03 regression kill$',
+     'dual prepare raises the explicit regression-kill error'),
     ('P04', 'tools/ghb_phase1b/execution_ledger.py',
      '_derive_e4_dual_ledger_after_images',
      'd262682f79ba8124ad2dc2ecf7ff07e7857c0833', '80de1da468fd0015f689ef9d045c8e0a012ed98f',
      'tools.ghb_phase1b.tests.test_execution_ledger.ExecutionLedgerTests.test_dual_ledger_helpers_construct_exact_initial_pair_without_effects',
      '        phase_state="open",\n        revision=int(canary_before["revision"]) + 1,',
      '        phase_state="unopened",\n        revision=int(canary_before["revision"]) + 1,',
-     'AssertionError: initial-release after-image call-graph killed'),
+     r"^AssertionError: 'unopened' != 'open'$",
+     'named canary after-image assertion requires open'),
     ('P05', 'tools/ghb_phase1b/generation_termination.py',
      'configured_e4_fixed_root',
      '21b727ef2e76707fda90c6d9a3345da986e779c6', '27454356c44864a4b402d444d3e44b7be5874734',
      'tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed',
      'def configured_e4_fixed_root() -> Path:',
      'def configured_e4_fixed_root(retrospective_argument: object = None) -> Path:',
-     'AssertionError: no-argument fixed-root provider contract killed'),
+     r"^AssertionError: Tuples differ: \('retrospective_argument',\) != \(\)$",
+     'provider signature must have zero parameters'),
     ('P06', 'tools/ghb_phase1b/authorization.py',
      '_issue_e4_first_reservation_permit_for_test verifier edge',
      '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
      'tools.ghb_phase1b.tests.test_authorization.Task12AuthorizationAnchorTests.test_authorization_revalidates_current_anchor_before_issue_or_audit',
      '            verification = _verify_current_e4_external_execution_anchor_for_test(\n                fixed_root=fixed_root,\n                authority=authority,\n                allow_test_seam=True,\n            )',
      '            verification = {"current_external_monotonic_head": "retrospective-verifier-bypass"}',
-     'AssertionError: stale-anchor verifier edge killed before issue'),
+     r"^AssertionError: \{'verify': 0, 'issue': 0, 'audit': 0\} != \{'verify': 1, 'issue': 0, 'audit': 0\}$",
+     'named test requires verify=1 before issue/audit and leaves issue=audit=0'),
     ('P07', 'tools/ghb_phase1b/live_boundary.py',
      '_authorize_e4_first_reservation_for_test verifier edge',
      '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
      'tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_live_boundary_revalidates_current_anchor_before_sealing_permit',
      '        _verify_current_e4_external_execution_anchor_for_test(\n            fixed_root=root, authority=authority, allow_test_seam=True\n        )',
      '        _retrospective_verifier_bypassed = (root, authority)',
-     'AssertionError: unavailable-anchor verifier edge killed before seal'),
+     r'^AssertionError: seal ran after unavailable verifier$',
+     'named test observes patched seal after verifier bypass'),
     ('P08', 'tools/ghb_phase1b/coordinator.py',
      '_reserve_e4_first_attempt_for_test verifier edge',
      '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
      'tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport',
      '        _verify_current_e4_external_execution_anchor_for_test(\n            fixed_root=fixed_root, authority=authority, allow_test_seam=True\n        )',
      '        _retrospective_verifier_bypassed = (fixed_root, authority)',
-     'AssertionError: ledger-drift verifier edge killed before reserve'),
+     r'^AssertionError: reserve ran after drift verifier$',
+     'named test observes patched reserve after verifier bypass'),
 )
 
 def git(*args):
     return subprocess.check_output(['git', *args], text=True).strip()
 
+def normalized(output):
+    return re.sub(r'\s+', ' ', output).strip()
+
+def command_result(root, test):
+    command = ['python3', '-m', 'unittest', test]
+    completed = subprocess.run(
+        command, cwd=root, text=True, capture_output=True,
+        env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': str(root)},
+    )
+    return command, completed, completed.stdout + completed.stderr
+
+def fingerprint(output, expected_regex):
+    matches = [line.strip() for line in output.splitlines()
+               if re.fullmatch(expected_regex, line.strip())]
+    assert len(matches) == 1, (expected_regex, output)
+    return matches[0]
+
+head = git('rev-parse', 'HEAD')
+archive = subprocess.check_output(['git', 'archive', '--format=tar', head])
+
+def assert_main_unchanged(path_text, current_blob):
+    assert git('rev-parse', f'{head}:{path_text}') == current_blob
+    assert git('hash-object', path_text) == current_blob
+    assert git('status', '--porcelain=v1', '--', path_text) == ''
+
 def run(row):
-    ident, path_text, symbol, commit, parent, test, needle, replacement, classification = row
-    path = Path(path_text)
+    (ident, path_text, symbol, commit, parent, test, needle, replacement,
+     expected_regex, side_effect_assertion) = row
     assert git('rev-parse', f'{commit}^') == parent
     historical_parent_blob = git('rev-parse', f'{parent}:{path_text}')
     production_blob = git('rev-parse', f'{commit}:{path_text}')
-    current_blob = git('rev-parse', f'HEAD:{path_text}')
-    assert git('hash-object', path_text) == current_blob
-    subprocess.run(['git', 'diff', '--quiet', '--', path_text], check=True)
-    before = path.read_text(encoding='utf-8')
-    assert before.count(needle) == 1, (ident, symbol, 'closed mutation needle drifted')
-    try:
-        path.write_text(before.replace(needle, replacement), encoding='utf-8')
-        patch = subprocess.check_output(['git', 'diff', '--binary', '--', path_text])
-        patch_sha256 = hashlib.sha256(patch).hexdigest()
-        command = ['python3', '-m', 'unittest', test]
-        completed = subprocess.run(command, text=True, capture_output=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'})
-        output = completed.stdout + completed.stderr
-        assert completed.returncode != 0, (ident, 'mutation unexpectedly GREEN')
-        assert 'ImportError' not in output and 'ModuleNotFoundError' not in output and 'SyntaxError' not in output, (ident, 'invalid failure class')
-        assert classification.split(':', 1)[0] in output, (ident, classification, output)
-    finally:
-        path.write_text(before, encoding='utf-8')
-    subprocess.run(['git', 'diff', '--quiet', '--', path_text], check=True)
+    current_blob = git('rev-parse', f'{head}:{path_text}')
+    assert_main_unchanged(path_text, current_blob)
+    with tempfile.TemporaryDirectory(prefix=f'task12p-{ident.lower()}-') as temporary:
+        root = Path(temporary)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode='r:') as artifact:
+            artifact.extractall(root, filter='data')
+        path = root / path_text
+        before = path.read_bytes()
+        assert subprocess.check_output(['git', 'hash-object', '--stdin'], input=before, text=False).decode().strip() == current_blob
+        needle_bytes, replacement_bytes = needle.encode('utf-8'), replacement.encode('utf-8')
+        assert before.count(needle_bytes) == 1, (ident, symbol, 'closed mutation needle drifted')
+        green_command, green, green_raw_output = command_result(root, test)
+        green_output = normalized(green_raw_output)
+        assert green.returncode == 0, (ident, 'pristine named GREEN failed', green_output)
+        mutated = before.replace(needle_bytes, replacement_bytes)
+        patch_sha256 = hashlib.sha256(path_text.encode('utf-8') + b'\0' + before + b'\0' + mutated).hexdigest()
+        path.write_bytes(mutated)
+        mutation_command, killed, kill_raw_output = command_result(root, test)
+        kill_output = normalized(kill_raw_output)
+        assert killed.returncode != 0, (ident, 'mutation unexpectedly GREEN', kill_output)
+        failure_fingerprint = fingerprint(kill_raw_output, expected_regex)
+        path.write_bytes(before)
+        assert path.read_bytes() == before
+        assert subprocess.check_output(['git', 'hash-object', '--stdin'], input=path.read_bytes(), text=False).decode().strip() == current_blob
+        restored_command, restored, restored_raw_output = command_result(root, test)
+        restored_output = normalized(restored_raw_output)
+        assert restored.returncode == 0, (ident, 'restored named GREEN failed', restored_output)
+    assert_main_unchanged(path_text, current_blob)
     return {
         'id': ident, 'path': path_text, 'symbol': symbol, 'historical_parent': parent,
         'historical_parent_blob': historical_parent_blob, 'production_commit': commit,
         'production_blob': production_blob, 'current_blob': current_blob,
-        'mutation_patch_sha256': patch_sha256, 'command': command, 'exit': completed.returncode,
-        'failure_classification': classification, 'restored_clean': True,
+        'green_command': green_command, 'green_exit': green.returncode, 'green_output': green_output,
+        'mutation_patch_sha256': patch_sha256, 'mutation_command': mutation_command,
+        'mutation_exit': killed.returncode, 'normalized_failure_fingerprint': failure_fingerprint,
+        'expected_failure_regex': expected_regex, 'side_effect_assertion': side_effect_assertion,
+        'restored_green_command': restored_command, 'restored_green_exit': restored.returncode,
+        'restored_green_output': restored_output, 'restored_clean': True,
     }
 
 records = [run(row) for row in rows]
-with report.open('a', encoding='utf-8') as handle:
-    for record in records:
-        handle.write(json.dumps({'retrospective_regression_kill': record}, sort_keys=True) + '\n')
 print(json.dumps(records, sort_keys=True))
 PY
 ```
 
-Expected: exactly eight nonzero retrospective regression kills and eight restored-clean records. The original
+After the oracle confirms the final main-worktree status remains clean, append the emitted JSON records to the ignored
+implementation report with `apply_patch`; no oracle path writes a tracked worktree file. Expected: exactly eight
+retrospective regression-kills, eight current named GREENs and eight restored-clean records. The original
 contemporaneous chronology remains deferred provenance debt; a new path still requires a genuine pre-edit named RED
 and reviewed plan amendment.
 
@@ -1060,7 +1108,8 @@ amendment.
 - [ ] **Step 5: Update root state and run workflow gates**
 
 Using `apply_patch`, set Task12P implementation to complete/review-pending, keep Task12–15 and all external actions
-blocked/zero, and record P01–P08 RED/GREEN plus exact validation counts in the ignored report. Run:
+blocked/zero, and record eight retrospective regression-kills, current named GREENs, unresolved provenance debt and
+exact validation counts in the ignored report. Run:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --strict-trigger --format json
@@ -1094,6 +1143,7 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
 | Task5 scope repair candidate | current docs-only repair; identity intentionally supplied after review as `TASK12P_SCOPE_BASE_COMMIT/TREE` | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 scope repair fix round1 | explicit scope-base-to-final ancestry and contiguous-parent exception chain | review-pending | read-only; does not authorize Task5 execution | fresh no-context review required |
 | Task5 P01–P08 provenance disposition | contemporaneous chronology `unproven / unrecoverable / deferred-to-next-phase provenance debt`; closed retrospective regression-kill substitute | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 provenance disposition fix round1 | `git archive HEAD` isolated current named GREEN → regression-kill → restored GREEN and exact fingerprints | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 
