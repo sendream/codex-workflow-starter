@@ -1048,8 +1048,11 @@ HEADER = re.compile(r'^(ERROR|FAIL): ([A-Za-z_][A-Za-z0-9_]*) \(([^)]+)\)$', re.
 
 def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
     assert exit_code == 1, exit_code
-    assert re.search(r'^Ran 871 tests in [0-9.]+s$', log, re.MULTILINE), 'test count drift'
-    assert re.search(r'^FAILED \(failures=1, errors=1, skipped=2\)$', log, re.MULTILINE), 'summary/skip drift'
+    ran_lines = re.findall(r'^Ran .+$', log, re.MULTILINE)
+    assert len(ran_lines) == 1 and re.fullmatch(r'Ran 871 tests in [0-9.]+s', ran_lines[0]), 'test count drift'
+    assert re.findall(r'^(?:OK|FAILED)(?: .*)?$', log, re.MULTILINE) == [
+        'FAILED (failures=1, errors=1, skipped=2)'
+    ], 'summary/skip drift'
     assert re.findall(r'^ERROR: .+$', log, re.MULTILINE) == [ERROR_HEADER], 'unexpected or missing ERROR sentinel'
     assert re.findall(r'^FAIL: .+$', log, re.MULTILINE) == [FAIL_HEADER], 'unexpected or missing FAIL sentinel'
     assert HEADER.findall(log) == [
@@ -1156,6 +1159,11 @@ assert_rejected('wrong header FQN', POSITIVE.replace(ERROR_FQN, 'wrong.module.Cl
 assert_rejected('missing sentinel', POSITIVE.replace(FAIL_HEADER, 'FAIL: wrong_test (x.y.Z.test)'))
 assert_rejected('skip drift', POSITIVE.replace('skipped=2', 'skipped=3'))
 assert_rejected('test count drift', POSITIVE.replace('Ran 871 tests', 'Ran 872 tests'))
+assert_rejected('duplicate test count', POSITIVE + 'Ran 871 tests in 0.400s\n')
+assert_rejected('contradictory test count', POSITIVE + 'Ran 872 tests in 0.400s\n')
+assert_rejected('duplicate summary', POSITIVE + 'FAILED (failures=1, errors=1, skipped=2)\n')
+assert_rejected('contradictory summary/skip', POSITIVE + 'FAILED (failures=1, errors=1, skipped=3)\n')
+assert_rejected('contradictory OK summary', POSITIVE + 'OK\n')
 assert_exit_rejected('exit drift', 2)
 assert_bad_parser_stops_before_security()
 assert_good_parser_retains_log()
@@ -1317,6 +1325,7 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 | Task5 provenance disposition fix round1 | `git archive HEAD` isolated current named GREEN → regression-kill → restored GREEN and exact fingerprints | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze full-gate repair | `871`, exit `1`, exactly one ERROR plus one FAIL freeze sentinel, `skipped=2`; post-refreeze requires unfiltered exit `0` | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze full-gate fix round2 | retained ignored raw log with printed path/SHA; real unittest headers; parser failure short-circuits security and compile | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 pre-refreeze parser fix round1 | count and terminal summary lines are exact singletons; duplicate or contradictory `Ran`/`OK`/`FAILED` lines reject | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 
