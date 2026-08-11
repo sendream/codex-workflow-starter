@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task11 remote `bab4d8f` review PASS；Task12 readiness FAIL `2/2/0`
-- Authority：Task12–15 deferred next phase；host/Authority/socket/sudo/model/Canary/Screen actions=0
+- 当前状态：Task11 remote `bab4d8f` PASS；Task12 readiness FAIL `2/2/0`；successor dual-ledger/v2 design review pending
+- Authority：design-only；runtime、Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 

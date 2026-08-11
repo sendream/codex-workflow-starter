@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`deferred`
-- Current phase：Task12 readiness fresh Spec/Quality FAIL，Critical/High/Medium=`2/2/0`；Task12–15 next phase
+- Lifecycle state：`plan-only`
+- Current phase：successor dual-ledger/v2 exact design candidate；independent review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task11-complete-reviewed / task12–15-deferred / host-authority-model-live-actions=0`
+- Authorization：`design-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：提交Task12 blocker evidence后STOP；下一期实现successor dual-ledger/v2 closure
+- Next Action：review exact successor design；PASS后写TDD plan，再实施local-only closure
 
 ## Round 2 fix state
 
@@ -150,29 +150,29 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task12 readiness blocker evidence and next-phase deferral |
+| Current operation | successor dual-ledger/v2 design authoring and exact-commit review preparation |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | user requests blockers recorded next phase + Task12 fresh readiness FAIL `2/2/0` |
-| Allowed write scope | Task12 readiness JSON + active plan + root three；ignored Task12 report |
-| Prohibited actions | runtime/tests、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | user persistent fast-progress umbrella + independent Task12 readiness FAIL `2/2/0` |
+| Allowed write scope | exact successor design document + root three；no runtime/test/evidence mutation |
+| Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权blocker记录；不授权runtime、push、host、Authority、socket、sudo或live。
+本边界只授权design/root-state；不授权runtime、push、host、Authority、socket、sudo或live。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | 用户要求无上下文独立角色审查；Task10 requires fresh source/evidence review |
-| Run ID | `20260811-stage-d-task11-remote-source-review` |
+| Authority source | 用户要求相关角色无上下文独立审查，PASS可代替逐项授权 |
+| Run ID | `20260811-stage-d-e4-dual-ledger-v2-design-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after exact remote `bab4d8f` source review disposition |
+| Expires | consumed after exact successor design commit disposition |
 
 ## Isolated Reviewer
 
@@ -180,36 +180,36 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task12 cannot mutate host until Task11 remote source receives fresh independent review |
+| Reason | successor runtime cannot start until the exact design commit receives independent review |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
-| Start required | yes |
-| Runtime policy status | allowed-local-only |
-| Start result | task-authorized-started |
-| Reviewer tool | fresh isolated Codex subagent |
+| Start required | no |
+| Runtime policy status | explicit-delegation-required |
+| Start result | explicit-delegation-required |
+| Reviewer tool | fresh isolated Codex subagent required after candidate commit |
 | Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact5 docs plus fixed read-only code/diagnostic inputs；hard-turn-limit one verdict |
-| Input package | `docs/evidence/20260811-ghb-stage-d-e4-clean-source-review.json` |
-| Packet validator status | not-needed |
+| Runtime-enforced budget | hard-file-limit exact design commit + root3 + fixed read-only source；hard-turn-limit one verdict |
+| Input package | not-created |
+| Packet validator status | not-run |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
-| Packet validator artifact | not-needed |
+| Packet validator artifact | not-created |
 | Packet retention | not-needed |
-| Durable review summary | `docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json` |
-| Review focus | remote tip/tree/reachability；216 commits/1972 objects；secret/mode/force/ref drift |
+| Durable review summary | not-created |
+| Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
-| Fallback | not-needed |
+| Verdict | incomplete |
+| Disposition | deferred |
+| Fallback | commit exact design candidate, then start one read-only reviewer |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task11 remote-source reviewer | task-authorized | `docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json` | remote clone/object/digest/risk gates；Spec/Quality PASS、C/I=0/0；main Codex disposition recorded | pass | accepted | none |
+| Task12 successor design consultant | task-authorized | consultation-only | initial release API/v2/transaction/crash scope；main Codex disposition is non-authorizing | incomplete | deferred | exact design commit review pending |
 
 ## Historical review summary
 
@@ -320,7 +320,7 @@
   receipt `845/842/3`，source `sha256:c352ad…1005`，binding `sha256:4afa3e…d852`；external/model/actions=0。
 - Task10 evidence exact `c92f701`/`a0a1931` fresh review：Spec/Quality PASS，C/I=`0/0`；raw-object chain、receipt845/842/3、mutation6、root validators17/17/17与root-state PASS；push/external actions=0。
 - Task11 exact non-force one-ref push：remote `bd61906→bab4d8f`；fresh remote-derived clone review Spec/Quality PASS，C/I=`0/0`；216 commits、1972 objects、secret/large/mode/submodule risks=0。
-- Task12 fresh readiness review：Spec/Quality FAIL，C/H/M=`2/2/0`；production只允许single-ledger/v1、无non-injectable operator、v2/host packet不闭合；所有external actions=0。
+- Task12 readiness FAIL `2/2/0`；successor exact design已闭合initial release与Task13–15 v2 continuity，尚待exact-commit review；external actions=0。
 - `f2c5008` plan review：Spec/Plan FAIL、C/H/M=`0/1/1`；承重接口已闭合，仅通用Receipt-v3 field list与
   active top status未同步；fix2不改变任何runtime/TDD设计。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
@@ -331,4 +331,4 @@
 - Current authority：Task11 remote complete-reviewed；Task12–15 deferred，host/Authority/socket/sudo/model/live actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：Task12 blocker commit后STOP；下一期successor closure→review/refreeze/repush→Task12 packet review。
+- Next transition：exact successor design review→TDD plan→local implementation→single refreeze/rebuild/repush→Task12 packet review。

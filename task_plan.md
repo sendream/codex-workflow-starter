@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`deferred`
-- Current gate：Task12 readiness fresh Spec/Quality FAIL，Critical/High/Medium=`2/2/0`；single-ledger/v1不能满足dual-ledger/v2 initial release
-- Authorization：`task11-complete-reviewed / remote-tip=bab4d8f / task12–15-deferred-next-phase / all-host-authority-model-actions=0`
+- Lifecycle state：`plan-only`
+- Current gate：Task12 readiness FAIL `2/2/0` 已转入successor dual-ledger/v2设计；exact design review pending
+- Authorization：`successor-design-only / runtime-and-task12–15-unauthorized / all-host-authority-model-actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task12缺dual-ledger/v2 atomic publisher、non-injectable operator与exact host packet；Task12–15及全部host/Authority/model/live actions blocked/0
-- Next transition：下一期建立successor pre-freeze initial-release closure，再依次review→refreeze→Task9/10→repush→Task12 packet review
+- Blocked：Task12–15及全部host/Authority/model/live actions blocked/0；successor runtime须在exact design+plan独立review后才可TDD
+- Next transition：review `2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`，随后plan→local TDD→一次性refreeze/rebuild/repush
 
 ## Current design decisions
 
