@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：F183 docs `a3f0ac3` fresh PASS `0/0/0`；Task4 exact13 fix1 active
+- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 docs-only scope-oracle repair candidate pending fresh review
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`reviewed Task4 exact13 local-only / external actions=0`
+- Authorization：`exact4 tracked docs/root paths + ignored scope-fix report only；Task5 execution read-only / external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：restore RED→service RED→minimal journal/marker GREEN→fresh review
+- Next Action：fresh no-context review of this exact scope repair；only Spec/Plan PASS and C/H/M `0/0/0` authorizes Task5 execution
 
 ## Round 2 fix state
 
@@ -150,30 +150,30 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | execute reviewed Task4 exact13 fix1 local TDD |
+| Mode | plan-only |
+| Current operation | review-pending docs-only Task5 cumulative-scope oracle repair |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` |
-| Allowed write scope | reviewed Task4 exact13 production/tests + ignored report |
+| Write authorization | none |
+| Authorization source | Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0` + Task5 scope-fix brief |
+| Allowed write scope | not-needed |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-当前仅授权Task4 exact13 local source；全部external动作blocked/0。
+本候选只等待fresh no-context review；Spec/Plan PASS且C/H/M=`0/0/0`前Task5保持read-only，全部external动作blocked/0。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | 用户要求相关角色无上下文独立审查，PASS可代替逐项授权 |
-| Run ID | `20260812-stage-d-e4-task4-marker-plan-review` |
+| Authority source | Task5 scope-fix brief requires fresh no-context review before Task5 execution |
+| Run ID | `20260812-stage-d-e4-task5-scope-fix-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task4 fix1 implementation review disposition |
+| Expires | consumed after Task5 scope-fix review disposition |
 
 ## Isolated Reviewer
 
@@ -181,18 +181,18 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task4 review and valid RED exposed marker/core protocol cycle |
+| Reason | F183 independently reviewed two-doc amendment must be admitted by a dual-base cumulative-scope oracle |
 | Authorization scope | task |
-| Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
+| Authorization source | Task5 scope-fix brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
-| Reviewer tool | fresh isolated Codex subagent required after candidate commit |
+| Reviewer tool | fresh isolated Codex subagent required after scope-fix candidate commit |
 | Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact design commit + root3 + fixed read-only source；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit exact four tracked paths + fixed read-only source；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -200,17 +200,17 @@
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
+| Review focus | dual-base scope provenance、F183 two-doc allowance、Task5 direct-parent/protected-zero semantics、read-only handoff |
 | Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
+| Verdict | not-needed |
+| Disposition | not-needed |
 | Fallback | none |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 marker-plan reviewer | task-authorized | exact `a3f0ac3` fixed package | null core projection/exact v1 marker/journal recovery/exact13；main Codex accepts PASS | pass `0/0/0` | accepted | external blocked；local fix authorized |
+| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 scope repair pending fresh review；external blocked |
 
 ## Historical review summary
 

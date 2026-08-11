@@ -16,11 +16,14 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
 
 ## Global Constraints
 
-- Authoritative design is the exact successor-design blob in the later reviewed
-  `TASK12P_PLAN_BASE_COMMIT/TREE`; predecessor `8322174f41bb67a4734d24997e2049e1741efde7` remains historical design
-  evidence but cannot authorize implementation after the fixed-root/seam amendment.
-- Implementation starts only from the later reviewed plan-authorization commit; record its exact commit/tree as
-  `TASK12P_PLAN_BASE_COMMIT/TREE` before the first test edit.
+- `TASK12P_PLAN_BASE_COMMIT/TREE` is the fixed cumulative runtime/test provenance base
+  `80de1da468fd0015f689ef9d045c8e0a012ed98f` / `1af2e8a6cc7d27b70534ab3298ac6d3470f91517`.
+  The successor design and implementation plan were independently repaired and reviewed at
+  `a3f0ac3a22c9e2466df8459b99843bd7defe59c0` / `71105a7b2095cf6d3d68cb61ab3f9f9869b43cfb` after Task4 began;
+  predecessor `8322174f41bb67a4734d24997e2049e1741efde7` remains historical design evidence and cannot authorize
+  implementation after the fixed-root/seam amendment.
+- `TASK12P_SCOPE_BASE_COMMIT/TREE` is supplied only after the independently reviewed docs-only Task5 scope repair;
+  it is the reviewed direct-parent scope base when Task5 starts. This plan must not embed that future Git identity.
 - Local TDD only. Real host, Home, socket service, Completion Authority, provider/API/model, Canary, Screen, sudo,
   push and network actions remain zero. Positive tests use only capability-guarded private wrappers with exact
   `_TestCompletionAuthority` and owner-controlled temp roots; process-local Authority installation remains hard-denied.
@@ -84,8 +87,10 @@ tools/ghb_phase1b/tests/test_coordinator.py
 ```
 
 `test_task12_initial_release.py` and `test_authorization.py` are created; the other seven tests are modified. The final
-tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md`. The active design/plan, Task8.8/9/10/11
-evidence, starter pack and benchmark remain byte-identical to `TASK12P_PLAN_BASE_COMMIT` during implementation.
+tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md`. From
+`TASK12P_PLAN_BASE_COMMIT`, the reviewed F183 successor implementation plan and successor design amendment are the only
+permitted protected-path delta. From `TASK12P_SCOPE_BASE_COMMIT` through the Task5 final source, every plan, spec,
+evidence, starter-pack and benchmark path must be byte-identical.
 
 ## Named RED Ledger
 
@@ -795,6 +800,9 @@ git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"
 **Interfaces:**
 
 - Produces one cumulative reviewed implementation range from `TASK12P_PLAN_BASE_COMMIT` through the final source commit.
+- Takes `TASK12P_SCOPE_BASE_COMMIT/TREE` only from the fresh no-context review of this docs-only repair. Immediately
+  before Task5 begins, `HEAD` must equal that supplied commit and its tree must equal the supplied tree; Task5 is
+  read-only until that disposition is Spec/Plan PASS and Critical/High/Medium `0/0/0`.
 - Does not publish, push, install the Task12 packet, or execute Task12.
 
 - [ ] **Step 1: Run the named RED ledger audit**
@@ -841,13 +849,25 @@ Side-effect named controls must patch `socket.socket`, `subprocess.Popen`, concr
 network and model entrypoints and assert exact zero for import-time and every rejection path. Released positive controls
 may increment only the private in-memory Authority fake; process/network/model stay zero.
 
-- [ ] **Step 4: Run exact scope and protected-zero oracle**
+- [ ] **Step 4: Run the dual-base exact scope and protected-zero oracle**
 
 ```bash
-python3 - <<'PY'
+TASK12P_FINAL_SOURCE_COMMIT=HEAD python3 - <<'PY'
 import os, subprocess
-base = os.environ['TASK12P_PLAN_BASE_COMMIT']
-changed = set(subprocess.check_output(['git','diff','--name-only',base,'--'], text=True).splitlines())
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+def rev_parse(revision):
+    return output('git', 'rev-parse', revision)
+
+plan_base = os.environ['TASK12P_PLAN_BASE_COMMIT']
+scope_base = os.environ['TASK12P_SCOPE_BASE_COMMIT']
+scope_tree = os.environ['TASK12P_SCOPE_BASE_TREE']
+final_source = rev_parse(os.environ['TASK12P_FINAL_SOURCE_COMMIT'])
+assert plan_base == '80de1da468fd0015f689ef9d045c8e0a012ed98f'
+assert rev_parse(f'{plan_base}^{{tree}}') == '1af2e8a6cc7d27b70534ab3298ac6d3470f91517'
+assert rev_parse(f'{scope_base}^{{tree}}') == scope_tree
+subprocess.run(['git', 'merge-base', '--is-ancestor', plan_base, scope_base], check=True)
 production = {
  'tools/ghb_phase1b/authority_deployment.py',
  'tools/ghb_phase1b/authority_deployment_cli.py',
@@ -870,15 +890,42 @@ tests = {
  'tools/ghb_phase1b/tests/test_coordinator.py',
 }
 root = {'task_plan.md','findings.md','progress.md'}
-assert changed == production | tests | root, sorted(changed ^ (production | tests | root))
-print('Task12P exact scope PASS')
+successor_docs = {
+ 'docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md',
+ 'docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md',
+}
+protected_prefixes = (
+ 'docs/superpowers/plans', 'docs/superpowers/specs', 'docs/evidence', 'starter-pack', 'benchmark',
+)
+changed = set(output('git', 'diff', '--name-only', plan_base, final_source, '--').splitlines())
+assert changed == production | tests | root | successor_docs, sorted(changed ^ (production | tests | root | successor_docs))
+assert {path for path in changed if path in root} == root
+assert {path for path in changed if path.startswith('tools/ghb_phase1b/')} == production | tests
+assert {path for path in changed if any(path == prefix or path.startswith(prefix + '/') for prefix in protected_prefixes)} == successor_docs
+for prefix in protected_prefixes:
+    subprocess.run(['git', 'diff', '--quiet', scope_base, final_source, '--', prefix], check=True)
+parents = output('git', 'show', '-s', '--format=%P', final_source).split()
+if parents != [scope_base]:
+    assert os.environ.get('TASK12P_SCOPE_EXCEPTION') == 'named-existing-path-red-reviewed-runtime-fix'
+    commits = output('git', 'rev-list', '--reverse', f'{scope_base}..{final_source}').splitlines()
+    assert commits
+    for commit in commits:
+        assert len(output('git', 'show', '-s', '--format=%P', commit).split()) == 1
+        commit_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', commit).splitlines())
+        assert commit_paths and commit_paths <= production | tests | root, sorted(commit_paths - (production | tests | root))
+print('Task12P dual-base exact scope PASS')
 PY
-git diff --quiet "$TASK12P_PLAN_BASE_COMMIT" -- \
-  docs/superpowers/plans docs/superpowers/specs docs/evidence starter-pack benchmark
-git diff --check "$TASK12P_PLAN_BASE_COMMIT" --
 ```
 
-Expected: exact scope and protected-zero pass. Any new path requires a stopped candidate and a reviewed plan amendment.
+Before the first Task5 edit, run the same identity assertions with `TASK12P_FINAL_SOURCE_COMMIT=HEAD` and additionally
+assert `HEAD == TASK12P_SCOPE_BASE_COMMIT`; this establishes the supplied reviewed direct-parent scope base. Run the
+full oracle after the final commit. The normal final source has exact sole parent `TASK12P_SCOPE_BASE_COMMIT`. Only a
+named existing-path RED that forces a reviewed runtime fix may use the explicit exception literal above; then every
+intervening commit must be single-parent, nonempty, and limited to the existing 8/9/root3 allowlist.
+
+Expected: cumulative runtime/tests/root3 and the independently reviewed two-doc F183 amendment are exact; protected
+paths are byte-identical from the reviewed scope base. Any new path requires a stopped candidate and a reviewed plan
+amendment.
 
 - [ ] **Step 5: Update root state and run workflow gates**
 
@@ -905,9 +952,16 @@ Stage only the exact 8 production, 9 tests and root3 paths. Commit:
 git commit -m "feat(stage-d): close dual-ledger v2 successor"
 ```
 
-Postcommit verify exact subject, sole-parent linear history from `TASK12P_PLAN_BASE_COMMIT`, tracked clean worktree,
-exact scope and protected-zero. Record commit/tree/report SHA-256, then mandatory stop. A new no-context implementation
-review must return Spec/Quality PASS and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
+Postcommit verify exact subject, the dual-base scope oracle, tracked clean worktree, and protected-zero. Record
+commit/tree/report SHA-256, then mandatory stop. A new no-context implementation review must return Spec/Quality PASS
+and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
+
+## Task12P Workspace Ledger
+
+| entry | source | status | authority | next action |
+|---|---|---|---|---|
+| Task4 final completion | `97a723723c1f8ca9686ce97037794438562d52c0` / `1292cd50b5b47f3e9e286715664b2750deefca91` | fresh Spec/Quality PASS; C/H/M `0/0/0` | Task4 complete-reviewed; external actions remain blocked/0 | docs-only Task5 scope repair |
+| Task5 scope repair candidate | current docs-only repair; identity intentionally supplied after review as `TASK12P_SCOPE_BASE_COMMIT/TREE` | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 

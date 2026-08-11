@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P Tasks 1–3 complete-reviewed；F183 docs `a3f0ac3` fresh PASS `0/0/0`；Task4 fix1 active
-- Authority：reviewed Task4 exact13 local source only；external actions blocked=0
+- 当前状态：Task12P Tasks 1–4 complete-reviewed；Task5 docs-only scope-oracle repair candidate、fresh review pending
+- Authority：exact4 tracked docs/root paths + ignored scope-fix report；Task5 execution read-only；external actions blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -79,7 +79,7 @@
 | F180 | successor的link与dir-fsync状态曾重叠，crash linearization不唯一 | S1 | closed-reviewed `8322174f` / `0/0/0` | linked只证link+bytes；dir-fsynced是唯一durability点，其后consumed/Authority commit |
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
-| F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | plan-reviewed `a3f0ac3` / `0/0/0`；implementation fix active | core marker=null；candidate/final state绑定exact v1 marker；Authority null-project core且独立重建marker；Task4 exact13含service+test，累计8/9不变 |
+| F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | closed-reviewed `97a7237` / `0/0/0` | preprepare journal；candidate-last；状态/bitmap单调且pre-candidate drift fail closed；core null projection+exact v1 marker；累计exact8/9不变 |
 
 ## Current Decisions
 
@@ -161,20 +161,21 @@
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
+| D91 | 接受Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0` | 仅授权Task5 docs scope repair；fresh `0/0/0`前Task5 read-only；Task8.8 refreeze/external blocked |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12P Tasks 1–3 complete-reviewed；Task4 exact13 fix1 local TDD active。
+- Task11 complete；Task12P Tasks 1–4 complete-reviewed；Task5 scope-oracle repair candidate pending fresh no-context review。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task4 exact13 fix1 implementation。
+- Current phase：Task5 docs-only cumulative-scope oracle repair；Task5 execution read-only。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`reviewed Task4 exact13 local-only / all-external-actions-0`。
-- Next safe action：恢复stash `bb0dd0d`并按TDD闭合journal/marker。
+- Current authority：`Task4 final 97a7237 PASS bound; exact docs repair only / all-external-actions-0`。
+- Next safe action：对本次exact scope repair进行fresh no-context Spec/Plan review；PASS且C/H/M=`0/0/0`前不启动Task5。
 
 ## Historical provenance
 

@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0`；Task4 exact13 fix1 TDD authorized
-- Authorization：`Task4 exact13 local-only / all external actions blocked=0`
+- Current gate：Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0`；Task5 scope-oracle repair candidate awaiting fresh no-context review
+- Authorization：`docs-only scope repair exact4 tracked paths + ignored report；Task5 execution read-only / all external actions blocked=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：restore saved RED hash→add service RED→minimal journal/marker GREEN→fresh review
+- Next transition：fresh no-context review of this exact scope repair returns Spec/Plan PASS and C/H/M `0/0/0`；before that remain read-only
 
 ## Current design decisions
 
@@ -179,9 +179,9 @@
 
 ## Current Scope
 
-- In scope：reviewed Task4 exact13 local TDD；restore saved RED stash `bb0dd0d` exactly once。
-- Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
-- Selected work：preprepare journal/recovery + marker null projection/exact v1 Authority verification；run focused gates/review。
+- In scope：Task5 docs-only cumulative-scope oracle repair、root3、active successor implementation plan and ignored scope-fix report。
+- Read-only inputs：Task4 final `97a7237`/tree `1292cd50`、F183 docs repair `a3f0ac3`/tree `71105a7b`、active successor design、runtime/tests/evidence/starter/benchmark。
+- Selected work：repair the cumulative-scope oracle; no Task5 runtime/test command or external action. Fresh no-context Spec/Plan PASS and C/H/M `0/0/0` is required before Task5 execution.
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
