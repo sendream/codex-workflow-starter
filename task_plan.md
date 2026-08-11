@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`deferred`
-- Current gate：Task10 evidence `c92f701`/`a0a1931` fresh Spec/Quality PASS，Critical/Important=`0/0`；canonical review record收口中
-- Authorization：`task10-local-complete-reviewed / eligible-to-request-separate-push-authorization / push-not-authorized / external-actions-gate-blocked / model-calls=0`
+- Lifecycle state：`in_progress`
+- Current gate：Task11 exact non-force push完成；remote-derived clone fresh Spec/Quality PASS，Critical/Important=`0/0`；review record收口中
+- Authorization：`task11-complete-reviewed / remote-tip=bab4d8f / task12-readonly-preflight-only / task12-external-mutation-not-yet-authorized / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：push、Task11–15、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e4`但authority execution仍locked
-- Next transition：本地阶段到Task10 review record即收口；下一期须先取得单独push/外部授权，再处理Task11–15
+- Blocked：Task12 exact host/root/Authority packet与独立review前host mutation；Task13–15、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0
+- Next transition：提交Task11 remote review record；随后只读核定Task12 exact host/root/Authority facts与冻结接口可执行性
 
 ## Current design decisions
 
@@ -167,10 +167,10 @@
 
 ## Current Scope
 
-- In scope：Task10 canonical review JSON、root three和ignored report；evidence parent固定`c92f701`/`a0a1931`。
-- Read-only inputs：reviewed Task8.8 `a403161`、Task9 `25d0b3d`及Task10 exact-ten evidence package。
-- Selected implementation：物化fresh reviewer `0/0` canonical record→root validators→docs-only review commit→local STOP。
-- Out of scope：runtime/tests、starter、benchmark、push、Task11–15、host/Home、Authority/socket、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：Task11 canonical remote review JSON、root three和ignored report；remote source tip固定`bab4d8f`。
+- Read-only inputs：Task9 freeze、Task10 evidence/local review、remote-derived full clone与exact1972-object manifest。
+- Selected implementation：物化remote reviewer `0/0` record→root validators→docs-only commit→Task12 read-only preflight。
+- Out of scope：runtime/tests、starter、benchmark、再次push、Task12 mutation、host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
 
@@ -212,7 +212,7 @@
 | e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17 | validators plus final plan review PASS | none | none | block | design/plan reviewed；execution authority remains task-scoped |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；clean receipt845/842/3；LIVE=e4 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task9 + Task10 evidence review PASS；external blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；clean receipt845/842/3；LIVE=e4 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task11 remote tip/review PASS；Task12 mutation blocked |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
