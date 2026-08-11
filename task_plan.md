@@ -7,19 +7,19 @@
 | Risk Tier | high |
 | Impact Scope | external-system |
 | Template scale | compact |
-| Structural Index | not-needed; current work is bounded Transport Canary contract repair |
+| Structural Index | not-needed; current work is bounded clean-source evidence |
 
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task9 scope base `7534f46`/`99a4929` fresh Spec/Plan PASS `0/0/0`；七-selector freeze candidate已GREEN，等待exact commit fresh review
-- Authorization：`task9-local-implementation / task9-review-pending / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：Task9 freeze `25d0b3d`/`e6e5011` fresh Spec/Quality PASS `0/0/0`；Task10 clean-source evidence已生成，等待exact evidence commit独立复核
+- Authorization：`task9-complete-reviewed / task10-local-evidence / task10-review-pending / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task9 fresh exact-commit review前Task10；push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e4`但authority execution仍locked
-- Next transition：完成Task9 scope/static/root gates并commit；fresh `0/0/0` review后立即执行Task10
+- Blocked：Task10 independent source/evidence review前Task11；push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e4`但authority execution仍locked
+- Next transition：提交Task10 exact child evidence；fresh source/evidence `0/0` review后收口本地阶段，Task11–15留待下一期外部授权
 
 ## Current design decisions
 
@@ -190,7 +190,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | old Task8.8 `d6194a0` review was `0/0/0` | inspect authority for future Task9 after runtime-scope failure | evidence remains historical truthful but old baseline is `superseded-for-future-Task9` | permission-deny | no source switch/external action | e4-authority-source-closure | integration | old Git-object review plus Task9 failure evidence | historical-non-authorizing |
-| S-e4-downstream-preparation | local maintainer | reviewed Task8.7R-T and final Task8.8 | switch exact seven public selectors and freeze source/schedule/headers | exact-ten/full/security pass；`LIVE=e4` while authority execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | independent raw oracle + artifact gates | implementation-review-pending |
+| S-e4-downstream-preparation | local maintainer | reviewed Task8.7R-T and final Task8.8 | switch exact seven public selectors and freeze source/schedule/headers | exact-ten/full/security pass；`LIVE=e4` while authority execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | independent raw oracle + clean evidence | clean-evidence-review-pending |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -212,7 +212,7 @@
 | e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17 | validators plus final plan review PASS | none | none | block | design/plan reviewed；execution authority remains task-scoped |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；schedule40；two headers；LIVE=e4 | independent Git-object parser + fresh schedule/header rebuild | none | none | block | Task9 candidate GREEN；fresh exact-commit review pending |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；clean receipt845/842/3；LIVE=e4 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task9 reviewed；Task10 evidence review pending |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 

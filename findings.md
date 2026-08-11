@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task9 exact-ten/full/security GREEN，fresh review pending
-- Authority：Task9 local implementation；Task10+/external/model blocked/0；`LIVE=e4`、authority execution locked
+- 当前状态：e2 terminal；e3 historical-only/locked；Task9 `25d0b3d` review PASS；Task10 evidence review pending
+- Authority：Task10 local evidence only；Task11–15/external/model blocked/0；`LIVE=e4`、authority execution locked
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | closed / Task 1 independent max review PASS | `attempt_record_count` 与 `conservative_model_call_count` 已分离；Screen<=40、Generation<=41、per-slot attempt/replacement 和 crash recovery 均有机械负例 |
 | F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | closed / Task 1 independent max review PASS | packet issuer/public coordinator/live boundary 共享 earliest global lock；e3/e4 在 permit/ledger/Adapter/Popen 前拒绝；e3 永久 locked |
-| F112 | Task 9 若在 final source switch 前重算摘要，最后源码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | design-reviewed / future Task 9 | source eligibility switch 是最后源码编辑；随后从 post-switch tree 重算全部摘要，fixture 位于 runtime closure 外；full suite/compile/validators 后只 review post-switch commit |
+| F112 | Task 9 若在 final source switch 前重算摘要，最后源码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | closed / Task9+10 | switch为最后runtime/test edit；Task9 post-tree与Task10 detached raw/receipt均从`25d0b3d`重算 |
 | F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | closed | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/current lifecycle，snapshot complete；本轮新增downstream acceptance后17/17/17 |
 | F114 | 旧 Task 9 混合 source switch 与 deployed authority-state change，但 Task 1 lock/ledger closed schema 只接受 dormant/null anchor、无 active-state API，真实 different-UID Authority 又在 Task 12；因此 Task 9 不具备后者的安全前置与文件白名单 | S1 | closed in plan / Task 8.5 runtime implemented；Tasks 8.6/9/12–13 pending | 插入 local-only Task 8.5；Task 9 仅 source eligibility；Task 12 才发布 Authority state；Task 13/15 每 seam 固定验证且每 ledger transition 外部提交 |
 | F115 | 首版 Task 8.5 production publish/verify API 接受 caller-supplied `CompletionAuthority`，synthetic fake 可穿过同一入口，形成 self-authorizing seam | S1 | closed in implementation through `afa9f3b` | production API 不接受 Authority/UID/head/transport；内部固定 concrete client+pinned socket peer UID；private test seam 产物 `test_only=true` 且 production 恒拒绝；duck/subclass/fake/sameUID/caller-head 全部负测 |
@@ -161,21 +161,21 @@
 | D86 | 接受Task8.7R-T final `923efcc`/`3170af6` fresh Spec/Quality PASS `0/0/0` | 作为final Task8.8唯一raw Git-object source；旧`f67e6ef`与failed-review `99dd1f2`均必须拒绝 |
 | D87 | 接受scope base `1d1c850`/`9cf6172` fresh Spec/Plan PASS `0/0/0` | 只授权final Task8.8 exact-six local freeze；Task9仍等待artifact exact-commit review |
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
-| D89 | 接受reviewed Task9 scope base `7534f46`/`99a4929`并完成七selector final source freeze candidate | post closure `sha256:caa109…31f46`、selector digest `sha256:8f9677…26b31`；fresh exact-commit review前Task10仍blocked |
+| D89 | 接受Task9 `25d0b3d`/`e6e5011` fresh `0/0/0`并执行Task10 local clean evidence | binding `sha256:4afa3e…d852`、receipt845/842/3；review前push与Task11–15均blocked |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task9 local candidate已GREEN，fresh exact-commit review前Task10–15 remain blocked。
+- Task10 evidence已生成；fresh source/evidence review前Task11–15 remain blocked。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task9 implementation finalization / review pending。
+- Current phase：Task10 clean-source evidence / review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`Task9-local / Task10+-external blocked / model-calls-0`。
-- Next safe action：Task9 exact commit与fresh review；PASS后执行Task10。
+- Current authority：`Task10-local-evidence / Task11–15-external blocked / model-calls-0`。
+- Next safe action：Task10 exact child commit与fresh source/evidence review；PASS后本地收口。
 
 ## Historical provenance
 
