@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 full envelope `871/1F+1E/skip2` PASS but parser failed; docs repair pending fresh review
+- Current phase：Task12P local implementation closure complete/review-pending；pre-refreeze full envelope 871/1F+1E/skip2 parser accepted
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`exact4 tracked docs/root paths + ignored disposition report only；Task5 execution read-only / external actions=0`
+- Authorization：Task12P local closure complete / fresh current-source review only / no writes / external actions=0
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：docs review `0/0/0`→Task5 local resume/commit→fresh current-source review `0/0/0`（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit `0`→external
+- Next Action：fresh current-source review 0/0/0（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit 0→external
 
 ## Round 2 fix state
 
@@ -151,32 +151,32 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | review-pending docs-only Task5 pre-refreeze full-sentinel repair |
+| Current operation | Task12P local implementation complete / review-pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | Task4 final `97a7237` fresh PASS `0/0/0` + Task5 pre-refreeze full-gate brief |
-| Allowed write scope | not-needed |
+| Authorization source | reviewed Task5 brief; current-source review still required |
+| Allowed write scope | none |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Evidence audit FAIL: P01–P08 test-first chronology remains unrecoverable non-behavioral provenance debt. Fresh pre-refreeze
-full discovery is `871` / `1 failure + 1 error` / `skipped=2` / exit `1`: only the two exact stale-freeze sentinels are
-allowlisted, but the parser rejected the real ERROR header, deleted its `mktemp` log and did not short-circuit security/
-compile. Docs repair is pending; before fresh no-context PASS `0/0/0`, Task5 remains read-only and all external actions stay blocked/0.
+Evidence audit: original P01–P08 test-first chronology remains unrecoverable non-behavioral provenance debt. Retained
+pre-refreeze discovery is 871 / 1 failure + 1 error / skipped=2 / exit 1: only the two exact stale-freeze sentinels
+are allowlisted; the corrected short-discovery-ID parser passed and security/compile then passed. This is not all-green;
+current-source review, refreezes and a later unfiltered exit 0 remain required. External actions stay blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | docs review `0/0/0` only permits Task5 local resume/commit; fresh current-source review `0/0/0` with both sentinels disclosed precedes Task8.8 |
+| Authority source | Task5 closure is complete; fresh current-source review 0/0/0 with both sentinels disclosed precedes Task8.8 |
 | Run ID | `20260812-stage-d-e4-task5-prefreeze-full-gate-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task5 pre-refreeze full-gate review disposition |
+| Expires | consumed after fresh current-source implementation review |
 
 ## Isolated Reviewer
 
@@ -213,7 +213,7 @@ compile. Docs repair is pending; before fresh no-context PASS `0/0/0`, Task5 rem
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 pre-refreeze sentinel repair pending fresh review；external blocked |
+| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 local closure review-pending；external blocked |
 
 ## Historical review summary
 
@@ -316,7 +316,7 @@ compile. Docs repair is pending; before fresh no-context PASS `0/0/0`, Task5 rem
 ## Handoff
 
 - Current artifacts：Task8.8 `a403161` and four Task9 freezes remain historical inputs; a future Task12P source change requires one rebuilt chain。
-- Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
+- Current authority：Task12P local closure complete / fresh current-source review only / no writes；runtime refreeze and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：docs review `0/0/0`→Task5 local resume/commit→fresh current-source review `0/0/0`（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit `0`→external；third failure/sentinel drift/premature action STOP。
+- Next transition：fresh current-source review 0/0/0（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit 0→external；third failure/sentinel drift/premature action STOP。

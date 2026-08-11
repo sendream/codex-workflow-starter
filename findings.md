@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P1–4 complete-reviewed；P01–P08 provenance audit FAIL，unrecoverable debt deferred，amendment review pending
-- Authority：exact4 docs/root paths + ignored disposition report；Task5 read-only；external actions blocked=0
+- 当前状态：Task12P1–5 complete/review-pending；P01–P08 chronology debt deferred
+- Authority：Task12P closure complete / current-source review only / no writes / external=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -161,21 +161,21 @@
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
-| D91/f2 | parser FAIL/docs repair; docs0/0/0→Task5 resume/commit→source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | 871/1F+1E/s2; Task5 read-only |
+| D91/f2 | Task5 closure complete/review-pending; source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | pre-refreeze 871/1F+1E/s2 parser accepted; Task12–15/external blocked |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12P1–4 complete-reviewed；P01–P08 provenance debt amendment pending fresh review。
+- Task11 complete；Task12P1–5 local implementation complete/review-pending；P01–P08 provenance debt remains deferred。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task5 P01–P08 provenance disposition；Task5 execution read-only。
+- Current phase：Task12P local closure complete/review-pending；current-source review required。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`Task4 final 97a7237 PASS; provenance amendment only / all-external-actions-0`。
-- Next safe action：fresh no-context review本次provenance amendment；PASS且C/H/M=`0/0/0`前不启动Task5。
+- Current authority：Task12P closure complete / review only / no writes / external=0。
+- Next safe action：fresh no-context current-source review；Spec/Quality PASS且C/H/M=0/0/0并披露two sentinels后，才可开始Task8.8 refreeze。
 
 ## Historical provenance
 

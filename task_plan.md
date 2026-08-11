@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 pre-refreeze `871/1F+1E/skip2` parser failed and docs repair awaits fresh review
-- Authorization：`docs-only pre-refreeze full gate exact4 tracked paths + ignored report；Task5 read-only / all external actions blocked=0`
+- Current gate：Task12P local implementation closure complete / review-pending；pre-refreeze 871/1F+1E/skip2 sentinel parser accepted，fresh current-source review pending
+- Authorization：Task12P local closure complete / fresh current-source review only / no writes / external actions=0
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh no-context review of this exact amendment returns Spec/Plan PASS and C/H/M `0/0/0`；before that remain read-only
+- Next transition：fresh no-context current-source review returns Spec/Quality PASS and C/H/M 0/0/0 with the two pre-refreeze sentinels disclosed；then only Task8.8→Task9/10→Task11 rebuild/review
 
 ## Current design decisions
 
@@ -179,9 +179,9 @@
 
 ## Current Scope
 
-- In scope：Task5 P01–P08 docs-only provenance disposition、root3、active implementation plan and ignored disposition report。
+- In scope：Task5 P01–P08 retrospective disposition、cumulative local verification、root3 and ignored implementation report。
 - Read-only inputs：Task4 final `97a7237`、reviewed Task5 scope fix/fix1、active successor design、runtime/tests/evidence/starter/benchmark。
-- Selected work：defer unrecoverable test-first chronology as non-behavioral provenance debt under the user's explicit nonessential-blockers-next-phase directive; require closed retrospective regression-kills, no Task5 execution. Fresh no-context Spec/Plan PASS and C/H/M `0/0/0` remains required.
+- Selected work：retrospective regression-kills、focused/security/compile、pre-refreeze full-sentinel parser、dual-base scope and workflow closure complete; original test-first chronology remains deferred provenance debt. Current-source review is required before any refreeze or external action.
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
