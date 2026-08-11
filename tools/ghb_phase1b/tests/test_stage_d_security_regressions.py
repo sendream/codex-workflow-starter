@@ -14,12 +14,12 @@ from unittest import mock
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
     authorization_scope_digest,
-    validate_authorization_packet,
+    validate_historical_e3_authorization_packet_v1,
 )
 from tools.ghb_phase1b.codex_bridge import BridgeError, validate_live_bridge_argv
 from tools.ghb_phase1b.codex_bridge import digest_codex_home
 from tools.ghb_phase1b.auth_metadata import read_auth_metadata
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import build_historical_e3_auth_route_contract_v1
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
     verify_authority_deployment_evidence,
@@ -27,7 +27,7 @@ from tools.ghb_phase1b.authority_deployment import (
 from tools.ghb_phase1b.manifest import (
     ManifestError,
     canonical_runtime_artifact_digest,
-    validate_manifest,
+    validate_historical_e3_manifest_v1,
     validate_runtime_artifacts,
 )
 from tools.ghb_phase1b.generation_contract import SUCCESSOR_SOL_HIGH_GENERATION
@@ -39,7 +39,7 @@ from tools.ghb_phase1b.live_boundary import (
     LiveBoundaryError,
     LiveRunPermit,
     consume_live_permit,
-    validate_live_boundary,
+    validate_historical_e3_live_boundary_v1,
     _PERMIT_SEAL,
     _canonical_digest,
 )
@@ -292,7 +292,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         self.assertNotEqual(original_home_digest, mutated_home_digest)
 
         packet = _live_packet()
-        route = build_auth_route_contract(
+        route = build_historical_e3_auth_route_contract_v1(
             provider_id="openai",
             endpoint_contract_digest=str(packet["endpoint_digest"]),
             auth_metadata=original_metadata,
@@ -430,9 +430,9 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         packet["authorization_scope_digest"] = authorization_scope_digest(packet)
 
         with mock.patch("tools.ghb_phase1b.codex_bridge.subprocess.Popen") as popen:
-            manifest = validate_manifest(_manifest(packet))
-            authorized = validate_authorization_packet(packet)
-            boundary = validate_live_boundary(
+            manifest = validate_historical_e3_manifest_v1(_manifest(packet))
+            authorized = validate_historical_e3_authorization_packet_v1(packet)
+            boundary = validate_historical_e3_live_boundary_v1(
                 manifest=manifest,
                 authorization_packet=authorized,
                 adapter_argv=tuple(authorized["approved_argv"]),
@@ -557,18 +557,18 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         def manifest_mutation() -> None:
             value = dict(manifest)
             value["auth_route_contract_digest"] = "sha256:" + "0" * 64
-            validate_manifest(value)
+            validate_historical_e3_manifest_v1(value)
 
         def authorization_mutation() -> None:
             value = json.loads(json.dumps(packet))
             value["auth_route_contract_digest"] = "sha256:" + "0" * 64
             value["authorization_scope_digest"] = authorization_scope_digest(value)
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
         def boundary_mutation() -> None:
             argv = list(packet["approved_argv"])
             argv[argv.index("--path-enforced") + 1] = "true"
-            validate_live_boundary(
+            validate_historical_e3_live_boundary_v1(
                 manifest=manifest,
                 authorization_packet=packet,
                 adapter_argv=argv,
@@ -669,8 +669,8 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         ):
             materials = validate_materials_draft(_valid_e3_materials())
         packet = _packet()
-        manifest = validate_manifest(_manifest(packet))
-        boundary = validate_live_boundary(
+        manifest = validate_historical_e3_manifest_v1(_manifest(packet))
+        boundary = validate_historical_e3_live_boundary_v1(
             manifest=manifest,
             authorization_packet=packet,
             adapter_argv=tuple(packet["approved_argv"]),
@@ -682,7 +682,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             {
                 "materials": materials,
                 "manifest": manifest,
-                "authorization": validate_authorization_packet(packet),
+                "authorization": validate_historical_e3_authorization_packet_v1(packet),
                 "boundary": boundary,
                 "auth_metadata": auth_metadata,
             },
@@ -717,7 +717,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         value["authorization_expires_at_utc"] = "2020-01-02T00:00:00Z"
         value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_future_canary_authorization_is_rejected(self) -> None:
         value = _packet()
@@ -725,14 +725,14 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         value["authorization_expires_at_utc"] = "2099-01-02T00:00:00Z"
         value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_endpoint_url_or_token_shape_is_rejected(self) -> None:
         value = _packet()
         value["endpoint"] = "https://api.example.test/v1?api_key=secret"
         value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_available_epoch_cannot_use_unavailable_sentinel(self) -> None:
         value = _packet()
@@ -743,13 +743,13 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         }
         value["authorization_scope_digest"] = authorization_scope_digest(value)
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_authorization_requires_outer_executable_digest(self) -> None:
         value = _packet()
         value.pop("outer_executable_digest")
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_runtime_artifact_protocol_is_authoritative(self) -> None:
         value = _packet()
@@ -805,7 +805,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             AuthorizationError,
             "^authorization packet must target historical e3 Sol/high$",
         ):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
         route_builder.assert_not_called()
 
     def test_historical_e2_receipt_alone_cannot_be_an_e3_predecessor(self) -> None:
@@ -817,7 +817,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(
             AuthorizationError, "^Canary authorization cannot have predecessor evidence$"
         ):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_historical_e2_attestation_alone_cannot_be_an_e3_predecessor(self) -> None:
         report, _termination = self._historical_e2_chain()
@@ -831,7 +831,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(
             AuthorizationError, "^Canary authorization cannot have predecessor evidence$"
         ):
-            validate_authorization_packet(value)
+            validate_historical_e3_authorization_packet_v1(value)
 
     def test_historical_e2_report_parses_but_live_authorization_denies_e2(self) -> None:
         report, termination = self._historical_e2_chain()
@@ -843,7 +843,7 @@ class StageDSecurityRegressionTests(unittest.TestCase):
         live_packet["replay_registry_path"] = "/tmp/new-e2-root/replay.used"
         live_packet["authorization_scope_digest"] = authorization_scope_digest(live_packet)
         with self.assertRaises(AuthorizationError):
-            validate_authorization_packet(live_packet)
+            validate_historical_e3_authorization_packet_v1(live_packet)
 
     def test_live_nonce_replay_is_rejected_after_in_process_state_is_lost(self) -> None:
         import tools.ghb_phase1b.live_boundary as live_boundary

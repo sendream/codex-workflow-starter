@@ -123,6 +123,9 @@ class AuthRouteTests(unittest.TestCase):
         from tools.ghb_phase1b import generation_contract as generation_module
         from tools.ghb_phase1b import live_boundary as boundary_module
         from tools.ghb_phase1b import manifest as manifest_module
+        from tools.ghb_phase1b.tests import (
+            test_stage_d_security_regressions as security_regression_module,
+        )
 
         symbols = (
             (
@@ -225,7 +228,7 @@ class AuthRouteTests(unittest.TestCase):
                 "tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_historical_boundary_ignores_all_public_aliases_and_rejects_e4_schema",
                 "tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_historical_screen_runner_remains_locked_when_public_runner_moves",
                 "tools.ghb_phase1b.tests.test_adapter.AdapterTests.test_historical_adapter_fixture_ignores_public_route_builder_poison",
-                "tools.ghb_phase1b.tests.test_codex_bridge.CodexBridgeTests.test_historical_bridge_fixture_ignores_public_route_builder_poison",
+                "tools.ghb_phase1b.tests.test_codex_bridge.CodexBridgeTests.test_live_bridge_rebuild_uses_exact_historical_builder_not_public_alias",
                 "tools.ghb_phase1b.tests.test_e4_phase_security_mutations.E4PhaseSecurityMutationTests.test_historical_issuer_uses_exact_validator_under_public_alias_poison",
                 "tools.ghb_phase1b.tests.test_egress_guard.EgressGuardTests.test_historical_guard_ignores_public_route_validator_poison",
                 "tools.ghb_phase1b.tests.test_external_execution_lock.ExternalExecutionLockTests.test_issuer_lock_precedes_exact_historical_validator_after_public_alias_moves",
@@ -233,6 +236,7 @@ class AuthRouteTests(unittest.TestCase):
                 "tools.ghb_phase1b.tests.test_materials.MaterialsTests.test_historical_materials_ignore_public_route_validator_poison",
                 "tools.ghb_phase1b.tests.test_readiness_manifest.ReadinessManifestTests.test_current_v2_validation_is_literal_e3_when_live_selector_moves",
                 "tools.ghb_phase1b.tests.test_route_readiness.RouteReadinessTests.test_historical_readiness_builder_ignores_live_and_public_route_aliases",
+                "tools.ghb_phase1b.tests.test_stage_d_security_regressions.StageDSecurityRegressionTests.test_complete_e3_route_flows_from_materials_through_the_bridge_validator_without_spawn",
             )
             import io
 
@@ -256,6 +260,13 @@ class AuthRouteTests(unittest.TestCase):
                 coordinator_module,
                 "run_screen",
                 coordinator_module.run_e4_downstream_candidate_v3,
+            ), mock.patch.multiple(
+                security_regression_module,
+                build_auth_route_contract=route_module.build_e4_auth_route_contract_v2,
+                validate_authorization_packet=authorization_module.validate_e4_authorization_packet_v2,
+                validate_manifest=manifest_module.validate_e4_manifest_v2,
+                validate_live_boundary=boundary_module.validate_e4_boundary_candidate_v2,
+                create=True,
             ):
                 stream = io.StringIO()
                 result = unittest.TextTestRunner(stream=stream, verbosity=0).run(

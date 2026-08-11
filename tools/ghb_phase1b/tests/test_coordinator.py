@@ -71,7 +71,11 @@ def fake_adapter(result: AgentRun | None = None) -> ZeroModelFakeAdapter:
 
 
 def manifest() -> dict[str, object]:
-    return {"suite_generation": "ghb-calibration-v2-g10", "trial_cap": 120}
+    return {
+        "suite_generation": "ghb-calibration-v2-g10",
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+        "trial_cap": 120,
+    }
 
 
 def projection(_trial: object, _workspace: Path) -> bytes:
@@ -123,6 +127,60 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
 
 
 class CoordinatorTests(unittest.TestCase):
+    def test_historical_screen_runner_rejects_non_e3_before_any_effect(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        invalid_cases = (
+            ("e4", "ghb-stage-d-g10-gpt-5p6-sol-high-e4", False),
+            ("missing", None, True),
+            ("wrong-type", 3, False),
+        )
+        for name, generation, missing in invalid_cases:
+            value = manifest()
+            if missing:
+                value.pop("experiment_generation")
+            else:
+                value["experiment_generation"] = generation
+            adapter = fake_adapter()
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as raw, mock.patch.object(
+                coordinator_module, "_adapter_boundary"
+            ) as boundary, mock.patch.object(
+                coordinator_module, "_run_schedule", return_value={}
+            ) as schedule, mock.patch(
+                "tools.ghb_phase1b.adapter.subprocess.Popen"
+            ) as popen, mock.patch(
+                "tools.ghb_phase1b.egress_guard.socket.socket"
+            ) as socket_factory, mock.patch(
+                "tools.ghb_phase1b.codex_bridge.run_codex_bridge"
+            ) as provider:
+                root = Path(raw)
+                with self.assertRaisesRegex(
+                    CoordinatorError,
+                    "^historical Screen requires exact e3 generation$",
+                ):
+                    run_screen(manifest=value, adapter=adapter, output_root=root)
+                self.assertEqual(boundary.call_count, 0)
+                self.assertEqual(schedule.call_count, 0)
+                self.assertEqual(adapter.calls, [])
+                self.assertEqual(popen.call_count, 0)
+                self.assertEqual(socket_factory.call_count, 0)
+                self.assertEqual(provider.call_count, 0)
+                self.assertFalse((root / "screen").exists())
+
+        adapter = fake_adapter()
+        expected = {"historical_e3": True}
+        with tempfile.TemporaryDirectory() as raw, mock.patch.object(
+            coordinator_module, "_adapter_boundary", return_value=None
+        ) as boundary, mock.patch.object(
+            coordinator_module, "_run_schedule", return_value=expected
+        ) as schedule:
+            result = run_screen(
+                manifest=manifest(), adapter=adapter, output_root=Path(raw)
+            )
+        self.assertEqual(result, expected)
+        self.assertEqual(boundary.call_count, 1)
+        self.assertEqual(schedule.call_count, 1)
+
     def test_historical_screen_runner_remains_locked_when_public_runner_moves(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 

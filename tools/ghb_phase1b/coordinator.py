@@ -61,6 +61,7 @@ from .transport_canary import (
     load_transport_canary_receipt,
 )
 from .manifest import ManifestError, validate_historical_e3_manifest_v1
+from .generation_contract import E3_SOL_HIGH_GENERATION
 from .external_execution_lock import (
     assert_generation_execution_allowed,
     callback_free_generation,
@@ -923,6 +924,11 @@ def run_historical_e3_screen_locked_v1(
     source_root: Path | None = None,
     transport_canary_report: object = None,
 ) -> Mapping[str, object]:
+    if (
+        type(manifest.get("experiment_generation")) is not str
+        or manifest.get("experiment_generation") != E3_SOL_HIGH_GENERATION
+    ):
+        raise CoordinatorError("historical Screen requires exact e3 generation")
     if type(adapter) is AuthorizedCommandAdapter:
         generation = (
             live_permit.boundary.get("experiment_generation")

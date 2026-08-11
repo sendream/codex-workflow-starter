@@ -1170,7 +1170,13 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                     coordinator,
                     "_validate_manifest",
                     lambda: coordinator.run_historical_e3_screen_locked_v1(
-                        manifest={}, adapter=object(), output_root=root
+                        manifest={
+                            "experiment_generation": (
+                                "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+                            )
+                        },
+                        adapter=object(),
+                        output_root=root,
                     ),
                     coordinator.CoordinatorError,
                     lambda: coordinator.run_formal(

@@ -166,24 +166,34 @@ else:
 
 
 class CodexBridgeTests(unittest.TestCase):
-    def test_historical_bridge_fixture_ignores_public_route_builder_poison(self) -> None:
-        from tools.ghb_phase1b import auth_route as route_module
+    def test_live_bridge_rebuild_uses_exact_historical_builder_not_public_alias(self) -> None:
+        from tools.ghb_phase1b import codex_bridge as bridge_module
 
-        historical = getattr(
-            route_module, "build_historical_e3_auth_route_contract_v1", None
+        argv, _ = self._closed_live_argv()
+        with mock.patch.object(
+            bridge_module,
+            "build_auth_route_contract",
+            side_effect=AssertionError(
+                "production live bridge called mutable public route builder"
+            ),
+            create=True,
+        ) as public_builder, mock.patch.object(
+            bridge_module,
+            "build_historical_e3_auth_route_contract_v1",
+            wraps=build_historical_e3_auth_route_contract_v1,
+        ) as historical_builder:
+            runtime = bridge_module.validate_live_bridge_argv(
+                argv,
+                approved_executable=str(argv[0]),
+                expected_entrypoint=Path(argv[1]),
+            )
+
+        self.assertEqual(
+            runtime.experiment_generation,
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
         )
-        self.assertTrue(callable(historical), "missing exact historical route builder")
-        with mock.patch.dict(
-            _route_contract.__globals__,
-            {
-                "build_auth_route_contract": mock.Mock(
-                    side_effect=AssertionError("historical bridge fixture called public route builder")
-                ),
-                "build_historical_e3_auth_route_contract_v1": historical,
-            },
-        ):
-            route = _route_contract("sha256:" + "2" * 64)
-        self.assertEqual(route["experiment_generation"], "ghb-stage-d-g10-gpt-5p6-sol-high-e3")
+        public_builder.assert_not_called()
+        self.assertEqual(historical_builder.call_count, 1)
 
     def test_e4_bridge_candidate_is_validation_only(self) -> None:
         route = _route_contract("sha256:" + "2" * 64)
