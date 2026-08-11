@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：`99dd1f2` review `1/1/1`；fix round1本地203/focused613/full837/security50 PASS，fresh rereview pending
+- Current phase：Task8.7R-T exact `923efcc` fresh PASS `0/0/0`；final Task8.8 docs-only scope-base preparation
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.7r-t-local-tdd=true / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
-- Runtime/starter/benchmark changes：Task8.7R-T exact bounded production/tests authorized；starter/benchmark zero
+- Authorization：`task8.8-scope-base-docs-only=true / task8.8-artifact=false / task9-task10-runtime=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark changes：scope-base必须全部zero diff
 - Provider/model calls：0
-- Next Action：提交candidate→一次fresh review；PASS后final Task8.8一次→Task9/10
+- Next Action：exact root3 scope-base commit→read-only review→final Task8.8一次→Task9/10
 
 ## Round 2 fix state
 
@@ -140,7 +140,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Task8.7R-T fix local gates PASS（affected203、focused613、full837 skip2、security50）；fresh fix review前后续阻塞。
+- Current：Task8.7R-T `923efcc` fresh PASS `0/0/0`；只授权root3 scope-base preparation。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -150,16 +150,16 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task8.7R-T implementation review handoff |
+| Current operation | final Task8.8 docs-only scope-base preparation |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
 | Authorization source | user continuation + `d9c58e6` review no C/H；non-load-bearing M explicitly deferred |
-| Allowed write scope | exact lower-bound 4 production + 6 tests；named RED expansion only inside18/23；root three；ignored implementation report |
+| Allowed write scope | root three；ignored scope-base report |
 | Prohibited actions | other runtime/tests without named RED、freeze artifacts、Task8.8/9/10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task8.7R-T implementation review；final Task8.8仅在fresh review PASS后启动。
+本边界只授权docs-only scope-base；Task8.8 artifact仅在exact scope-base fresh review PASS后启动。
 
 ## Reviewer Start Authority
 
@@ -322,7 +322,7 @@
 ## Handoff
 
 - Current artifacts：Task8.8 v3 `d3081a8`/`86a180e` closure remains historical/non-authorizing；invalid Task9 patches are diagnostic only。
-- Current authority：Task8.7R-T implementation review pending；final Task8.8、Task9/10+及external/model/live actions blocked/0。
+- Current authority：final Task8.8 docs-only scope-base；artifact、Task9/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact candidate→fresh review；随后只重建一次final Task8.8并直达Task9/10。
+- Next transition：root3 scope-base→fresh review；随后只重建一次final Task8.8并直达Task9/10。

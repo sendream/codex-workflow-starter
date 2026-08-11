@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：`99dd1f2` fresh review FAIL `1/1/1`；三项已RED→GREEN，fix child local gates PASS、fresh fix review pending
-- Authorization：`task8.7r-t-implementation-review-pending / historical-task8.8-task9-scope-non-authorizing / task9-task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：Task8.7R-T exact `923efcc` fresh Spec/Quality PASS、C/H/M=`0/0/0`；final Task8.8 docs-only scope-base preparation authorized
+- Authorization：`task8.8-scope-base-docs-only / task8.8-artifact-runtime-authorized=false / task9-task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.7R-T implementation fresh review前final Task8.8；随后Task9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
-- Next transition：提交exact implementation candidate并做一次fresh no-context review；PASS后只重建一次final Task8.8，随后Task9/10
+- Blocked：scope-base fresh review前Task8.8 artifact；随后Task9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
+- Next transition：仅root three创建final Task8.8 docs-only scope base并做read-only review；PASS后立即重冻7+4 closure
 
 ## Current design decisions
 
@@ -167,7 +167,7 @@
 
 ## Current Scope
 
-- In scope：Task8.7R-T累计7 production+8 tests；review RED扩入`authority_deployment.py/execution_ledger.py/test_authority_deployment.py`，仍在18/23 ceiling；root three与ignored report同步。
+- In scope：仅root three机械切换为final Task8.8 scope-base pending；Task8.7R-T reviewed tree、全部runtime/tests/artifact/plan/spec/starter/benchmark零改。
 - Read-only inputs：clean `d9c58e6`/`b25f679`；invalid Task9 patches仅作diagnostic；reviewed exact interfaces/TDD oracle为唯一需求源。
 - Selected implementation：tests-first RED→minimal real historical e3/v2 + sealed e4/v3 path→focused/full/security/static→one fresh implementation review。
 - Out of scope：其余runtime/tests（除named failing RED在18/23 ceiling内扩张）、final Task8.8/Task9/10+、starter、benchmark、push、host/Home、Authority/socket、permit issuance、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
