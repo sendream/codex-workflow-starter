@@ -2,11 +2,12 @@
 
 **Date:** 2026-08-09
 
-**Status:** Fresh Task9 public-selector conflict review against clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` /
-tree `7ab3b9147b7751f5c64f933774a26758c05c95f2` is Spec/Plan FAIL、Critical/High/Medium=`1/2/0`。Earlier
-Task8.7R、replacement Task8.8 `bc6689c`/`dcd81def` and Task9 scope base remain truthful historical provenance but
-are superseded/non-authorizing for future Task9. Current gate is exact-seven docs-only reopened Task8.7R
-compatibility planning and fresh exact-commit review `0/0/0`；runtime/tests unauthorized、`LIVE=e3`，and new
+**Status:** The first reopened Task8.7R plan candidate `b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff` / tree
+`2bd64173460742d2f2c176e93cb957d427838321` received independent Spec/Plan FAIL、
+Critical/High/Medium=`0/3/0`。Every earlier Task8.7R/Task8.8/scope-base identity is truthful historical provenance
+only and is superseded/non-authorizing for recovery or future Task9. Future implementation/review/raw-object/
+docs-chain/scope-base identities are parameters bound only after their own independent review. Current gate is the
+cumulative exact-seven docs-only fix and fresh exact-commit review `0/0/0`；runtime/tests unauthorized、`LIVE=e3`，and new
 Task8.8/new Task9 scope/Task9 runtime/Task10+/external execution/model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
@@ -644,12 +645,23 @@ may accept both generations.
 Behavioral TDD poisons/rebinds every public alias and `LIVE`, rather than grepping source: historical fixtures pass
 only historical APIs、e4 fixtures only e4 APIs、opposite generations reject；historical callers hit neither public nor
 e4 spies，e4 callers hit no historical spy. A signature/schema matrix covers each incompatible callable. Future
-selector simulation rebinds all public symbols to the exact Task9 targets in memory and runs the complete focused
-caller matrix without editing selectors on disk. Exact order is docs review→historical-LIVE/readiness RED→matrix,
+selector simulation consumes this exact Auth Route source→target list rather than inferring targets:
+`AUTH_ROUTE_RECORD_TYPE -> _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE`；
+`AUTH_ROUTE_CONTRACT_ID -> _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID`；
+`AUTH_ROUTE_EXPERIMENT_GENERATION -> _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION`；
+`build_auth_route_contract -> build_e4_auth_route_contract_v2`；
+`validate_auth_route_contract -> validate_e4_auth_route_contract_v2`。It rebinds all remaining public symbols to
+the exact Task9 targets in memory and runs the complete focused caller matrix without editing selectors on disk.
+Exact order is docs review→historical-LIVE/readiness RED→matrix,
 poisoning and selector-simulation RED→minimal historical functions/caller migration GREEN→focused23/full/security47/
-compile/diff/exact-scope/side-effect-zero→fresh implementation review `0/0/0`.
+compile/diff/exact-scope/side-effect-zero→fresh implementation review `0/0/0`. Its executable scope relation is
+exact production lower bound 11 ⊆ changed production ⊆ historical ceiling 18 and exact test lower bound 14 ⊆
+changed tests ⊆ historical ceiling 23. Every changed runtime/test path requires a named failing RED record in the
+ignored implementation report；all other runtime/tests and forbidden paths are zero diff. The historical Task8.7
+`changed == 18+23` equality oracle is forbidden for reopened Task8.7R.
 
-New Task 8.8 不再迁移 runtime。它从 reopened Task8.7R exact reviewed implementation tree 重建 11 owners，并创建 runtime
+New Task 8.8 不再迁移 runtime。它只从未来 reopened Task8.7R independently reviewed implementation commit/tree
+参数重建 11 owners，并创建 runtime
 closure 外、无 commit/tree identity 的 closed baseline artifact：top-level exact
 `record_type,schema_version,protocol_closure_record,protocol_closure_digest,immutable_owner_paths,selector_owner_paths`；
 type `stage_d_e4_downstream_protocol_baseline_v1`、version `1`，两组 path 分别是上节 exact 8 和 3。
@@ -659,8 +671,8 @@ GREEN/lock/Formal/side-effects=0 并返回 `0/0/0`。Implementation changed-path
 `test_frozen_inputs.py`、closure artifact、root three。Only a named independent production-invariant RED that still
 fails after the artifact is generated may add `frozen_inputs.py` as conditional exact sixth；no-op、comment-only、
 whitespace-only、format-only or metadata-only production edits are forbidden。The eventual Task8.8 commit must have
-the fresh-reviewed docs-only scope base as its exact direct parent；the artifact evidence identity remains the exact
-Task8.7R reviewed commit/tree. 旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
+the future independently reviewed docs-only scope base as its exact direct parent；the artifact evidence identity
+remains that same future Task8.7R reviewed commit/tree. 旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
 `32cdbb6978ecb600d5e84bec548a1c381e7ed679` 以及 replacement `bc6689c`/`dcd81def` 均明确为
 `superseded-for-future-Task9 / historical-retained`；fresh conflict does not rewrite their historical PASS，因为
 需要修复的 `adapter.py`、`transport_canary.py` 都是其八个 immutable owners；旧
@@ -668,8 +680,12 @@ Task8.7R reviewed commit/tree. 旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
 
 Task 9 的 final runtime selector-owner files 仍 exact 为 `generation_contract.py`、`auth_route.py`、
 `authorization.py`、`manifest.py`、`live_boundary.py`、`coordinator.py`，但 final mapping 不再含糊：
-`LIVE_SOL_HIGH_GENERATION=E4_SOL_HIGH_GENERATION`；auth-route public three constants plus
-`build_auth_route_contract`/`validate_auth_route_contract` point to exact e4/v2 targets；
+`LIVE_SOL_HIGH_GENERATION=E4_SOL_HIGH_GENERATION`；Auth Route exact five mappings are
+`AUTH_ROUTE_RECORD_TYPE -> _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE`、
+`AUTH_ROUTE_CONTRACT_ID -> _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID`、
+`AUTH_ROUTE_EXPERIMENT_GENERATION -> _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION`、
+`build_auth_route_contract -> build_e4_auth_route_contract_v2`、
+`validate_auth_route_contract -> validate_e4_auth_route_contract_v2`；
 `validate_authorization_packet=validate_e4_authorization_packet_v2`；
 `validate_manifest=validate_e4_manifest_v2`；`validate_live_boundary=validate_e4_boundary_candidate_v2`；
 `run_screen=run_e4_downstream_candidate_v3`。该 mapping 故意改变 public signatures；此前所有 historical/non-current
@@ -1451,10 +1467,10 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-Task8.7/old Task8.7R/Task8.8 的历史成功证据不重写；fresh Task9 selector conflict review at
-`83bedc4`/`7ab3b914` is Spec/Plan FAIL、Critical/High/Medium=`1/2/0`。`9e552f6`/`c813880`、
-`bc6689c`/`dcd81def` and `83bedc4`/`7ab3b914` are truthful historical but non-authorizing for future Task9。
-当前只准备 exact-seven tracked-doc reopened Task8.7R compatibility plan并等待 fresh exact-commit Spec/Plan
+Task8.7/old Task8.7R/Task8.8 的历史成功证据不重写；first reopened plan candidate `b4c0f9b`/`2bd6417`
+independent review is Spec/Plan FAIL、Critical/High/Medium=`0/3/0`。All older concrete identities are truthful
+historical/non-authorizing；future Task8.7R/Task8.8/Task9 authority uses only future independently reviewed identity
+parameters。当前只准备 cumulative exact-seven tracked-doc finding fix并等待 fresh exact-commit Spec/Plan
 `0/0/0` review；runtime/tests、new Task8.8、new Task9 scope、Task9 runtime、Task10+ 与所有 push、host/Home、
 Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
 

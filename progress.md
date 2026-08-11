@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：fresh Task9 selector conflict `FAIL 1/2/0`；reopened Task8.7R docs-only compatibility plan/review pending
+- Current phase：first reopened Task8.7R plan `b4c0f9b`/`2bd6417` independent review `FAIL 0/3/0`；docs-only finding fix/review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`task8.7r-docs-repair-authorized=true / task8.7r-docs-review-pending=true / task8.7r-runtime-authorized=false / new-task8.8-authorized=false / new-task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
 - Runtime/spec/starter/benchmark changes：runtime/tests/Task8.8 artifact/starter/benchmark none；current tracked scope exact-seven docs only
 - Provider/model calls：0
-- Next Action：提交fixed clean input sole-parent的exact-seven docs-only plan，等待该exact commit/tree fresh context-isolated Spec/Plan `0/0/0` review；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+/external/model保持blocked/0
+- Next Action：以`b4c0f9b`为sole parent提交cumulative exact-seven docs-only fix，等待该exact commit/tree fresh context-isolated Spec/Plan `0/0/0` review；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+/external/model保持blocked/0
 
 ## Round 2 fix state
 
@@ -22,6 +22,8 @@
 - H5：fresh Task9 direct-rebinding evidence是`183/3F+112E`，independent selector conflict review为`1/2/0`；
   exact historical symbols、callable signature/schema matrix、all-public-alias+LIVE poisoning、non-paired caller
   migration和future-selector simulation已成为reopened Task8.7R load-bearing gates。
+- H6：first reopened plan review `0/3/0`要求future identities全部参数化、Auth Route exact-five mapping逐项固定，
+  并以11⊆changed-prod⊆18、14⊆changed-tests⊆23 plus every-path named failing RED替代旧Task8.7 exact41 equality。
 - Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
   Authority state release，Task 13/15 per-seam fixed verification/per-ledger-transition external commit。
 - Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
@@ -123,12 +125,14 @@
 - Fresh Task9 runtime-v2 pre-switch diagnostic at clean `83bedc4`/`7ab3b914` preserved patch SHA-256
   `d23a8d3c…906f` and report SHA-256 `0560081e…d2f2`；exact-nine RED `190/8F+11E`、in-memory direct mapping
   `183/3F+112E`。Independent verdict `FAIL 1/2/0` reopened Task8.7R；production/artifacts/external actions stayed zero。
+- First reopened Task8.7R plan candidate `b4c0f9b`/`2bd6417` received independent Spec/Plan FAIL、C/H/M=`0/3/0`；
+  main Codex accepted all three findings and authorized only this docs fix；runtime/artifacts/external actions stayed zero。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：历史证据保留；reopened Task8.7R docs review pending，runtime unauthorized。
+- e4：历史证据保留；reopened Task8.7R finding-fix review pending，runtime unauthorized。
 - Task8.7R：`9e552f6`/`c813880`、replacement Task8.8 `bc6689c`/`dcd81def`与scope base `83bedc4`/`7ab3b914`均truthful historical/non-authorizing；new Task8.8/new Task9 scope/Task9 runtime与Task10–15顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
@@ -139,10 +143,10 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | reopened Task8.7R docs-only exact-seven selector-compatibility plan repair |
+| Current operation | reopened Task8.7R docs-only cumulative exact-seven finding fix |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | explicit controller task plus fresh Task9 selector-conflict verdict `1/2/0` at clean `83bedc4`/`7ab3b914` |
+| Authorization source | explicit controller fix task plus first reopened plan verdict `0/3/0` at `b4c0f9b`/`2bd6417` |
 | Allowed write scope | exact-seven tracked docs：new conflict review、Task8.8 review summary、active plan/spec、root three；ignored regenerated briefs/ledger/report handoff |
 | Prohibited actions | runtime/tests/Task8.8 artifact/Task9 artifacts、starter、benchmark、external-write、push、authority、model-call |
 | Finding disposition policy | implementation-approved |
@@ -169,9 +173,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | exact-seven docs-only candidate must receive fresh exact-commit Spec/Plan and C/H/M review before Task8.7R runtime |
+| Reason | cumulative exact-seven docs-only fix must receive fresh exact-commit Spec/Plan and C/H/M review before Task8.7R runtime |
 | Authorization scope | task |
-| Authorization source | fresh selector conflict verdict plus explicit docs-only repair task |
+| Authorization source | independent `0/3/0` plan verdict plus explicit docs-only fix task |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -188,7 +192,7 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `83bedc4`；exact-seven docs；six historical signatures、11/14 lower bounds、poison/simulation、future mapping；all runtime/artifact/starter/benchmark zero diff；later/external/model blocked/0 |
+| Review focus | exact parent `b4c0f9b`；cumulative exact-seven docs；future identities parameterized、Auth Route exact-five、11⊆changed⊆18 and 14⊆changed⊆23 plus named failing RED；all runtime/artifact/starter/benchmark zero diff；later/external/model blocked/0 |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
@@ -198,7 +202,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task9 selector conflict reviewer | assessment-only | clean `83bedc4`/`7ab3b914`；patch/report hashes bound | signatures/schemas、LIVE independence、non-paired caller graph | Spec/Plan FAIL；C/H/M=`1/2/0` | accepted | main Codex accepted findings and reopened docs only；no runtime until new exact plan review `0/0/0` |
+| Fresh reopened plan reviewer | assessment-only | exact `b4c0f9b`/`2bd6417` | identity authority、Auth Route mapping、executable reopened scope oracle | Spec/Plan FAIL；C/H/M=`0/3/0` | accepted | main Codex accepted findings and authorized docs fix only；no runtime until this exact fix review `0/0/0` |
 
 ## Historical review summary
 
@@ -299,12 +303,13 @@
 - Replacement Task8.8 final local gates：exact-env frozen32(skip1)、named independent1、focused6、full809(skip2)、security47、literal11 raw `100644 blob`、8+3、historical rejection、nested mutation、recursive identity、LIVE=e3、production/forbidden diff0、traceability17/17/17、focused root validators、root-state与`--all` self-check全部PASS；side effects/actions=0。
 - Replacement Task8.8 independent review：exact `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`，Spec/Quality PASS、C/H/M=`0/0/0`、findings none；package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
 - Fresh Task9 selector conflict review：clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / `7ab3b9147b7751f5c64f933774a26758c05c95f2`；patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；Spec/Plan FAIL、C/H/M=`1/2/0`；production/artifacts/external actions=0。只授权本docs repair。
+- First reopened plan review：exact `b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff` / `2bd64173460742d2f2c176e93cb957d427838321`；Spec/Plan FAIL、C/H/M=`0/3/0`；只授权本finding fix。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：Task8.6、Task8.7、old Task8.7R/Task8.8/scope-base historical evidence；fresh Task9 patch/report仅ignored diagnostic evidence，不是input/seed/authority。
-- Current authority：仅reopened Task8.7R exact-seven docs repair authorized，fresh exact-commit Spec/Plan review pending；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+及external/model/live actions blocked/0。
+- Current authority：仅reopened Task8.7R cumulative exact-seven docs fix authorized，fresh exact-commit Spec/Plan review pending；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：以exact sole parent=`83bedc4625d12db67f2b5321ecb6d11ca316350f`提交exact-seven docs-only plan；postcommit仅在ignored report记录commit/tree，fresh exact-commit Spec/Plan `0/0/0`前不开始Task8.7R runtime。
+- Next transition：以exact sole parent=`b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff`提交cumulative exact-seven docs-only fix；postcommit仅在ignored report记录commit/tree，fresh exact-commit Spec/Plan `0/0/0`前不开始Task8.7R runtime。

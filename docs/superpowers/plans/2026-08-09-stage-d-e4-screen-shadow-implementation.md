@@ -24,11 +24,13 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** Fresh Task9 public-selector conflict review is Spec/Plan FAIL、
-Critical/High/Medium=`1/2/0`。先前 Task8.7R `9e552f6`/`c813880`、replacement Task8.8
-`bc6689c`/`dcd81def` 与 Task9 scope base `83bedc4`/`7ab3b914` 保持 truthful historical provenance，但全部
-`superseded/non-authorizing-for-future-Task9`。当前只授权本 docs-only Task8.7R compatibility plan repair，并等待
-其 exact commit/tree fresh context-isolated Spec/Plan `0/0/0` review；runtime/tests unauthorized，`LIVE=e3`；
+**Current plan-review status:** The first reopened Task8.7R plan candidate `b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff` /
+tree `2bd64173460742d2f2c176e93cb957d427838321` received independent Spec/Plan FAIL、
+Critical/High/Medium=`0/3/0`。先前 Task8.7R、replacement Task8.8 与 Task9 scope-base identities 保持 truthful
+historical provenance，但全部 `superseded/non-authorizing-for-recovery-or-future-Task9`；未来 Task8.7R
+implementation、review、Task8.8 raw-object source/ancestry 与 Task9 scope 必须只由未来 independently reviewed
+identities 参数化。当前只授权本 docs-only finding fix，并等待其 exact commit/tree fresh context-isolated
+Spec/Plan `0/0/0` review；runtime/tests unauthorized，`LIVE=e3`；
 Task8.8 rebuild、new Task9 scope、Task9 runtime、Task10+ 与全部 external/model actions blocked/0。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
@@ -1241,7 +1243,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 - [ ] Run the focused command; expected PASS for every crash prefix, exact replay and no-cycle mutation.
 - [ ] Commit this microcycle as `feat(stage-d): verify e4 reservation history`.
 
-### 8.7.6 Final lock and scope verification
+### 8.7.6 Historical Task8.7-only final lock and exact-equality scope verification
 
 - [ ] Export `TASK8_7_BASE` as the full lowercase 40-hex commit authorized as the Task8.7 starting tree; reject an
       unset/abbreviated/non-commit value and record `git rev-parse "$TASK8_7_BASE^{tree}"` before any gate. Run the
@@ -1260,8 +1262,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
       ```
 
       All commands must PASS with Adapter, subprocess, socket, provider, network and model spies at exactly 0.
-- [ ] Run the executable allowlist oracle below. `expected` is the union of the exact numbered 18 production and
-      23 test paths at the start of Task8.7; it must compare equal to the changed paths, not merely contain them.
+- [ ] Historical Task8.7 only: run the executable allowlist oracle below. `expected` is the union of the exact
+      numbered 18 production and 23 test paths at the start of Task8.7; it must compare equal to the changed paths,
+      not merely contain them. This equality oracle is superseded and MUST NOT be reused by reopened Task8.7R,
+      whose executable subset oracle is defined below.
 
       ```bash
       TASK8_7_BASE="$TASK8_7_BASE" python3 - <<'PY'
@@ -1297,11 +1301,12 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 
 **Current docs-only review boundary**
 
-Fresh Task9 diagnostic at clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / tree
-`7ab3b9147b7751f5c64f933774a26758c05c95f2` returned Spec/Plan FAIL、Critical/High/Medium=`1/2/0`。
-Earlier Task8.7R/Task8.8/scope-base results remain truthful historical evidence but are non-authorizing for future
-Task9. This exact-seven docs repair must receive a fresh context-isolated exact-commit Spec/Plan and
-Critical/High/Medium=`0/0/0` review before any local TDD is separately authorized. `LIVE=e3`; runtime/tests、Task8.8
+The first reopened Task8.7R plan candidate `b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff` / tree
+`2bd64173460742d2f2c176e93cb957d427838321` returned independent Spec/Plan FAIL、
+Critical/High/Medium=`0/3/0`。All earlier implementation/review/artifact/scope-base identities remain truthful
+historical evidence only and are non-authorizing for this recovery or future Task9. This cumulative exact-seven
+docs fix must receive a fresh context-isolated exact-commit Spec/Plan and Critical/High/Medium=`0/0/0` review before
+any local TDD is separately authorized. `LIVE=e3`; runtime/tests、Task8.8
 rebuild、Task9、Task10+、push and every external/model action remain blocked/0.
 
 **Files and named-RED scope after separate authorization**
@@ -1359,12 +1364,96 @@ e4/v2/v3 functions. Current public names continue pointing to historical impleme
   only through historical APIs, e4 fixtures only through e4 APIs, and each opposite generation is rejected.
 - RED poison/rebinds every public alias and `LIVE`: historical callers must not invoke public/current or e4 spies;
   e4 callers must not invoke historical spies. This is behavioral evidence, not a tautological source grep.
-- Future-selector simulation rebinds all public symbols in the exact Task9 mapping below to e4 targets in memory and
-  runs the complete focused caller matrix. It must remain generation-closed without editing Task9 selectors on disk.
+- Future-selector simulation consumes and rebinds the exact Task9 mapping below, including this exact Auth Route
+  source→target list, and runs the complete focused caller matrix without editing selectors on disk:
+  - `AUTH_ROUTE_RECORD_TYPE -> _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE`
+  - `AUTH_ROUTE_CONTRACT_ID -> _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID`
+  - `AUTH_ROUTE_EXPERIMENT_GENERATION -> _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION`
+  - `build_auth_route_contract -> build_e4_auth_route_contract_v2`
+  - `validate_auth_route_contract -> validate_e4_auth_route_contract_v2`
+  The simulation must remain generation-closed and may not replace this list with a shorthand or inferred targets.
+
+**Executable reopened-scope oracle — lower bound subset changed subset ceiling**
+
+The future implementation sets full lowercase `TASK8_7R_REOPENED_BASE_COMMIT` / `TASK8_7R_REOPENED_BASE_TREE` to
+its separately authorized and independently reviewed docs-only base, and sets `TASK8_7R_IMPLEMENTER_REPORT` to the
+ignored reopened implementation report. The report contains one JSON object between the exact marker lines
+`<!-- TASK8_7R_NAMED_RED_SCOPE_JSON_BEGIN -->` and `<!-- TASK8_7R_NAMED_RED_SCOPE_JSON_END -->`; top-level key
+`named_red_by_path` maps every and only changed runtime/test path to an object with non-empty exact fields
+`red_id,command,expected_failure` and non-zero integer `observed_exit`. Run this executable oracle:
+
+```bash
+: "${TASK8_7R_REOPENED_BASE_COMMIT:?reviewed reopened Task8.7R docs-only base commit required}"
+: "${TASK8_7R_REOPENED_BASE_TREE:?reviewed reopened Task8.7R docs-only base tree required}"
+: "${TASK8_7R_IMPLEMENTER_REPORT:?ignored reopened Task8.7R implementation report required}"
+TASK8_7R_REOPENED_BASE_COMMIT="$TASK8_7R_REOPENED_BASE_COMMIT" \
+TASK8_7R_REOPENED_BASE_TREE="$TASK8_7R_REOPENED_BASE_TREE" \
+TASK8_7R_IMPLEMENTER_REPORT="$TASK8_7R_IMPLEMENTER_REPORT" python3 - <<'PY'
+import json, os, re, subprocess
+from pathlib import Path
+
+base = os.environ["TASK8_7R_REOPENED_BASE_COMMIT"]
+tree = os.environ["TASK8_7R_REOPENED_BASE_TREE"]
+report_path = Path(os.environ["TASK8_7R_IMPLEMENTER_REPORT"])
+assert re.fullmatch(r"[0-9a-f]{40}", base) and re.fullmatch(r"[0-9a-f]{40}", tree)
+assert subprocess.check_output(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], text=True).strip() == base
+assert subprocess.check_output(["git", "rev-parse", f"{base}^{{tree}}"], text=True).strip() == tree
+
+prod_ceiling = {f"tools/ghb_phase1b/{name}" for name in (
+    "auth_route.py authorization.py manifest.py live_boundary.py coordinator.py adapter.py egress_guard.py "
+    "egress_receipt.py transport_canary.py route_readiness.py readiness_manifest.py codex_bridge.py "
+    "network_policy.py materials.py config.example.json execution_ledger.py authority_deployment.py "
+    "completion_authority_service.py"
+).split()}
+test_ceiling = {f"tools/ghb_phase1b/tests/{name}" for name in (
+    "test_generation_contract.py test_auth_route.py test_authorization_packet.py test_manifest.py "
+    "test_live_boundary.py test_coordinator.py test_adapter.py test_codex_bridge.py test_egress_guard.py "
+    "test_egress_integration.py test_egress_receipt_v2.py test_egress_receipt_v3.py test_materials.py "
+    "test_route_readiness.py test_readiness_manifest.py test_transport_canary.py "
+    "test_stage_d_security_regressions.py test_e4_phase_security_mutations.py "
+    "test_external_execution_lock.py test_formal_hard_deny.py test_execution_ledger.py "
+    "test_authority_deployment.py test_completion_authority_service.py"
+).split()}
+prod_lower = {f"tools/ghb_phase1b/{name}" for name in (
+    "auth_route.py authorization.py manifest.py live_boundary.py coordinator.py codex_bridge.py egress_guard.py "
+    "materials.py network_policy.py route_readiness.py readiness_manifest.py"
+).split()}
+test_lower = {f"tools/ghb_phase1b/tests/{name}" for name in (
+    "test_auth_route.py test_authorization_packet.py test_manifest.py test_live_boundary.py test_coordinator.py "
+    "test_adapter.py test_codex_bridge.py test_e4_phase_security_mutations.py test_egress_guard.py "
+    "test_external_execution_lock.py test_formal_hard_deny.py test_materials.py test_readiness_manifest.py "
+    "test_route_readiness.py"
+).split()}
+changed = set(subprocess.check_output(["git", "diff", "--name-only", base, "--"], text=True).splitlines())
+changed_prod, changed_tests = changed & prod_ceiling, changed & test_ceiling
+assert len(prod_ceiling) == 18 and len(prod_lower) == 11 and prod_lower <= changed_prod <= prod_ceiling
+assert len(test_ceiling) == 23 and len(test_lower) == 14 and test_lower <= changed_tests <= test_ceiling
+changed_runtime_tests = {path for path in changed if path.startswith("tools/ghb_phase1b/")}
+assert changed_runtime_tests == changed_prod | changed_tests
+
+text = report_path.read_text(encoding="utf-8")
+begin, end = "<!-- TASK8_7R_NAMED_RED_SCOPE_JSON_BEGIN -->", "<!-- TASK8_7R_NAMED_RED_SCOPE_JSON_END -->"
+record = json.loads(text.split(begin, 1)[1].split(end, 1)[0])
+named = record["named_red_by_path"]
+assert set(named) == changed_runtime_tests
+for path, red in named.items():
+    assert set(red) == {"red_id", "command", "expected_failure", "observed_exit"}, path
+    assert all(isinstance(red[key], str) and red[key] for key in ("red_id", "command", "expected_failure"))
+    assert isinstance(red["observed_exit"], int) and not isinstance(red["observed_exit"], bool)
+    assert red["observed_exit"] != 0
+PY
+git diff --exit-code "$TASK8_7R_REOPENED_BASE_COMMIT" -- \
+  tools/ghb_phase1b/generation_contract.py tools/ghb_phase1b/frozen_inputs.py \
+  tools/ghb_phase1b/tests/test_frozen_inputs.py starter-pack experiments/generic-harness-benchmark
+```
+
+The historical Task8.7 `changed == exact 18+23` oracle is forbidden here. A missing lower-bound path, a changed
+path above the historical ceiling, an unnamed/non-failing RED, or any other runtime/test/forbidden diff stops the
+implementation and review.
 
 **Exact TDD and review order**
 
-1. This docs-only repair commit receives fresh context-isolated Spec/Plan `0/0/0`; otherwise no runtime.
+1. This fix commit receives fresh context-isolated Spec/Plan `0/0/0`; otherwise no runtime.
 2. RED historical-`LIVE` independence for all six exact historical symbols and the v2 readiness paths.
 3. RED callable-signature/schema matrix, public-alias poisoning and future-selector simulation across all confirmed
    non-paired callers.
@@ -1412,17 +1501,18 @@ handoff files remain `task-8.8-brief.md` and `task-8.8-report.md`.
 
 **Input/output contract**
 
-There are two deliberately distinct bases:
+There are two deliberately distinct, future-parameterized bases:
 
-1. `TASK8_7R_REVIEWED_COMMIT=9e552f68d8bf192b6200a5ac181b6b2c79894a0d` and
-   `TASK8_7R_REVIEWED_TREE=c8138802fb7a9c82eb8befee6bd461d0c507c6b5` are the sole raw Git-object source
-   for the six-field closure artifact and independent raw oracle. They are never the changed-path base or the
-   eventual Task8.8 direct parent.
-2. `TASK8_8_SCOPE_BASE_COMMIT/TREE` identify a future fresh-reviewed docs-only successor. That commit must descend
-   from the Task8.7R reviewed commit through an explicitly enumerated docs-only chain, resolve to the supplied tree,
-   be the exact clean `HEAD` before implementation, and become the eventual Task8.8 commit's exact direct parent.
-   Comparing it to `9e552f6` is permitted only after proving zero diff for all `tools/ghb_phase1b`, the old Task8.8
-   artifact, the exact 11 owners, `starter-pack`, and `experiments/generic-harness-benchmark`.
+1. `TASK8_7R_REVIEWED_COMMIT` / `TASK8_7R_REVIEWED_TREE` must be set to the exact future independently reviewed
+   reopened Task8.7R implementation commit/tree. They are the sole raw Git-object source for the six-field closure
+   artifact and independent raw oracle, never the changed-path base or eventual Task8.8 direct parent. No historical
+   Task8.7R identity may populate or authorize these variables.
+2. `TASK8_8_SCOPE_BASE_COMMIT` / `TASK8_8_SCOPE_BASE_TREE` identify a future independently reviewed docs-only
+   successor. That commit must descend from the future Task8.7R reviewed implementation commit through an explicitly
+   enumerated docs-only chain, resolve to the supplied tree, be the exact clean `HEAD` before implementation, and
+   become the eventual Task8.8 commit's exact direct parent. Comparing it to `$TASK8_7R_REVIEWED_COMMIT` is permitted
+   only after proving zero diff for all `tools/ghb_phase1b`, the old Task8.8 artifact, the exact 11 owners,
+   `starter-pack`, and `experiments/generic-harness-benchmark`.
 
 Dirty worktree、unreviewed/abbreviated/mismatched scope base、historical Task8.6 `e8356e56` baseline, and old Task8.8
 `d6194a0`/`32cdbb6` are rejected for future Task9. Read artifact inputs only from the fixed Task8.7R Git object-database
@@ -1582,8 +1672,12 @@ must not be input、seed or authority.
 **Exact final public mapping — last Task9 runtime/test edit**
 
 1. `generation_contract.LIVE_SOL_HIGH_GENERATION = E4_SOL_HIGH_GENERATION`.
-2. `auth_route` public three route constants plus `build_auth_route_contract` and
-   `validate_auth_route_contract` point to exact e4/v2 constants/functions.
+2. `auth_route` uses this exact source→target list:
+   - `AUTH_ROUTE_RECORD_TYPE -> _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE`
+   - `AUTH_ROUTE_CONTRACT_ID -> _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID`
+   - `AUTH_ROUTE_EXPERIMENT_GENERATION -> _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION`
+   - `build_auth_route_contract -> build_e4_auth_route_contract_v2`
+   - `validate_auth_route_contract -> validate_e4_auth_route_contract_v2`
 3. `authorization.validate_authorization_packet = validate_e4_authorization_packet_v2`.
 4. `manifest.validate_manifest = validate_e4_manifest_v2`.
 5. `live_boundary.validate_live_boundary = validate_e4_boundary_candidate_v2`.
