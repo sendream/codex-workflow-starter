@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`in_progress`
-- Current phase：Task9 `25d0b3d` reviewed `0/0/0`；Task10 clean-source evidence generated / review pending
+- Lifecycle state：`deferred`
+- Current phase：Task10 evidence `c92f701`/`a0a1931` fresh Spec/Quality PASS，Critical/Important=`0/0`；local closeout
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task9-complete-reviewed / task10-local-evidence=true / task10-review-pending / external-actions-gate-blocked`
+- Authorization：`task10-local-complete-reviewed / eligible-to-request-separate-push-authorization / push-not-authorized / external-actions-gate-blocked`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：Task10 evidence child commit→fresh independent source/evidence review→local closeout
+- Next Action：提交canonical review record后本地STOP；Task11–15留待下一期单独外部授权
 
 ## Round 2 fix state
 
@@ -140,7 +140,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Task9 exact `25d0b3d` review PASS；Task10 detached/no-remote receipt845/842/3 generated，review pending。
+- Current：Task10 exact `c92f701` fresh source/evidence review PASS `0/0`；receipt845/842/3稳定复现。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -150,16 +150,16 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task10 local clean-source evidence generation |
+| Current operation | Task10 canonical review record materialization and local closeout |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | Task9 freeze `25d0b3d`/`e6e5011` fresh Spec/Quality PASS `0/0/0` |
-| Allowed write scope | Task10 `docs/evidence` package + root three；ignored Task10 report |
+| Authorization source | Task10 evidence `c92f701` fresh independent Spec/Quality PASS `0/0` |
+| Allowed write scope | one Task10 review JSON + root three；ignored Task10 report |
 | Prohibited actions | runtime/tests、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task10 local evidence；review PASS最多允许请求单独push授权，不授权push或live。
+本边界只授权Task10 review record与本地收口；PASS仅允许请求单独push授权，不授权push或live。
 
 ## Reviewer Start Authority
 
@@ -172,44 +172,44 @@
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | after one exact Task10 evidence commit/tree source/evidence review disposition |
+| Expires | consumed after exact `c92f701` source/evidence review disposition |
 
 ## Isolated Reviewer
 
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | preferred |
+| Trigger decision | assessment-only |
 | Reason | Task11 cannot start until Task10 exact evidence receives fresh independent review |
 | Authorization scope | task |
 | Authorization source | Task9 `25d0b3d` fresh Spec/Quality PASS `0/0/0` |
-| Start required | no |
-| Runtime policy status | explicit-delegation-required |
-| Start result | explicit-delegation-required |
-| Reviewer tool | fresh no-context isolated reviewer |
+| Start required | yes |
+| Runtime policy status | allowed-local-only |
+| Start result | task-authorized-started |
+| Reviewer tool | fresh isolated Codex subagent |
 | Review mode | direct-local-isolated |
-| Model policy | inherited |
+| Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
 | Runtime-enforced budget | hard-file-limit exact5 docs plus fixed read-only code/diagnostic inputs；hard-turn-limit one verdict |
-| Input package | not-created |
+| Input package | `docs/evidence/20260811-ghb-stage-d-e4-clean-source-review-handoff.md` |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
-| Durable review summary | not-needed |
+| Durable review summary | `docs/evidence/20260811-ghb-stage-d-e4-clean-source-review.json` |
 | Review focus | exact parent/tree；raw11 7+4；v2 binding；receipt replay；mutation fail；runtime/external zero |
 | Secret handling | metadata-only |
-| Verdict | not-run |
-| Disposition | deferred |
-| Fallback | controller keeps runtime/later blocked and fixes only concrete review findings |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | not-needed |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task9 implementation reviewer | assessment-only | exact `25d0b3d`/`e6e5011` | selectors/raw11/artifacts/import side effects；main Codex disposition recorded | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | none |
+| Task10 clean-source reviewer | task-authorized | `docs/evidence/20260811-ghb-stage-d-e4-clean-source-review.json` | raw Git objects/receipt/mutations/root gates；Spec/Quality PASS、C/I=0/0；main Codex disposition recorded | pass | accepted | none |
 
 ## Historical review summary
 
@@ -291,7 +291,7 @@
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FINAL 7+4 REVIEWED | exact `a403161`/`dee41ec`；digest `sha256:870ab8…cc63b` | PASS | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | sole Task9 evidence baseline；scope-base identity remains separate |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK9 COMPLETE-REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | PASS | Task9 exact-eight/four freezes + independent review | source eligibility only |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | TASK10 EVIDENCE GENERATED | detached/no-remote raw11 + receipt845/842/3；binding `sha256:4afa3e…d852` | BLOCKED | Task10 local evidence package | review/push/external not run |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | TASK10 LOCAL REVIEW PASS | detached/no-remote raw11 + receipt845/842/3；binding `sha256:4afa3e…d852` | BLOCKED | Task10 evidence + canonical review | push/external not authorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
@@ -318,6 +318,7 @@
 - Task9 final：exact `25d0b3d`/`e6e5011`、fresh review `0/0/0`；exact-ten269、full845(skip2)、security50；post closure
   `sha256:caa109…31f46`、selector `sha256:8f9677…26b31`。Task10 independent raw verifier RED4→GREEN5；detached/no-remote/no-branch
   receipt `845/842/3`，source `sha256:c352ad…1005`，binding `sha256:4afa3e…d852`；external/model/actions=0。
+- Task10 evidence exact `c92f701`/`a0a1931` fresh review：Spec/Quality PASS，C/I=`0/0`；raw-object chain、receipt845/842/3、mutation6、root validators17/17/17与root-state PASS；push/external actions=0。
 - `f2c5008` plan review：Spec/Plan FAIL、C/H/M=`0/1/1`；承重接口已闭合，仅通用Receipt-v3 field list与
   active top status未同步；fix2不改变任何runtime/TDD设计。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
@@ -325,7 +326,7 @@
 ## Handoff
 
 - Current artifacts：final Task8.8 `a403161` baseline + four current Task9 canonical freezes；older artifacts remain historical/non-authorizing。
-- Current authority：Task10 local evidence review pending；Task11–15及external/model/live actions blocked/0。
+- Current authority：Task10 local complete-reviewed；仅eligible-to-request-push，push/Task11–15/external/model/live blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：Task10 exact child commit→fresh source/evidence review；PASS后本地阶段收口。
+- Next transition：canonical review record commit后本地STOP；下一期先取得单独push/外部授权。

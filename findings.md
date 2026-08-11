@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task9 `25d0b3d` review PASS；Task10 evidence review pending
-- Authority：Task10 local evidence only；Task11–15/external/model blocked/0；`LIVE=e4`、authority execution locked
+- 当前状态：e2 terminal；e3 historical-only/locked；Task9与Task10 local evidence均review PASS
+- Authority：Task10 local complete-reviewed；仅eligible-to-request-push；Task11–15/external/model blocked/0；`LIVE=e4`、authority execution locked
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -161,21 +161,21 @@
 | D86 | 接受Task8.7R-T final `923efcc`/`3170af6` fresh Spec/Quality PASS `0/0/0` | 作为final Task8.8唯一raw Git-object source；旧`f67e6ef`与failed-review `99dd1f2`均必须拒绝 |
 | D87 | 接受scope base `1d1c850`/`9cf6172` fresh Spec/Plan PASS `0/0/0` | 只授权final Task8.8 exact-six local freeze；Task9仍等待artifact exact-commit review |
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
-| D89 | 接受Task9 `25d0b3d`/`e6e5011` fresh `0/0/0`并执行Task10 local clean evidence | binding `sha256:4afa3e…d852`、receipt845/842/3；review前push与Task11–15均blocked |
+| D89 | 接受Task9 `25d0b3d`及Task10 `c92f701` fresh reviews `0/0/0`、`0/0` | binding `sha256:4afa3e…d852`、receipt845/842/3；仅eligible-to-request-push，push与Task11–15仍blocked |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task10 evidence已生成；fresh source/evidence review前Task11–15 remain blocked。
+- Task10 evidence/review complete；Task11–15留待下一期单独外部授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task10 clean-source evidence / review pending。
+- Current phase：Task10 clean-source evidence complete-reviewed / local closeout。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`Task10-local-evidence / Task11–15-external blocked / model-calls-0`。
-- Next safe action：Task10 exact child commit与fresh source/evidence review；PASS后本地收口。
+- Current authority：`Task10-local-reviewed / push-not-authorized / Task11–15-external blocked / model-calls-0`。
+- Next safe action：本地STOP；下一期先请求单独push/外部授权。
 
 ## Historical provenance
 
