@@ -10,7 +10,7 @@
 - Authorization：`exact4 tracked docs/root paths + ignored disposition report only；Task5 execution read-only / external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：fresh no-context review of this exact pre-refreeze sentinel repair；only Spec/Plan PASS and C/H/M `0/0/0` permits Task8.8 rebuild/review
+- Next Action：docs review `0/0/0`→Task5 local resume/commit→fresh current-source review `0/0/0`（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit `0`→external
 
 ## Round 2 fix state
 
@@ -169,7 +169,7 @@ allowlisted. 本候选只等待fresh no-context review；PASS `0/0/0`前Task5保
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task5 pre-refreeze full-gate brief requires fresh no-context review before Task8.8 rebuild |
+| Authority source | docs review `0/0/0` only permits Task5 local resume/commit; fresh current-source review `0/0/0` with both sentinels disclosed precedes Task8.8 |
 | Run ID | `20260812-stage-d-e4-task5-prefreeze-full-gate-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
@@ -318,4 +318,4 @@ allowlisted. 本候选只等待fresh no-context review；PASS `0/0/0`前Task5保
 - Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact plan review→rebuild/review Task8.8→Task9/10→Task11→unfiltered `871` full exit `0`→packet review；third failure/sentinel drift/premature external action STOP。
+- Next transition：docs review `0/0/0`→Task5 local resume/commit→fresh current-source review `0/0/0`（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit `0`→external；third failure/sentinel drift/premature action STOP。
