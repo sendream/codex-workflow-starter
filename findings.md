@@ -161,7 +161,7 @@
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
-| D91 | P01–P08 audit FAIL：test-first chronology unrecoverable | 用户明确next phase：非行为provenance debt；archive-isolated kill fix1只补current evidence；fresh `0/0/0`前Task5 read-only/external blocked |
+| D91 | P01–P08 debt；prefreeze full `871/1F+1E/skip2` freeze sentinel | docs repair only；current Task5 read-only；review→8.8→9/10→11→unfiltered full `0`前external blocked |
 
 ## Current Blockers
 

@@ -1004,10 +1004,80 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 
 Expected: pass with no skipped load-bearing test and no real socket/service call.
 
-- [ ] **Step 3: Run full, security, compile and side-effect gates**
+- [ ] **Step 3: Run the pre-refreeze full-sentinel, security, compile and side-effect gates**
+
+Before Task8.8 is rebuilt, do not call this full discovery all-green and do not weaken or filter its command. Its
+only allowed result is the closed pre-refreeze envelope below: it proves **all non-freeze-sentinel discovery behavior
+green**, not current freeze validity or full all-green. A third failure/error, either sentinel's absence, name/status/
+fingerprint drift, a changed test/skip count, or a non-`1` exit is a stop; do not write a freeze artifact, revert the
+Task12P source, or start an external action.
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py'
+full_log=$(mktemp)
+trap 'rm -f "$full_log"' EXIT
+if PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' >"$full_log" 2>&1; then
+  full_exit=0
+else
+  full_exit=$?
+fi
+TASK12P_FULL_LOG="$full_log" TASK12P_FULL_EXIT="$full_exit" PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import os
+import re
+from pathlib import Path
+
+ERROR_HEADER = (
+    'ERROR: test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate '
+    '(tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.'
+    'test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate)'
+)
+FAIL_HEADER = (
+    'FAIL: test_independent_raw_git_and_artifact_recompute '
+    '(tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.'
+    'test_independent_raw_git_and_artifact_recompute)'
+)
+
+def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
+    assert exit_code == 1, exit_code
+    assert re.search(r'^Ran 871 tests in [0-9.]+s$', log, re.MULTILINE), 'test count drift'
+    assert re.search(r'^FAILED \(failures=1, errors=1, skipped=2\)$', log, re.MULTILINE), 'summary/skip drift'
+    assert re.findall(r'^ERROR: .+$', log, re.MULTILINE) == [ERROR_HEADER], 'unexpected or missing ERROR sentinel'
+    assert re.findall(r'^FAIL: .+$', log, re.MULTILINE) == [FAIL_HEADER], 'unexpected or missing FAIL sentinel'
+    assert re.search(
+        re.escape(ERROR_HEADER)
+        + r'.*?test_task9_freeze\.py", line 333, in '
+          r'test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate'
+        + r'.*?stage_d_e4_task9_freeze\.py", line 266, in build_artifacts'
+        + r'.*?frozen_inputs\.py", line 601, in stage_d_protocol_selector_change_record'
+        + r'.*?FrozenInputError: Stage-D protocol immutable owner drifted',
+        log, re.DOTALL,
+    ), 'ERROR sentinel fingerprint drift'
+    assert re.search(
+        re.escape(FAIL_HEADER)
+        + r'.*?test_task9_freeze\.py", line 198, in _assert_source'
+        + r'.*?self\.assertEqual\(source\["task9_post_switch_protocol_closure_record"\], post\)'
+        + r'.*?AssertionError:',
+        log, re.DOTALL,
+    ), 'FAIL sentinel fingerprint drift'
+
+POSITIVE = f'''E\n{'=' * 70}\n{ERROR_HEADER}\n{'-' * 70}\nTraceback (most recent call last):\n  File "/tmp/tools/ghb_phase1b/tests/test_task9_freeze.py", line 333, in test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate\n  File "/tmp/docs/superpowers/scripts/stage_d_e4_task9_freeze.py", line 266, in build_artifacts\n  File "/tmp/tools/ghb_phase1b/frozen_inputs.py", line 601, in stage_d_protocol_selector_change_record\ntools.ghb_phase1b.frozen_inputs.FrozenInputError: Stage-D protocol immutable owner drifted\n{'=' * 70}\n{FAIL_HEADER}\n{'-' * 70}\nTraceback (most recent call last):\n  File "/tmp/tools/ghb_phase1b/tests/test_task9_freeze.py", line 198, in _assert_source\n    self.assertEqual(source["task9_post_switch_protocol_closure_record"], post)\nAssertionError: historical task9_post_switch_protocol_closure_record != current staged-tree raw closure\n{'-' * 70}\nRan 871 tests in 0.312s\n\nFAILED (failures=1, errors=1, skipped=2)\n'''
+
+def assert_rejected(label: str, candidate: str) -> None:
+    try:
+        parse_pre_refreeze_full_gate(candidate, 1)
+    except AssertionError:
+        return
+    raise AssertionError(f'{label} unexpectedly accepted')
+
+parse_pre_refreeze_full_gate(Path(os.environ['TASK12P_FULL_LOG']).read_text(encoding='utf-8'),
+                             int(os.environ['TASK12P_FULL_EXIT']))
+parse_pre_refreeze_full_gate(POSITIVE, 1)
+assert_rejected('third failure', POSITIVE.replace(FAIL_HEADER, FAIL_HEADER + '\nFAIL: third failure (x.y.Z.test)'))
+assert_rejected('wrong fingerprint', POSITIVE.replace('Stage-D protocol immutable owner drifted', 'different drift'))
+assert_rejected('wrong status', POSITIVE.replace(ERROR_HEADER, ERROR_HEADER.replace('ERROR:', 'FAIL:')))
+assert_rejected('missing sentinel', POSITIVE.replace(FAIL_HEADER, 'FAIL: wrong_test (x.y.Z.test)'))
+assert_rejected('skip drift', POSITIVE.replace('skipped=2', 'skipped=3'))
+print('Task12P pre-refreeze full-sentinel parser PASS')
+PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_stage_d_security_regressions \
   tools.ghb_phase1b.tests.test_e4_phase_security_mutations
@@ -1022,6 +1092,22 @@ PY
 Side-effect named controls must patch `socket.socket`, `subprocess.Popen`, concrete Authority request, Adapter, provider,
 network and model entrypoints and assert exact zero for import-time and every rejection path. Released positive controls
 may increment only the private in-memory Authority fake; process/network/model stay zero.
+
+The two allowed pre-refreeze sentinels are exactly: `ERROR`
+`tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate`
+with `FrozenInputError: Stage-D protocol immutable owner drifted` through `test_task9_freeze.py:333` →
+`stage_d_e4_task9_freeze.py:266` → `frozen_inputs.py:601`; and `FAIL`
+`tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.test_independent_raw_git_and_artifact_recompute`, where
+`task9_post_switch_protocol_closure_record` is unequal to the current staged-tree raw closure at
+`test_task9_freeze.py:198`. The historical Task9 closure is `sha256:caa109cf...1331f46`; the current HEAD closure is
+`sha256:a8abe651...cfa3ce3`. The exact closure drift is the Task12P plan's eight changed owner paths (five immutable and
+three selectors), so the historical Task8.8/Task9 artifacts remain truthful but non-current until refreeze.
+
+The final current-source no-context implementation review may return Spec/Quality PASS and C/H/M `0/0/0` only if this
+exact sentinel exception is disclosed. After that review, the only permitted order is: rebuild/review Task8.8;
+rebuild/review Task9/10; rebuild/review Task11; then run fresh unfiltered discovery with exit `0`, all `871` tests (or a
+reviewed updated count), both named tests PASS and no sentinel exception. Only that post-refreeze all-green gate permits
+packet or external work to advance.
 
 - [ ] **Step 4: Run the dual-base exact scope and protected-zero oracle**
 
@@ -1109,7 +1195,7 @@ amendment.
 
 Using `apply_patch`, set Task12P implementation to complete/review-pending, keep Task12–15 and all external actions
 blocked/zero, and record eight retrospective regression-kills, current named GREENs, unresolved provenance debt and
-exact validation counts in the ignored report. Run:
+the exact pre-refreeze `871` / `1F+1E` / `skipped=2` sentinel-parser result in the ignored report. Run:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --strict-trigger --format json
@@ -1133,7 +1219,8 @@ git commit -m "feat(stage-d): close dual-ledger v2 successor"
 
 Postcommit verify exact subject, the dual-base scope oracle, tracked clean worktree, and protected-zero. Record
 commit/tree/report SHA-256, then mandatory stop. A new no-context implementation review must return Spec/Quality PASS
-and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
+and Critical/High/Medium `0/0/0` with the disclosed pre-refreeze sentinel exception before Task8.8 refreeze; Task8.8,
+Task9/10 and Task11 must then each rebuild/review before the required unfiltered all-green gate or any external action.
 
 ## Task12P Workspace Ledger
 
@@ -1144,6 +1231,7 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
 | Task5 scope repair fix round1 | explicit scope-base-to-final ancestry and contiguous-parent exception chain | review-pending | read-only; does not authorize Task5 execution | fresh no-context review required |
 | Task5 P01–P08 provenance disposition | contemporaneous chronology `unproven / unrecoverable / deferred-to-next-phase provenance debt`; closed retrospective regression-kill substitute | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 provenance disposition fix round1 | `git archive HEAD` isolated current named GREEN → regression-kill → restored GREEN and exact fingerprints | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 pre-refreeze full-gate repair | `871`, exit `1`, exactly one ERROR plus one FAIL freeze sentinel, `skipped=2`; post-refreeze requires unfiltered exit `0` | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 
@@ -1159,5 +1247,7 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
 - [ ] All exact 8 production and 9 test paths change; no unreviewed runtime/test path changes.
 - [ ] Every action names exact files, interfaces, commands, failure evidence and expected result; no unresolved marker remains.
 - [ ] Function names, signatures, record types and field counts agree with design commit `8322174`.
-- [ ] Full, security, compile, side-effect, root-state and full workflow gates are fresh and green.
+- [ ] Pre-refreeze discovery has exactly `871` tests, exit `1`, the two named freeze sentinels and `skipped=2`; it proves
+  only all non-freeze-sentinel discovery behavior green. After reviewed Task8.8→Task9/10→Task11 refreezes, unfiltered
+  full discovery exits `0` with all `871` tests (or reviewed updated count) and both named tests PASS without exception.
 - [ ] Task12–15, packet install, push, host, Authority, socket, provider/model and live actions remain blocked/zero.

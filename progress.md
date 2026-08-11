@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；P01–P08 provenance audit FAIL，Task5 archive-isolated disposition fix1 pending fresh review
+- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 pre-refreeze full `871/1F+1E/skip2` sentinel repair pending fresh review
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`exact4 tracked docs/root paths + ignored disposition report only；Task5 execution read-only / external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：fresh no-context review of this exact provenance amendment；only Spec/Plan PASS and C/H/M `0/0/0` authorizes Task5 execution
+- Next Action：fresh no-context review of this exact pre-refreeze sentinel repair；only Spec/Plan PASS and C/H/M `0/0/0` permits Task8.8 rebuild/review
 
 ## Round 2 fix state
 
@@ -151,29 +151,31 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | review-pending docs-only Task5 P01–P08 provenance disposition |
+| Current operation | review-pending docs-only Task5 pre-refreeze full-sentinel repair |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0` + Task5 provenance-disposition brief |
+| Authorization source | Task4 final `97a7237` fresh PASS `0/0/0` + Task5 pre-refreeze full-gate brief |
 | Allowed write scope | not-needed |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavioral provenance debt under the user's explicit nonessential-blockers-next-phase directive. 本候选只等待fresh no-context review；Spec/Plan PASS且C/H/M=`0/0/0`前Task5保持read-only，全部external动作blocked/0。
+Evidence audit FAIL: P01–P08 test-first chronology remains unrecoverable non-behavioral provenance debt. Fresh pre-refreeze
+full discovery is `871` / `1 failure + 1 error` / `skipped=2` / exit `1`: only the two exact stale-freeze sentinels are
+allowlisted. 本候选只等待fresh no-context review；PASS `0/0/0`前Task5保持read-only，全部external动作blocked/0。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task5 provenance-disposition brief requires fresh no-context review before Task5 execution |
-| Run ID | `20260812-stage-d-e4-task5-provenance-disposition-review` |
+| Authority source | Task5 pre-refreeze full-gate brief requires fresh no-context review before Task8.8 rebuild |
+| Run ID | `20260812-stage-d-e4-task5-prefreeze-full-gate-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task5 provenance-disposition review disposition |
+| Expires | consumed after Task5 pre-refreeze full-gate review disposition |
 
 ## Isolated Reviewer
 
@@ -181,13 +183,13 @@ Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavi
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | P01–P08 contemporaneous test-first provenance is unrecoverable and needs a truthful non-behavioral debt disposition |
+| Reason | pre-refreeze full `871/1F+1E/skip2` needs exact sentinel ordering before rebuild |
 | Authorization scope | task |
-| Authorization source | Task5 provenance-disposition brief |
+| Authorization source | Task5 pre-refreeze full-gate brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
-| Reviewer tool | fresh isolated Codex subagent required after provenance-disposition candidate commit |
+| Reviewer tool | fresh isolated Codex subagent required after pre-refreeze full-gate candidate commit |
 | Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
@@ -200,7 +202,7 @@ Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavi
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | P01–P08 unrecoverable chronology debt、closed regression-kill oracle、no TDD relabeling、read-only handoff |
+| Review focus | exact two full-discovery sentinels、closed parser、post-refreeze all-green order、read-only handoff |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -210,7 +212,7 @@ Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavi
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 provenance disposition pending fresh review；external blocked |
+| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 pre-refreeze sentinel repair pending fresh review；external blocked |
 
 ## Historical review summary
 
@@ -316,4 +318,4 @@ Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavi
 - Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact executable plan review→local closure→single refreeze/rebuild/repush→out-of-tree Task12 packet review。
+- Next transition：exact plan review→rebuild/review Task8.8→Task9/10→Task11→unfiltered `871` full exit `0`→packet review；third failure/sentinel drift/premature external action STOP。
