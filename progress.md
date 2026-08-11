@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current phase：successor design `8322174f` fresh/no-context PASS `0/0/0`；executable TDD plan exact review pending
+- Current phase：first executable plan `25af28d` fresh FAIL `0/3/0`；single exact docs fix/review in progress
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`plan-writing-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：fresh review exact executable TDD plan；PASS后机械授权local-only implementation
+- Next Action：commit/fresh review amended plan；`0/0/0`后机械授权local-only implementation
 
 ## Round 2 fix state
 
@@ -150,16 +150,16 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | write and independently review exact executable TDD plan |
+| Current operation | close exact executable-plan `0/3/0` docs findings and independently rereview |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | exact design `8322174f` review PASS `0/0/0`; authorizes plan writing only |
+| Authorization source | design `8322174f` PASS + failed plan `25af28d` review `0/3/0`; docs fix only |
 | Allowed write scope | not-needed |
 | Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-当前仅计划候选等待review；不授权runtime、push、host、Authority、socket、sudo或live。
+当前仅amended plan等待review；不授权runtime、push、host、Authority、socket、sudo或live。
 
 ## Reviewer Start Authority
 
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 successor design reviewer | task-authorized | exact `8322174f` fresh/no-context | full successor design + marker durability；main Codex accepts verdict | pass | accepted | none；authorizes executable plan only |
+| Task12 executable-plan reviewer | task-authorized | exact `25af28d` fresh/no-context | interfaces/test seams/RED order；main Codex accepts verdict | fail `0/3/0` | accepted | F181；docs fix only |
 
 ## Historical review summary
 

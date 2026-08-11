@@ -37,9 +37,10 @@ surface is single-ledger/v1, has no non-injectable Task12 operator entry, and ca
 same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
 no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
 `docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor fix3 `8322174f` received fresh/no-context
-Spec/Plan PASS `0/0/0`, findings none. It authorizes only the executable plan at
-`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`; runtime remains unauthorized
-until that exact plan review is also `0/0/0`.
+Spec/Plan PASS `0/0/0`, findings none. First executable-plan candidate `25af28d` then failed fresh review `0/3/0`:
+fixed-root and the real three-seam call graph were unspecified, the public transaction had no legal private Authority
+test path, and P05/late mutation could not prove TDD. The successor design/plan are under one docs-only amendment;
+runtime remains unauthorized until that amended exact plan review is `0/0/0`.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -2180,7 +2181,7 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 ## Task 12P：successor dual-ledger/v2 pre-freeze closure
 
-**Current disposition:** `DESIGN REVIEWED / EXECUTABLE PLAN REVIEW PENDING / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
+**Current disposition:** `PLAN FIX FOR 0/3/0 UNDER REVIEW / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
 Task8.x and not an external Task12 action. Its sole design authority is the exact independently reviewed
 `2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`; the earlier single-ledger/v1 source and all Task8.8–11
 identities remain historical/non-authorizing after this task changes any protocol owner.
@@ -2190,19 +2191,24 @@ identities remain historical/non-authorizing after this task changes any protoco
 - exact non-injectable `publish_e4_initial_release(*, fixed_root)` and
   `verify_current_e4_external_execution_anchor(*, fixed_root)`;
 - fixed-root `0600` sidecar, Authority-pinned Task12 packet; exact packet/root/core/candidate/journal/result schemas;
+- exact no-argument `/etc/ghb-stage-d/e4-fixed-root` provider, 25-field packet including reviewed Authority-contract
+  digest, and capability-guarded private publish/verify/seam wrappers without process-global Authority installation;
 - one dual-ledger Authority prepare/commit grammar, persisted committed after-image and full 46-field active-state v2
   with independent Canary/Screen conservative counts;
 - the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,
   close, handoff and open;
-- exact earliest verifier calls in authorization, live boundary and coordinator;
+- exact connected `issue_e4_first_reservation_permit` → `authorize_e4_first_reservation` →
+  `reserve_e4_first_attempt` production chain; each seam independently obtains the pinned root and verifies current
+  anchor before Authority issue/return/reserve, while pure packet validators remain effect-free;
 - first-reservation marker states are exact and adjacent: `permit-marker-linked` proves only link+bytes while bitmap
   stays false; `marker-directory-fsynced` is the sole durability point; only then bitmap becomes true and state advances
   to `permit-consumed`; Authority commit accepts only that exact state under the same candidate;
 - historical v1 publisher/verifier production hard deny and no pseudo-v2 fallback.
 
-The implementation plan must enumerate every modified production/test path and named RED. Only a named failing
-call-graph RED may expand the reviewed lower bound. All positive tests use private local fake Authority and temporary
-owner-controlled roots; real socket/Authority/host/provider/model actions remain zero.
+The implementation plan must enumerate every modified production/test path and named RED. Every production path needs
+a true nonzero RED before its first edit; later mutation-kill cannot backfill it. Only a named failing call-graph RED may
+expand the reviewed lower bound. All positive tests use capability-guarded private wrappers, exact local fake Authority
+and temporary owner-controlled roots; real socket/Authority/host/provider/model actions remain zero.
 
 **Mandatory successor chain**
 

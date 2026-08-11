@@ -1,9 +1,11 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
 **Status:** exact fix3 commit `8322174f41bb67a4734d24997e2049e1741efde7`, tree
-`023cc31810d28f3b876e45847d922acda8e22685`, received fresh/no-context Spec/Plan PASS `0/0/0`; findings none. It
-authorizes only writing and independently reviewing the executable TDD plan. Runtime implementation and every external
-action remain unauthorized until that exact plan review also returns `0/0/0`.
+`023cc31810d28f3b876e45847d922acda8e22685`, received fresh/no-context Spec/Plan PASS `0/0/0`; findings none. The first
+executable-plan candidate `25af28de411a937666009f58ead0f28919934ea8` failed fresh review `0/3/0` because it did not
+freeze a non-caller fixed-root source or a real three-seam call graph, lacked a socket-free public-transaction test
+seam, and allowed a non-RED/late mutation substitute. This amendment closes only those findings. Runtime
+implementation and every external action remain unauthorized until the amended exact plan review returns `0/0/0`.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
@@ -73,6 +75,25 @@ They accept no Authority object, UID/GID, head, token, candidate, transport, soc
 kind, ledger-root tuple, packet/artifact path, digest, `test_only`, mode, or recovery hint. Production obtains the exact
 concrete `ExternalCompletionAuthority` internally through `get_completion_authority()`.
 
+Positive local tests never install a process-local Authority. The only full-transaction test entry is private
+`_publish_e4_initial_release_for_test(*, fixed_root: Path, authority: _TestCompletionAuthority,
+allow_test_seam: object) -> dict[str, object]`; the matching read-only entry is
+`_verify_current_e4_external_execution_anchor_for_test(...)` with the same three keyword-only arguments. Both require
+`type(authority) is _TestCompletionAuthority` and `allow_test_seam is True`, are absent from `__all__`, and share every
+packet/root/Git/schema/journal/publication/recovery step with the public functions except the final concrete-Authority
+lookup. They reject `ExternalCompletionAuthority`, Protocol/duck objects and subclasses. Production never calls them,
+and `install_completion_authority()` remains a hard deny.
+
+`tools/ghb_phase1b/generation_termination.py` is the sole non-caller runtime-root owner. Exact
+`configured_e4_fixed_root() -> Path` accepts no argument and reads only
+`/etc/ghb-stage-d/e4-fixed-root`: a root-owned, root-group, regular single-link `0444` file reached through the existing
+non-replaceable/no-symlink pin-parent checks. Its bytes are exact canonical absolute UTF-8 POSIX path plus one LF; empty,
+non-NFC, relative, `..`, alternate newline, environment/cwd override or unsafe owner/mode/type fails with
+`GenerationTerminationError`. Private `_configured_e4_fixed_root_for_test(*, fixed_root: Path,
+allow_test_seam: object) -> Path` accepts only an owner-controlled exact `0700` temporary directory and literal `True`,
+is not exported, and is used only by the capability-guarded transaction/seam wrappers. Task12 installation must pin
+the same normalized path before any Task13–15 process starts; callers cannot choose a second root.
+
 The four Task9 inputs are fixed repo-relative tracked paths:
 
 ```text
@@ -121,6 +142,7 @@ The packet is canonical JSON with exact fields:
 
 ```text
 approved_fixed_root
+authority_contract_digest
 authority_socket_path
 expected_authority_peer_gid
 expected_authority_peer_uid
@@ -153,7 +175,9 @@ non-negative integers; the two commit/tree pairs are lowercase 40-hex Git OIDs; 
 `sha256:` plus 64 lowercase hex. Unknown/missing fields, bool-as-int, float, subclass, non-NFC string and noncanonical
 JSON are rejected. `self_digest` equals SHA-256 of canonical JSON after removing only `self_digest`.
 
-The packet contains no credential, token, key, secret or raw socket material. UID/GID/path fields are expected facts
+The packet contains no credential, token, key, secret or raw socket material. `authority_contract_digest` is the exact
+reviewed `AuthorityDeploymentContract.digest()` and production independently rebuilds the contract from the fixed
+socket/key/UID/GID pins before using it. UID/GID/path fields are expected facts
 only; production rechecks Git objects, filesystem identity, owner/mode and kernel socket peer facts. The fixed
 Authority configuration contains exact `approved_task12_packet_digest` and rejects an absent/different pin before it
 reserves a head. The packet's `approved_fixed_root` must equal the sole public `fixed_root` argument byte-for-byte after
@@ -162,8 +186,9 @@ normalization. Any mismatch is rejected before an Authority or downstream call.
 Packet lifecycle is non-circular: after the exact Task11 remote source/review exists, a local read-only builder emits
 canonical packet bytes into an owner-controlled staging directory outside the Git checkout. A fresh independent packet
 review fixes those bytes and `self_digest`. The later, separately authorized Task12 host action atomically installs only
-those reviewed bytes at `<approved_fixed_root>/task12-release-packet.json` and independently installs the same digest in
-the different-UID Authority configuration before invoking the fixed CLI. The deployed source checkout stays at
+those reviewed bytes at `<approved_fixed_root>/task12-release-packet.json`, independently installs the same digest in
+the different-UID Authority configuration, and installs the same normalized `approved_fixed_root` at the fixed root pin
+before invoking the fixed CLI. The deployed source checkout stays at
 `pushed_commit_oid/pushed_tree_oid`; installing the sidecar does not create a source commit or alter Git identity.
 Any tracked post-action receipt is output evidence only and is never an admission input.
 
@@ -749,21 +774,61 @@ publishes its saved suffix; it never leaves `final_active_state_bytes_digest` eq
 
 ### 6.1 Earliest current-anchor seams
 
-The fixed verifier is called by exact production callers before their first downstream effect:
+The fixed verifier is called by one real, locked-but-reachable production chain. None of these interfaces accepts
+`fixed_root`, packet path, head, ledger identity, Authority, clock, verifier or callback:
 
-1. `authorization.py`: after closed authorization input validation but before phase-permit issue/verify or any
-   Authority audit append;
-2. `live_boundary.py`: after exact built-in packet/manifest validation but before sealing or returning an
-   `E4PhasePermit` to the coordinator;
-3. `coordinator.py`: after opaque permit identity checks but before first/bound ledger reservation, Adapter construction,
-   process creation or transport execution.
+```python
+# authorization.py
+def issue_e4_first_reservation_permit(
+    *, authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object]
+) -> E4PhasePermit: ...
 
-Each caller supplies only `fixed_root` obtained from its already-closed runtime configuration. It cannot supply packet,
-head, ledger identity, Authority or verifier. The verifier loads the fixed packet and both ledgers, validates the full
-v2 state, root/lock/current Authority head and selected phase, and returns the section 5.1 closed verification record;
-callers accept no prebuilt record and cannot bypass the actual call. Released-control tests require one verifier call at each seam in this order. Stale/unavailable
-Authority, wrong packet pin, wrong root, lock/state/ledger/head drift or phase mismatch must leave Authority mutation,
-permit continuation, ledger continuation, Adapter, process, provider, network and model counts at zero.
+# live_boundary.py
+def authorize_e4_first_reservation(
+    *, authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object]
+) -> E4PhasePermit: ...
+
+# coordinator.py — existing public signature remains exact
+def reserve_e4_first_attempt(
+    *, phase_permit: object, lock_root: Path, ledger_root: Path,
+    slot_id: str, evidence_root_digest: str
+) -> dict[str, object]: ...
+```
+
+The live-boundary result is the only object admitted by the coordinator entry; the three functions therefore form the
+real first-reservation production chain rather than disconnected validators. The order is:
+
+1. the coordinator's existing global/Formal lock check rejects the normal frozen source before root lookup, verifier,
+   Authority or downstream effects;
+2. on the capability-guarded released control, live boundary validates the exact built-in packet/context, obtains
+   `configured_e4_fixed_root()`, calls `verify_current_e4_external_execution_anchor` exactly once, then calls the
+   authorization issue entry;
+3. authorization independently validates the same closed packet/context, obtains the same configured root, calls the
+   verifier exactly once, reopens the Task12 packet/current full-v2 state, derives the scope digest and current UTC
+   internally, derives Authority contract/host/current-head/phase/schedule/header bindings from those verified bytes,
+   then calls fixed Authority issue and verify and returns the exact sealed `E4PhasePermit`;
+4. live boundary revalidates the exact sealed object and returns it; it never constructs or accepts a duck permit;
+5. coordinator verifies exact permit identity, obtains the configured root, requires both supplied `lock_root` and
+   `ledger_root` to normalize to that same path and device/inode, calls the verifier exactly once, then alone enters
+   first/bound ledger reservation, Adapter construction, process creation or transport.
+
+Private `_issue_e4_first_reservation_permit_for_test` and `_authorize_e4_first_reservation_for_test` add only exact
+keyword-only `fixed_root: Path, authority: _TestCompletionAuthority, now_utc: datetime,
+allow_test_seam: object` to their respective public inputs. Private `_reserve_e4_first_attempt_for_test` adds only exact
+keyword-only `authority: _TestCompletionAuthority, allow_test_seam: object` to the public coordinator inputs. They
+accept only the validated temporary root returned by `_configured_e4_fixed_root_for_test`, an exact built-in aware UTC
+datetime and literal `True`; they share the production cores, are not exported, reject production/duck/subclass inputs,
+and never patch or install global Authority state. The public chain is separately tested for exact signatures,
+non-injectability and use of the configured provider.
+
+The verifier loads the fixed packet and both ledgers, validates the full v2 state, root/lock/current Authority head and
+selected phase, and returns the section 5.1 closed verification record; no caller accepts a prebuilt record. Released
+controls require one verifier call at each seam in the order above. Stale/unavailable Authority, wrong packet pin,
+wrong root, lock/state/ledger/head drift or phase mismatch must leave Authority mutation, permit continuation, ledger
+continuation, Adapter, process, provider, network and model counts at zero. Pure packet parser/validator functions remain
+effect-free and never call this verifier.
 
 ## 7. Crash and replay semantics
 

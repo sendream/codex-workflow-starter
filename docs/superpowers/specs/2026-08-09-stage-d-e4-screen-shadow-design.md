@@ -7,14 +7,23 @@
 remain truthful historical reviewed evidence. Fresh Task12 readiness review is Spec/Quality FAIL,
 Critical/High/Medium=`2/2/0`: frozen source publishes single-ledger/v1 state and lacks the exact operator surface.
 Task12–15 and every host/Authority/model/live action remain blocked/0. Successor fix3 `8322174f41bb67a4734d24997e2049e1741efde7`
-received fresh/no-context Spec/Plan PASS `0/0/0`, findings none. It authorizes only the executable TDD plan candidate;
-runtime remains unauthorized until that plan's exact independent review is also `0/0/0`.
+received fresh/no-context Spec/Plan PASS `0/0/0`, findings none. First executable-plan candidate `25af28d` failed fresh
+review `0/3/0`; the current docs-only amendment freezes the sole fixed-root provider and real authorization/boundary/
+coordinator chain, capability-guarded full-transaction test seams, and true pre-edit P01–P08 RED order. Runtime remains
+unauthorized until the amended exact plan's independent review is `0/0/0`.
 
 **Normative successor rule:** for Task12–15 only,
 `docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md` supersedes the old single-ledger
 publisher/verifier names, pseudo-v2 and frozen-interface wording in this document once its fixed exact commit receives
 independent `0/0/0` review. Until then the stricter STOP interpretation applies and neither document authorizes runtime
 or external action. Earlier source/evidence identities are historical/non-authorizing for the rebuilt chain.
+
+The successor amendment is load-bearing: Task12 packet has exact 25 fields including `authority_contract_digest`;
+production runtime obtains the sole fixed root from safely pinned `/etc/ghb-stage-d/e4-fixed-root`, never from packet,
+permit, environment or ordinary caller; the real first-reservation chain is
+`issue_e4_first_reservation_permit` → `authorize_e4_first_reservation` → `reserve_e4_first_attempt`, with a fresh fixed
+verifier call at each effect seam. Pure packet validation stays read-only. Local positive tests may use only exact
+capability-guarded private wrappers and `_TestCompletionAuthority`; process-local Authority installation remains denied.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 

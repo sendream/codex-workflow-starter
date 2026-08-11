@@ -16,18 +16,25 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
 
 ## Global Constraints
 
-- Authoritative design is commit `8322174f41bb67a4734d24997e2049e1741efde7`, tree
-  `023cc31810d28f3b876e45847d922acda8e22685`, independently reviewed Spec/Plan PASS `0/0/0`.
+- Authoritative design is the exact successor-design blob in the later reviewed
+  `TASK12P_PLAN_BASE_COMMIT/TREE`; predecessor `8322174f41bb67a4734d24997e2049e1741efde7` remains historical design
+  evidence but cannot authorize implementation after the fixed-root/seam amendment.
 - Implementation starts only from the later reviewed plan-authorization commit; record its exact commit/tree as
   `TASK12P_PLAN_BASE_COMMIT/TREE` before the first test edit.
 - Local TDD only. Real host, Home, socket service, Completion Authority, provider/API/model, Canary, Screen, sudo,
-  push and network actions remain zero. Positive tests use `_TestCompletionAuthority` and owner-controlled temp roots.
+  push and network actions remain zero. Positive tests use only capability-guarded private wrappers with exact
+  `_TestCompletionAuthority` and owner-controlled temp roots; process-local Authority installation remains hard-denied.
 - Production public signatures are exactly `publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]` and
   `verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str, object]`; neither accepts a packet,
   artifact path, Authority, UID/GID, head, token, digest, callback, verifier, mode, recovery hint or `test_only`.
 - The Task12 packet exists only at descriptor-relative `<fixed_root>/task12-release-packet.json`, mode `0600`, regular
-  single-link, expected repository owner/group. Its exact 24 fields and all canonical/type/cross-binding rules are
+  single-link, expected repository owner/group. Its exact 25 fields, including reviewed `authority_contract_digest`, and all canonical/type/cross-binding rules are
   section 3.3 of the design; `runtime_commit` is absent and runtime v2 must equal packet `pushed_commit_oid`.
+- Exact `configured_e4_fixed_root() -> Path` accepts no arguments and reads only the safely pinned
+  `/etc/ghb-stage-d/e4-fixed-root`; environment, cwd, packet, permit and ordinary caller values cannot select it. The
+  three production seams accept no root/head/digest/clock/Authority/verifier. Their private test wrappers require exact
+  `_TestCompletionAuthority`, `_configured_e4_fixed_root_for_test(...)`, exact UTC where needed and literal
+  `allow_test_seam is True`; none is exported.
 - The four Task9 inputs are the exact tracked paths in design section 3.1. No caller or packet may replace those paths.
 - Production e4 active state is exact 46-field `stage_d_authority_execution_state_v2`, version 2. The ten-field
   pseudo-v2 and historical v1 publisher/verifier are production hard denials.
@@ -42,9 +49,9 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
   allowed. Existing e3/v1 parsing remains explicit historical-only.
 - Any additional runtime/test path requires a named failing call-graph RED before edit and an updated reviewed plan;
   without that review, stop and leave the candidate uncommitted.
-- Every changed production path must have a named nonzero RED that fails because the old call graph is reached, then a
-  GREEN run after the minimal implementation. Mutation-kill evidence is required when pre-existing production already
-  happens to satisfy the new assertion.
+- Every changed production path must have a named nonzero RED recorded before that path's first production edit, then a
+  GREEN run after the minimal implementation. A test that is already GREEN is not RED evidence. Mutation-kill is only
+  supplementary evidence for an already-recorded pre-edit RED and can never replace or backfill it.
 - Do not commit generated caches or temp artifacts. Use `PYTHONDONTWRITEBYTECODE=1` for every Python command.
 
 ## File Map and Exact Ceiling
@@ -88,7 +95,7 @@ evidence, starter pack and benchmark remain byte-identical to `TASK12P_PLAN_BASE
 | P02 | `authority_deployment_cli.py` | `test_e4_initial_release_cli_is_the_only_noninjectable_release_surface` |
 | P03 | `completion_authority_service.py` | `test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks` |
 | P04 | `execution_ledger.py` | `test_dual_ledger_helpers_construct_exact_initial_pair_without_effects` |
-| P05 | `generation_termination.py` | `test_external_client_transports_closed_dual_core_and_candidate_without_new_fields` |
+| P05 | `generation_termination.py` | `test_fixed_root_provider_and_external_client_responses_are_closed` |
 | P06 | `authorization.py` | `test_authorization_revalidates_current_anchor_before_issue_or_audit` |
 | P07 | `live_boundary.py` | `test_live_boundary_revalidates_current_anchor_before_sealing_permit` |
 | P08 | `coordinator.py` | `test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport` |
@@ -99,7 +106,7 @@ implementation report `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-impl
 ## Test Fixture Contract
 
 The new Task12 test module imports `hashlib`, `inspect`, `json`, `os`, `stat`, `tempfile`, `unittest`,
-`contextmanager`, `Path`, `Mapping`, `get_type_hints`, `mock`, and the production modules rather than individual new
+`contextmanager`, `datetime`, `timezone`, `Path`, `Mapping`, `get_type_hints`, `mock`, and the production modules rather than individual new
 symbols. It defines `class Task12InitialReleaseTests(unittest.TestCase)`. The new authorization module defines
 `class Task12AuthorizationAnchorTests(unittest.TestCase)`. This keeps missing-symbol REDs as assertions rather than
 import errors. The two modules define these independent helpers:
@@ -107,8 +114,9 @@ import errors. The two modules define these independent helpers:
 - `packet_root_git_artifact_mutations()` yields named functions; each copies the valid fixture and changes exactly one
   packet/root/Git/artifact fact listed in Task 1, without calling production builders.
 - `invoke_local_release(*, mutate, effects)` builds the sidecar and four Git-derived expected blobs under a temp root,
-  installs the private `_TestCompletionAuthority`, applies one mutation, invokes the module attribute, and always clears
-  the fake in `finally`.
+  constructs the exact private `_TestCompletionAuthority`, applies one mutation, and calls
+  `_publish_e4_initial_release_for_test(fixed_root=..., authority=..., allow_test_seam=True)`. It never calls
+  `install_completion_authority`, patches `get_completion_authority`, opens a socket or mutates process-global state.
 - `build_local_initial_state()` constructs the expected binding independently from literal Task9 fixture bytes and
   calls the production v2 builder; the expected field tuple and scalar values remain test literals.
 - `test_execution_ledger.py` defines literal closed Canary/Screen header dicts and a local effect-counter fixture for
@@ -117,7 +125,16 @@ import errors. The two modules define these independent helpers:
   `last_dual_commit_event()` parses only the private fake's append ledger.
 - `next_core_forks()` yields named one-leaf mutations of the previous committed candidate/next core; it never invokes a
   production candidate builder for expected values.
+- `fixed_root_pin_mutations()` covers missing/extra argument, relative/`..`/non-NFC/newline/env/cwd input,
+  unsafe pin parent/file owner/group/mode/type/link and private-seam false/duck/subclass capability; it uses only
+  temporary files plus restored module constants and never touches `/etc`.
+- `prepare_and_commit_response_mutations()` independently returns exact fake wire responses with one missing/extra key,
+  bool-as-int, subclass, wrong type/digest/head/token/status and inconsistent previous/reserved/current head.
 - `capture_screen_bytes()` returns an ordered tuple of header/snapshot/history/head bytes;
+- `released_control(anchor=...)` constructs only a private temp root, exact `_TestCompletionAuthority` and exact UTC;
+  `call_authorization`, `call_live_boundary` and `call_coordinator` invoke the three exact private wrappers above with
+  literal `allow_test_seam=True`. Locked-control variants call the public chain and assert the global/Formal deny occurs
+  before the configured-root provider or any verifier/effect.
   `load_active_state()` validates canonical bytes independently before returning the dict.
 - `initial_release_failpoints()` returns every ordered prefix named in Task 3; `crash_once(prefix)` injects exactly one
   exception and records Authority prepare/commit counts; `distinct_reserved_heads` is a set computed by the fake.
@@ -127,9 +144,10 @@ import errors. The two modules define these independent helpers:
   operations. Each row names selected/non-selected phase, exact allowed field delta and a private-fake invocation.
 - `capture_both_ledgers()` returns raw ordered bytes for both phases; `crash_after(label)`, `load_journal()` and
   `recover()` operate only on a temp root and private fake.
-- Each `released_control(*, anchor: str)` context manager patches only the fixed verifier and immediate downstream seams,
-  returns exact integer counters, and restores every patch in `finally`. `call_authorization`, `call_live_boundary` and
-  `call_coordinator` use existing valid e4 fixtures with a temp fixed root and no real process/network/model action.
+- Each `released_control(*, anchor: str)` context manager configures the exact private fake ledger/root bytes for that
+  anchor result and returns exact integer counters; it does not replace a production verifier or install global state.
+  `call_authorization`, `call_live_boundary` and `call_coordinator` use the exact private wrappers, existing valid e4
+  fixtures and a temp fixed root with no real process/network/model action.
 
 Existing test modules may keep their established fixture helpers, but every new expected record, digest and mutation
 oracle above is independent of the production builder/validator under test.
@@ -229,8 +247,9 @@ def test_dual_ledger_helpers_construct_exact_initial_pair_without_effects(self) 
 ```
 
 The mutation generator must independently cover unknown/missing fields, bool-as-int, float, subclass, non-NFC,
-noncanonical bytes, self-digest drift, commit/tree mismatch, Task9 byte digest drift, alternate path, root path/device/
-inode/owner/group/mode/link/symlink drift and absent/different Authority packet pin.
+noncanonical bytes, self-digest drift, commit/tree mismatch, Task9 byte digest drift, Authority-contract digest drift,
+alternate path, configured-root pin path/owner/group/mode/link/newline drift, root path/device/inode/owner/group/mode/link/
+symlink drift and absent/different Authority packet pin.
 
 - [ ] **Step 3: Run the Task 1 RED**
 
@@ -299,6 +318,11 @@ git commit -m "feat(stage-d): add closed dual-ledger v2 contracts"
   `committed_candidate` and one dual commit event.
 - Existing `ExternalCompletionAuthority.execution_anchor_prepare/commit` transport those exact objects without new
   public arguments or wire operations.
+- `generation_termination.configured_e4_fixed_root() -> Path` reads only the exact fixed pin described by the design;
+  private `_configured_e4_fixed_root_for_test(*, fixed_root: Path, allow_test_seam: object) -> Path` is capability
+  guarded, unexported and accepts only an owner-controlled exact `0700` temporary root.
+- Client prepare and commit responses are closed exact five-field mappings; missing/extra keys, bool-as-int, subclass,
+  wrong digest/head/token/status or inconsistent previous/reserved/current head fail before a result is returned.
 - Old `prepare_e4_first_reservation` and `commit_e4_first_reservation` server operations become effect-free denials;
   read-only `verify_e4_first_reservation_history` remains.
 
@@ -319,12 +343,32 @@ def test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transacti
             with self.assertRaises(AuthorityProtocolError):
                 self.ledger.execution_anchor_prepare(committed["current_external_monotonic_head"], candidate.value)
 
-def test_external_client_transports_closed_dual_core_and_candidate_without_new_fields(self) -> None:
-    self.client.execution_anchor_prepare(self.previous_head, self.initial_core)
-    self.client.execution_anchor_commit(self.prepare_token, self.initial_candidate)
+def test_fixed_root_provider_and_external_client_responses_are_closed(self) -> None:
+    provider = getattr(generation_termination, "configured_e4_fixed_root", None)
+    private_provider = getattr(generation_termination, "_configured_e4_fixed_root_for_test", None)
+    with self.subTest(contract="root-provider"):
+        self.assertTrue(callable(provider))
+        self.assertTrue(callable(private_provider))
+        self.assertEqual(tuple(inspect.signature(provider).parameters), ())
+        self.assertEqual(get_type_hints(provider), {"return": Path})
+        for mutation in self.fixed_root_pin_mutations():
+            with self.assertRaises(GenerationTerminationError):
+                mutation.invoke(provider, private_provider)
+    prepared = self.client.execution_anchor_prepare(self.previous_head, self.initial_core)
+    committed = self.client.execution_anchor_commit(self.prepare_token, self.initial_candidate)
     self.assertEqual(self.operations, ["execution_anchor_prepare", "execution_anchor_commit"])
     self.assertEqual(tuple(sorted(self.requests[0])), ("expected_previous_head", "operation", "proposed_after_core"))
     self.assertEqual(tuple(sorted(self.requests[1])), ("final_candidate", "operation", "prepare_token"))
+    self.assertEqual(tuple(sorted(prepared)),
+                     ("authority_prepare_record_digest", "core_digest", "prepare_token",
+                      "prepare_token_digest", "reserved_next_head"))
+    self.assertEqual(tuple(sorted(committed)),
+                     ("authority_uid", "candidate_digest", "current_external_monotonic_head",
+                      "previous_external_monotonic_head", "publication_status"))
+    for response in self.prepare_and_commit_response_mutations():
+        with self.subTest(response=response.name):
+            with self.assertRaises(GenerationTerminationError):
+                response.invoke(self.client)
 ```
 
 `next_core_forks()` must independently mutate prior final lock/state bytes, Canary count/cap, Screen count/cap,
@@ -335,11 +379,13 @@ capability binding, selected ledger, non-selected ledger, packet digest and v1/p
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks \
-  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_external_client_transports_closed_dual_core_and_candidate_without_new_fields
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed
 ```
 
-Expected: nonzero because old dispatch lacks the reviewed dual core/candidate, full committed after-image or exact client
-oracle. An unexpected socket connection is a test failure, not RED evidence.
+Expected: nonzero because old dispatch lacks the reviewed dual core/candidate and full committed after-image; P05 also
+fails because the no-argument configured-root provider is absent and the current client drops `prepare_token_digest`, `previous_external_monotonic_head` and
+`publication_status` and does not enforce missing/extra/subclass/type drift in the exact five-field responses. An
+unexpected socket connection or fixture/import error is a test failure, not RED evidence.
 
 - [ ] **Step 3: Implement exact dispatch, records and continuity**
 
@@ -349,9 +395,10 @@ the raw token appears only in the response and local journal. Persist `previous_
 full `committed_candidate`, and derive every non-initial allowed delta from that prior nested state. Commit must compare
 every repeated binding and return the exact five-field non-secret response.
 
-In `generation_termination.py`, retain only the current/prepare/commit client methods for the dual grammar. Do not add
-a new wire operation or caller-selected record type. In the server dispatch, hard deny the old mutating first-reserve
-operations before ledger mutation; keep the history operation read-only.
+In `generation_termination.py`, add the no-argument fixed-root provider and private capability seam, then retain only
+the current/prepare/commit client methods for the dual grammar with exact response closure. Do not add a new wire
+operation or caller-selected record type. In the server dispatch, hard deny the old mutating first-reserve operations
+before ledger mutation; keep the history operation read-only.
 
 - [ ] **Step 4: Run Task 2 GREEN**
 
@@ -391,6 +438,10 @@ git commit -m "feat(stage-d): add dual-ledger authority grammar"
 
 - Completes `publish_e4_initial_release(*, fixed_root)` and
   `verify_current_e4_external_execution_anchor(*, fixed_root)`.
+- Adds private `_publish_e4_initial_release_for_test(*, fixed_root: Path,
+  authority: _TestCompletionAuthority, allow_test_seam: object) -> dict[str, object]` and matching private read-only
+  verifier wrapper. They reuse the complete public transaction core, are not exported, require exact fake+literal
+  capability, and reject production/duck/subclass Authority values.
 - Adds private `_commit_e4_dual_ledger_transition(*, fixed_root: Path, transition_kind: str,
   proposed_after_business: Mapping[str, object], first_reservation_intent_bytes: bytes | None,
   permit_envelope_bytes: bytes | None, permit_marker_bytes: bytes | None) -> dict[str, object]`; it owns the root mutex,
@@ -406,7 +457,8 @@ Add these named tests:
 ```python
 def test_initial_release_is_one_candidate_and_screen_is_byte_identical(self) -> None:
     before = self.capture_screen_bytes()
-    result = publish_e4_initial_release(fixed_root=self.fixed_root)
+    result = authority_deployment._publish_e4_initial_release_for_test(
+        fixed_root=self.fixed_root, authority=self.authority, allow_test_seam=True)
     self.assertEqual(result["publication_status"], "committed")
     self.assertEqual(self.authority.prepare_calls, 1)
     self.assertEqual(self.authority.commit_calls, 1)
@@ -417,7 +469,8 @@ def test_every_initial_release_crash_prefix_replays_one_candidate_or_fails_close
     for prefix in self.initial_release_failpoints():
         with self.subTest(prefix=prefix):
             self.crash_once(prefix)
-            recovered = publish_e4_initial_release(fixed_root=self.fixed_root)
+            recovered = authority_deployment._publish_e4_initial_release_for_test(
+                fixed_root=self.fixed_root, authority=self.authority, allow_test_seam=True)
             self.assertEqual(recovered["candidate_digest"], self.expected_candidate_digest)
             self.assertEqual(self.authority.distinct_reserved_heads, 1)
 
@@ -452,7 +505,9 @@ active-state order. Recovery uses only saved bytes and exact Authority history; 
 rebuilds from a mutable repository path after commit.
 
 The verifier reopens the fixed root/packet/ledgers/state, calls exact current Authority once, and returns only the
-18-field verification record. Implement the CLI as a thin caller and atomic non-secret JSON result writer; raw
+18-field verification record. Both private wrappers reuse those same cores without process-global installation. Public
+signature/non-injectability tests patch only the concrete lookup to assert it is selected; they do not run a socket.
+Implement the CLI as a thin caller and atomic non-secret JSON result writer; raw
 prepare/commit CLI commands reject dual initial-release objects.
 
 - [ ] **Step 4: Run Task 3 GREEN**
@@ -502,8 +557,58 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
   `commit_attempt→commit_attempt`, `recover_orphan_attempt→recover_orphan_attempt`,
   `close_execution_phase→close_execution_phase`, `handoff_canary_to_screen→handoff_canary_to_screen`, and
   `open_execution_phase→open_execution_phase`.
-- `authorization.py`, `live_boundary.py` and `coordinator.py` call
-  `verify_current_e4_external_execution_anchor(*, fixed_root)` themselves; no caller can pass a verification record.
+- Exact real production entries are:
+
+  ```python
+  # authorization.py
+  def issue_e4_first_reservation_permit(
+      *, authorization_packet: Mapping[str, object],
+      validation_context: Mapping[str, object]
+  ) -> E4PhasePermit: ...
+
+  # live_boundary.py
+  def authorize_e4_first_reservation(
+      *, authorization_packet: Mapping[str, object],
+      validation_context: Mapping[str, object]
+  ) -> E4PhasePermit: ...
+
+  # coordinator.py; preserves the existing exact signature
+  def reserve_e4_first_attempt(
+      *, phase_permit: object, lock_root: Path, ledger_root: Path,
+      slot_id: str, evidence_root_digest: str
+  ) -> dict[str, object]: ...
+  ```
+
+  The live-boundary output is the only object admitted by coordinator; live boundary calls the authorization issue
+  entry. This is one real first-reservation chain, not three uncalled helpers.
+- Each module obtains `configured_e4_fixed_root()` itself and calls
+  `verify_current_e4_external_execution_anchor(*, fixed_root)`; no caller can pass root, verification record, clock,
+  head, digest, Authority or verifier. Coordinator additionally requires its legacy `lock_root` and `ledger_root`
+  arguments to resolve to the configured path and same device/inode before reservation.
+- Private test signatures are exact:
+
+  ```python
+  def _issue_e4_first_reservation_permit_for_test(
+      *, authorization_packet: Mapping[str, object], validation_context: Mapping[str, object],
+      fixed_root: Path, authority: _TestCompletionAuthority,
+      now_utc: datetime, allow_test_seam: object
+  ) -> E4PhasePermit: ...
+
+  def _authorize_e4_first_reservation_for_test(
+      *, authorization_packet: Mapping[str, object], validation_context: Mapping[str, object],
+      fixed_root: Path, authority: _TestCompletionAuthority,
+      now_utc: datetime, allow_test_seam: object
+  ) -> E4PhasePermit: ...
+
+  def _reserve_e4_first_attempt_for_test(
+      *, phase_permit: object, lock_root: Path, ledger_root: Path, slot_id: str,
+      evidence_root_digest: str, authority: _TestCompletionAuthority,
+      allow_test_seam: object
+  ) -> dict[str, object]: ...
+  ```
+
+  They require the capability-validated temporary root, exact fake type, exact built-in aware UTC and literal `True`;
+  they share production cores, are not exported, and reject production/duck/subclass inputs.
 
 - [ ] **Step 1: Write all-eight-transition and marker RED tests**
 
@@ -539,6 +644,11 @@ selected phase, revision, head and prior candidate.
 - [ ] **Step 2: Write the three earliest-seam RED tests**
 
 Add exact tests P06–P08:
+
+Before invoking behavior, each test obtains its public and private symbol through `getattr(..., None)`, asserts callable,
+then checks `inspect.signature` and `get_type_hints` against the exact interfaces above. Missing symbols therefore fail
+as assertions, not import/fixture errors. It also asserts the public functions reject every added `fixed_root`,
+`authority`, `now_utc`, `head`, `digest`, `verifier`, `callback` or prebuilt verification keyword.
 
 ```python
 def test_authorization_revalidates_current_anchor_before_issue_or_audit(self) -> None:
@@ -585,9 +695,15 @@ marker and history proof inside the generic prepare/commit branch. For all non-f
 bitmap skipped/true and skip marker states as one edge. Derive the selected change from current validated ledger state;
 bind the raw non-selected ledger in core/candidate and publish it unchanged.
 
-At each earliest seam, derive `fixed_root` only from the already-closed runtime configuration and call the public fixed
-verifier. Do not accept a verifier callback, prebuilt record or packet/head/digest. Keep historical e3 callers bound to
-explicit historical functions and keep all public e4 selectors unchanged.
+Implement the exact production sequence from design section 6.1. Normal global/Formal lock denial is first and calls
+the root provider/verifier/downstream zero times. Released control is: live boundary closed packet/context validation →
+configured root → verifier → authorization entry; authorization independently revalidates → configured root → verifier
+→ reopen fixed Task12 packet/full-v2 state → internally derive scope/current UTC and
+Authority-contract/host/current-head/phase/schedule/header fields → fixed Authority issue+verify; live boundary exact
+sealed-object validation → coordinator exact identity/configured-root/path+inode equality → verifier → ledger reserve.
+Do not accept a verifier callback, prebuilt record, root, clock or packet/head/digest. Pure packet parsers/validators stay
+effect-free and must not call the verifier. Keep historical e3 callers bound to explicit historical functions and keep
+all existing public e4 selectors unchanged.
 
 - [ ] **Step 5: Run Task 4 GREEN and affected suites**
 
@@ -635,10 +751,11 @@ git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"
 
 - [ ] **Step 1: Run the named RED ledger audit**
 
-For P01–P08, verify the report has a nonzero pre-implementation command and a matching current GREEN command. For a
-production path whose named test was added after its implementation, perform an in-memory or temporary-copy mutation
-that restores the old call name/old schema branch, run the exact named test to observe nonzero, then restore and rerun
-GREEN. Do not commit mutation bytes.
+For P01–P08, verify the report records the clean parent identity, the test-only diff/path hash, the exact command and
+nonzero expected failure before that production path's first edit, followed by the production diff identity and current
+GREEN command. A test added after its production edit, an import/fixture error, an already-GREEN assertion, or a later
+temporary/in-memory mutation cannot satisfy this gate. Optional mutation-kill evidence may only supplement a valid
+pre-edit RED and must be restored before scope verification.
 
 - [ ] **Step 2: Run exact focused suites**
 
@@ -747,7 +864,7 @@ review must return Spec/Quality PASS and Critical/High/Medium `0/0/0` before Tas
 ## Final Self-Review Checklist
 
 - [ ] Every design section 3–7 requirement maps to Tasks 1–4 and a named test.
-- [ ] Packet has exact 24 fields; v2/core/business/candidate/journal/result/verification counts are
+- [ ] Packet has exact 25 fields; v2/core/business/candidate/journal/result/verification counts are
   `46/19/30/49/15/17/18`; Authority prepare/prepared/commit counts are `19/20/22`.
 - [ ] All nine transition rows are tested, including initial release plus eight continuation operations.
 - [ ] Marker link, directory fsync, consumed and Authority commit are four distinct ordered states.
