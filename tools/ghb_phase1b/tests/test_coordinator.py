@@ -127,6 +127,14 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
 
 
 class CoordinatorTests(unittest.TestCase):
+    def test_public_screen_selector_is_exact_e4_v3(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        self.assertIs(
+            coordinator_module.run_screen,
+            coordinator_module.run_e4_downstream_candidate_v3,
+        )
+
     def test_historical_screen_runner_rejects_non_e3_before_any_effect(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 

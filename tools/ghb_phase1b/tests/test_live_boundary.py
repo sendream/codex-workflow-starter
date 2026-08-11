@@ -696,6 +696,14 @@ def _composite_review() -> dict[str, object]:
 
 
 class LiveBoundaryTests(unittest.TestCase):
+    def test_public_live_boundary_selector_is_exact_e4_v2(self) -> None:
+        from tools.ghb_phase1b import live_boundary as boundary_module
+
+        self.assertIs(
+            boundary_module.validate_live_boundary,
+            boundary_module.validate_e4_boundary_candidate_v2,
+        )
+
     def test_historical_boundary_ignores_all_public_aliases_and_rejects_e4_schema(self) -> None:
         from tools.ghb_phase1b import live_boundary as boundary_module
 

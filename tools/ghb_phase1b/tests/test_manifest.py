@@ -102,6 +102,14 @@ class _SnapshotChangingManifest(dict[str, object]):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_public_manifest_selector_is_exact_e4_v2(self) -> None:
+        from tools.ghb_phase1b import manifest as manifest_module
+
+        self.assertIs(
+            manifest_module.validate_manifest,
+            manifest_module.validate_e4_manifest_v2,
+        )
+
     def test_historical_manifest_validator_ignores_live_and_public_route_aliases(self) -> None:
         from tools.ghb_phase1b import manifest as manifest_module
 

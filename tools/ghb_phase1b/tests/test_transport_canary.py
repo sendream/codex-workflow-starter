@@ -79,7 +79,7 @@ from tools.ghb_phase1b.transport_canary import (
     parse_historical_transport_canary_receipt,
     parse_historical_transport_canary_report,
     persist_transport_canary_receipt,
-    run_transport_canary,
+    run_historical_e3_transport_canary_v2 as run_transport_canary,
     validate_historical_persisted_transport_canary_report,
     validate_dormant_e4_transport_canary_receipt,
     validate_dormant_e4_transport_canary_report,
@@ -604,7 +604,8 @@ class TransportCanaryTests(unittest.TestCase):
         current = transport_canary_module.run_transport_canary
         e4 = transport_canary_module.run_e4_transport_canary_v3
 
-        self.assertIs(current, historical)
+        self.assertIs(current, e4)
+        self.assertIsNot(current, historical)
         self.assertEqual(
             tuple(inspect.signature(historical).parameters),
             ("adapter", "permit", "root", "experiment_generation", "source_root"),

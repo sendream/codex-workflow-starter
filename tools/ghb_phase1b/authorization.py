@@ -1159,7 +1159,7 @@ def validate_e4_first_reservation_permit(value: object) -> object:
 
 
 # Current public selector remains historical until Task9.
-validate_authorization_packet = validate_historical_e3_authorization_packet_v1
+validate_authorization_packet = validate_e4_authorization_packet_v2
 
 
 __all__ = [

@@ -189,6 +189,14 @@ def _packet() -> dict[str, object]:
 
 
 class AuthorizationPacketTests(unittest.TestCase):
+    def test_public_authorization_selector_is_exact_e4_v2(self) -> None:
+        from tools.ghb_phase1b import authorization
+
+        self.assertIs(
+            authorization.validate_authorization_packet,
+            authorization.validate_e4_authorization_packet_v2,
+        )
+
     def test_historical_packet_validator_ignores_live_and_public_route_aliases(self) -> None:
         from tools.ghb_phase1b import authorization as authorization_module
 

@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；final Task8.8 exact `a403161`/`dee41ec` fresh PASS `0/0/0`
-- Authority：Task9 docs-only scope-base preparation；Task9 runtime/Task10+/external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；Task9 exact-ten/full/security GREEN，fresh review pending
+- Authority：Task9 local implementation；Task10+/external/model blocked/0；`LIVE=e4`、authority execution locked
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -81,6 +81,7 @@
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
 | F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
 | F177 | Task9 Transport real V3链缺sealed packet、pre-mark receipt/commit与exact ordinal闭合 | S0/S1 | closed / `923efcc` review PASS `0/0/0` | deep-freeze permit、early zero-receipt false/false commit、ordinal=1及fresh full837闭合 |
+| F178 | Task9 paired generation oracle漂移；首审又发现generator import修改`sys.path` | S2 | closed by two pre-switch restarts | 加隔离导入负测并延迟project imports；最终RED `269/10F+4E`，GREEN269、full845(skip2)、security50 |
 
 ## Current Decisions
 
@@ -160,24 +161,21 @@
 | D86 | 接受Task8.7R-T final `923efcc`/`3170af6` fresh Spec/Quality PASS `0/0/0` | 作为final Task8.8唯一raw Git-object source；旧`f67e6ef`与failed-review `99dd1f2`均必须拒绝 |
 | D87 | 接受scope base `1d1c850`/`9cf6172` fresh Spec/Plan PASS `0/0/0` | 只授权final Task8.8 exact-six local freeze；Task9仍等待artifact exact-commit review |
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
+| D89 | 接受reviewed Task9 scope base `7534f46`/`99a4929`并完成七selector final source freeze candidate | post closure `sha256:caa109…31f46`、selector digest `sha256:8f9677…26b31`；fresh exact-commit review前Task10仍blocked |
 
 ## Current Blockers
 
-- Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
-- Task8.7R-T与final 7+4 Task8.8均fresh PASS；正在创建Task9 exact-four docs scope base，review后直接Task9 exact-ten。
-- Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
-- push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
-- Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
-- Formal execution、M1/M2、DEP、probation、WorkBuddyBench/Evolver、production 全部 blocked。
-- 未提供真实业务项目路径；未来 Screen shadow 不能称为真实业务生产试点。
+- Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
+- Task9 local candidate已GREEN，fresh exact-commit review前Task10–15 remain blocked。
+- push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task9 docs-only scope-base preparation。
-- Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task9-scope-base-docs-only / Task9-runtime+Task10+-external blocked / model-calls-0`。
-- Next safe action：exact active-plan+root3 scope-base commit与fresh review，PASS后执行Task9七selector。
+- Current phase：Task9 implementation finalization / review pending。
+- Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
+- Current authority：`Task9-local / Task10+-external blocked / model-calls-0`。
+- Next safe action：Task9 exact commit与fresh review；PASS后执行Task10。
 
 ## Historical provenance
 

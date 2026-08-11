@@ -1064,7 +1064,7 @@ def validate_e4_first_reservation_permit(value: object) -> object:
 
 
 # Current public selector remains historical until Task9.
-validate_live_boundary = validate_historical_e3_live_boundary_v1
+validate_live_boundary = validate_e4_boundary_candidate_v2
 
 
 __all__ = [

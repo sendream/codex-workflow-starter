@@ -1062,7 +1062,7 @@ def run_authorized_formal(
 
 
 # Current public selector remains historical until Task9.
-run_screen = run_historical_e3_screen_locked_v1
+run_screen = run_e4_downstream_candidate_v3
 
 
 __all__ = [

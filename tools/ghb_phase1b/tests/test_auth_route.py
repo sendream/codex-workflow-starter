@@ -9,13 +9,13 @@ from unittest import mock
 from tools.ghb_phase1b.auth_route import (
     AuthRouteError,
     auth_route_contract_digest,
-    build_auth_route_contract,
+    build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
     build_e4_auth_route_contract_v2,
     parse_historical_e3_auth_route_contract_v1,
     parse_historical_auth_route_contract,
     validate_e4_auth_route_contract_v2,
     validate_dormant_e4_auth_route_contract,
-    validate_auth_route_contract,
+    validate_historical_e3_auth_route_contract_v1 as validate_auth_route_contract,
 )
 
 
@@ -123,8 +123,50 @@ class AuthRouteTests(unittest.TestCase):
         from tools.ghb_phase1b import generation_contract as generation_module
         from tools.ghb_phase1b import live_boundary as boundary_module
         from tools.ghb_phase1b import manifest as manifest_module
+        from tools.ghb_phase1b import transport_canary as transport_module
         from tools.ghb_phase1b.tests import (
             test_stage_d_security_regressions as security_regression_module,
+        )
+
+        self.assertEqual(
+            (
+                route_module.AUTH_ROUTE_RECORD_TYPE,
+                route_module.AUTH_ROUTE_CONTRACT_ID,
+                route_module.AUTH_ROUTE_EXPERIMENT_GENERATION,
+            ),
+            (
+                route_module._DORMANT_E4_AUTH_ROUTE_RECORD_TYPE,
+                route_module._DORMANT_E4_AUTH_ROUTE_CONTRACT_ID,
+                route_module._DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION,
+            ),
+        )
+        self.assertIs(
+            route_module.build_auth_route_contract,
+            route_module.build_e4_auth_route_contract_v2,
+        )
+        self.assertIs(
+            route_module.validate_auth_route_contract,
+            route_module.validate_e4_auth_route_contract_v2,
+        )
+        self.assertIs(
+            authorization_module.validate_authorization_packet,
+            authorization_module.validate_e4_authorization_packet_v2,
+        )
+        self.assertIs(
+            manifest_module.validate_manifest,
+            manifest_module.validate_e4_manifest_v2,
+        )
+        self.assertIs(
+            boundary_module.validate_live_boundary,
+            boundary_module.validate_e4_boundary_candidate_v2,
+        )
+        self.assertIs(
+            coordinator_module.run_screen,
+            coordinator_module.run_e4_downstream_candidate_v3,
+        )
+        self.assertIs(
+            transport_module.run_transport_canary,
+            transport_module.run_e4_transport_canary_v3,
         )
 
         symbols = (

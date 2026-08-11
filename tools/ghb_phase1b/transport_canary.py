@@ -2835,7 +2835,7 @@ def run_e4_transport_canary_v3(
 
 
 # Current public selector remains historical until Task9.
-run_transport_canary = run_historical_e3_transport_canary_v2
+run_transport_canary = run_e4_transport_canary_v3
 
 
 __all__ = [

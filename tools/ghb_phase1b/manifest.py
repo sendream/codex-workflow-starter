@@ -836,7 +836,7 @@ def parse_e4_manifest_v2(payload: bytes) -> dict[str, object]:
 
 
 # Current public selector remains historical until Task9.
-validate_manifest = validate_historical_e3_manifest_v1
+validate_manifest = validate_e4_manifest_v2
 
 
 __all__ = [

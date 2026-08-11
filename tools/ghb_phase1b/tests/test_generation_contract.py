@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from tools.ghb_phase1b.generation_contract import (
+    E3_SOL_HIGH_GENERATION,
     E4_SOL_HIGH_GENERATION,
     LEGACY_TERRA_GENERATION,
     HISTORICAL_SOL_HIGH_CONTRACT,
@@ -77,13 +78,15 @@ class _BehaviorGeneration(dict[str, object]):
 
 
 class GenerationContractTests(unittest.TestCase):
-    def test_e4_generation_contract_is_dormant_canonical_and_not_live(self) -> None:
+    def test_e4_generation_contract_is_canonical_live_named_and_execution_locked(self) -> None:
         value = _e4_generation_contract()
 
         self.assertEqual(E4_SOL_HIGH_GENERATION, value["experiment_generation"])
         self.assertEqual(validate_dormant_e4_generation_contract(value), value)
-        with self.assertRaises(ValueError):
-            validate_live_generation_name(E4_SOL_HIGH_GENERATION)
+        self.assertEqual(
+            validate_live_generation_name(E4_SOL_HIGH_GENERATION),
+            E4_SOL_HIGH_GENERATION,
+        )
 
     def test_e3_generation_contract_is_historical_parse_only(self) -> None:
         historical = _historical_e3_generation_contract()
@@ -114,18 +117,18 @@ class GenerationContractTests(unittest.TestCase):
                     parser(hostile)
                 self.assertEqual(hostile.callback_count, 0)
 
-    def test_e3_is_the_only_live_sol_high_generation(self) -> None:
-        self.assertNotEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
+    def test_e4_is_the_only_live_sol_high_generation(self) -> None:
+        self.assertEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
         self.assertEqual(
             LIVE_SOL_HIGH_GENERATION,
-            "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
         )
         self.assertEqual(
             validate_live_generation_name(LIVE_SOL_HIGH_GENERATION),
             LIVE_SOL_HIGH_GENERATION,
         )
         with self.assertRaises(ValueError):
-            validate_live_generation_name(E4_SOL_HIGH_GENERATION)
+            validate_live_generation_name(E3_SOL_HIGH_GENERATION)
 
     def test_sol_high_generation_is_explicit_and_capped(self) -> None:
         self.assertEqual(SOL_HIGH_CONTRACT.experiment_generation, LIVE_SOL_HIGH_GENERATION)
