@@ -19,6 +19,7 @@ from .authority_deployment import (
     AuthorityDeploymentError,
     attach_external_attestation,
     merge_operator_observation,
+    publish_e4_initial_release,
     run_authority_deployment_probe,
     verify_current_external_execution_anchor,
 )
@@ -35,8 +36,46 @@ def _load(path: Path) -> Mapping[str, object]:
     return value
 
 
+def _write_result(path: Path, value: Mapping[str, object]) -> None:
+    payload = (
+        json.dumps(dict(value), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    temporary = path.parent / f".{path.name}.tmp"
+    try:
+        with temporary.open("xb") as stream:
+            stream.write(payload)
+            stream.flush()
+            import os
+
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError as error:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        raise AuthorityDeploymentError("authority deployment result cannot be written") from error
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] == "e4-initial-release":
+        operation = argparse.ArgumentParser(description="Publish the fixed e4 initial release")
+        operation.add_argument("--fixed-root", required=True, type=Path)
+        operation.add_argument("--output", required=True, type=Path)
+        args = operation.parse_args(arguments[1:])
+        try:
+            result = publish_e4_initial_release(fixed_root=args.fixed_root)
+            _write_result(args.output, result)
+        except (AuthorityDeploymentError, OSError, ValueError) as error:
+            operation.error(str(error))
+        return 0
     if arguments and arguments[0] in {
         "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"
     }:
@@ -67,12 +106,16 @@ def main(argv: list[str] | None = None) -> int:
                     raise AuthorityDeploymentError("completion Authority type is invalid")
                 if command == "execution-anchor-prepare":
                     core = _load(args.core)
-                    if core.get("test_only") is True:
+                    if core.get("test_only") is True or core.get("record_type") == (
+                        "stage_d_e4_dual_ledger_transition_core_v1"
+                    ) or core.get("transition_kind") == "initial-release":
                         raise AuthorityDeploymentError("test-only Authority input is forbidden")
                     result = authority.execution_anchor_prepare(args.expected_previous_head, core)
                 else:
                     candidate = _load(args.candidate)
-                    if candidate.get("test_only") is True:
+                    if candidate.get("test_only") is True or candidate.get("record_type") == (
+                        "stage_d_e4_dual_ledger_transition_candidate_v1"
+                    ) or candidate.get("transition_kind") == "initial-release":
                         raise AuthorityDeploymentError("test-only Authority input is forbidden")
                     result = authority.execution_anchor_commit(args.prepare_token, candidate)
             args.output.write_text(

@@ -797,14 +797,29 @@ class _TestCompletionAuthority:
             raise AuthorityDeploymentError("test Authority UID must differ")
         self.authority_uid = uid
         self._ledger = CompletionAuthorityLedger(root / "execution-head-ledger.jsonl", secret=secrets.token_bytes(32))
+        self.prepare_calls = 0
+        self.commit_calls = 0
+        self.current_calls = 0
+        self._reserved_heads: set[str] = set()
+
+    @property
+    def distinct_reserved_heads(self) -> int:
+        return len(self._reserved_heads)
 
     def execution_anchor_current(self) -> Mapping[str, object]:
+        self.current_calls += 1
         return {**self._ledger.execution_anchor_current(), "authority_uid": self.authority_uid}
 
     def execution_anchor_prepare(self, expected_previous_head: str, proposed_after_core: Mapping[str, object]) -> Mapping[str, object]:
-        return self._ledger.execution_anchor_prepare(expected_previous_head, proposed_after_core)
+        self.prepare_calls += 1
+        result = self._ledger.execution_anchor_prepare(expected_previous_head, proposed_after_core)
+        reserved = result.get("reserved_next_head")
+        if type(reserved) is str:
+            self._reserved_heads.add(reserved)
+        return result
 
     def execution_anchor_commit(self, prepare_token: str, final_candidate: Mapping[str, object]) -> Mapping[str, object]:
+        self.commit_calls += 1
         return {**self._ledger.execution_anchor_commit(prepare_token, final_candidate), "authority_uid": self.authority_uid}
 
     def dual_ledger_handoff_prepare(self, expected_previous_head: str, proposed_core: Mapping[str, object]) -> Mapping[str, object]:
@@ -931,12 +946,19 @@ def _e4_fixed_root_binding_from_fd(
     try:
         held = _stat_e4_root(root_fd)
         named = os.stat(fixed_root, follow_symlinks=False)
+        expected_links = 2
+        transaction_journal = fixed_root / ".e4-dual-ledger-transition"
+        if transaction_journal.exists():
+            journal_info = transaction_journal.lstat()
+            if stat.S_ISLNK(journal_info.st_mode) or not stat.S_ISDIR(journal_info.st_mode):
+                raise OSError
+            expected_links += 1
         if (
             not stat.S_ISDIR(held.st_mode)
             or stat.S_IMODE(held.st_mode) != 0o700
             or held.st_uid != packet.get("repository_uid")
             or held.st_gid != packet.get("repository_gid")
-            or held.st_nlink != 2
+            or held.st_nlink != expected_links
             or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
         ):
             raise OSError
@@ -1149,29 +1171,810 @@ def _validate_task12_release_inputs(fixed_root: Path) -> dict[str, object]:
     return {"packet": packet, "fixed_root_binding": binding, "task9_inputs": blobs}
 
 
-def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:
-    """Validate Task12 local inputs; Authority publication arrives in Tasks 2–3."""
+def _e4_initial_release_failpoint(_label: str) -> None:
+    """Private crash-test seam; production execution is a no-op."""
 
-    _validate_task12_release_inputs(fixed_root)
-    raise AuthorityDeploymentError("e4 initial release Authority transaction is not implemented")
+
+_E4_INITIAL_JOURNAL_NAMES = frozenset({
+    "journal.json", "core.json", "prepare-record.json", "final-candidate.json",
+    "fixed-root-binding.json", "task12-packet.bin", "lock-before.bin",
+    "lock-after.bin", "active-state-after.bin", "canary-header-before.bin",
+    "canary-header-after.bin", "canary-snapshot-before.bin",
+    "canary-snapshot-after.bin", "canary-history-before.bin",
+    "canary-history-after.bin", "canary-head-before.bin", "canary-head-after.bin",
+    "screen-header-before.bin", "screen-header-after.bin", "screen-snapshot-before.bin",
+    "screen-snapshot-after.bin", "screen-history-before.bin",
+    "screen-history-after.bin", "screen-head-before.bin", "screen-head-after.bin",
+})
+
+
+def _initial_journal_digest(value: Mapping[str, object]) -> str:
+    body = dict(value)
+    body.pop("self_digest", None)
+    return _digest(_canonical(body))
+
+
+def _write_initial_journal(path: Path, value: dict[str, object]) -> None:
+    value["self_digest"] = _initial_journal_digest(value)
+    _atomic_private_write(path, _canonical(value))
+
+
+def _task9_ledger_header(payload: bytes, *, phase: str) -> dict[str, object]:
+    try:
+        frozen = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("fixed Task9 ledger header is invalid") from error
+    if (
+        type(frozen) is not dict
+        or frozen.get("record_type") != "stage_d_e4_task9_ledger_header_freeze_v1"
+        or frozen.get("authorization_phase") != phase
+        or type(frozen.get("ledger_header")) is not dict
+        or frozen.get("ledger_header_digest") != frozen["ledger_header"].get("self_digest")
+        or _canonical(frozen) != payload
+    ):
+        raise AuthorityDeploymentError("fixed Task9 ledger header is invalid")
+    return dict(frozen["ledger_header"])
+
+
+def _load_or_create_initial_ledger(
+    *, fixed_root: Path, header: Mapping[str, object], phase: str
+) -> dict[str, object]:
+    from . import execution_ledger
+
+    name = f"{execution_ledger._namespace(str(header['experiment_generation']), phase)}.json"
+    if (fixed_root / name).exists():
+        return execution_ledger.load_execution_ledger(
+            root=fixed_root,
+            experiment_generation=str(header["experiment_generation"]),
+            authorization_phase=phase,
+        )
+    state = execution_ledger.create_execution_ledger(
+        root=fixed_root,
+        experiment_generation=str(header["experiment_generation"]),
+        authorization_phase=phase,
+        schedule_slots=tuple(header["schedule_slots"]),
+        schedule_digest=str(header["schedule_digest"]),
+        permit_digest=None,
+        generation_call_count_before_phase=int(header["generation_call_count_before_phase"]),
+    )
+    _e4_initial_release_failpoint(f"{phase}-ledger-created")
+    return state
+
+
+def _build_initial_release_result(
+    *,
+    candidate: Mapping[str, object],
+    state: Mapping[str, object],
+    binding: Mapping[str, object],
+    packet: Mapping[str, object],
+) -> dict[str, object]:
+    result = {
+        "active_state_self_digest": state["self_digest"],
+        "authority_uid": state["authority_uid"],
+        "canary_conservative_model_call_count": state["canary_conservative_model_call_count"],
+        "canary_ledger_head_self_digest": state["canary_ledger_head_self_digest"],
+        "canary_ledger_self_digest": state["canary_ledger_self_digest"],
+        "candidate_digest": candidate["candidate_digest"],
+        "current_external_monotonic_head": state["current_external_monotonic_head"],
+        "fixed_root_binding_digest": binding["self_digest"],
+        "previous_external_monotonic_head": state["previous_external_monotonic_head"],
+        "publication_status": "committed",
+        "record_type": "stage_d_e4_initial_release_result_v1",
+        "schema_version": 1,
+        "screen_conservative_model_call_count": state["screen_conservative_model_call_count"],
+        "screen_ledger_head_self_digest": state["screen_ledger_head_self_digest"],
+        "screen_ledger_self_digest": state["screen_ledger_self_digest"],
+        "self_digest": "",
+        "task12_packet_digest": packet["self_digest"],
+    }
+    result["self_digest"] = _execution_state_digest(result)
+    return result
+
+
+def _initial_release_transaction(
+    *, fixed_root: Path, context: Mapping[str, object], authority: object
+) -> dict[str, object]:
+    from . import execution_ledger
+    from .external_execution_lock import (
+        E3_GENERATION,
+        _validate_record as validate_lock_record,
+        external_execution_lock_self_digest,
+    )
+
+    packet = context["packet"]
+    binding = context["fixed_root_binding"]
+    inputs = context["task9_inputs"]
+    if (
+        type(packet) is not dict
+        or type(binding) is not dict
+        or type(inputs) is not dict
+        or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
+    ):
+        raise AuthorityDeploymentError("e4 initial release transaction context is invalid")
+    if getattr(authority, "approved_task12_packet_digest", packet["self_digest"]) != packet["self_digest"]:
+        raise AuthorityDeploymentError("Authority Task12 packet pin drifted")
+    canary_header = _task9_ledger_header(
+        inputs[_EXPECTED_TASK9_PATHS[2]], phase="canary"
+    )
+    screen_header = _task9_ledger_header(
+        inputs[_EXPECTED_TASK9_PATHS[3]], phase="screen"
+    )
+    mutex = fixed_root / ".e4-dual-ledger-transition.lock"
+    mutex_fd = -1
+    try:
+        mutex_fd = os.open(
+            mutex, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0), 0o600
+        )
+        held = os.fstat(mutex_fd)
+        named = mutex.stat(follow_symlinks=False)
+        if (
+            not stat.S_ISREG(held.st_mode)
+            or stat.S_IMODE(held.st_mode) != 0o600
+            or held.st_uid != os.getuid()
+            or held.st_nlink != 1
+            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+        fcntl.flock(mutex_fd, fcntl.LOCK_EX)
+        journal = fixed_root / ".e4-dual-ledger-transition"
+        if journal.exists():
+            if journal.is_symlink() or not journal.is_dir() or stat.S_IMODE(journal.stat().st_mode) != 0o700:
+                raise AuthorityDeploymentError("e4 initial release journal is unsafe")
+        else:
+            journal.mkdir(mode=0o700)
+            root_fd = os.open(fixed_root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                os.fsync(root_fd)
+            finally:
+                os.close(root_fd)
+            _e4_initial_release_failpoint("root-created")
+        if any(path.name not in _E4_INITIAL_JOURNAL_NAMES for path in journal.iterdir()):
+            raise AuthorityDeploymentError("e4 initial release journal has a foreign sibling")
+        status_path = journal / "journal.json"
+        if status_path.exists():
+            try:
+                status = json.loads(_private_file_bytes(status_path).decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise AuthorityDeploymentError("e4 initial release journal is invalid") from error
+            if type(status) is not dict or set(status) != {
+                "authority_expected_previous_head", "authority_prepare_record_digest",
+                "authority_prepare_token_digest", "authority_reserved_next_head",
+                "candidate_digest", "core_digest", "fixed_root_binding_digest",
+                "journal_state", "prepare_attempted", "publication_bitmap", "record_type",
+                "schema_version", "self_digest", "task12_packet_digest", "transition_kind",
+            } or status.get("self_digest") != _initial_journal_digest(status):
+                raise AuthorityDeploymentError("e4 initial release journal is invalid")
+            if status.get("journal_state") == "finalized":
+                _verify_current_e4_external_execution_anchor(
+                    fixed_root=fixed_root, context=context, authority=authority
+                )
+                try:
+                    final_candidate = json.loads(
+                        _private_file_bytes(journal / "final-candidate.json").decode("utf-8")
+                    )
+                    final_state = json.loads(
+                        _private_file_bytes(
+                            fixed_root / "authority-execution-state.json"
+                        ).decode("utf-8")
+                    )
+                except (UnicodeError, json.JSONDecodeError) as error:
+                    raise AuthorityDeploymentError("e4 finalized release is invalid") from error
+                return _build_initial_release_result(
+                    candidate=final_candidate,
+                    state=final_state,
+                    binding=binding,
+                    packet=packet,
+                )
+        else:
+            status = {
+                "authority_expected_previous_head": None,
+                "authority_prepare_record_digest": None,
+                "authority_prepare_token_digest": None,
+                "authority_reserved_next_head": None,
+                "candidate_digest": None,
+                "core_digest": None,
+                "fixed_root_binding_digest": binding["self_digest"],
+                "journal_state": "journal-created",
+                "prepare_attempted": False,
+                "publication_bitmap": {
+                    "lock": False, "canary_header": False, "canary_history": False,
+                    "canary_snapshot": False, "canary_head": False,
+                    "screen_header": False, "screen_history": False,
+                    "screen_snapshot": False, "screen_head": False,
+                    "permit_marker": True, "active_state": False,
+                },
+                "record_type": "stage_d_e4_dual_ledger_transition_journal_v1",
+                "schema_version": 1,
+                "self_digest": "",
+                "task12_packet_digest": packet["self_digest"],
+                "transition_kind": "initial-release",
+            }
+            _write_initial_journal(status_path, status)
+
+        canary_before_path = journal / "canary-snapshot-before.bin"
+        screen_before_path = journal / "screen-snapshot-before.bin"
+        if canary_before_path.exists() and screen_before_path.exists():
+            try:
+                canary_before = execution_ledger._validate_state(
+                    json.loads(_private_file_bytes(canary_before_path).decode("utf-8"))
+                )
+                screen_before = execution_ledger._validate_state(
+                    json.loads(_private_file_bytes(screen_before_path).decode("utf-8"))
+                )
+            except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+                raise AuthorityDeploymentError("e4 initial release ledger before image is invalid") from error
+        else:
+            canary_before = _load_or_create_initial_ledger(
+                fixed_root=fixed_root, header=canary_header, phase="canary"
+            )
+            screen_before = _load_or_create_initial_ledger(
+                fixed_root=fixed_root, header=screen_header, phase="screen"
+            )
+        if (
+            canary_before.get("phase_state") != "unopened"
+            or screen_before.get("phase_state") != "unopened"
+            or canary_before.get("external_monotonic_head_digest") is not None
+            or screen_before.get("external_monotonic_head_digest") is not None
+        ):
+            raise AuthorityDeploymentError("e4 initial release ledger before image drifted")
+        if not status["prepare_attempted"]:
+            status["journal_state"] = "ledgers-created"
+            _write_initial_journal(status_path, status)
+
+        before = {
+            **execution_ledger._ledger_image(canary_header, canary_before),
+            **execution_ledger._ledger_image(screen_header, screen_before),
+        }
+        lock_path = fixed_root / "external-execution-lock.json"
+        try:
+            saved_lock_before = journal / "lock-before.bin"
+            lock_before_bytes = _private_file_bytes(
+                saved_lock_before if saved_lock_before.exists() else lock_path,
+                maximum=16_384,
+            )
+            lock_before = validate_lock_record(json.loads(lock_before_bytes.decode("utf-8")))
+        except (UnicodeError, json.JSONDecodeError, ValueError, OSError) as error:
+            raise AuthorityDeploymentError("e4 initial release lock before image is invalid") from error
+        if (
+            lock_before["revision"] != packet["lock_before_revision"]
+            or lock_before["self_digest"] != packet["lock_before_self_digest"]
+            or lock_before["external_monotonic_head_digest"] is not None
+            or lock_before["dormant_only"] is not True
+        ):
+            raise AuthorityDeploymentError("e4 initial release lock binding drifted")
+
+        before_payloads = {
+            "fixed-root-binding.json": _canonical(binding),
+            "task12-packet.bin": _canonical(packet),
+            "lock-before.bin": lock_before_bytes,
+            "canary-header-before.bin": before["canary_header_raw_bytes"],
+            "canary-snapshot-before.bin": before["canary_raw_bytes"],
+            "canary-history-before.bin": before["canary_history_raw_bytes"],
+            "canary-head-before.bin": before["canary_head_raw_bytes"],
+            "screen-header-before.bin": before["screen_header_raw_bytes"],
+            "screen-snapshot-before.bin": before["screen_raw_bytes"],
+            "screen-history-before.bin": before["screen_history_raw_bytes"],
+            "screen-head-before.bin": before["screen_head_raw_bytes"],
+        }
+        for name, payload in before_payloads.items():
+            path = journal / name
+            if path.exists():
+                if _private_file_bytes(path) != payload:
+                    raise AuthorityDeploymentError("e4 initial release before sibling drifted")
+            else:
+                _atomic_private_write(path, payload)
+                _e4_initial_release_failpoint(name.removesuffix(".bin").removesuffix(".json") + "-fsynced")
+        if not status["prepare_attempted"]:
+            status["journal_state"] = "before-persisted"
+            _write_initial_journal(status_path, status)
+
+        derived = execution_ledger._derive_e4_dual_ledger_after_images(
+            before=before, transition_kind="initial-release"
+        )
+        business = {
+            "attempt_ordinal": None,
+            "canary_conservative_model_call_count": 0,
+            "canary_finalized": False,
+            "canary_ledger_header_digest": canary_header["self_digest"],
+            "canary_ledger_revision": derived["canary_state"]["revision"],
+            "canary_model_call_cap": 1,
+            "canary_phase_state": "open",
+            "canary_schedule_digest": canary_header["schedule_digest"],
+            "evidence_root_digest": None,
+            "experiment_generation": canary_header["experiment_generation"],
+            "first_reservation_intent_digest": None,
+            "generation_call_count_before_phase": 0,
+            "generation_model_call_cap": 41,
+            "issue_event_digest": None,
+            "lock_after_revision": int(lock_before["revision"]) + 1,
+            "permit_consume_marker_self_digest": None,
+            "permit_digest": None,
+            "receipt_digest": None,
+            "runtime_commit": packet["pushed_commit_oid"],
+            "runtime_digest": packet["runtime_digest"],
+            "screen_conservative_model_call_count": 0,
+            "screen_ledger_header_digest": screen_header["self_digest"],
+            "screen_ledger_revision": screen_before["revision"],
+            "screen_model_call_cap": 40,
+            "screen_phase_state": "unopened",
+            "screen_schedule_digest": screen_header["schedule_digest"],
+            "selected_phase": "canary",
+            "source_digest": packet["source_digest"],
+            "state_revision": int(lock_before["revision"]) + 1,
+            "transition_kind": "initial-release",
+        }
+        core = {
+            "active_state_before_bytes_digest": None,
+            "canary_head_before_bytes_digest": _digest(before["canary_head_raw_bytes"]),
+            "canary_header_before_bytes_digest": _digest(before["canary_header_raw_bytes"]),
+            "canary_history_before_bytes_digest": _digest(before["canary_history_raw_bytes"]),
+            "canary_snapshot_before_bytes_digest": _digest(before["canary_raw_bytes"]),
+            "first_reservation_intent_bytes_digest": None,
+            "fixed_root_binding_digest": binding["self_digest"],
+            "lock_before_bytes_digest": _digest(lock_before_bytes),
+            "permit_envelope_bytes_digest": None,
+            "proposed_after_business": business,
+            "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
+            "schema_version": 1,
+            "screen_head_before_bytes_digest": _digest(before["screen_head_raw_bytes"]),
+            "screen_header_before_bytes_digest": _digest(before["screen_header_raw_bytes"]),
+            "screen_history_before_bytes_digest": _digest(before["screen_history_raw_bytes"]),
+            "screen_snapshot_before_bytes_digest": _digest(before["screen_raw_bytes"]),
+            "task12_packet_digest": packet["self_digest"],
+            "test_only": False,
+            "transition_kind": "initial-release",
+        }
+        core_bytes = _canonical(core)
+        core_path = journal / "core.json"
+        if core_path.exists():
+            if _private_file_bytes(core_path) != core_bytes:
+                raise AuthorityDeploymentError("e4 initial release core drifted")
+        else:
+            _atomic_private_write(core_path, core_bytes)
+            status["core_digest"] = _digest(core_bytes)
+            _write_initial_journal(status_path, status)
+            _e4_initial_release_failpoint("core-fsynced")
+        if not status["prepare_attempted"]:
+            status["prepare_attempted"] = True
+            status["journal_state"] = "prepare-attempted"
+            _write_initial_journal(status_path, status)
+            _e4_initial_release_failpoint("prepare-attempted-fsynced")
+
+        current = authority.execution_anchor_current()
+        current_head = current.get("current_external_monotonic_head")
+        authority_uid = current.get("authority_uid")
+        if (
+            type(current_head) is not str or _DIGEST.fullmatch(current_head) is None
+            or type(authority_uid) is not int or authority_uid < 0 or authority_uid == os.getuid()
+        ):
+            raise AuthorityDeploymentError("e4 initial release Authority current is invalid")
+        candidate_authority_uid = (
+            os.getuid() if type(authority) is _TestCompletionAuthority else authority_uid
+        )
+        prepare_path = journal / "prepare-record.json"
+        if prepare_path.exists():
+            try:
+                prepare = json.loads(_private_file_bytes(prepare_path).decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise AuthorityDeploymentError("e4 initial release prepare record is invalid") from error
+        else:
+            prepared = authority.execution_anchor_prepare(str(current_head), core)
+            prepare = {"expected_previous_head": current_head, **dict(prepared)}
+            _atomic_private_write(prepare_path, _canonical(prepare))
+            status.update(
+                authority_expected_previous_head=current_head,
+                authority_prepare_record_digest=prepare.get("authority_prepare_record_digest"),
+                authority_prepare_token_digest=prepare.get("prepare_token_digest"),
+                authority_reserved_next_head=prepare.get("reserved_next_head"),
+                journal_state="authority-prepared",
+            )
+            _write_initial_journal(status_path, status)
+            _e4_initial_release_failpoint("prepare-response-fsynced")
+        token = prepare.get("prepare_token")
+        previous_head = prepare.get("expected_previous_head")
+        reserved_head = prepare.get("reserved_next_head")
+        if (
+            type(token) is not str or re.fullmatch(r"[0-9a-f]{64}", token) is None
+            or type(previous_head) is not str or _DIGEST.fullmatch(previous_head) is None
+            or type(reserved_head) is not str or _DIGEST.fullmatch(reserved_head) is None
+            or prepare.get("core_digest") != _digest(core_bytes)
+            or prepare.get("prepare_token_digest") != _digest(token.encode("ascii"))
+            or type(prepare.get("authority_prepare_record_digest")) is not str
+            or _DIGEST.fullmatch(str(prepare["authority_prepare_record_digest"])) is None
+        ):
+            raise AuthorityDeploymentError("e4 initial release prepare response drifted")
+
+        canary_after = dict(derived["canary_state"])
+        canary_after.update(
+            dormant_only=False,
+            external_monotonic_head_digest=reserved_head,
+            self_digest="",
+        )
+        canary_after["self_digest"] = execution_ledger._self_digest(canary_after)
+        canary_after = execution_ledger._validate_state(canary_after)
+        canary_image = execution_ledger._ledger_image(canary_header, canary_after)
+        screen_image = execution_ledger._ledger_image(screen_header, screen_before)
+        lock_after = dict(lock_before)
+        lock_after.update(
+            locked_generations=[E3_GENERATION],
+            dormant_only=False,
+            external_monotonic_head_digest=reserved_head,
+            external_anchor_authority_uid=authority_uid,
+            revision=int(lock_before["revision"]) + 1,
+            self_digest="",
+        )
+        lock_after["self_digest"] = external_execution_lock_self_digest(lock_after)
+        lock_after = validate_lock_record(lock_after)
+        lock_after_bytes = _canonical(lock_after)
+        canary_head = json.loads(canary_image["canary_head_raw_bytes"].decode("utf-8"))
+        screen_head = json.loads(screen_image["screen_head_raw_bytes"].decode("utf-8"))
+        active_state = build_e4_authority_execution_state_v2(binding={
+            **business,
+            "authority_uid": candidate_authority_uid,
+            "canary_ledger_head_self_digest": canary_head["self_digest"],
+            "canary_ledger_self_digest": canary_after["self_digest"],
+            "current_external_monotonic_head": reserved_head,
+            "lock_after_self_digest": lock_after["self_digest"],
+            "lock_before_revision": lock_before["revision"],
+            "lock_before_self_digest": lock_before["self_digest"],
+            "previous_external_monotonic_head": previous_head,
+            "publication_status": "committed",
+            "screen_ledger_head_self_digest": screen_head["self_digest"],
+            "screen_ledger_self_digest": screen_before["self_digest"],
+            "test_only": False,
+            "transition_core_digest": _digest(core_bytes),
+        })
+        active_bytes = _canonical(active_state)
+        after_payloads = {
+            "lock-after.bin": lock_after_bytes,
+            "canary-header-after.bin": canary_image["canary_header_raw_bytes"],
+            "canary-snapshot-after.bin": canary_image["canary_raw_bytes"],
+            "canary-history-after.bin": canary_image["canary_history_raw_bytes"],
+            "canary-head-after.bin": canary_image["canary_head_raw_bytes"],
+            "screen-header-after.bin": screen_image["screen_header_raw_bytes"],
+            "screen-snapshot-after.bin": screen_image["screen_raw_bytes"],
+            "screen-history-after.bin": screen_image["screen_history_raw_bytes"],
+            "screen-head-after.bin": screen_image["screen_head_raw_bytes"],
+            "active-state-after.bin": active_bytes,
+        }
+        for name, payload in after_payloads.items():
+            path = journal / name
+            if path.exists():
+                if _private_file_bytes(path) != payload:
+                    raise AuthorityDeploymentError("e4 initial release final sibling drifted")
+            else:
+                _atomic_private_write(path, payload)
+                _e4_initial_release_failpoint(name.removesuffix(".bin") + "-fsynced")
+
+        candidate = {
+            "active_state_before_bytes_digest": None,
+            "authority_prepare_record_digest": prepare["authority_prepare_record_digest"],
+            "canary_head_before_bytes_digest": core["canary_head_before_bytes_digest"],
+            "canary_header_before_bytes_digest": core["canary_header_before_bytes_digest"],
+            "canary_history_before_bytes_digest": core["canary_history_before_bytes_digest"],
+            "canary_snapshot_before_bytes_digest": core["canary_snapshot_before_bytes_digest"],
+            "candidate_digest": "",
+            "core_digest": _digest(core_bytes),
+            "expected_previous_head": previous_head,
+            "final_active_state": active_state,
+            "final_active_state_bytes_digest": _digest(active_bytes),
+            "final_active_state_self_digest": active_state["self_digest"],
+            "final_canary_head": canary_head,
+            "final_canary_head_bytes_digest": _digest(canary_image["canary_head_raw_bytes"]),
+            "final_canary_head_self_digest": canary_head["self_digest"],
+            "final_canary_header": canary_header,
+            "final_canary_header_bytes_digest": _digest(canary_image["canary_header_raw_bytes"]),
+            "final_canary_history_bytes_digest": _digest(canary_image["canary_history_raw_bytes"]),
+            "final_canary_snapshot": canary_after,
+            "final_canary_snapshot_bytes_digest": _digest(canary_image["canary_raw_bytes"]),
+            "final_canary_snapshot_self_digest": canary_after["self_digest"],
+            "final_lock": lock_after,
+            "final_lock_bytes_digest": _digest(lock_after_bytes),
+            "final_lock_self_digest": lock_after["self_digest"],
+            "final_permit_consume_marker_bytes_digest": None,
+            "final_screen_head": screen_head,
+            "final_screen_head_bytes_digest": _digest(screen_image["screen_head_raw_bytes"]),
+            "final_screen_head_self_digest": screen_head["self_digest"],
+            "final_screen_header": screen_header,
+            "final_screen_header_bytes_digest": _digest(screen_image["screen_header_raw_bytes"]),
+            "final_screen_history_bytes_digest": _digest(screen_image["screen_history_raw_bytes"]),
+            "final_screen_snapshot": screen_before,
+            "final_screen_snapshot_bytes_digest": _digest(screen_image["screen_raw_bytes"]),
+            "final_screen_snapshot_self_digest": screen_before["self_digest"],
+            "first_reservation_intent_bytes_digest": None,
+            "fixed_root_binding_digest": binding["self_digest"],
+            "lock_before_bytes_digest": _digest(lock_before_bytes),
+            "permit_envelope_bytes_digest": None,
+            "prepare_token_digest": _digest(token.encode("ascii")),
+            "record_type": "stage_d_e4_dual_ledger_transition_candidate_v1",
+            "reserved_next_head": reserved_head,
+            "schema_version": 1,
+            "screen_head_before_bytes_digest": core["screen_head_before_bytes_digest"],
+            "screen_header_before_bytes_digest": core["screen_header_before_bytes_digest"],
+            "screen_history_before_bytes_digest": core["screen_history_before_bytes_digest"],
+            "screen_snapshot_before_bytes_digest": core["screen_snapshot_before_bytes_digest"],
+            "task12_packet_digest": packet["self_digest"],
+            "test_only": False,
+            "transition_kind": "initial-release",
+        }
+        candidate["candidate_digest"] = _candidate_digest(candidate)
+        candidate_bytes = _canonical(candidate)
+        candidate_path = journal / "final-candidate.json"
+        if candidate_path.exists():
+            if _private_file_bytes(candidate_path) != candidate_bytes:
+                raise AuthorityDeploymentError("e4 initial release candidate drifted")
+        else:
+            _atomic_private_write(candidate_path, candidate_bytes)
+            status["candidate_digest"] = candidate["candidate_digest"]
+            status["journal_state"] = "candidate-persisted"
+            _write_initial_journal(status_path, status)
+            _e4_initial_release_failpoint("candidate-fsynced")
+        current = authority.execution_anchor_current()
+        if current.get("current_external_monotonic_head") == previous_head:
+            current = authority.execution_anchor_commit(str(token), candidate)
+            status["journal_state"] = "authority-committed"
+            _write_initial_journal(status_path, status)
+            _e4_initial_release_failpoint("authority-committed")
+        if (
+            current.get("current_external_monotonic_head") != reserved_head
+            or current.get("candidate_digest") != candidate["candidate_digest"]
+        ):
+            raise AuthorityDeploymentError("e4 initial release Authority history drifted")
+
+        publications = (
+            ("lock", lock_path, lock_after_bytes),
+            ("canary_history", fixed_root / canary_image["canary_history_name"], canary_image["canary_history_raw_bytes"]),
+            ("canary_snapshot", fixed_root / f"{execution_ledger._namespace(str(canary_header['experiment_generation']), 'canary')}.json", canary_image["canary_raw_bytes"]),
+            ("canary_head", fixed_root / canary_image["canary_head_name"], canary_image["canary_head_raw_bytes"]),
+        )
+        for bit, path, payload in publications:
+            if path.exists() and _private_file_bytes(path) == payload:
+                pass
+            else:
+                _atomic_private_write(path, payload)
+            status["publication_bitmap"][bit] = True
+            if bit == "lock":
+                status["journal_state"] = "lock-published"
+                _write_initial_journal(status_path, status)
+                _e4_initial_release_failpoint("lock-published")
+        status["journal_state"] = "canary-published"
+        _write_initial_journal(status_path, status)
+        _e4_initial_release_failpoint("canary-published")
+        for key in ("history", "snapshot", "head"):
+            if before[f"screen_{'raw_bytes' if key == 'snapshot' else key + '_raw_bytes'}"] != screen_image[f"screen_{'raw_bytes' if key == 'snapshot' else key + '_raw_bytes'}"]:
+                raise AuthorityDeploymentError("e4 initial release Screen bytes drifted")
+            status["publication_bitmap"][f"screen_{key}"] = True
+        if (
+            before["canary_header_raw_bytes"] != canary_image["canary_header_raw_bytes"]
+            or before["screen_header_raw_bytes"] != screen_image["screen_header_raw_bytes"]
+        ):
+            raise AuthorityDeploymentError("e4 initial release header bytes drifted")
+        status["publication_bitmap"]["canary_header"] = True
+        status["publication_bitmap"]["screen_header"] = True
+        status["journal_state"] = "screen-verified-or-published"
+        _write_initial_journal(status_path, status)
+        _e4_initial_release_failpoint("screen-verified-or-published")
+        active_path = fixed_root / "authority-execution-state.json"
+        if active_path.exists() and _private_file_bytes(active_path) != active_bytes:
+            raise AuthorityDeploymentError("e4 initial release active state drifted")
+        if not active_path.exists():
+            _atomic_private_write(active_path, active_bytes)
+        status["publication_bitmap"]["active_state"] = True
+        status["journal_state"] = "active-state-published"
+        _write_initial_journal(status_path, status)
+        _e4_initial_release_failpoint("active-state-published")
+        status["journal_state"] = "finalized"
+        _write_initial_journal(status_path, status)
+        _e4_initial_release_failpoint("final-journal-fsynced")
+        final_current = authority.execution_anchor_current()
+        if (
+            final_current.get("current_external_monotonic_head") != reserved_head
+            or final_current.get("candidate_digest") != candidate["candidate_digest"]
+        ):
+            raise AuthorityDeploymentError("e4 initial release final Authority history drifted")
+        return _build_initial_release_result(
+            candidate=candidate,
+            state=active_state,
+            binding=binding,
+            packet=packet,
+        )
+    except OSError as error:
+        raise AuthorityDeploymentError("e4 initial release mutex is unsafe") from error
+    finally:
+        if mutex_fd >= 0:
+            os.close(mutex_fd)
+
+
+def _commit_e4_dual_ledger_transition(
+    *,
+    fixed_root: Path,
+    transition_kind: str,
+    proposed_after_business: Mapping[str, object],
+    first_reservation_intent_bytes: bytes | None,
+    permit_envelope_bytes: bytes | None,
+    permit_marker_bytes: bytes | None,
+) -> dict[str, object]:
+    if (
+        transition_kind != "initial-release"
+        or type(proposed_after_business) is not dict
+        or any(value is not None for value in (
+            first_reservation_intent_bytes, permit_envelope_bytes, permit_marker_bytes
+        ))
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger transition input is invalid")
+    context = _validate_task12_release_inputs(fixed_root)
+    try:
+        authority = get_completion_authority()
+    except (GenerationTerminationError, OSError) as error:
+        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("external completion Authority type is invalid")
+    return _initial_release_transaction(
+        fixed_root=fixed_root, context=context, authority=authority
+    )
+
+
+def _commit_e4_dual_ledger_transition_for_test(
+    *,
+    fixed_root: Path,
+    transition_kind: str,
+    proposed_after_business: Mapping[str, object],
+    first_reservation_intent_bytes: bytes | None,
+    permit_envelope_bytes: bytes | None,
+    permit_marker_bytes: bytes | None,
+    authority: _TestCompletionAuthority,
+    allow_test_seam: object,
+) -> dict[str, object]:
+    if (
+        allow_test_seam is not True
+        or type(authority) is not _TestCompletionAuthority
+        or transition_kind != "initial-release"
+        or type(proposed_after_business) is not dict
+        or any(value is not None for value in (
+            first_reservation_intent_bytes, permit_envelope_bytes, permit_marker_bytes
+        ))
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger transition test seam is invalid")
+    return _initial_release_transaction(
+        fixed_root=fixed_root,
+        context=_validate_task12_release_inputs(fixed_root),
+        authority=authority,
+    )
+
+
+def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:
+    return _commit_e4_dual_ledger_transition(
+        fixed_root=fixed_root,
+        transition_kind="initial-release",
+        proposed_after_business={},
+        first_reservation_intent_bytes=None,
+        permit_envelope_bytes=None,
+        permit_marker_bytes=None,
+    )
 
 
 def verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str, object]:
-    _validate_task12_release_inputs(fixed_root)
-    raise AuthorityDeploymentError("e4 current-anchor verification is not implemented")
+    context = _validate_task12_release_inputs(fixed_root)
+    try:
+        authority = get_completion_authority()
+    except (GenerationTerminationError, OSError) as error:
+        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+    if type(authority) is not ExternalCompletionAuthority:
+        raise AuthorityDeploymentError("external completion Authority type is invalid")
+    return _verify_current_e4_external_execution_anchor(
+        fixed_root=fixed_root, context=context, authority=authority
+    )
+
+
+def _verify_current_e4_external_execution_anchor(
+    *, fixed_root: Path, context: Mapping[str, object], authority: object
+) -> dict[str, object]:
+    packet = context.get("packet")
+    binding = context.get("fixed_root_binding")
+    if (
+        type(packet) is not dict or type(binding) is not dict
+        or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
+    ):
+        raise AuthorityDeploymentError("e4 current-anchor verification context is invalid")
+    journal = fixed_root / ".e4-dual-ledger-transition"
+    try:
+        status = json.loads(_private_file_bytes(journal / "journal.json").decode("utf-8"))
+        candidate = json.loads(
+            _private_file_bytes(journal / "final-candidate.json").decode("utf-8")
+        )
+        state_bytes = _private_file_bytes(fixed_root / "authority-execution-state.json")
+        state_value = json.loads(state_bytes.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("e4 current local anchor is unavailable") from error
+    if (
+        type(status) is not dict
+        or status.get("journal_state") != "finalized"
+        or status.get("self_digest") != _initial_journal_digest(status)
+        or type(candidate) is not dict
+        or candidate.get("candidate_digest") != _candidate_digest(candidate)
+        or type(state_value) is not dict
+    ):
+        raise AuthorityDeploymentError("e4 current local anchor is invalid")
+    expected_state = {
+        key: state_value[key] for key in _E4_EXECUTION_STATE_V2_BINDING_FIELDS
+        if key in state_value
+    }
+    state = validate_e4_authority_execution_state_v2(
+        state_value, expected_binding=expected_state
+    )
+    local_pairs = (
+        (fixed_root / "external-execution-lock.json", journal / "lock-after.bin"),
+        (fixed_root / "authority-execution-state.json", journal / "active-state-after.bin"),
+    )
+    if any(_private_file_bytes(live) != _private_file_bytes(saved) for live, saved in local_pairs):
+        raise AuthorityDeploymentError("e4 current local anchor publication drifted")
+    if (
+        state_bytes != _canonical(state)
+        or candidate.get("final_active_state_self_digest") != state["self_digest"]
+        or candidate.get("final_active_state_bytes_digest") != _digest(state_bytes)
+        or candidate.get("task12_packet_digest") != packet["self_digest"]
+        or candidate.get("fixed_root_binding_digest") != binding["self_digest"]
+        or candidate.get("reserved_next_head") != state["current_external_monotonic_head"]
+        or candidate.get("candidate_digest") != status.get("candidate_digest")
+    ):
+        raise AuthorityDeploymentError("e4 current local anchor binding drifted")
+    current = authority.execution_anchor_current()
+    if (
+        current.get("current_external_monotonic_head") != state["current_external_monotonic_head"]
+        or current.get("candidate_digest") != candidate["candidate_digest"]
+    ):
+        raise AuthorityDeploymentError("e4 current external anchor is stale")
+    result = {
+        "active_state_self_digest": state["self_digest"],
+        "authority_uid": state["authority_uid"],
+        "canary_conservative_model_call_count": state["canary_conservative_model_call_count"],
+        "canary_ledger_head_self_digest": state["canary_ledger_head_self_digest"],
+        "canary_ledger_self_digest": state["canary_ledger_self_digest"],
+        "current_external_monotonic_head": state["current_external_monotonic_head"],
+        "fixed_root_binding_digest": binding["self_digest"],
+        "publication_status": "committed",
+        "record_type": "stage_d_e4_current_anchor_verification_v1",
+        "schema_version": 1,
+        "screen_conservative_model_call_count": state["screen_conservative_model_call_count"],
+        "screen_ledger_head_self_digest": state["screen_ledger_head_self_digest"],
+        "screen_ledger_self_digest": state["screen_ledger_self_digest"],
+        "selected_phase": state["selected_phase"],
+        "self_digest": "",
+        "task12_packet_digest": packet["self_digest"],
+        "transition_core_digest": state["transition_core_digest"],
+        "verified": True,
+    }
+    result["self_digest"] = _execution_state_digest(result)
+    return result
+
+
+def _verify_current_e4_external_execution_anchor_for_test(
+    *, fixed_root: Path, authority: _TestCompletionAuthority, allow_test_seam: object
+) -> dict[str, object]:
+    if type(authority) is not _TestCompletionAuthority or allow_test_seam is not True:
+        raise AuthorityDeploymentError("e4 current-anchor verification test seam is invalid")
+    return _verify_current_e4_external_execution_anchor(
+        fixed_root=fixed_root,
+        context=_validate_task12_release_inputs(fixed_root),
+        authority=authority,
+    )
 
 
 def _publish_e4_initial_release_for_test(
-    *, fixed_root: Path, authority: object, allow_test_seam: object
+    *, fixed_root: Path, authority: _TestCompletionAuthority, allow_test_seam: object
 ) -> dict[str, object]:
     if type(authority) is not _TestCompletionAuthority or allow_test_seam is not True:
         raise AuthorityDeploymentError("e4 initial release test seam is invalid")
-    context = _validate_task12_release_inputs(fixed_root)
-    packet = context["packet"]
-    approved = getattr(authority, "approved_task12_packet_digest", None)
-    if approved != packet["self_digest"]:
-        raise AuthorityDeploymentError("Authority Task12 packet pin drifted")
-    raise AuthorityDeploymentError("e4 initial release Authority transaction is not implemented")
+    return _commit_e4_dual_ledger_transition_for_test(
+        fixed_root=fixed_root,
+        transition_kind="initial-release",
+        proposed_after_business={},
+        first_reservation_intent_bytes=None,
+        permit_envelope_bytes=None,
+        permit_marker_bytes=None,
+        authority=authority,
+        allow_test_seam=allow_test_seam,
+    )
 
 
 def _safe_absolute_path(value: object, label: str) -> str:

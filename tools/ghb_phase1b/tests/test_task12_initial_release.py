@@ -461,7 +461,9 @@ class Task12InitialReleaseTests(unittest.TestCase):
             mutate.__name__ = name
             yield mutate
 
-    def invoke_local_release(self, *, mutate, effects: _Effects) -> dict[str, object]:
+    def invoke_local_release(
+        self, *, mutate, effects: _Effects, inspect_result=None, exercise=None
+    ) -> dict[str, object]:
         del effects
         digest = lambda payload: "sha256:" + hashlib.sha256(payload).hexdigest()
         task9_paths = (
@@ -470,10 +472,8 @@ class Task12InitialReleaseTests(unittest.TestCase):
             "docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json",
             "docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json",
         )
-        blobs = {
-            path: _canonical({"record_type": f"fixture-{index}", "schema_version": 1})
-            for index, path in enumerate(task9_paths, 1)
-        }
+        repository_root = Path(__file__).resolve().parents[3]
+        blobs = {path: (repository_root / path).read_bytes() for path in task9_paths}
         contract_body = {
             "record_type": "stage-d-authority-deployment-contract-v1", "schema_version": 1,
             "authority_id": "ghb-completion-authority-v1",
@@ -631,6 +631,19 @@ class Task12InitialReleaseTests(unittest.TestCase):
             sidecar = fixed_root / "task12-release-packet.json"
             sidecar.write_bytes(payload)
             sidecar.chmod(0o600)
+            if not mutation:
+                from tools.ghb_phase1b import external_execution_lock
+
+                lock = external_execution_lock.create_external_execution_lock(
+                    source_digest=str(packet["source_digest"]),
+                    runtime_digest=str(packet["runtime_digest"]),
+                    root=fixed_root,
+                )
+                packet["lock_before_revision"] = lock["revision"]
+                packet["lock_before_self_digest"] = lock["self_digest"]
+                packet["self_digest"] = _self_digest(packet)
+                payload = _canonical(packet)
+                sidecar.write_bytes(payload)
             authority = authority_deployment._TestCompletionAuthority(authority_root)
             if mutation != "authority_packet_pin_absent":
                 authority.approved_task12_packet_digest = (
@@ -650,9 +663,17 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 task9_constant_patch,
                 root_stat_patch,
             ):
-                return authority_deployment._publish_e4_initial_release_for_test(
-                    fixed_root=call_root, authority=authority, allow_test_seam=True
+                def release() -> dict[str, object]:
+                    return authority_deployment._publish_e4_initial_release_for_test(
+                        fixed_root=call_root, authority=authority, allow_test_seam=True
+                    )
+
+                result = release() if exercise is None else exercise(
+                    release, authority, fixed_root
                 )
+                if inspect_result is not None:
+                    inspect_result(result, authority, fixed_root)
+                return result
 
     def literal_release_packet(self, *, fixed_root: Path) -> dict[str, object]:
         digest = lambda char: "sha256:" + char * 64
@@ -805,6 +826,114 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 with self.assertRaises(AuthorityDeploymentError):
                     self.invoke_local_release(mutate=mutate, effects=effects)
                 self.assertTrue(effects.all_zero())
+
+    def test_initial_release_is_one_candidate_and_screen_is_byte_identical(self) -> None:
+        observed: dict[str, object] = {}
+
+        def inspect_release(result, authority, fixed_root) -> None:
+            journal = fixed_root / ".e4-dual-ledger-transition"
+            current_before_verify = authority.current_calls
+            verification = authority_deployment._verify_current_e4_external_execution_anchor_for_test(
+                fixed_root=fixed_root, authority=authority, allow_test_seam=True
+            )
+            journal_record = json.loads(
+                (journal / "journal.json").read_text(encoding="utf-8")
+            )
+            observed.update(
+                result=result,
+                prepare_calls=authority.prepare_calls,
+                commit_calls=authority.commit_calls,
+                verifier_current_calls=authority.current_calls - current_before_verify,
+                verification=verification,
+                journal_record=journal_record,
+                journal_names={path.name for path in journal.iterdir()},
+                core=json.loads((journal / "core.json").read_text(encoding="utf-8")),
+                candidate=json.loads(
+                    (journal / "final-candidate.json").read_text(encoding="utf-8")
+                ),
+                screen_before=tuple(
+                    (journal / f"screen-{kind}-before.bin").read_bytes()
+                    for kind in ("header", "snapshot", "history", "head")
+                ),
+                screen_after=tuple(
+                    (journal / f"screen-{kind}-after.bin").read_bytes()
+                    for kind in ("header", "snapshot", "history", "head")
+                ),
+                active=json.loads(
+                    (fixed_root / "authority-execution-state.json").read_text(encoding="utf-8")
+                ),
+            )
+
+        result = self.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=_Effects(),
+            inspect_result=inspect_release,
+        )
+        self.assertEqual(result["publication_status"], "committed")
+        self.assertEqual(tuple(sorted(result)), RESULT_FIELDS)
+        self.assertEqual((observed["prepare_calls"], observed["commit_calls"]), (1, 1))
+        self.assertEqual(observed["verifier_current_calls"], 1)
+        self.assertEqual(tuple(sorted(observed["verification"])), VERIFICATION_FIELDS)
+        self.assertIs(observed["verification"]["verified"], True)
+        self.assertEqual(tuple(sorted(observed["journal_record"])), JOURNAL_FIELDS)
+        self.assertEqual(len(observed["journal_record"]), 15)
+        self.assertTrue(all(observed["journal_record"]["publication_bitmap"].values()))
+        self.assertEqual(tuple(sorted(observed["core"])), CORE_FIELDS)
+        self.assertEqual(tuple(sorted(observed["candidate"])), CANDIDATE_FIELDS)
+        self.assertNotIn("active-state-before.bin", observed["journal_names"])
+        self.assertFalse(
+            {"permit-envelope.bin", "first-reservation-intent.bin", "permit-marker-after.bin"}
+            & observed["journal_names"]
+        )
+        self.assertEqual(observed["screen_after"], observed["screen_before"])
+        self.assertEqual(observed["active"]["selected_phase"], "canary")
+        self.assertEqual(result["canary_conservative_model_call_count"], 0)
+        self.assertEqual(result["screen_conservative_model_call_count"], 0)
+
+    def test_every_initial_release_crash_prefix_replays_one_candidate_or_fails_closed(self) -> None:
+        failpoints = (
+            "root-created", "canary-ledger-created", "screen-ledger-created",
+            "lock-before-fsynced", "canary-header-before-fsynced",
+            "canary-snapshot-before-fsynced", "canary-history-before-fsynced",
+            "canary-head-before-fsynced", "screen-header-before-fsynced",
+            "screen-snapshot-before-fsynced", "screen-history-before-fsynced",
+            "screen-head-before-fsynced", "core-fsynced", "prepare-attempted-fsynced",
+            "prepare-response-fsynced", "lock-after-fsynced",
+            "canary-header-after-fsynced", "canary-snapshot-after-fsynced",
+            "canary-history-after-fsynced", "canary-head-after-fsynced",
+            "screen-header-after-fsynced", "screen-snapshot-after-fsynced",
+            "screen-history-after-fsynced", "screen-head-after-fsynced",
+            "active-state-after-fsynced", "candidate-fsynced", "authority-committed",
+            "lock-published", "canary-published", "screen-verified-or-published",
+            "active-state-published", "final-journal-fsynced",
+        )
+        for prefix in failpoints:
+            with self.subTest(prefix=prefix):
+                def exercise(release, authority, fixed_root, *, _prefix=prefix):
+                    def crash(label: str) -> None:
+                        if label == _prefix:
+                            raise RuntimeError("injected initial-release crash")
+
+                    with mock.patch.object(
+                        authority_deployment,
+                        "_e4_initial_release_failpoint",
+                        side_effect=crash,
+                    ), self.assertRaisesRegex(RuntimeError, "injected initial-release crash"):
+                        release()
+                    recovered = release()
+                    candidate = json.loads(
+                        (fixed_root / ".e4-dual-ledger-transition" / "final-candidate.json")
+                        .read_text(encoding="utf-8")
+                    )
+                    self.assertEqual(recovered["candidate_digest"], candidate["candidate_digest"])
+                    self.assertEqual(authority.distinct_reserved_heads, 1)
+                    return recovered
+
+                self.invoke_local_release(
+                    mutate=lambda _context: None,
+                    effects=_Effects(),
+                    exercise=exercise,
+                )
 
     def test_active_state_v2_is_exact_46_and_initial_release_values_are_closed(self) -> None:
         state = self.build_local_initial_state()

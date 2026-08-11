@@ -43,6 +43,38 @@ def _contract() -> dict[str, object]:
 
 
 class AuthorityDeploymentCliTests(unittest.TestCase):
+    def test_e4_initial_release_cli_is_the_only_noninjectable_release_surface(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            fixed_root = root / "fixed-root"
+            output = root / "result.json"
+            fixed_root.mkdir(mode=0o700)
+            release_result = {
+                "record_type": "stage_d_e4_initial_release_result_v1",
+                "publication_status": "committed",
+            }
+            with mock.patch.object(
+                authority_deployment_cli,
+                "publish_e4_initial_release",
+                return_value=release_result,
+                create=True,
+            ) as release:
+                self.assertEqual(
+                    authority_deployment_cli.main([
+                        "e4-initial-release", "--fixed-root", str(fixed_root),
+                        "--output", str(output),
+                    ]),
+                    0,
+                )
+            release.assert_called_once_with(fixed_root=fixed_root)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), release_result)
+            for forbidden in ("--packet", "--authority", "--head", "--digest", "--test-only"):
+                with self.subTest(forbidden=forbidden), redirect_stderr(
+                    io.StringIO()
+                ), self.assertRaises(SystemExit) as raised:
+                    authority_deployment_cli.main(["e4-initial-release", forbidden, "x"])
+                self.assertNotEqual(raised.exception.code, 0)
+
     def test_protocol_api_digest_command_and_bootstrap_are_retired(self) -> None:
         repository_root = Path(__file__).resolve().parents[3]
         command = repository_root / "tools/ghb_phase1b/authority_deployment_cli.py"
