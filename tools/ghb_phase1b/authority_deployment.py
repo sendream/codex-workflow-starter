@@ -1907,6 +1907,29 @@ def _e4_dual_continuation_transaction(
     phase = str(pending["phase"])
     if phase not in {"canary", "screen"}:
         raise AuthorityDeploymentError("e4 continuation selected phase is invalid")
+    journal_states = (
+        "journal-created",
+        "ledgers-created",
+        "before-persisted",
+        "prepare-attempted",
+        "authority-prepared",
+        "candidate-persisted",
+        "permit-marker-planned",
+        "permit-marker-temp-created",
+        "permit-marker-bytes-fsynced",
+        "permit-marker-linked",
+        "marker-directory-fsynced",
+        "permit-consumed",
+        "authority-committed",
+        "lock-published",
+        "canary-published",
+        "screen-verified-or-published",
+        "active-state-published",
+        "finalized",
+    )
+    journal_state_order = {
+        state: index for index, state in enumerate(journal_states)
+    }
 
     mutex_fd = -1
     try:
@@ -2370,15 +2393,102 @@ def _e4_dual_continuation_transaction(
                 raise AuthorityDeploymentError(
                     "e4 continuation saved candidate drifted"
                 )
+            candidate_state = status.get("journal_state")
+            marker_states = {
+                "permit-marker-planned",
+                "permit-marker-temp-created",
+                "permit-marker-bytes-fsynced",
+                "permit-marker-linked",
+                "marker-directory-fsynced",
+                "permit-consumed",
+            }
+            legal_candidate_states = {
+                "candidate-persisted",
+                "authority-committed",
+                "lock-published",
+                "canary-published",
+                "screen-verified-or-published",
+                "active-state-published",
+            }
+            if is_first:
+                legal_candidate_states.update(marker_states)
+            bitmap_keys = {
+                "lock",
+                "canary_header",
+                "canary_history",
+                "canary_snapshot",
+                "canary_head",
+                "screen_header",
+                "screen_history",
+                "screen_snapshot",
+                "screen_head",
+                "permit_marker",
+                "active_state",
+            }
+            bitmap = status.get("publication_bitmap")
             if (
-                status.get("candidate_digest") != candidate["candidate_digest"]
-                or status.get("journal_state") != "candidate-persisted"
+                type(bitmap) is not dict
+                or set(bitmap) != bitmap_keys
+                or any(type(value) is not bool for value in bitmap.values())
+            ):
+                raise AuthorityDeploymentError(
+                    "e4 continuation candidate bitmap is invalid"
+                )
+            expected_bitmap = {key: False for key in bitmap_keys}
+            expected_bitmap["permit_marker"] = not is_first
+            if (
+                type(candidate_state) is str
+                and candidate_state in journal_state_order
+            ):
+                if (
+                    is_first
+                    and journal_state_order[candidate_state]
+                    >= journal_state_order["permit-consumed"]
+                ):
+                    expected_bitmap["permit_marker"] = True
+                if (
+                    journal_state_order[candidate_state]
+                    >= journal_state_order["lock-published"]
+                ):
+                    expected_bitmap["lock"] = True
+                if (
+                    journal_state_order[candidate_state]
+                    >= journal_state_order["canary-published"]
+                ):
+                    for bit in ("header", "history", "snapshot", "head"):
+                        expected_bitmap[f"canary_{bit}"] = True
+                if (
+                    journal_state_order[candidate_state]
+                    >= journal_state_order["screen-verified-or-published"]
+                ):
+                    for bit in ("header", "history", "snapshot", "head"):
+                        expected_bitmap[f"screen_{bit}"] = True
+                if (
+                    journal_state_order[candidate_state]
+                    >= journal_state_order["active-state-published"]
+                ):
+                    expected_bitmap["active_state"] = True
+            if bitmap != expected_bitmap:
+                raise AuthorityDeploymentError(
+                    "e4 continuation candidate bitmap drifted"
+                )
+            if (
+                candidate_state == "authority-prepared"
+                and status.get("candidate_digest") is None
             ):
                 status.update(
                     candidate_digest=candidate["candidate_digest"],
                     journal_state="candidate-persisted",
                 )
                 _write_initial_journal(status_path, status)
+            elif (
+                candidate_state not in legal_candidate_states
+                or status.get("candidate_digest")
+                != candidate["candidate_digest"]
+            ):
+                raise AuthorityDeploymentError(
+                    "e4 continuation candidate journal drifted"
+                )
         else:
             before_states: dict[str, dict[str, object]] = {}
             before_payloads: dict[str, dict[str, bytes]] = {}
@@ -2712,8 +2822,13 @@ def _e4_dual_continuation_transaction(
                     raise AuthorityDeploymentError(
                         "e4 continuation marker state is invalid"
                     )
-                status["journal_state"] = vocabulary[label]
-                _write_initial_journal(status_path, status)
+                next_state = vocabulary[label]
+                if (
+                    journal_state_order[next_state]
+                    >= journal_state_order[str(status["journal_state"])]
+                ):
+                    status["journal_state"] = next_state
+                    _write_initial_journal(status_path, status)
                 execution_ledger._e4_first_reservation_failpoint(label)
                 if label == "marker-directory-fsynced":
                     status["publication_bitmap"]["permit_marker"] = True
@@ -2726,8 +2841,18 @@ def _e4_dual_continuation_transaction(
                     root_fd, marker_name
                 )
                 if existing_marker is None:
-                    status["journal_state"] = "permit-marker-planned"
-                    _write_initial_journal(status_path, status)
+                    if status["journal_state"] not in {
+                        "candidate-persisted",
+                        "permit-marker-planned",
+                        "permit-marker-temp-created",
+                        "permit-marker-bytes-fsynced",
+                    }:
+                        raise AuthorityDeploymentError(
+                            "e4 continuation permit marker state drifted"
+                        )
+                    if status["journal_state"] == "candidate-persisted":
+                        status["journal_state"] = "permit-marker-planned"
+                        _write_initial_journal(status_path, status)
                     execution_ledger._publish_payload(
                         root_fd,
                         marker_name,
@@ -2749,6 +2874,17 @@ def _e4_dual_continuation_transaction(
         if current.get("current_external_monotonic_head") == prepare[
             "expected_previous_head"
         ]:
+            required_commit_state = (
+                "permit-consumed" if is_first else "candidate-persisted"
+            )
+            if (
+                status.get("journal_state") != required_commit_state
+                or status.get("candidate_digest") != candidate["candidate_digest"]
+                or status["publication_bitmap"]["permit_marker"] is not True
+            ):
+                raise AuthorityDeploymentError(
+                    "e4 continuation commit precondition is invalid"
+                )
             committed = authority.execution_anchor_commit(str(token), candidate)
             status["journal_state"] = "authority-committed"
             _write_initial_journal(status_path, status)
@@ -2827,12 +2963,17 @@ def _e4_dual_continuation_transaction(
                 raise AuthorityDeploymentError("e4 non-selected ledger changed")
             for bit in ("header", "history", "snapshot", "head"):
                 status["publication_bitmap"][f"{item}_{bit}"] = True
-            status["journal_state"] = (
+            publication_state = (
                 "canary-published"
                 if item == "canary"
                 else "screen-verified-or-published"
             )
-            _write_initial_journal(status_path, status)
+            if (
+                journal_state_order[str(status["journal_state"])]
+                < journal_state_order[publication_state]
+            ):
+                status["journal_state"] = publication_state
+                _write_initial_journal(status_path, status)
 
         active_path = fixed_root / "authority-execution-state.json"
         if status["publication_bitmap"]["active_state"] is not True:
