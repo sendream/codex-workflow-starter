@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task11 remote `bab4d8f` PASS；Task12 readiness FAIL `2/2/0`；successor dual-ledger/v2 design review pending
+- 当前状态：Task12 readiness FAIL `2/2/0`；successor candidate `3a83eb0` review FAIL `2/3/1`；docs fix1 pending
 - Authority：design-only；runtime、Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -80,6 +80,7 @@
 | F177 | Task9 Transport real V3链缺sealed packet、pre-mark receipt/commit与exact ordinal闭合 | S0/S1 | closed / `923efcc` review PASS `0/0/0` | deep-freeze permit、early zero-receipt false/false commit、ordinal=1及fresh full837闭合 |
 | F178 | Task9 paired generation oracle漂移；首审又发现generator import修改`sys.path` | S2 | closed by two pre-switch restarts | 加隔离导入负测并延迟project imports；最终RED `269/10F+4E`，GREEN269、full845(skip2)、security50 |
 | F179 | Frozen Task12 initial-release仅single-ledger/v1且无operator；v2 schema不绑定dual ledger，host packet缺失 | S0/S1 | deferred next phase / review FAIL `2/2/0` | successor实现atomic dual-ledger/v2+CLI后重新review/refreeze/Task9/10/11；当前external mutations=0 |
+| F180 | 首个successor design缺closed transaction records、八操作matrix、packet trust anchor、earliest verifier scope及规范优先级 | S0/S1/S2 | fix1 candidate ready / original review FAIL `2/3/1` | exact records+Authority pin+caller matrix+active docs已同步；fresh `0/0/0`前runtime仍blocked |
 
 ## Current Decisions
 
@@ -124,7 +125,7 @@
 | D51 | Task13/15 source-none以Task8.7R-T real V3 runner通过review并经final Task8.8/Task9/10冻结为前提 | live阶段不得发现缺口后改runtime或用fake V3包装 |
 | D52 | handoff复用Task8.5 transaction grammar：head-free core→独立previous prepare→durable reserved→closed final candidate | 防止Authority head回流business core并限定previous/reserved唯一合法位置 |
 | D53 | handoff四schema固定v1/v2 closed canonical字段，journal覆盖lock/Canary/Screen/header/state before/final | 使missing/extra/order/version、digest drift与每个partial publish prefix可机械fail closed |
-| D54 | Task12从Task9 headers在same fixed root预置两个dormant/unopened ledger，再调用Task8.7R frozen publication | active-state v2把Canary转为selected/open且不改变Screen dormant/unopened bytes；Task13/15继续source-none |
+| D54 | Task12P fixed wrapper从tracked packet/Task9 headers创建双ledger并用Authority-pinned packet发布full v2 | Canary selected/open、Screen bytes不变；八类后续transition持续full v2，旧v1 publisher hard deny |
 | D55 | phase permit采用late binding：creation/release/handoff均null，sealed `reserve_first_e4_attempt`是唯一null→digest边 | Task12不能预知Task13/14 permit；同时避免ledger在用户授权/签发前携带执行能力 |
 | D56 | first-reservation core/candidate/state/ledger/ordinal=1同digest并exact-once replay，之后永久immutable | 将permit签发、phase ledger identity和第一条reservation绑定到同一Authority head，阻断second/replayed permit |
 | D57 | production call order固定为authorization signed record→live-boundary exact seal→coordinator opaque pass-through→ledger unique first owner | caller无法传digest/verifier/derived binding或以duck/subclass自证permit |
@@ -170,10 +171,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task12 readiness blocked/deferred；Task11 remote source retained。
+- Current phase：Task12P successor design fix1；exact review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`Task11-remote-reviewed / Task12–15-deferred / all-external-actions-0`。
-- Next safe action：下一期successor dual-ledger/v2 pre-freeze closure；当前STOP。
+- Current authority：`docs-fix-only / runtime-and-Task12–15-unauthorized / all-external-actions-0`。
+- Next safe action：fresh review fixed successor design；PASS后才写TDD plan。
 
 ## Historical provenance
 

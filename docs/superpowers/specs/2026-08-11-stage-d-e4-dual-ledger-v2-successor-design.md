@@ -1,7 +1,9 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
-**Status:** candidate design; runtime implementation and every external action remain unauthorized until this exact
-design commit receives an independent review with Critical/High/Medium=`0/0/0`.
+**Status:** fix round 1 candidate. Commit `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread
+Spec/Plan `FAIL`, Critical/High/Medium=`2/3/1`; it is historical/non-authorizing. Runtime implementation and every
+external action remain unauthorized until a fixed exact design commit receives an independent review with
+Critical/High/Medium=`0/0/0`.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
@@ -56,16 +58,16 @@ capability.
 
 ```python
 def publish_e4_initial_release(
-    *, fixed_root: Path, task12_packet_path: Path
+    *, fixed_root: Path
 ) -> dict[str, object]: ...
 
 def verify_current_e4_external_execution_anchor(
-    *, fixed_root: Path, task12_packet_path: Path
+    *, fixed_root: Path
 ) -> dict[str, object]: ...
 ```
 
 They accept no Authority object, UID/GID, head, token, candidate, transport, socket, verifier, callback, transition
-kind, ledger-root tuple, artifact path, digest, `test_only`, mode, or recovery hint. Production obtains the exact
+kind, ledger-root tuple, packet/artifact path, digest, `test_only`, mode, or recovery hint. Production obtains the exact
 concrete `ExternalCompletionAuthority` internally through `get_completion_authority()`.
 
 The four Task9 inputs are fixed repo-relative tracked paths:
@@ -77,9 +79,20 @@ docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json
 docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json
 ```
 
-The caller cannot substitute those paths. The wrapper reopens them descriptor-relatively, rejects symlinks and
+The Task12 packet is also loaded only from fixed repo-relative tracked path
+`docs/evidence/stage-d-e4-task12-release-packet.json`; it is not a caller argument. The caller cannot substitute any
+of these paths. The wrapper reopens them descriptor-relatively, rejects symlinks and
 non-regular files, validates their exact closed schemas, and recomputes each canonical file digest. The reviewed
-packet binds those digests but is not trusted as their source.
+packet binds those digests but is not trusted as their source. A different-UID Completion Authority configuration
+pins the exact approved packet `self_digest`; `execution_anchor_prepare` rejects every e4 core whose
+`task12_packet_digest` differs from that independently installed pin. A self-consistent replacement packet therefore
+cannot authorize itself.
+
+The current `publish_authority_execution_state(...)` and `verify_current_external_execution_anchor(...)` symbols are
+removed from `__all__` and become effect-free historical hard-deny stubs. Private historical v1 builders/validators
+remain available to historical tests only. `build_e4_authority_execution_state_v2(...)` and
+`validate_e4_authority_execution_state_v2(...)` keep their names but are replaced by the full 45-field v2 contract in
+section 4; no ten-field pseudo-v2 is accepted by a production e4 caller.
 
 ### 3.2 Exact operator CLI
 
@@ -89,12 +102,12 @@ packet binds those digests but is not trusted as their source.
 python3 -m tools.ghb_phase1b.authority_deployment_cli \
   e4-initial-release \
   --fixed-root <exact-approved-absolute-root> \
-  --task12-packet <exact-reviewed-packet.json> \
   --output <non-secret-result.json>
 ```
 
-The command calls `publish_e4_initial_release(...)` and contains no release, prepare or commit logic. Existing raw
-prepare/commit commands are diagnostic historical surfaces and must reject `initial-release` and all v2 candidates;
+The command calls `publish_e4_initial_release(...)` and contains no release, prepare or commit logic. It has no packet
+or artifact option. Existing raw prepare/commit commands are diagnostic historical surfaces and must reject
+`initial-release` and all e4 v2 core/candidate record types;
 they cannot be used as a Task12 operator path.
 
 ### 3.3 Task12 packet
@@ -128,10 +141,47 @@ task9_screen_schedule_file_digest
 task9_source_freeze_file_digest
 ```
 
-Exact identity is `record_type=stage_d_e4_task12_release_packet_v1`, `schema_version=1`. The packet contains no
-credential, token, key, secret or raw socket material. UID/GID/path fields are expected facts only; production rechecks
-Git objects, filesystem identity, owner/mode and kernel socket peer facts. Any mismatch is rejected before an Authority
-or downstream call.
+Exact identity is `record_type=stage_d_e4_task12_release_packet_v1`, `schema_version=1`. `repository_uid`,
+`repository_gid`, `expected_authority_peer_uid`, `expected_authority_peer_gid` and `lock_before_revision` are exact
+non-negative integers; the two commit/tree pairs are lowercase 40-hex Git OIDs; `approved_fixed_root` and
+`authority_socket_path` are normalized absolute UTF-8 paths without `..`; every `*_digest` is exact
+`sha256:` plus 64 lowercase hex. Unknown/missing fields, bool-as-int, float, subclass, non-NFC string and noncanonical
+JSON are rejected. `self_digest` equals SHA-256 of canonical JSON after removing only `self_digest`.
+
+The packet contains no credential, token, key, secret or raw socket material. UID/GID/path fields are expected facts
+only; production rechecks Git objects, filesystem identity, owner/mode and kernel socket peer facts. The fixed
+Authority configuration contains exact `approved_task12_packet_digest` and rejects an absent/different pin before it
+reserves a head. The packet's `approved_fixed_root` must equal the sole public `fixed_root` argument byte-for-byte after
+normalization. Any mismatch is rejected before an Authority or downstream call.
+
+The packet relationships are closed rather than merely well-typed: each commit resolves to its paired tree;
+`pushed_commit_oid/pushed_tree_oid` identify the exact independently reviewed remote source; the freeze pair is its
+reviewed clean-source ancestor; the four Task9 file digests equal canonical bytes at the pushed tree; `source_digest`
+and `runtime_digest/runtime_commit` equal the values independently recomputed from those artifacts and Git objects;
+`task10_binding_digest` and `task11_review_digest` equal the tracked reviewed evidence records; and repository/peer/root
+facts equal fresh kernel facts. A field that is internally self-consistent but not equal to one of these independent
+facts is rejected.
+
+Before packet comparison, production builds exact
+`record_type=stage_d_e4_fixed_root_binding_v1`, `schema_version=1`, with fields:
+
+```text
+absolute_path
+device_id
+group_id
+inode
+mode
+owner_id
+record_type
+schema_version
+self_digest
+```
+
+`absolute_path` is the normalized packet path; `device_id` and `inode` are exact positive built-in integers;
+`owner_id/group_id` equal the repository UID/GID and are exact non-negative built-in integers; `mode=448` (`0700`) is
+an exact built-in integer. The root is a real directory opened descriptor-relatively with no symlink ancestor and the
+descriptor's facts must remain equal at every publication boundary. `self_digest` follows section 5.1 canonical
+self-digest rules; that value is the only allowed `fixed_root_binding_digest` everywhere below.
 
 ### 3.4 Ledger owner
 
@@ -152,6 +202,12 @@ It does not obtain Authority state, choose paths, parse the Task12 packet, or ex
 validator by exact `record_type`; they do not add a new public wire operation. The new initial-release core and
 candidate are the only additional accepted types. Replay of an existing `(previous_head, core_digest)` returns the
 same token/reserved head; a different core for that previous head fails closed.
+
+The old mutating `prepare_e4_first_reservation` / `commit_e4_first_reservation` wire operations become effect-free
+historical hard denials. First reservation is an exact `transition_kind` branch inside
+`execution_anchor_prepare/commit`; the read-only `verify_e4_first_reservation_history` operation remains, but verifies
+the new dual-ledger commit event and candidate. Thus first reservation retains signed-issue/history proof semantics
+without retaining a second head-advancing protocol.
 
 `tools/ghb_phase1b/generation_termination.py` continues to own the concrete client. It transports the new exact core
 and candidate through the existing prepare/commit methods without adding caller-controlled protocol fields.
@@ -224,6 +280,16 @@ Both header digests bind the Task9 files. Both ledger self digests bind canonica
 canonical ledger-head files, whose history-file digests bind history bytes. `transition_core_digest` binds the exact
 Task12 packet digest, fixed-root binding, source/runtime identity, both headers and all raw before-byte digests.
 
+Exact scalar rules apply to every v2 state: `authority_uid`, revisions, counts, caps and `state_revision` are built-in
+non-negative integers (revisions/state revision are positive after initial release); `attempt_ordinal` is null or a
+positive built-in integer; `canary_finalized` and `test_only` are exact built-in booleans; `runtime_commit` is lowercase
+40-hex; `experiment_generation` is the exact reviewed e4 generation; `selected_phase` is `canary|screen`;
+`canary_phase_state` and `screen_phase_state` are `unopened|open|closed` only; `publication_status=committed`;
+`transition_kind` is one row from section 6; every head/self/header/schedule/source/runtime/core/capability/evidence/
+receipt field is a canonical digest except the explicitly nullable fields. `lock_after_revision=state_revision`, every
+selected-ledger revision equals that transaction's after revision, and all before/after revision, count and head
+relationships must match the section 6 row. Unknown fields and values valid only under another row are rejected.
+
 ## 5. One Authority transaction
 
 Before any Authority/socket call, the public wrapper validates the packet, exact Git identities, fixed Task9 artifacts,
@@ -248,6 +314,329 @@ The candidate binds all lock/Canary/Screen/header before and final byte digests,
 and self digest, packet digest, previous/reserved heads, core digest, prepare-token digest and Authority prepare-record
 digest. Core recursively rejects Authority head/token/candidate/final material and embedded raw-before data.
 
+### 5.1 Canonical and closed transaction records
+
+All records in this section use UTF-8 without BOM/newline and
+`json.dumps(sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)`. Only exact built-in
+`dict/list/str/int/bool/null` values are accepted; all strings are NFC. Every field named `*_digest` is null only where
+explicitly allowed, otherwise exact `sha256:` plus 64 lowercase hex. Every `self_digest` or `candidate_digest` is the
+SHA-256 of the same canonical object after removing only that field.
+
+The head-free core is exact `record_type=stage_d_e4_dual_ledger_transition_core_v1`, `schema_version=1`, fields:
+
+```text
+active_state_before_bytes_digest
+canary_head_before_bytes_digest
+canary_header_before_bytes_digest
+canary_history_before_bytes_digest
+canary_snapshot_before_bytes_digest
+first_reservation_intent_bytes_digest
+fixed_root_binding_digest
+lock_before_bytes_digest
+permit_envelope_bytes_digest
+proposed_after_business
+record_type
+schema_version
+screen_head_before_bytes_digest
+screen_header_before_bytes_digest
+screen_history_before_bytes_digest
+screen_snapshot_before_bytes_digest
+task12_packet_digest
+test_only
+transition_kind
+```
+
+`active_state_before_bytes_digest` is null only for `initial-release`; the two first-reservation byte digests are
+non-null only for `reserve_first_e4_attempt`. `proposed_after_business` is an exact dict with fields:
+
+```text
+attempt_ordinal
+canary_conservative_model_call_count
+canary_finalized
+canary_ledger_header_digest
+canary_ledger_revision
+canary_model_call_cap
+canary_phase_state
+canary_schedule_digest
+evidence_root_digest
+experiment_generation
+first_reservation_intent_digest
+generation_call_count_before_phase
+generation_model_call_cap
+issue_event_digest
+lock_after_revision
+permit_consume_marker_self_digest
+permit_digest
+receipt_digest
+runtime_commit
+runtime_digest
+screen_ledger_header_digest
+screen_ledger_revision
+screen_model_call_cap
+screen_phase_state
+screen_schedule_digest
+selected_phase
+source_digest
+state_revision
+transition_kind
+```
+
+Its generation, runtime/source, schedules, headers and caps are immutable after initial release. The nullable fields and
+transition-specific values follow the matrix in section 6. Neither core level may contain a key or value representing
+an Authority head, token, candidate, final bytes/self digest, raw before data, encoded raw data or serialization tree.
+The outer `test_only` is exact false in production and equals no caller input; all revision/count/ordinal/bool/enum/
+commit/digest values obey the section 4 scalar rules. Each before digest hashes the named saved raw sibling exactly;
+the core digest is SHA-256 of the full canonical core bytes and is not a self field inside the core.
+
+The final candidate is exact `record_type=stage_d_e4_dual_ledger_transition_candidate_v1`, `schema_version=1`, fields:
+
+```text
+active_state_before_bytes_digest
+authority_prepare_record_digest
+canary_head_before_bytes_digest
+canary_header_before_bytes_digest
+canary_history_before_bytes_digest
+canary_snapshot_before_bytes_digest
+candidate_digest
+core_digest
+expected_previous_head
+final_active_state_bytes_digest
+final_active_state_self_digest
+final_canary_head_bytes_digest
+final_canary_head_self_digest
+final_canary_header_bytes_digest
+final_canary_history_bytes_digest
+final_canary_snapshot_bytes_digest
+final_canary_snapshot_self_digest
+final_lock_bytes_digest
+final_lock_self_digest
+final_permit_consume_marker_bytes_digest
+final_screen_head_bytes_digest
+final_screen_head_self_digest
+final_screen_header_bytes_digest
+final_screen_history_bytes_digest
+final_screen_snapshot_bytes_digest
+final_screen_snapshot_self_digest
+first_reservation_intent_bytes_digest
+fixed_root_binding_digest
+lock_before_bytes_digest
+permit_envelope_bytes_digest
+prepare_token_digest
+record_type
+reserved_next_head
+schema_version
+screen_head_before_bytes_digest
+screen_header_before_bytes_digest
+screen_history_before_bytes_digest
+screen_snapshot_before_bytes_digest
+task12_packet_digest
+test_only
+transition_kind
+```
+
+The marker/intent/envelope fields are null outside first reservation. Candidate before digests exactly equal the core;
+final Screen byte digests equal their before digests during initial release. `expected_previous_head`,
+`reserved_next_head`, prepare-token digest and prepare-record digest are allowed only here and in the saved prepare
+record, never in core/business input.
+
+The root journal is exact `record_type=stage_d_e4_dual_ledger_transition_journal_v1`, `schema_version=1`, fields:
+
+```text
+authority_expected_previous_head
+authority_prepare_record_digest
+authority_prepare_token_digest
+authority_reserved_next_head
+candidate_digest
+core_digest
+fixed_root_binding_digest
+journal_state
+prepare_attempted
+publication_bitmap
+record_type
+schema_version
+self_digest
+task12_packet_digest
+transition_kind
+```
+
+The four Authority/candidate values are null until their corresponding durable stage. `publication_bitmap` has exact
+boolean keys `lock`, `canary_header`, `canary_history`, `canary_snapshot`, `canary_head`, `screen_header`,
+`screen_history`, `screen_snapshot`, `screen_head`, `permit_marker`, `active_state`. It can only change false→true in
+that order; `permit_marker` is skipped-as-true for all non-first transitions. `journal_state` advances only through:
+
+```text
+journal-created
+ledgers-created
+before-persisted
+prepare-attempted
+authority-prepared
+candidate-persisted
+authority-committed
+lock-published
+canary-published
+screen-verified-or-published
+permit-marker-published
+active-state-published
+finalized
+```
+
+Exact allowed siblings are `journal.json`, `core.json`, `prepare-record.json`, `final-candidate.json`,
+`fixed-root-binding.json`, `task12-packet.bin`, `lock-before.bin`, `lock-after.bin`, `active-state-before.bin`,
+`active-state-after.bin`, `canary-header-before.bin`, `canary-header-after.bin`, `canary-snapshot-before.bin`,
+`canary-snapshot-after.bin`, `canary-history-before.bin`, `canary-history-after.bin`, `canary-head-before.bin`,
+`canary-head-after.bin`, `screen-header-before.bin`, `screen-header-after.bin`, `screen-snapshot-before.bin`,
+`screen-snapshot-after.bin`, `screen-history-before.bin`, `screen-history-after.bin`, `screen-head-before.bin`, and
+`screen-head-after.bin`; first reservation alone also allows `permit-envelope.bin`,
+`first-reservation-intent.bin` and `permit-marker-after.bin`. Initial release omits `active-state-before.bin`. Any other
+sibling or state/bitmap mismatch is fatal. Every file is canonical or raw bytes already named by the core/candidate;
+recovery never re-derives a committed suffix from a mutable repository path.
+
+The public result is exact `record_type=stage_d_e4_initial_release_result_v1`, `schema_version=1`, fields:
+
+```text
+active_state_self_digest
+authority_uid
+canary_ledger_head_self_digest
+canary_ledger_self_digest
+candidate_digest
+current_external_monotonic_head
+fixed_root_binding_digest
+previous_external_monotonic_head
+publication_status
+record_type
+schema_version
+screen_ledger_head_self_digest
+screen_ledger_self_digest
+self_digest
+task12_packet_digest
+```
+
+`publication_status=committed`; IDs/heads/digests must equal the full v2 state and final artifacts. The result contains
+no packet path, secret, token, raw candidate or prepare record.
+
+The verifier returns exact `record_type=stage_d_e4_current_anchor_verification_v1`, `schema_version=1`, fields:
+
+```text
+active_state_self_digest
+authority_uid
+canary_ledger_head_self_digest
+canary_ledger_self_digest
+current_external_monotonic_head
+fixed_root_binding_digest
+publication_status
+record_type
+schema_version
+screen_ledger_head_self_digest
+screen_ledger_self_digest
+selected_phase
+self_digest
+task12_packet_digest
+transition_core_digest
+verified
+```
+
+`verified=true` and `publication_status=committed`; every field is recomputed from the fixed root, packet and concrete
+Authority at that call. No production caller accepts this object as input or can substitute it for a verifier call.
+
+### 5.2 Authority dispatch and durable replay binding
+
+The existing wire operations remain unchanged. `execution_anchor_prepare` dispatches on core `record_type`; the new
+validator requires the service-pinned `approved_task12_packet_digest` and validates the full core/business schema.
+It appends exact `record_type=stage_d_e4_dual_ledger_prepare_event_v1`, `schema_version=1`, fields:
+
+```text
+canary_ledger_before_aggregate_digest
+core_digest
+event
+expected_previous_head
+first_reservation_intent_digest
+fixed_root_binding_digest
+issue_event_digest
+lock_before_bytes_digest
+permit_digest
+prepare_token_digest
+previous_digest
+record_digest
+record_type
+reserved_next_head
+schema_version
+screen_ledger_before_aggregate_digest
+task12_packet_digest
+transition_kind
+```
+
+`event=execution_anchor_prepare`. The Authority's private prepared record additionally retains the two ledger
+before-byte aggregate digests, where each aggregate is canonical SHA-256 over that phase's ordered
+header/snapshot/history/head before digests. The tuple key is exact `(expected_previous_head, core_digest)`.
+
+Each aggregate hashes an exact canonical object with fields `head_before_bytes_digest`,
+`header_before_bytes_digest`, `history_before_bytes_digest`, `phase`, `record_type`, `schema_version`,
+`snapshot_before_bytes_digest`; `record_type=stage_d_e4_ledger_before_aggregate_v1`, `schema_version=1`, and
+`phase=canary|screen`. No aggregate object contains a head/token or raw bytes.
+
+That private state is exact `record_type=stage_d_e4_dual_ledger_prepared_state_v1`, `schema_version=1`, fields:
+
+```text
+authority_prepare_record_digest
+canary_ledger_before_aggregate_digest
+candidate_digest
+core_digest
+expected_previous_head
+first_reservation_intent_digest
+fixed_root_binding_digest
+issue_event_digest
+lock_before_bytes_digest
+permit_digest
+prepare_token_digest
+record_type
+reserved_next_head
+schema_version
+screen_ledger_before_aggregate_digest
+state
+task12_packet_digest
+transition_kind
+```
+
+The three first-reservation binding digests are non-null together only for `reserve_first_e4_attempt`; for every other
+transition they are null. `state=prepared|committed`; `candidate_digest` is null only while prepared and becomes the one committed candidate
+digest when state advances to committed; every other field remains unchanged. Its append-chain `record_digest` is
+returned as `authority_prepare_record_digest`; the raw token never appears
+in an event or this private state. The exact client prepare response fields are `authority_prepare_record_digest`,
+`core_digest`, `prepare_token`, `prepare_token_digest`, `reserved_next_head`; only the descriptor-private transaction
+journal may persist the raw token.
+
+`execution_anchor_commit` dispatches on candidate `record_type`, verifies every repeated binding against the prepared
+record, and appends exact `record_type=stage_d_e4_dual_ledger_commit_event_v1`, `schema_version=1`, with fields:
+
+```text
+authority_prepare_record_digest
+canary_ledger_before_aggregate_digest
+candidate_digest
+committed_at_utc
+core_digest
+event
+expected_previous_head
+first_reservation_intent_digest
+fixed_root_binding_digest
+issue_event_digest
+permit_digest
+prepare_token_digest
+previous_digest
+record_digest
+record_type
+reserved_next_head
+schema_version
+screen_ledger_before_aggregate_digest
+task12_packet_digest
+transition_kind
+```
+
+`event=execution_anchor_commit`. Exact prepare or commit replay returns the same record/head; any different core,
+candidate or packet digest for the same previous/token is rejected. Only commit changes the Authority execution head.
+`committed_at_utc` is an Authority-generated whole-second UTC `YYYY-MM-DDTHH:MM:SSZ` value and is identical on replay.
+The exact client commit response fields are `authority_uid`, `candidate_digest`, `current_external_monotonic_head`,
+`previous_external_monotonic_head`, `publication_status`; it contains neither raw token nor caller-selectable state.
+
 ## 6. V2 continuity through Tasks 13–15
 
 Every e4 operation after initial release must enter one private `_commit_e4_dual_ledger_transition(...)` owner. Its
@@ -262,6 +651,46 @@ public phase owners keep their signatures; they delegate internally after their 
 The fixed handoff implementation is migrated onto this owner or proves byte-for-byte equivalent core/candidate/state
 semantics. It may not retain the current short pseudo-v2 or hard-coded runtime identity. Historical e3/v1 state remains
 available only through explicit historical validators; no e4 public caller may select it by record type or fallback.
+
+Every row below uses the section 5 dual-ledger core/candidate/journal, binds both ledgers, advances the Authority head
+once, increments lock revision and v2 `state_revision` once, sets v2 previous/current heads to the prepare/committed
+heads, and sets `transition_core_digest` to the current core digest. “Unchanged” means exact raw header/snapshot/history/
+head bytes and every corresponding v2 digest remain equal.
+
+| transition | selected ledger after | non-selected ledger after | full-v2 field delta | Authority validity branch |
+|---|---|---|---|---|
+| `initial-release` | Canary dormant/unopened→active/open, revision +1, external head=reserved, null/empty/count0 | Screen remains byte-identical dormant/unopened with null external head | create v2; selected=Canary; all permit/intent/marker/attempt/evidence/receipt null; `canary_finalized=false` | generic dual prepare/commit; service requires pinned Task12 packet digest; one fresh previous head |
+| `reserve_first_e4_attempt` | selected open/null/empty→same phase with exact permit+issue-event+intent+marker and ordinal1 reserved, revision +1, head=reserved | unchanged | four capability digests become non-null together; attempt=1; evidence root non-null; receipt null; all remain immutable later | specialized validation branch inside generic dual `execution_anchor_prepare/commit`; reconstruct exact envelope from durable issue event, revalidate digest/single-use nonce/Authority UTC window under serialized Authority lock, append the dual commit event with first-reservation bindings and retain fixed history proof |
+| `reserve_attempt` | selected open/already-bound→append one ordinal>1 or permitted replacement, revision +1, head=reserved | unchanged | capability digests unchanged; attempt/evidence select appended attempt; receipt null | generic dual prepare/commit; reject ordinal1 and any capability rebinding |
+| `mark_invocation_started` | selected reserved attempt marks invocation started and conservatively increments phase/generation count, revision +1, head=reserved | unchanged | capability and attempt/evidence bindings unchanged; counts mirror ledgers; receipt null | generic dual prepare/commit; reject duplicate/start-after-terminal/cap overflow |
+| `commit_attempt` | selected attempt becomes committed with exact outcome/proof and optional exact receipt, revision +1, head=reserved | unchanged | attempt/evidence unchanged; receipt equals ledger attempt receipt or null only when contract permits no receipt | generic dual prepare/commit; candidate binds final receipt-bearing ledger bytes |
+| `recover_orphan_attempt` | selected orphan becomes committed failure and count is conserved, revision +1, head=reserved | unchanged | attempt/evidence unchanged; receipt remains null; capability bindings immutable | generic dual prepare/commit; fixed recovery proof only, no caller mode/head/history |
+| `close_execution_phase` | selected open→closed after all attempts terminal, revision +1, head=reserved | unchanged | current attempt/evidence/receipt become null; capability bindings stay non-null once bound; closing Canary sets `canary_finalized=true` only at exact one conservative call | generic dual prepare/commit; reject unfinished workers/attempts or bad counts |
+| `handoff_canary_to_screen` | Screen dormant/unopened→active/unopened, revision +1, head=reserved | Canary remains byte-identical closed/finalized at exact one conservative call | selected=Screen; both capability pairs null for Screen; Canary identity/count immutable; generation-before-phase=1 | generic dual prepare/commit with both ledger after images; no separate wire operation or hard-coded runtime identity |
+| `open_execution_phase` | selected Screen active/unopened→open, revision +1, head=reserved | Canary unchanged | selected remains Screen; all Screen capability/attempt/evidence/receipt fields remain null | generic dual prepare/commit; only Screen and only once after reviewed handoff |
+
+The first-reservation branch is not split into “Authority commit then local bind/reserve”. Its existing issue-event,
+permit window, commit event and history proof remain specialized checks, but the only committed candidate includes final
+lock, both final ledgers, consume marker and full final v2 bytes. Postcommit recovery proves that one candidate and then
+publishes its saved suffix; it never leaves `final_active_state_bytes_digest` equal to the before digest.
+
+### 6.1 Earliest current-anchor seams
+
+The fixed verifier is called by exact production callers before their first downstream effect:
+
+1. `authorization.py`: after closed authorization input validation but before phase-permit issue/verify or any
+   Authority audit append;
+2. `live_boundary.py`: after exact built-in packet/manifest validation but before sealing or returning an
+   `E4PhasePermit` to the coordinator;
+3. `coordinator.py`: after opaque permit identity checks but before first/bound ledger reservation, Adapter construction,
+   process creation or transport execution.
+
+Each caller supplies only `fixed_root` obtained from its already-closed runtime configuration. It cannot supply packet,
+head, ledger identity, Authority or verifier. The verifier loads the fixed packet and both ledgers, validates the full
+v2 state, root/lock/current Authority head and selected phase, and returns the section 5.1 closed verification record;
+callers accept no prebuilt record and cannot bypass the actual call. Released-control tests require one verifier call at each seam in this order. Stale/unavailable
+Authority, wrong packet pin, wrong root, lock/state/ledger/head drift or phase mismatch must leave Authority mutation,
+permit continuation, ledger continuation, Adapter, process, provider, network and model counts at zero.
 
 ## 7. Crash and replay semantics
 
@@ -292,6 +721,9 @@ tools/ghb_phase1b/authority_deployment_cli.py
 tools/ghb_phase1b/completion_authority_service.py
 tools/ghb_phase1b/execution_ledger.py
 tools/ghb_phase1b/generation_termination.py
+tools/ghb_phase1b/authorization.py
+tools/ghb_phase1b/live_boundary.py
+tools/ghb_phase1b/coordinator.py
 ```
 
 Test lower-bound files:
@@ -303,6 +735,9 @@ tools/ghb_phase1b/tests/test_completion_authority_service.py
 tools/ghb_phase1b/tests/test_execution_ledger.py
 tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py
 tools/ghb_phase1b/tests/test_task12_initial_release.py
+tools/ghb_phase1b/tests/test_authorization.py
+tools/ghb_phase1b/tests/test_live_boundary.py
+tools/ghb_phase1b/tests/test_coordinator.py
 ```
 
 Additional production or test paths require a named failing call-graph RED before modification.
@@ -318,7 +753,9 @@ Required RED groups:
 5. every crash prefix recovers to one candidate/head or fails closed on mutation;
 6. every e4 continuation transition preserves the non-selected ledger and full v2 schema;
 7. keeping the historical v1 transaction or short pseudo-v2 in any e4 caller is killed by a named test;
-8. import-time and all rejection paths have zero socket, Authority, adapter, process, provider, network and model effects.
+8. the three earliest verifier seams call exact-once/in-order on released control, while stale/unavailable/head/ledger
+   drift is rejected with all downstream spies zero;
+9. import-time and all rejection paths have zero socket, Authority, adapter, process, provider, network and model effects.
 
 GREEN requires the named tests, affected Authority/ledger/CLI suites, Stage-D focused suite, full discovery, security
 regressions, compile/static checks, side-effect spies and root workflow self-check. No production test may contact a real

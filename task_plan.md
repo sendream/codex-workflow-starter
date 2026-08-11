@@ -23,6 +23,9 @@
 
 ## Current design decisions
 
+- Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
+  result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
+  Task8.8–11 chain. Candidate `3a83eb0` review FAIL `2/3/1` is historical/non-authorizing.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -167,10 +170,10 @@
 
 ## Current Scope
 
-- In scope：Task12 readiness blocker evidence、active plan disposition、root three与ignored report。
-- Read-only inputs：remote `bab4d8f`、Task11 review、frozen production API/CLI与Task12 contract。
-- Selected implementation：固化fresh `FAIL 2/2/0`→明确Task12–15 successor sequence→validators→docs-only commit→STOP。
-- Out of scope：runtime/tests、starter、benchmark、再次push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：successor design、active design/plan、root three的exact docs-only fix round1。
+- Read-only inputs：current Authority/ledger/CLI/caller graph、Task12 readiness/reused-thread design review。
+- Selected work：fix1已闭合exact records、八操作matrix、packet Authority pin、earliest verifier scope与规范优先级；固定提交后fresh review。
+- Out of scope：runtime/tests/evidence、starter、benchmark、push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
 
@@ -278,6 +281,7 @@
 ## Authoritative links
 
 - Design：`docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
+- Task12–15 normative successor：`docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`
 - Implementation plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
 - Historical root-state archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Archive base：`4cdefb915d263e2d072b6a87d653253da8c167d4`；historical-only/non-authorizing

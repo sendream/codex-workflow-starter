@@ -36,11 +36,17 @@ Fresh no-context Task12 readiness review is `FAIL`, Critical/High/Medium=`2/2/0`
 surface is single-ledger/v1, has no non-injectable Task12 operator entry, and cannot atomically publish the required
 same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
 no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
-`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`.
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor design candidate `3a83eb0` review
+failed `2/3/1`; fix round1 is docs-only and runtime remains unauthorized. Once its exact fixed commit receives
+independent `0/0/0`, Task12P below becomes the sole route back to local TDD and one rebuilt freeze/evidence/push chain.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
 **Design:** `docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
+
+**Task12–15 normative successor:**
+`docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`. It supersedes old frozen
+single-ledger publisher/pseudo-v2 wording only after exact independent `0/0/0`; before that, stricter STOP applies.
 
 **Target generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -2171,11 +2177,48 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 无授权、remote/ref/OID 不同、需 force、远端多余对象或 review 未通过。
 
+## Task 12P：successor dual-ledger/v2 pre-freeze closure
+
+**Current disposition:** `DESIGN FIX REVIEW PENDING / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
+Task8.x and not an external Task12 action. Its sole design authority is the exact independently reviewed
+`2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`; the earlier single-ledger/v1 source and all Task8.8–11
+identities remain historical/non-authorizing after this task changes any protocol owner.
+
+**Required local deliverables after design and executable-plan review**
+
+- exact non-injectable `publish_e4_initial_release(*, fixed_root)` and
+  `verify_current_e4_external_execution_anchor(*, fixed_root)`;
+- fixed-path, Authority-pinned Task12 packet; exact packet/core/candidate/journal/result schemas;
+- one dual-ledger Authority prepare/commit grammar and full active-state v2;
+- the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,
+  close, handoff and open;
+- exact earliest verifier calls in authorization, live boundary and coordinator;
+- historical v1 publisher/verifier production hard deny and no pseudo-v2 fallback.
+
+The implementation plan must enumerate every modified production/test path and named RED. Only a named failing
+call-graph RED may expand the reviewed lower bound. All positive tests use private local fake Authority and temporary
+owner-controlled roots; real socket/Authority/host/provider/model actions remain zero.
+
+**Mandatory successor chain**
+
+1. exact design review `0/0/0`;
+2. executable TDD plan review `0/0/0`;
+3. local implementation review `0/0/0`;
+4. one new Task8.8 protocol closure from that reviewed tree;
+5. one rebuilt Task9 freeze and Task10 detached clean-source evidence;
+6. one newly authorized Task11 push/remote review;
+7. fresh fixed Task12 packet and readiness review.
+
+Any schema ambiguity, v1 downgrade, alternate packet/artifact path, caller Authority/head/token/digest, missing earliest
+verifier, real external action, or nonzero Critical/High/Medium review finding stops Task12P. Non-load-bearing findings
+are recorded for the next phase only when they do not affect admission, atomicity, replay, evidence truth, secrets or
+effect counts.
+
 ## Task 12：exact pushed host 上发布 same-root dual-ledger initial release
 
 **Current disposition:** `DEFERRED / NOT AUTHORIZED`. The reviewed frozen source does not implement this Task's
 dual-ledger/v2 atomic publication contract. Do not execute any command in this Task until the successor sequence in
-`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json` is implemented, refrozen, repushed and freshly reviewed.
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json` is closed by Task12P, refrozen, repushed and freshly reviewed.
 
 **Authorization and files**
 
@@ -2206,10 +2249,11 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
 - [ ] RED/read-only preflight: validate both Task9 frozen ledger headers against the same fixed root and show the
       publication interface rejects wrong root/owner/mode/symlink, wrong generation/schedule/header, non-null
       permit field, pre-opened Screen or any existing attempt/sibling.
-- [ ] Run the frozen Task8.7R-T focused ledger/Authority tests against temporary local fixtures; expected PASS. A
+- [ ] Run the frozen Task12P focused ledger/Authority tests against temporary local fixtures; expected PASS. A
       failing preflight is a STOP, not permission to patch source.
-- [ ] On the approved host, create both unopened/null ledgers from the Task9 frozen headers, then call only the
-      frozen Task8.7R initial-release publication interface through the pinned Authority.
+- [ ] On the approved host call only frozen `publish_e4_initial_release(*, fixed_root)`; it loads the fixed packet and
+      Task9 artifacts, creates/verifies both unopened/null ledgers and uses the pinned Authority. No packet/artifact
+      path, head, token, candidate, Authority or digest is a CLI/public argument.
 - [ ] Verify byte/digest equality for lock before/final, Canary before/final, Screen before/final, active-state
       before/final and Authority previous/reserved/current heads; selected phase is Canary, Screen remains
       unopened and generation cap is 41.
@@ -2225,9 +2269,9 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
 
 Task12 review and a still-valid user authorization exactly covering Canary are required. Source/tests are frozen and read-only. The
 Canary ledger is already open at exact head `C1`; this Task must not call `open_execution_phase`.
-Only frozen Task8.7R-T fixed issue/verify/history/reservation plus `run_e4_transport_canary_v3` interfaces may
-execute. The source-none claim is valid only because Task8.7R-T's real V3 runner path and its independent review are
-bound by final Task8.8/Task9/Task10 evidence. Create only
+Only frozen Task12P fixed v2 issue/verify/history/dual-ledger transition owners plus `run_e4_transport_canary_v3`
+may execute. The source-none claim is valid only because Task12P's full-v2 continuity and real V3 runner path are
+independently reviewed and bound by rebuilt Task8.8/Task9/Task10 evidence. Create only
 `docs/evidence/stage-d-e4-task13-canary-result.json`, modify `task_plan.md`, `findings.md`, `progress.md`, and append ignored
 `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task-13-report.md`;
 runtime/tests remain byte-identical.
@@ -2246,7 +2290,7 @@ receipt/review -> close/finalize -> handoff to Screen unopened H0`.
 - [ ] RED/read-only negative matrix on frozen interfaces: pre-open/foreign-head permit, wrong phase/schedule/header/
       host/authorization, expired/replayed/duck permit, generic first `reserve_attempt`, direct digest/verifier,
       missing issue event, and any effects before lock/current-head checks must all reject with side effects 0.
-- [ ] Run the frozen Task8.7R-T Canary/ledger/Authority focused suites against fixtures; expected PASS. Any failure
+- [ ] Run the frozen Task12P Canary/ledger/Authority focused suites against fixtures; expected PASS. Any failure
       stops external execution and cannot be repaired in this frozen tree.
 - [ ] Call the fixed pinned Authority issue operation at current `C1`; verify the durable issue event, canonical
       envelope/signature/domain and exact `issue_event_digest`/`permit_digest`; then fixed verify and seal the

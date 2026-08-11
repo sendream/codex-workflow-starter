@@ -2,16 +2,18 @@
 
 **Date:** 2026-08-09
 
-**Status:** Historical Task8.7R final `f67e6effc18b186466cff02e279a14bed09aeaa8` / tree
-`29bd75868f30f361584d9e186d8f30e3a5518ffe` completed independent Spec/Quality review `0/0/0` for exact
-historical/current selector compatibility. Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` /
-tree `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
-remain truthful but are superseded/non-authorizing for future Task9. A fresh Task9 full-discovery probe exposed a
-missing real e4/v3 Transport Canary production runner (`1 failure + 44 errors`). Exact commit `f2c5008` review
-closed caller digests、adapter mark ordering、7+4 and exact-five. Fix2 commit `d9c58e6` focused fresh review returned
-Critical/High/Medium=`0/0/1`; its sole Medium is postcommit status wording, not an interface、scope、safety or oracle
-gap. Per the user's explicit policy, that non-load-bearing wording is fixed mechanically and Task8.7R-T local TDD is
-now authorized. `LIVE=e3`; final Task8.8/Task9/Task10+/external execution/model calls remain blocked/0.
+**Status:** Task9 source freeze `25d0b3d7dfcffd992a535f017f5e8f565d64ad79`, Task10 clean evidence
+`c92f7012a2138713792d68dd18203c52512a3f84` and Task11 remote source `bab4d8f389d289805210ea74ca32c20e5afdf7a5`
+remain truthful historical reviewed evidence. Fresh Task12 readiness review is Spec/Quality FAIL,
+Critical/High/Medium=`2/2/0`: frozen source publishes single-ledger/v1 state and lacks the exact operator surface.
+Task12–15 and every host/Authority/model/live action remain blocked/0. A successor design is being repaired after exact
+candidate `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread design review FAIL `2/3/1`.
+
+**Normative successor rule:** for Task12–15 only,
+`docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md` supersedes the old single-ledger
+publisher/verifier names, pseudo-v2 and frozen-interface wording in this document once its fixed exact commit receives
+independent `0/0/0` review. Until then the stricter STOP interpretation applies and neither document authorizes runtime
+or external action. Earlier source/evidence identities are historical/non-authorizing for the rebuilt chain.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -165,15 +167,19 @@ unopened/dormant。该 publication 原子发布
 `locked_generations=[e3] / permanently_locked_generations=[e3] / dormant_only=false`。任何操作都不得移除 e3，
 不得接受 null/same-UID/caller 声称的 anchor，也不得创建绕过 global record 的第二套 allowlist。
 
-生产边界必须机械不可自证。公开的 `publish_authority_execution_state(...)` 与
-`verify_current_external_execution_anchor(...)` 不接受 Authority object/Protocol、UID、head、transport、callback
-或 verifier 参数；它们只能内部调用 `get_completion_authority()` 取得固定 concrete
+生产边界必须机械不可自证。Successor 公开的 `publish_e4_initial_release(*, fixed_root)` 与
+`verify_current_e4_external_execution_anchor(*, fixed_root)` 不接受 packet/artifact path、Authority
+object/Protocol、UID、head、transport、callback或 verifier 参数；它们只能内部读取fixed tracked packet/artifacts，
+调用 `get_completion_authority()` 取得固定 concrete
 `ExternalCompletionAuthority`，连接 pinned socket，并以 kernel socket peer UID 和 Authority service 的 current
-execution head 为准。公开 binding 只允许 closed source/runtime/schedule inputs，拒绝 Authority UID/head/token、
-`test_only` 与 unknown keys；Authority-derived fields 必须由 wrapper 内部填入。`completion_authority_service.py` 固定拥有 `execution_anchor_current`、
+execution head 为准。Authority-derived fields 必须由 wrapper 内部填入，service配置另行固定精确reviewed
+Task12 packet digest并拒绝self-consistent replacement。旧 `publish_authority_execution_state` /
+`verify_current_external_execution_anchor` 从`__all__`移除并成为effect-free historical hard deny。
+`completion_authority_service.py` 固定拥有 `execution_anchor_current`、
 `execution_anchor_prepare`、`execution_anchor_commit` 三个 closed socket operation 和 append-only external head
 ledger；`authority_deployment.py`、external lock/ledger 拥有 concrete client 与事务 wrapper；
-`authority_deployment_cli.py` 只拥有调用同一 wrapper 的 exact operator CLI，不能另写 release 逻辑。
+`authority_deployment_cli.py` 只拥有调用同一 wrapper 的 exact `e4-initial-release --fixed-root --output` operator
+CLI，不能另写 release 逻辑或接受packet/artifact/head/token/candidate参数。
 
 synthetic 正向测试只能调用 private `_..._for_test` seam，要求 exact `allow_test_seam is True`、内部 concrete
 test authority 类型和由测试创建的临时 root；产物必须带 `test_only=true`。production validator、部署函数与

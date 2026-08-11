@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current phase：successor dual-ledger/v2 exact design candidate；independent review pending
+- Current phase：successor design fix1 candidate ready after exact `3a83eb0` review FAIL `2/3/1`；exact-commit review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`design-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
@@ -149,17 +149,17 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | successor dual-ledger/v2 design authoring and exact-commit review preparation |
+| Mode | plan-only |
+| Current operation | successor dual-ledger/v2 design fix and exact-commit review preparation |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | user persistent fast-progress umbrella + independent Task12 readiness FAIL `2/2/0` |
-| Allowed write scope | exact successor design document + root three；no runtime/test/evidence mutation |
+| Write authorization | none |
+| Authorization source | exact candidate review FAIL `2/3/1`; implementation authorization remains withheld |
+| Allowed write scope | not-needed |
 | Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-本边界只授权design/root-state；不授权runtime、push、host、Authority、socket、sudo或live。
+当前候选仅等待review；不授权runtime、push、host、Authority、socket、sudo或live。
 
 ## Reviewer Start Authority
 
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 successor design consultant | task-authorized | consultation-only | initial release API/v2/transaction/crash scope；main Codex disposition is non-authorizing | incomplete | deferred | exact design commit review pending |
+| Task12 successor design reviewer | task-authorized | exact `3a83eb0` | fixed object/spec/callgraph/root review；main Codex accepts findings only | fail | accepted | `2C/3H/1M` addressed in fix1 candidate; new review pending |
 
 ## Historical review summary
 
@@ -296,39 +296,22 @@
 
 ## Validation
 
-- Task8.8 final validation：baseline RED及H1/H2 RED均按预期失败；controller GREEN frozen32(skip1)、independent raw recompute1、full801(skip2)、security47、scope/recursive identity/commit-tree均PASS；review chain effective`0/0/0`；LIVE=e3、side effects=0。
-- Task9 rejected candidate：exact-nine `180 cases / 2 failures + 23 errors`；fresh runtime-scope review
-  `FAIL 1/2/1`；20 cached paths restored，tracked index/worktree clean，ignored patch SHA-256 preserved。
-- Task8.7R plan review verified exact target `27a68d1eb84b88cfbeaa14de718950ea9bf0104e` / tree
-  `562a16796d64abf6f9ad7d984950e5da67ef41e2`，Spec/Quality PASS、C/H/M=`0/0/0`，package SHA-256
-  `704fc50083237ba3a1d46ffdd33afe5692ef9d6726aed7e83689c920ec48522e`。本successor仅记录已完成的独立授权，未扩大scope。
-- Task8.7R implementation evidence verified exact commit/tree `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / `c8138802fb7a9c82eb8befee6bd461d0c507c6b5`，BASE `ce5777ec78fa833704c0092287eab62c54e0265e`，package SHA-256 `054cea8e203e37d5578a005f6cdeb928927f7683e4b3f28d2e613156cb0ae97b`，fresh Spec/Quality PASS、C/H/M=`0/0/0`；focused585/full809(skip2)/security47/targeted8/side-effect3/compile7/static PASS。
-- Task8.8 scope review evidence：`FAIL 0/2/1`后由reviewed default5/conditional6合同关闭；saved RED patch SHA `f3df…2730`已重放，fresh RED 32/2F/skip1。
-- Task8.8 scope-plan fix1 evidence：exact target/tree `29aed14dbe2b35493c759f63e19fd97ec7fe0ded` / `e17552b5baf50cbd85462b3de249ac16b7afe1f8`；package SHA-256 `41b2f37bd843d6979d7c9a31718bea1ab6f1df2a0d6abd22a8f77503c0eebd6d`；fresh Spec/Plan PASS、C/H/M=`0/0/0`；actual full ancestry `9e552→4a8c→a28d→29aed` 逐提交PASS。
-- Scope base `27542932`/`35836fb` fresh Spec/Quality PASS、C/H/M=`0/0/0`；actual full ancestry `9e552→4a8c→a28d→29aed→27542932`与protected zero-diff PASS。
-- Post-artifact named independent 1/1 PASS，无production RED；closure digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`。
-- Replacement Task8.8 final local gates：exact-env frozen32(skip1)、named independent1、focused6、full809(skip2)、security47、literal11 raw `100644 blob`、8+3、historical rejection、nested mutation、recursive identity、LIVE=e3、production/forbidden diff0、traceability17/17/17、focused root validators、root-state与`--all` self-check全部PASS；side effects/actions=0。
-- Replacement Task8.8 independent review：exact `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`，Spec/Quality PASS、C/H/M=`0/0/0`、findings none；package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
-- Fresh Task9 selector conflict review：clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / `7ab3b9147b7751f5c64f933774a26758c05c95f2`；patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；Spec/Plan FAIL、C/H/M=`1/2/0`；production/artifacts/external actions=0。只授权本docs repair。
-- Fresh Task8.7R implementation review：exact `f67e6ef`/`29bd758`；fixed report/package `aa7e2233…b035` / `92c48092…778`；Spec/Quality PASS、C/H/M=`0/0/0`。
-- Current Task8.8 v3：scope base exact `2b627061`/`9fcb07f` reviewed PASS `0/0/0`；RED 32/2F/skip1 only old artifact；GREEN exact-env32(skip1)+named1、full825(skip2)、security50、schema/raw/scope/compile/static/LIVE/side-effects、root-state与`--all` PASS；digest `sha256:35d4…4571`。
-- Fresh Task9 Transport diagnostic：pre-switch historical/future mapping PASS；selector RED符合预期；post-switch exact
-  gate `195/195 OK`；full discovery `835`得到`1 failure + 44 errors`，均由public Transport runner进入旧e3/v2链。
-  Candidate exact paths已恢复，HEAD `50cde356` tracked clean；两份invalid patch仅ignored diagnostic。
-- Task9 final：exact `25d0b3d`/`e6e5011`、fresh review `0/0/0`；exact-ten269、full845(skip2)、security50；post closure
-  `sha256:caa109…31f46`、selector `sha256:8f9677…26b31`。Task10 independent raw verifier RED4→GREEN5；detached/no-remote/no-branch
-  receipt `845/842/3`，source `sha256:c352ad…1005`，binding `sha256:4afa3e…d852`；external/model/actions=0。
-- Task10 evidence exact `c92f701`/`a0a1931` fresh review：Spec/Quality PASS，C/I=`0/0`；raw-object chain、receipt845/842/3、mutation6、root validators17/17/17与root-state PASS；push/external actions=0。
-- Task11 exact non-force one-ref push：remote `bd61906→bab4d8f`；fresh remote-derived clone review Spec/Quality PASS，C/I=`0/0`；216 commits、1972 objects、secret/large/mode/submodule risks=0。
-- Task12 readiness FAIL `2/2/0`；successor exact design已闭合initial release与Task13–15 v2 continuity，尚待exact-commit review；external actions=0。
-- `f2c5008` plan review：Spec/Plan FAIL、C/H/M=`0/1/1`；承重接口已闭合，仅通用Receipt-v3 field list与
-  active top status未同步；fix2不改变任何runtime/TDD设计。
-- Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
+- Historical source/evidence chain through Task11 remains truthful but becomes non-authorizing after any Task12P
+  protocol-owner byte change; exact identities remain in Git history and the tracked evidence records.
+- Task12 readiness is `FAIL 2/2/0`. Successor candidate `3a83eb0` is exact four-doc scope with protected zero-diff and
+  root state PASS, but reused-thread Spec/Plan review is `FAIL 2/3/1`.
+- Fix round1 is docs-only: packet/root/core/candidate/journal/result/prepared/event records, Authority packet pin,
+  eight-operation matrix, three earliest seams and normative precedence are current candidate claims. No PASS is
+  claimed before exact independent review.
+- Fix1 focused validators、root-state and one full `verify-workflow-self-check.sh --all` completed with exit `0`;
+  exact schema field lists are duplicate-free/canonical-order and root files remain below 36KB. This proves workflow
+  consistency only, not design approval.
+- Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
 
-- Current artifacts：final Task8.8 `a403161` baseline + four current Task9 canonical freezes；older artifacts remain historical/non-authorizing。
-- Current authority：Task11 remote complete-reviewed；Task12–15 deferred，host/Authority/socket/sudo/model/live actions=0。
+- Current artifacts：Task8.8 `a403161` and four Task9 freezes remain historical inputs; a future Task12P source change requires one rebuilt chain。
+- Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact successor design review→TDD plan→local implementation→single refreeze/rebuild/repush→Task12 packet review。
+- Next transition：exact successor design review→TDD plan→local closure→single refreeze/rebuild/repush→Task12 packet review。
