@@ -2168,6 +2168,8 @@ def _e4_dual_continuation_transaction(
                 "transition_kind": transition_kind,
             }
             core_bytes = _canonical(core)
+            status["journal_state"] = "ledgers-created"
+            _write_initial_journal(status_path, status)
             before_payloads = {
                 "fixed-root-binding.json": _canonical(binding),
                 "task12-packet.bin": _canonical(packet),
@@ -2279,10 +2281,10 @@ def _e4_dual_continuation_transaction(
                 ),
                 authority_prepare_token_digest=prepare.get("prepare_token_digest"),
                 authority_reserved_next_head=prepare.get("reserved_next_head"),
-                journal_state="prepare-saved",
+                journal_state="authority-prepared",
             )
             _write_initial_journal(status_path, status)
-            _e4_dual_continuation_failpoint("continuation-prepare-saved")
+            _e4_dual_continuation_failpoint("continuation-authority-prepared")
         token = prepare.get("prepare_token")
         reserved = prepare.get("reserved_next_head")
         if (
@@ -2312,7 +2314,48 @@ def _e4_dual_continuation_transaction(
                 lock_after = validate_lock_record(
                     json.loads(lock_after_bytes.decode("utf-8"))
                 )
-            except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+                expected_after_digests = {
+                    "lock-after.bin": candidate["final_lock_bytes_digest"],
+                    "active-state-after.bin": candidate[
+                        "final_active_state_bytes_digest"
+                    ],
+                }
+                for item in ("canary", "screen"):
+                    expected_after_digests.update(
+                        {
+                            f"{item}-header-after.bin": candidate[
+                                f"final_{item}_header_bytes_digest"
+                            ],
+                            f"{item}-snapshot-after.bin": candidate[
+                                f"final_{item}_snapshot_bytes_digest"
+                            ],
+                            f"{item}-history-after.bin": candidate[
+                                f"final_{item}_history_bytes_digest"
+                            ],
+                            f"{item}-head-after.bin": candidate[
+                                f"final_{item}_head_bytes_digest"
+                            ],
+                        }
+                    )
+                if is_first:
+                    expected_after_digests["permit-marker-after.bin"] = candidate[
+                        "final_permit_consume_marker_bytes_digest"
+                    ]
+                elif (journal / "permit-marker-after.bin").exists():
+                    raise ValueError
+                if any(
+                    _digest(_private_file_bytes(journal / name)) != digest
+                    for name, digest in expected_after_digests.items()
+                ):
+                    raise ValueError
+            except (
+                OSError,
+                UnicodeError,
+                json.JSONDecodeError,
+                KeyError,
+                TypeError,
+                ValueError,
+            ) as error:
                 raise AuthorityDeploymentError(
                     "e4 continuation saved candidate is invalid"
                 ) from error
@@ -2327,6 +2370,15 @@ def _e4_dual_continuation_transaction(
                 raise AuthorityDeploymentError(
                     "e4 continuation saved candidate drifted"
                 )
+            if (
+                status.get("candidate_digest") != candidate["candidate_digest"]
+                or status.get("journal_state") != "candidate-persisted"
+            ):
+                status.update(
+                    candidate_digest=candidate["candidate_digest"],
+                    journal_state="candidate-persisted",
+                )
+                _write_initial_journal(status_path, status)
         else:
             before_states: dict[str, dict[str, object]] = {}
             before_payloads: dict[str, dict[str, bytes]] = {}
@@ -2601,7 +2653,6 @@ def _e4_dual_continuation_transaction(
             after_payloads = {
                 "lock-after.bin": lock_after_bytes,
                 "active-state-after.bin": active_after_bytes,
-                "final-candidate.json": candidate_bytes,
             }
             for item in ("canary", "screen"):
                 after_payloads.update(
@@ -2623,13 +2674,21 @@ def _e4_dual_continuation_transaction(
             if marker_payload is not None:
                 after_payloads["permit-marker-after.bin"] = marker_payload
             for name, payload in after_payloads.items():
-                _atomic_private_write(journal / name, payload)
+                path = journal / name
+                if path.exists():
+                    if _private_file_bytes(path) != payload:
+                        raise AuthorityDeploymentError(
+                            "e4 continuation saved after sibling drifted"
+                        )
+                else:
+                    _atomic_private_write(path, payload)
+            _atomic_private_write(candidate_path, candidate_bytes)
             status.update(
                 candidate_digest=candidate["candidate_digest"],
-                journal_state="candidate-saved",
+                journal_state="candidate-persisted",
             )
             _write_initial_journal(status_path, status)
-            _e4_dual_continuation_failpoint("continuation-candidate-saved")
+            _e4_dual_continuation_failpoint("continuation-candidate-persisted")
 
         marker_payload = (
             _private_file_bytes(journal / "permit-marker-after.bin")
@@ -2643,15 +2702,23 @@ def _e4_dual_continuation_transaction(
             )
 
             def persist_marker_state(label: str) -> None:
-                if label == "marker-linked":
-                    status["journal_state"] = "marker-linked"
-                elif label == "marker-directory-fsynced":
-                    status["publication_bitmap"]["permit_marker"] = True
-                    status["journal_state"] = "permit-consumed"
-                else:
-                    status["journal_state"] = label
+                vocabulary = {
+                    "marker-temp-created": "permit-marker-temp-created",
+                    "marker-bytes-fsynced": "permit-marker-bytes-fsynced",
+                    "marker-linked": "permit-marker-linked",
+                    "marker-directory-fsynced": "marker-directory-fsynced",
+                }
+                if label not in vocabulary:
+                    raise AuthorityDeploymentError(
+                        "e4 continuation marker state is invalid"
+                    )
+                status["journal_state"] = vocabulary[label]
                 _write_initial_journal(status_path, status)
                 execution_ledger._e4_first_reservation_failpoint(label)
+                if label == "marker-directory-fsynced":
+                    status["publication_bitmap"]["permit_marker"] = True
+                    status["journal_state"] = "permit-consumed"
+                    _write_initial_journal(status_path, status)
 
             root_fd = execution_ledger._open_private_root(fixed_root)
             try:
@@ -2659,7 +2726,7 @@ def _e4_dual_continuation_transaction(
                     root_fd, marker_name
                 )
                 if existing_marker is None:
-                    status["journal_state"] = "marker-planned"
+                    status["journal_state"] = "permit-marker-planned"
                     _write_initial_journal(status_path, status)
                     execution_ledger._publish_payload(
                         root_fd,
@@ -2760,8 +2827,12 @@ def _e4_dual_continuation_transaction(
                 raise AuthorityDeploymentError("e4 non-selected ledger changed")
             for bit in ("header", "history", "snapshot", "head"):
                 status["publication_bitmap"][f"{item}_{bit}"] = True
-        status["journal_state"] = "ledgers-published"
-        _write_initial_journal(status_path, status)
+            status["journal_state"] = (
+                "canary-published"
+                if item == "canary"
+                else "screen-verified-or-published"
+            )
+            _write_initial_journal(status_path, status)
 
         active_path = fixed_root / "authority-execution-state.json"
         if status["publication_bitmap"]["active_state"] is not True:
@@ -2925,11 +2996,12 @@ def _verify_current_e4_external_execution_anchor(
         type(status) is dict
         and status.get("journal_state")
         in {
-            "candidate-saved",
-            "marker-planned",
-            "marker-temp-created",
-            "marker-bytes-fsynced",
-            "marker-linked",
+            "candidate-persisted",
+            "permit-marker-planned",
+            "permit-marker-temp-created",
+            "permit-marker-bytes-fsynced",
+            "permit-marker-linked",
+            "marker-directory-fsynced",
             "permit-consumed",
         }
         and status.get("self_digest") == _initial_journal_digest(status)

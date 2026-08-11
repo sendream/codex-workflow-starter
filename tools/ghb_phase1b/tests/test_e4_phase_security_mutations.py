@@ -201,8 +201,8 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
         fixture = Task12InitialReleaseTests()
         prefixes = (
             "continuation-before-persisted",
-            "continuation-prepare-saved",
-            "continuation-candidate-saved",
+            "continuation-authority-prepared",
+            "continuation-candidate-persisted",
             "continuation-authority-committed",
             "continuation-lock-published",
         )
@@ -388,7 +388,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             marker = json.loads(marker_path.read_text(encoding="utf-8"))
             journal_path = fixed_root / ".e4-dual-ledger-transition" / "journal.json"
             linked = json.loads(journal_path.read_text(encoding="utf-8"))
-            self.assertEqual(linked["journal_state"], "marker-linked")
+            self.assertEqual(linked["journal_state"], "permit-marker-linked")
             self.assertIs(linked["publication_bitmap"]["permit_marker"], False)
             self.assertEqual(
                 set(marker),
@@ -446,6 +446,282 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             ):
                 reserve()
             self.assertEqual(len(commit_snapshots), 1)
+
+        fixture.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=_Effects(),
+            exercise=exercise,
+        )
+
+    def test_full_v2_candidate_is_last_after_sibling_and_every_prefix_recovers(self) -> None:
+        from tools.ghb_phase1b import authority_deployment, completion_authority_service
+        from tools.ghb_phase1b.tests.test_task12_initial_release import (
+            Task12InitialReleaseTests,
+            _Effects,
+        )
+
+        fixture = Task12InitialReleaseTests()
+        final_siblings = (
+            "lock-after.bin",
+            "active-state-after.bin",
+            "canary-header-after.bin",
+            "canary-snapshot-after.bin",
+            "canary-history-after.bin",
+            "canary-head-after.bin",
+            "screen-header-after.bin",
+            "screen-snapshot-after.bin",
+            "screen-history-after.bin",
+            "screen-head-after.bin",
+            "permit-marker-after.bin",
+        )
+
+        for target in final_siblings:
+            with self.subTest(durable_prefix=target):
+                def exercise(release, authority, fixed_root, *, _target=target):
+                    release()
+                    canary = execution_ledger.load_execution_ledger(
+                        root=fixed_root,
+                        experiment_generation=E4,
+                        authorization_phase="canary",
+                    )
+                    active = json.loads(
+                        (fixed_root / "authority-execution-state.json").read_text(
+                            encoding="utf-8"
+                        )
+                    )
+                    with mock.patch.object(
+                        completion_authority_service,
+                        "_utc_now",
+                        return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+                    ):
+                        permit = authority_deployment._issue_e4_phase_permit_for_test(
+                            authority_contract_digest="sha256:" + "1" * 64,
+                            authority_current_head=active[
+                                "current_external_monotonic_head"
+                            ],
+                            authorization_phase="canary",
+                            authorization_record_digest="sha256:" + "2" * 64,
+                            expires_at_utc="2026-08-10T00:15:00Z",
+                            experiment_generation=E4,
+                            host_binding_digest="sha256:" + "3" * 64,
+                            ledger_header_digest=active[
+                                "canary_ledger_header_digest"
+                            ],
+                            schedule_digest=canary["schedule_digest"],
+                            authority=authority,
+                            allow_test_seam=True,
+                        )
+
+                    def reserve() -> dict[str, object]:
+                        with mock.patch.object(
+                            completion_authority_service,
+                            "_utc_now",
+                            return_value=datetime(
+                                2026, 8, 10, 0, 10, tzinfo=timezone.utc
+                            ),
+                        ):
+                            return execution_ledger._reserve_first_e4_attempt_for_test(
+                                phase_permit=permit,
+                                lock_root=fixed_root,
+                                ledger_root=fixed_root,
+                                slot_id=canary["schedule_slots"][0],
+                                evidence_root_digest="sha256:" + "4" * 64,
+                                authority=authority,
+                                allow_test_seam=True,
+                            )
+
+                    real_write = authority_deployment._atomic_private_write
+
+                    def crash_after_sibling(path: Path, payload: bytes) -> None:
+                        real_write(path, payload)
+                        if (
+                            path.parent.name == ".e4-dual-ledger-transition"
+                            and path.name == _target
+                        ):
+                            raise RuntimeError(_target)
+
+                    prepare_before = authority.prepare_calls
+                    commit_before = authority.commit_calls
+                    heads_before = authority.distinct_reserved_heads
+                    with mock.patch.object(
+                        authority_deployment,
+                        "_atomic_private_write",
+                        side_effect=crash_after_sibling,
+                    ), self.assertRaisesRegex(RuntimeError, _target):
+                        reserve()
+                    journal = fixed_root / ".e4-dual-ledger-transition"
+                    core_before = (journal / "core.json").read_bytes()
+                    prepare_before_bytes = (journal / "prepare-record.json").read_bytes()
+                    candidate_path = journal / "final-candidate.json"
+                    candidate_was_persisted = candidate_path.exists()
+                    candidate_before = (
+                        candidate_path.read_bytes()
+                        if candidate_was_persisted
+                        else None
+                    )
+                    status_before = json.loads(
+                        (journal / "journal.json").read_text(encoding="utf-8")
+                    )
+                    recovery_error: Exception | None = None
+                    try:
+                        reserve()
+                    except Exception as error:  # behavior is asserted below
+                        recovery_error = error
+                    candidate_after = (
+                        candidate_path.read_bytes() if candidate_path.exists() else None
+                    )
+                    self.assertFalse(
+                        candidate_was_persisted,
+                        f"candidate completed before {_target} prefix recovery boundary",
+                    )
+                    self.assertIsNone(status_before["candidate_digest"])
+                    self.assertIsNone(recovery_error)
+                    self.assertIsNotNone(candidate_after)
+                    if candidate_before is not None:
+                        self.assertEqual(candidate_after, candidate_before)
+                    self.assertEqual((journal / "core.json").read_bytes(), core_before)
+                    self.assertEqual(
+                        (journal / "prepare-record.json").read_bytes(),
+                        prepare_before_bytes,
+                    )
+                    self.assertLessEqual(authority.prepare_calls - prepare_before, 1)
+                    self.assertLessEqual(authority.commit_calls - commit_before, 1)
+                    self.assertLessEqual(
+                        authority.distinct_reserved_heads - heads_before, 1
+                    )
+                    candidate = json.loads(candidate_after.decode("utf-8"))
+                    current = authority.execution_anchor_current()
+                    self.assertEqual(
+                        current["current_external_monotonic_head"],
+                        candidate["reserved_next_head"],
+                    )
+                    self.assertEqual(
+                        current["candidate_digest"], candidate["candidate_digest"]
+                    )
+                    for sibling in final_siblings:
+                        self.assertTrue((journal / sibling).is_file(), sibling)
+
+                fixture.invoke_local_release(
+                    mutate=lambda _context: None,
+                    effects=_Effects(),
+                    exercise=exercise,
+                )
+
+    def test_full_v2_continuation_journal_uses_exact_design_state_vocabulary(self) -> None:
+        from tools.ghb_phase1b import authority_deployment, completion_authority_service
+        from tools.ghb_phase1b.tests.test_task12_initial_release import (
+            Task12InitialReleaseTests,
+            _Effects,
+        )
+
+        fixture = Task12InitialReleaseTests()
+        common = [
+            "journal-created",
+            "ledgers-created",
+            "before-persisted",
+            "prepare-attempted",
+            "authority-prepared",
+            "candidate-persisted",
+        ]
+        marker = [
+            "permit-marker-planned",
+            "permit-marker-temp-created",
+            "permit-marker-bytes-fsynced",
+            "permit-marker-linked",
+            "marker-directory-fsynced",
+            "permit-consumed",
+        ]
+        publication = [
+            "authority-committed",
+            "lock-published",
+            "canary-published",
+            "screen-verified-or-published",
+            "active-state-published",
+            "finalized",
+        ]
+
+        def exercise(release, authority, fixed_root):
+            release()
+            canary = execution_ledger.load_execution_ledger(
+                root=fixed_root,
+                experiment_generation=E4,
+                authorization_phase="canary",
+            )
+            active = json.loads(
+                (fixed_root / "authority-execution-state.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                permit = authority_deployment._issue_e4_phase_permit_for_test(
+                    authority_contract_digest="sha256:" + "1" * 64,
+                    authority_current_head=active["current_external_monotonic_head"],
+                    authorization_phase="canary",
+                    authorization_record_digest="sha256:" + "2" * 64,
+                    expires_at_utc="2026-08-10T00:15:00Z",
+                    experiment_generation=E4,
+                    host_binding_digest="sha256:" + "3" * 64,
+                    ledger_header_digest=active["canary_ledger_header_digest"],
+                    schedule_digest=canary["schedule_digest"],
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            real_write = authority_deployment._write_initial_journal
+
+            def collect(states: list[str]):
+                def record(path: Path, value: dict[str, object]) -> None:
+                    states.append(str(value["journal_state"]))
+                    real_write(path, value)
+                return record
+
+            first_states: list[str] = []
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc),
+            ), mock.patch.object(
+                authority_deployment,
+                "_write_initial_journal",
+                side_effect=collect(first_states),
+            ):
+                execution_ledger._reserve_first_e4_attempt_for_test(
+                    phase_permit=permit,
+                    lock_root=fixed_root,
+                    ledger_root=fixed_root,
+                    slot_id=canary["schedule_slots"][0],
+                    evidence_root_digest="sha256:" + "4" * 64,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            self.assertEqual(first_states, common + marker + publication)
+
+            def owner(**values):
+                return authority_deployment._commit_e4_dual_ledger_transition_for_test(
+                    **values, authority=authority, allow_test_seam=True
+                )
+
+            continuation_states: list[str] = []
+            with mock.patch.object(
+                authority_deployment,
+                "_commit_e4_dual_ledger_transition",
+                side_effect=owner,
+            ), mock.patch.object(
+                authority_deployment,
+                "_write_initial_journal",
+                side_effect=collect(continuation_states),
+            ):
+                execution_ledger.mark_invocation_started(
+                    root=fixed_root,
+                    experiment_generation=E4,
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                )
+            self.assertEqual(continuation_states, common + publication)
+            self.assertTrue(set(continuation_states).isdisjoint(marker))
 
         fixture.invoke_local_release(
             mutate=lambda _context: None,
