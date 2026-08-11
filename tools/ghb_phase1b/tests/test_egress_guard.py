@@ -92,6 +92,24 @@ def _validate_receipt(value: dict[str, object]) -> None:
 
 
 class EgressGuardTests(unittest.TestCase):
+    def test_historical_guard_ignores_public_route_validator_poison(self) -> None:
+        from tools.ghb_phase1b import auth_route as route_module
+
+        with mock.patch.object(
+            route_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("historical guard called mutable public route validator"),
+        ):
+            try:
+                guard = egress_guard_record(auth_route_contract=_valid_auth_route())
+            except EgressGuardError:
+                guard = None
+        self.assertIsNotNone(guard)
+        assert guard is not None
+        self.assertEqual(
+            guard["auth_route_contract_digest"], _valid_auth_route()["self_digest"]
+        )
+
     def test_e4_guard_uses_explicit_v2_route_and_v3_receipt_without_legacy_calls(self) -> None:
         route = _dormant_e4_route_contract()
         digest = "sha256:" + "1" * 64

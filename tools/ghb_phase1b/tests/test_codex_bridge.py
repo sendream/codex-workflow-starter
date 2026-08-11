@@ -32,7 +32,10 @@ from tools.ghb_phase1b.codex_bridge import (
     validate_codex_exec_argv,
     validate_e4_bridge_candidate_v3,
 )
-from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
+from tools.ghb_phase1b.auth_route import (
+    auth_route_contract_digest,
+    build_historical_e3_auth_route_contract_v1,
+)
 from tools.ghb_phase1b.diagnostic_envelope import parse_bridge_failure_stderr
 from tools.ghb_phase1b.failure_taxonomy import FailureEvidence
 
@@ -74,7 +77,7 @@ def _candidate() -> bytes:
 
 
 def _route_contract(provider_home_digest: str) -> dict[str, object]:
-    return build_auth_route_contract(
+    return build_historical_e3_auth_route_contract_v1(
         provider_id="openai",
         endpoint_contract_digest=_ENDPOINT_DIGEST,
         auth_metadata={
@@ -163,6 +166,25 @@ else:
 
 
 class CodexBridgeTests(unittest.TestCase):
+    def test_historical_bridge_fixture_ignores_public_route_builder_poison(self) -> None:
+        from tools.ghb_phase1b import auth_route as route_module
+
+        historical = getattr(
+            route_module, "build_historical_e3_auth_route_contract_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical route builder")
+        with mock.patch.dict(
+            _route_contract.__globals__,
+            {
+                "build_auth_route_contract": mock.Mock(
+                    side_effect=AssertionError("historical bridge fixture called public route builder")
+                ),
+                "build_historical_e3_auth_route_contract_v1": historical,
+            },
+        ):
+            route = _route_contract("sha256:" + "2" * 64)
+        self.assertEqual(route["experiment_generation"], "ghb-stage-d-g10-gpt-5p6-sol-high-e3")
+
     def test_e4_bridge_candidate_is_validation_only(self) -> None:
         route = _route_contract("sha256:" + "2" * 64)
         route.update(

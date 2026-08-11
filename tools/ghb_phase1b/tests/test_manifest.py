@@ -7,12 +7,12 @@ from pathlib import Path
 from unittest import mock
 
 from tools.ghb_phase1b.auth_route import (
-    build_auth_route_contract,
-    validate_auth_route_contract,
+    build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
+    validate_historical_e3_auth_route_contract_v1 as validate_auth_route_contract,
 )
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
 from tools.ghb_phase1b.frozen_inputs import FrozenInputs
-from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.generation_contract import E3_SOL_HIGH_GENERATION
 from tools.ghb_phase1b.manifest import (
     ManifestError,
     build_stage_d_manifest,
@@ -22,7 +22,7 @@ from tools.ghb_phase1b.manifest import (
     parse_dormant_e4_manifest,
     validate_dormant_e4_manifest,
     validate_e4_manifest_v2,
-    validate_manifest,
+    validate_historical_e3_manifest_v1 as validate_manifest,
     validate_runtime_artifacts,
 )
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
@@ -102,6 +102,31 @@ class _SnapshotChangingManifest(dict[str, object]):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_historical_manifest_validator_ignores_live_and_public_route_aliases(self) -> None:
+        from tools.ghb_phase1b import manifest as manifest_module
+
+        historical = getattr(manifest_module, "validate_historical_e3_manifest_v1", None)
+        self.assertTrue(callable(historical), "missing exact historical manifest API")
+        e3 = self._manifest()
+        _packet, e4_context, _scope = _dormant_packet_case("screen")
+        e4 = e4_context["manifest"]
+        with mock.patch.object(
+            manifest_module,
+            "build_auth_route_contract",
+            side_effect=AssertionError("historical manifest called public route builder"),
+            create=True,
+        ), mock.patch.object(
+            manifest_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("historical manifest called public route validator"),
+            create=True,
+        ):
+            self.assertEqual(historical(e3), e3)
+        with self.assertRaises(ManifestError):
+            historical(e4)
+        with self.assertRaises(ManifestError):
+            validate_e4_manifest_v2(e3)
+
     def test_historical_e3_v1_manifest_does_not_follow_a_future_live_alias(self) -> None:
         historical = self._manifest()
         with mock.patch.dict(
@@ -154,7 +179,7 @@ class ManifestTests(unittest.TestCase):
         digest = "sha256:" + "b" * 64
         arguments: dict[str, object] = {
             "frozen": self._frozen(),
-            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+            "experiment_generation": E3_SOL_HIGH_GENERATION,
             "model": "gpt-5.6-sol",
             "model_digest": digest,
             "endpoint_digest": digest,
@@ -212,7 +237,7 @@ class ManifestTests(unittest.TestCase):
         guard = egress_guard_record(auth_route_contract=route)
         configuration = {
             "record_type": "stage_d_configuration_contract_v1",
-            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+            "experiment_generation": E3_SOL_HIGH_GENERATION,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "endpoint_contract_digest": endpoint_digest,
@@ -262,7 +287,7 @@ class ManifestTests(unittest.TestCase):
         authority_contract_digest = "sha256:" + "e" * 64
         authority_evidence_digest = "sha256:" + "f" * 64
         packet = {
-            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+            "experiment_generation": E3_SOL_HIGH_GENERATION,
             "accepted_model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "endpoint": "approved-endpoint",
@@ -403,7 +428,7 @@ class ManifestTests(unittest.TestCase):
             (
                 "experiment_generation",
                 FUTURE_GENERATION,
-                LIVE_SOL_HIGH_GENERATION,
+                E3_SOL_HIGH_GENERATION,
             ),
             ("codex_home_digest", "sha256:" + "0" * 64, digest),
             ("auth_route_contract_digest", "sha256:" + "0" * 64, route_digest),
@@ -562,7 +587,7 @@ class DormantE4ManifestTests(unittest.TestCase):
             parse_e4_manifest_v2(dormant_e4_manifest_canonical_bytes(candidate)),
             candidate,
         )
-        historical = dict(candidate, experiment_generation=LIVE_SOL_HIGH_GENERATION)
+        historical = dict(candidate, experiment_generation=E3_SOL_HIGH_GENERATION)
         with self.assertRaises(ManifestError):
             validate_e4_manifest_v2(historical)
 

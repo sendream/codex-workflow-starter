@@ -111,9 +111,9 @@ def _validated_route(value: Mapping[str, object]) -> dict[str, object]:
     if type(value) is not dict:
         raise EgressGuardError("egress guard Auth Route is invalid")
     try:
-        from .auth_route import validate_auth_route_contract
+        from .auth_route import validate_historical_e3_auth_route_contract_v1
 
-        route = validate_auth_route_contract(value)
+        route = validate_historical_e3_auth_route_contract_v1(value)
     except Exception:
         raise EgressGuardError("egress guard Auth Route is invalid") from None
     if type(route) is not dict:

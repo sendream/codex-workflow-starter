@@ -9,6 +9,7 @@ from typing import Mapping
 
 from .frozen_inputs import FrozenInputs
 from .generation_contract import (
+    E3_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
     validate_generation_name,
@@ -34,8 +35,8 @@ from .authority_deployment import (
 from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
 from .auth_route import (
     AuthRouteError,
-    build_auth_route_contract,
-    validate_auth_route_contract,
+    build_historical_e3_auth_route_contract_v1,
+    validate_historical_e3_auth_route_contract_v1,
 )
 
 
@@ -282,7 +283,7 @@ def _validate_auth_route_runtime_artifact(
     configuration: Mapping[str, object],
 ) -> dict[str, object]:
     try:
-        route = validate_auth_route_contract(value)  # type: ignore[arg-type]
+        route = validate_historical_e3_auth_route_contract_v1(value)
     except (AuthRouteError, TypeError, ValueError) as error:
         raise ManifestError("runtime auth route contract is invalid") from error
     comparisons = {
@@ -372,7 +373,7 @@ def _validate_manifest_auth_route_bindings(
     if provider_home_digest != codex_home_digest:
         raise ManifestError("provider_home_digest must equal codex_home_digest")
     try:
-        route = build_auth_route_contract(
+        route = build_historical_e3_auth_route_contract_v1(
             provider_id="openai",
             endpoint_contract_digest=endpoint_digest,
             auth_metadata={
@@ -383,7 +384,7 @@ def _validate_manifest_auth_route_bindings(
             },
             provider_home_digest=provider_home_digest,
         )
-        route = validate_auth_route_contract(route)
+        route = validate_historical_e3_auth_route_contract_v1(route)
     except AuthRouteError as error:
         raise ManifestError("manifest auth route bindings are invalid") from error
     if route["experiment_generation"] != experiment_generation:
@@ -514,7 +515,7 @@ def build_stage_d_manifest(
     )
 
 
-def validate_manifest(value: Mapping[str, object]) -> dict[str, object]:
+def validate_historical_e3_manifest_v1(value: object) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise ManifestError("Stage D manifest must be an object")
     expected = {
@@ -575,6 +576,8 @@ def validate_manifest(value: Mapping[str, object]) -> dict[str, object]:
         validate_generation_name(value["experiment_generation"])
     except (TypeError, ValueError) as error:
         raise ManifestError(str(error)) from error
+    if value["experiment_generation"] != E3_SOL_HIGH_GENERATION:
+        raise ManifestError("manifest generation drifted from auth route")
     if _MODEL.fullmatch(value["model"]) is None or "latest" in value["model"].lower() or value["model"] != SOL_HIGH_MODEL:
         raise ManifestError("manifest.model is invalid")
     if value["reasoning_effort"] not in _EFFORTS or value["reasoning_effort"] != SOL_HIGH_REASONING_EFFORT:
@@ -832,6 +835,10 @@ def parse_e4_manifest_v2(payload: bytes) -> dict[str, object]:
     return parse_dormant_e4_manifest(payload)
 
 
+# Current public selector remains historical until Task9.
+validate_manifest = validate_historical_e3_manifest_v1
+
+
 __all__ = [
     "ManifestError",
     "build_stage_d_manifest",
@@ -842,6 +849,7 @@ __all__ = [
     "parse_e4_manifest_v2",
     "validate_dormant_e4_manifest",
     "validate_e4_manifest_v2",
+    "validate_historical_e3_manifest_v1",
     "validate_manifest",
     "validate_runtime_artifacts",
 ]

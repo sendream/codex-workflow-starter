@@ -799,14 +799,11 @@ class StageDSecurityRegressionTests(unittest.TestCase):
             "self_digest": value["auth_route_contract_digest"],
         }
         with mock.patch(
-            "tools.ghb_phase1b.authorization.LIVE_SOL_HIGH_GENERATION",
-            SUCCESSOR_SOL_HIGH_GENERATION,
-        ), mock.patch(
-            "tools.ghb_phase1b.authorization.build_auth_route_contract",
+            "tools.ghb_phase1b.authorization.build_historical_e3_auth_route_contract_v1",
             return_value=compatible_route,
         ) as route_builder, self.assertRaisesRegex(
             AuthorizationError,
-            "^terminal Sol/high generation is revoked for new live calls$",
+            "^authorization packet must target historical e3 Sol/high$",
         ):
             validate_authorization_packet(value)
         route_builder.assert_not_called()

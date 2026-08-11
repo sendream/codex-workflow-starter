@@ -29,7 +29,7 @@ from tools.ghb_phase1b.coordinator import (
     _validate_transport_canary_report,
     _json_digest,
     run_formal,
-    run_screen,
+    run_historical_e3_screen_locked_v1 as run_screen,
 )
 from tools.ghb_phase1b.execution_ledger import (
     create_execution_ledger,
@@ -123,6 +123,25 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
 
 
 class CoordinatorTests(unittest.TestCase):
+    def test_historical_screen_runner_remains_locked_when_public_runner_moves(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        historical = getattr(
+            coordinator_module, "run_historical_e3_screen_locked_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical coordinator API")
+        adapter = fake_adapter()
+        with tempfile.TemporaryDirectory() as raw, mock.patch.object(
+            coordinator_module,
+            "run_screen",
+            side_effect=AssertionError("historical runner called mutable public runner"),
+        ):
+            root = Path(raw)
+            with self.assertRaises(CoordinatorError):
+                historical(manifest=manifest(), adapter=adapter, output_root=root)
+            self.assertEqual(adapter.calls, [])
+            self.assertFalse((root / "screen").exists())
+
     def test_e4_first_reservation_uses_live_boundary_then_exact_first_api(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 

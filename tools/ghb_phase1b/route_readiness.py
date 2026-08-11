@@ -24,8 +24,8 @@ from typing import Mapping, Sequence
 from .auth_metadata import AuthMetadataError, read_auth_metadata
 from .auth_route import (
     AuthRouteError,
-    build_auth_route_contract,
-    validate_auth_route_contract,
+    build_historical_e3_auth_route_contract_v1,
+    validate_historical_e3_auth_route_contract_v1,
 )
 from .codex_bridge import (
     BridgeError,
@@ -51,10 +51,9 @@ from .egress_guard import (
 from .egress_receipt import EgressReceiptError, open_safe_directory
 from .generation_contract import (
     E3_SOL_HIGH_GENERATION,
-    LIVE_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
-    validate_live_generation_name,
+    validate_generation_name,
 )
 from .sandbox_runtime import (
     SandboxError,
@@ -464,8 +463,8 @@ def check_route_readiness(
     home_binding = _bind_runtime_directory(codex_home)
     workspace_binding = _bind_runtime_directory(workspace)
     try:
-        validate_live_generation_name(experiment_generation)
-        checks["generation_shape"] = experiment_generation == LIVE_SOL_HIGH_GENERATION
+        validate_generation_name(experiment_generation)
+        checks["generation_shape"] = experiment_generation == E3_SOL_HIGH_GENERATION
     except ValueError:
         checks["generation_shape"] = False
     checks["executable"] = executable_binding is not None
@@ -539,8 +538,8 @@ def check_route_readiness(
             checks["auth_metadata"] = False
     if checks["auth_metadata"] and auth_metadata is not None and argv_runtime is not None:
         try:
-            route_contract = validate_auth_route_contract(
-                build_auth_route_contract(
+            route_contract = validate_historical_e3_auth_route_contract_v1(
+                build_historical_e3_auth_route_contract_v1(
                     provider_id=argv_runtime.provider_id,
                     endpoint_contract_digest=argv_runtime.endpoint_contract_digest,
                     auth_metadata=auth_metadata,

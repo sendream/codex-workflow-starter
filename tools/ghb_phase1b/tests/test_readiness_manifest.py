@@ -134,6 +134,25 @@ class _BehaviorManifest(dict[str, object]):
 
 
 class ReadinessManifestTests(unittest.TestCase):
+    def test_current_v2_validation_is_literal_e3_when_live_selector_moves(self) -> None:
+        from tools.ghb_phase1b import readiness_manifest as readiness_module
+
+        value = _manifest()
+        with mock.patch.object(
+            readiness_module,
+            "LIVE_SOL_HIGH_GENERATION",
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        ):
+            try:
+                result = validate_readiness_manifest(
+                    value, expected_implementation_head="a" * 40
+                )
+            except ReadinessManifestError:
+                result = None
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result["experiment_generation"], "ghb-stage-d-g10-gpt-5p6-sol-high-e3")
+
     def test_historical_e3_v2_parser_does_not_follow_a_future_live_alias(self) -> None:
         parser_globals = parse_historical_readiness_manifest.__globals__
         historical = _manifest()

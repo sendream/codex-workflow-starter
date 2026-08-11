@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
-from .auth_route import AuthRouteError, build_auth_route_contract
+from .auth_route import AuthRouteError, build_historical_e3_auth_route_contract_v1
 from .codex_bridge import (
     BRIDGE_MODEL,
     BRIDGE_REASONING_EFFORT,
@@ -18,10 +18,10 @@ from .codex_bridge import (
     validate_live_bridge_argv,
 )
 from .generation_contract import (
-    LIVE_SOL_HIGH_GENERATION,
+    E3_SOL_HIGH_GENERATION,
     SOL_HIGH_MODEL,
     SOL_HIGH_REASONING_EFFORT,
-    validate_live_generation_name,
+    validate_generation_name,
 )
 from .external_execution_lock import (
     assert_generation_execution_allowed,
@@ -231,7 +231,7 @@ def _validate_authorization_window(value: Mapping[str, object], phase: str) -> N
         raise AuthorizationError("authorization window has expired")
 
 
-def validate_authorization_packet(value: object) -> dict[str, object]:
+def validate_historical_e3_authorization_packet_v1(value: object) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise AuthorizationError("authorization packet must be an object")
     if set(value) != _FIELDS:
@@ -252,11 +252,11 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     if value["suite_generation"] != "ghb-calibration-v2-g10":
         raise AuthorizationError("authorization packet generation is invalid")
     try:
-        validate_live_generation_name(value["experiment_generation"])
+        validate_generation_name(value["experiment_generation"])
     except (TypeError, ValueError) as error:
         raise AuthorizationError(str(error)) from error
-    if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
-        raise AuthorizationError("authorization packet must target the current live Sol/high generation")
+    if value["experiment_generation"] != E3_SOL_HIGH_GENERATION:
+        raise AuthorizationError("authorization packet must target historical e3 Sol/high")
     executable = value["approved_executable"]
     if not isinstance(executable, str) or not Path(executable).is_absolute():
         raise AuthorizationError("approved executable must be an absolute path")
@@ -346,7 +346,7 @@ def validate_authorization_packet(value: object) -> dict[str, object]:
     if value["provider_home_digest"] != value["codex_home_digest"]:
         raise AuthorizationError("provider_home_digest must equal codex_home_digest")
     try:
-        auth_route = build_auth_route_contract(
+        auth_route = build_historical_e3_auth_route_contract_v1(
             provider_id="openai",
             endpoint_contract_digest=value["endpoint_digest"],
             auth_metadata={
@@ -457,7 +457,7 @@ def issue_authorization_packet(value: Mapping[str, object]) -> dict[str, object]
     """Capability-bearing issuance seam; pure packet validation remains unlocked."""
 
     assert_generation_execution_allowed(callback_free_generation(value))  # type: ignore[arg-type]
-    return validate_authorization_packet(value)
+    return validate_historical_e3_authorization_packet_v1(value)
 
 
 _DORMANT_E4_PACKET_FIELDS = frozenset(
@@ -1158,6 +1158,10 @@ def validate_e4_first_reservation_permit(value: object) -> object:
     return value
 
 
+# Current public selector remains historical until Task9.
+validate_authorization_packet = validate_historical_e3_authorization_packet_v1
+
+
 __all__ = [
     "AuthorizationError",
     "authorization_scope_digest",
@@ -1172,4 +1176,5 @@ __all__ = [
     "validate_dormant_e4_packet",
     "validate_e4_authorization_packet_v2",
     "validate_e4_first_reservation_permit",
+    "validate_historical_e3_authorization_packet_v1",
 ]

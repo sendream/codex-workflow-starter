@@ -147,6 +147,31 @@ def _receipt(binding: EgressAttemptBindingV3) -> dict[str, object]:
 
 
 class E4PhaseSecurityMutationTests(unittest.TestCase):
+    def test_historical_issuer_uses_exact_validator_under_public_alias_poison(self) -> None:
+        class _ReachedExactValidator(Exception):
+            pass
+
+        historical = getattr(
+            authorization, "validate_historical_e3_authorization_packet_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical authorization API")
+        with mock.patch.object(
+            authorization,
+            "assert_generation_execution_allowed",
+            return_value=None,
+        ), mock.patch.object(
+            authorization,
+            "validate_authorization_packet",
+            side_effect=AssertionError("issuer called mutable public validator"),
+        ), mock.patch.object(
+            authorization,
+            "validate_historical_e3_authorization_packet_v1",
+            side_effect=_ReachedExactValidator,
+        ), self.assertRaises(_ReachedExactValidator):
+            authorization.issue_authorization_packet(
+                {"experiment_generation": "synthetic-unlocked-control"}
+            )
+
     def setUp(self) -> None:
         def reserve_for_legacy_mutation_test(**values):
             return execution_ledger._reserve_attempt_for_test(
@@ -769,7 +794,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             (
                 "issuer",
                 authorization,
-                "validate_authorization_packet",
+                "validate_historical_e3_authorization_packet_v1",
                 authorization.issue_authorization_packet,
             ),
             (
@@ -781,7 +806,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             (
                 "live-boundary",
                 live_boundary,
-                "validate_manifest",
+                "validate_historical_e3_manifest_v1",
                 live_operation,
             ),
         )
@@ -834,7 +859,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
         hostile = _BehaviorString(E4)
         behavior_packet = {"experiment_generation": hostile}
         with mock.patch(
-            "tools.ghb_phase1b.authorization.validate_authorization_packet"
+            "tools.ghb_phase1b.authorization.validate_historical_e3_authorization_packet_v1"
         ) as validation_spy, self.assertRaisesRegex(
             ExternalExecutionLockError, "^generation-execution-locked$"
         ):
@@ -1144,7 +1169,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                     "run_formal",
                     coordinator,
                     "_validate_manifest",
-                    lambda: coordinator.run_screen(
+                    lambda: coordinator.run_historical_e3_screen_locked_v1(
                         manifest={}, adapter=object(), output_root=root
                     ),
                     coordinator.CoordinatorError,
@@ -1188,14 +1213,14 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 (
                     "validate_live_boundary",
                     live_boundary,
-                    "validate_authorization_packet",
-                    lambda: live_boundary.validate_live_boundary(
+                    "validate_historical_e3_authorization_packet_v1",
+                    lambda: live_boundary.validate_historical_e3_live_boundary_v1(
                         manifest={},
                         authorization_packet={"authorization_phase": "screen"},
                         adapter_argv=(),
                     ),
                     LiveBoundaryError,
-                    lambda: live_boundary.validate_live_boundary(
+                    lambda: live_boundary.validate_historical_e3_live_boundary_v1(
                         manifest={}, authorization_packet=packet, adapter_argv=()
                     ),
                 ),

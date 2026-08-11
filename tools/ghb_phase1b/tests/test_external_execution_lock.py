@@ -34,6 +34,30 @@ class BehaviorMapping(Mapping[str, object]):
 
 
 class ExternalExecutionLockTests(unittest.TestCase):
+    def test_issuer_lock_precedes_exact_historical_validator_after_public_alias_moves(self) -> None:
+        authorization = importlib.import_module("tools.ghb_phase1b.authorization")
+        historical = getattr(
+            authorization, "validate_historical_e3_authorization_packet_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical authorization API")
+        lock = self._module()
+        with tempfile.TemporaryDirectory() as raw:
+            _lock, root = self._locked_root(raw)
+            with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
+                authorization, "validate_historical_e3_authorization_packet_v1"
+            ) as validator, mock.patch.object(
+                authorization,
+                "validate_authorization_packet",
+                side_effect=AssertionError("issuer called mutable public validator"),
+            ):
+                with self.assertRaisesRegex(
+                    lock.ExternalExecutionLockError, "^generation-execution-locked$"
+                ):
+                    authorization.issue_authorization_packet(
+                        {"experiment_generation": E3}
+                    )
+                validator.assert_not_called()
+
     def test_e4_first_reservation_does_not_open_global_generation_lock(self) -> None:
         lock = self._module()
         with self.assertRaises(lock.ExternalExecutionLockError):
@@ -160,7 +184,7 @@ class ExternalExecutionLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             lock, root = self._locked_root(raw)
             with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
-                authorization, "validate_authorization_packet"
+                authorization, "validate_historical_e3_authorization_packet_v1"
             ) as validator:
                 for generation in (E3, E4):
                     with self.subTest(generation=generation), self.assertRaisesRegex(
@@ -205,9 +229,9 @@ class ExternalExecutionLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             _lock, root = self._locked_root(raw)
             with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
-                boundary, "validate_manifest"
+                boundary, "validate_historical_e3_manifest_v1"
             ) as manifest_spy, mock.patch.object(
-                boundary, "validate_live_boundary"
+                boundary, "validate_historical_e3_live_boundary_v1"
             ) as permit_spy, mock.patch.object(
                 boundary, "assert_benchmark_tree_unchanged"
             ) as runtime_spy:
@@ -235,13 +259,13 @@ class ExternalExecutionLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             _lock, root = self._locked_root(raw)
             with mock.patch.object(lock, "authority_root", return_value=root), mock.patch.object(
-                authorization, "validate_authorization_packet"
+                authorization, "validate_historical_e3_authorization_packet_v1"
             ) as validator, mock.patch.object(
                 coordinator, "authorize_live_run"
             ) as permit, mock.patch.object(
                 coordinator, "CommandAdapter"
             ) as adapter, mock.patch.object(
-                boundary, "validate_manifest"
+                boundary, "validate_historical_e3_manifest_v1"
             ) as manifest:
                 issuer_value = BehaviorMapping()
                 with self.assertRaisesRegex(

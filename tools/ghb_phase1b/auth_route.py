@@ -12,6 +12,7 @@ from .auth_metadata import (
     AUTH_METADATA_RECORD_TYPE,
     auth_metadata_digest,
 )
+from .generation_contract import E3_SOL_HIGH_GENERATION
 
 
 AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v1"
@@ -45,10 +46,10 @@ _FIELDS = frozenset(
 _AUTH_METADATA_FIELDS = frozenset(
     {"record_type", "auth_contract_id", "auth_mode", "auth_metadata_digest"}
 )
-_FIXED_VALUES: dict[str, object] = {
-    "record_type": AUTH_ROUTE_RECORD_TYPE,
-    "contract_id": AUTH_ROUTE_CONTRACT_ID,
-    "experiment_generation": AUTH_ROUTE_EXPERIMENT_GENERATION,
+_HISTORICAL_E3_FIXED_VALUES: dict[str, object] = {
+    "record_type": "stage_d_auth_egress_route_contract_v1",
+    "contract_id": "stage-d-chatgpt-route-v1",
+    "experiment_generation": E3_SOL_HIGH_GENERATION,
     "provider_id": "openai",
     "auth_mode": "chatgpt",
     "connect_host": "chatgpt.com",
@@ -59,7 +60,7 @@ _FIXED_VALUES: dict[str, object] = {
     "credential_material": "excluded",
 }
 _DORMANT_E4_FIXED_VALUES: dict[str, object] = {
-    **_FIXED_VALUES,
+    **_HISTORICAL_E3_FIXED_VALUES,
     "record_type": _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE,
     "contract_id": _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID,
     "experiment_generation": _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION,
@@ -124,34 +125,14 @@ def _validated_auth_metadata(value: Mapping[str, object]) -> dict[str, object]:
     return result
 
 
-def validate_auth_route_contract(
-    value: Mapping[str, object],
+def validate_historical_e3_auth_route_contract_v1(
+    value: object,
 ) -> dict[str, object]:
-    """Validate the closed e3 route schema and return an ordinary copy."""
+    """Validate only the explicit historical e3/v1 route contract."""
 
-    try:
-        if not isinstance(value, Mapping) or set(value) != _FIELDS:
-            raise _InvalidAuthRoute
-        result = dict(value)
-        for field, expected_value in _FIXED_VALUES.items():
-            if (
-                type(result[field]) is not type(expected_value)
-                or result[field] != expected_value
-            ):
-                raise _InvalidAuthRoute
-        for field in (
-            "endpoint_contract_digest",
-            "auth_metadata_digest",
-            "provider_home_digest",
-            "self_digest",
-        ):
-            if not _is_digest(result[field]):
-                raise _InvalidAuthRoute
-        if result["self_digest"] != auth_route_contract_digest(result):
-            raise _InvalidAuthRoute
-        return result
-    except Exception:
-        raise AuthRouteError(_ERROR_MESSAGE) from None
+    return _validate_exact_auth_route_contract(
+        value, fixed_values=_HISTORICAL_E3_FIXED_VALUES
+    )
 
 
 def _validate_exact_auth_route_contract(
@@ -201,16 +182,16 @@ def validate_e4_auth_route_contract_v2(value: object) -> dict[str, object]:
 def parse_historical_auth_route_contract(value: object) -> dict[str, object]:
     """Parse the superseded e3/v1 route for audit use only."""
 
-    return _validate_exact_auth_route_contract(value, fixed_values=_FIXED_VALUES)
+    return validate_historical_e3_auth_route_contract_v1(value)
 
 
 def parse_historical_e3_auth_route_contract_v1(value: object) -> dict[str, object]:
     """Parse only the explicit historical e3/v1 route contract."""
 
-    return parse_historical_auth_route_contract(value)
+    return validate_historical_e3_auth_route_contract_v1(value)
 
 
-def build_auth_route_contract(
+def build_historical_e3_auth_route_contract_v1(
     *,
     provider_id: str,
     endpoint_contract_digest: str,
@@ -222,7 +203,7 @@ def build_auth_route_contract(
     try:
         metadata = _validated_auth_metadata(auth_metadata)
         body: dict[str, object] = {
-            **_FIXED_VALUES,
+            **_HISTORICAL_E3_FIXED_VALUES,
             "provider_id": provider_id,
             "endpoint_contract_digest": endpoint_contract_digest,
             "auth_mode": metadata["auth_mode"],
@@ -230,7 +211,7 @@ def build_auth_route_contract(
             "provider_home_digest": provider_home_digest,
         }
         body["self_digest"] = auth_route_contract_digest(body)
-        return validate_auth_route_contract(body)
+        return validate_historical_e3_auth_route_contract_v1(body)
     except Exception:
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
@@ -260,17 +241,25 @@ def build_e4_auth_route_contract_v2(
         raise AuthRouteError(_ERROR_MESSAGE) from None
 
 
+# Task9 moves only these public selectors. Historical callers bind the exact
+# symbols above and therefore remain e3/v1 generation-closed.
+build_auth_route_contract = build_historical_e3_auth_route_contract_v1
+validate_auth_route_contract = validate_historical_e3_auth_route_contract_v1
+
+
 __all__ = [
     "AUTH_ROUTE_CONTRACT_ID",
     "AUTH_ROUTE_EXPERIMENT_GENERATION",
     "AUTH_ROUTE_RECORD_TYPE",
     "AuthRouteError",
     "auth_route_contract_digest",
+    "build_historical_e3_auth_route_contract_v1",
     "build_auth_route_contract",
     "build_e4_auth_route_contract_v2",
     "parse_historical_e3_auth_route_contract_v1",
     "parse_historical_auth_route_contract",
     "validate_dormant_e4_auth_route_contract",
     "validate_e4_auth_route_contract_v2",
+    "validate_historical_e3_auth_route_contract_v1",
     "validate_auth_route_contract",
 ]

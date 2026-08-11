@@ -6,7 +6,10 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from tools.ghb_phase1b.auth_route import auth_route_contract_digest, build_auth_route_contract
+from tools.ghb_phase1b.auth_route import (
+    auth_route_contract_digest,
+    build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
+)
 from tools.ghb_phase1b.authorization import (
     AuthorizationError,
     authorization_scope_digest,
@@ -14,7 +17,7 @@ from tools.ghb_phase1b.authorization import (
     dormant_e4_packet_self_digest,
     parse_e4_authorization_packet_v2,
     parse_dormant_e4_packet,
-    validate_authorization_packet,
+    validate_historical_e3_authorization_packet_v1 as validate_authorization_packet,
     validate_dormant_e4_packet,
     validate_e4_authorization_packet_v2,
 )
@@ -22,7 +25,6 @@ from tools.ghb_phase1b.codex_bridge import BRIDGE_MODEL, BRIDGE_REASONING_EFFORT
 from tools.ghb_phase1b.generation_contract import (
     E3_SOL_HIGH_GENERATION,
     E4_SOL_HIGH_GENERATION,
-    LIVE_SOL_HIGH_GENERATION,
 )
 from tools.ghb_phase1b.manifest import dormant_e4_manifest_self_digest
 from tools.ghb_phase1b.operator_risk_acceptance import (
@@ -88,7 +90,7 @@ def _packet() -> dict[str, object]:
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-        "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+        "experiment_generation": E3_SOL_HIGH_GENERATION,
         "approved_executable": "/usr/bin/python3",
         "outer_executable_digest": digest,
         "approved_argv": [
@@ -187,6 +189,44 @@ def _packet() -> dict[str, object]:
 
 
 class AuthorizationPacketTests(unittest.TestCase):
+    def test_historical_packet_validator_ignores_live_and_public_route_aliases(self) -> None:
+        from tools.ghb_phase1b import authorization as authorization_module
+
+        historical = getattr(
+            authorization_module,
+            "validate_historical_e3_authorization_packet_v1",
+            None,
+        )
+        self.assertTrue(callable(historical), "missing exact historical authorization API")
+        packet = _packet()
+        e4_packet, e4_context, e4_scope = _dormant_packet_case("canary")
+        with patch.object(
+            authorization_module,
+            "LIVE_SOL_HIGH_GENERATION",
+            E4_SOL_HIGH_GENERATION,
+            create=True,
+        ), patch.object(
+            authorization_module,
+            "validate_live_generation_name",
+            side_effect=AssertionError("historical validator read mutable LIVE validation"),
+            create=True,
+        ), patch.object(
+            authorization_module,
+            "build_auth_route_contract",
+            side_effect=AssertionError("historical validator called public route builder"),
+            create=True,
+        ):
+            self.assertEqual(historical(packet), packet)
+        with self.assertRaises(AuthorizationError):
+            historical(e4_packet)
+        with self.assertRaises(AuthorizationError):
+            validate_e4_authorization_packet_v2(
+                packet,
+                validation_context=e4_context,
+                expected_authorization_scope_digest=e4_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )
+
     def test_e4_first_reservation_authorization_requires_exact_sealed_permit(self) -> None:
         from tools.ghb_phase1b import authorization, authority_deployment
 
@@ -260,7 +300,7 @@ class AuthorizationPacketTests(unittest.TestCase):
         value = _packet()
         value.update(
             {
-                "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+                "experiment_generation": E3_SOL_HIGH_GENERATION,
                 "authorization_phase": phase,
                 "authorization_scope_digest": "sha256:" + "a" * 64,
                 "single_use_nonce": f"nonce-stage-d-{phase}",
@@ -536,7 +576,7 @@ class AuthorizationPacketTests(unittest.TestCase):
         argv[argv.index("--model") + 1] = "gpt-5.6-sol"
         argv[argv.index("--reasoning-effort") + 1] = "high"
         value["approved_argv"] = argv
-        value["experiment_generation"] = LIVE_SOL_HIGH_GENERATION
+        value["experiment_generation"] = E3_SOL_HIGH_GENERATION
         self.assertEqual(validate_authorization_packet(value)["accepted_model"], "gpt-5.6-sol")
         value = _packet()
         value["approved_argv"] = list(value["approved_argv"]) + ["--codex-script", "/tmp/fake"]
@@ -568,7 +608,7 @@ class AuthorizationPacketTests(unittest.TestCase):
         value = _packet()
         self.assertEqual(
             validate_authorization_packet(value)["experiment_generation"],
-            LIVE_SOL_HIGH_GENERATION,
+            E3_SOL_HIGH_GENERATION,
         )
         for generation in (
             "ghb-stage-d-g10-gpt-5p6-sol-high-e1",

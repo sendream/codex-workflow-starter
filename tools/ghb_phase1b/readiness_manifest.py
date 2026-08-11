@@ -194,8 +194,8 @@ def _validate_live_route_readiness(value: object) -> dict[str, object]:
     route = dict(value)
     if route["record_type"] != "stage-d-route-readiness-v2":
         raise ReadinessManifestError("route readiness artifact type is not live e3")
-    if route["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
-        raise ReadinessManifestError("route readiness generation is not live e3")
+    if route["experiment_generation"] != E3_SOL_HIGH_GENERATION:
+        raise ReadinessManifestError("route readiness generation is not historical e3")
     if route["model"] != "gpt-5.6-sol" or route["reasoning_effort"] != "high":
         raise ReadinessManifestError("route readiness model route drifted")
     for field in (
@@ -271,8 +271,8 @@ def _validate_readiness_manifest(
     ):
         _digest(value[field], f"readiness manifest {field}")
     if not _historical:
-        if value["experiment_generation"] != LIVE_SOL_HIGH_GENERATION:
-            raise ReadinessManifestError("readiness manifest generation is not live e3")
+        if value["experiment_generation"] != E3_SOL_HIGH_GENERATION:
+            raise ReadinessManifestError("readiness manifest generation is not historical e3")
         for field in (
             "auth_metadata_digest",
             "auth_route_contract_digest",
@@ -655,6 +655,9 @@ def validate_readiness_manifest(
     _verify_test_receipt: bool = True,
 ) -> dict[str, object]:
     """Validate only the current non-authorizing e3 readiness manifest."""
+
+    if expected_experiment_generation is None:
+        expected_experiment_generation = E3_SOL_HIGH_GENERATION
 
     return _validate_readiness_manifest(
         value,

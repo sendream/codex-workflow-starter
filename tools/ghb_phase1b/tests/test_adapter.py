@@ -23,7 +23,7 @@ from tools.ghb_phase1b.adapter import (
     _run_dormant_e4_locked_adapter,
     run_e4_locked_adapter_v3,
 )
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import build_historical_e3_auth_route_contract_v1
 from tools.ghb_phase1b.egress_guard import EgressGuardError, HostEgressGuard
 from tools.ghb_phase1b.egress_guard import build_e4_guard_receipt_v3
 from tools.ghb_phase1b.egress_receipt import (
@@ -58,7 +58,7 @@ print(json.dumps({"stage_d_usage": {"input_tokens": 4, "output_tokens": 6},
 
 
 def _valid_auth_route() -> dict[str, object]:
-    return build_auth_route_contract(
+    return build_historical_e3_auth_route_contract_v1(
         provider_id="openai",
         endpoint_contract_digest="sha256:" + "1" * 64,
         auth_metadata={
@@ -135,6 +135,25 @@ def _forged_binding(
 
 
 class AdapterTests(unittest.TestCase):
+    def test_historical_adapter_fixture_ignores_public_route_builder_poison(self) -> None:
+        from tools.ghb_phase1b import auth_route as route_module
+
+        historical = getattr(
+            route_module, "build_historical_e3_auth_route_contract_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical route builder")
+        with mock.patch.dict(
+            _valid_auth_route.__globals__,
+            {
+                "build_auth_route_contract": mock.Mock(
+                    side_effect=AssertionError("historical adapter fixture called public route builder")
+                ),
+                "build_historical_e3_auth_route_contract_v1": historical,
+            },
+        ):
+            route = _valid_auth_route()
+        self.assertEqual(route["experiment_generation"], "ghb-stage-d-g10-gpt-5p6-sol-high-e3")
+
     def test_agent_run_new_fields_are_exact_and_historical_defaults_are_compatible(self) -> None:
         historical = AgentRun(0, False, b"", b"", 0, None, None)
         self.assertFalse(historical.stderr_overflow)

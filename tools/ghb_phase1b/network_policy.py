@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Mapping, Sequence
 
-from .auth_route import validate_auth_route_contract
+from .auth_route import validate_historical_e3_auth_route_contract_v1
 
 
 NETWORK_POLICY_RECORD_TYPE = "stage_d_openai_network_policy_v2"
@@ -43,7 +43,7 @@ def _validated_route(value: Mapping[str, object]) -> dict[str, object]:
     if type(value) is not dict:
         raise NetworkPolicyError("network policy Auth Route is invalid")
     try:
-        route = validate_auth_route_contract(value)
+        route = validate_historical_e3_auth_route_contract_v1(value)
     except Exception:
         raise NetworkPolicyError("network policy Auth Route is invalid") from None
     # The shared owner returns an ordinary dict. Snapshot only that validated

@@ -60,7 +60,7 @@ from .transport_canary import (
     is_issued_transport_canary_receipt,
     load_transport_canary_receipt,
 )
-from .manifest import ManifestError, validate_manifest
+from .manifest import ManifestError, validate_historical_e3_manifest_v1
 from .external_execution_lock import (
     assert_generation_execution_allowed,
     callback_free_generation,
@@ -749,7 +749,7 @@ def _adapter_boundary(
             raise CoordinatorError("authorized adapter requires Stage-D source root")
         if manifest is not None:
             try:
-                validate_manifest(manifest)
+                validate_historical_e3_manifest_v1(manifest)
             except (ManifestError, TypeError, AttributeError) as error:
                 raise CoordinatorError("authorized adapter requires a complete active manifest") from error
         try:
@@ -912,7 +912,7 @@ def _run_schedule(
     return report
 
 
-def run_screen(
+def run_historical_e3_screen_locked_v1(
     *,
     manifest: Mapping[str, object],
     adapter: _Adapter,
@@ -1009,7 +1009,7 @@ def run_authorized_screen(
         ),
         permit,
     )
-    return run_screen(
+    return run_historical_e3_screen_locked_v1(
         manifest=manifest,
         adapter=adapter,
         output_root=output_root,
@@ -1042,11 +1042,16 @@ def run_authorized_formal(
     raise CoordinatorError(FORMAL_EXECUTION_DENIAL)
 
 
+# Current public selector remains historical until Task9.
+run_screen = run_historical_e3_screen_locked_v1
+
+
 __all__ = [
     "CoordinatorError",
     "TrialEvaluation",
     "run_authorized_screen",
     "run_e4_downstream_candidate_v3",
     "reserve_e4_first_attempt",
+    "run_historical_e3_screen_locked_v1",
     "run_screen",
 ]

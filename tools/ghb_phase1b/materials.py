@@ -37,7 +37,7 @@ from .codex_bridge import (
     validate_live_bridge_argv,
     validate_provider_home_shape,
 )
-from .auth_route import AuthRouteError, validate_auth_route_contract
+from .auth_route import AuthRouteError, validate_historical_e3_auth_route_contract_v1
 from .generation_contract import E3_SOL_HIGH_GENERATION
 
 
@@ -503,7 +503,9 @@ def _validate_auth_route_artifact(
     runtime: Mapping[str, object],
 ) -> None:
     try:
-        route = validate_auth_route_contract(_require_mapping(value, "contracts.auth_route.artifact"))
+        route = validate_historical_e3_auth_route_contract_v1(
+            _require_mapping(value, "contracts.auth_route.artifact")
+        )
     except (AuthRouteError, MaterialsError) as error:
         raise MaterialsError("auth route contract is invalid") from error
     endpoint = _require_mapping(endpoint_contract["artifact"], "contracts.endpoint.artifact")
@@ -545,7 +547,9 @@ def _validate_contracts(
     if auth_route_artifact is None:
         raise MaterialsError("auth route contract is required")
     try:
-        normalized_route = validate_auth_route_contract(auth_route_artifact)
+        normalized_route = validate_historical_e3_auth_route_contract_v1(
+            auth_route_artifact
+        )
     except (AuthRouteError, TypeError, ValueError) as error:
         raise MaterialsError("auth route contract is invalid") from error
     for name in _CONTRACT_NAMES:
@@ -653,7 +657,7 @@ def _validate_approved_argv(
     if any(type(item) is not str or not item for item in argv):
         raise MaterialsError("runtime.approved_argv contains an invalid item")
     try:
-        route = validate_auth_route_contract(auth_route)
+        route = validate_historical_e3_auth_route_contract_v1(auth_route)
         bridge_runtime = validate_live_bridge_argv(
             argv,
             approved_executable=_EXPECTED_OUTER_EXECUTABLE,

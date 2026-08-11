@@ -16,14 +16,14 @@ from typing import Mapping, Sequence
 
 from .authorization import (
     AuthorizationError,
-    validate_authorization_packet,
     validate_dormant_e4_packet,
+    validate_historical_e3_authorization_packet_v1,
 )
 from .auth_metadata import AuthMetadataError, read_auth_metadata
 from .auth_route import (
     AuthRouteError,
-    build_auth_route_contract,
-    validate_auth_route_contract,
+    build_historical_e3_auth_route_contract_v1,
+    validate_historical_e3_auth_route_contract_v1,
 )
 from .authority_deployment import AuthorityDeploymentError
 from .codex_bridge import (
@@ -40,7 +40,12 @@ from .frozen_inputs import (
     stage_d_source_digest,
     stage_d_source_digest_at_commit,
 )
-from .manifest import ManifestError, validate_manifest, validate_runtime_artifacts
+from .manifest import (
+    ManifestError,
+    validate_historical_e3_manifest_v1,
+    validate_runtime_artifacts,
+)
+from .generation_contract import E3_SOL_HIGH_GENERATION
 from .network_policy import NetworkPolicyError
 from .egress_guard import EgressGuardError
 from .preflight import PreflightError, run_read_only_preflight
@@ -598,7 +603,7 @@ def validate_e4_boundary_candidate_v2(**values: object) -> dict[str, object]:
     return validate_dormant_e4_boundary(**values)
 
 
-def validate_live_boundary(
+def validate_historical_e3_live_boundary_v1(
     *,
     manifest: Mapping[str, object],
     authorization_packet: Mapping[str, object] | None,
@@ -619,15 +624,24 @@ def validate_live_boundary(
             failure_code="authorization_invalid",
         )
     try:
-        packet = validate_authorization_packet(authorization_packet)
+        packet = validate_historical_e3_authorization_packet_v1(authorization_packet)
     except (AuthorizationError, TypeError, KeyError) as error:
         raise LiveBoundaryError(
             str(error), failure_code="authorization_invalid"
         ) from error
     try:
-        manifest = validate_manifest(manifest)
+        manifest = validate_historical_e3_manifest_v1(manifest)
     except (ManifestError, TypeError, KeyError) as error:
         raise LiveBoundaryError(str(error), failure_code="manifest_invalid") from error
+
+    if (
+        packet["experiment_generation"] != E3_SOL_HIGH_GENERATION
+        or manifest["experiment_generation"] != E3_SOL_HIGH_GENERATION
+    ):
+        raise LiveBoundaryError(
+            "historical live boundary must target e3",
+            failure_code="boundary_binding_invalid",
+        )
 
     if type(adapter_argv) not in {tuple, list} or any(
         type(item) is not str or not item for item in adapter_argv
@@ -741,12 +755,12 @@ def authorize_live_run(
     assert_generation_execution_allowed(callback_free_generation(authorization_packet))  # type: ignore[arg-type]
     try:
         try:
-            manifest = validate_manifest(manifest)
+            manifest = validate_historical_e3_manifest_v1(manifest)
         except (ManifestError, TypeError, KeyError) as error:
             raise LiveBoundaryError(
                 str(error), failure_code="manifest_invalid"
             ) from error
-        boundary = validate_live_boundary(
+        boundary = validate_historical_e3_live_boundary_v1(
             manifest=manifest,
             authorization_packet=authorization_packet,
             adapter_argv=adapter_argv,
@@ -759,7 +773,9 @@ def authorize_live_run(
             raise LiveBoundaryError("explicit live authorization packet is required")
         if type(runtime_commit) is not str or not re.fullmatch(r"[0-9a-f]{40}", runtime_commit):
             raise LiveBoundaryError("explicit Stage-D runtime commit is required")
-        packet = validate_authorization_packet(authorization_packet)
+        packet = validate_historical_e3_authorization_packet_v1(
+            authorization_packet
+        )
         try:
             committed_runtime_digest = stage_d_source_digest_at_commit(
                 Path(source_root), runtime_commit
@@ -844,8 +860,8 @@ def authorize_live_run(
                 failure_code="auth_metadata_invalid",
             )
         try:
-            current_auth_route = validate_auth_route_contract(
-                build_auth_route_contract(
+            current_auth_route = validate_historical_e3_auth_route_contract_v1(
+                build_historical_e3_auth_route_contract_v1(
                     provider_id=bridge_runtime.provider_id,
                     endpoint_contract_digest=bridge_runtime.endpoint_contract_digest,
                     auth_metadata=current_auth_metadata,
@@ -1047,6 +1063,10 @@ def validate_e4_first_reservation_permit(value: object) -> object:
     return authorization.validate_e4_first_reservation_permit(value)
 
 
+# Current public selector remains historical until Task9.
+validate_live_boundary = validate_historical_e3_live_boundary_v1
+
+
 __all__ = [
     "LiveBoundaryError",
     "LiveRunPermit",
@@ -1057,5 +1077,6 @@ __all__ = [
     "validate_dormant_e4_boundary",
     "validate_e4_boundary_candidate_v2",
     "validate_e4_first_reservation_permit",
+    "validate_historical_e3_live_boundary_v1",
     "validate_live_boundary",
 ]

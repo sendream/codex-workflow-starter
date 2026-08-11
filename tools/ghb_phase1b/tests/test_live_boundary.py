@@ -10,7 +10,9 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 from pathlib import Path
 
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import (
+    build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
+)
 from tools.ghb_phase1b.authorization import AuthorizationError, authorization_scope_digest
 from tools.ghb_phase1b.authority_deployment import (
     AuthorityDeploymentContract,
@@ -26,11 +28,11 @@ from tools.ghb_phase1b.live_boundary import (
     validate_canary_prelive_review,
     validate_dormant_e4_boundary,
     validate_e4_boundary_candidate_v2,
-    validate_live_boundary,
+    validate_historical_e3_live_boundary_v1 as validate_live_boundary,
 )
 from tools.ghb_phase1b.manifest import build_stage_d_manifest, canonical_runtime_artifact_digest
 from tools.ghb_phase1b.sandbox_runtime import ReadScopeProbeResult
-from tools.ghb_phase1b.generation_contract import LIVE_SOL_HIGH_GENERATION
+from tools.ghb_phase1b.generation_contract import E3_SOL_HIGH_GENERATION
 from tools.ghb_phase1b.network_policy import network_policy_digest, network_policy_record
 from tools.ghb_phase1b.egress_guard import egress_guard_digest, egress_guard_record
 from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
@@ -354,7 +356,7 @@ def _packet() -> dict[str, object]:
     guard = egress_guard_record(auth_route_contract=route)
     configuration_artifact = {
         "record_type": "stage_d_configuration_contract_v1",
-        "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+        "experiment_generation": E3_SOL_HIGH_GENERATION,
         "model": "gpt-5.6-sol",
         "reasoning_effort": "high",
         "endpoint_contract_digest": endpoint_digest,
@@ -404,7 +406,7 @@ def _packet() -> dict[str, object]:
     value = {
         "record_type": "stage_d_live_authorization",
         "suite_generation": "ghb-calibration-v2-g10",
-            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+            "experiment_generation": E3_SOL_HIGH_GENERATION,
         "approved_executable": "/usr/bin/python3",
         "outer_executable_digest": digest,
         "approved_argv": [
@@ -511,7 +513,7 @@ def _runtime_artifacts() -> dict[str, object]:
         },
         "configuration": {
             "record_type": "stage_d_configuration_contract_v1",
-            "experiment_generation": LIVE_SOL_HIGH_GENERATION,
+            "experiment_generation": E3_SOL_HIGH_GENERATION,
             "model": "gpt-5.6-sol",
             "reasoning_effort": "high",
             "endpoint_contract_digest": "placeholder",
@@ -694,6 +696,53 @@ def _composite_review() -> dict[str, object]:
 
 
 class LiveBoundaryTests(unittest.TestCase):
+    def test_historical_boundary_ignores_all_public_aliases_and_rejects_e4_schema(self) -> None:
+        from tools.ghb_phase1b import live_boundary as boundary_module
+
+        historical = getattr(
+            boundary_module, "validate_historical_e3_live_boundary_v1", None
+        )
+        self.assertTrue(callable(historical), "missing exact historical live-boundary API")
+        packet = _packet()
+        manifest = _manifest(packet)
+        poisons = {
+            "validate_authorization_packet": mock.Mock(
+                side_effect=AssertionError("historical boundary called public packet validator")
+            ),
+            "validate_manifest": mock.Mock(
+                side_effect=AssertionError("historical boundary called public manifest validator")
+            ),
+            "build_auth_route_contract": mock.Mock(
+                side_effect=AssertionError("historical boundary called public route builder")
+            ),
+            "validate_auth_route_contract": mock.Mock(
+                side_effect=AssertionError("historical boundary called public route validator")
+            ),
+        }
+        with mock.patch.multiple(boundary_module, create=True, **poisons):
+            result = historical(
+                manifest=manifest,
+                authorization_packet=packet,
+                adapter_argv=tuple(packet["approved_argv"]),
+            )
+        self.assertEqual(result["experiment_generation"], E3_SOL_HIGH_GENERATION)
+        e4_packet, e4_context, e4_scope = _dormant_packet_case("screen")
+        self.assertEqual(
+            validate_e4_boundary_candidate_v2(
+                authorization_packet=e4_packet,
+                validation_context=e4_context,
+                expected_authorization_scope_digest=e4_scope,
+                verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+            )["experiment_generation"],
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        )
+        with self.assertRaises(LiveBoundaryError):
+            historical(
+                manifest=e4_context["manifest"],
+                authorization_packet=e4_packet,
+                adapter_argv=(),
+            )
+
     def test_e4_first_reservation_boundary_calls_authorization_first(self) -> None:
         from tools.ghb_phase1b import live_boundary
 
@@ -779,7 +828,7 @@ class LiveBoundaryTests(unittest.TestCase):
     ) -> None:
         packet = _packet()
         with mock.patch(
-            "tools.ghb_phase1b.live_boundary.validate_manifest"
+            "tools.ghb_phase1b.live_boundary.validate_historical_e3_manifest_v1"
         ) as downstream, self.assertRaisesRegex(
             ExternalExecutionLockError, "^generation-execution-locked$"
         ):
@@ -826,7 +875,7 @@ class LiveBoundaryTests(unittest.TestCase):
             manifest = _manifest(packet)
             manifest[field] = replacement
             with self.subTest(field=field), mock.patch(
-                "tools.ghb_phase1b.live_boundary.validate_manifest"
+                "tools.ghb_phase1b.live_boundary.validate_historical_e3_manifest_v1"
             ), self.assertRaises(LiveBoundaryError):
                 validate_live_boundary(
                     manifest=manifest,
@@ -1322,9 +1371,9 @@ class DormantE4LiveBoundaryTests(unittest.TestCase):
     def test_public_live_authorization_still_denies_dormant_e4_before_validation(self) -> None:
         packet, context, expected_scope = _dormant_packet_case("screen")
         with mock.patch(
-            "tools.ghb_phase1b.live_boundary.validate_manifest"
+            "tools.ghb_phase1b.live_boundary.validate_historical_e3_manifest_v1"
         ) as manifest_spy, mock.patch(
-            "tools.ghb_phase1b.live_boundary.validate_live_boundary"
+            "tools.ghb_phase1b.live_boundary.validate_historical_e3_live_boundary_v1"
         ) as boundary_spy, self.assertRaisesRegex(
             ExternalExecutionLockError, "^generation-execution-locked$"
         ):

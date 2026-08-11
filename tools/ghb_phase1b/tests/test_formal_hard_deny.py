@@ -54,6 +54,32 @@ def formal_permit() -> live_boundary.LiveRunPermit:
 
 
 class FormalHardDenyTests(unittest.TestCase):
+    def test_formal_deny_precedes_exact_historical_boundary_after_public_alias_moves(self) -> None:
+        historical_boundary = getattr(
+            live_boundary, "validate_historical_e3_live_boundary_v1", None
+        )
+        historical_runner = getattr(
+            coordinator, "run_historical_e3_screen_locked_v1", None
+        )
+        self.assertTrue(callable(historical_boundary), "missing exact historical boundary API")
+        self.assertTrue(callable(historical_runner), "missing exact historical runner API")
+        with mock.patch.object(
+            live_boundary,
+            "validate_authorization_packet",
+            side_effect=AssertionError("formal deny called public packet validator"),
+            create=True,
+        ), mock.patch.object(
+            live_boundary,
+            "validate_manifest",
+            side_effect=AssertionError("formal deny called public manifest validator"),
+            create=True,
+        ), self.assertRaisesRegex(
+            live_boundary.LiveBoundaryError, f"^{FORMAL_DENIAL}$"
+        ):
+            historical_boundary(
+                manifest={}, authorization_packet=formal_packet(), adapter_argv=()
+            )
+
     def test_e4_phase_permit_protocol_does_not_create_a_formal_entrypoint(self) -> None:
         with self.assertRaises(coordinator.CoordinatorError) as raised:
             coordinator.run_formal(
@@ -148,14 +174,14 @@ class FormalHardDenyTests(unittest.TestCase):
     ) -> None:
         packet = formal_packet()
         with mock.patch.object(
-            live_boundary, "validate_authorization_packet"
+            live_boundary, "validate_historical_e3_authorization_packet_v1"
         ) as packet_spy, mock.patch.object(
-            live_boundary, "validate_manifest"
+            live_boundary, "validate_historical_e3_manifest_v1"
         ) as manifest_spy:
             with self.assertRaisesRegex(
                 live_boundary.LiveBoundaryError, f"^{FORMAL_DENIAL}$"
             ):
-                live_boundary.validate_live_boundary(
+                live_boundary.validate_historical_e3_live_boundary_v1(
                     manifest={},
                     authorization_packet=packet,
                     adapter_argv=(),
@@ -166,9 +192,9 @@ class FormalHardDenyTests(unittest.TestCase):
         with mock.patch.object(
             live_boundary, "assert_generation_execution_allowed"
         ) as generation_spy, mock.patch.object(
-            live_boundary, "validate_live_boundary"
+            live_boundary, "validate_historical_e3_live_boundary_v1"
         ) as boundary_spy, mock.patch.object(
-            live_boundary, "validate_manifest"
+            live_boundary, "validate_historical_e3_manifest_v1"
         ) as manifest_spy:
             with self.assertRaisesRegex(
                 live_boundary.LiveBoundaryError, f"^{FORMAL_DENIAL}$"

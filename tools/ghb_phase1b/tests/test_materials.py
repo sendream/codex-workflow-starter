@@ -129,6 +129,18 @@ def _rebind_auth_route(value: dict[str, object]) -> None:
 
 
 class MaterialsTests(unittest.TestCase):
+    def test_historical_materials_ignore_public_route_validator_poison(self) -> None:
+        from tools.ghb_phase1b import materials as materials_module
+
+        with mock.patch.object(
+            materials_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("historical materials called mutable public route validator"),
+            create=True,
+        ):
+            result = validate_materials_draft(_valid_e3_materials())
+        self.assertEqual(result["identity"]["experiment_generation"], E3_GENERATION)
+
     def test_historical_e3_v1_materials_do_not_follow_a_future_live_alias(self) -> None:
         with mock.patch.dict(
             validate_materials_draft.__globals__,

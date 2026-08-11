@@ -24,7 +24,9 @@ from tools.ghb_phase1b.codex_bridge import (
     digest_codex_binary,
     digest_codex_home,
 )
-from tools.ghb_phase1b.auth_route import build_auth_route_contract
+from tools.ghb_phase1b.auth_route import (
+    build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
+)
 from tools.ghb_phase1b.frozen_inputs import stage_d_source_digest
 from tools.ghb_phase1b.materials import validate_materials_draft
 from tools.ghb_phase1b.sandbox_runtime import sandbox_available
@@ -203,6 +205,47 @@ def _argv(
 
 
 class RouteReadinessTests(unittest.TestCase):
+    def test_historical_readiness_builder_ignores_live_and_public_route_aliases(self) -> None:
+        from tools.ghb_phase1b import route_readiness as readiness_module
+
+        executable, home, workspace = self._runtime()
+        approved_argv = _argv(
+            codex_executable=str(executable), codex_home=str(home)
+        )
+        with mock.patch.object(
+            readiness_module,
+            "LIVE_SOL_HIGH_GENERATION",
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            create=True,
+        ), mock.patch.object(
+            readiness_module,
+            "build_auth_route_contract",
+            side_effect=AssertionError("historical readiness called public route builder"),
+            create=True,
+        ), mock.patch.object(
+            readiness_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("historical readiness called public route validator"),
+            create=True,
+        ), mock.patch(
+            "tools.ghb_phase1b.route_readiness.run_credential_boundary_probe"
+        ) as probe, mock.patch(
+            "tools.ghb_phase1b.codex_bridge.subprocess.Popen"
+        ) as provider:
+            probe.return_value.passed = True
+            result = check_route_readiness(
+                executable=executable,
+                codex_home=home,
+                model="gpt-5.6-sol",
+                reasoning_effort="high",
+                experiment_generation=E3_SOL_HIGH_GENERATION,
+                approved_argv=approved_argv,
+                workspace=workspace,
+            )
+        self.assertTrue(result.passed)
+        self.assertEqual(result.model_call_count, 0)
+        provider.assert_not_called()
+
     def test_historical_e3_v2_parser_does_not_follow_a_future_live_alias(self) -> None:
         parser_globals = parse_historical_route_readiness.__globals__
         historical = _historical_e3_readiness()

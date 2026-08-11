@@ -115,6 +115,173 @@ class _LookupFailureMapping(Mapping[str, object]):
 
 
 class AuthRouteTests(unittest.TestCase):
+    def test_reopened_historical_apis_keep_exact_signatures_and_future_selector_split(self) -> None:
+        import inspect
+        from tools.ghb_phase1b import auth_route as route_module
+        from tools.ghb_phase1b import authorization as authorization_module
+        from tools.ghb_phase1b import coordinator as coordinator_module
+        from tools.ghb_phase1b import generation_contract as generation_module
+        from tools.ghb_phase1b import live_boundary as boundary_module
+        from tools.ghb_phase1b import manifest as manifest_module
+
+        symbols = (
+            (
+                route_module,
+                "build_historical_e3_auth_route_contract_v1",
+                ("provider_id", "endpoint_contract_digest", "auth_metadata", "provider_home_digest"),
+                0,
+            ),
+            (route_module, "validate_historical_e3_auth_route_contract_v1", ("value",), 0),
+            (authorization_module, "validate_historical_e3_authorization_packet_v1", ("value",), 0),
+            (manifest_module, "validate_historical_e3_manifest_v1", ("value",), 0),
+            (
+                boundary_module,
+                "validate_historical_e3_live_boundary_v1",
+                ("manifest", "authorization_packet", "adapter_argv"),
+                0,
+            ),
+            (
+                coordinator_module,
+                "run_historical_e3_screen_locked_v1",
+                (
+                    "manifest",
+                    "adapter",
+                    "output_root",
+                    "projection_factory",
+                    "evaluation_factory",
+                    "live_permit",
+                    "source_root",
+                    "transport_canary_report",
+                ),
+                5,
+            ),
+        )
+        resolved: dict[str, Callable[..., object] | None] = {}
+        for owner, name, expected_names, default_count in symbols:
+            historical = getattr(owner, name, None)
+            resolved[name] = historical
+            with self.subTest(symbol=name):
+                self.assertTrue(callable(historical), f"missing exact historical API: {name}")
+                if not callable(historical):
+                    continue
+                parameters = tuple(inspect.signature(historical).parameters.values())
+                self.assertEqual(tuple(parameter.name for parameter in parameters), expected_names)
+                self.assertTrue(
+                    all(parameter.kind is inspect.Parameter.KEYWORD_ONLY for parameter in parameters)
+                    if len(parameters) != 1
+                    else parameters[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+                )
+                self.assertEqual(
+                    sum(parameter.default is not inspect.Parameter.empty for parameter in parameters),
+                    default_count,
+                )
+
+        if not all(callable(value) for value in resolved.values()):
+            return
+
+        historical_builder = resolved["build_historical_e3_auth_route_contract_v1"]
+        historical_validator = resolved["validate_historical_e3_auth_route_contract_v1"]
+        assert callable(historical_builder) and callable(historical_validator)
+        e3 = historical_builder(
+            provider_id="openai",
+            endpoint_contract_digest=_ENDPOINT_DIGEST,
+            auth_metadata=_valid_auth_metadata(),
+            provider_home_digest=_PROVIDER_HOME_DIGEST,
+        )
+        e4 = build_e4_auth_route_contract_v2(
+            provider_id="openai",
+            endpoint_contract_digest=_ENDPOINT_DIGEST,
+            auth_metadata=_valid_auth_metadata(),
+            provider_home_digest=_PROVIDER_HOME_DIGEST,
+        )
+        exact_future_mapping = {
+            "AUTH_ROUTE_RECORD_TYPE": route_module._DORMANT_E4_AUTH_ROUTE_RECORD_TYPE,
+            "AUTH_ROUTE_CONTRACT_ID": route_module._DORMANT_E4_AUTH_ROUTE_CONTRACT_ID,
+            "AUTH_ROUTE_EXPERIMENT_GENERATION": route_module._DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION,
+            "build_auth_route_contract": route_module.build_e4_auth_route_contract_v2,
+            "validate_auth_route_contract": route_module.validate_e4_auth_route_contract_v2,
+        }
+        with mock.patch.multiple(route_module, **exact_future_mapping):
+            self.assertEqual(historical_validator(e3), e3)
+            self.assertEqual(route_module.validate_auth_route_contract(e4), e4)
+            with self.assertRaises(AuthRouteError):
+                historical_validator(e4)
+            with self.assertRaises(AuthRouteError):
+                route_module.validate_auth_route_contract(e3)
+            self.assertEqual(
+                historical_builder(
+                    provider_id="openai",
+                    endpoint_contract_digest=_ENDPOINT_DIGEST,
+                    auth_metadata=_valid_auth_metadata(),
+                    provider_home_digest=_PROVIDER_HOME_DIGEST,
+                ),
+                e3,
+            )
+
+            caller_targets = (
+                "tools.ghb_phase1b.tests.test_auth_route.AuthRouteTests.test_historical_network_policy_ignores_public_route_validator_poison",
+                "tools.ghb_phase1b.tests.test_authorization_packet.AuthorizationPacketTests.test_historical_packet_validator_ignores_live_and_public_route_aliases",
+                "tools.ghb_phase1b.tests.test_manifest.ManifestTests.test_historical_manifest_validator_ignores_live_and_public_route_aliases",
+                "tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_historical_boundary_ignores_all_public_aliases_and_rejects_e4_schema",
+                "tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_historical_screen_runner_remains_locked_when_public_runner_moves",
+                "tools.ghb_phase1b.tests.test_adapter.AdapterTests.test_historical_adapter_fixture_ignores_public_route_builder_poison",
+                "tools.ghb_phase1b.tests.test_codex_bridge.CodexBridgeTests.test_historical_bridge_fixture_ignores_public_route_builder_poison",
+                "tools.ghb_phase1b.tests.test_e4_phase_security_mutations.E4PhaseSecurityMutationTests.test_historical_issuer_uses_exact_validator_under_public_alias_poison",
+                "tools.ghb_phase1b.tests.test_egress_guard.EgressGuardTests.test_historical_guard_ignores_public_route_validator_poison",
+                "tools.ghb_phase1b.tests.test_external_execution_lock.ExternalExecutionLockTests.test_issuer_lock_precedes_exact_historical_validator_after_public_alias_moves",
+                "tools.ghb_phase1b.tests.test_formal_hard_deny.FormalHardDenyTests.test_formal_deny_precedes_exact_historical_boundary_after_public_alias_moves",
+                "tools.ghb_phase1b.tests.test_materials.MaterialsTests.test_historical_materials_ignore_public_route_validator_poison",
+                "tools.ghb_phase1b.tests.test_readiness_manifest.ReadinessManifestTests.test_current_v2_validation_is_literal_e3_when_live_selector_moves",
+                "tools.ghb_phase1b.tests.test_route_readiness.RouteReadinessTests.test_historical_readiness_builder_ignores_live_and_public_route_aliases",
+            )
+            import io
+
+            with mock.patch.object(
+                generation_module,
+                "LIVE_SOL_HIGH_GENERATION",
+                generation_module.E4_SOL_HIGH_GENERATION,
+            ), mock.patch.object(
+                authorization_module,
+                "validate_authorization_packet",
+                authorization_module.validate_e4_authorization_packet_v2,
+            ), mock.patch.object(
+                manifest_module,
+                "validate_manifest",
+                manifest_module.validate_e4_manifest_v2,
+            ), mock.patch.object(
+                boundary_module,
+                "validate_live_boundary",
+                boundary_module.validate_e4_boundary_candidate_v2,
+            ), mock.patch.object(
+                coordinator_module,
+                "run_screen",
+                coordinator_module.run_e4_downstream_candidate_v3,
+            ):
+                stream = io.StringIO()
+                result = unittest.TextTestRunner(stream=stream, verbosity=0).run(
+                    unittest.defaultTestLoader.loadTestsFromNames(caller_targets)
+                )
+            self.assertTrue(result.wasSuccessful(), stream.getvalue())
+
+    def test_historical_network_policy_ignores_public_route_validator_poison(self) -> None:
+        from tools.ghb_phase1b import network_policy as network_policy_module
+
+        with mock.patch.object(
+            network_policy_module,
+            "validate_auth_route_contract",
+            side_effect=AssertionError("historical network policy called mutable public route validator"),
+            create=True,
+        ):
+            try:
+                policy = network_policy_module.network_policy_record(
+                    auth_route_contract=_valid_contract()
+                )
+            except network_policy_module.NetworkPolicyError:
+                policy = None
+        self.assertIsNotNone(policy)
+        assert policy is not None
+        self.assertEqual(policy["auth_route_contract_digest"], _ROUTE_DIGEST)
+
     def test_public_route_call_graph_stays_split_when_live_selector_moves(self) -> None:
         from tools.ghb_phase1b import adapter as adapter_module
         from tools.ghb_phase1b import codex_bridge as codex_bridge_module
@@ -147,7 +314,7 @@ class AuthRouteTests(unittest.TestCase):
             validate_e4_auth_route_contract_v2(e3)
         with mock.patch.object(
             network_policy_module,
-            "validate_auth_route_contract",
+            "validate_historical_e3_auth_route_contract_v1",
             wraps=validate_auth_route_contract,
         ) as historical_route, mock.patch(
             "tools.ghb_phase1b.auth_route.validate_e4_auth_route_contract_v2",

@@ -31,11 +31,9 @@ from typing import Mapping, Sequence
 try:  # Direct-file execution is the authorized Stage-D argv shape.
     from .auth_metadata import AUTH_CONTRACT_ID, AUTH_METADATA_RECORD_TYPE
     from .auth_route import (
-        AUTH_ROUTE_CONTRACT_ID,
-        AUTH_ROUTE_RECORD_TYPE,
         AuthRouteError,
-        build_auth_route_contract,
-        validate_auth_route_contract,
+        build_historical_e3_auth_route_contract_v1,
+        validate_historical_e3_auth_route_contract_v1,
     )
     from .case_contract import CaseContractError, parse_candidate_trial_output
     from .diagnostic_envelope import (
@@ -60,11 +58,9 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
         AUTH_METADATA_RECORD_TYPE,
     )
     from tools.ghb_phase1b.auth_route import (  # type: ignore[no-redef]
-        AUTH_ROUTE_CONTRACT_ID,
-        AUTH_ROUTE_RECORD_TYPE,
         AuthRouteError,
-        build_auth_route_contract,
-        validate_auth_route_contract,
+        build_historical_e3_auth_route_contract_v1,
+        validate_historical_e3_auth_route_contract_v1,
     )
     from tools.ghb_phase1b.case_contract import (  # type: ignore[no-redef]
         CaseContractError,
@@ -95,6 +91,8 @@ except ImportError:  # pragma: no cover - exercised only by direct CLI launch
 
 BRIDGE_MODEL = SOL_HIGH_MODEL
 BRIDGE_REASONING_EFFORT = SOL_HIGH_REASONING_EFFORT
+_HISTORICAL_E3_AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v1"
+_HISTORICAL_E3_AUTH_ROUTE_CONTRACT_ID = "stage-d-chatgpt-route-v1"
 _MODEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$")
 _REASONING_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 _TASK_PROTOCOL = "stage-d-task-bundle-v1"
@@ -183,10 +181,10 @@ class LiveBridgeRuntime:
     def auth_route_contract(self) -> dict[str, object]:
         """Return the exact route already rebuilt by live argv validation."""
 
-        return validate_auth_route_contract(
+        return validate_historical_e3_auth_route_contract_v1(
             {
-                "record_type": AUTH_ROUTE_RECORD_TYPE,
-                "contract_id": AUTH_ROUTE_CONTRACT_ID,
+                "record_type": _HISTORICAL_E3_AUTH_ROUTE_RECORD_TYPE,
+                "contract_id": _HISTORICAL_E3_AUTH_ROUTE_CONTRACT_ID,
                 "experiment_generation": self.experiment_generation,
                 "provider_id": self.provider_id,
                 "endpoint_contract_digest": self.endpoint_contract_digest,
@@ -631,7 +629,7 @@ def build_codex_argv(
         raise BridgeError("Codex paths must be absolute")
     _validate_route(model, reasoning_effort)
     try:
-        route = validate_auth_route_contract(auth_route_contract)
+        route = validate_historical_e3_auth_route_contract_v1(auth_route_contract)
     except AuthRouteError as error:
         raise BridgeError("Codex Auth Route is invalid") from error
     argv: list[str] = [codex_executable]
@@ -794,7 +792,7 @@ def validate_live_bridge_argv(
         raise BridgeError("bridge path enforcement flag is invalid")
     path_enforced = raw_path_enforced == "true"
     try:
-        rebuilt_route = build_auth_route_contract(
+        rebuilt_route = build_historical_e3_auth_route_contract_v1(
             provider_id=values["--provider-id"],
             endpoint_contract_digest=values["--endpoint-contract-digest"],
             auth_metadata={
@@ -808,8 +806,8 @@ def validate_live_bridge_argv(
     except AuthRouteError as error:
         raise BridgeError("live bridge Auth Route is invalid") from error
     parsed_route: dict[str, object] = {
-        "record_type": AUTH_ROUTE_RECORD_TYPE,
-        "contract_id": AUTH_ROUTE_CONTRACT_ID,
+        "record_type": _HISTORICAL_E3_AUTH_ROUTE_RECORD_TYPE,
+        "contract_id": _HISTORICAL_E3_AUTH_ROUTE_CONTRACT_ID,
         "experiment_generation": values["--experiment-generation"],
         "provider_id": values["--provider-id"],
         "endpoint_contract_digest": values["--endpoint-contract-digest"],
@@ -1140,7 +1138,7 @@ def run_codex_bridge(
     if not direct_scalars_valid:
         raise BridgeError("live bridge direct scalar inputs are invalid")
     try:
-        route = validate_auth_route_contract(route_snapshot)
+        route = validate_historical_e3_auth_route_contract_v1(route_snapshot)
     except AuthRouteError as error:
         raise BridgeError("live bridge Auth Route is invalid") from error
     channel_mode = derive_channel_mode(prompt)
@@ -1311,8 +1309,8 @@ def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
         )
         args = parser.parse_args(raw_argv)
         route_contract: dict[str, object] = {
-            "record_type": AUTH_ROUTE_RECORD_TYPE,
-            "contract_id": AUTH_ROUTE_CONTRACT_ID,
+            "record_type": _HISTORICAL_E3_AUTH_ROUTE_RECORD_TYPE,
+            "contract_id": _HISTORICAL_E3_AUTH_ROUTE_CONTRACT_ID,
             "experiment_generation": args.experiment_generation,
             "provider_id": args.provider_id,
             "endpoint_contract_digest": args.endpoint_contract_digest,
