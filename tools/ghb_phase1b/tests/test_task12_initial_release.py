@@ -890,6 +890,56 @@ class Task12InitialReleaseTests(unittest.TestCase):
         self.assertEqual(result["canary_conservative_model_call_count"], 0)
         self.assertEqual(result["screen_conservative_model_call_count"], 0)
 
+    def test_verifier_rejects_each_live_dual_ledger_byte_mutation(self) -> None:
+        def inspect_release(_result, authority, fixed_root) -> None:
+            targets: list[tuple[str, Path]] = []
+            for phase, namespace, revision in (
+                (
+                    "canary",
+                    "00b0141408dc358f501de138f0e90225ead3000befba670ea71dc56836281e8b",
+                    2,
+                ),
+                (
+                    "screen",
+                    "bc2cd4e4460aae36f3403bf781316d2a0c904e8d6b357bdd1c29d4e07e5b2b35",
+                    1,
+                ),
+            ):
+                targets.extend((
+                    (f"{phase}-snapshot", fixed_root / f"{namespace}.json"),
+                    (
+                        f"{phase}-history",
+                        fixed_root / f"{namespace}.revision-{revision:020d}.json",
+                    ),
+                    (f"{phase}-head", fixed_root / f"{namespace}.head.json"),
+                ))
+            prepare_calls = authority.prepare_calls
+            commit_calls = authority.commit_calls
+            for name, path in targets:
+                with self.subTest(mutation=name):
+                    original = path.read_bytes()
+                    mutated = bytes([original[0] ^ 1]) + original[1:]
+                    path.write_bytes(mutated)
+                    before_current = authority.current_calls
+                    try:
+                        with self.assertRaises(AuthorityDeploymentError):
+                            authority_deployment._verify_current_e4_external_execution_anchor_for_test(
+                                fixed_root=fixed_root,
+                                authority=authority,
+                                allow_test_seam=True,
+                            )
+                    finally:
+                        path.write_bytes(original)
+                        self.assertEqual(authority.current_calls - before_current, 1)
+                        self.assertEqual(authority.prepare_calls, prepare_calls)
+                        self.assertEqual(authority.commit_calls, commit_calls)
+
+        self.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=_Effects(),
+            inspect_result=inspect_release,
+        )
+
     def test_every_initial_release_crash_prefix_replays_one_candidate_or_fails_closed(self) -> None:
         failpoints = (
             "root-created", "canary-ledger-created", "screen-ledger-created",

@@ -1869,13 +1869,18 @@ def verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str
 def _verify_current_e4_external_execution_anchor(
     *, fixed_root: Path, context: Mapping[str, object], authority: object
 ) -> dict[str, object]:
+    from . import execution_ledger
+
     packet = context.get("packet")
     binding = context.get("fixed_root_binding")
+    task9_inputs = context.get("task9_inputs")
     if (
         type(packet) is not dict or type(binding) is not dict
+        or type(task9_inputs) is not dict
         or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
     ):
         raise AuthorityDeploymentError("e4 current-anchor verification context is invalid")
+    current = authority.execution_anchor_current()
     journal = fixed_root / ".e4-dual-ledger-transition"
     try:
         status = json.loads(_private_file_bytes(journal / "journal.json").decode("utf-8"))
@@ -1908,8 +1913,83 @@ def _verify_current_e4_external_execution_anchor(
     )
     if any(_private_file_bytes(live) != _private_file_bytes(saved) for live, saved in local_pairs):
         raise AuthorityDeploymentError("e4 current local anchor publication drifted")
+    try:
+        headers = {
+            "canary": _task9_ledger_header(
+                task9_inputs[_EXPECTED_TASK9_PATHS[2]], phase="canary"
+            ),
+            "screen": _task9_ledger_header(
+                task9_inputs[_EXPECTED_TASK9_PATHS[3]], phase="screen"
+            ),
+        }
+        ledger_records: dict[str, tuple[dict[str, object], dict[str, object]]] = {}
+        root_fd = execution_ledger._open_private_root(fixed_root)
+        try:
+            for phase in ("canary", "screen"):
+                final_snapshot = candidate[f"final_{phase}_snapshot"]
+                if type(final_snapshot) is not dict:
+                    raise ValueError
+                name = (
+                    f"{execution_ledger._namespace(str(headers[phase]['experiment_generation']), phase)}.json"
+                )
+                history_name, _snapshot_bytes, head_name, _head_bytes = (
+                    execution_ledger._state_artifact_payloads(name, final_snapshot)
+                )
+                history_bytes = execution_ledger._read_named_payload(root_fd, history_name)
+                snapshot_bytes = execution_ledger._read_named_payload(root_fd, name)
+                head_bytes = execution_ledger._read_named_payload(root_fd, head_name)
+                if any(
+                    type(payload) is not bytes
+                    for payload in (history_bytes, snapshot_bytes, head_bytes)
+                ):
+                    raise ValueError
+                live_state = execution_ledger._validate_state_artifact_payloads(
+                    name, history_bytes, snapshot_bytes, head_bytes
+                )
+                live_head = json.loads(head_bytes.decode("utf-8"))
+                if type(live_head) is not dict:
+                    raise ValueError
+                if (
+                    _digest(snapshot_bytes)
+                    != candidate[f"final_{phase}_snapshot_bytes_digest"]
+                    or _digest(history_bytes)
+                    != candidate[f"final_{phase}_history_bytes_digest"]
+                    or _digest(head_bytes)
+                    != candidate[f"final_{phase}_head_bytes_digest"]
+                    or live_state != final_snapshot
+                    or live_state["self_digest"]
+                    != candidate[f"final_{phase}_snapshot_self_digest"]
+                    or live_head != candidate[f"final_{phase}_head"]
+                    or live_head["self_digest"]
+                    != candidate[f"final_{phase}_head_self_digest"]
+                    or headers[phase] != candidate[f"final_{phase}_header"]
+                    or _digest(_canonical(headers[phase]))
+                    != candidate[f"final_{phase}_header_bytes_digest"]
+                ):
+                    raise ValueError
+                ledger_records[phase] = (live_state, live_head)
+        finally:
+            os.close(root_fd)
+    except (
+        OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, ValueError
+    ) as error:
+        raise AuthorityDeploymentError("e4 current live dual-ledger anchor is invalid") from error
+    for phase in ("canary", "screen"):
+        live_state, live_head = ledger_records[phase]
+        if (
+            live_state["revision"] != state[f"{phase}_ledger_revision"]
+            or live_state["self_digest"] != state[f"{phase}_ledger_self_digest"]
+            or live_state["conservative_model_call_count"]
+            != state[f"{phase}_conservative_model_call_count"]
+            or live_state["phase_state"] != state[f"{phase}_phase_state"]
+            or live_head["self_digest"] != state[f"{phase}_ledger_head_self_digest"]
+            or headers[phase]["self_digest"]
+            != state[f"{phase}_ledger_header_digest"]
+        ):
+            raise AuthorityDeploymentError("e4 current live dual-ledger state drifted")
     if (
         state_bytes != _canonical(state)
+        or candidate.get("final_active_state") != state
         or candidate.get("final_active_state_self_digest") != state["self_digest"]
         or candidate.get("final_active_state_bytes_digest") != _digest(state_bytes)
         or candidate.get("task12_packet_digest") != packet["self_digest"]
@@ -1918,7 +1998,6 @@ def _verify_current_e4_external_execution_anchor(
         or candidate.get("candidate_digest") != status.get("candidate_digest")
     ):
         raise AuthorityDeploymentError("e4 current local anchor binding drifted")
-    current = authority.execution_anchor_current()
     if (
         current.get("current_external_monotonic_head") != state["current_external_monotonic_head"]
         or current.get("candidate_digest") != candidate["candidate_digest"]
