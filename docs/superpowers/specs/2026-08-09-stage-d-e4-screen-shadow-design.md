@@ -7,10 +7,11 @@
 historical/current selector compatibility. Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` /
 tree `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
 remain truthful but are superseded/non-authorizing for future Task9. A fresh Task9 full-discovery probe exposed a
-missing real e4/v3 Transport Canary production runner (`1 failure + 44 errors`), and context-isolated architecture
-review returned Critical/High/Medium=`1/2/0`. Current gate is one docs-only contract fix and fresh exact-commit
-review `0/0/0`; runtime/tests unauthorized、`LIVE=e3`, and final Task8.8/Task9/Task10+/external execution/model calls
-remain blocked/0.
+missing real e4/v3 Transport Canary production runner (`1 failure + 44 errors`). Exact commit `f2c5008` review
+closed caller digests、adapter mark ordering、7+4 and exact-five, but returned Critical/High/Medium=`0/1/1` for one
+stale Receipt-v3 field list and current-gate wording. Current gate is this minimal exact-five fix2 plus fresh
+exact-commit review `0/0/0`; runtime/tests unauthorized、`LIVE=e3`, and final Task8.8/Task9/Task10+/external
+execution/model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -1441,6 +1442,8 @@ Egress Receipt v3 在 v2 的 route/policy/guard/request/response/diagnostic 绑�
 - `trial_id_digest`
 - `call_index`
 - `schedule_digest`
+- `reserved_generation_phase_ledger_digest`（Task13已完成ordinal-1 reservation后的canonical ledger
+  `self_digest`；start-mark/commit后的digest均不得代替，caller不得提供）
 
 Receipt 的 closed schema、canonical bytes、atomic persistence 与 failure-path 持久化保持强制。每条
 Screen result 必须一一绑定 execution-ledger attempt ordinal、schedule slot、phase permit consumption 和

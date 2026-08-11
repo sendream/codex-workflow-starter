@@ -35,9 +35,11 @@ tree `29bd75868f30f361584d9e186d8f30e3a5518ffe` completed fresh Spec/Quality rev
 selector compatibility. Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` / tree
 `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
 remain truthful provenance but are now `superseded/non-authorizing-for-future-Task9` because the fresh full-suite
-Transport Canary probe and context-isolated architecture review found the sealed e4/v3 runner absent. Current
-authority is docs-only: close the exact transport contract and receive one fresh Spec/Plan `0/0/0` review. Until
-then runtime/tests、Task8.8 rebuild、Task9/10+ and every external/model action remain blocked/0；`LIVE=e3`。
+Transport Canary probe and context-isolated architecture review found the sealed e4/v3 runner absent. Exact commit
+`f2c5008` review closed caller digests、adapter mark ordering、7+4 and exact-five, but returned
+Critical/High/Medium=`0/1/1` for one stale Receipt-v3 field list and current-gate wording. Current authority is
+docs-only: apply this minimal exact-five fix2 and receive one fresh Spec/Plan `0/0/0` review. Until then
+runtime/tests、Task8.8 rebuild、Task9/10+ and every external/model action remain blocked/0；`LIVE=e3`。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
