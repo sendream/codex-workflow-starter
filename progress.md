@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-only`
-- Current phase：first executable plan `25af28d` fresh FAIL `0/3/0`；single exact docs fix/review in progress
+- Lifecycle state：`implementation`
+- Current phase：successor plan through `e5c9e13` fresh PASS `0/0/0`；Task12P Task 1 local-only TDD next
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`plan-writing-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
+- Authorization：`reviewed Tasks 1–5 local-source-only / external-task12–15-host-authority-model-live-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：commit/fresh review amended plan；`0/0/0`后机械授权local-only implementation
+- Next Action：Task 1 pre-edit P01/P04 RED→minimal GREEN→fresh task review
 
 ## Round 2 fix state
 
@@ -150,17 +150,17 @@
 
 | item | value |
 |---|---|
-| Mode | plan-only |
-| Current operation | close exact executable-plan `0/3/0` docs findings and independently rereview |
+| Mode | implementation-authorized |
+| Current operation | execute reviewed Task12P Tasks 1–5 local TDD；Task 1 is next |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | design `8322174f` PASS + failed plan `25af28d` review `0/3/0`; docs fix only |
-| Allowed write scope | not-needed |
-| Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Write authorization | task |
+| Authorization source | successor design `8322174f` PASS + executable plan fix2 `e5c9e13` fresh PASS `0/0/0` |
+| Allowed write scope | reviewed successor plan exact Tasks 1–5 production/tests + root three + ignored SDD reports |
+| Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
-当前仅amended plan等待review；不授权runtime、push、host、Authority、socket、sudo或live。
+当前仅授权reviewed local source TDD；不授权external Task12–15、push、host、real Authority、socket、sudo或live。
 
 ## Reviewer Start Authority
 
@@ -173,7 +173,7 @@
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after exact successor design commit disposition |
+| Expires | consumed after executable-plan fix2 disposition |
 
 ## Isolated Reviewer
 
@@ -181,7 +181,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | successor runtime cannot start until the exact executable plan receives independent review |
+| Reason | successor runtime required an exact independently reviewed executable plan |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
 | Start required | no |
@@ -202,15 +202,15 @@
 | Durable review summary | not-created |
 | Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | incomplete |
-| Disposition | deferred |
-| Fallback | commit exact design candidate, then start one read-only reviewer |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | none |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 executable-plan reviewer | task-authorized | exact `25af28d` fresh/no-context | interfaces/test seams/RED order；main Codex accepts verdict | fail `0/3/0` | accepted | F181；docs fix only |
+| Task12 executable-plan reviewer | task-authorized | exact fix2 `e5c9e13` fresh/scoped | interfaces/test seams/RED order；main Codex accepts PASS and authorizes local TDD | pass `0/0/0` | accepted | none；external remains blocked |
 
 ## Historical review summary
 

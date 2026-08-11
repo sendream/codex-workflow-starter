@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12 readiness FAIL `2/2/0`；design `8322174f` PASS；first executable plan `25af28d` fresh FAIL `0/3/0`，docs fix中
-- Authority：plan-writing-only；runtime、Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
+- 当前状态：Task12 readiness historical FAIL `2/2/0`；successor design `8322174f`与executable plan through `e5c9e13`均fresh PASS `0/0/0`；Task12P local TDD已授权
+- Authority：仅reviewed Tasks 1–5 local source；external Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -77,7 +77,7 @@
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F179 | Frozen Task12 initial-release仅single-ledger/v1且无operator；v2 schema不绑定dual ledger，host packet缺失 | S0/S1 | deferred next phase / review FAIL `2/2/0` | successor实现atomic dual-ledger/v2+CLI后重新review/refreeze/Task9/10/11；当前external mutations=0 |
 | F180 | successor的link与dir-fsync状态曾重叠，crash linearization不唯一 | S1 | closed-reviewed `8322174f` / `0/0/0` | linked只证link+bytes；dir-fsynced是唯一durability点，其后consumed/Authority commit |
-| F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | docs fix pending / `25af28d` review `0/3/0` | pin provider+connected issue/boundary/reserve；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
+| F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 
 ## Current Decisions
 
@@ -162,16 +162,16 @@
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12–15因F179后置successor generation。
+- Task11 complete；Task12P Tasks 1–5 local source进行中，source review前不重建Task8.8–11。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task12P executable-plan `0/3/0` docs fix/review。
+- Current phase：Task12P Task 1 local-only TDD；plan fix2 `e5c9e13` fresh review `0/0/0`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`plan-writing-only / runtime-and-Task12–15-unauthorized / all-external-actions-0`。
-- Next safe action：fresh review amended exact plan；PASS后机械授权local TDD。
+- Current authority：`reviewed Tasks 1–5 local-source-only / external Task12–15 and all-external-actions-0`。
+- Next safe action：Task 1 P01/P04 pre-edit RED、minimal GREEN、fresh task review。
 
 ## Historical provenance
 

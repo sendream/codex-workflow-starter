@@ -12,20 +12,21 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-only`
-- Current gate：first Task12P executable plan `25af28d` fresh FAIL `0/3/0`；single docs-only fix/review in progress
-- Authorization：`plan-writing-only / runtime-and-task12–15-unauthorized / all-host-authority-model-actions=0`
+- Lifecycle state：`implementation`
+- Current gate：successor design `8322174f`与executable plan through `e5c9e13`均fresh review PASS `0/0/0`
+- Authorization：`Task12P Tasks 1–5 local-only TDD authorized / external Task12–15 and all host-authority-model actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task12–15及全部host/Authority/model/live actions blocked/0；successor runtime须在amended design+plan独立review后才可TDD
-- Next transition：commit/review exact docs fix；`0/0/0`后机械授权local TDD→一次性refreeze/rebuild/repush
+- Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
+- Next transition：执行Task12P Task 1 pre-edit RED→minimal GREEN→fresh task review；只在Tasks 1–5 source review完成后重建Task8.8–11
 
 ## Current design decisions
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
-  Task8.8–11 chain. First plan review found `0/3/0`; the amendment locks no-argument fixed-root pin/provider, real
+  Task8.8–11 chain. First plan review found `0/3/0`; fix2 `e5c9e13` fresh review PASS `0/0/0` and authorizes local-only
+  Tasks 1–5 TDD. The amendment locks no-argument fixed-root pin/provider, real
   live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
   and true pre-edit P01–P08 RED；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
   不是调用方向。Exact ceiling remains 8 production/9 tests.
@@ -173,10 +174,10 @@
 
 ## Current Scope
 
-- In scope：executable-plan `0/3/0` exact docs fix、active design/plan status、root three。
-- Read-only inputs：reviewed successor `8322174f`、failed plan `25af28d`、current Authority/ledger/CLI/caller graph。
-- Selected work：freeze 25-field packet/root pin、real three-seam interfaces、private fake transaction path and pre-edit P01–P08 RED。
-- Out of scope：runtime/tests/evidence、starter、benchmark、push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：reviewed successor plan Tasks 1–5 exact 8-production/9-test ceiling、root three与ignored SDD reports。
+- Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
+- Selected work：Task 1 exact five paths，先取得P01/P04真实nonzero RED，再做closed packet/fixed root/Git inputs/full-v2 minimal GREEN与fresh review。
+- Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
 
