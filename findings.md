@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；first reopened plan `b4c0f9b`/`2bd6417` review `FAIL 0/3/0`；finding fix review pending
-- Authority：只授权cumulative exact-seven docs-only finding fix；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+/external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；reopened Task8.7R selector plan `9a88e81`/`fc7e902` fresh no-context review PASS `0/0/0`；local-only TDD authorized
+- Authority：只授权active plan内reopened Task8.7R local RED→GREEN、local gates与后续独立implementation review；new Task8.8/new Task9 scope/Task9 runtime/Task10+/external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -76,7 +76,7 @@
 | F170 | `a28d7eb` endpoint gate无法拒绝中间runtime change+revert或merge/side branch | S1 | closed / fix1 fresh PASS `0/0/0` | `29aed14`增加ancestor、non-empty linear ancestry、exact parent/previous、per-commit nonempty docs subset及final equality；actual `9e552→4a8c→a28d→29aed` PASS |
 | F171 | Task8.8必须重放RED且不得误入conditional6 | S1 | closed / replacement review PASS `0/0/0` | exact `bc6689c`/`dcd81def`；RED 32/2F/skip1→GREEN32/skip1；artifact `sha256:7b44…916f`，production zero diff |
 | F172 | Task9 runtime前必须建立不替换Task8.8 evidence identity的fresh docs-only scope base | S1 | historical scope-base completed then superseded by F173 | `83bedc4`/`7ab3b914`满足当时docs boundary，但fresh selector probe证明其不能授权future Task9 |
-| F173 | Public e3/e4 signatures/schema及mutable callers不兼容；first reopened plan又依赖旧identity、Auth Route映射含糊且scope oracle仍误用exact41 equality | S0/S1 | finding fix / exact review pending | future identities parameterized；Auth Route exact five；11⊆changed⊆18、14⊆changed⊆23；every changed runtime/test named failing RED；old equality forbidden；then new Task8.8→new Task9 scope→Task9 scratch |
+| F173 | Public e3/e4 signatures/schema及mutable callers不兼容；first reopened plan又依赖旧identity、Auth Route映射含糊且scope oracle仍误用exact41 equality | S0/S1 | plan closed-reviewed `9a88e81` / local TDD authorized | fresh Spec/Plan PASS `0/0/0`；future identities parameterized；exact six signatures/Auth Route exact five preserved；11⊆changed⊆18、14⊆changed⊆23；every changed runtime/test named failing RED；old equality forbidden |
 
 ## Current Decisions
 
@@ -147,13 +147,13 @@
 | D77 | `29aed14` review只授权mechanical scope-base successor，不直接启动实施 | successor必须parent=`29aed14`/root3-only；OID/tree只写ignored brief/report，tracked artifact不含identity；其fresh `0/0/0`后才启动default5/conditional6 |
 | D78 | Historical `27542932` review曾选择old Task8.8 default exact-five | historical artifact/raw identity no longer authorizes recovery |
 | D79 | Historical replacement Task8.8曾建立docs-only Task9 scope base | all involved identities are historical/non-authorizing；future chain must use future independently reviewed parameters |
-| D80 | `0/3/0` findings只以docs fix闭合：future identities参数化、Auth Route exact-five、reopened subset/named-RED oracle | 只有pre-switch caller graph generation-closed且11/14 lower bounds机械落在18/23 ceiling内，最后mapping才可安全切换；old exact41 equality forbidden |
+| D80 | 接受fresh `9a88e81`/`fc7e902` Spec/Plan PASS `0/0/0`，只授权reopened Task8.7R local-only TDD | 严守11/14 lower bounds⊆18/23 ceiling、every-path named failing RED、executable scope oracle、exact six historical signatures与future mapping；不推导Task8.8/9/10+或external/model authority |
 
 ## Current Blockers
 
-- First reopened plan `b4c0f9b`/`2bd6417` review is `FAIL 0/3/0`；production/artifacts/external actions=0。
-- Cumulative exact-seven docs fix must receive fresh context-isolated Spec/Plan and C/H/M=`0/0/0`; otherwise no Task8.7R runtime。All older concrete chains are historical/non-authorizing。
-- After separate authorization, reopened Task8.7R enforces 11⊆changed-prod⊆18 and 14⊆changed-tests⊆23 with every changed path bound to a named failing RED；old exact41 equality is forbidden；then new Task8.8/new Task9 scope each need review `0/0/0`。
+- Fresh no-context selector-plan review exact `9a88e81a5875a281d38bee13cad72cd616f91463` / `fc7e902fac16f68e55904293dc832a1990ed8086` is Spec/Plan PASS、C/H/M=`0/0/0`；fixed fix/cumulative packages are `0daba0…c62` / `353b0d…e1be`。
+- Reopened Task8.7R local TDD must enforce 11⊆changed-prod⊆18 and 14⊆changed-tests⊆23 with every changed path bound to a named failing RED and non-zero observed exit；old exact41 equality is forbidden；missing/extra scope stops implementation/review。
+- Exact six historical API signatures and exact future selector mapping remain fixed by the active plan；the implementation must keep `LIVE=e3` and later receive fresh implementation review `0/0/0`。
 - Task9 starts from scratch；diagnostic patch/report are history only, never input/seed/authority。Task10 direct-parent semantics use future identities；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -163,10 +163,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：reopened Task8.7R docs-only finding fix；exact commit/tree fresh review pending。
+- Current phase：reopened Task8.7R local-only selector-compatibility TDD authorized；implementation not started by this authorization commit。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-docs-repair-authorized / docs-review-pending / runtime-unauthorized / new-Task8.8-and-Task9-blocked / Task10-external-blocked / model-calls-0`。
-- Next safe action：提交以`b4c0f9b`为sole parent的cumulative exact-seven docs-only fix并取得fresh exact-commit Spec/Plan、Critical/High/Medium=`0/0/0`；不得开始Task8.7R runtime。
+- Current authority：`Task8.7R-selector-plan-complete-reviewed / local-TDD-authorized / implementation-review-pending / new-Task8.8-and-Task9-blocked / Task10-external-blocked / model-calls-0`。
+- Next safe action：独立fresh implementer以`9a88e81`/`fc7e902`为reviewed base执行active plan的named-RED TDD与executable scope oracle；不得开始Task8.8/9或任何external/model action。
 
 ## Historical provenance
 
