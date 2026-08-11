@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 docs-only scope-oracle repair candidate pending fresh review
+- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；P01–P08 provenance audit FAIL，Task5 disposition candidate pending fresh review
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`exact4 tracked docs/root paths + ignored scope-fix report only；Task5 execution read-only / external actions=0`
+- Authorization：`exact4 tracked docs/root paths + ignored disposition report only；Task5 execution read-only / external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：fresh no-context review of this exact scope repair；only Spec/Plan PASS and C/H/M `0/0/0` authorizes Task5 execution
+- Next Action：fresh no-context review of this exact provenance amendment；only Spec/Plan PASS and C/H/M `0/0/0` authorizes Task5 execution
 
 ## Round 2 fix state
 
@@ -151,29 +151,29 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | review-pending docs-only Task5 cumulative-scope oracle repair |
+| Current operation | review-pending docs-only Task5 P01–P08 provenance disposition |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0` + Task5 scope-fix brief |
+| Authorization source | Task4 final `97a7237` fresh Spec/Quality PASS `0/0/0` + Task5 provenance-disposition brief |
 | Allowed write scope | not-needed |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-本候选只等待fresh no-context review；Spec/Plan PASS且C/H/M=`0/0/0`前Task5保持read-only，全部external动作blocked/0。
+Evidence audit FAIL: P01–P08 test-first chronology is unrecoverable non-behavioral provenance debt under the user's explicit nonessential-blockers-next-phase directive. 本候选只等待fresh no-context review；Spec/Plan PASS且C/H/M=`0/0/0`前Task5保持read-only，全部external动作blocked/0。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task5 scope-fix brief requires fresh no-context review before Task5 execution |
-| Run ID | `20260812-stage-d-e4-task5-scope-fix-review` |
+| Authority source | Task5 provenance-disposition brief requires fresh no-context review before Task5 execution |
+| Run ID | `20260812-stage-d-e4-task5-provenance-disposition-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task5 scope-fix review disposition |
+| Expires | consumed after Task5 provenance-disposition review disposition |
 
 ## Isolated Reviewer
 
@@ -181,13 +181,13 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | F183 independently reviewed two-doc amendment must be admitted by a dual-base cumulative-scope oracle |
+| Reason | P01–P08 contemporaneous test-first provenance is unrecoverable and needs a truthful non-behavioral debt disposition |
 | Authorization scope | task |
-| Authorization source | Task5 scope-fix brief |
+| Authorization source | Task5 provenance-disposition brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
-| Reviewer tool | fresh isolated Codex subagent required after scope-fix candidate commit |
+| Reviewer tool | fresh isolated Codex subagent required after provenance-disposition candidate commit |
 | Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
@@ -200,7 +200,7 @@
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | dual-base scope provenance、F183 two-doc allowance、Task5 direct-parent/protected-zero semantics、read-only handoff |
+| Review focus | P01–P08 unrecoverable chronology debt、closed regression-kill oracle、no TDD relabeling、read-only handoff |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -210,7 +210,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 scope repair pending fresh review；external blocked |
+| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 provenance disposition pending fresh review；external blocked |
 
 ## Historical review summary
 

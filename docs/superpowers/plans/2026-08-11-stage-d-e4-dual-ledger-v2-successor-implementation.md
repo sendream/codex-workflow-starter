@@ -55,6 +55,13 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
 - Every changed production path must have a named nonzero RED recorded before that path's first production edit, then a
   GREEN run after the minimal implementation. A test that is already GREEN is not RED evidence. Mutation-kill is only
   supplementary evidence for an already-recorded pre-edit RED and can never replace or backfill it.
+- For the completed P01–P08 edits only, the one-time disposition below governs the unprovable historical chronology;
+  it does not relax this rule for any new path.
+- One-time Task12P P01–P08 provenance disposition: the original contemporaneous test-only hash/chronology is
+  `unproven / unrecoverable / deferred-to-next-phase provenance debt`. Retrospective mutation/replay never proves,
+  recovers, or backfills original test-first chronology. Tasks 1–4 current behavior remains governed by their committed
+  diffs, current GREENs, and fresh reviews; no report may claim the original TDD gate passed. Task5 instead requires the
+  closed retrospective regression-kill evidence below, current named GREEN, full verification, and current-source review.
 - Do not commit generated caches or temp artifacts. Use `PYTHONDONTWRITEBYTECODE=1` for every Python command.
 
 ## File Map and Exact Ceiling
@@ -105,8 +112,9 @@ evidence, starter-pack and benchmark path must be byte-identical.
 | P07 | `live_boundary.py` | `test_live_boundary_revalidates_current_anchor_before_sealing_permit` |
 | P08 | `coordinator.py` | `test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport` |
 
-Every ID must be recorded with command, nonzero exit, exact failure class/message and later GREEN in the ignored
-implementation report `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`.
+The original contemporaneous P01–P08 test-only diff/path hashes are unrecoverable and are not claimed as passed. Task5
+must record the closed retrospective regression-kill evidence, current named GREEN, and the unresolved provenance debt
+in the ignored implementation report `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`.
 
 ## Test Fixture Contract
 
@@ -805,13 +813,131 @@ git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"
   read-only until that disposition is Spec/Plan PASS and Critical/High/Medium `0/0/0`.
 - Does not publish, push, install the Task12 packet, or execute Task12.
 
-- [ ] **Step 1: Run the named RED ledger audit**
+- [ ] **Step 1: Run the one-time P01–P08 retrospective regression-kill disposition**
 
-For P01–P08, verify the report records the clean parent identity, the test-only diff/path hash, the exact command and
-nonzero expected failure before that production path's first edit, followed by the production diff identity and current
-GREEN command. A test added after its production edit, an import/fixture error, an already-GREEN assertion, or a later
-temporary/in-memory mutation cannot satisfy this gate. Optional mutation-kill evidence may only supplement a valid
-pre-edit RED and must be restored before scope verification.
+The contemporaneous P01–P08 test-only diff/path SHA and test-first chronology are `unproven / unrecoverable /
+deferred-to-next-phase provenance debt`: P01–P05 have no stored at-the-time fixed test-only object, P06–P08 stash
+`676eb8e0...` is a combined test+production tree, and later Task4 fix RED `bb0dd0d...` cannot backfill them. This is
+not evidence of broken current behavior. Do not call the following evidence RED, TDD chronology, or a recovered
+snapshot. It is a fresh, isolated, reversible **retrospective regression-kill** supplement to the committed diffs,
+current named GREENs, full verification, and final current-source review.
+
+Run this closed oracle exactly once for P01–P08 before the focused suites. It records each historical parent and
+production commit/blob, the current committed blob, patch SHA, command, exit, expected failure classification, and
+post-restoration clean result in the ignored implementation report. Each mutation is a one-symbol call-graph or public
+contract kill; it is restored before the next row and no import, syntax, or fixture failure is accepted.
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import hashlib, json, os, subprocess
+from pathlib import Path
+
+report = Path('.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md')
+rows = (
+    ('P01', 'tools/ghb_phase1b/authority_deployment.py',
+     'publish_e4_initial_release',
+     'd262682f79ba8124ad2dc2ecf7ff07e7857c0833', '80de1da468fd0015f689ef9d045c8e0a012ed98f',
+     'tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority',
+     'def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:',
+     'def publish_e4_initial_release(*, retrospective_fixed_root: Path) -> dict[str, object]:',
+     'AssertionError: fixed-root public contract killed'),
+    ('P02', 'tools/ghb_phase1b/authority_deployment_cli.py',
+     'main',
+     '045b2aa52ccd3ce7523a2184781ed70e99d9dd7f', 'f83b71f8bea9ada162c0725fbfdcebba4e05c063',
+     'tools.ghb_phase1b.tests.test_authority_deployment_cli.AuthorityDeploymentCliTests.test_e4_initial_release_cli_is_the_only_noninjectable_release_surface',
+     '        return 0\n    if arguments and arguments[0] in {\n        "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"\n    }:',
+     '        return 1\n    if arguments and arguments[0] in {\n        "execution-anchor-current", "execution-anchor-prepare", "execution-anchor-commit"\n    }:',
+     'AssertionError: initial-release CLI success path killed'),
+    ('P03', 'tools/ghb_phase1b/completion_authority_service.py',
+     'CompletionAuthorityLedger.execution_anchor_prepare',
+     '21b727ef2e76707fda90c6d9a3345da986e779c6', '27454356c44864a4b402d444d3e44b7be5874734',
+     'tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks',
+     '            return self._execution_anchor_prepare_e4_dual(\n                expected_previous_head, proposed_after_core\n            )',
+     '            raise AuthorityProtocolError("retrospective P03 regression kill")',
+     'AuthorityProtocolError: dual prepare call-graph killed'),
+    ('P04', 'tools/ghb_phase1b/execution_ledger.py',
+     '_derive_e4_dual_ledger_after_images',
+     'd262682f79ba8124ad2dc2ecf7ff07e7857c0833', '80de1da468fd0015f689ef9d045c8e0a012ed98f',
+     'tools.ghb_phase1b.tests.test_execution_ledger.ExecutionLedgerTests.test_dual_ledger_helpers_construct_exact_initial_pair_without_effects',
+     '        phase_state="open",\n        revision=int(canary_before["revision"]) + 1,',
+     '        phase_state="unopened",\n        revision=int(canary_before["revision"]) + 1,',
+     'AssertionError: initial-release after-image call-graph killed'),
+    ('P05', 'tools/ghb_phase1b/generation_termination.py',
+     'configured_e4_fixed_root',
+     '21b727ef2e76707fda90c6d9a3345da986e779c6', '27454356c44864a4b402d444d3e44b7be5874734',
+     'tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed',
+     'def configured_e4_fixed_root() -> Path:',
+     'def configured_e4_fixed_root(retrospective_argument: object = None) -> Path:',
+     'AssertionError: no-argument fixed-root provider contract killed'),
+    ('P06', 'tools/ghb_phase1b/authorization.py',
+     '_issue_e4_first_reservation_permit_for_test verifier edge',
+     '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
+     'tools.ghb_phase1b.tests.test_authorization.Task12AuthorizationAnchorTests.test_authorization_revalidates_current_anchor_before_issue_or_audit',
+     '            verification = _verify_current_e4_external_execution_anchor_for_test(\n                fixed_root=fixed_root,\n                authority=authority,\n                allow_test_seam=True,\n            )',
+     '            verification = {"current_external_monotonic_head": "retrospective-verifier-bypass"}',
+     'AssertionError: stale-anchor verifier edge killed before issue'),
+    ('P07', 'tools/ghb_phase1b/live_boundary.py',
+     '_authorize_e4_first_reservation_for_test verifier edge',
+     '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
+     'tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_live_boundary_revalidates_current_anchor_before_sealing_permit',
+     '        _verify_current_e4_external_execution_anchor_for_test(\n            fixed_root=root, authority=authority, allow_test_seam=True\n        )',
+     '        _retrospective_verifier_bypassed = (root, authority)',
+     'AssertionError: unavailable-anchor verifier edge killed before seal'),
+    ('P08', 'tools/ghb_phase1b/coordinator.py',
+     '_reserve_e4_first_attempt_for_test verifier edge',
+     '59454a60b4210fc4a205c32efeae39ad85b1ce2b', '4e969c407d01eac41f0701ca6082bdee4080817b',
+     'tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport',
+     '        _verify_current_e4_external_execution_anchor_for_test(\n            fixed_root=fixed_root, authority=authority, allow_test_seam=True\n        )',
+     '        _retrospective_verifier_bypassed = (fixed_root, authority)',
+     'AssertionError: ledger-drift verifier edge killed before reserve'),
+)
+
+def git(*args):
+    return subprocess.check_output(['git', *args], text=True).strip()
+
+def run(row):
+    ident, path_text, symbol, commit, parent, test, needle, replacement, classification = row
+    path = Path(path_text)
+    assert git('rev-parse', f'{commit}^') == parent
+    historical_parent_blob = git('rev-parse', f'{parent}:{path_text}')
+    production_blob = git('rev-parse', f'{commit}:{path_text}')
+    current_blob = git('rev-parse', f'HEAD:{path_text}')
+    assert git('hash-object', path_text) == current_blob
+    subprocess.run(['git', 'diff', '--quiet', '--', path_text], check=True)
+    before = path.read_text(encoding='utf-8')
+    assert before.count(needle) == 1, (ident, symbol, 'closed mutation needle drifted')
+    try:
+        path.write_text(before.replace(needle, replacement), encoding='utf-8')
+        patch = subprocess.check_output(['git', 'diff', '--binary', '--', path_text])
+        patch_sha256 = hashlib.sha256(patch).hexdigest()
+        command = ['python3', '-m', 'unittest', test]
+        completed = subprocess.run(command, text=True, capture_output=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'})
+        output = completed.stdout + completed.stderr
+        assert completed.returncode != 0, (ident, 'mutation unexpectedly GREEN')
+        assert 'ImportError' not in output and 'ModuleNotFoundError' not in output and 'SyntaxError' not in output, (ident, 'invalid failure class')
+        assert classification.split(':', 1)[0] in output, (ident, classification, output)
+    finally:
+        path.write_text(before, encoding='utf-8')
+    subprocess.run(['git', 'diff', '--quiet', '--', path_text], check=True)
+    return {
+        'id': ident, 'path': path_text, 'symbol': symbol, 'historical_parent': parent,
+        'historical_parent_blob': historical_parent_blob, 'production_commit': commit,
+        'production_blob': production_blob, 'current_blob': current_blob,
+        'mutation_patch_sha256': patch_sha256, 'command': command, 'exit': completed.returncode,
+        'failure_classification': classification, 'restored_clean': True,
+    }
+
+records = [run(row) for row in rows]
+with report.open('a', encoding='utf-8') as handle:
+    for record in records:
+        handle.write(json.dumps({'retrospective_regression_kill': record}, sort_keys=True) + '\n')
+print(json.dumps(records, sort_keys=True))
+PY
+```
+
+Expected: exactly eight nonzero retrospective regression kills and eight restored-clean records. The original
+contemporaneous chronology remains deferred provenance debt; a new path still requires a genuine pre-edit named RED
+and reviewed plan amendment.
 
 - [ ] **Step 2: Run exact focused suites**
 
@@ -967,6 +1093,7 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
 | Task4 final completion | `97a723723c1f8ca9686ce97037794438562d52c0` / `1292cd50b5b47f3e9e286715664b2750deefca91` | fresh Spec/Quality PASS; C/H/M `0/0/0` | Task4 complete-reviewed; external actions remain blocked/0 | docs-only Task5 scope repair |
 | Task5 scope repair candidate | current docs-only repair; identity intentionally supplied after review as `TASK12P_SCOPE_BASE_COMMIT/TREE` | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 scope repair fix round1 | explicit scope-base-to-final ancestry and contiguous-parent exception chain | review-pending | read-only; does not authorize Task5 execution | fresh no-context review required |
+| Task5 P01–P08 provenance disposition | contemporaneous chronology `unproven / unrecoverable / deferred-to-next-phase provenance debt`; closed retrospective regression-kill substitute | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 
@@ -975,7 +1102,10 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
   `46/19/30/49/15/17/18`; Authority prepare/prepared/commit counts are `19/20/22`.
 - [ ] All nine transition rows are tested, including initial release plus eight continuation operations.
 - [ ] Marker link, directory fsync, consumed and Authority commit are four distinct ordered states.
-- [ ] All eight production files map to P01–P08 nonzero RED evidence.
+- [ ] Eight P01–P08 retrospective regression-kill records include Git parent/production/current blobs, isolated reversible
+  mutation patch SHA, named-test nonzero classification, and restored-clean proof; they are not called original RED or TDD chronology.
+- [ ] The original P01–P08 contemporaneous test-only hash/chronology remains explicitly recorded as unresolved,
+  unrecoverable deferred-to-next-phase provenance debt; no report claims it was recovered or passed.
 - [ ] All exact 8 production and 9 test paths change; no unreviewed runtime/test path changes.
 - [ ] Every action names exact files, interfaces, commands, failure evidence and expected result; no unresolved marker remains.
 - [ ] Function names, signatures, record types and field counts agree with design commit `8322174`.
