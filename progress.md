@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 scope base `2b627061`/`9fcb07f` fresh Spec/Plan PASS `0/0/0`；exact-five closure rebuild candidate review pending
+- Current phase：Task8.8 exact `d3081a8`/`86a180e` fresh Spec/Quality PASS `0/0/0`；Task9 docs-only scope-base candidate review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.8-scope-base-reviewed=true / task8.8-exact-five-candidate=true / task8.8-implementation-review-pending=true / task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/spec/starter/benchmark changes：production/spec/starter/benchmark zero；tracked changes exact `test_frozen_inputs.py` + closure artifact + root three
+- Authorization：`task8.8-complete-reviewed=true / task9-scope-base-candidate=true / task9-scope-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/spec/starter/benchmark changes：zero；current tracked changes exact root three
 - Provider/model calls：0
-- Next Action：完成brief gates，以exact subject提交、postcommit identity只写ignored v3 report并强制停止；fresh no-context implementation review `0/0/0`前Task9/later/external/model保持blocked/0
+- Next Action：提交root-three-only Task9 scope base并强制停止；fresh no-context scope review `0/0/0`后直接启动Task9 local TDD
 
 ## Round 2 fix state
 
@@ -137,8 +137,8 @@
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：历史证据保留；Task8.8 exact-five local candidate完成RED→GREEN，fresh implementation review pending。
-- Task8.8：raw source exact `f67e6ef`/`29bd758`；direct parent exact `2b627061`/`9fcb07f`；older Task8.7R/8.8/9-scope identities historical/non-authorizing；new Task9 scope/runtime与Task10–15顺序阻塞。
+- e4：历史证据保留；Task8.8 exact-five `d3081a8`/`86a180e` fresh reviewed PASS `0/0/0`。
+- Task8.8：closure `sha256:35d4…4571`与literal11 raw objects已独立复算；older Task8.7R/8.8/9-scope identities historical/non-authorizing；new Task9 scope review pending，runtime与Task10–15顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -148,29 +148,29 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task8.8 exact-five closure rebuild and local gates；implementation review pending |
+| Current operation | Task9 docs-only scope-base preparation；scope review pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | Task8.8 v3 brief + reviewed scope base exact `2b627061`/`9fcb07f`; fixed report/package `9fac…9410` / `0a62…fdc` |
-| Allowed write scope | exact default five；postcommit identity only in ignored `task-8.8-rebuild-v3-report.md` |
-| Prohibited actions | `frozen_inputs.py`、active spec/review evidence、Task9/10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | Task8.8 exact `d3081a8`/`86a180e` fresh review PASS `0/0/0`; fixed report/package `0ab4…32b8` / `d6ec…35a1` |
+| Allowed write scope | exact root three；postcommit identity only in ignored `task-9-scope-base-v3-report.md` |
+| Prohibited actions | Task8.8 artifact/owners、active plan/spec/review evidence、Task9 runtime/tests/artifacts、Task10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task8.8 exact-five local rebuild与gates；不扩展到Task9/10+或external/model action。
+本边界只授权Task9 docs-only scope-base与gates；不扩展到Task9 runtime、Task10+或external/model action。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | v3 brief requires one fresh no-context exact-commit implementation review after candidate commit |
-| Run ID | `20260811-stage-d-task8-8-rebuild-v3-review` |
+| Authority source | Task9 scope-base v3 brief requires one fresh no-context exact-commit scope review after candidate commit |
+| Run ID | `20260811-stage-d-task9-scope-base-v3-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | after one exact candidate commit/tree Spec/Quality review disposition |
+| Expires | after one exact candidate commit/tree Spec/Plan review disposition |
 
 ## Isolated Reviewer
 
@@ -178,9 +178,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | Task9 scope base cannot start until this exact Task8.8 candidate receives fresh no-context `0/0/0` review |
+| Reason | Task9 runtime cannot start until this docs-only scope base receives fresh no-context `0/0/0` review |
 | Authorization scope | task |
-| Authorization source | current Task8.8 v3 candidate boundary |
+| Authorization source | current Task9 docs-only scope-base boundary |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -189,7 +189,7 @@
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact-five candidate diff plus fixed read-only inputs；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit root-three-only diff plus fixed read-only inputs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
@@ -197,17 +197,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `2b627061`；exact-five scope；raw source/closure/schema/order/identity/TDD/gates；Task9/later/external/model blocked/0 |
+| Review focus | exact parent `d3081a8`；root-three-only scope；Task8.8 artifact/11 owners/runtime/tests/plan/spec zero diff；Task9 runtime/later/external/model blocked/0 |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
-| Fallback | controller keeps Task9/later blocked and starts the exact postcommit reviewer |
+| Fallback | controller keeps Task9 runtime/later blocked and starts the exact postcommit reviewer |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task8.7R implementation reviewer | assessment-only | fixed report/package `aa7e2233…b035` / `92c48092…778` for exact `f67e6ef`/`29bd758` | cumulative selector compatibility implementation and fix；LIVE=e3；blocked boundaries | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | Task8.8 implementation review pending；Task9/later/external/model blocked/0 |
+| Fresh Task8.8 v3 implementation reviewer | assessment-only | fixed report/package `0ab499b4…32b8` / `d6ec6946…35a1` for exact `d3081a8`/`86a180e` | exact-five closure、raw literal11、TDD与blocked boundaries | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | Task9 scope review pending；runtime/later/external/model blocked/0 |
 
 ## Historical review summary
 
@@ -315,7 +315,7 @@
 ## Handoff
 
 - Current artifacts：Task8.8 v3 exact-six closure candidate from reviewed raw Git objects；older Task8.8/Task9 artifacts are historical/non-authorizing。
-- Current authority：Task8.8 exact-five candidate / implementation review pending；Task9/10+及external/model/live actions blocked/0。
+- Current authority：Task8.8 complete-reviewed；Task9 scope-base candidate / review pending；Task9 runtime/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成gates，以exact subject提交，在ignored v3 report记录commit/tree后强制停止；fresh exact-commit `0/0/0`前不建Task9 scope base。
+- Next transition：完成root docs gates，以exact subject提交，在ignored scope-base report记录commit/tree后强制停止；fresh exact-commit `0/0/0`后直接启动Task9 local TDD。

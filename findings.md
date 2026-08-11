@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 scope base `2b627061`/`9fcb07f` fresh Spec/Plan PASS `0/0/0`；exact-five closure rebuild candidate review pending
-- Authority：仅Task8.8 exact-five local candidate；Task9 scope/runtime、Task10+/external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 exact `d3081a8`/`86a180e` fresh Spec/Quality PASS `0/0/0`；Task9 docs-only scope-base candidate review pending
+- Authority：Task8.8 complete-reviewed；Task9 scope-base candidate不授权runtime，Task10+/external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -152,12 +152,12 @@
 | D80 | Historical `9a88e81`/`fc7e902` plan review只曾授权reopened Task8.7R local-only TDD | 该授权已由完成并reviewed的implementation successor消费，不单独授权Task8.8/9/10+或external/model action |
 | D81 | 接受exact `f67e6effc18b186466cff02e279a14bed09aeaa8` / `29bd75868f30f361584d9e186d8f30e3a5518ffe` Task8.7R implementation为complete-reviewed `0/0/0` | 该identity是唯一future Task8.8 raw Git-object source；旧Task8.7R/Task8.8/Task9-scope identities继续historical/non-authorizing |
 | D82 | 接受exact `2b627061`/`9fcb07f` scope base fresh Spec/Plan PASS `0/0/0` | 只授权Task8.8 default5/conditional6 local rebuild，不替代raw evidence identity |
-| D83 | post-artifact named production-invariant oracle PASS，选择default exact-five | `frozen_inputs.py`无production RED且相对scope base byte-identical；禁止manufactured/no-op conditional6 |
+| D83 | Task8.8 default exact-five `d3081a8`/`86a180e` fresh review PASS `0/0/0` | closure `sha256:35d4…4571`；`frozen_inputs.py` byte-identical；它是唯一Task9 evidence baseline，但不授权runtime |
 
 ## Current Blockers
 
-- Task8.8 raw source exact `f67e6ef`/`29bd758`；direct parent exact `2b627061`/`9fcb07f`；fixed scope report/package hashes `9fac…9410` / `0a62…fdc`。
-- Current candidate tracked scope must equal default five；own commit/tree只进ignored `task-8.8-rebuild-v3-report.md`，artifact递归不得含identity；fresh implementation review `0/0/0`前停止。
+- Task8.8 exact `d3081a8`/`86a180e`、closure `sha256:35d4…4571`已独立reviewed；固定review report/package hashes `0ab4…32b8` / `d6ec…35a1`。
+- Current candidate tracked scope must equal root three；Task8.8 artifact/11 owners/runtime/tests/plan/spec/starter/benchmark zero diff；fresh Task9 scope review `0/0/0`前runtime停止。
 - Task9 starts from scratch；diagnostic patch/report are history only, never input/seed/authority。Task10 direct-parent semantics use future identities；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -167,10 +167,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 exact-five closure candidate；artifact digest `sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571`；implementation review pending。
+- Current phase：Task8.8 complete-reviewed；Task9 docs-only scope-base candidate review pending；artifact digest `sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.8-scope-base-reviewed / Task8.8-exact-five-candidate / implementation-review-pending / Task9-10+-external-blocked / model-calls-0`。
-- Next safe action：完成brief gates后用exact subject提交、在ignored report记identity并强制停止；fresh exact-commit review `0/0/0`前不建Task9 scope base。
+- Current authority：`Task8.8-complete-reviewed / Task9-scope-base-candidate / scope-review-pending / Task9-runtime+Task10+-external-blocked / model-calls-0`。
+- Next safe action：提交root-three-only scope base并强制停止；fresh exact-commit review `0/0/0`后直接启动Task9 local TDD。
 
 ## Historical provenance
 
