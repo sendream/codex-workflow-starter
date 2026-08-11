@@ -1,0 +1,759 @@
+# Stage-D E4 Dual-Ledger V2 Successor Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Implement one local-only, non-injectable Task12P source closure that atomically publishes and preserves the
+same-root Canary+Screen dual-ledger active-state v2 contract without performing a real Task12 release.
+
+**Architecture:** `authority_deployment.py` owns packet/root validation, the one local transaction journal and the two
+public fixed-root APIs. `completion_authority_service.py` owns the only head-advancing prepare/commit grammar;
+`execution_ledger.py` owns pure dual-ledger mutations and delegates every e4 transition to that grammar. The three
+earliest live callers invoke the fixed current-anchor verifier before their first downstream effect.
+
+**Tech Stack:** Python 3 standard library, `unittest`, canonical JSON/SHA-256, Git object database, POSIX
+descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, private in-memory Authority fakes.
+
+## Global Constraints
+
+- Authoritative design is commit `8322174f41bb67a4734d24997e2049e1741efde7`, tree
+  `023cc31810d28f3b876e45847d922acda8e22685`, independently reviewed Spec/Plan PASS `0/0/0`.
+- Implementation starts only from the later reviewed plan-authorization commit; record its exact commit/tree as
+  `TASK12P_PLAN_BASE_COMMIT/TREE` before the first test edit.
+- Local TDD only. Real host, Home, socket service, Completion Authority, provider/API/model, Canary, Screen, sudo,
+  push and network actions remain zero. Positive tests use `_TestCompletionAuthority` and owner-controlled temp roots.
+- Production public signatures are exactly `publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]` and
+  `verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str, object]`; neither accepts a packet,
+  artifact path, Authority, UID/GID, head, token, digest, callback, verifier, mode, recovery hint or `test_only`.
+- The Task12 packet exists only at descriptor-relative `<fixed_root>/task12-release-packet.json`, mode `0600`, regular
+  single-link, expected repository owner/group. Its exact 24 fields and all canonical/type/cross-binding rules are
+  section 3.3 of the design; `runtime_commit` is absent and runtime v2 must equal packet `pushed_commit_oid`.
+- The four Task9 inputs are the exact tracked paths in design section 3.1. No caller or packet may replace those paths.
+- Production e4 active state is exact 46-field `stage_d_authority_execution_state_v2`, version 2. The ten-field
+  pseudo-v2 and historical v1 publisher/verifier are production hard denials.
+- Every transaction uses the exact core/business/candidate/journal/result/verification/prepare/prepared/commit schemas
+  in design sections 4–5.2. Canonical encoding is UTF-8, no BOM/newline, sorted compact keys, NFC, no NaN.
+- `permit-marker-linked` proves final link+exact bytes only and leaves marker bitmap false;
+  `marker-directory-fsynced` is the sole marker durability point; only then may bitmap become true and journal advance
+  to `permit-consumed`; Authority commit accepts first reservation only from exact `permit-consumed`.
+- Initial release opens only Canary, preserves Screen header/snapshot/history/head byte-for-byte, publishes count `0/0`
+  and caps `1/40/41`. All eight continuation operations preserve the non-selected ledger and the full v2 schema.
+- No public generation dispatcher, dual-schema acceptor, caller-supplied digest path or second Authority protocol is
+  allowed. Existing e3/v1 parsing remains explicit historical-only.
+- Any additional runtime/test path requires a named failing call-graph RED before edit and an updated reviewed plan;
+  without that review, stop and leave the candidate uncommitted.
+- Every changed production path must have a named nonzero RED that fails because the old call graph is reached, then a
+  GREEN run after the minimal implementation. Mutation-kill evidence is required when pre-existing production already
+  happens to satisfy the new assertion.
+- Do not commit generated caches or temp artifacts. Use `PYTHONDONTWRITEBYTECODE=1` for every Python command.
+
+## File Map and Exact Ceiling
+
+Production exact lower-bound and ceiling:
+
+```text
+tools/ghb_phase1b/authority_deployment.py
+tools/ghb_phase1b/authority_deployment_cli.py
+tools/ghb_phase1b/completion_authority_service.py
+tools/ghb_phase1b/execution_ledger.py
+tools/ghb_phase1b/generation_termination.py
+tools/ghb_phase1b/authorization.py
+tools/ghb_phase1b/live_boundary.py
+tools/ghb_phase1b/coordinator.py
+```
+
+Test exact lower-bound and ceiling:
+
+```text
+tools/ghb_phase1b/tests/test_authority_deployment.py
+tools/ghb_phase1b/tests/test_authority_deployment_cli.py
+tools/ghb_phase1b/tests/test_completion_authority_service.py
+tools/ghb_phase1b/tests/test_execution_ledger.py
+tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py
+tools/ghb_phase1b/tests/test_task12_initial_release.py
+tools/ghb_phase1b/tests/test_authorization.py
+tools/ghb_phase1b/tests/test_live_boundary.py
+tools/ghb_phase1b/tests/test_coordinator.py
+```
+
+`test_task12_initial_release.py` and `test_authorization.py` are created; the other seven tests are modified. The final
+tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md`. The active design/plan, Task8.8/9/10/11
+evidence, starter pack and benchmark remain byte-identical to `TASK12P_PLAN_BASE_COMMIT` during implementation.
+
+## Named RED Ledger
+
+| id | changed production path | named failing behavior |
+|---|---|---|
+| P01 | `authority_deployment.py` | `test_packet_root_git_artifact_and_schema_matrix_fail_before_authority` |
+| P02 | `authority_deployment_cli.py` | `test_e4_initial_release_cli_is_the_only_noninjectable_release_surface` |
+| P03 | `completion_authority_service.py` | `test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks` |
+| P04 | `execution_ledger.py` | `test_dual_ledger_helpers_construct_exact_initial_pair_without_effects` |
+| P05 | `generation_termination.py` | `test_external_client_transports_closed_dual_core_and_candidate_without_new_fields` |
+| P06 | `authorization.py` | `test_authorization_revalidates_current_anchor_before_issue_or_audit` |
+| P07 | `live_boundary.py` | `test_live_boundary_revalidates_current_anchor_before_sealing_permit` |
+| P08 | `coordinator.py` | `test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport` |
+
+Every ID must be recorded with command, nonzero exit, exact failure class/message and later GREEN in the ignored
+implementation report `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`.
+
+## Test Fixture Contract
+
+The new Task12 test module imports `hashlib`, `inspect`, `json`, `os`, `stat`, `tempfile`, `unittest`,
+`contextmanager`, `Path`, `Mapping`, `get_type_hints`, `mock`, and the production modules rather than individual new
+symbols. It defines `class Task12InitialReleaseTests(unittest.TestCase)`. The new authorization module defines
+`class Task12AuthorizationAnchorTests(unittest.TestCase)`. This keeps missing-symbol REDs as assertions rather than
+import errors. The two modules define these independent helpers:
+
+- `packet_root_git_artifact_mutations()` yields named functions; each copies the valid fixture and changes exactly one
+  packet/root/Git/artifact fact listed in Task 1, without calling production builders.
+- `invoke_local_release(*, mutate, effects)` builds the sidecar and four Git-derived expected blobs under a temp root,
+  installs the private `_TestCompletionAuthority`, applies one mutation, invokes the module attribute, and always clears
+  the fake in `finally`.
+- `build_local_initial_state()` constructs the expected binding independently from literal Task9 fixture bytes and
+  calls the production v2 builder; the expected field tuple and scalar values remain test literals.
+- `test_execution_ledger.py` defines literal closed Canary/Screen header dicts and a local effect-counter fixture for
+  the pure helper RED; it does not import expectations from `test_task12_initial_release.py` or production builders.
+- `initial_core` and `initial_candidate` are independent canonical literal records using the reviewed field tuples;
+  `last_dual_commit_event()` parses only the private fake's append ledger.
+- `next_core_forks()` yields named one-leaf mutations of the previous committed candidate/next core; it never invokes a
+  production candidate builder for expected values.
+- `capture_screen_bytes()` returns an ordered tuple of header/snapshot/history/head bytes;
+  `load_active_state()` validates canonical bytes independently before returning the dict.
+- `initial_release_failpoints()` returns every ordered prefix named in Task 3; `crash_once(prefix)` injects exactly one
+  exception and records Authority prepare/commit counts; `distinct_reserved_heads` is a set computed by the fake.
+- `run_cli(*argv)` patches only `publish_e4_initial_release`, invokes `authority_deployment_cli.main(list(argv))`, and
+  returns its integer exit without a subprocess or socket.
+- `reviewed_transition_matrix()` returns nine immutable rows: initial release and the eight section 6 continuation
+  operations. Each row names selected/non-selected phase, exact allowed field delta and a private-fake invocation.
+- `capture_both_ledgers()` returns raw ordered bytes for both phases; `crash_after(label)`, `load_journal()` and
+  `recover()` operate only on a temp root and private fake.
+- Each `released_control(*, anchor: str)` context manager patches only the fixed verifier and immediate downstream seams,
+  returns exact integer counters, and restores every patch in `finally`. `call_authorization`, `call_live_boundary` and
+  `call_coordinator` use existing valid e4 fixtures with a temp fixed root and no real process/network/model action.
+
+Existing test modules may keep their established fixture helpers, but every new expected record, digest and mutation
+oracle above is independent of the production builder/validator under test.
+
+---
+
+### Task 1: Closed Packet, Fixed Root, Git Inputs, and Full V2 State
+
+**Files:**
+
+- Create: `tools/ghb_phase1b/tests/test_task12_initial_release.py`
+- Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
+- Modify: `tools/ghb_phase1b/tests/test_execution_ledger.py`
+- Modify: `tools/ghb_phase1b/authority_deployment.py`
+- Modify: `tools/ghb_phase1b/execution_ledger.py`
+
+**Interfaces:**
+
+- Produces private `_validate_task12_release_packet(value: object, *, canonical_bytes: bytes) -> dict[str, object]`;
+  the bytes must exactly equal canonical encoding of the validated object.
+- Produces private `_open_e4_fixed_root(fixed_root: Path, packet: Mapping[str, object]) -> tuple[int, dict[str, object]]`.
+- Produces private `_load_fixed_task9_inputs(*, pushed_commit_oid: str) -> dict[str, bytes]` using exact Git-tree paths.
+- Replaces `build_e4_authority_execution_state_v2(*, binding: Mapping[str, object]) -> dict[str, object]` and
+  `validate_e4_authority_execution_state_v2(value: object, *, expected_binding: Mapping[str, object]) -> dict[str, object]`
+  with the exact 46-field contract.
+- Produces pure ledger helpers
+  `_build_dormant_e4_dual_ledgers(*, canary_header: Mapping[str, object], screen_header: Mapping[str, object]) -> dict[str, object]`
+  and `_derive_e4_dual_ledger_after_images(*, before: Mapping[str, object], transition_kind: str) -> dict[str, object]`;
+  neither calls Authority nor publishes files.
+
+- [ ] **Step 1: Add exact shared test constants and a side-effect recorder**
+
+In `test_task12_initial_release.py`, define literal tuples `PACKET_FIELDS`, `ACTIVE_STATE_V2_FIELDS`,
+`CORE_FIELDS`, `BUSINESS_FIELDS`, `CANDIDATE_FIELDS`, `JOURNAL_FIELDS`, `RESULT_FIELDS`, and
+`VERIFICATION_FIELDS` by copying the reviewed design field lists in lexicographic order. Add this recorder:
+
+```python
+class _Effects:
+    def __init__(self) -> None:
+        self.authority = 0
+        self.socket = 0
+        self.adapter = 0
+        self.process = 0
+        self.provider = 0
+        self.network = 0
+        self.model = 0
+
+    def all_zero(self) -> bool:
+        return not any(vars(self).values())
+```
+
+Add canonical helper `_canonical(value)` using exactly
+`json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")` and
+`_self_digest(value)` that removes only `self_digest` before hashing.
+
+- [ ] **Step 2: Write packet/root/Git/active-state RED tests**
+
+Add the first two named tests to `test_task12_initial_release.py`; add the third to `test_execution_ledger.py`:
+
+```python
+def test_packet_root_git_artifact_and_schema_matrix_fail_before_authority(self) -> None:
+    function = getattr(authority_deployment, "publish_e4_initial_release", None)
+    self.assertTrue(callable(function))
+    signature = inspect.signature(function)
+    self.assertEqual(tuple(signature.parameters), ("fixed_root",))
+    self.assertEqual(signature.parameters["fixed_root"].kind, inspect.Parameter.KEYWORD_ONLY)
+    self.assertEqual(get_type_hints(function),
+                     {"fixed_root": Path, "return": dict[str, object]})
+    effects = _Effects()
+    for mutate in self.packet_root_git_artifact_mutations():
+        with self.subTest(mutate=mutate.__name__):
+            with self.assertRaises(AuthorityDeploymentError):
+                self.invoke_local_release(mutate=mutate, effects=effects)
+            self.assertTrue(effects.all_zero())
+
+def test_active_state_v2_is_exact_46_and_initial_release_values_are_closed(self) -> None:
+    state = self.build_local_initial_state()
+    self.assertEqual(tuple(sorted(state)), ACTIVE_STATE_V2_FIELDS)
+    self.assertEqual(len(state), 46)
+    self.assertEqual((state["canary_conservative_model_call_count"],
+                      state["screen_conservative_model_call_count"]), (0, 0))
+    self.assertEqual((state["canary_model_call_cap"], state["screen_model_call_cap"],
+                      state["generation_model_call_cap"]), (1, 40, 41))
+
+def test_dual_ledger_helpers_construct_exact_initial_pair_without_effects(self) -> None:
+    build = getattr(execution_ledger, "_build_dormant_e4_dual_ledgers", None)
+    derive = getattr(execution_ledger, "_derive_e4_dual_ledger_after_images", None)
+    self.assertTrue(callable(build))
+    self.assertTrue(callable(derive))
+    before = build(canary_header=self.literal_canary_header,
+                   screen_header=self.literal_screen_header)
+    after = derive(before=before, transition_kind="initial-release")
+    self.assertEqual(after["screen_raw_bytes"], before["screen_raw_bytes"])
+    self.assertEqual(after["canary_state"]["phase_state"], "open")
+    self.assertEqual(after["screen_state"]["phase_state"], "unopened")
+    self.assertTrue(self.effects.all_zero())
+```
+
+The mutation generator must independently cover unknown/missing fields, bool-as-int, float, subclass, non-NFC,
+noncanonical bytes, self-digest drift, commit/tree mismatch, Task9 byte digest drift, alternate path, root path/device/
+inode/owner/group/mode/link/symlink drift and absent/different Authority packet pin.
+
+- [ ] **Step 3: Run the Task 1 RED**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_active_state_v2_is_exact_46_and_initial_release_values_are_closed \
+  tools.ghb_phase1b.tests.test_execution_ledger.ExecutionLedgerTests.test_dual_ledger_helpers_construct_exact_initial_pair_without_effects
+```
+
+Expected: nonzero; the new public function/closed packet/full 46-field state and pure dual-ledger helpers are absent or
+the old ten-field pseudo-v2 is observed. Syntax, import and fixture-construction errors are not acceptable RED evidence.
+
+- [ ] **Step 4: Implement the exact packet/root/Git and v2 validators**
+
+Implement the private interfaces above. Enforce exact built-in types by accepting only `dict`, `list`, `str`, `int`,
+`bool` and `None` at their declared leaves, NFC strings, 40-hex
+OIDs, `sha256:` digests, canonical packet bytes, descriptor-relative no-follow root/sidecar reads, mode/owner/link/inode/
+device equality, and exact four Task9 blobs from `pushed_commit_oid`. Remove the historical publisher/verifier from
+`__all__`; keep their public names as effect-free `AuthorityDeploymentError` hard-deny stubs. The new public functions
+may exist but must still stop before Authority until Tasks 2–3 complete.
+
+Replace the pseudo-v2 builder/validator with the exact 46-field state and implement the pure dormant/initial after-image
+ledger helpers. Do not publish files or call an Authority in these helpers.
+
+- [ ] **Step 5: Run Task 1 GREEN and mutation checks**
+
+Run the two named tests above, then:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_execution_ledger \
+  tools.ghb_phase1b.tests.test_task12_initial_release
+```
+
+Expected: all tests pass; all mutation subtests reject before `_TestCompletionAuthority` increments its call counter.
+
+- [ ] **Step 6: Commit Task 1**
+
+```bash
+git add -- tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/execution_ledger.py \
+  tools/ghb_phase1b/tests/test_authority_deployment.py tools/ghb_phase1b/tests/test_execution_ledger.py \
+  tools/ghb_phase1b/tests/test_task12_initial_release.py
+git commit -m "feat(stage-d): add closed dual-ledger v2 contracts"
+```
+
+---
+
+### Task 2: One Authority Grammar and Durable Cross-Transaction Continuity
+
+**Files:**
+
+- Modify: `tools/ghb_phase1b/completion_authority_service.py`
+- Modify: `tools/ghb_phase1b/generation_termination.py`
+- Modify: `tools/ghb_phase1b/tests/test_completion_authority_service.py`
+- Modify: `tools/ghb_phase1b/tests/test_task12_initial_release.py`
+
+**Interfaces:**
+
+- `CompletionAuthorityLedger.execution_anchor_prepare(expected_previous_head, proposed_after_core)` dispatches the
+  exact dual core alongside retained historical grammars.
+- `CompletionAuthorityLedger.execution_anchor_commit(prepare_token, final_candidate)` persists the exact full
+  `committed_candidate` and one dual commit event.
+- Existing `ExternalCompletionAuthority.execution_anchor_prepare/commit` transport those exact objects without new
+  public arguments or wire operations.
+- Old `prepare_e4_first_reservation` and `commit_e4_first_reservation` server operations become effect-free denials;
+  read-only `verify_e4_first_reservation_history` remains.
+
+- [ ] **Step 1: Write service/client RED tests**
+
+Add:
+
+```python
+def test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks(self) -> None:
+    prepared = self.ledger.execution_anchor_prepare(self.previous_head, self.initial_core)
+    committed = self.ledger.execution_anchor_commit(prepared["prepare_token"], self.initial_candidate)
+    replay = self.ledger.execution_anchor_commit(prepared["prepare_token"], self.initial_candidate)
+    self.assertEqual(replay, committed)
+    event = self.last_dual_commit_event()
+    self.assertEqual(event["committed_candidate"], self.initial_candidate)
+    for candidate in self.next_core_forks():
+        with self.subTest(candidate=candidate.name):
+            with self.assertRaises(AuthorityProtocolError):
+                self.ledger.execution_anchor_prepare(committed["current_external_monotonic_head"], candidate.value)
+
+def test_external_client_transports_closed_dual_core_and_candidate_without_new_fields(self) -> None:
+    self.client.execution_anchor_prepare(self.previous_head, self.initial_core)
+    self.client.execution_anchor_commit(self.prepare_token, self.initial_candidate)
+    self.assertEqual(self.operations, ["execution_anchor_prepare", "execution_anchor_commit"])
+    self.assertEqual(tuple(sorted(self.requests[0])), ("expected_previous_head", "operation", "proposed_after_core"))
+    self.assertEqual(tuple(sorted(self.requests[1])), ("final_candidate", "operation", "prepare_token"))
+```
+
+`next_core_forks()` must independently mutate prior final lock/state bytes, Canary count/cap, Screen count/cap,
+capability binding, selected ledger, non-selected ledger, packet digest and v1/pseudo-v2 history.
+
+- [ ] **Step 2: Run Task 2 RED**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_external_client_transports_closed_dual_core_and_candidate_without_new_fields
+```
+
+Expected: nonzero because old dispatch lacks the reviewed dual core/candidate, full committed after-image or exact client
+oracle. An unexpected socket connection is a test failure, not RED evidence.
+
+- [ ] **Step 3: Implement exact dispatch, records and continuity**
+
+Implement exact validators for the 19-field core, 30-field business object, 49-field candidate, 19-field prepare event,
+20-field prepared state and 22-field commit event. The prepare tuple is exactly `(expected_previous_head, core_digest)`;
+the raw token appears only in the response and local journal. Persist `previous_committed_candidate_digest` plus the
+full `committed_candidate`, and derive every non-initial allowed delta from that prior nested state. Commit must compare
+every repeated binding and return the exact five-field non-secret response.
+
+In `generation_termination.py`, retain only the current/prepare/commit client methods for the dual grammar. Do not add
+a new wire operation or caller-selected record type. In the server dispatch, hard deny the old mutating first-reserve
+operations before ledger mutation; keep the history operation read-only.
+
+- [ ] **Step 4: Run Task 2 GREEN**
+
+Run the two named tests and the entire service module:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_completion_authority_service \
+  tools.ghb_phase1b.tests.test_task12_initial_release
+```
+
+Expected: pass; exact replay returns the same token/head/event/time; every fork preserves the Authority head and append
+length.
+
+- [ ] **Step 5: Commit Task 2**
+
+```bash
+git add -- tools/ghb_phase1b/completion_authority_service.py tools/ghb_phase1b/generation_termination.py \
+  tools/ghb_phase1b/tests/test_completion_authority_service.py \
+  tools/ghb_phase1b/tests/test_task12_initial_release.py
+git commit -m "feat(stage-d): add dual-ledger authority grammar"
+```
+
+---
+
+### Task 3: Atomic Initial Release Journal and Exact CLI
+
+**Files:**
+
+- Modify: `tools/ghb_phase1b/authority_deployment.py`
+- Modify: `tools/ghb_phase1b/authority_deployment_cli.py`
+- Modify: `tools/ghb_phase1b/tests/test_authority_deployment.py`
+- Modify: `tools/ghb_phase1b/tests/test_authority_deployment_cli.py`
+- Modify: `tools/ghb_phase1b/tests/test_task12_initial_release.py`
+
+**Interfaces:**
+
+- Completes `publish_e4_initial_release(*, fixed_root)` and
+  `verify_current_e4_external_execution_anchor(*, fixed_root)`.
+- Adds private `_commit_e4_dual_ledger_transition(*, fixed_root: Path, transition_kind: str,
+  proposed_after_business: Mapping[str, object], first_reservation_intent_bytes: bytes | None,
+  permit_envelope_bytes: bytes | None, permit_marker_bytes: bytes | None) -> dict[str, object]`; it owns the root mutex,
+  concrete Authority lookup, exact journal/siblings, prepare/commit, fixed publication order and recovery.
+- Adds capability-guarded `_commit_e4_dual_ledger_transition_for_test` with the same arguments plus exact
+  `_TestCompletionAuthority`; it is private, not exported and rejects production Authority types.
+- CLI adds only `e4-initial-release --fixed-root PATH --output PATH` and calls the public wrapper once.
+
+- [ ] **Step 1: Write journal, crash and CLI RED tests**
+
+Add these named tests:
+
+```python
+def test_initial_release_is_one_candidate_and_screen_is_byte_identical(self) -> None:
+    before = self.capture_screen_bytes()
+    result = publish_e4_initial_release(fixed_root=self.fixed_root)
+    self.assertEqual(result["publication_status"], "committed")
+    self.assertEqual(self.authority.prepare_calls, 1)
+    self.assertEqual(self.authority.commit_calls, 1)
+    self.assertEqual(self.capture_screen_bytes(), before)
+    self.assertEqual(self.load_active_state()["selected_phase"], "canary")
+
+def test_every_initial_release_crash_prefix_replays_one_candidate_or_fails_closed(self) -> None:
+    for prefix in self.initial_release_failpoints():
+        with self.subTest(prefix=prefix):
+            self.crash_once(prefix)
+            recovered = publish_e4_initial_release(fixed_root=self.fixed_root)
+            self.assertEqual(recovered["candidate_digest"], self.expected_candidate_digest)
+            self.assertEqual(self.authority.distinct_reserved_heads, 1)
+
+def test_e4_initial_release_cli_is_the_only_noninjectable_release_surface(self) -> None:
+    self.assertEqual(self.run_cli("e4-initial-release", "--fixed-root", str(self.root),
+                                  "--output", str(self.output)), 0)
+    for forbidden in ("--packet", "--authority", "--head", "--digest", "--test-only"):
+        self.assertNotEqual(self.run_cli("e4-initial-release", forbidden, "x"), 0)
+```
+
+The failpoint set is exact: root/ledger creation, each before sibling fsync, core fsync, prepare-attempted fsync,
+prepare response save, each final sibling fsync, candidate fsync, each publication boundary and final journal fsync.
+Initial release skips marker states and initializes marker bitmap skipped/true.
+
+- [ ] **Step 2: Run Task 3 RED**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_initial_release_is_one_candidate_and_screen_is_byte_identical \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_every_initial_release_crash_prefix_replays_one_candidate_or_fails_closed \
+  tools.ghb_phase1b.tests.test_authority_deployment_cli.AuthorityDeploymentCliTests.test_e4_initial_release_cli_is_the_only_noninjectable_release_surface
+```
+
+Expected: nonzero because the atomic public transaction and fixed CLI do not yet exist.
+
+- [ ] **Step 3: Implement the journal, publication, recovery and verifier**
+
+Implement the exact 15-field journal and allowed sibling set. Journal replacement is full-write/fsync/rename/dir-fsync.
+Persist `prepare_attempted=true` before the first Authority call. Save all final bytes and candidate before commit.
+Publish only after commit in exact lock, Canary history/snapshot/head, Screen equality checks, header equality checks,
+active-state order. Recovery uses only saved bytes and exact Authority history; it never obtains a second head or
+rebuilds from a mutable repository path after commit.
+
+The verifier reopens the fixed root/packet/ledgers/state, calls exact current Authority once, and returns only the
+18-field verification record. Implement the CLI as a thin caller and atomic non-secret JSON result writer; raw
+prepare/commit CLI commands reject dual initial-release objects.
+
+- [ ] **Step 4: Run Task 3 GREEN**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_authority_deployment_cli \
+  tools.ghb_phase1b.tests.test_task12_initial_release
+```
+
+Expected: pass; every crash prefix either recovers the same candidate/head or fails before any new Authority call;
+screen bytes remain exact.
+
+- [ ] **Step 5: Commit Task 3**
+
+```bash
+git add -- tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/authority_deployment_cli.py \
+  tools/ghb_phase1b/tests/test_authority_deployment.py \
+  tools/ghb_phase1b/tests/test_authority_deployment_cli.py \
+  tools/ghb_phase1b/tests/test_task12_initial_release.py
+git commit -m "feat(stage-d): add atomic e4 initial release"
+```
+
+---
+
+### Task 4: Full-V2 Continuation and Earliest Verifier Seams
+
+**Files:**
+
+- Modify: `tools/ghb_phase1b/execution_ledger.py`
+- Modify: `tools/ghb_phase1b/authorization.py`
+- Modify: `tools/ghb_phase1b/live_boundary.py`
+- Modify: `tools/ghb_phase1b/coordinator.py`
+- Modify: `tools/ghb_phase1b/tests/test_execution_ledger.py`
+- Create: `tools/ghb_phase1b/tests/test_authorization.py`
+- Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
+- Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify: `tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py`
+- Modify: `tools/ghb_phase1b/tests/test_task12_initial_release.py`
+
+**Interfaces:**
+
+- Every existing e4 operation delegates to `_commit_e4_dual_ledger_transition` after its current specialized
+  permit/history rules. Exact public→transition mapping is `reserve_first_e4_attempt→reserve_first_e4_attempt`,
+  `reserve_bound_e4_attempt→reserve_attempt`, `mark_invocation_started→mark_invocation_started`,
+  `commit_attempt→commit_attempt`, `recover_orphan_attempt→recover_orphan_attempt`,
+  `close_execution_phase→close_execution_phase`, `handoff_canary_to_screen→handoff_canary_to_screen`, and
+  `open_execution_phase→open_execution_phase`.
+- `authorization.py`, `live_boundary.py` and `coordinator.py` call
+  `verify_current_e4_external_execution_anchor(*, fixed_root)` themselves; no caller can pass a verification record.
+
+- [ ] **Step 1: Write all-eight-transition and marker RED tests**
+
+Add:
+
+```python
+def test_all_eight_transitions_preserve_full_v2_and_nonselected_ledger(self) -> None:
+    for row in self.reviewed_transition_matrix():
+        with self.subTest(transition=row.name):
+            before = self.capture_both_ledgers()
+            after = row.invoke()
+            self.assertEqual(len(after.active_state), 46)
+            self.assertEqual(after.nonselected_raw_bytes, before[row.nonselected_phase])
+            self.assertEqual(after.authority_head_advances, 1)
+            self.assertEqual(after.state_revision_delta, 1)
+
+def test_first_reservation_marker_has_one_durability_linearization_point(self) -> None:
+    self.crash_after("permit-marker-linked")
+    linked = self.load_journal()
+    self.assertFalse(linked["publication_bitmap"]["permit_marker"])
+    self.assertEqual(linked["journal_state"], "permit-marker-linked")
+    self.recover()
+    consumed = self.load_journal()
+    self.assertTrue(consumed["publication_bitmap"]["permit_marker"])
+    self.assertGreaterEqual(self.events.index("marker-directory-fsynced"), 0)
+    self.assertLess(self.events.index("marker-directory-fsynced"), self.events.index("authority-committed"))
+```
+
+The transition matrix asserts the exact section 6 row for initial release, first/bound reserve, start, commit, orphan
+recovery, close, handoff and open. It independently mutates non-selected bytes, counts/caps, capability digests,
+selected phase, revision, head and prior candidate.
+
+- [ ] **Step 2: Write the three earliest-seam RED tests**
+
+Add exact tests P06–P08:
+
+```python
+def test_authorization_revalidates_current_anchor_before_issue_or_audit(self) -> None:
+    with self.released_control(anchor="stale") as effects:
+        with self.assertRaises(AuthorizationError):
+            self.call_authorization()
+        self.assertEqual(effects, {"verify": 1, "issue": 0, "audit": 0})
+
+def test_live_boundary_revalidates_current_anchor_before_sealing_permit(self) -> None:
+    with self.released_control(anchor="unavailable") as effects:
+        with self.assertRaises(LiveBoundaryError):
+            self.call_live_boundary()
+        self.assertEqual(effects, {"verify": 1, "seal": 0, "ledger": 0})
+
+def test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport(self) -> None:
+    with self.released_control(anchor="ledger-drift") as effects:
+        with self.assertRaises(CoordinatorError):
+            self.call_coordinator()
+        self.assertEqual(effects, {"verify": 1, "reserve": 0, "adapter": 0,
+                                   "process": 0, "network": 0, "model": 0})
+```
+
+Released controls also assert exact one verifier call followed by the existing specialized action. Locked controls keep
+the earlier global lock as the first rejection and require verifier/downstream calls all zero.
+
+- [ ] **Step 3: Run Task 4 RED**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_all_eight_transitions_preserve_full_v2_and_nonselected_ledger \
+  tools.ghb_phase1b.tests.test_execution_ledger.ExecutionLedgerTests.test_first_reservation_marker_has_one_durability_linearization_point \
+  tools.ghb_phase1b.tests.test_authorization.Task12AuthorizationAnchorTests.test_authorization_revalidates_current_anchor_before_issue_or_audit \
+  tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_live_boundary_revalidates_current_anchor_before_sealing_permit \
+  tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport
+```
+
+Expected: nonzero because current e4 transitions still select the one-ledger/v1 or pseudo-v2 path and the three callers
+do not make the fixed verifier call. Fixture/import errors are invalid RED evidence.
+
+- [ ] **Step 4: Implement continuation and seam migration**
+
+Route all eight operations through the private dual owner. Preserve first-reservation issue event, Authority UTC window,
+marker and history proof inside the generic prepare/commit branch. For all non-first transitions initialize marker
+bitmap skipped/true and skip marker states as one edge. Derive the selected change from current validated ledger state;
+bind the raw non-selected ledger in core/candidate and publish it unchanged.
+
+At each earliest seam, derive `fixed_root` only from the already-closed runtime configuration and call the public fixed
+verifier. Do not accept a verifier callback, prebuilt record or packet/head/digest. Keep historical e3 callers bound to
+explicit historical functions and keep all public e4 selectors unchanged.
+
+- [ ] **Step 5: Run Task 4 GREEN and affected suites**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_execution_ledger \
+  tools.ghb_phase1b.tests.test_authorization \
+  tools.ghb_phase1b.tests.test_live_boundary \
+  tools.ghb_phase1b.tests.test_coordinator \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations \
+  tools.ghb_phase1b.tests.test_task12_initial_release
+```
+
+Expected: pass; all eight rows advance exactly one head, preserve the non-selected ledger, and the three earliest seams
+fail before downstream effects on every stale/unavailable/drift mutation.
+
+- [ ] **Step 6: Commit Task 4**
+
+```bash
+git add -- tools/ghb_phase1b/execution_ledger.py tools/ghb_phase1b/authorization.py \
+  tools/ghb_phase1b/live_boundary.py tools/ghb_phase1b/coordinator.py \
+  tools/ghb_phase1b/tests/test_execution_ledger.py tools/ghb_phase1b/tests/test_authorization.py \
+  tools/ghb_phase1b/tests/test_live_boundary.py tools/ghb_phase1b/tests/test_coordinator.py \
+  tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py \
+  tools/ghb_phase1b/tests/test_task12_initial_release.py
+git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"
+```
+
+---
+
+### Task 5: Adversarial Closure, Full Verification, and Handoff
+
+**Files:**
+
+- Modify only if a named existing-path RED fails: the exact 8 production and exact 9 test paths above.
+- Modify: `task_plan.md`
+- Modify: `findings.md`
+- Modify: `progress.md`
+- Create ignored: `.superpowers/sdd/2026-08-09-stage-d-e4-screen-shadow-implementation/task12p-report.md`
+
+**Interfaces:**
+
+- Produces one cumulative reviewed implementation range from `TASK12P_PLAN_BASE_COMMIT` through the final source commit.
+- Does not publish, push, install the Task12 packet, or execute Task12.
+
+- [ ] **Step 1: Run the named RED ledger audit**
+
+For P01–P08, verify the report has a nonzero pre-implementation command and a matching current GREEN command. For a
+production path whose named test was added after its implementation, perform an in-memory or temporary-copy mutation
+that restores the old call name/old schema branch, run the exact named test to observe nonzero, then restore and rerun
+GREEN. Do not commit mutation bytes.
+
+- [ ] **Step 2: Run exact focused suites**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_authority_deployment_cli \
+  tools.ghb_phase1b.tests.test_completion_authority_service \
+  tools.ghb_phase1b.tests.test_execution_ledger \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations \
+  tools.ghb_phase1b.tests.test_task12_initial_release \
+  tools.ghb_phase1b.tests.test_authorization \
+  tools.ghb_phase1b.tests.test_live_boundary \
+  tools.ghb_phase1b.tests.test_coordinator
+```
+
+Expected: pass with no skipped load-bearing test and no real socket/service call.
+
+- [ ] **Step 3: Run full, security, compile and side-effect gates**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py'
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_stage_d_security_regressions \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations
+PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+from pathlib import Path
+for path in sorted(Path('tools/ghb_phase1b').rglob('*.py')):
+    compile(path.read_bytes(), str(path), 'exec')
+print('compile PASS')
+PY
+```
+
+Side-effect named controls must patch `socket.socket`, `subprocess.Popen`, concrete Authority request, Adapter, provider,
+network and model entrypoints and assert exact zero for import-time and every rejection path. Released positive controls
+may increment only the private in-memory Authority fake; process/network/model stay zero.
+
+- [ ] **Step 4: Run exact scope and protected-zero oracle**
+
+```bash
+python3 - <<'PY'
+import os, subprocess
+base = os.environ['TASK12P_PLAN_BASE_COMMIT']
+changed = set(subprocess.check_output(['git','diff','--name-only',base,'--'], text=True).splitlines())
+production = {
+ 'tools/ghb_phase1b/authority_deployment.py',
+ 'tools/ghb_phase1b/authority_deployment_cli.py',
+ 'tools/ghb_phase1b/completion_authority_service.py',
+ 'tools/ghb_phase1b/execution_ledger.py',
+ 'tools/ghb_phase1b/generation_termination.py',
+ 'tools/ghb_phase1b/authorization.py',
+ 'tools/ghb_phase1b/live_boundary.py',
+ 'tools/ghb_phase1b/coordinator.py',
+}
+tests = {
+ 'tools/ghb_phase1b/tests/test_authority_deployment.py',
+ 'tools/ghb_phase1b/tests/test_authority_deployment_cli.py',
+ 'tools/ghb_phase1b/tests/test_completion_authority_service.py',
+ 'tools/ghb_phase1b/tests/test_execution_ledger.py',
+ 'tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py',
+ 'tools/ghb_phase1b/tests/test_task12_initial_release.py',
+ 'tools/ghb_phase1b/tests/test_authorization.py',
+ 'tools/ghb_phase1b/tests/test_live_boundary.py',
+ 'tools/ghb_phase1b/tests/test_coordinator.py',
+}
+root = {'task_plan.md','findings.md','progress.md'}
+assert changed == production | tests | root, sorted(changed ^ (production | tests | root))
+print('Task12P exact scope PASS')
+PY
+git diff --quiet "$TASK12P_PLAN_BASE_COMMIT" -- \
+  docs/superpowers/plans docs/superpowers/specs docs/evidence starter-pack benchmark
+git diff --check "$TASK12P_PLAN_BASE_COMMIT" --
+```
+
+Expected: exact scope and protected-zero pass. Any new path requires a stopped candidate and a reviewed plan amendment.
+
+- [ ] **Step 5: Update root state and run workflow gates**
+
+Using `apply_patch`, set Task12P implementation to complete/review-pending, keep Task12–15 and all external actions
+blocked/zero, and record P01–P08 RED/GREEN plus exact validation counts in the ignored report. Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --strict-trigger --format json
+PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-review-authorization.py --root . --strict-trigger --format json
+PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-reviewer-assessment.py --root . --strict-trigger --format json
+PYTHONDONTWRITEBYTECODE=1 python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json
+PYTHONDONTWRITEBYTECODE=1 bash starter-pack/scripts/verify-workflow-self-check.sh --root-state
+PYTHONDONTWRITEBYTECODE=1 bash starter-pack/scripts/verify-workflow-self-check.sh --all
+```
+
+Expected: all commands exit 0, traceability remains `17/17/17`, root files remain below 36KB, and the final wrapper ends
+with `Workflow source self-check passed`.
+
+- [ ] **Step 6: Commit and stop for implementation review**
+
+Stage only the exact 8 production, 9 tests and root3 paths. Commit:
+
+```bash
+git commit -m "feat(stage-d): close dual-ledger v2 successor"
+```
+
+Postcommit verify exact subject, sole-parent linear history from `TASK12P_PLAN_BASE_COMMIT`, tracked clean worktree,
+exact scope and protected-zero. Record commit/tree/report SHA-256, then mandatory stop. A new no-context implementation
+review must return Spec/Quality PASS and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
+
+## Final Self-Review Checklist
+
+- [ ] Every design section 3–7 requirement maps to Tasks 1–4 and a named test.
+- [ ] Packet has exact 24 fields; v2/core/business/candidate/journal/result/verification counts are
+  `46/19/30/49/15/17/18`; Authority prepare/prepared/commit counts are `19/20/22`.
+- [ ] All nine transition rows are tested, including initial release plus eight continuation operations.
+- [ ] Marker link, directory fsync, consumed and Authority commit are four distinct ordered states.
+- [ ] All eight production files map to P01–P08 nonzero RED evidence.
+- [ ] All exact 8 production and 9 test paths change; no unreviewed runtime/test path changes.
+- [ ] Every action names exact files, interfaces, commands, failure evidence and expected result; no unresolved marker remains.
+- [ ] Function names, signatures, record types and field counts agree with design commit `8322174`.
+- [ ] Full, security, compile, side-effect, root-state and full workflow gates are fresh and green.
+- [ ] Task12–15, packet install, push, host, Authority, socket, provider/model and live actions remain blocked/zero.

@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current phase：successor fix2 `7784d500` fresh/no-context review FAIL `0/1/0`；marker-only fix3 exact review pending
+- Current phase：successor design `8322174f` fresh/no-context PASS `0/0/0`；executable TDD plan exact review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`design-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
+- Authorization：`plan-writing-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：review exact successor design；PASS后写TDD plan，再实施local-only closure
+- Next Action：fresh review exact executable TDD plan；PASS后机械授权local-only implementation
 
 ## Round 2 fix state
 
@@ -150,16 +150,16 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | successor dual-ledger/v2 design fix and exact-commit review preparation |
+| Current operation | write and independently review exact executable TDD plan |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | exact fix2 review FAIL `0/1/0`; implementation authorization remains withheld |
+| Authorization source | exact design `8322174f` review PASS `0/0/0`; authorizes plan writing only |
 | Allowed write scope | not-needed |
 | Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-当前候选仅等待review；不授权runtime、push、host、Authority、socket、sudo或live。
+当前仅计划候选等待review；不授权runtime、push、host、Authority、socket、sudo或live。
 
 ## Reviewer Start Authority
 
@@ -167,7 +167,7 @@
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | 用户要求相关角色无上下文独立审查，PASS可代替逐项授权 |
-| Run ID | `20260811-stage-d-e4-dual-ledger-v2-design-review` |
+| Run ID | `20260811-stage-d-e4-dual-ledger-v2-plan-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -180,7 +180,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | successor runtime cannot start until the exact design commit receives independent review |
+| Reason | successor runtime cannot start until the exact executable plan receives independent review |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
 | Start required | no |
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 successor design reviewer | task-authorized | exact `7784d500` fresh/no-context | marker durability + prior findings closure；main Codex accepts findings only | fail | accepted | `0C/1H/0M`; fix3 separates link, dir-fsync, consumed |
+| Task12 successor design reviewer | task-authorized | exact `8322174f` fresh/no-context | full successor design + marker durability；main Codex accepts verdict | pass | accepted | none；authorizes executable plan only |
 
 ## Historical review summary
 
@@ -315,4 +315,4 @@
 - Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact fix3 design review→TDD plan→local closure→single refreeze/rebuild/repush→out-of-tree Task12 packet review。
+- Next transition：exact executable plan review→local closure→single refreeze/rebuild/repush→out-of-tree Task12 packet review。

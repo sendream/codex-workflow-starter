@@ -6,10 +6,9 @@
 `c92f7012a2138713792d68dd18203c52512a3f84` and Task11 remote source `bab4d8f389d289805210ea74ca32c20e5afdf7a5`
 remain truthful historical reviewed evidence. Fresh Task12 readiness review is Spec/Quality FAIL,
 Critical/High/Medium=`2/2/0`: frozen source publishes single-ledger/v1 state and lacks the exact operator surface.
-Task12–15 and every host/Authority/model/live action remain blocked/0. Successor candidate `3a83eb0` received
-reused-thread design review FAIL `2/3/1`; fix1 `5fb67d69` received fresh/no-context review FAIL `1/2/0`; fix2
-`7784d500df74d044907a2043c8ba0affb4c17d03` failed `0/1/0` only because it conflated marker link with directory
-durability. Fix3 remains docs-only/non-authorizing pending fresh exact review.
+Task12–15 and every host/Authority/model/live action remain blocked/0. Successor fix3 `8322174f41bb67a4734d24997e2049e1741efde7`
+received fresh/no-context Spec/Plan PASS `0/0/0`, findings none. It authorizes only the executable TDD plan candidate;
+runtime remains unauthorized until that plan's exact independent review is also `0/0/0`.
 
 **Normative successor rule:** for Task12–15 only,
 `docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md` supersedes the old single-ledger

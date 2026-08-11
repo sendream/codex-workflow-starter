@@ -36,10 +36,10 @@ Fresh no-context Task12 readiness review is `FAIL`, Critical/High/Medium=`2/2/0`
 surface is single-ledger/v1, has no non-injectable Task12 operator entry, and cannot atomically publish the required
 same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
 no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
-`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor candidate `3a83eb0` failed `2/3/1`,
-fix1 `5fb67d69` failed `1/2/0`, and fix2 `7784d500` fresh/no-context review failed `0/1/0` solely on marker
-directory-durability ambiguity. Fix3 is docs-only and runtime remains unauthorized. Once its exact commit receives
-independent `0/0/0`, Task12P below becomes the sole route back to local TDD and one rebuilt freeze/evidence/push chain.
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor fix3 `8322174f` received fresh/no-context
+Spec/Plan PASS `0/0/0`, findings none. It authorizes only the executable plan at
+`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`; runtime remains unauthorized
+until that exact plan review is also `0/0/0`.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -2180,7 +2180,7 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 ## Task 12P：successor dual-ledger/v2 pre-freeze closure
 
-**Current disposition:** `DESIGN FIX REVIEW PENDING / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
+**Current disposition:** `DESIGN REVIEWED / EXECUTABLE PLAN REVIEW PENDING / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
 Task8.x and not an external Task12 action. Its sole design authority is the exact independently reviewed
 `2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`; the earlier single-ledger/v1 source and all Task8.8–11
 identities remain historical/non-authorizing after this task changes any protocol owner.

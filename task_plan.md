@@ -13,20 +13,20 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current gate：Task12P fix2 `7784d500` fresh review FAIL `0/1/0`；marker durability fix3 exact review pending
-- Authorization：`successor-design-only / runtime-and-task12–15-unauthorized / all-host-authority-model-actions=0`
+- Current gate：Task12P design `8322174f` fresh PASS `0/0/0`；executable TDD plan exact review pending
+- Authorization：`plan-writing-only / runtime-and-task12–15-unauthorized / all-host-authority-model-actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task12–15及全部host/Authority/model/live actions blocked/0；successor runtime须在exact design+plan独立review后才可TDD
-- Next transition：fresh review marker-only fix3；`0/0/0`后立即plan→local TDD→一次性refreeze/rebuild/repush
+- Next transition：fresh review executable plan；`0/0/0`后机械授权local TDD→一次性refreeze/rebuild/repush
 
 ## Current design decisions
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
-  Task8.8–11 chain. Candidate `3a83eb0` FAIL `2/3/1`, fix1 `5fb67d69` FAIL `1/2/0` and fix2 `7784d500` FAIL
-  `0/1/0` are historical/non-authorizing；fix3 makes directory fsync the sole marker durability point.
+  Task8.8–11 chain. Design fix3 `8322174f` fresh PASS `0/0/0`; the exact executable plan locks 8 production, 9 tests,
+  P01–P08 named RED and one final protected-zero handoff before local implementation can begin.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -171,9 +171,9 @@
 
 ## Current Scope
 
-- In scope：successor design、active design/plan、root three的exact docs-only fix3。
-- Read-only inputs：current Authority/ledger/CLI/caller graph、Task12 readiness/reused-thread design review。
-- Selected work：仅消除link与dir-fsync重叠语义；保持fix2已关闭的Screen count、after-image与packet sidecar合同。
+- In scope：new executable TDD plan、active design/plan status、root three的docs-only plan candidate。
+- Read-only inputs：reviewed successor `8322174f`、current Authority/ledger/CLI/caller graph与exact test lower bound。
+- Selected work：把closed schemas、single Authority grammar、atomic initial release、full-v2 continuity与三earliest seams拆成P01–P08 RED/GREEN。
 - Out of scope：runtime/tests/evidence、starter、benchmark、push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios

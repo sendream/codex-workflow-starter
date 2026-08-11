@@ -1,12 +1,15 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
-**Status:** fix round 3 candidate. Historical candidate `3a83eb0` failed `2/3/1`, fix1 `5fb67d69` failed `1/2/0`, and
-fix2 `7784d500df74d044907a2043c8ba0affb4c17d03` received fresh/no-context Spec/Plan `FAIL` `0/1/0`: its sole remaining
-finding was an ambiguous marker directory-durability boundary. All are non-authorizing. Runtime implementation and
-every external action remain unauthorized until a fixed exact design commit receives independent `0/0/0` review.
+**Status:** exact fix3 commit `8322174f41bb67a4734d24997e2049e1741efde7`, tree
+`023cc31810d28f3b876e45847d922acda8e22685`, received fresh/no-context Spec/Plan PASS `0/0/0`; findings none. It
+authorizes only writing and independently reviewing the executable TDD plan. Runtime implementation and every external
+action remain unauthorized until that exact plan review also returns `0/0/0`.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
+
+**Executable-plan candidate:**
+`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`.
 
 ## 1. Current evidence and boundary
 
