@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import subprocess
 import tempfile
@@ -9,13 +10,17 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from pathlib import Path
+from typing import Mapping, get_type_hints
 
 from tools.ghb_phase1b.auth_route import (
     build_historical_e3_auth_route_contract_v1 as build_auth_route_contract,
 )
 from tools.ghb_phase1b.authorization import AuthorizationError, authorization_scope_digest
 from tools.ghb_phase1b.authority_deployment import (
+    AuthorityDeploymentError,
     AuthorityDeploymentContract,
+    E4PhasePermit,
+    _TestCompletionAuthority,
     build_authority_probe_result,
     build_observation_leaf,
 )
@@ -696,6 +701,111 @@ def _composite_review() -> dict[str, object]:
 
 
 class LiveBoundaryTests(unittest.TestCase):
+    def test_live_boundary_revalidates_current_anchor_before_sealing_permit(self) -> None:
+        from tools.ghb_phase1b import live_boundary as boundary_module
+
+        public = getattr(boundary_module, "authorize_e4_first_reservation", None)
+        private = getattr(
+            boundary_module, "_authorize_e4_first_reservation_for_test", None
+        )
+        self.assertTrue(callable(public), "missing e4 first-reservation live entry")
+        self.assertTrue(callable(private), "missing private e4 live test seam")
+        self.assertEqual(
+            tuple(inspect.signature(public).parameters),
+            ("authorization_packet", "validation_context"),
+        )
+        self.assertEqual(
+            tuple(inspect.signature(private).parameters),
+            (
+                "authorization_packet",
+                "validation_context",
+                "fixed_root",
+                "authority",
+                "now_utc",
+                "allow_test_seam",
+            ),
+        )
+        self.assertEqual(
+            get_type_hints(public),
+            {
+                "authorization_packet": Mapping[str, object],
+                "validation_context": Mapping[str, object],
+                "return": E4PhasePermit,
+            },
+        )
+        self.assertEqual(
+            get_type_hints(private),
+            {
+                "authorization_packet": Mapping[str, object],
+                "validation_context": Mapping[str, object],
+                "fixed_root": Path,
+                "authority": _TestCompletionAuthority,
+                "now_utc": datetime,
+                "allow_test_seam": object,
+                "return": E4PhasePermit,
+            },
+        )
+        packet, context, _scope = _dormant_packet_case("canary")
+        for forbidden in (
+            "fixed_root", "authority", "now_utc", "head", "digest", "verifier",
+            "callback",
+        ):
+            with self.subTest(forbidden=forbidden), self.assertRaises(TypeError):
+                public(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    **{forbidden: object()},
+                )
+        with tempfile.TemporaryDirectory() as raw:
+            fixed_root = Path(raw)
+            fixed_root.chmod(0o700)
+            authority_root = fixed_root / "authority"
+            authority_root.mkdir(mode=0o700)
+            fake = _TestCompletionAuthority(authority_root)
+            effects = {"verify": 0, "seal": 0, "ledger": 0}
+
+            def unavailable(**_values: object) -> object:
+                effects["verify"] += 1
+                raise AuthorityDeploymentError("unavailable")
+
+            def forbidden_seal(**_values: object) -> object:
+                effects["seal"] += 1
+                raise AssertionError("seal ran after unavailable verifier")
+
+            with mock.patch.object(
+                boundary_module,
+                "_verify_current_e4_external_execution_anchor_for_test",
+                side_effect=unavailable,
+            ), mock.patch.object(
+                boundary_module,
+                "_issue_e4_first_reservation_permit_for_test",
+                side_effect=forbidden_seal,
+            ):
+                with self.assertRaises(LiveBoundaryError):
+                    private(
+                        authorization_packet=packet,
+                        validation_context=context,
+                        fixed_root=fixed_root,
+                        authority=fake,
+                        now_utc=DORMANT_E4_VERIFICATION_TIME,
+                        allow_test_seam=True,
+                    )
+            self.assertEqual(effects, {"verify": 1, "seal": 0, "ledger": 0})
+        with mock.patch.object(
+            boundary_module, "configured_e4_fixed_root"
+        ) as root_provider, mock.patch.object(
+            boundary_module, "verify_current_e4_external_execution_anchor"
+        ) as verifier, mock.patch.object(
+            boundary_module, "issue_e4_first_reservation_permit"
+        ) as seal:
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
+                public(authorization_packet=packet, validation_context=context)
+            root_provider.assert_not_called()
+            verifier.assert_not_called()
+            seal.assert_not_called()
+
     def test_public_live_boundary_selector_is_exact_e4_v2(self) -> None:
         from tools.ghb_phase1b import live_boundary as boundary_module
 

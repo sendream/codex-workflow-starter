@@ -16,6 +16,8 @@ from typing import Mapping, Sequence
 
 from .authorization import (
     AuthorizationError,
+    _issue_e4_first_reservation_permit_for_test,
+    issue_e4_first_reservation_permit,
     validate_dormant_e4_packet,
     validate_historical_e3_authorization_packet_v1,
 )
@@ -25,7 +27,18 @@ from .auth_route import (
     build_historical_e3_auth_route_contract_v1,
     validate_historical_e3_auth_route_contract_v1,
 )
-from .authority_deployment import AuthorityDeploymentError
+from .authority_deployment import (
+    AuthorityDeploymentError,
+    E4PhasePermit,
+    _TestCompletionAuthority,
+    _verify_current_e4_external_execution_anchor_for_test,
+    verify_current_e4_external_execution_anchor,
+)
+from .generation_termination import (
+    GenerationTerminationError,
+    _configured_e4_fixed_root_for_test,
+    configured_e4_fixed_root,
+)
 from .codex_bridge import (
     BridgeError,
     digest_codex_binary,
@@ -601,6 +614,97 @@ def validate_e4_boundary_candidate_v2(**values: object) -> dict[str, object]:
     """Validate the explicit e4 boundary candidate while execution stays locked."""
 
     return validate_dormant_e4_boundary(**values)
+
+
+def authorize_e4_first_reservation(
+    *,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+) -> E4PhasePermit:
+    """Seal the fixed first-reservation permit after an independent anchor check."""
+
+    assert_generation_execution_allowed(
+        callback_free_generation(authorization_packet)  # type: ignore[arg-type]
+    )
+    now_utc = datetime.now(timezone.utc).replace(microsecond=0)
+    validate_dormant_e4_packet(
+        authorization_packet,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=authorization_packet.get(
+            "authorization_scope_digest"
+        ),
+        verification_time_utc=now_utc,
+    )
+    try:
+        fixed_root = configured_e4_fixed_root()
+        verify_current_e4_external_execution_anchor(fixed_root=fixed_root)
+        permit = issue_e4_first_reservation_permit(
+            authorization_packet=authorization_packet,
+            validation_context=validation_context,
+        )
+    except (AuthorizationError, AuthorityDeploymentError, GenerationTerminationError) as error:
+        raise LiveBoundaryError(
+            "e4 first-reservation anchor is unavailable",
+            failure_code="authority_receipt_invalid",
+        ) from error
+    if type(permit) is not E4PhasePermit:
+        raise LiveBoundaryError(
+            "e4 first-reservation permit is not sealed",
+            failure_code="authority_receipt_invalid",
+        )
+    return permit
+
+
+def _authorize_e4_first_reservation_for_test(
+    *,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    fixed_root: Path,
+    authority: _TestCompletionAuthority,
+    now_utc: datetime,
+    allow_test_seam: object,
+) -> E4PhasePermit:
+    if (
+        allow_test_seam is not True
+        or type(authority) is not _TestCompletionAuthority
+        or type(now_utc) is not datetime
+        or now_utc.tzinfo is not timezone.utc
+    ):
+        raise LiveBoundaryError("e4 live-boundary test seam is invalid")
+    validate_dormant_e4_packet(
+        authorization_packet,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=authorization_packet.get(
+            "authorization_scope_digest"
+        ),
+        verification_time_utc=now_utc,
+    )
+    try:
+        root = _configured_e4_fixed_root_for_test(
+            fixed_root=fixed_root, allow_test_seam=True
+        )
+        _verify_current_e4_external_execution_anchor_for_test(
+            fixed_root=root, authority=authority, allow_test_seam=True
+        )
+        permit = _issue_e4_first_reservation_permit_for_test(
+            authorization_packet=authorization_packet,
+            validation_context=validation_context,
+            fixed_root=root,
+            authority=authority,
+            now_utc=now_utc,
+            allow_test_seam=True,
+        )
+    except (AuthorizationError, AuthorityDeploymentError, GenerationTerminationError) as error:
+        raise LiveBoundaryError(
+            "e4 first-reservation anchor is unavailable",
+            failure_code="authority_receipt_invalid",
+        ) from error
+    if type(permit) is not E4PhasePermit:
+        raise LiveBoundaryError(
+            "e4 first-reservation permit is not sealed",
+            failure_code="authority_receipt_invalid",
+        )
+    return permit
 
 
 def validate_historical_e3_live_boundary_v1(

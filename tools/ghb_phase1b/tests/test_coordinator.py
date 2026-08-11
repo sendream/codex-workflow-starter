@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import inspect
 import os
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
+from typing import get_type_hints
 from unittest import mock
 
 from tools.ghb_phase1b.adapter import (
@@ -40,6 +42,11 @@ from tools.ghb_phase1b.execution_ledger import (
 from tools.ghb_phase1b.trial_evidence import seal_trial_evidence_root
 from tools.ghb_phase1b.tests.test_authorization_packet import _dormant_packet_case
 from tools.ghb_phase1b.live_boundary import LiveRunPermit
+from tools.ghb_phase1b.authority_deployment import (
+    AuthorityDeploymentError,
+    E4PhasePermit,
+    _TestCompletionAuthority,
+)
 from tools.ghb_phase1b.schedule import DEFAULT_ARMS, DEFAULT_TASKS, build_screen_schedule
 from tools.ghb_phase1b.transport_canary import TransportCanaryResult
 from tools.ghb_phase1b.external_execution_lock import ExternalExecutionLockError
@@ -127,6 +134,128 @@ def authorized_adapter() -> tuple[AuthorizedCommandAdapter, LiveRunPermit]:
 
 
 class CoordinatorTests(unittest.TestCase):
+    def test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport(self) -> None:
+        from tools.ghb_phase1b import coordinator as coordinator_module
+
+        public = getattr(coordinator_module, "reserve_e4_first_attempt", None)
+        private = getattr(coordinator_module, "_reserve_e4_first_attempt_for_test", None)
+        self.assertTrue(callable(public), "missing e4 coordinator reservation entry")
+        self.assertTrue(callable(private), "missing private e4 coordinator test seam")
+        expected = (
+            "phase_permit",
+            "lock_root",
+            "ledger_root",
+            "slot_id",
+            "evidence_root_digest",
+        )
+        self.assertEqual(tuple(inspect.signature(public).parameters), expected)
+        self.assertEqual(
+            tuple(inspect.signature(private).parameters),
+            expected + ("authority", "allow_test_seam"),
+        )
+        self.assertEqual(
+            get_type_hints(public),
+            {
+                "phase_permit": object,
+                "lock_root": Path,
+                "ledger_root": Path,
+                "slot_id": str,
+                "evidence_root_digest": str,
+                "return": dict[str, object],
+            },
+        )
+        self.assertEqual(
+            get_type_hints(private),
+            {
+                "phase_permit": object,
+                "lock_root": Path,
+                "ledger_root": Path,
+                "slot_id": str,
+                "evidence_root_digest": str,
+                "authority": _TestCompletionAuthority,
+                "allow_test_seam": object,
+                "return": dict[str, object],
+            },
+        )
+        for forbidden in (
+            "fixed_root", "authority", "now_utc", "head", "digest", "verifier",
+            "callback",
+        ):
+            with self.subTest(forbidden=forbidden), self.assertRaises(TypeError):
+                public(
+                    phase_permit=object(),
+                    lock_root=Path("/invalid"),
+                    ledger_root=Path("/invalid"),
+                    slot_id="slot-001",
+                    evidence_root_digest="sha256:" + "a" * 64,
+                    **{forbidden: object()},
+                )
+        with tempfile.TemporaryDirectory() as raw:
+            fixed_root = Path(raw)
+            fixed_root.chmod(0o700)
+            authority_root = fixed_root / "authority"
+            authority_root.mkdir(mode=0o700)
+            fake = _TestCompletionAuthority(authority_root)
+            permit = object.__new__(E4PhasePermit)
+            effects = {
+                "verify": 0, "reserve": 0, "adapter": 0, "process": 0,
+                "network": 0, "model": 0,
+            }
+
+            def drift(**_values: object) -> object:
+                effects["verify"] += 1
+                raise AuthorityDeploymentError("ledger drift")
+
+            def forbidden_reserve(**_values: object) -> object:
+                effects["reserve"] += 1
+                raise AssertionError("reserve ran after drift verifier")
+
+            with mock.patch.object(
+                coordinator_module,
+                "_verify_current_e4_external_execution_anchor_for_test",
+                side_effect=drift,
+            ), mock.patch(
+                "tools.ghb_phase1b.execution_ledger._reserve_first_e4_attempt_for_test",
+                side_effect=forbidden_reserve,
+            ):
+                with self.assertRaises(CoordinatorError):
+                    private(
+                        phase_permit=permit,
+                        lock_root=fixed_root,
+                        ledger_root=fixed_root,
+                        slot_id="slot-001",
+                        evidence_root_digest="sha256:" + "a" * 64,
+                        authority=fake,
+                        allow_test_seam=True,
+                    )
+            self.assertEqual(
+                effects,
+                {
+                    "verify": 1, "reserve": 0, "adapter": 0, "process": 0,
+                    "network": 0, "model": 0,
+                },
+            )
+        with mock.patch.object(
+            coordinator_module, "configured_e4_fixed_root"
+        ) as root_provider, mock.patch.object(
+            coordinator_module, "verify_current_e4_external_execution_anchor"
+        ) as verifier, mock.patch.object(
+            coordinator_module, "reserve_first_e4_attempt"
+        ) as reserve:
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
+                public(
+                    phase_permit=object(),
+                    lock_root=Path("/invalid"),
+                    ledger_root=Path("/invalid"),
+                    slot_id="slot-001",
+                    evidence_root_digest="sha256:" + "a" * 64,
+                )
+            root_provider.assert_not_called()
+            verifier.assert_not_called()
+            reserve.assert_not_called()
+
     def test_public_screen_selector_is_exact_e4_v3(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 
@@ -208,40 +337,33 @@ class CoordinatorTests(unittest.TestCase):
             self.assertEqual(adapter.calls, [])
             self.assertFalse((root / "screen").exists())
 
-    def test_e4_first_reservation_uses_live_boundary_then_exact_first_api(self) -> None:
+    def test_e4_first_reservation_public_entry_stays_locked_before_boundary(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 
         permit = object()
         root = Path("/tmp/e4-reservation-test-root")
-        expected = {"attempt_ordinal": 1}
         with mock.patch.object(
             coordinator_module,
             "validate_e4_first_reservation_permit",
-            return_value=permit,
         ) as boundary, mock.patch.object(
             coordinator_module,
             "reserve_first_e4_attempt",
-            return_value=expected,
         ) as reserve, mock.patch.object(
             coordinator_module,
             "reserve_attempt",
         ) as generic:
-            result = coordinator_module.reserve_e4_first_attempt(
-                phase_permit=permit,
-                lock_root=root,
-                ledger_root=root,
-                slot_id="slot-001",
-                evidence_root_digest="sha256:" + "a" * 64,
-            )
-        self.assertEqual(result, expected)
-        boundary.assert_called_once_with(permit)
-        reserve.assert_called_once_with(
-            phase_permit=permit,
-            lock_root=root,
-            ledger_root=root,
-            slot_id="slot-001",
-            evidence_root_digest="sha256:" + "a" * 64,
-        )
+            with self.assertRaisesRegex(
+                ExternalExecutionLockError, "^generation-execution-locked$"
+            ):
+                coordinator_module.reserve_e4_first_attempt(
+                    phase_permit=permit,
+                    lock_root=root,
+                    ledger_root=root,
+                    slot_id="slot-001",
+                    evidence_root_digest="sha256:" + "a" * 64,
+                )
+        boundary.assert_not_called()
+        reserve.assert_not_called()
         generic.assert_not_called()
 
     @mock.patch("tools.ghb_phase1b.coordinator.assert_benchmark_tree_unchanged")

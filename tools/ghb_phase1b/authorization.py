@@ -23,6 +23,23 @@ from .generation_contract import (
     SOL_HIGH_REASONING_EFFORT,
     validate_generation_name,
 )
+from .authority_deployment import (
+    AuthorityDeploymentError,
+    E4PhasePermit,
+    _TestCompletionAuthority,
+    _issue_e4_phase_permit_for_test,
+    _validate_task12_release_inputs,
+    _verify_current_e4_external_execution_anchor_for_test,
+    _verify_e4_phase_permit_for_test,
+    issue_e4_phase_permit,
+    verify_current_e4_external_execution_anchor,
+    verify_e4_phase_permit,
+)
+from .generation_termination import (
+    GenerationTerminationError,
+    _configured_e4_fixed_root_for_test,
+    configured_e4_fixed_root,
+)
 from .external_execution_lock import (
     assert_generation_execution_allowed,
     callback_free_generation,
@@ -1158,6 +1175,147 @@ def validate_e4_first_reservation_permit(value: object) -> object:
     return value
 
 
+def _e4_first_reservation_issue_core(
+    *,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    fixed_root: Path,
+    now_utc: datetime,
+    authority: _TestCompletionAuthority | None,
+) -> E4PhasePermit:
+    packet = validate_dormant_e4_packet(
+        authorization_packet,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=dormant_e4_authorization_scope_digest(
+            authorization_packet
+        ),
+        verification_time_utc=now_utc,
+    )
+    try:
+        if authority is None:
+            verification = verify_current_e4_external_execution_anchor(
+                fixed_root=fixed_root
+            )
+        else:
+            verification = _verify_current_e4_external_execution_anchor_for_test(
+                fixed_root=fixed_root,
+                authority=authority,
+                allow_test_seam=True,
+            )
+        release = _validate_task12_release_inputs(fixed_root)
+        task12_packet = release["packet"]
+        ledger_header = validation_context["ledger_header"]
+        if type(task12_packet) is not dict or type(ledger_header) is not dict:
+            raise AuthorityDeploymentError("e4 permit fixed bindings are invalid")
+        expires = (now_utc + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        values = {
+            "authority_contract_digest": str(task12_packet["authority_contract_digest"]),
+            "authority_current_head": str(
+                verification["current_external_monotonic_head"]
+            ),
+            "authorization_phase": str(packet["authorization_phase"]),
+            "authorization_record_digest": str(packet["self_digest"]),
+            "expires_at_utc": expires,
+            "experiment_generation": str(packet["experiment_generation"]),
+            "host_binding_digest": str(task12_packet["host_binding_digest"]),
+            "ledger_header_digest": str(packet["ledger_header_digest"]),
+            "schedule_digest": str(ledger_header["schedule_digest"]),
+        }
+        if authority is None:
+            issued = issue_e4_phase_permit(**values)
+            verified = verify_e4_phase_permit(
+                canonical_envelope=issued._canonical_envelope_bytes
+            )
+        else:
+            issued = _issue_e4_phase_permit_for_test(
+                **values, authority=authority, allow_test_seam=True
+            )
+            verified = _verify_e4_phase_permit_for_test(
+                canonical_envelope=issued._canonical_envelope_bytes,
+                authority=authority,
+                allow_test_seam=True,
+            )
+        if (
+            type(verified) is not E4PhasePermit
+            or verified._permit_digest != issued._permit_digest
+        ):
+            raise AuthorityDeploymentError("e4 phase permit verification drifted")
+        return verified
+    except (AuthorityDeploymentError, GenerationTerminationError, KeyError, OSError) as error:
+        raise AuthorizationError("e4 current anchor or permit issuance is invalid") from error
+
+
+def issue_e4_first_reservation_permit(
+    *,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+) -> E4PhasePermit:
+    """Issue one first-reservation permit only from the current fixed anchor."""
+
+    assert_generation_execution_allowed(
+        callback_free_generation(authorization_packet)  # type: ignore[arg-type]
+    )
+    now_utc = datetime.now(timezone.utc).replace(microsecond=0)
+    validate_dormant_e4_packet(
+        authorization_packet,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=dormant_e4_authorization_scope_digest(
+            authorization_packet
+        ),
+        verification_time_utc=now_utc,
+    )
+    try:
+        fixed_root = configured_e4_fixed_root()
+    except GenerationTerminationError as error:
+        raise AuthorizationError("configured e4 fixed root is unavailable") from error
+    return _e4_first_reservation_issue_core(
+        authorization_packet=authorization_packet,
+        validation_context=validation_context,
+        fixed_root=fixed_root,
+        now_utc=now_utc,
+        authority=None,
+    )
+
+
+def _issue_e4_first_reservation_permit_for_test(
+    *,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    fixed_root: Path,
+    authority: _TestCompletionAuthority,
+    now_utc: datetime,
+    allow_test_seam: object,
+) -> E4PhasePermit:
+    if (
+        allow_test_seam is not True
+        or type(authority) is not _TestCompletionAuthority
+        or type(now_utc) is not datetime
+        or now_utc.tzinfo is not timezone.utc
+    ):
+        raise AuthorizationError("e4 authorization test seam is invalid")
+    validate_dormant_e4_packet(
+        authorization_packet,
+        validation_context=validation_context,
+        expected_authorization_scope_digest=dormant_e4_authorization_scope_digest(
+            authorization_packet
+        ),
+        verification_time_utc=now_utc,
+    )
+    try:
+        root = _configured_e4_fixed_root_for_test(
+            fixed_root=fixed_root, allow_test_seam=True
+        )
+    except GenerationTerminationError as error:
+        raise AuthorizationError("e4 authorization test root is invalid") from error
+    return _e4_first_reservation_issue_core(
+        authorization_packet=authorization_packet,
+        validation_context=validation_context,
+        fixed_root=root,
+        now_utc=now_utc,
+        authority=authority,
+    )
+
+
 # Current public selector remains historical until Task9.
 validate_authorization_packet = validate_e4_authorization_packet_v2
 
@@ -1169,6 +1327,7 @@ __all__ = [
     "dormant_e4_packet_canonical_bytes",
     "dormant_e4_packet_self_digest",
     "issue_authorization_packet",
+    "issue_e4_first_reservation_permit",
     "parse_dormant_e4_packet",
     "parse_e4_authorization_packet_v2",
     "route_contract_digest",

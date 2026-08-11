@@ -19,6 +19,7 @@ import stat
 import socket
 import subprocess
 import unicodedata
+from contextvars import ContextVar
 from dataclasses import FrozenInstanceError, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -266,6 +267,24 @@ _E4_DUAL_TRANSITIONS = frozenset(
         "mark_invocation_started", "commit_attempt", "recover_orphan_attempt",
         "close_execution_phase", "handoff_canary_to_screen", "open_execution_phase",
     }
+)
+_E4_DUAL_BUSINESS_FIELDS = frozenset(
+    {
+        "attempt_ordinal", "canary_conservative_model_call_count", "canary_finalized",
+        "canary_ledger_header_digest", "canary_ledger_revision", "canary_model_call_cap",
+        "canary_phase_state", "canary_schedule_digest", "evidence_root_digest",
+        "experiment_generation", "first_reservation_intent_digest",
+        "generation_call_count_before_phase", "generation_model_call_cap",
+        "issue_event_digest", "lock_after_revision", "permit_consume_marker_self_digest",
+        "permit_digest", "receipt_digest", "runtime_commit", "runtime_digest",
+        "screen_conservative_model_call_count", "screen_ledger_header_digest",
+        "screen_ledger_revision", "screen_model_call_cap", "screen_phase_state",
+        "screen_schedule_digest", "selected_phase", "source_digest", "state_revision",
+        "transition_kind",
+    }
+)
+_E4_PENDING_LEDGER_AFTER: ContextVar[object] = ContextVar(
+    "e4_pending_ledger_after", default=None
 )
 
 
@@ -1785,6 +1804,398 @@ def _initial_release_transaction(
             os.close(mutex_fd)
 
 
+def _e4_live_ledger_image(
+    *, fixed_root: Path, header: Mapping[str, object], phase: str
+) -> dict[str, object]:
+    from . import execution_ledger
+
+    state = execution_ledger.load_execution_ledger(
+        root=fixed_root,
+        experiment_generation=str(header["experiment_generation"]),
+        authorization_phase=phase,
+    )
+    image = execution_ledger._ledger_image(header, state)
+    root_fd = execution_ledger._open_private_root(fixed_root)
+    try:
+        history = execution_ledger._read_named_payload(
+            root_fd, str(image[f"{phase}_history_name"])
+        )
+        snapshot = execution_ledger._read_named_payload(
+            root_fd,
+            f"{execution_ledger._namespace(str(header['experiment_generation']), phase)}.json",
+        )
+        head = execution_ledger._read_named_payload(
+            root_fd, str(image[f"{phase}_head_name"])
+        )
+    finally:
+        os.close(root_fd)
+    if (
+        history != image[f"{phase}_history_raw_bytes"]
+        or snapshot != image[f"{phase}_raw_bytes"]
+        or head != image[f"{phase}_head_raw_bytes"]
+    ):
+        raise AuthorityDeploymentError("e4 live ledger artifacts diverged")
+    return image
+
+
+def _e4_dual_continuation_transaction(
+    *,
+    fixed_root: Path,
+    context: Mapping[str, object],
+    authority: object,
+    transition_kind: str,
+    proposed_after_business: Mapping[str, object],
+    first_reservation_intent_bytes: bytes | None,
+    permit_envelope_bytes: bytes | None,
+    permit_marker_bytes: bytes | None,
+) -> dict[str, object]:
+    from . import execution_ledger
+    from .external_execution_lock import (
+        _validate_record as validate_lock_record,
+        external_execution_lock_self_digest,
+    )
+
+    packet = context.get("packet")
+    binding = context.get("fixed_root_binding")
+    inputs = context.get("task9_inputs")
+    pending = _E4_PENDING_LEDGER_AFTER.get()
+    if (
+        type(packet) is not dict
+        or type(binding) is not dict
+        or type(inputs) is not dict
+        or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
+        or type(pending) is not dict
+        or set(pending) != {"phase", "state"}
+        or type(pending["phase"]) is not str
+        or type(pending["state"]) is not dict
+        or type(proposed_after_business) is not dict
+        or set(proposed_after_business) != _E4_DUAL_BUSINESS_FIELDS
+    ):
+        raise AuthorityDeploymentError("e4 dual-ledger continuation context is invalid")
+    if getattr(authority, "approved_task12_packet_digest", packet["self_digest"]) != packet["self_digest"]:
+        raise AuthorityDeploymentError("Authority Task12 packet pin drifted")
+    _verify_current_e4_external_execution_anchor(
+        fixed_root=fixed_root, context=context, authority=authority
+    )
+    canary_header = _task9_ledger_header(
+        inputs[_EXPECTED_TASK9_PATHS[2]], phase="canary"
+    )
+    screen_header = _task9_ledger_header(
+        inputs[_EXPECTED_TASK9_PATHS[3]], phase="screen"
+    )
+    headers = {"canary": canary_header, "screen": screen_header}
+    before_images = {
+        phase: _e4_live_ledger_image(
+            fixed_root=fixed_root, header=headers[phase], phase=phase
+        )
+        for phase in ("canary", "screen")
+    }
+    try:
+        active_bytes = _private_file_bytes(fixed_root / "authority-execution-state.json")
+        active_raw = json.loads(active_bytes.decode("utf-8"))
+        lock_bytes = _private_file_bytes(
+            fixed_root / "external-execution-lock.json", maximum=16_384
+        )
+        lock_before = validate_lock_record(json.loads(lock_bytes.decode("utf-8")))
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
+        raise AuthorityDeploymentError("e4 continuation before image is invalid") from error
+    if type(active_raw) is not dict:
+        raise AuthorityDeploymentError("e4 continuation active state is invalid")
+    active_binding = {
+        key: active_raw[key] for key in _E4_EXECUTION_STATE_V2_BINDING_FIELDS
+        if key in active_raw
+    }
+    active = validate_e4_authority_execution_state_v2(
+        active_raw, expected_binding=active_binding
+    )
+    phase = str(pending["phase"])
+    if phase not in {"canary", "screen"}:
+        raise AuthorityDeploymentError("e4 continuation selected phase is invalid")
+    selected_before = before_images[phase][f"{phase}_state"]
+    selected_after = execution_ledger._validate_state(pending["state"])
+    if (
+        selected_after["authorization_phase"] != phase
+        or selected_after["revision"] != int(selected_before["revision"]) + 1
+        or selected_after["previous_revision_digest"] != selected_before["self_digest"]
+        or selected_after["external_monotonic_head_digest"]
+        != active["current_external_monotonic_head"]
+    ):
+        raise AuthorityDeploymentError("e4 continuation selected ledger delta is invalid")
+    for field in _E4_DUAL_BUSINESS_FIELDS:
+        if field == "transition_kind":
+            expected = transition_kind
+        elif field == f"{phase}_ledger_revision":
+            expected = selected_after["revision"]
+        elif field == f"{phase}_conservative_model_call_count":
+            expected = selected_after["conservative_model_call_count"]
+        elif field == f"{phase}_phase_state":
+            expected = selected_after["phase_state"]
+        else:
+            continue
+        if proposed_after_business[field] != expected:
+            raise AuthorityDeploymentError("e4 continuation business/ledger delta drifted")
+    core = {
+        "active_state_before_bytes_digest": _digest(active_bytes),
+        "canary_head_before_bytes_digest": _digest(before_images["canary"]["canary_head_raw_bytes"]),
+        "canary_header_before_bytes_digest": _digest(before_images["canary"]["canary_header_raw_bytes"]),
+        "canary_history_before_bytes_digest": _digest(before_images["canary"]["canary_history_raw_bytes"]),
+        "canary_snapshot_before_bytes_digest": _digest(before_images["canary"]["canary_raw_bytes"]),
+        "first_reservation_intent_bytes_digest": (
+            None if first_reservation_intent_bytes is None else _digest(first_reservation_intent_bytes)
+        ),
+        "fixed_root_binding_digest": binding["self_digest"],
+        "lock_before_bytes_digest": _digest(lock_bytes),
+        "permit_envelope_bytes_digest": (
+            None if permit_envelope_bytes is None else _digest(permit_envelope_bytes)
+        ),
+        "proposed_after_business": dict(proposed_after_business),
+        "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
+        "schema_version": 1,
+        "screen_head_before_bytes_digest": _digest(before_images["screen"]["screen_head_raw_bytes"]),
+        "screen_header_before_bytes_digest": _digest(before_images["screen"]["screen_header_raw_bytes"]),
+        "screen_history_before_bytes_digest": _digest(before_images["screen"]["screen_history_raw_bytes"]),
+        "screen_snapshot_before_bytes_digest": _digest(before_images["screen"]["screen_raw_bytes"]),
+        "task12_packet_digest": packet["self_digest"],
+        "test_only": False,
+        "transition_kind": transition_kind,
+    }
+    core_bytes = _canonical(core)
+    current = authority.execution_anchor_current()
+    if (
+        current.get("current_external_monotonic_head")
+        != active["current_external_monotonic_head"]
+        or current.get("candidate_digest") is None
+    ):
+        raise AuthorityDeploymentError("e4 continuation Authority head drifted")
+    prepare = authority.execution_anchor_prepare(
+        str(active["current_external_monotonic_head"]), core
+    )
+    token = prepare.get("prepare_token")
+    reserved = prepare.get("reserved_next_head")
+    if (
+        type(token) is not str
+        or re.fullmatch(r"[0-9a-f]{64}", token) is None
+        or type(reserved) is not str
+        or _DIGEST.fullmatch(reserved) is None
+        or prepare.get("core_digest") != _digest(core_bytes)
+        or prepare.get("prepare_token_digest") != _digest(token.encode("ascii"))
+    ):
+        raise AuthorityDeploymentError("e4 continuation prepare response is invalid")
+    selected_after = dict(selected_after)
+    selected_after.update(
+        dormant_only=False, external_monotonic_head_digest=reserved, self_digest=""
+    )
+    selected_after["self_digest"] = execution_ledger._self_digest(selected_after)
+    selected_after = execution_ledger._validate_state(selected_after)
+    after_images = dict(before_images)
+    after_images[phase] = execution_ledger._ledger_image(headers[phase], selected_after)
+    lock_after = dict(lock_before)
+    lock_after.update(
+        external_monotonic_head_digest=reserved,
+        revision=int(lock_before["revision"]) + 1,
+        self_digest="",
+    )
+    lock_after["self_digest"] = external_execution_lock_self_digest(lock_after)
+    lock_after = validate_lock_record(lock_after)
+    lock_after_bytes = _canonical(lock_after)
+    final_heads = {
+        item: json.loads(after_images[item][f"{item}_head_raw_bytes"].decode("utf-8"))
+        for item in ("canary", "screen")
+    }
+    candidate_authority_uid = (
+        os.getuid() if type(authority) is _TestCompletionAuthority else current.get("authority_uid")
+    )
+    active_after = build_e4_authority_execution_state_v2(
+        binding={
+            **dict(proposed_after_business),
+            "authority_uid": candidate_authority_uid,
+            "canary_ledger_head_self_digest": final_heads["canary"]["self_digest"],
+            "canary_ledger_self_digest": after_images["canary"]["canary_state"]["self_digest"],
+            "current_external_monotonic_head": reserved,
+            "lock_after_self_digest": lock_after["self_digest"],
+            "lock_before_revision": lock_before["revision"],
+            "lock_before_self_digest": lock_before["self_digest"],
+            "previous_external_monotonic_head": active["current_external_monotonic_head"],
+            "publication_status": "committed",
+            "screen_ledger_head_self_digest": final_heads["screen"]["self_digest"],
+            "screen_ledger_self_digest": after_images["screen"]["screen_state"]["self_digest"],
+            "test_only": False,
+            "transition_core_digest": _digest(core_bytes),
+        }
+    )
+    active_after_bytes = _canonical(active_after)
+    candidate = {
+        "active_state_before_bytes_digest": core["active_state_before_bytes_digest"],
+        "authority_prepare_record_digest": prepare["authority_prepare_record_digest"],
+        "canary_head_before_bytes_digest": core["canary_head_before_bytes_digest"],
+        "canary_header_before_bytes_digest": core["canary_header_before_bytes_digest"],
+        "canary_history_before_bytes_digest": core["canary_history_before_bytes_digest"],
+        "canary_snapshot_before_bytes_digest": core["canary_snapshot_before_bytes_digest"],
+        "candidate_digest": "",
+        "core_digest": _digest(core_bytes),
+        "expected_previous_head": active["current_external_monotonic_head"],
+        "final_active_state": active_after,
+        "final_active_state_bytes_digest": _digest(active_after_bytes),
+        "final_active_state_self_digest": active_after["self_digest"],
+        "final_canary_head": final_heads["canary"],
+        "final_canary_head_bytes_digest": _digest(after_images["canary"]["canary_head_raw_bytes"]),
+        "final_canary_head_self_digest": final_heads["canary"]["self_digest"],
+        "final_canary_header": canary_header,
+        "final_canary_header_bytes_digest": _digest(after_images["canary"]["canary_header_raw_bytes"]),
+        "final_canary_history_bytes_digest": _digest(after_images["canary"]["canary_history_raw_bytes"]),
+        "final_canary_snapshot": after_images["canary"]["canary_state"],
+        "final_canary_snapshot_bytes_digest": _digest(after_images["canary"]["canary_raw_bytes"]),
+        "final_canary_snapshot_self_digest": after_images["canary"]["canary_state"]["self_digest"],
+        "final_lock": lock_after,
+        "final_lock_bytes_digest": _digest(lock_after_bytes),
+        "final_lock_self_digest": lock_after["self_digest"],
+        "final_permit_consume_marker_bytes_digest": (
+            None if permit_marker_bytes is None else _digest(permit_marker_bytes)
+        ),
+        "final_screen_head": final_heads["screen"],
+        "final_screen_head_bytes_digest": _digest(after_images["screen"]["screen_head_raw_bytes"]),
+        "final_screen_head_self_digest": final_heads["screen"]["self_digest"],
+        "final_screen_header": screen_header,
+        "final_screen_header_bytes_digest": _digest(after_images["screen"]["screen_header_raw_bytes"]),
+        "final_screen_history_bytes_digest": _digest(after_images["screen"]["screen_history_raw_bytes"]),
+        "final_screen_snapshot": after_images["screen"]["screen_state"],
+        "final_screen_snapshot_bytes_digest": _digest(after_images["screen"]["screen_raw_bytes"]),
+        "final_screen_snapshot_self_digest": after_images["screen"]["screen_state"]["self_digest"],
+        "first_reservation_intent_bytes_digest": core["first_reservation_intent_bytes_digest"],
+        "fixed_root_binding_digest": binding["self_digest"],
+        "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+        "permit_envelope_bytes_digest": core["permit_envelope_bytes_digest"],
+        "prepare_token_digest": prepare["prepare_token_digest"],
+        "record_type": "stage_d_e4_dual_ledger_transition_candidate_v1",
+        "reserved_next_head": reserved,
+        "schema_version": 1,
+        "screen_head_before_bytes_digest": core["screen_head_before_bytes_digest"],
+        "screen_header_before_bytes_digest": core["screen_header_before_bytes_digest"],
+        "screen_history_before_bytes_digest": core["screen_history_before_bytes_digest"],
+        "screen_snapshot_before_bytes_digest": core["screen_snapshot_before_bytes_digest"],
+        "task12_packet_digest": packet["self_digest"],
+        "test_only": False,
+        "transition_kind": transition_kind,
+    }
+    candidate["candidate_digest"] = _candidate_digest(candidate)
+    if permit_marker_bytes is not None:
+        marker_name = (
+            f"{execution_ledger._namespace(str(headers[phase]['experiment_generation']), phase)}"
+            ".phase-permit-consume-marker.v1.json"
+        )
+        root_fd = execution_ledger._open_private_root(fixed_root)
+        try:
+            existing_marker = execution_ledger._read_named_payload(
+                root_fd, marker_name
+            )
+            if existing_marker is None:
+                execution_ledger._publish_payload(
+                    root_fd,
+                    marker_name,
+                    permit_marker_bytes,
+                    replace=False,
+                    durable_prefix=execution_ledger._e4_first_reservation_failpoint,
+                )
+            elif existing_marker != permit_marker_bytes:
+                raise AuthorityDeploymentError(
+                    "e4 continuation permit marker drifted"
+                )
+            else:
+                for state_name in (
+                    "marker-temp-created",
+                    "marker-bytes-fsynced",
+                    "marker-linked",
+                    "marker-directory-fsynced",
+                ):
+                    execution_ledger._e4_first_reservation_failpoint(state_name)
+        finally:
+            os.close(root_fd)
+    committed = authority.execution_anchor_commit(str(token), candidate)
+    if (
+        committed.get("current_external_monotonic_head") != reserved
+        or committed.get("candidate_digest") != candidate["candidate_digest"]
+    ):
+        raise AuthorityDeploymentError("e4 continuation commit response drifted")
+    _atomic_private_write(fixed_root / "external-execution-lock.json", lock_after_bytes)
+    root_fd = execution_ledger._open_private_root(fixed_root)
+    try:
+        selected_image = after_images[phase]
+        execution_ledger._publish_journaled_state_artifacts(
+            root_fd,
+            f"{execution_ledger._namespace(str(headers[phase]['experiment_generation']), phase)}.json",
+            history_payload=selected_image[f"{phase}_history_raw_bytes"],
+            snapshot_payload=selected_image[f"{phase}_raw_bytes"],
+            head_payload=selected_image[f"{phase}_head_raw_bytes"],
+            before_state=selected_before,
+        )
+    finally:
+        os.close(root_fd)
+    other = "screen" if phase == "canary" else "canary"
+    current_other = _e4_live_ledger_image(
+        fixed_root=fixed_root, header=headers[other], phase=other
+    )
+    for suffix in ("header_raw_bytes", "history_raw_bytes", "raw_bytes", "head_raw_bytes"):
+        if current_other[f"{other}_{suffix}"] != before_images[other][f"{other}_{suffix}"]:
+            raise AuthorityDeploymentError("e4 non-selected ledger changed")
+    _atomic_private_write(
+        fixed_root / "authority-execution-state.json", active_after_bytes
+    )
+    journal = fixed_root / ".e4-dual-ledger-transition"
+    payloads = {
+        "core.json": core_bytes,
+        "prepare-record.json": _canonical(
+            {"expected_previous_head": active["current_external_monotonic_head"], **dict(prepare)}
+        ),
+        "final-candidate.json": _canonical(candidate),
+        "lock-before.bin": lock_bytes,
+        "lock-after.bin": lock_after_bytes,
+        "active-state-after.bin": active_after_bytes,
+    }
+    for item in ("canary", "screen"):
+        payloads.update(
+            {
+                f"{item}-header-before.bin": before_images[item][f"{item}_header_raw_bytes"],
+                f"{item}-snapshot-before.bin": before_images[item][f"{item}_raw_bytes"],
+                f"{item}-history-before.bin": before_images[item][f"{item}_history_raw_bytes"],
+                f"{item}-head-before.bin": before_images[item][f"{item}_head_raw_bytes"],
+                f"{item}-header-after.bin": after_images[item][f"{item}_header_raw_bytes"],
+                f"{item}-snapshot-after.bin": after_images[item][f"{item}_raw_bytes"],
+                f"{item}-history-after.bin": after_images[item][f"{item}_history_raw_bytes"],
+                f"{item}-head-after.bin": after_images[item][f"{item}_head_raw_bytes"],
+            }
+        )
+    for name, payload in payloads.items():
+        _atomic_private_write(journal / name, payload)
+    status = {
+        "authority_expected_previous_head": active["current_external_monotonic_head"],
+        "authority_prepare_record_digest": prepare["authority_prepare_record_digest"],
+        "authority_prepare_token_digest": prepare["prepare_token_digest"],
+        "authority_reserved_next_head": reserved,
+        "candidate_digest": candidate["candidate_digest"],
+        "core_digest": _digest(core_bytes),
+        "fixed_root_binding_digest": binding["self_digest"],
+        "journal_state": "finalized",
+        "prepare_attempted": True,
+        "publication_bitmap": {
+            "lock": True, "canary_header": True, "canary_history": True,
+            "canary_snapshot": True, "canary_head": True, "screen_header": True,
+            "screen_history": True, "screen_snapshot": True, "screen_head": True,
+            "permit_marker": permit_marker_bytes is not None,
+            "active_state": True,
+        },
+        "record_type": "stage_d_e4_dual_ledger_transition_journal_v1",
+        "schema_version": 1,
+        "self_digest": "",
+        "task12_packet_digest": packet["self_digest"],
+        "transition_kind": transition_kind,
+    }
+    _write_initial_journal(journal / "journal.json", status)
+    _verify_current_e4_external_execution_anchor(
+        fixed_root=fixed_root, context=context, authority=authority
+    )
+    return active_after
+
+
 def _commit_e4_dual_ledger_transition(
     *,
     fixed_root: Path,
@@ -1795,11 +2206,11 @@ def _commit_e4_dual_ledger_transition(
     permit_marker_bytes: bytes | None,
 ) -> dict[str, object]:
     if (
-        transition_kind != "initial-release"
+        transition_kind not in _E4_DUAL_TRANSITIONS
         or type(proposed_after_business) is not dict
-        or any(value is not None for value in (
+        or (transition_kind == "initial-release" and any(value is not None for value in (
             first_reservation_intent_bytes, permit_envelope_bytes, permit_marker_bytes
-        ))
+        )))
     ):
         raise AuthorityDeploymentError("e4 dual-ledger transition input is invalid")
     context = _validate_task12_release_inputs(fixed_root)
@@ -1809,8 +2220,19 @@ def _commit_e4_dual_ledger_transition(
         raise AuthorityDeploymentError("external completion Authority is unavailable") from error
     if type(authority) is not ExternalCompletionAuthority:
         raise AuthorityDeploymentError("external completion Authority type is invalid")
-    return _initial_release_transaction(
-        fixed_root=fixed_root, context=context, authority=authority
+    if transition_kind == "initial-release":
+        return _initial_release_transaction(
+            fixed_root=fixed_root, context=context, authority=authority
+        )
+    return _e4_dual_continuation_transaction(
+        fixed_root=fixed_root,
+        context=context,
+        authority=authority,
+        transition_kind=transition_kind,
+        proposed_after_business=proposed_after_business,
+        first_reservation_intent_bytes=first_reservation_intent_bytes,
+        permit_envelope_bytes=permit_envelope_bytes,
+        permit_marker_bytes=permit_marker_bytes,
     )
 
 
@@ -1828,17 +2250,29 @@ def _commit_e4_dual_ledger_transition_for_test(
     if (
         allow_test_seam is not True
         or type(authority) is not _TestCompletionAuthority
-        or transition_kind != "initial-release"
+        or transition_kind not in _E4_DUAL_TRANSITIONS
         or type(proposed_after_business) is not dict
-        or any(value is not None for value in (
+        or (transition_kind == "initial-release" and any(value is not None for value in (
             first_reservation_intent_bytes, permit_envelope_bytes, permit_marker_bytes
-        ))
+        )))
     ):
         raise AuthorityDeploymentError("e4 dual-ledger transition test seam is invalid")
-    return _initial_release_transaction(
+    context = _validate_task12_release_inputs(fixed_root)
+    if transition_kind == "initial-release":
+        return _initial_release_transaction(
+            fixed_root=fixed_root,
+            context=context,
+            authority=authority,
+        )
+    return _e4_dual_continuation_transaction(
         fixed_root=fixed_root,
-        context=_validate_task12_release_inputs(fixed_root),
+        context=context,
         authority=authority,
+        transition_kind=transition_kind,
+        proposed_after_business=proposed_after_business,
+        first_reservation_intent_bytes=first_reservation_intent_bytes,
+        permit_envelope_bytes=permit_envelope_bytes,
+        permit_marker_bytes=permit_marker_bytes,
     )
 
 
@@ -3771,16 +4205,82 @@ def _commit_authority_ledger_transition(
         raise AuthorityDeploymentError("active Authority execution state is unavailable") from error
     if type(state_value) is not dict:
         raise AuthorityDeploymentError("active Authority execution state is invalid")
-    binding = {key: state_value.get(key) for key in _PRODUCTION_BINDING_FIELDS}
     if state_value.get("record_type") == "stage_d_authority_execution_state_v2":
         phase_binding = {
             key: state_value.get(key) for key in _E4_EXECUTION_STATE_V2_BINDING_FIELDS
         }
-        validate_e4_authority_execution_state_v2(
+        active = validate_e4_authority_execution_state_v2(
             state_value, expected_binding=phase_binding
         )
-    else:
-        validate_authority_execution_state(state_value, expected_binding=binding)
+        if authorization_phase != active["selected_phase"]:
+            raise AuthorityDeploymentError("e4 selected ledger phase drifted")
+        current = load_execution_ledger(
+            root=Path(ledger_root),
+            experiment_generation=experiment_generation,
+            authorization_phase=authorization_phase,
+        )
+        proposed = json.loads(json.dumps(current))
+        mutate(proposed)
+        proposed["revision"] = int(current["revision"]) + 1
+        proposed["previous_revision_digest"] = current["self_digest"]
+        proposed["self_digest"] = ""
+        from . import execution_ledger
+
+        proposed["self_digest"] = execution_ledger._self_digest(proposed)
+        proposed = execution_ledger._validate_state(proposed)
+        business = {field: active[field] for field in _E4_DUAL_BUSINESS_FIELDS}
+        business.update(
+            transition_kind=transition_kind,
+            state_revision=int(active["state_revision"]) + 1,
+            lock_after_revision=int(active["lock_after_revision"]) + 1,
+            **{
+                f"{authorization_phase}_ledger_revision": proposed["revision"],
+                f"{authorization_phase}_conservative_model_call_count": proposed[
+                    "conservative_model_call_count"
+                ],
+                f"{authorization_phase}_phase_state": proposed["phase_state"],
+            },
+        )
+        if transition_kind in {"reserve_attempt", "reserve_first_e4_attempt"}:
+            if not proposed["attempts"]:
+                raise AuthorityDeploymentError("e4 reservation produced no attempt")
+            latest = proposed["attempts"][-1]
+            business.update(
+                attempt_ordinal=latest["attempt_ordinal"],
+                evidence_root_digest=latest["evidence_root_digest"],
+                receipt_digest=None,
+            )
+        elif transition_kind == "commit_attempt":
+            business["receipt_digest"] = receipt_digest
+        elif transition_kind == "close_execution_phase":
+            business.update(
+                attempt_ordinal=None,
+                evidence_root_digest=None,
+                receipt_digest=None,
+            )
+            if authorization_phase == "canary":
+                business["canary_finalized"] = True
+        token = _E4_PENDING_LEDGER_AFTER.set(
+            {"phase": authorization_phase, "state": proposed}
+        )
+        try:
+            _commit_e4_dual_ledger_transition(
+                fixed_root=Path(lock_root),
+                transition_kind=transition_kind,
+                proposed_after_business=business,
+                first_reservation_intent_bytes=None,
+                permit_envelope_bytes=None,
+                permit_marker_bytes=None,
+            )
+        finally:
+            _E4_PENDING_LEDGER_AFTER.reset(token)
+        return load_execution_ledger(
+            root=Path(ledger_root),
+            experiment_generation=experiment_generation,
+            authorization_phase=authorization_phase,
+        )
+    binding = {key: state_value.get(key) for key in _PRODUCTION_BINDING_FIELDS}
+    validate_authority_execution_state(state_value, expected_binding=binding)
     _commit_production_authority_transaction(
         lock_root=Path(lock_root), ledger_root=Path(ledger_root), binding=binding,
         transition_kind=transition_kind,

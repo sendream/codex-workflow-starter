@@ -298,6 +298,380 @@ def _self_digest(value: Mapping[str, object]) -> str:
 
 
 class Task12InitialReleaseTests(unittest.TestCase):
+    def test_all_eight_transitions_preserve_full_v2_and_nonselected_ledger(self) -> None:
+        observed: list[str] = []
+        digest = lambda text: "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
+
+        def exercise_chain(release, authority, fixed_root, *, orphan: bool) -> None:
+            release()
+
+            def active() -> dict[str, object]:
+                return json.loads(
+                    (fixed_root / "authority-execution-state.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+
+            def ledger(phase: str) -> dict[str, object]:
+                return execution_ledger.load_execution_ledger(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase=phase,
+                )
+
+            def reserve_mutation(tag: str, *, reuse_permit: bool = False):
+                permit_digest = digest(f"permit-{tag}")
+                evidence_digest = digest(f"evidence-{tag}")
+
+                def mutate(state: dict[str, object]) -> None:
+                    if not reuse_permit:
+                        state["permit_digest"] = permit_digest
+                    actual_permit = state["permit_digest"]
+                    ordinal = len(state["attempts"]) + 1
+                    slot = state["schedule_slots"][ordinal - 1]
+                    state["attempts"].append(
+                        {
+                            "attempt_ordinal": ordinal,
+                            "slot_id": slot,
+                            "permit_digest": actual_permit,
+                            "evidence_root_digest": evidence_digest,
+                            "replacement_of": None,
+                            "state": "reserved",
+                            "invocation_started": None,
+                            "popen_attempted": None,
+                            "outcome": None,
+                            "failure_stage": None,
+                            "proof_digest": None,
+                            "receipt_digest": None,
+                            "diagnostic_digest": None,
+                            **execution_ledger._current_worker_lease(),
+                            "recovery_epoch": None,
+                        }
+                    )
+                    state["attempt_record_count"] = len(state["attempts"])
+                    state["next_attempt_ordinal"] = ordinal + 1
+
+                return mutate, permit_digest, evidence_digest
+
+            def perform(
+                kind: str,
+                *,
+                phase: str,
+                mutate,
+                business_mutate,
+                intent: bytes | None = None,
+                envelope: bytes | None = None,
+                marker: bytes | None = None,
+                record: bool = True,
+            ) -> dict[str, object]:
+                before_active = active()
+                before_state = ledger(phase)
+                other = "screen" if phase == "canary" else "canary"
+                other_name = (
+                    execution_ledger._namespace(
+                        "ghb-stage-d-g10-gpt-5p6-sol-high-e4", other
+                    )
+                    + ".json"
+                )
+                nonselected_before = (fixed_root / other_name).read_bytes()
+                proposed = json.loads(json.dumps(before_state))
+                mutate(proposed)
+                proposed["revision"] = int(before_state["revision"]) + 1
+                proposed["previous_revision_digest"] = before_state["self_digest"]
+                proposed["self_digest"] = ""
+                proposed["self_digest"] = execution_ledger._self_digest(proposed)
+                proposed = execution_ledger._validate_state(proposed)
+                business = {field: before_active[field] for field in BUSINESS_FIELDS}
+                business.update(
+                    transition_kind=kind,
+                    state_revision=int(before_active["state_revision"]) + 1,
+                    lock_after_revision=int(before_active["lock_after_revision"]) + 1,
+                    **{
+                        f"{phase}_ledger_revision": proposed["revision"],
+                        f"{phase}_conservative_model_call_count": proposed[
+                            "conservative_model_call_count"
+                        ],
+                        f"{phase}_phase_state": proposed["phase_state"],
+                    },
+                )
+                business_mutate(business, proposed)
+                previous_head = authority.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+                prepare_before = authority.prepare_calls
+                commit_before = authority.commit_calls
+                pending = authority_deployment._E4_PENDING_LEDGER_AFTER.set(
+                    {"phase": phase, "state": proposed}
+                )
+                try:
+                    after_active = authority_deployment._commit_e4_dual_ledger_transition_for_test(
+                        fixed_root=fixed_root,
+                        transition_kind=kind,
+                        proposed_after_business=business,
+                        first_reservation_intent_bytes=intent,
+                        permit_envelope_bytes=envelope,
+                        permit_marker_bytes=marker,
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+                finally:
+                    authority_deployment._E4_PENDING_LEDGER_AFTER.reset(pending)
+                self.assertEqual(len(after_active), 46)
+                self.assertEqual((fixed_root / other_name).read_bytes(), nonselected_before)
+                self.assertNotEqual(
+                    after_active["current_external_monotonic_head"], previous_head
+                )
+                self.assertEqual(authority.prepare_calls - prepare_before, 1)
+                self.assertEqual(authority.commit_calls - commit_before, 1)
+                self.assertEqual(
+                    after_active["state_revision"] - before_active["state_revision"], 1
+                )
+                self.assertEqual(ledger(phase)["revision"] - before_state["revision"], 1)
+                if record:
+                    observed.append(kind)
+                return after_active
+
+            def perform_public(
+                kind: str,
+                *,
+                phase: str,
+                invoke,
+                record: bool = True,
+            ) -> dict[str, object]:
+                before_active = active()
+                before_state = ledger(phase)
+                other = "screen" if phase == "canary" else "canary"
+                other_name = (
+                    execution_ledger._namespace(
+                        "ghb-stage-d-g10-gpt-5p6-sol-high-e4", other
+                    )
+                    + ".json"
+                )
+                nonselected_before = (fixed_root / other_name).read_bytes()
+                previous_head = authority.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+                prepare_before = authority.prepare_calls
+                commit_before = authority.commit_calls
+
+                def test_owner(**values):
+                    return authority_deployment._commit_e4_dual_ledger_transition_for_test(
+                        **values, authority=authority, allow_test_seam=True
+                    )
+
+                with mock.patch.object(
+                    authority_deployment,
+                    "_commit_e4_dual_ledger_transition",
+                    side_effect=test_owner,
+                ) as owner:
+                    invoke()
+                self.assertEqual(owner.call_count, 1)
+                self.assertEqual(owner.call_args.kwargs["transition_kind"], kind)
+                after_active = active()
+                self.assertEqual(len(after_active), 46)
+                self.assertEqual((fixed_root / other_name).read_bytes(), nonselected_before)
+                self.assertNotEqual(
+                    after_active["current_external_monotonic_head"], previous_head
+                )
+                self.assertEqual(authority.prepare_calls - prepare_before, 1)
+                self.assertEqual(authority.commit_calls - commit_before, 1)
+                self.assertEqual(
+                    after_active["state_revision"] - before_active["state_revision"], 1
+                )
+                self.assertEqual(ledger(phase)["revision"] - before_state["revision"], 1)
+                if record:
+                    observed.append(kind)
+                return after_active
+
+            def first_reserve(phase: str, tag: str, *, record: bool = True) -> None:
+                mutate, permit_digest, evidence_digest = reserve_mutation(tag)
+                intent = ("intent-" + tag).encode("ascii")
+                envelope = ("envelope-" + tag).encode("ascii")
+                marker = ("marker-" + tag).encode("ascii")
+
+                def business(value, _state) -> None:
+                    value.update(
+                        attempt_ordinal=1,
+                        evidence_root_digest=evidence_digest,
+                        first_reservation_intent_digest=digest("intent-" + tag),
+                        issue_event_digest=digest("issue-" + tag),
+                        permit_consume_marker_self_digest=digest("marker-" + tag),
+                        permit_digest=permit_digest,
+                        receipt_digest=None,
+                    )
+
+                perform(
+                    "reserve_first_e4_attempt",
+                    phase=phase,
+                    mutate=mutate,
+                    business_mutate=business,
+                    intent=intent,
+                    envelope=envelope,
+                    marker=marker,
+                    record=record,
+                )
+
+            def mark(phase: str, *, record: bool = True) -> None:
+                def mutate(state) -> None:
+                    state["attempts"][-1]["invocation_started"] = True
+                    state["conservative_model_call_count"] += 1
+                    state["generation_conservative_model_call_count"] += 1
+
+                perform(
+                    "mark_invocation_started",
+                    phase=phase,
+                    mutate=mutate,
+                    business_mutate=lambda _value, _state: None,
+                    record=record,
+                )
+
+            first_reserve("canary", "canary", record=not orphan)
+            if orphan:
+                perform_public(
+                    "mark_invocation_started",
+                    phase="canary",
+                    invoke=lambda: execution_ledger.mark_invocation_started(
+                        root=fixed_root,
+                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                        authorization_phase="canary",
+                        attempt_ordinal=1,
+                    ),
+                    record=False,
+                )
+
+                def recover_public() -> None:
+                    with mock.patch.object(
+                        execution_ledger, "_worker_may_be_active", return_value=False
+                    ):
+                        execution_ledger.recover_orphan_attempt(
+                            root=fixed_root,
+                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                            authorization_phase="canary",
+                            attempt_ordinal=1,
+                        )
+
+                perform_public(
+                    "recover_orphan_attempt",
+                    phase="canary",
+                    invoke=recover_public,
+                )
+                return
+
+            perform_public(
+                "mark_invocation_started",
+                phase="canary",
+                invoke=lambda: execution_ledger.mark_invocation_started(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                ),
+            )
+
+            receipt = digest("canary-receipt")
+
+            def commit(state) -> None:
+                state["attempts"][-1].update(
+                    state="committed",
+                    popen_attempted=True,
+                    outcome="success",
+                    failure_stage=None,
+                    proof_digest=None,
+                    receipt_digest=receipt,
+                    diagnostic_digest=digest("canary-diagnostic"),
+                )
+
+            perform_public(
+                "commit_attempt",
+                phase="canary",
+                invoke=lambda: execution_ledger.commit_attempt(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                    outcome="success",
+                    invocation_started=True,
+                    popen_attempted=True,
+                    failure_stage=None,
+                    proof_digest=None,
+                    receipt_digest=receipt,
+                    diagnostic_digest=digest("canary-diagnostic"),
+                ),
+            )
+            perform_public(
+                "close_execution_phase",
+                phase="canary",
+                invoke=lambda: execution_ledger.close_execution_phase(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                ),
+            )
+            screen_before_handoff = ledger("screen")
+            perform_public(
+                "handoff_canary_to_screen",
+                phase="screen",
+                invoke=lambda: execution_ledger.handoff_canary_to_screen(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    screen_schedule_slots=tuple(screen_before_handoff["schedule_slots"]),
+                    screen_schedule_digest=screen_before_handoff["schedule_digest"],
+                ),
+            )
+            perform_public(
+                "open_execution_phase",
+                phase="screen",
+                invoke=lambda: execution_ledger.open_execution_phase(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="screen",
+                ),
+            )
+            first_reserve("screen", "screen", record=False)
+            evidence = digest("evidence-screen-bound")
+            screen_state = ledger("screen")
+            perform_public(
+                "reserve_attempt",
+                phase="screen",
+                invoke=lambda: execution_ledger.reserve_attempt(
+                    root=fixed_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="screen",
+                    slot_id=screen_state["schedule_slots"][1],
+                    permit_digest=screen_state["permit_digest"],
+                    evidence_root_digest=evidence,
+                ),
+            )
+
+        effects = _Effects()
+        self.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=effects,
+            exercise=lambda release, authority, root: exercise_chain(
+                release, authority, root, orphan=False
+            ),
+        )
+        self.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=effects,
+            exercise=lambda release, authority, root: exercise_chain(
+                release, authority, root, orphan=True
+            ),
+        )
+        self.assertEqual(
+            observed,
+            [
+                "reserve_first_e4_attempt",
+                "mark_invocation_started",
+                "commit_attempt",
+                "close_execution_phase",
+                "handoff_canary_to_screen",
+                "open_execution_phase",
+                "reserve_attempt",
+                "recover_orphan_attempt",
+            ],
+        )
+
     def fixed_root_pin_mutations(self):
         def absent(provider, _private_provider) -> None:
             with tempfile.TemporaryDirectory() as raw, mock.patch.object(

@@ -1521,6 +1521,117 @@ def handoff_canary_to_screen(
         experiment_generation=experiment_generation,
         authorization_phase="canary",
     )
+    try:
+        active_value = json.loads(
+            (selected_root / "authority-execution-state.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        active_value = None
+    if (
+        type(active_value) is dict
+        and active_value.get("record_type") == "stage_d_authority_execution_state_v2"
+    ):
+        from . import authority_deployment
+
+        if (
+            canary_before["phase_state"] != "closed"
+            or any(item["state"] != "committed" for item in canary_before["attempts"])
+        ):
+            raise ExecutionLedgerError("Canary cannot hand off to Screen")
+        active_binding = {
+            key: active_value[key]
+            for key in authority_deployment._E4_EXECUTION_STATE_V2_BINDING_FIELDS
+            if key in active_value
+        }
+        try:
+            active = authority_deployment.validate_e4_authority_execution_state_v2(
+                active_value, expected_binding=active_binding
+            )
+        except ValueError as error:
+            raise ExecutionLedgerError("Canary-to-Screen active v2 is invalid") from error
+        if active["selected_phase"] != "canary":
+            raise ExecutionLedgerError("Canary-to-Screen active v2 phase drifted")
+        screen_before = load_execution_ledger(
+            root=selected_root,
+            experiment_generation=experiment_generation,
+            authorization_phase="screen",
+        )
+        if (
+            screen_before["phase_state"] != "unopened"
+            or tuple(screen_before["schedule_slots"]) != screen_schedule_slots
+            or screen_before["schedule_digest"] != screen_schedule_digest
+        ):
+            raise ExecutionLedgerError("Screen handoff ledger binding drifted")
+        proposed_screen = json.loads(json.dumps(screen_before))
+        proposed_screen.update(
+            dormant_only=False,
+            external_monotonic_head_digest=active[
+                "current_external_monotonic_head"
+            ],
+            previous_revision_digest=screen_before["self_digest"],
+            revision=int(screen_before["revision"]) + 1,
+            self_digest="",
+        )
+        proposed_screen["self_digest"] = _self_digest(proposed_screen)
+        proposed_screen = _validate_state(proposed_screen)
+        business = {
+            field: active[field]
+            for field in authority_deployment._E4_DUAL_BUSINESS_FIELDS
+        }
+        business.update(
+            attempt_ordinal=None,
+            canary_finalized=True,
+            evidence_root_digest=None,
+            first_reservation_intent_digest=None,
+            generation_call_count_before_phase=canary_before[
+                "conservative_model_call_count"
+            ],
+            issue_event_digest=None,
+            lock_after_revision=int(active["lock_after_revision"]) + 1,
+            permit_consume_marker_self_digest=None,
+            permit_digest=None,
+            receipt_digest=None,
+            screen_conservative_model_call_count=proposed_screen[
+                "conservative_model_call_count"
+            ],
+            screen_ledger_revision=proposed_screen["revision"],
+            screen_phase_state=proposed_screen["phase_state"],
+            selected_phase="screen",
+            state_revision=int(active["state_revision"]) + 1,
+            transition_kind="handoff_canary_to_screen",
+        )
+        token = authority_deployment._E4_PENDING_LEDGER_AFTER.set(
+            {"phase": "screen", "state": proposed_screen}
+        )
+        try:
+            authority_deployment._commit_e4_dual_ledger_transition(
+                fixed_root=selected_root,
+                transition_kind="handoff_canary_to_screen",
+                proposed_after_business=business,
+                first_reservation_intent_bytes=None,
+                permit_envelope_bytes=None,
+                permit_marker_bytes=None,
+            )
+        except (OSError, TypeError, ValueError) as error:
+            raise ExecutionLedgerError(
+                "Canary-to-Screen handoff failed closed"
+            ) from error
+        finally:
+            authority_deployment._E4_PENDING_LEDGER_AFTER.reset(token)
+        return {
+            "canary": load_execution_ledger(
+                root=selected_root,
+                experiment_generation=experiment_generation,
+                authorization_phase="canary",
+            ),
+            "screen": load_execution_ledger(
+                root=selected_root,
+                experiment_generation=experiment_generation,
+                authorization_phase="screen",
+            ),
+        }
     if canary_before["phase_state"] not in {"open", "closed"} or any(
         item["state"] != "committed" for item in canary_before["attempts"]
     ):
@@ -1574,6 +1685,154 @@ def close_execution_phase(*, root: Path | None, experiment_generation: str, auth
         authorization_phase=authorization_phase, mutate=mutate,
         authority_transition_kind="close_execution_phase",
     )
+
+
+def _reserve_first_e4_attempt_full_v2(
+    *,
+    phase_permit: E4PhasePermit,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+    intent_payload: bytes,
+    authority: object | None,
+    test_seam: bool,
+) -> dict[str, object]:
+    from . import authority_deployment
+
+    try:
+        active_raw = json.loads(
+            (lock_root / "authority-execution-state.json").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ExecutionLedgerError("first e4 reservation active v2 is unavailable") from error
+    if type(active_raw) is not dict:
+        raise ExecutionLedgerError("first e4 reservation active v2 is invalid")
+    binding = {
+        key: active_raw[key]
+        for key in authority_deployment._E4_EXECUTION_STATE_V2_BINDING_FIELDS
+        if key in active_raw
+    }
+    try:
+        active = authority_deployment.validate_e4_authority_execution_state_v2(
+            active_raw, expected_binding=binding
+        )
+    except ValueError as error:
+        raise ExecutionLedgerError("first e4 reservation active v2 is invalid") from error
+    snapshot = phase_permit._snapshot
+    envelope = dict(snapshot["envelope"])
+    body = dict(envelope["signed_body"])
+    phase = str(body["authorization_phase"])
+    if (
+        phase != active["selected_phase"]
+        or body["authority_current_head"] != active["current_external_monotonic_head"]
+    ):
+        raise ExecutionLedgerError("first e4 reservation active v2 binding drifted")
+    before = load_execution_ledger(
+        root=ledger_root,
+        experiment_generation=str(body["experiment_generation"]),
+        authorization_phase=phase,
+    )
+    if before["permit_digest"] is not None or before["attempts"]:
+        raise ExecutionLedgerError("first e4 reservation active v2 is already consumed")
+    proposed = json.loads(json.dumps(before))
+    proposed["permit_digest"] = phase_permit._permit_digest
+    proposed["attempts"].append(
+        {
+            "attempt_ordinal": 1,
+            "slot_id": slot_id,
+            "permit_digest": phase_permit._permit_digest,
+            "evidence_root_digest": evidence_root_digest,
+            "replacement_of": None,
+            "state": "reserved",
+            "invocation_started": None,
+            "popen_attempted": None,
+            "outcome": None,
+            "failure_stage": None,
+            "proof_digest": None,
+            "receipt_digest": None,
+            "diagnostic_digest": None,
+            **_current_worker_lease(),
+            "recovery_epoch": None,
+        }
+    )
+    proposed["attempt_record_count"] = 1
+    proposed["next_attempt_ordinal"] = 2
+    proposed["revision"] = int(before["revision"]) + 1
+    proposed["previous_revision_digest"] = before["self_digest"]
+    proposed["self_digest"] = ""
+    proposed["self_digest"] = _self_digest(proposed)
+    proposed = _validate_state(proposed)
+    intent_digest = "sha256:" + hashlib.sha256(intent_payload).hexdigest()
+    marker: dict[str, object] = {
+        "first_reservation_intent_digest": intent_digest,
+        "issue_event_digest": envelope["issue_event_digest"],
+        "permit_digest": phase_permit._permit_digest,
+        "record_type": "stage_d_e4_phase_permit_consume_marker_v2",
+        "schema_version": 2,
+        "self_digest": "",
+        "status": "consumed-before-authority-commit",
+    }
+    marker["self_digest"] = _self_digest(marker)
+    marker_payload = _canonical(marker)
+    business = {
+        field: active[field] for field in authority_deployment._E4_DUAL_BUSINESS_FIELDS
+    }
+    business.update(
+        transition_kind="reserve_first_e4_attempt",
+        state_revision=int(active["state_revision"]) + 1,
+        lock_after_revision=int(active["lock_after_revision"]) + 1,
+        attempt_ordinal=1,
+        evidence_root_digest=evidence_root_digest,
+        first_reservation_intent_digest=intent_digest,
+        issue_event_digest=envelope["issue_event_digest"],
+        permit_consume_marker_self_digest=marker["self_digest"],
+        permit_digest=phase_permit._permit_digest,
+        receipt_digest=None,
+        **{
+            f"{phase}_ledger_revision": proposed["revision"],
+            f"{phase}_conservative_model_call_count": proposed[
+                "conservative_model_call_count"
+            ],
+            f"{phase}_phase_state": proposed["phase_state"],
+        },
+    )
+    pending = authority_deployment._E4_PENDING_LEDGER_AFTER.set(
+        {"phase": phase, "state": proposed}
+    )
+    try:
+        if test_seam:
+            result = authority_deployment._commit_e4_dual_ledger_transition_for_test(
+                fixed_root=lock_root,
+                transition_kind="reserve_first_e4_attempt",
+                proposed_after_business=business,
+                first_reservation_intent_bytes=intent_payload,
+                permit_envelope_bytes=phase_permit._canonical_envelope_bytes,
+                permit_marker_bytes=marker_payload,
+                authority=authority,
+                allow_test_seam=True,
+            )
+        else:
+            result = authority_deployment._commit_e4_dual_ledger_transition(
+                fixed_root=lock_root,
+                transition_kind="reserve_first_e4_attempt",
+                proposed_after_business=business,
+                first_reservation_intent_bytes=intent_payload,
+                permit_envelope_bytes=phase_permit._canonical_envelope_bytes,
+                permit_marker_bytes=marker_payload,
+            )
+    except (OSError, TypeError, ValueError) as error:
+        raise ExecutionLedgerError("first e4 reservation dual owner failed") from error
+    finally:
+        authority_deployment._E4_PENDING_LEDGER_AFTER.reset(pending)
+    final = load_execution_ledger(
+        root=ledger_root,
+        experiment_generation=str(body["experiment_generation"]),
+        authorization_phase=phase,
+    )
+    reserved = dict(final["attempts"][0])
+    reserved["history_proof_digest"] = result["transition_core_digest"]
+    return reserved
 
 
 def _reserve_first_e4_attempt(
@@ -1720,6 +1979,26 @@ def _reserve_first_e4_attempt(
     finally:
         os.close(root_fd)
     _e4_first_reservation_failpoint("intent-persisted")
+    try:
+        active_value = json.loads(
+            (lock_root / "authority-execution-state.json").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        active_value = None
+    if (
+        type(active_value) is dict
+        and active_value.get("record_type") == "stage_d_authority_execution_state_v2"
+    ):
+        return _reserve_first_e4_attempt_full_v2(
+            phase_permit=phase_permit,
+            lock_root=lock_root,
+            ledger_root=ledger_root,
+            slot_id=slot_id,
+            evidence_root_digest=evidence_root_digest,
+            intent_payload=intent_payload,
+            authority=test_authority,
+            test_seam=test_seam,
+        )
     authority = test_authority if test_seam else _FixedE4FirstReservationAuthority()
     candidate_payload: bytes | None = None
     journal_payload: bytes | None = None
@@ -2004,7 +2283,7 @@ def _reserve_first_e4_attempt(
                     "ledger_history": True,
                     "ledger_snapshot": True,
                     "lock": True,
-                    "marker": True,
+                    "permit_marker": True,
                 },
                 self_digest="",
             )
@@ -2016,10 +2295,25 @@ def _reserve_first_e4_attempt(
         finally:
             os.close(root_fd)
         _e4_first_reservation_failpoint("journal-finalized")
+        history_journal = dict(journal)
+        history_journal["publication_bitmap"] = {
+            "active_state": True,
+            "ledger_head": True,
+            "ledger_history": True,
+            "ledger_snapshot": True,
+            "lock": True,
+            "marker": True,
+        }
+        history_journal["self_digest"] = ""
+        history_body = dict(history_journal)
+        history_body.pop("self_digest")
+        history_journal["self_digest"] = "sha256:" + hashlib.sha256(
+            _canonical(history_body)
+        ).hexdigest()
         history = authority.verify_e4_first_reservation_history({
             "canonical_candidate": base64.b64encode(candidate_payload).decode("ascii"),
             "canonical_envelope": base64.b64encode(phase_permit._canonical_envelope_bytes).decode("ascii"),
-            "canonical_journal": base64.b64encode(journal_payload).decode("ascii"),
+            "canonical_journal": base64.b64encode(_canonical(history_journal)).decode("ascii"),
             "operation": "verify_e4_first_reservation_history",
             "protocol": "stage-d-e4-phase-permit-wire-v1",
         })

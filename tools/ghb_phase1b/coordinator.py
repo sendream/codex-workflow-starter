@@ -62,6 +62,19 @@ from .transport_canary import (
 )
 from .manifest import ManifestError, validate_historical_e3_manifest_v1
 from .generation_contract import E3_SOL_HIGH_GENERATION
+from .generation_contract import E4_SOL_HIGH_GENERATION
+from .authority_deployment import (
+    AuthorityDeploymentError,
+    E4PhasePermit,
+    _TestCompletionAuthority,
+    _verify_current_e4_external_execution_anchor_for_test,
+    verify_current_e4_external_execution_anchor,
+)
+from .generation_termination import (
+    GenerationTerminationError,
+    _configured_e4_fixed_root_for_test,
+    configured_e4_fixed_root,
+)
 from .external_execution_lock import (
     assert_generation_execution_allowed,
     callback_free_generation,
@@ -82,14 +95,78 @@ def reserve_e4_first_attempt(
 ) -> dict[str, object]:
     """Pass ordinal one through authorization and the live boundary in order."""
 
+    assert_generation_execution_allowed(E4_SOL_HIGH_GENERATION)
     sealed = validate_e4_first_reservation_permit(phase_permit)
-    return reserve_first_e4_attempt(
-        phase_permit=sealed,  # type: ignore[arg-type]
-        lock_root=lock_root,
-        ledger_root=ledger_root,
-        slot_id=slot_id,
-        evidence_root_digest=evidence_root_digest,
-    )
+    try:
+        fixed_root = configured_e4_fixed_root()
+        _validate_e4_reservation_roots(
+            fixed_root=fixed_root, lock_root=lock_root, ledger_root=ledger_root
+        )
+        verify_current_e4_external_execution_anchor(fixed_root=fixed_root)
+        return reserve_first_e4_attempt(
+            phase_permit=sealed,  # type: ignore[arg-type]
+            lock_root=fixed_root,
+            ledger_root=fixed_root,
+            slot_id=slot_id,
+            evidence_root_digest=evidence_root_digest,
+        )
+    except (AuthorityDeploymentError, ExecutionLedgerError, GenerationTerminationError, OSError) as error:
+        raise CoordinatorError("e4 first reservation failed closed") from error
+
+
+def _validate_e4_reservation_roots(
+    *, fixed_root: Path, lock_root: Path, ledger_root: Path
+) -> None:
+    if any(type(root) is not type(Path(".")) for root in (fixed_root, lock_root, ledger_root)):
+        raise CoordinatorError("e4 reservation roots are invalid")
+    try:
+        fixed = fixed_root.resolve(strict=True)
+        lock = lock_root.resolve(strict=True)
+        ledger = ledger_root.resolve(strict=True)
+        stats = tuple(root.stat() for root in (fixed, lock, ledger))
+    except OSError as error:
+        raise CoordinatorError("e4 reservation roots are unavailable") from error
+    identities = {(item.st_dev, item.st_ino) for item in stats}
+    if fixed != lock or fixed != ledger or len(identities) != 1:
+        raise CoordinatorError("e4 reservation roots do not match the configured root")
+
+
+def _reserve_e4_first_attempt_for_test(
+    *,
+    phase_permit: object,
+    lock_root: Path,
+    ledger_root: Path,
+    slot_id: str,
+    evidence_root_digest: str,
+    authority: _TestCompletionAuthority,
+    allow_test_seam: object,
+) -> dict[str, object]:
+    if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
+        raise CoordinatorError("e4 coordinator test seam is invalid")
+    sealed = validate_e4_first_reservation_permit(phase_permit)
+    try:
+        fixed_root = _configured_e4_fixed_root_for_test(
+            fixed_root=lock_root, allow_test_seam=True
+        )
+        _validate_e4_reservation_roots(
+            fixed_root=fixed_root, lock_root=lock_root, ledger_root=ledger_root
+        )
+        _verify_current_e4_external_execution_anchor_for_test(
+            fixed_root=fixed_root, authority=authority, allow_test_seam=True
+        )
+        from .execution_ledger import _reserve_first_e4_attempt_for_test
+
+        return _reserve_first_e4_attempt_for_test(
+            phase_permit=sealed,  # type: ignore[arg-type]
+            lock_root=fixed_root,
+            ledger_root=fixed_root,
+            slot_id=slot_id,
+            evidence_root_digest=evidence_root_digest,
+            authority=authority,
+            allow_test_seam=True,
+        )
+    except (AuthorityDeploymentError, ExecutionLedgerError, GenerationTerminationError, OSError) as error:
+        raise CoordinatorError("e4 first reservation failed closed") from error
 
 
 FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
