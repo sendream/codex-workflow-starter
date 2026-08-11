@@ -26,8 +26,9 @@
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
   Task8.8–11 chain. First plan review found `0/3/0`; the amendment locks no-argument fixed-root pin/provider, real
-  authorization→boundary→coordinator production chain, private full-transaction fake seam and true pre-edit P01–P08
-  RED. Exact ceiling remains 8 production/9 tests.
+  live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
+  and true pre-edit P01–P08 RED；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
+  不是调用方向。Exact ceiling remains 8 production/9 tests.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；

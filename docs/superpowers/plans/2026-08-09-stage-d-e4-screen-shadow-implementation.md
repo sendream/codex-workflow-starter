@@ -2197,9 +2197,11 @@ identities remain historical/non-authorizing after this task changes any protoco
   with independent Canary/Screen conservative counts;
 - the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,
   close, handoff and open;
-- exact connected `issue_e4_first_reservation_permit` → `authorize_e4_first_reservation` →
-  `reserve_e4_first_attempt` production chain; each seam independently obtains the pinned root and verifies current
-  anchor before Authority issue/return/reserve, while pure packet validators remain effect-free;
+- exact connected caller stack `authorize_e4_first_reservation` → `issue_e4_first_reservation_permit` →
+  return the exact sealed permit → `reserve_e4_first_attempt`; each seam independently obtains the pinned root and
+  verifies the current anchor before Authority issue/return/reserve, while pure packet validators remain effect-free.
+  The semantic artifact flow authorization-record → boundary-sealed permit → coordinator reservation is not the
+  caller direction;
 - first-reservation marker states are exact and adjacent: `permit-marker-linked` proves only link+bytes while bitmap
   stays false; `marker-directory-fsynced` is the sole durability point; only then bitmap becomes true and state advances
   to `permit-consumed`; Authority commit accepts only that exact state under the same candidate;

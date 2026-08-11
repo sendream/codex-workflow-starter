@@ -20,9 +20,11 @@ or external action. Earlier source/evidence identities are historical/non-author
 
 The successor amendment is load-bearing: Task12 packet has exact 25 fields including `authority_contract_digest`;
 production runtime obtains the sole fixed root from safely pinned `/etc/ghb-stage-d/e4-fixed-root`, never from packet,
-permit, environment or ordinary caller; the real first-reservation chain is
-`issue_e4_first_reservation_permit` → `authorize_e4_first_reservation` → `reserve_e4_first_attempt`, with a fresh fixed
-verifier call at each effect seam. Pure packet validation stays read-only. Local positive tests may use only exact
+permit, environment or ordinary caller; the real first-reservation caller stack is
+`authorize_e4_first_reservation` → `issue_e4_first_reservation_permit` → return the exact sealed permit →
+`reserve_e4_first_attempt`, with a fresh fixed verifier call at each effect seam. The semantic artifact flow
+authorization-record → boundary-sealed permit → coordinator reservation is not the caller direction. Pure packet
+validation stays read-only. Local positive tests may use only exact
 capability-guarded private wrappers and `_TestCompletionAuthority`; process-local Authority installation remains denied.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`

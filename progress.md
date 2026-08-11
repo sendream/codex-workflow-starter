@@ -88,8 +88,9 @@
   null；Task13/15 first reserve是唯一null→signed permit Authority transaction，exact-once且绑定后immutable。
 - Task8.7 plan-fix round3 commit `a26ed4c` review FAIL `0/1/0`：first reserve仍允许caller直接传
   `permit_digest`，未强制sealed permit全binding重验/消费与唯一owner；null/no-journal又未区分唯一
-  first-reserve recovery transitional state。Round4固定exact `E4PhasePermit`、authorization→boundary→coordinator→
-  ledger call order、unique first owner/private capability/bound steady owner、consume-once与exact journal/head recovery。
+  first-reserve recovery transitional state。Round4固定exact `E4PhasePermit`、live-boundary→authorization-issue→
+  sealed-return→coordinator-reserve→ledger caller stack、unique first owner/private capability/bound steady owner、
+  consume-once与exact journal/head recovery；authorization→boundary→coordinator只表示语义产物流。
 - Task8.7 plan-fix round4 commit `83fe20b` review FAIL `0/1/0`：closed permit body/envelope、signer/verifier TCB及
   durable consumption artifact/prefix recovery仍未定义。Final round5固定canonical schemas/domain/full-envelope digest、
   pinned dedicated Authority operations、three-slot readonly `E4PhasePermit`、saved envelope、closed journal/marker、
