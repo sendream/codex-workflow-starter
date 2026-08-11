@@ -30,6 +30,9 @@ _DEFAULT_ROOT_BASE = Path("/var/lib/ghb-stage-d/client-state")
 # permissions.
 _DEFAULT_AUTHORITY_SOCKET = Path("/run/ghb-stage-d/completion-authority.sock")
 _DEFAULT_AUTHORITY_KEY_ID = Path("/etc/ghb-stage-d/completion-authority.key-id")
+_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST = Path(
+    "/etc/ghb-stage-d/completion-authority.task12-packet-digest"
+)
 _DEFAULT_AUTHORITY_SERVICE_UID = Path("/etc/ghb-stage-d/completion-authority.service.uid")
 _DEFAULT_AUTHORITY_SERVICE_GID = Path("/etc/ghb-stage-d/completion-authority.service.gid")
 _DEFAULT_AUTHORITY_CLIENT_UID = Path("/etc/ghb-stage-d/completion-authority.client.uid")
@@ -208,6 +211,7 @@ class ExternalCompletionAuthority:
         expected_client_uid: int | None = None,
         expected_client_gid: int | None = None,
         expected_socket_gid: int | None = None,
+        approved_task12_packet_digest: str | None = None,
     ) -> None:
         self.path = _validate_external_authority_socket(
             _DEFAULT_AUTHORITY_SOCKET if path is None else Path(path),
@@ -225,6 +229,14 @@ class ExternalCompletionAuthority:
         self.expected_client_gid = expected_client_gid
         self.expected_socket_gid = expected_socket_gid
         if (
+            type(approved_task12_packet_digest) is not str
+            or _DIGEST.fullmatch(approved_task12_packet_digest) is None
+        ):
+            raise GenerationTerminationError(
+                "completion authority requires an approved Task12 packet digest"
+            )
+        self.approved_task12_packet_digest = approved_task12_packet_digest
+        if (
             expected_service_uid is None
             or expected_service_gid is None
             or expected_client_uid is None
@@ -240,18 +252,32 @@ class ExternalCompletionAuthority:
         body = {"protocol": "ghb-completion-authority-v1", "operation": operation, **fields}
         payload = (json.dumps(body, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
         try:
-            _validate_external_authority_socket(
+            validated = _validate_external_authority_socket(
                 self.path,
                 expected_uid=self.expected_service_uid,
                 expected_gid=self.expected_service_gid,
                 expected_socket_gid=self.expected_socket_gid,
+                return_snapshot=True,
             )
-            before = self.path.stat()
+            if type(validated) is not tuple or len(validated) != 2:
+                raise GenerationTerminationError(
+                    "external completion authority snapshot is unavailable"
+                )
+            validated_path, before = validated
+            immediately_before_connect = _external_authority_socket_identity(
+                os.lstat(validated_path)
+            )
+            if immediately_before_connect != before:
+                raise GenerationTerminationError(
+                    "external completion authority endpoint changed"
+                )
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                 client.settimeout(self.timeout_seconds)
-                client.connect(str(self.path))
-                after = self.path.stat()
-                if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                client.connect(str(validated_path))
+                after = _external_authority_socket_identity(
+                    os.lstat(validated_path)
+                )
+                if before != after:
                     raise GenerationTerminationError("external completion authority endpoint changed")
                 _validate_connected_peer(
                     client,
@@ -420,6 +446,15 @@ class ExternalCompletionAuthority:
     ) -> Mapping[str, object]:
         if type(proposed_after_core) is not dict:
             raise GenerationTerminationError("external execution anchor core is invalid")
+        if (
+            proposed_after_core.get("record_type")
+            == "stage_d_e4_dual_ledger_transition_core_v1"
+            and proposed_after_core.get("task12_packet_digest")
+            != self.approved_task12_packet_digest
+        ):
+            raise GenerationTerminationError(
+                "external execution anchor Task12 packet pin drifted"
+            )
         value = self._request(
             "execution_anchor_prepare",
             expected_previous_head=expected_previous_head,
@@ -468,6 +503,15 @@ class ExternalCompletionAuthority:
     ) -> Mapping[str, object]:
         if type(final_candidate) is not dict:
             raise GenerationTerminationError("external execution anchor candidate is invalid")
+        if (
+            final_candidate.get("record_type")
+            == "stage_d_e4_dual_ledger_transition_candidate_v1"
+            and final_candidate.get("task12_packet_digest")
+            != self.approved_task12_packet_digest
+        ):
+            raise GenerationTerminationError(
+                "external execution anchor Task12 packet pin drifted"
+            )
         value = self._request(
             "execution_anchor_commit",
             prepare_token=prepare_token,
@@ -522,12 +566,13 @@ def _validate_external_authority_socket(
     expected_uid: int | None = None,
     expected_gid: int | None = None,
     expected_socket_gid: int | None = None,
-) -> Path:
+    return_snapshot: bool = False,
+) -> Path | tuple[Path, tuple[int, int, int, int, int]]:
     path = Path(path)
     if not path.is_absolute() or path.is_symlink() or not path.exists():
         raise GenerationTerminationError("external completion authority socket is missing or unsafe")
     try:
-        info = path.stat()
+        info = os.lstat(path)
     except OSError as error:
         raise GenerationTerminationError("cannot inspect external completion authority socket") from error
     if not stat.S_ISSOCK(info.st_mode):
@@ -549,7 +594,23 @@ def _validate_external_authority_socket(
             raise GenerationTerminationError("external completion authority parent identity drifted")
         first_parent = False
         cursor = cursor.parent
+    if return_snapshot:
+        return path, _external_authority_socket_identity(info)
     return path
+
+
+def _external_authority_socket_identity(
+    info: os.stat_result | object,
+) -> tuple[int, int, int, int, int]:
+    """Return the exact metadata bound to one validated socket request."""
+
+    return (
+        int(info.st_dev),
+        int(info.st_ino),
+        int(info.st_mode),
+        int(info.st_uid),
+        int(info.st_gid),
+    )
 
 
 def _validate_external_authority_socket_metadata(
@@ -612,6 +673,7 @@ def clear_completion_authority() -> None:
 def get_completion_authority() -> CompletionAuthority:
     """Return the externally installed authority or fail closed."""
     key_id = _read_authority_pin(_DEFAULT_AUTHORITY_KEY_ID, "key")
+    approved_task12_packet_digest = _read_approved_task12_packet_digest()
     if _DIGEST.fullmatch(key_id) is None:
         raise GenerationTerminationError("external completion authority key pin is invalid")
 
@@ -640,6 +702,7 @@ def get_completion_authority() -> CompletionAuthority:
     if client_uid != os.getuid() or client_gid != os.getgid():
         raise GenerationTerminationError("external completion authority client identity does not match process")
     return ExternalCompletionAuthority(
+        approved_task12_packet_digest=approved_task12_packet_digest,
         expected_key_id=key_id,
         expected_service_uid=service_uid,
         expected_service_gid=service_gid,
@@ -660,6 +723,32 @@ def _validate_authority_pin_parent_chain(path: Path) -> None:
             raise GenerationTerminationError("external completion authority pin parent is unsafe")
         if info.st_uid == os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
             raise GenerationTerminationError("external completion authority pin parent is replaceable")
+        if cursor == cursor.parent:
+            return
+        cursor = cursor.parent
+
+
+def _validate_task12_packet_pin_parent_chain(path: Path) -> None:
+    """Require the dedicated Task12 digest pin's root-owned parent chain."""
+
+    cursor = path.parent
+    while True:
+        try:
+            info = os.lstat(cursor)
+        except OSError as error:
+            raise GenerationTerminationError(
+                "approved Task12 packet pin parent is unavailable"
+            ) from error
+        if (
+            stat.S_ISLNK(info.st_mode)
+            or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != 0
+            or info.st_gid != 0
+            or stat.S_IMODE(info.st_mode) & 0o022
+        ):
+            raise GenerationTerminationError(
+                "approved Task12 packet pin parent is unsafe"
+            )
         if cursor == cursor.parent:
             return
         cursor = cursor.parent
@@ -730,6 +819,69 @@ def _read_authority_pin(path: Path, label: str) -> str:
     finally:
         if fd >= 0:
             os.close(fd)
+
+
+def _read_approved_task12_packet_digest() -> str:
+    """Read the independent packet pin without whitespace normalization."""
+
+    path = Path(_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST)
+    if not path.is_absolute():
+        raise GenerationTerminationError(
+            "approved Task12 packet pin path is not absolute"
+        )
+    _validate_task12_packet_pin_parent_chain(path)
+    try:
+        before = os.lstat(path)
+    except OSError as error:
+        raise GenerationTerminationError(
+            "approved Task12 packet pin is missing"
+        ) from error
+    if (
+        stat.S_ISLNK(before.st_mode)
+        or not stat.S_ISREG(before.st_mode)
+        or before.st_nlink != 1
+        or before.st_uid != 0
+        or before.st_gid != 0
+        or stat.S_IMODE(before.st_mode) != 0o444
+        or before.st_size != 72
+    ):
+        raise GenerationTerminationError("approved Task12 packet pin is unsafe")
+    fd = -1
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        held = os.fstat(fd)
+        raw = os.read(fd, 73)
+        after = os.fstat(fd)
+        identity = lambda item: (
+            item.st_dev, item.st_ino, item.st_mode, item.st_uid,
+            item.st_gid, item.st_nlink, item.st_size,
+        )
+        if identity(held) != identity(before) or identity(after) != identity(before):
+            raise GenerationTerminationError(
+                "approved Task12 packet pin changed during read"
+            )
+    except OSError as error:
+        raise GenerationTerminationError(
+            "approved Task12 packet pin cannot be read safely"
+        ) from error
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if len(raw) != 72 or raw[-1:] != b"\n" or raw.count(b"\n") != 1:
+        raise GenerationTerminationError(
+            "approved Task12 packet pin bytes are invalid"
+        )
+    try:
+        value = raw[:-1].decode("ascii")
+    except UnicodeDecodeError as error:
+        raise GenerationTerminationError(
+            "approved Task12 packet pin bytes are invalid"
+        ) from error
+    if _DIGEST.fullmatch(value) is None:
+        raise GenerationTerminationError(
+            "approved Task12 packet pin digest is invalid"
+        )
+    return value
 
 
 def ensure_completion_authority_ready(*, authority: CompletionAuthority | None = None) -> None:

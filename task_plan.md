@@ -13,19 +13,19 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending
-- Authorization：`plan-only` / write `none`；final-source diff read-only；source commit not yet authorized
+- Current gate：Task12P final source fix round4 evidence/root-state complete/review-pending
+- Authorization：`plan-only` / write `none`；fixed source candidate read-only；Task8.8/external blocked
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.8及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent source-resume fix1 review；PASS `0/0/0` then final scope/root gates and source commit
+- Next transition：fresh independent current-source review；only PASS `0/0/0` may start Task8.8 refreeze
 
 ## Current design decisions
 
-- Task12P provenance docs through fix2 `849db2c` received independent PASS `0/0/0`; the retained full gate then exposed
-  one audited pre-existing test scheduling race. Production remains exact8; the test ceiling is amended from exact9 to
-  exact10 only for one existing `test_egress_guard.py` method. Source work is paused pending docs review.
+- `7b6c66f` FAIL `2/3/0`；round3 source closes C1/C2/H5/H6 and preserves C3/C4、initial `1→2`、raw Git/external0。
+- `6e469df` review FAIL `0/0/2`只剩RED retention/root authority；round4 immutable replay纠正旧摘要为 exact
+  `5/11F/0E`，current `5/5` GREEN。Cumulative exact4+6/full `871/1F+1E/skip2` unchanged/review-pending。
 - Task10 reads three pushed-tree leaves；Task11 sole-parent child replaces its stale record with exact-one status `M`。
   Both `100644` blobs differ in bytes/OID/digest；拒绝A/D/R/C、type/mode/unchanged/extra/parent admission。Pushed pair
   executable，review pair evidence-only，later root3 non-provenance；schemas/canonical/cross-relations closed。
@@ -178,9 +178,9 @@
 
 ## Current Scope
 
-- In scope：docs-only source-resume oracle fix：successor implementation plan + root3；existing source diff read-only。
-- Read-only authority：egress fix1 `f1c47ae` PASS `0/0/0` + remedial full `sha256:79d41e02…31b6e` accepted。
-- Out of scope：runtime/tests until docs PASS、parent plan/spec、evidence/artifacts/starter/benchmark、Task8.8及全部external action。
+- In scope：round3 source + round4 evidence/root-state read-only review package；cumulative exact4+6 within exact8/10。
+- Read-only authority：source-resume fix2 `9c09a5d` PASS `0/0/0` + local GREEN/report/scope evidence。
+- Out of scope：all writes、Task8.8、artifacts/refreeze、external/host/Authority/provider/model/live actions。
 
 ## Behavior Scenarios
 

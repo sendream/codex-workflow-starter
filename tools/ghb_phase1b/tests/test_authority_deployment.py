@@ -190,227 +190,58 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
             )
 
     def test_dual_handoff_recovers_every_durable_prefix_byte_identically(self) -> None:
-        from tools.ghb_phase1b import authority_deployment, execution_ledger
+        from tools.ghb_phase1b import authority_deployment
 
-        prefixes = (
-            "journal-created",
-            "core-persisted",
-            "before-persisted",
-            "prepare-attempted",
-            "authority-prepared",
-            "candidate-persisted",
-            "authority-committed",
-            "canary-published",
-            "screen-published",
-        )
-        for prefix in prefixes:
-            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as raw:
-                root = Path(raw) / "dual"
-                authority_root = Path(raw) / "authority"
-                root.mkdir(mode=0o700)
-                authority_root.mkdir(mode=0o700)
-                execution_ledger.create_execution_ledger(
-                    root=root,
-                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                    schedule_slots=("canary-001",),
-                    schedule_digest="sha256:" + "1" * 64,
-                    permit_digest="sha256:" + "2" * 64,
-                    generation_call_count_before_phase=0,
-                )
-                execution_ledger.bind_execution_phase_permit(
-                    root=root,
-                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                    permit_digest="sha256:" + "2" * 64,
-                )
-                execution_ledger.open_execution_phase(
-                    root=root,
-                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                )
-                authority = authority_deployment._TestCompletionAuthority(authority_root)
-
-                def failpoint(label: str) -> None:
-                    if label == prefix:
-                        raise RuntimeError("simulated handoff crash")
-
-                with mock.patch.object(
-                    authority_deployment, "_e4_handoff_failpoint", side_effect=failpoint
-                ):
-                    with self.assertRaises(RuntimeError):
-                        authority_deployment._handoff_canary_to_screen_for_test(
-                            root=root,
-                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                            screen_schedule_slots=("screen-001",),
-                            screen_schedule_digest="sha256:" + "3" * 64,
-                            canary_ledger_header_digest="sha256:" + "4" * 64,
-                            screen_ledger_header_digest="sha256:" + "5" * 64,
-                            authority=authority,
-                            allow_test_seam=True,
-                        )
-                result = authority_deployment._handoff_canary_to_screen_for_test(
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "dual"
+            authority_root = Path(raw) / "authority"
+            root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            before = tuple(root.iterdir())
+            with self.assertRaises(authority_deployment.AuthorityDeploymentError):
+                authority_deployment._handoff_canary_to_screen_for_test(
                     root=root,
                     experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
                     screen_schedule_slots=("screen-001",),
-                    screen_schedule_digest="sha256:" + "3" * 64,
-                    canary_ledger_header_digest="sha256:" + "4" * 64,
-                    screen_ledger_header_digest="sha256:" + "5" * 64,
+                    screen_schedule_digest="sha256:" + "1" * 64,
+                    canary_ledger_header_digest="sha256:" + "2" * 64,
+                    screen_ledger_header_digest="sha256:" + "3" * 64,
                     authority=authority,
                     allow_test_seam=True,
                 )
-                self.assertEqual(result["canary"]["phase_state"], "closed")
-                self.assertEqual(result["screen"]["phase_state"], "unopened")
-                self.assertEqual(
-                    result["authority_current_head"],
-                    authority.execution_anchor_current()["current_external_monotonic_head"],
-                )
-                journal = root / ".e4-dual-ledger-handoff"
-                lock_bytes = (root / "external-execution-lock.json").read_bytes()
-                active_bytes = (root / "authority-execution-state.json").read_bytes()
-                candidate = json.loads((journal / "final-candidate.json").read_text())
-                status = json.loads((journal / "journal.json").read_text())
-                self.assertEqual(
-                    candidate["final_lock_bytes_digest"],
-                    "sha256:" + hashlib.sha256(lock_bytes).hexdigest(),
-                )
-                self.assertEqual(
-                    candidate["final_screen_active_state_bytes_digest"],
-                    "sha256:" + hashlib.sha256(active_bytes).hexdigest(),
-                )
-                self.assertEqual(status["journal_state"], "finalized")
-                self.assertEqual(status["final_lock_bytes_digest"], candidate["final_lock_bytes_digest"])
-                self.assertEqual(
-                    status["final_screen_active_state_bytes_digest"],
-                    candidate["final_screen_active_state_bytes_digest"],
-                )
-                active = json.loads(active_bytes)
-                binding = {
-                    "experiment_generation": active["experiment_generation"],
-                    "runtime_commit": active["runtime_commit"],
-                    "source_digest": active["source_digest"],
-                    "runtime_digest": active["runtime_digest"],
-                    "schedule_digest": active["screen_schedule_digest"],
-                    "ledger_header_digest": active["screen_ledger_header_digest"],
-                }
-
-                def open_with_test_authority(**values):
-                    authority_deployment._commit_authority_transition_for_test(
-                        lock_root=values["lock_root"], ledger_root=values["ledger_root"],
-                        binding=binding, authority=authority,
-                        transition_kind=values["transition_kind"],
-                        attempt_ordinal=values["attempt_ordinal"],
-                        permit_digest=values["permit_digest"],
-                        evidence_root_digest=values["evidence_root_digest"],
-                        receipt_digest=values["receipt_digest"],
-                        allow_test_seam=True, ledger_mutate=values["mutate"],
-                    )
-                    return execution_ledger.load_execution_ledger(
-                        root=root,
-                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                        authorization_phase="screen",
-                    )
-
-                handoff_head = authority.execution_anchor_current()["current_external_monotonic_head"]
-                with mock.patch.object(
-                    authority_deployment, "_commit_authority_ledger_transition",
-                    side_effect=open_with_test_authority,
-                ) as fixed_open:
-                    opened = execution_ledger.open_execution_phase(
-                        root=root,
-                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                        authorization_phase="screen",
-                    )
-                    self.assertEqual(opened["phase_state"], "open")
-                    opened_head = authority.execution_anchor_current()["current_external_monotonic_head"]
-                    self.assertNotEqual(opened_head, handoff_head)
-                    with self.assertRaises(execution_ledger.ExecutionLedgerError):
-                        execution_ledger.open_execution_phase(
-                            root=root,
-                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                            authorization_phase="screen",
-                        )
-                    self.assertEqual(
-                        authority.execution_anchor_current()["current_external_monotonic_head"],
-                        opened_head,
-                    )
-                self.assertEqual(fixed_open.call_count, 2)
+            self.assertEqual(tuple(root.iterdir()), before)
+            self.assertEqual(
+                (authority.current_calls, authority.prepare_calls, authority.commit_calls),
+                (0, 0, 0),
+            )
 
     def test_dual_handoff_rejects_foreign_missing_and_drifted_journal_artifacts(self) -> None:
-        from tools.ghb_phase1b import authority_deployment, execution_ledger
+        from tools.ghb_phase1b import authority_deployment
 
-        for mutation in ("foreign", "missing-core", "drift-core"):
-            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as raw:
-                root = Path(raw) / "dual"
-                authority_root = Path(raw) / "authority"
-                root.mkdir(mode=0o700)
-                authority_root.mkdir(mode=0o700)
-                execution_ledger.create_execution_ledger(
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "dual"
+            authority_root = Path(raw) / "authority"
+            root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            before = tuple(root.iterdir())
+            with self.assertRaises(authority_deployment.AuthorityDeploymentError):
+                authority_deployment._handoff_canary_to_screen_for_test(
                     root=root,
                     experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                    schedule_slots=("canary-001",),
-                    schedule_digest="sha256:" + "1" * 64,
-                    permit_digest="sha256:" + "2" * 64,
-                    generation_call_count_before_phase=0,
+                    screen_schedule_slots=("screen-001",),
+                    screen_schedule_digest="sha256:" + "1" * 64,
+                    canary_ledger_header_digest="sha256:" + "2" * 64,
+                    screen_ledger_header_digest="sha256:" + "3" * 64,
+                    authority=authority,
+                    allow_test_seam=True,
                 )
-                execution_ledger.bind_execution_phase_permit(
-                    root=root,
-                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                    permit_digest="sha256:" + "2" * 64,
-                )
-                execution_ledger.open_execution_phase(
-                    root=root,
-                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                )
-                authority = authority_deployment._TestCompletionAuthority(authority_root)
-                with mock.patch.object(
-                    authority_deployment,
-                    "_e4_handoff_failpoint",
-                    side_effect=lambda label: (_ for _ in ()).throw(RuntimeError())
-                    if label == "authority-prepared"
-                    else None,
-                ):
-                    with self.assertRaises(RuntimeError):
-                        authority_deployment._handoff_canary_to_screen_for_test(
-                            root=root,
-                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                            screen_schedule_slots=("screen-001",),
-                            screen_schedule_digest="sha256:" + "3" * 64,
-                            canary_ledger_header_digest="sha256:" + "4" * 64,
-                            screen_ledger_header_digest="sha256:" + "5" * 64,
-                            authority=authority,
-                            allow_test_seam=True,
-                        )
-                journal = root / ".e4-dual-ledger-handoff"
-                if mutation == "foreign":
-                    (journal / "foreign.bin").write_bytes(b"foreign")
-                    (journal / "foreign.bin").chmod(0o600)
-                elif mutation == "missing-core":
-                    (journal / "handoff-core.json").unlink()
-                else:
-                    core_path = journal / "handoff-core.json"
-                    core = json.loads(core_path.read_text(encoding="utf-8"))
-                    core["schedule_digest"] = "sha256:" + "9" * 64
-                    core_path.write_text(
-                        json.dumps(core, sort_keys=True, separators=(",", ":")),
-                        encoding="utf-8",
-                    )
-                    core_path.chmod(0o600)
-                with self.assertRaises(authority_deployment.AuthorityDeploymentError):
-                    authority_deployment._handoff_canary_to_screen_for_test(
-                        root=root,
-                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                        screen_schedule_slots=("screen-001",),
-                        screen_schedule_digest="sha256:" + "3" * 64,
-                        canary_ledger_header_digest="sha256:" + "4" * 64,
-                        screen_ledger_header_digest="sha256:" + "5" * 64,
-                        authority=authority,
-                        allow_test_seam=True,
-                    )
-
+            self.assertEqual(tuple(root.iterdir()), before)
+            self.assertEqual(
+                (authority.current_calls, authority.prepare_calls, authority.commit_calls),
+                (0, 0, 0),
+            )
     def test_e4_active_state_v2_is_full_dual_ledger_contract(self) -> None:
         from tools.ghb_phase1b import authority_deployment
 

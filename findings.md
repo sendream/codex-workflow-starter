@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source paused
-- Authority：`plan-only` / write `none`；existing source diff count `4+5`, read-only within exact8/10 ceiling；Task8.8/external blocked=0
+- 当前状态：Task12P final source fix round4 evidence/root-state complete/review-pending
+- Authority：`plan-only` / write `none`；source diff `4+6`, read-only within exact8/10；Task8.8/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -74,11 +74,11 @@
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
 | F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | closed-reviewed `97a7237` / `0/0/0` | preprepare journal；candidate-last；状态/bitmap单调且pre-candidate drift fail closed；core null projection+exact v1 marker；累计exact8/9不变 |
-| F184 | final source provenance/host interfaces不闭合 | S0/S1 | docs fix2 `849db2c` independent PASS `0/0/0` | design 3.3.1–3.3.3 + Task6；only final-fix exact8/9 local TDD authorized；Task8.8/external blocked |
+| F184 | `7b6c66f` review FAIL `2/3/0`：Task12 pin复用弱规则/有fallback；recovery epoch不可重算且可另签；socket验证快照未贯穿connect；四selector未逐个变字节；controls有bypass | S0/S1 | fix round3 complete/review-pending | dedicated root:root/0444+root parent chain；deterministic unique continuation successor；validated snapshot贯穿connect；each-of-four byte drift；real local socket/Git/mutation counters GREEN；仍须fresh `0/0/0` |
 | F185 | pushed tree已有historical Task11 record，fix1误要求child新增该path | S1 | fixed-reviewed `849db2c` / `0/0/0` | sole-parent child只允许exact-one status M；both blobs/digests differ；拒绝A/D/R/C/type/mode/unchanged/extra/parent admission |
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 | F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
-| F188 | old oracle的base/subject/global authority未完全闭合 | S1 | fix1 review-pending after `0/5/0` | 固定5617 commit/tree；审计到SOURCE_RESUME_BASE；final sole child+exact subject+protected-zero；current authority只认本review |
+| F188 | old oracle的base/subject/global authority未完全闭合 | S1 | closed-reviewed `9c09a5d` / `0/0/0` | 固定5617；线性审计；final sole child+exact subject+protected-zero；正例与3反例PASS |
 
 ## Current Decisions
 
@@ -160,7 +160,7 @@
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
-| D91/f2 | Task5 closure complete/review-pending; source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | pre-refreeze 871/1F+1E/s2 parser accepted; Task12–15/external blocked |
+| D91/f4 | round3 source + round4 evidence/root-state complete/review-pending；source0/0/0→8.8→9/10→11→full0→external | `6e469df` FAIL0/0/2；immutable RED is 11F/0E；external blocked |
 | D92 | 三接口采用literal Git-tree leaves + raw Git rebuild + fixed host/pin，active plan固定helper/order/现有method RED-GREEN | Task10来自pushed tree；D93进一步纠正Task11与socket生命周期；不扩exact8/9 |
 | D93 | Task11使用sole-parent exact-one status-`M` replacement child；host exact21只pin stable socket facts | pushed historical record非authority；只验fresh child；pushed pair仍为runtime source，review pair仅证据，root3另行bookkeeping |
 | D94 | 将既有egress test调度竞态作为test-only gate stabilization，不扩第三sentinel | production exact8不变；test ceiling exact10仅多一个existing method；fresh docs review后才可修改和唯一补救full |
@@ -169,16 +169,16 @@
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Egress exact8/10 amendment fix1 PASS `0/0/0`且remedial full accepted；source diff保留但等待resume-oracle review。
+- Round3 source + round4 replay/root-state cumulative exact4+6 locally GREEN；等待fresh scoped review `0/0/0`。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：source-resume ancestry oracle fix review-pending；final source implementation paused。
+- Current phase：Task12P final source fix round4 evidence/root-state complete/review-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
 - Current authority：`plan-only` / write `none` / existing source diff read-only / external=0。
-- Next safe action：fresh oracle docs review；PASS `0/0/0`后完成scope/root gates和final source commit。
+- Next safe action：fresh current-source review；PASS `0/0/0`后才可准备Task8.8 refreeze。
 
 ## Historical provenance
 

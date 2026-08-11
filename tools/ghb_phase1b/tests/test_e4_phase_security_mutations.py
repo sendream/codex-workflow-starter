@@ -532,10 +532,11 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
 
                     real_write = authority_deployment._atomic_private_write
 
-                    def crash_after_sibling(path: Path, payload: bytes) -> None:
+                    def crash_after_sibling(path: object, payload: bytes) -> None:
                         real_write(path, payload)
                         if (
-                            path.parent.name == ".e4-dual-ledger-transition"
+                            type(path)
+                            is authority_deployment._Task12DescriptorPath
                             and path.name == _target
                         ):
                             raise RuntimeError(_target)

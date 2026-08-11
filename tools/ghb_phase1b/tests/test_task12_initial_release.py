@@ -5,6 +5,7 @@ import inspect
 import json
 import os
 import stat
+import subprocess
 import tempfile
 import unittest
 import unicodedata
@@ -44,7 +45,9 @@ PACKET_FIELDS = (
     "self_digest",
     "source_digest",
     "task10_binding_digest",
+    "task11_review_commit_oid",
     "task11_review_digest",
+    "task11_review_tree_oid",
     "task9_canary_header_file_digest",
     "task9_screen_header_file_digest",
     "task9_screen_schedule_file_digest",
@@ -269,13 +272,32 @@ VERIFICATION_FIELDS = (
 
 class _Effects:
     def __init__(self) -> None:
-        self.authority = 0
+        self.authority_current = 0
+        self.authority_prepare = 0
+        self.authority_commit = 0
+        self.authority_reservation = 0
+        self.authority_append = 0
         self.socket = 0
         self.adapter = 0
         self.process = 0
         self.provider = 0
         self.network = 0
         self.model = 0
+        self.canary = 0
+        self.screen = 0
+        self.external_authority = 0
+
+    @property
+    def authority(self) -> int:
+        return sum(
+            (
+                self.authority_current,
+                self.authority_prepare,
+                self.authority_commit,
+                self.authority_reservation,
+                self.authority_append,
+            )
+        )
 
     def all_zero(self) -> bool:
         return not any(vars(self).values())
@@ -439,6 +461,7 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 phase: str,
                 invoke,
                 record: bool = True,
+                owner_effect=None,
             ) -> dict[str, object]:
                 before_active = active()
                 before_state = ledger(phase)
@@ -464,7 +487,7 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 with mock.patch.object(
                     authority_deployment,
                     "_commit_e4_dual_ledger_transition",
-                    side_effect=test_owner,
+                    side_effect=test_owner if owner_effect is None else owner_effect,
                 ) as owner:
                     invoke()
                 self.assertEqual(owner.call_count, 1)
@@ -565,6 +588,72 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 )
 
             first_reserve("canary", "canary", record=not orphan)
+            if not orphan:
+                approved_digest = authority._approved_task12_packet_digest
+                public_before = {
+                    path.name: path.read_bytes()
+                    for path in fixed_root.iterdir()
+                    if path.is_file()
+                }
+                authority_before = authority._ledger.path.read_bytes()
+                counters_before = (
+                    authority.current_calls,
+                    authority.prepare_calls,
+                    authority.commit_calls,
+                    authority.distinct_reserved_heads,
+                )
+                continuation_context = (
+                    authority_deployment._validate_task12_release_inputs(
+                        fixed_root, authority=authority
+                    )
+                )
+                del authority._approved_task12_packet_digest
+
+                def continuation_owner_without_pin(**values):
+                    return authority_deployment._e4_dual_continuation_transaction(
+                        **values,
+                        context=continuation_context,
+                        authority=authority,
+                    )
+
+                try:
+                    with mock.patch.object(
+                        authority_deployment,
+                        "_commit_e4_dual_ledger_transition",
+                        side_effect=continuation_owner_without_pin,
+                    ), self.assertRaisesRegex(
+                        execution_ledger.ExecutionLedgerError,
+                        "Authority transaction failed",
+                    ):
+                        execution_ledger.mark_invocation_started(
+                            root=fixed_root,
+                            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                            authorization_phase="canary",
+                            attempt_ordinal=1,
+                        )
+                finally:
+                    authority._approved_task12_packet_digest = approved_digest
+                    authority_deployment._close_task12_context(
+                        continuation_context
+                    )
+                self.assertEqual(
+                    (
+                        authority.current_calls,
+                        authority.prepare_calls,
+                        authority.commit_calls,
+                        authority.distinct_reserved_heads,
+                    ),
+                    counters_before,
+                )
+                self.assertEqual(authority._ledger.path.read_bytes(), authority_before)
+                self.assertEqual(
+                    {
+                        path.name: path.read_bytes()
+                        for path in fixed_root.iterdir()
+                        if path.is_file()
+                    },
+                    public_before,
+                )
             if orphan:
                 perform_public(
                     "mark_invocation_started",
@@ -589,10 +678,134 @@ class Task12InitialReleaseTests(unittest.TestCase):
                             attempt_ordinal=1,
                         )
 
+                precommit_authority_bytes: bytes | None = None
+                precommit_authority_head: str | None = None
+                real_live_commit = authority.execution_anchor_commit
+
+                def commit_recovery_fork(
+                    prepare_token: str,
+                    final_candidate: Mapping[str, object],
+                ) -> Mapping[str, object]:
+                    nonlocal precommit_authority_bytes, precommit_authority_head
+                    fork = json.loads(json.dumps(final_candidate))
+                    snapshot = fork["final_canary_snapshot"]
+                    epoch = snapshot["recovery_epochs"][-1]
+                    epoch.update(
+                        worker_boot_digest=digest("alternate-recovery-boot"),
+                        worker_pid=int(epoch["worker_pid"]) + 17,
+                        worker_session_digest=digest("alternate-recovery-session"),
+                        worker_start_ticks=int(epoch["worker_start_ticks"]) + 19,
+                    )
+                    epoch["recovery_epoch_digest"] = "sha256:" + hashlib.sha256(
+                        _canonical(
+                            {
+                                field: value
+                                for field, value in epoch.items()
+                                if field != "recovery_epoch_digest"
+                            }
+                        )
+                    ).hexdigest()
+                    ordinal = int(fork["final_active_state"]["attempt_ordinal"])
+                    snapshot["attempts"][ordinal - 1]["recovery_epoch"] = epoch[
+                        "recovery_epoch_digest"
+                    ]
+                    snapshot["self_digest"] = _self_digest(snapshot)
+                    snapshot_bytes = _canonical(snapshot)
+                    snapshot_digest = "sha256:" + hashlib.sha256(
+                        snapshot_bytes
+                    ).hexdigest()
+                    head = fork["final_canary_head"]
+                    head.update(
+                        history_file_digest=snapshot_digest,
+                        ledger_self_digest=snapshot["self_digest"],
+                    )
+                    head["self_digest"] = _self_digest(head)
+                    head_bytes = _canonical(head)
+                    active_after = fork["final_active_state"]
+                    active_after.update(
+                        canary_ledger_head_self_digest=head["self_digest"],
+                        canary_ledger_self_digest=snapshot["self_digest"],
+                    )
+                    active_after["self_digest"] = _self_digest(active_after)
+                    fork.update(
+                        final_active_state_bytes_digest=(
+                            "sha256:" + hashlib.sha256(_canonical(active_after)).hexdigest()
+                        ),
+                        final_active_state_self_digest=active_after["self_digest"],
+                        final_canary_head_bytes_digest=(
+                            "sha256:" + hashlib.sha256(head_bytes).hexdigest()
+                        ),
+                        final_canary_head_self_digest=head["self_digest"],
+                        final_canary_history_bytes_digest=snapshot_digest,
+                        final_canary_snapshot_bytes_digest=snapshot_digest,
+                        final_canary_snapshot_self_digest=snapshot["self_digest"],
+                    )
+                    fork["candidate_digest"] = "sha256:" + hashlib.sha256(
+                        _canonical(
+                            {
+                                field: value
+                                for field, value in fork.items()
+                                if field != "candidate_digest"
+                            }
+                        )
+                    ).hexdigest()
+                    precommit_authority_bytes = authority._ledger.path.read_bytes()
+                    precommit_authority_head = str(
+                        authority._ledger.execution_anchor_current()[
+                            "current_external_monotonic_head"
+                        ]
+                    )
+                    fork_path = authority._ledger.path.with_name(
+                        "recovery-fork-ledger.jsonl"
+                    )
+                    fork_path.write_bytes(precommit_authority_bytes)
+                    fork_path.chmod(0o600)
+                    fork_authority = (
+                        completion_authority_service.CompletionAuthorityLedger(
+                            fork_path,
+                            secret=authority._ledger._secret,
+                            approved_task12_packet_digest=(
+                                authority._ledger.approved_task12_packet_digest
+                            ),
+                        )
+                    )
+                    fork_before = fork_path.read_bytes()
+                    fork_head = fork_authority.execution_anchor_current()[
+                        "current_external_monotonic_head"
+                    ]
+                    with self.subTest(
+                        contract="continuation-recovery-epoch-is-unique"
+                    ):
+                        with self.assertRaises(
+                            completion_authority_service.AuthorityProtocolError
+                        ):
+                            fork_authority.execution_anchor_commit(
+                                prepare_token, fork
+                            )
+                        self.assertEqual(fork_path.read_bytes(), fork_before)
+                        self.assertEqual(
+                            fork_authority.execution_anchor_current()[
+                                "current_external_monotonic_head"
+                            ],
+                            fork_head,
+                        )
+                    return real_live_commit(prepare_token, final_candidate)
+
+                def continuation_owner_with_recovery_fork(**values):
+                    with mock.patch.object(
+                        authority,
+                        "execution_anchor_commit",
+                        side_effect=commit_recovery_fork,
+                    ):
+                        return authority_deployment._commit_e4_dual_ledger_transition_for_test(
+                            **values, authority=authority, allow_test_seam=True
+                        )
+
                 perform_public(
                     "recover_orphan_attempt",
                     phase="canary",
                     invoke=recover_public,
+                    owner_effect=continuation_owner_with_recovery_fork,
                 )
                 return
 
@@ -687,19 +900,20 @@ class Task12InitialReleaseTests(unittest.TestCase):
             mutate=lambda _context: None,
             effects=effects,
             exercise=lambda release, authority, root: exercise_chain(
-                release, authority, root, orphan=False
+                release, authority, root, orphan=True
             ),
         )
         self.invoke_local_release(
             mutate=lambda _context: None,
             effects=effects,
             exercise=lambda release, authority, root: exercise_chain(
-                release, authority, root, orphan=True
+                release, authority, root, orphan=False
             ),
         )
         self.assertEqual(
             observed,
             [
+                "recover_orphan_attempt",
                 "reserve_first_e4_attempt",
                 "mark_invocation_started",
                 "commit_attempt",
@@ -707,7 +921,6 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 "handoff_canary_to_screen",
                 "open_execution_phase",
                 "reserve_attempt",
-                "recover_orphan_attempt",
             ],
         )
 
@@ -809,6 +1022,7 @@ class Task12InitialReleaseTests(unittest.TestCase):
         self.previous_head = digest("1")
         self.prepare_token = "a" * 64
         self.initial_core = {"record_type": "stage_d_e4_dual_ledger_transition_core_v1"}
+        self.initial_core["task12_packet_digest"] = digest("5")
         self.initial_candidate = {
             "candidate_digest": digest("2"),
             "expected_previous_head": self.previous_head,
@@ -832,6 +1046,7 @@ class Task12InitialReleaseTests(unittest.TestCase):
         self.requests: list[dict[str, object]] = []
         self.client = object.__new__(ExternalCompletionAuthority)
         self.client.expected_service_uid = 4242
+        self.client.approved_task12_packet_digest = digest("5")
 
         def transport(operation: str, **fields: object) -> Mapping[str, object]:
             self.operations.append(operation)
@@ -866,7 +1081,8 @@ class Task12InitialReleaseTests(unittest.TestCase):
             "pin_link_drift", "pin_newline_drift", "root_path_drift", "root_device_drift",
             "root_inode_drift", "root_owner_drift", "root_group_drift", "root_mode_drift",
             "root_link_drift", "root_symlink_drift", "authority_packet_pin_absent",
-            "authority_packet_pin_different",
+            "authority_packet_pin_different", "task9_selector_list_leaf_drift",
+            "task9_selector_owner_unchanged", "task11_parent_digest_invalid",
         )
         for name in names:
             def mutate(context: dict[str, object], *, _name: str = name) -> None:
@@ -877,7 +1093,6 @@ class Task12InitialReleaseTests(unittest.TestCase):
     def invoke_local_release(
         self, *, mutate, effects: _Effects, inspect_result=None, exercise=None
     ) -> dict[str, object]:
-        del effects
         digest = lambda payload: "sha256:" + hashlib.sha256(payload).hexdigest()
         task9_paths = (
             "docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json",
@@ -885,8 +1100,10 @@ class Task12InitialReleaseTests(unittest.TestCase):
             "docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json",
             "docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json",
         )
-        repository_root = Path(__file__).resolve().parents[3]
-        blobs = {path: (repository_root / path).read_bytes() for path in task9_paths}
+        source_repository_root = Path(__file__).resolve().parents[3]
+        mutation_context: dict[str, object] = {"mutation": ""}
+        mutate(mutation_context)
+        mutation = str(mutation_context["mutation"])
         contract_body = {
             "record_type": "stage-d-authority-deployment-contract-v1", "schema_version": 1,
             "authority_id": "ghb-completion-authority-v1",
@@ -906,12 +1123,293 @@ class Task12InitialReleaseTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as raw:
             top = Path(raw)
+            repository_root = top / "repository"
             fixed_root = top / "fixed-root"
             authority_root = top / "authority"
             pin_parent = top / "pin-parent"
+            repository_root.mkdir(mode=0o700)
             fixed_root.mkdir(mode=0o700)
             authority_root.mkdir(mode=0o700)
             pin_parent.mkdir(mode=0o700)
+
+            git_environment = {
+                key: value for key, value in os.environ.items()
+                if not key.startswith("GIT_")
+            }
+            git_environment.update({
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_SYSTEM": os.devnull,
+            })
+
+            def git_bytes(*args: str) -> bytes:
+                return subprocess.run(
+                    ("git", *args),
+                    cwd=repository_root,
+                    check=True,
+                    env=git_environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ).stdout
+
+            def git_text(*args: str) -> str:
+                return git_bytes(*args).decode("ascii").strip()
+
+            pushed_seed = "bab4d8f389d289805210ea74ca32c20e5afdf7a5"
+            review_seed = "bd4d031a00ada888281f7f3a90c0961ace44af07"
+            git_bytes("init", "-q")
+            git_bytes("config", "user.name", "Task12 Private Fixture")
+            git_bytes("config", "user.email", "task12-fixture@example.invalid")
+            git_bytes("fetch", "-q", "--no-tags", str(source_repository_root), pushed_seed)
+            git_bytes("fetch", "-q", "--no-tags", str(source_repository_root), review_seed)
+            git_bytes("checkout", "-q", "--detach", pushed_seed)
+            if mutation == "task9_selector_list_leaf_drift":
+                source_freeze_path = task9_paths[0]
+                source_freeze_file = repository_root / source_freeze_path
+                source_freeze = json.loads(source_freeze_file.read_text(encoding="utf-8"))
+                selector = [dict(item) for item in source_freeze["task9_selector_change_record"]]
+                selector[0]["after_size"] += 1
+                selector_digest = digest(_canonical(selector))
+                source_freeze["task9_selector_change_record"] = selector
+                source_freeze["task9_selector_change_digest"] = selector_digest
+                source_freeze_file.write_bytes(_canonical(source_freeze))
+
+                binding_path, evidence_path, review_path_task10 = (
+                    authority_deployment._TASK10_PATHS
+                )
+                binding_file = repository_root / binding_path
+                binding_record = json.loads(binding_file.read_text(encoding="utf-8"))
+                binding_record["selector_change_digest"] = selector_digest
+                binding_bytes = _canonical(binding_record)
+                binding_file.write_bytes(binding_bytes)
+                binding_digest = digest(binding_bytes)
+
+                evidence_file = repository_root / evidence_path
+                evidence_record = json.loads(evidence_file.read_text(encoding="utf-8"))
+                evidence_record["binding_digest"] = binding_digest
+                evidence_record["digest"] = ""
+                evidence_record["digest"] = digest(_canonical({
+                    key: value for key, value in evidence_record.items()
+                    if key != "digest"
+                }))
+                evidence_file.write_bytes(_canonical(evidence_record))
+
+                review_file_task10 = repository_root / review_path_task10
+                review_record = json.loads(
+                    review_file_task10.read_text(encoding="utf-8")
+                )
+                review_record.update({
+                    "binding_digest": binding_digest,
+                    "selector_change_digest": selector_digest,
+                    "source_manifest_digest": evidence_record["digest"],
+                    "digest": "",
+                })
+                review_record["digest"] = digest(_canonical({
+                    key: value for key, value in review_record.items()
+                    if key != "digest"
+                }))
+                review_file_task10.write_bytes(_canonical(review_record))
+            elif mutation == "task9_selector_owner_unchanged":
+                binding_path, evidence_path, review_path_task10 = (
+                    authority_deployment._TASK10_PATHS
+                )
+                binding_file = repository_root / binding_path
+                binding_record = json.loads(binding_file.read_text(encoding="utf-8"))
+                baseline_tree = str(binding_record["task8_8_baseline_tree_oid"])
+                baseline_payloads = {
+                    owner: git_bytes("show", f"{baseline_tree}:{owner}")
+                    for owner in authority_deployment._TASK12_RUNTIME_OWNERS
+                }
+                unchanged_owner = authority_deployment._TASK12_SELECTOR_OWNERS[-1]
+                (repository_root / unchanged_owner).write_bytes(
+                    baseline_payloads[unchanged_owner]
+                )
+                post_payloads = {
+                    owner: (repository_root / owner).read_bytes()
+                    for owner in authority_deployment._TASK12_RUNTIME_OWNERS
+                }
+                self.assertEqual(
+                    post_payloads[unchanged_owner],
+                    baseline_payloads[unchanged_owner],
+                )
+                post_closure = {
+                    "files": [
+                        {
+                            "path": owner,
+                            "sha256": digest(post_payloads[owner]),
+                            "size": len(post_payloads[owner]),
+                        }
+                        for owner in authority_deployment._TASK12_RUNTIME_OWNERS
+                    ],
+                    "record_type": "stage_d_authority_protocol_commit_tree_closure_v1",
+                    "schema_version": 1,
+                }
+                post_digest = digest(_canonical(post_closure))
+                selector_record = [
+                    {
+                        "after_sha256": digest(post_payloads[owner]),
+                        "after_size": len(post_payloads[owner]),
+                        "before_sha256": digest(baseline_payloads[owner]),
+                        "before_size": len(baseline_payloads[owner]),
+                        "path": owner,
+                    }
+                    for owner in authority_deployment._TASK12_SELECTOR_OWNERS
+                ]
+                selector_digest = digest(_canonical(selector_record))
+                source_freeze_file = repository_root / task9_paths[0]
+                source_freeze = json.loads(
+                    source_freeze_file.read_text(encoding="utf-8")
+                )
+                source_freeze.update(
+                    task9_post_switch_protocol_closure_digest=post_digest,
+                    task9_post_switch_protocol_closure_record=post_closure,
+                    task9_selector_change_digest=selector_digest,
+                    task9_selector_change_record=selector_record,
+                )
+                source_freeze_file.write_bytes(_canonical(source_freeze))
+
+                git_bytes("add", "--", unchanged_owner)
+                provisional_tree = git_text("write-tree")
+                source_entries: list[tuple[bytes, bytes]] = []
+                for row in git_bytes(
+                    "ls-tree", "-r", "-z", "--full-tree", provisional_tree,
+                    "--", "tools/ghb_phase1b",
+                ).split(b"\0"):
+                    if not row:
+                        continue
+                    metadata, raw_path = row.split(b"\t", 1)
+                    mode, kind, oid = metadata.split(b" ", 2)
+                    path_parts = raw_path.decode("utf-8").split("/")
+                    if (
+                        b"tests" in [part.encode("utf-8") for part in path_parts]
+                        or b"__pycache__" in [
+                            part.encode("utf-8") for part in path_parts
+                        ]
+                        or not raw_path.endswith((b".py", b".json"))
+                    ):
+                        continue
+                    self.assertEqual(kind, b"blob")
+                    self.assertIn(mode, {b"100644", b"100755"})
+                    source_entries.append(
+                        (raw_path, git_bytes("cat-file", "blob", oid.decode("ascii")))
+                    )
+                source_hash = hashlib.sha256()
+                for raw_path, raw_payload in sorted(source_entries):
+                    source_hash.update(raw_path)
+                    source_hash.update(b"\0")
+                    source_hash.update(hashlib.sha256(raw_payload).digest())
+                    source_hash.update(b"\0")
+                source_digest = "sha256:" + source_hash.hexdigest()
+
+                binding_record.update(
+                    post_switch_closure_digest=post_digest,
+                    selector_change_digest=selector_digest,
+                )
+                binding_bytes = _canonical(binding_record)
+                binding_file.write_bytes(binding_bytes)
+                binding_digest = digest(binding_bytes)
+
+                evidence_file = repository_root / evidence_path
+                evidence_record = json.loads(
+                    evidence_file.read_text(encoding="utf-8")
+                )
+                evidence_record.update(
+                    binding_digest=binding_digest,
+                    source_digest=source_digest,
+                    digest="",
+                )
+                evidence_record["digest"] = digest(
+                    _canonical(
+                        {
+                            key: value
+                            for key, value in evidence_record.items()
+                            if key != "digest"
+                        }
+                    )
+                )
+                evidence_file.write_bytes(_canonical(evidence_record))
+
+                review_file_task10 = repository_root / review_path_task10
+                review_record = json.loads(
+                    review_file_task10.read_text(encoding="utf-8")
+                )
+                review_record.update(
+                    binding_digest=binding_digest,
+                    post_switch_closure_digest=post_digest,
+                    selector_change_digest=selector_digest,
+                    source_manifest_digest=evidence_record["digest"],
+                    digest="",
+                )
+                review_record["digest"] = digest(
+                    _canonical(
+                        {
+                            key: value
+                            for key, value in review_record.items()
+                            if key != "digest"
+                        }
+                    )
+                )
+                review_file_task10.write_bytes(_canonical(review_record))
+            review_path = authority_deployment._TASK11_REVIEW_PATH
+            review_file = repository_root / review_path
+            review_file.parent.mkdir(parents=True, exist_ok=True)
+            review_template = json.loads(
+                git_bytes("show", f"{review_seed}:{review_path}").decode("utf-8")
+            )
+            stale_review = dict(review_template)
+            stale_review["reviewer_id"] = "task12-stale-parent"
+            stale_review["digest"] = ""
+            stale_review["digest"] = digest(_canonical({
+                key: value for key, value in stale_review.items() if key != "digest"
+            }))
+            if mutation == "task11_parent_digest_invalid":
+                stale_review["digest"] = "sha256:" + "0" * 64
+            review_file.write_bytes(_canonical(stale_review))
+            pushed_paths = [review_path]
+            if mutation in {
+                "task9_selector_list_leaf_drift",
+                "task9_selector_owner_unchanged",
+            }:
+                pushed_paths.extend((task9_paths[0], *authority_deployment._TASK10_PATHS))
+            if mutation == "task9_selector_owner_unchanged":
+                pushed_paths.append(unchanged_owner)
+            git_bytes("add", "--", *pushed_paths)
+            git_bytes("commit", "-q", "-m", "fixture: seed stale Task11 review")
+            pushed_commit_oid = git_text("rev-parse", "HEAD")
+            pushed_tree_oid = git_text("rev-parse", "HEAD^{tree}")
+
+            fresh_review = dict(review_template)
+            fresh_review.update({
+                "local_review_commit_oid": pushed_commit_oid,
+                "local_review_tree_oid": pushed_tree_oid,
+                "remote_tip_oid": pushed_commit_oid,
+                "remote_tip_tree_oid": pushed_tree_oid,
+                "reviewer_id": "task12-fresh-reviewer",
+                "digest": "",
+            })
+            fresh_review["digest"] = digest(_canonical({
+                key: value for key, value in fresh_review.items() if key != "digest"
+            }))
+            review_file.write_bytes(_canonical(fresh_review))
+            git_bytes("add", "--", review_path)
+            git_bytes("commit", "-q", "-m", "fixture: replace Task11 review")
+            task11_review_commit_oid = git_text("rev-parse", "HEAD")
+            task11_review_tree_oid = git_text("rev-parse", "HEAD^{tree}")
+
+            task10_payloads = {
+                path: git_bytes("show", f"{pushed_commit_oid}:{path}")
+                for path in authority_deployment._TASK10_PATHS
+            }
+            task10_binding = json.loads(
+                task10_payloads[authority_deployment._TASK10_PATHS[0]].decode("utf-8")
+            )
+            task10_evidence = json.loads(
+                task10_payloads[authority_deployment._TASK10_PATHS[1]].decode("utf-8")
+            )
+            blobs = {
+                path: git_bytes("show", f"{pushed_commit_oid}:{path}")
+                for path in task9_paths
+            }
             pin = pin_parent / "e4-fixed-root"
             pin.write_bytes((str(fixed_root) + "\n").encode("utf-8"))
             pin.chmod(0o444)
@@ -921,31 +1419,64 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 "authority_socket_path": "/run/ghb-stage-d/completion-authority.sock",
                 "expected_authority_peer_gid": 2000,
                 "expected_authority_peer_uid": 2000,
-                "freeze_commit_oid": "1" * 40,
-                "freeze_tree_oid": "2" * 40,
+                "freeze_commit_oid": task10_binding["freeze_commit_oid"],
+                "freeze_tree_oid": task10_binding["freeze_tree_oid"],
                 "host_binding_digest": "sha256:" + "3" * 64,
                 "lock_before_revision": 1,
                 "lock_before_self_digest": "sha256:" + "4" * 64,
-                "pushed_commit_oid": "5" * 40,
-                "pushed_tree_oid": "6" * 40,
+                "pushed_commit_oid": pushed_commit_oid,
+                "pushed_tree_oid": pushed_tree_oid,
                 "record_type": "stage_d_e4_task12_release_packet_v1",
                 "repository_gid": os.getgid(),
                 "repository_uid": os.getuid(),
-                "runtime_digest": "sha256:" + "7" * 64,
+                "runtime_digest": task10_binding["post_switch_closure_digest"],
                 "schema_version": 1,
                 "self_digest": "",
-                "source_digest": "sha256:" + "8" * 64,
-                "task10_binding_digest": "sha256:" + "9" * 64,
-                "task11_review_digest": "sha256:" + "a" * 64,
+                "source_digest": task10_evidence["source_digest"],
+                "task10_binding_digest": digest(
+                    task10_payloads[authority_deployment._TASK10_PATHS[0]]
+                ),
+                "task11_review_commit_oid": task11_review_commit_oid,
+                "task11_review_digest": fresh_review["digest"],
+                "task11_review_tree_oid": task11_review_tree_oid,
                 "task9_canary_header_file_digest": digest(blobs[task9_paths[2]]),
                 "task9_screen_header_file_digest": digest(blobs[task9_paths[3]]),
                 "task9_screen_schedule_file_digest": digest(blobs[task9_paths[1]]),
                 "task9_source_freeze_file_digest": digest(blobs[task9_paths[0]]),
             }
+            from tools.ghb_phase1b import external_execution_lock
+
+            lock = external_execution_lock.create_external_execution_lock(
+                source_digest=str(packet["source_digest"]),
+                runtime_digest=str(packet["runtime_digest"]),
+                root=fixed_root,
+            )
+            packet["lock_before_revision"] = lock["revision"]
+            packet["lock_before_self_digest"] = lock["self_digest"]
+            repository_fd = os.open(repository_root, os.O_RDONLY | os.O_DIRECTORY)
+            fixed_root_fd = os.open(fixed_root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                host_binding = authority_deployment._rebuild_task12_host_binding(
+                    repository_fd=repository_fd,
+                    fixed_root_fd=fixed_root_fd,
+                    socket_path=Path("/run/ghb-stage-d/completion-authority.sock"),
+                    pins={
+                        "authority_socket_group_id": 1000,
+                        "authority_socket_mode": 0o660,
+                        "authority_socket_owner_id": 2000,
+                        "authority_socket_path": "/run/ghb-stage-d/completion-authority.sock",
+                        "expected_authority_peer_gid": 2000,
+                        "expected_authority_peer_uid": 2000,
+                        "fixed_root_path": str(fixed_root),
+                        "repository_root_path": str(repository_root),
+                    },
+                )
+            finally:
+                os.close(fixed_root_fd)
+                os.close(repository_fd)
+            host_binding_bytes = _canonical(host_binding)
+            packet["host_binding_digest"] = host_binding["self_digest"]
             packet["self_digest"] = _self_digest(packet)
-            context: dict[str, object] = {"packet": packet, "mutation": ""}
-            mutate(context)
-            mutation = str(context["mutation"])
             call_root = fixed_root
             decoder_patch = mock.patch.object(
                 authority_deployment, "_decode_task12_packet", wraps=authority_deployment._decode_task12_packet
@@ -980,11 +1511,11 @@ class Task12InitialReleaseTests(unittest.TestCase):
             elif mutation == "self_digest_drift":
                 packet["self_digest"] = "sha256:" + "0" * 64
             elif mutation == "pushed_commit_tree_mismatch":
-                packet["pushed_tree_oid"] = "7" * 40
+                packet["pushed_tree_oid"] = task11_review_tree_oid
             elif mutation == "freeze_commit_tree_mismatch":
-                packet["freeze_tree_oid"] = "7" * 40
+                packet["freeze_tree_oid"] = pushed_tree_oid
             elif mutation == "task9_byte_digest_drift":
-                blobs[task9_paths[0]] += b" "
+                packet["task9_source_freeze_file_digest"] = "sha256:" + "0" * 64
             elif mutation == "authority_contract_digest_drift":
                 packet["authority_contract_digest"] = "sha256:" + "0" * 64
             elif mutation == "alternate_path":
@@ -1044,49 +1575,107 @@ class Task12InitialReleaseTests(unittest.TestCase):
             sidecar = fixed_root / "task12-release-packet.json"
             sidecar.write_bytes(payload)
             sidecar.chmod(0o600)
-            if not mutation:
-                from tools.ghb_phase1b import external_execution_lock
-
-                lock = external_execution_lock.create_external_execution_lock(
-                    source_digest=str(packet["source_digest"]),
-                    runtime_digest=str(packet["runtime_digest"]),
-                    root=fixed_root,
-                )
-                packet["lock_before_revision"] = lock["revision"]
-                packet["lock_before_self_digest"] = lock["self_digest"]
-                packet["self_digest"] = _self_digest(packet)
-                payload = _canonical(packet)
-                sidecar.write_bytes(payload)
             authority = authority_deployment._TestCompletionAuthority(authority_root)
+            authority._task12_host_binding_bytes = host_binding_bytes
             if mutation != "authority_packet_pin_absent":
                 authority.approved_task12_packet_digest = (
                     "sha256:" + "f" * 64
                     if mutation == "authority_packet_pin_different"
                     else packet["self_digest"]
                 )
-            trees = {"1" * 40: "2" * 40, "5" * 40: "6" * 40}
             with (
                 mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN", pin),
                 mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_UID", pin_uid),
                 mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_GID", pin_gid),
                 mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_PARENT_MODE", 0o700),
-                mock.patch.object(authority_deployment, "_git_commit_tree_oid", side_effect=trees.__getitem__),
-                mock.patch.object(authority_deployment, "_git_blob_bytes", side_effect=lambda _oid, path: blobs[path]),
+                mock.patch.object(
+                    authority_deployment, "_repository_root", return_value=repository_root
+                ),
                 decoder_patch,
                 task9_constant_patch,
                 root_stat_patch,
             ):
+                from tools.ghb_phase1b import (
+                    adapter,
+                    codex_bridge,
+                    coordinator,
+                    transport_canary,
+                )
+
+                def forbidden_effect(
+                    *fields: str,
+                ):
+                    def reject(*_args: object, **_kwargs: object) -> object:
+                        for field in fields:
+                            setattr(effects, field, getattr(effects, field) + 1)
+                        raise AssertionError(
+                            f"Task12 fixture reached forbidden effect: {','.join(fields)}"
+                        )
+
+                    return reject
+
                 def release() -> dict[str, object]:
                     return authority_deployment._publish_e4_initial_release_for_test(
                         fixed_root=call_root, authority=authority, allow_test_seam=True
                     )
 
-                result = release() if exercise is None else exercise(
-                    release, authority, fixed_root
-                )
-                if inspect_result is not None:
-                    inspect_result(result, authority, fixed_root)
-                return result
+                try:
+                    with (
+                        mock.patch.object(
+                            authority_deployment.socket,
+                            "socket",
+                            side_effect=forbidden_effect("socket"),
+                        ),
+                        mock.patch.object(
+                            authority_deployment,
+                            "_fixed_e4_authority_request",
+                            side_effect=forbidden_effect("external_authority"),
+                        ),
+                        mock.patch.object(
+                            generation_termination.ExternalCompletionAuthority,
+                            "_request",
+                            side_effect=forbidden_effect("external_authority"),
+                        ),
+                        mock.patch.object(
+                            adapter,
+                            "run_e4_locked_adapter_v3",
+                            side_effect=forbidden_effect("adapter"),
+                        ),
+                        mock.patch.object(
+                            codex_bridge,
+                            "run_codex_bridge",
+                            side_effect=forbidden_effect(
+                                "process", "provider", "network", "model"
+                            ),
+                        ),
+                        mock.patch.object(
+                            transport_canary,
+                            "run_transport_canary",
+                            side_effect=forbidden_effect("canary"),
+                        ),
+                        mock.patch.object(
+                            coordinator,
+                            "run_screen",
+                            side_effect=forbidden_effect("screen"),
+                        ),
+                    ):
+                        result = release() if exercise is None else exercise(
+                            release, authority, fixed_root
+                        )
+                    if inspect_result is not None:
+                        inspect_result(result, authority, fixed_root)
+                    return result
+                finally:
+                    effects.authority_current += authority.current_calls
+                    effects.authority_prepare += authority.prepare_calls
+                    effects.authority_commit += authority.commit_calls
+                    effects.authority_reservation += authority.distinct_reserved_heads
+                    ledger_path = authority_root / "execution-head-ledger.jsonl"
+                    effects.authority_append += (
+                        len(ledger_path.read_bytes().splitlines())
+                        if ledger_path.exists()
+                        else 0
+                    )
 
     def literal_release_packet(self, *, fixed_root: Path) -> dict[str, object]:
         digest = lambda char: "sha256:" + char * 64
@@ -1111,7 +1700,9 @@ class Task12InitialReleaseTests(unittest.TestCase):
             "self_digest": "",
             "source_digest": digest("8"),
             "task10_binding_digest": digest("9"),
+            "task11_review_commit_oid": "a" * 40,
             "task11_review_digest": digest("a"),
+            "task11_review_tree_oid": "b" * 40,
             "task9_canary_header_file_digest": digest("b"),
             "task9_screen_header_file_digest": digest("c"),
             "task9_screen_schedule_file_digest": digest("d"),
@@ -1155,11 +1746,84 @@ class Task12InitialReleaseTests(unittest.TestCase):
                     replaced = True
                 real_close(fd)
 
-            with mock.patch.object(authority_deployment.os, "close", side_effect=close_after_packet_read):
-                _packet, binding = authority_deployment._read_task12_packet(fixed_root)
-            self.assertTrue(replaced)
+            with mock.patch.object(
+                authority_deployment,
+                "_TASK12_PACKET_FIELDS",
+                frozenset(PACKET_FIELDS),
+            ), mock.patch.object(
+                authority_deployment.os, "close", side_effect=close_after_packet_read
+            ):
+                _packet, binding, root_fd = authority_deployment._read_task12_packet(fixed_root)
+                self.assertFalse(
+                    replaced,
+                    "the admitted root descriptor must remain held for the transaction",
+                )
+            real_close(root_fd)
             self.assertNotEqual(old_inode, replacement_inode)
             self.assertEqual(binding["inode"], old_inode)
+
+        effects = _Effects()
+
+        def replace_during_real_transaction(release, authority, fixed_root):
+            archived = fixed_root.parent / "archived-transaction-root"
+            replacement = fixed_root.parent / "replacement-transaction-root"
+            replacement.mkdir(mode=0o700)
+            old_names = {path.name for path in fixed_root.iterdir()}
+            replacement_names = {path.name for path in replacement.iterdir()}
+            identity_checks = 0
+            replaced = False
+            real_assert = authority_deployment._assert_task12_held_identities
+
+            def assert_then_replace(context, named_root):
+                nonlocal identity_checks, replaced
+                result = real_assert(context, named_root)
+                identity_checks += 1
+                if identity_checks == 4:
+                    fixed_root.rename(archived)
+                    replacement.rename(fixed_root)
+                    replaced = True
+                return result
+
+            with mock.patch.object(
+                authority_deployment,
+                "_assert_task12_held_identities",
+                side_effect=assert_then_replace,
+            ):
+                with self.assertRaisesRegex(
+                    AuthorityDeploymentError, "Task12 held identity changed"
+                ):
+                    release()
+            self.assertTrue(replaced)
+            self.assertEqual(authority.current_calls, 0)
+            self.assertEqual(authority.prepare_calls, 0)
+            self.assertEqual(authority.commit_calls, 0)
+            self.assertFalse(
+                (archived / ".e4-dual-ledger-transition.lock").exists(),
+                "the archived held root must not gain a transaction mutex",
+            )
+            self.assertFalse(
+                (fixed_root / ".e4-dual-ledger-transition.lock").exists(),
+                "the replacement root must not gain a transaction mutex",
+            )
+            self.assertEqual(
+                {path.name for path in archived.iterdir()},
+                old_names,
+                "the held original root must receive no transaction effect",
+            )
+            self.assertEqual(
+                {path.name for path in fixed_root.iterdir()},
+                replacement_names,
+                "the replacement root must receive no transaction effect",
+            )
+            return {"publication_status": "rejected"}
+
+        result = self.invoke_local_release(
+            mutate=lambda _context: None,
+            effects=effects,
+            exercise=replace_during_real_transaction,
+        )
+        self.assertEqual(result["publication_status"], "rejected")
+        self.assertTrue(effects.all_zero())
 
     def build_local_initial_state(self) -> dict[str, object]:
         digest = lambda char: "sha256:" + char * 64
@@ -1233,10 +1897,109 @@ class Task12InitialReleaseTests(unittest.TestCase):
         self.assertEqual(signature.parameters["fixed_root"].kind, inspect.Parameter.KEYWORD_ONLY)
         self.assertEqual(get_type_hints(function),
                          {"fixed_root": Path, "return": dict[str, object]})
-        effects = _Effects()
+        with tempfile.TemporaryDirectory() as raw_git:
+            git_root = Path(raw_git) / "git"
+            git_root.mkdir(mode=0o700)
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ("git", *args),
+                    cwd=git_root,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ).stdout.strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Task12 Test")
+            git("config", "user.email", "task12@example.invalid")
+            source_root = git_root / "tools" / "ghb_phase1b"
+            source_root.mkdir(parents=True)
+            source_path = source_root / "a.py"
+            source_payload = b"VALUE = 1\n"
+            source_path.write_bytes(source_payload)
+            (source_root / "foreign.txt").symlink_to("a.py")
+            git("add", "--", "tools/ghb_phase1b/a.py", "tools/ghb_phase1b/foreign.txt")
+            git("commit", "-q", "-m", "foreign leaf")
+            foreign_tree = git("rev-parse", "HEAD^{tree}")
+            with mock.patch.object(
+                authority_deployment, "_repository_root", return_value=git_root
+            ), self.subTest(raw_git_mutation="foreign-symlink-leaf"), self.assertRaises(
+                AuthorityDeploymentError
+            ):
+                authority_deployment._task12_source_digest_from_tree(
+                    pushed_tree_oid=foreign_tree
+                )
+
+            (source_root / "foreign.txt").unlink()
+            git("add", "-u")
+            git("commit", "-q", "-m", "regular closure")
+            regular_tree = git("rev-parse", "HEAD^{tree}")
+            expected = hashlib.sha256()
+            expected.update(b"tools/ghb_phase1b/a.py\0")
+            expected.update(hashlib.sha256(source_payload).digest())
+            expected.update(b"\0")
+            expected_digest = "sha256:" + expected.hexdigest()
+            foreign_objects = Path(raw_git) / "foreign-objects"
+            foreign_objects.mkdir()
+            hostile_config = Path(raw_git) / "hostile-gitconfig"
+            hostile_config.write_text(
+                "[core]\n\trepositoryformatversion = 0\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(
+                authority_deployment, "_repository_root", return_value=git_root
+            ), mock.patch.dict(
+                os.environ,
+                {
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(foreign_objects),
+                    "GIT_CONFIG_GLOBAL": str(hostile_config),
+                    "GIT_OBJECT_DIRECTORY": str(foreign_objects),
+                },
+                clear=False,
+            ), self.subTest(raw_git_mutation="environment-object-db-influence"):
+                try:
+                    actual_digest = (
+                        authority_deployment._task12_source_digest_from_tree(
+                            pushed_tree_oid=regular_tree
+                        )
+                    )
+                except AuthorityDeploymentError as error:
+                    self.fail(f"Git environment influenced raw admission: {error}")
+                self.assertEqual(actual_digest, expected_digest)
+        with self.subTest(mutate="complete-valid-control"):
+            control_effects = _Effects()
+            try:
+                result = self.invoke_local_release(
+                    mutate=lambda _context: None,
+                    effects=control_effects,
+                )
+            except AuthorityDeploymentError as error:
+                self.fail(f"complete Task12 baseline was rejected: {error}")
+            self.assertEqual(result["publication_status"], "committed")
+            self.assertGreater(control_effects.authority, 0)
         for mutate in self.packet_root_git_artifact_mutations():
             with self.subTest(mutate=mutate.__name__):
-                with self.assertRaises(AuthorityDeploymentError):
+                effects = _Effects()
+                expected = (
+                    "Task9 raw runtime selector drifted"
+                    if mutate.__name__ in {
+                        "task9_selector_list_leaf_drift",
+                        "task9_selector_owner_unchanged",
+                    }
+                    else (
+                        "Task12 evidence digest is invalid"
+                        if mutate.__name__ == "task11_parent_digest_invalid"
+                        else None
+                    )
+                )
+                rejection = (
+                    self.assertRaisesRegex(AuthorityDeploymentError, expected)
+                    if expected is not None
+                    else self.assertRaises(AuthorityDeploymentError)
+                )
+                with rejection:
                     self.invoke_local_release(mutate=mutate, effects=effects)
                 self.assertTrue(effects.all_zero())
 

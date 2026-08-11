@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
 import inspect
 import os
@@ -701,20 +702,31 @@ class ExecutionLedgerTests(unittest.TestCase):
             ledger.open_execution_phase(
                 root=root, experiment_generation=E4, authorization_phase="canary"
             )
-            result = authority_deployment._handoff_canary_to_screen_for_test(
-                root=root,
-                experiment_generation=E4,
-                screen_schedule_slots=("screen-001",),
-                screen_schedule_digest="sha256:" + "c" * 64,
-                canary_ledger_header_digest=DIGEST,
-                screen_ledger_header_digest=OTHER_DIGEST,
-                authority=authority_deployment._TestCompletionAuthority(authority_root),
-                allow_test_seam=True,
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            before = ledger.load_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="canary"
             )
-            self.assertEqual(result["canary"]["phase_state"], "closed")
-            self.assertEqual(result["screen"]["phase_state"], "unopened")
-            self.assertIsNone(result["screen"]["permit_digest"])
-            self.assertEqual(result["screen"]["generation_call_count_before_phase"], 1)
+            with self.assertRaises(authority_deployment.AuthorityDeploymentError):
+                authority_deployment._handoff_canary_to_screen_for_test(
+                    root=root,
+                    experiment_generation=E4,
+                    screen_schedule_slots=("screen-001",),
+                    screen_schedule_digest="sha256:" + "c" * 64,
+                    canary_ledger_header_digest=DIGEST,
+                    screen_ledger_header_digest=OTHER_DIGEST,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            self.assertEqual(
+                (authority.current_calls, authority.prepare_calls, authority.commit_calls),
+                (0, 0, 0),
+            )
+            self.assertEqual(
+                ledger.load_execution_ledger(
+                    root=root, experiment_generation=E4, authorization_phase="canary"
+                ),
+                before,
+            )
 
     def test_public_handoff_failure_before_authority_prepare_leaves_canary_byte_identical(self) -> None:
         from tools.ghb_phase1b import authority_deployment
@@ -745,7 +757,7 @@ class ExecutionLedgerTests(unittest.TestCase):
                         screen_schedule_slots=("screen-001",),
                         screen_schedule_digest=OTHER_DIGEST,
                     )
-            fixed.assert_called_once()
+            fixed.assert_not_called()
             self.assertEqual(
                 ledger.load_execution_ledger(
                     root=root, experiment_generation=E4, authorization_phase="canary"
@@ -776,36 +788,30 @@ class ExecutionLedgerTests(unittest.TestCase):
                 root=root, experiment_generation=E4, authorization_phase="canary"
             )
 
-            def fixed_test_handoff(**values):
-                return authority_deployment._handoff_canary_to_screen_for_test(
-                    **values, authority=authority, allow_test_seam=True
-                )
-
+            before = ledger.load_execution_ledger(
+                root=root, experiment_generation=E4, authorization_phase="canary"
+            )
             with mock.patch.object(
                 authority_deployment, "_fixed_handoff_canary_to_screen",
-                side_effect=fixed_test_handoff,
-            ), mock.patch.object(
-                authority_deployment, "_e4_handoff_failpoint",
-                side_effect=lambda label: (_ for _ in ()).throw(RuntimeError("after-close"))
-                if label == "canary-published" else None,
-            ):
-                with self.assertRaises(ledger.ExecutionLedgerError):
-                    ledger.handoff_canary_to_screen(
-                        root=root, experiment_generation=E4,
-                        screen_schedule_slots=("screen-001",),
-                        screen_schedule_digest=OTHER_DIGEST,
-                    )
-            with mock.patch.object(
-                authority_deployment, "_fixed_handoff_canary_to_screen",
-                side_effect=fixed_test_handoff,
-            ):
-                recovered = ledger.handoff_canary_to_screen(
-                    root=root, experiment_generation=E4,
-                    screen_schedule_slots=("screen-001",),
-                    screen_schedule_digest=OTHER_DIGEST,
-                )
-            self.assertEqual(recovered["canary"]["phase_state"], "closed")
-            self.assertEqual(recovered["screen"]["phase_state"], "unopened")
+            ) as fixed:
+                for _attempt in range(2):
+                    with self.assertRaises(ledger.ExecutionLedgerError):
+                        ledger.handoff_canary_to_screen(
+                            root=root, experiment_generation=E4,
+                            screen_schedule_slots=("screen-001",),
+                            screen_schedule_digest=OTHER_DIGEST,
+                        )
+                fixed.assert_not_called()
+            self.assertEqual(
+                ledger.load_execution_ledger(
+                    root=root, experiment_generation=E4, authorization_phase="canary"
+                ),
+                before,
+            )
+            self.assertEqual(
+                (authority.current_calls, authority.prepare_calls, authority.commit_calls),
+                (0, 0, 0),
+            )
 
     def test_recover_orphan_attempt_recovers_only_the_named_ordinal(self) -> None:
         ledger = self._module()
@@ -1098,6 +1104,43 @@ class ExecutionLedgerTests(unittest.TestCase):
                 root,
                 (("slot-001", "sha256:" + "1" * 64),),
             )
+            before = ledger.load_execution_ledger(
+                root=root,
+                experiment_generation=E4,
+                authorization_phase="screen",
+            )
+            orphan = before["attempts"][0]
+            worker_binding = {
+                "attempt_ordinal": 1,
+                "prior_selected_state_self_digest": before["self_digest"],
+                "record_type": "stage_d_e4_recovery_worker_binding_v1",
+                "schema_version": 1,
+                "source_worker_boot_digest": orphan["worker_boot_digest"],
+                "source_worker_pid": orphan["worker_pid"],
+                "source_worker_session_digest": orphan["worker_session_digest"],
+                "source_worker_start_ticks": orphan["worker_start_ticks"],
+                "transition_kind": "recover_orphan_attempt",
+            }
+            expected_worker_session = "sha256:" + hashlib.sha256(
+                json.dumps(
+                    worker_binding,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            expected_epoch_body = {
+                "worker_boot_digest": orphan["worker_boot_digest"],
+                "worker_pid": orphan["worker_pid"],
+                "worker_session_digest": expected_worker_session,
+                "worker_start_ticks": orphan["worker_start_ticks"],
+            }
+            expected_epoch_digest = "sha256:" + hashlib.sha256(
+                json.dumps(
+                    expected_epoch_body,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
 
             recovered = ledger.recover_orphan_attempts(
                 root=root,
@@ -1111,15 +1154,31 @@ class ExecutionLedgerTests(unittest.TestCase):
             self.assertTrue(state["attempts"][0]["invocation_started"])
             self.assertEqual(state["attempts"][0]["state"], "committed")
             recovery = state["recovery_epochs"][0]
-            current_lease = ledger._current_worker_lease()
-            self.assertRegex(recovery["recovery_epoch_digest"], r"^sha256:[0-9a-f]{64}$")
-            for field in (
-                "worker_session_digest",
-                "worker_boot_digest",
-                "worker_pid",
-                "worker_start_ticks",
-            ):
-                self.assertEqual(recovery[field], current_lease[field])
+            self.assertEqual(recovery["recovery_epoch_digest"], expected_epoch_digest)
+            self.assertEqual(
+                {
+                    field: recovery[field]
+                    for field in (
+                        "worker_session_digest",
+                        "worker_boot_digest",
+                        "worker_pid",
+                        "worker_start_ticks",
+                    )
+                },
+                expected_epoch_body,
+            )
+            recomputed_epoch_digest = "sha256:" + hashlib.sha256(
+                json.dumps(
+                    {
+                        field: value
+                        for field, value in recovery.items()
+                        if field != "recovery_epoch_digest"
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            self.assertEqual(recovery["recovery_epoch_digest"], recomputed_epoch_digest)
             with self.assertRaises(ledger.ExecutionLedgerError):
                 ledger.reserve_attempt(
                     root=root,

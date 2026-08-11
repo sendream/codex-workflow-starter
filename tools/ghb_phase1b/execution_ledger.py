@@ -297,15 +297,55 @@ def _current_worker_lease() -> dict[str, object]:
     }
 
 
-def _new_recovery_epoch() -> dict[str, object]:
-    worker_lease = _current_worker_lease()
-    nonce = secrets.token_hex(32)
-    if re.fullmatch(r"[0-9a-f]{64}", nonce) is None:
-        raise ExecutionLedgerError("recovery epoch entropy is invalid")
-    recovery_epoch_digest = "sha256:" + hashlib.sha256(
-        _canonical({"worker_lease": worker_lease, "nonce": nonce})
-    ).hexdigest()
-    return {"recovery_epoch_digest": recovery_epoch_digest, **worker_lease}
+def _recovery_epoch_from_prior(
+    state: Mapping[str, object], *, attempt_ordinal: int
+) -> dict[str, object]:
+    """Derive the sole recovery epoch from the committed selected state."""
+
+    if (
+        type(state) is not dict
+        or type(attempt_ordinal) is not int
+        or not 1 <= attempt_ordinal <= len(state.get("attempts", []))
+        or not _is_digest(state.get("self_digest"))
+    ):
+        raise ExecutionLedgerError("recovery epoch predecessor is invalid")
+    attempt = state["attempts"][attempt_ordinal - 1]
+    if type(attempt) is not dict:
+        raise ExecutionLedgerError("recovery epoch predecessor is invalid")
+    worker_binding = {
+        "attempt_ordinal": attempt_ordinal,
+        "prior_selected_state_self_digest": state["self_digest"],
+        "record_type": "stage_d_e4_recovery_worker_binding_v1",
+        "schema_version": 1,
+        "source_worker_boot_digest": attempt.get("worker_boot_digest"),
+        "source_worker_pid": attempt.get("worker_pid"),
+        "source_worker_session_digest": attempt.get("worker_session_digest"),
+        "source_worker_start_ticks": attempt.get("worker_start_ticks"),
+        "transition_kind": "recover_orphan_attempt",
+    }
+    if (
+        not _is_digest(worker_binding["source_worker_boot_digest"])
+        or not _is_digest(worker_binding["source_worker_session_digest"])
+        or type(worker_binding["source_worker_pid"]) is not int
+        or worker_binding["source_worker_pid"] < 1
+        or type(worker_binding["source_worker_start_ticks"]) is not int
+        or worker_binding["source_worker_start_ticks"] < 1
+    ):
+        raise ExecutionLedgerError("recovery epoch predecessor is invalid")
+    epoch = {
+        "worker_boot_digest": worker_binding["source_worker_boot_digest"],
+        "worker_pid": worker_binding["source_worker_pid"],
+        "worker_session_digest": "sha256:" + hashlib.sha256(
+            _canonical(worker_binding)
+        ).hexdigest(),
+        "worker_start_ticks": worker_binding["source_worker_start_ticks"],
+    }
+    return {
+        "recovery_epoch_digest": "sha256:" + hashlib.sha256(
+            _canonical(epoch)
+        ).hexdigest(),
+        **epoch,
+    }
 
 
 def _validate_recovery_epoch(value: object) -> dict[str, object]:
@@ -320,6 +360,13 @@ def _validate_recovery_epoch(value: object) -> dict[str, object]:
         or epoch["worker_pid"] < 1
         or type(epoch["worker_start_ticks"]) is not int
         or epoch["worker_start_ticks"] < 1
+        or epoch["recovery_epoch_digest"] != "sha256:" + hashlib.sha256(
+            _canonical({
+                field: item
+                for field, item in epoch.items()
+                if field != "recovery_epoch_digest"
+            })
+        ).hexdigest()
     ):
         raise ExecutionLedgerError("execution ledger recovery epoch is invalid")
     return epoch
@@ -1419,23 +1466,25 @@ def recover_orphan_attempt(
     authorization_phase: str,
     attempt_ordinal: int,
 ) -> dict[str, object]:
-    recovery_epoch = _new_recovery_epoch()
-    recovery_epoch_digest = str(recovery_epoch["recovery_epoch_digest"])
     recovered: dict[str, object] = {}
 
     def mutate(state: dict[str, object]) -> None:
         if state["phase_state"] != "open":
             raise ExecutionLedgerError("execution phase is not open")
-        if any(
-            epoch["recovery_epoch_digest"] == recovery_epoch_digest
-            for epoch in state["recovery_epochs"]
-        ):
-            raise ExecutionLedgerError("recovery epoch was already used")
         if (
             type(attempt_ordinal) is not int
             or not 1 <= attempt_ordinal <= len(state["attempts"])
         ):
             raise ExecutionLedgerError("orphan execution attempt ordinal is invalid")
+        recovery_epoch = _recovery_epoch_from_prior(
+            state, attempt_ordinal=attempt_ordinal
+        )
+        recovery_epoch_digest = str(recovery_epoch["recovery_epoch_digest"])
+        if any(
+            epoch["recovery_epoch_digest"] == recovery_epoch_digest
+            for epoch in state["recovery_epochs"]
+        ):
+            raise ExecutionLedgerError("recovery epoch was already used")
         attempt = state["attempts"][attempt_ordinal - 1]
         if attempt["state"] != "reserved":
             raise ExecutionLedgerError("named execution attempt is not an orphan")
@@ -1632,6 +1681,12 @@ def handoff_canary_to_screen(
                 authorization_phase="screen",
             ),
         }
+    raise ExecutionLedgerError(
+        "current e4 Canary-to-Screen handoff requires active full-v2 state"
+    )
+
+    # Historical pre-v2 handoff implementation retained below for source
+    # archaeology only. Current e4 dispatch cannot reach it.
     if canary_before["phase_state"] not in {"open", "closed"} or any(
         item["state"] != "committed" for item in canary_before["attempts"]
     ):

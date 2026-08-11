@@ -593,6 +593,50 @@ def _validate_self_digest_object(value: object, *, label: str) -> dict[str, obje
     return value.copy()
 
 
+def _validate_e4_ledger_header(value: object, *, phase: str) -> dict[str, object]:
+    fields = {
+        "attempt_record_cap", "authorization_phase", "dormant_only",
+        "experiment_generation", "generation_call_count_before_phase",
+        "generation_model_call_cap", "per_slot_replacement_cap",
+        "phase_model_call_cap", "record_type", "schedule_digest",
+        "schedule_slots", "schema_version", "self_digest",
+    }
+    header = _validate_self_digest_object(value, label=f"final_{phase}_header")
+    if (
+        set(header) != fields
+        or header["record_type"]
+        != "stage_d_generation_phase_execution_ledger_header_v1"
+        or header["schema_version"] != 1
+        or header["experiment_generation"]
+        != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or header["authorization_phase"] != phase
+        or header["dormant_only"] is not True
+        or type(header["schedule_slots"]) is not list
+        or not header["schedule_slots"]
+        or len(set(header["schedule_slots"])) != len(header["schedule_slots"])
+    ):
+        raise AuthorityProtocolError(f"final_{phase}_header schema is invalid")
+    for field in (
+        "attempt_record_cap", "generation_call_count_before_phase",
+        "generation_model_call_cap", "per_slot_replacement_cap",
+        "phase_model_call_cap",
+    ):
+        if type(header[field]) is not int or header[field] < 0:
+            raise AuthorityProtocolError(f"final_{phase}_header integer is invalid")
+    if (
+        type(header["schedule_digest"]) is not str
+        or _DIGEST.fullmatch(header["schedule_digest"]) is None
+        or header["generation_model_call_cap"] != 41
+        or header["generation_call_count_before_phase"]
+        != (0 if phase == "canary" else 1)
+        or header["phase_model_call_cap"] != (1 if phase == "canary" else 40)
+        or header["attempt_record_cap"] != (1 if phase == "canary" else 80)
+        or header["per_slot_replacement_cap"] != (0 if phase == "canary" else 1)
+    ):
+        raise AuthorityProtocolError(f"final_{phase}_header binding is invalid")
+    return header
+
+
 def _validate_e4_active_state_v2(value: object) -> dict[str, object]:
     _exact_json_tree(value)
     if type(value) is not dict or set(value) != _E4_ACTIVE_STATE_V2_FIELDS:
@@ -661,6 +705,57 @@ def _validate_e4_dual_candidate(value: object) -> dict[str, object]:
         self_field = f"{name}_self_digest"
         if self_field in candidate and candidate[self_field] != nested["self_digest"]:
             raise AuthorityProtocolError(f"{name} self binding drifted")
+    try:
+        from .external_execution_lock import _validate_record as validate_lock
+        from .execution_ledger import _validate_head, _validate_state
+
+        lock = validate_lock(candidate["final_lock"])
+        canary_header = _validate_e4_ledger_header(
+            candidate["final_canary_header"], phase="canary"
+        )
+        screen_header = _validate_e4_ledger_header(
+            candidate["final_screen_header"], phase="screen"
+        )
+        canary_snapshot = _validate_state(candidate["final_canary_snapshot"])
+        screen_snapshot = _validate_state(candidate["final_screen_snapshot"])
+        canary_head = _validate_head(candidate["final_canary_head"])
+        screen_head = _validate_head(candidate["final_screen_head"])
+    except ValueError as error:
+        raise AuthorityProtocolError(
+            "e4 dual-ledger nested after-image is invalid"
+        ) from error
+    for phase, header, snapshot, head in (
+        ("canary", canary_header, canary_snapshot, canary_head),
+        ("screen", screen_header, screen_snapshot, screen_head),
+    ):
+        if (
+            snapshot["authorization_phase"] != phase
+            or head["authorization_phase"] != phase
+            or snapshot["schedule_digest"] != header["schedule_digest"]
+            or snapshot["schedule_slots"] != header["schedule_slots"]
+            or head["revision"] != snapshot["revision"]
+            or head["ledger_self_digest"] != snapshot["self_digest"]
+            or head["history_file_digest"] != _digest(_canonical(snapshot))
+            or candidate[f"final_{phase}_history_bytes_digest"]
+            != _digest(_canonical(snapshot))
+            or active_state[f"{phase}_ledger_revision"] != snapshot["revision"]
+            or active_state[f"{phase}_phase_state"] != snapshot["phase_state"]
+            or active_state[f"{phase}_conservative_model_call_count"]
+            != snapshot["conservative_model_call_count"]
+            or active_state[f"{phase}_ledger_header_digest"]
+            != header["self_digest"]
+        ):
+            raise AuthorityProtocolError(
+                f"e4 dual-ledger {phase} after-image forked"
+            )
+    if (
+        lock["revision"] != active_state["lock_after_revision"]
+        or lock["source_digest"] != active_state["source_digest"]
+        or lock["runtime_digest"] != active_state["runtime_digest"]
+        or lock["external_monotonic_head_digest"]
+        != active_state["current_external_monotonic_head"]
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger lock after-image forked")
     if (
         candidate["final_canary_history_bytes_digest"]
         != candidate["final_canary_snapshot_bytes_digest"]
@@ -671,6 +766,437 @@ def _validate_e4_dual_candidate(value: object) -> dict[str, object]:
     ):
         raise AuthorityProtocolError("e4 dual-ledger final artifact binding drifted")
     return candidate
+
+
+def _validate_e4_dual_unique_successor(
+    candidate: Mapping[str, object],
+    *,
+    previous_candidate: Mapping[str, object] | None,
+) -> None:
+    """Reject digest-consistent after-images that are not the one legal delta."""
+
+    from . import execution_ledger
+    from .external_execution_lock import (
+        E3_GENERATION,
+        external_execution_lock_self_digest,
+    )
+
+    kind = str(candidate["transition_kind"])
+    active = candidate["final_active_state"]
+    snapshots = {
+        phase: candidate[f"final_{phase}_snapshot"]
+        for phase in ("canary", "screen")
+    }
+    headers = {
+        phase: candidate[f"final_{phase}_header"]
+        for phase in ("canary", "screen")
+    }
+    heads = {
+        phase: candidate[f"final_{phase}_head"]
+        for phase in ("canary", "screen")
+    }
+    try:
+        for phase in ("canary", "screen"):
+            image = execution_ledger._ledger_image(
+                headers[phase], snapshots[phase]
+            )
+            expected_head = json.loads(
+                image[f"{phase}_head_raw_bytes"].decode("utf-8")
+            )
+            if (
+                heads[phase] != expected_head
+                or candidate[f"final_{phase}_header_bytes_digest"]
+                != _digest(image[f"{phase}_header_raw_bytes"])
+                or candidate[f"final_{phase}_snapshot_bytes_digest"]
+                != _digest(image[f"{phase}_raw_bytes"])
+                or candidate[f"final_{phase}_history_bytes_digest"]
+                != _digest(image[f"{phase}_history_raw_bytes"])
+                or candidate[f"final_{phase}_head_bytes_digest"]
+                != _digest(image[f"{phase}_head_raw_bytes"])
+            ):
+                raise AuthorityProtocolError(
+                    "e4 dual-ledger artifact after-image is not unique"
+                )
+    except (UnicodeError, json.JSONDecodeError, ValueError) as error:
+        raise AuthorityProtocolError(
+            "e4 dual-ledger artifact after-image is invalid"
+        ) from error
+    if previous_candidate is None:
+        if kind != "initial-release":
+            raise AuthorityProtocolError(
+                "e4 dual-ledger successor lacks a committed predecessor"
+            )
+        dormant: dict[str, dict[str, object]] = {}
+        for phase in ("canary", "screen"):
+            header = headers[phase]
+            try:
+                dormant[phase] = execution_ledger._dormant_e4_state_from_header(
+                    {
+                        "authorization_phase": phase,
+                        "experiment_generation": header["experiment_generation"],
+                        "schedule_digest": header["schedule_digest"],
+                        "schedule_slots": header["schedule_slots"],
+                    },
+                    authorization_phase=phase,
+                )
+            except ValueError as error:
+                raise AuthorityProtocolError(
+                    "e4 initial-release dormant after-image is invalid"
+                ) from error
+        expected_canary = dict(dormant["canary"])
+        expected_canary.update(
+            dormant_only=False,
+            external_monotonic_head_digest=candidate["reserved_next_head"],
+            phase_state="open",
+            previous_revision_digest=dormant["canary"]["self_digest"],
+            revision=2,
+            self_digest="",
+        )
+        expected_canary["self_digest"] = execution_ledger._self_digest(
+            expected_canary
+        )
+        expected_canary = execution_ledger._validate_state(expected_canary)
+        if snapshots["canary"] != expected_canary or snapshots["screen"] != dormant[
+            "screen"
+        ]:
+            raise AuthorityProtocolError(
+                "e4 initial-release nested after-image is not unique"
+            )
+        lock = candidate["final_lock"]
+        if (
+            active["lock_before_revision"] != 1
+            or active["lock_after_revision"] != 2
+            or active["state_revision"] != 2
+            or lock.get("dormant_only") is not False
+            or lock.get("external_monotonic_head_digest")
+            != candidate["reserved_next_head"]
+            or lock.get("locked_generations") != [E3_GENERATION]
+            or lock.get("permanently_locked_generations") != [E3_GENERATION]
+            or lock.get("revision") != active["lock_after_revision"]
+            or lock.get("source_digest") != active["source_digest"]
+            or lock.get("runtime_digest") != active["runtime_digest"]
+            or active["previous_external_monotonic_head"]
+            != candidate["expected_previous_head"]
+            or active["current_external_monotonic_head"]
+            != candidate["reserved_next_head"]
+            or active["transition_core_digest"] != candidate["core_digest"]
+            or active["lock_before_revision"] + 1
+            != active["lock_after_revision"]
+        ):
+            raise AuthorityProtocolError(
+                "e4 initial-release lock after-image is not unique"
+            )
+        return
+
+    previous = _validate_e4_dual_candidate(previous_candidate)
+    previous_active = previous["final_active_state"]
+    previous_lock = previous["final_lock"]
+    lock = candidate["final_lock"]
+    expected_lock = dict(previous_lock)
+    expected_lock.update(
+        external_monotonic_head_digest=candidate["reserved_next_head"],
+        revision=int(previous_lock["revision"]) + 1,
+        self_digest="",
+    )
+    expected_lock["self_digest"] = external_execution_lock_self_digest(
+        expected_lock
+    )
+    if lock != expected_lock:
+        raise AuthorityProtocolError("e4 dual-ledger lock successor forked")
+
+    expected_active = dict(previous_active)
+    expected_active.update(
+        {
+            field: active[field]
+            for field in _E4_DUAL_BUSINESS_FIELDS
+        }
+    )
+    expected_active.update(
+        authority_uid=previous_active["authority_uid"],
+        canary_ledger_head_self_digest=heads["canary"]["self_digest"],
+        canary_ledger_self_digest=snapshots["canary"]["self_digest"],
+        current_external_monotonic_head=candidate["reserved_next_head"],
+        lock_after_self_digest=lock["self_digest"],
+        lock_before_revision=previous_lock["revision"],
+        lock_before_self_digest=previous_lock["self_digest"],
+        previous_external_monotonic_head=previous_active[
+            "current_external_monotonic_head"
+        ],
+        publication_status="committed",
+        screen_ledger_head_self_digest=heads["screen"]["self_digest"],
+        screen_ledger_self_digest=snapshots["screen"]["self_digest"],
+        transition_core_digest=candidate["core_digest"],
+        self_digest="",
+    )
+    expected_active["self_digest"] = _digest(_canonical({
+        field: value
+        for field, value in expected_active.items()
+        if field != "self_digest"
+    }))
+    if active != expected_active:
+        raise AuthorityProtocolError("e4 dual-ledger active successor forked")
+
+    selected = (
+        "screen"
+        if kind in {"handoff_canary_to_screen", "open_execution_phase"}
+        else str(previous_active["selected_phase"])
+    )
+    other = "screen" if selected == "canary" else "canary"
+    for phase in ("canary", "screen"):
+        if headers[phase] != previous[f"final_{phase}_header"]:
+            raise AuthorityProtocolError("e4 dual-ledger header successor forked")
+    if (
+        snapshots[other] != previous[f"final_{other}_snapshot"]
+        or heads[other] != previous[f"final_{other}_head"]
+    ):
+        raise AuthorityProtocolError(
+            "e4 dual-ledger non-selected successor forked"
+        )
+    before_selected = previous[f"final_{selected}_snapshot"]
+    after_selected = snapshots[selected]
+    common_changes = {
+        "external_monotonic_head_digest",
+        "previous_revision_digest",
+        "revision",
+        "self_digest",
+    }
+    transition_changes = {
+        "reserve_first_e4_attempt": {
+            "attempt_record_count",
+            "attempts",
+            "next_attempt_ordinal",
+            "permit_digest",
+        },
+        "reserve_attempt": {"attempt_record_count", "attempts", "next_attempt_ordinal"},
+        "mark_invocation_started": {
+            "attempts",
+            "conservative_model_call_count",
+            "generation_conservative_model_call_count",
+        },
+        "commit_attempt": {"attempts"},
+        "recover_orphan_attempt": {
+            "attempts",
+            "conservative_model_call_count",
+            "generation_conservative_model_call_count",
+            "recovery_epochs",
+        },
+        "close_execution_phase": {"phase_state"},
+        "handoff_canary_to_screen": {"dormant_only"},
+        "open_execution_phase": {"phase_state"},
+    }
+    allowed = common_changes | transition_changes.get(kind, set())
+    if kind not in transition_changes or any(
+        after_selected[field] != before_selected[field]
+        for field in set(before_selected) - allowed
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger selected successor forked")
+    if (
+        after_selected["revision"] != before_selected["revision"] + 1
+        or after_selected["previous_revision_digest"]
+        != before_selected["self_digest"]
+        or after_selected["external_monotonic_head_digest"]
+        != candidate["reserved_next_head"]
+    ):
+        raise AuthorityProtocolError(
+            "e4 dual-ledger selected successor revision forked"
+        )
+
+    before_attempts = before_selected["attempts"]
+    after_attempts = after_selected["attempts"]
+    before_epochs = before_selected["recovery_epochs"]
+    after_epochs = after_selected["recovery_epochs"]
+
+    def exact_reserved(
+        record: Mapping[str, object], *, ordinal: int, permit: object,
+        evidence: object, first: bool,
+    ) -> bool:
+        return (
+            record["attempt_ordinal"] == ordinal
+            and record["permit_digest"] == permit
+            and record["evidence_root_digest"] == evidence
+            and (not first or record["replacement_of"] is None)
+            and record["state"] == "reserved"
+            and record["invocation_started"] is None
+            and all(record[field] is None for field in (
+                "popen_attempted", "outcome", "failure_stage", "proof_digest",
+                "receipt_digest", "diagnostic_digest", "recovery_epoch",
+            ))
+        )
+
+    if kind == "reserve_first_e4_attempt":
+        if (
+            before_attempts != []
+            or len(after_attempts) != 1
+            or before_epochs != after_epochs
+            or before_selected["permit_digest"] is not None
+            or after_selected["permit_digest"] != active["permit_digest"]
+            or active["receipt_digest"] is not None
+            or not exact_reserved(
+                after_attempts[0],
+                ordinal=1,
+                permit=active["permit_digest"],
+                evidence=active["evidence_root_digest"],
+                first=True,
+            )
+        ):
+            raise AuthorityProtocolError(
+                "e4 first-reservation nested successor forked"
+            )
+    elif kind == "reserve_attempt":
+        ordinal = active["attempt_ordinal"]
+        if (
+            type(ordinal) is not int
+            or len(after_attempts) != len(before_attempts) + 1
+            or after_attempts[:-1] != before_attempts
+            or before_epochs != after_epochs
+            or before_selected["permit_digest"]
+            != after_selected["permit_digest"]
+            or active["permit_digest"] != before_selected["permit_digest"]
+            or active["receipt_digest"] is not None
+            or not exact_reserved(
+                after_attempts[-1],
+                ordinal=ordinal,
+                permit=active["permit_digest"],
+                evidence=active["evidence_root_digest"],
+                first=False,
+            )
+        ):
+            raise AuthorityProtocolError("e4 reservation nested successor forked")
+    elif kind == "mark_invocation_started":
+        ordinal = active["attempt_ordinal"]
+        if type(ordinal) is not int or not 1 <= ordinal <= len(before_attempts):
+            raise AuthorityProtocolError("e4 invocation nested successor forked")
+        expected_attempts = json.loads(json.dumps(before_attempts))
+        target = expected_attempts[ordinal - 1]
+        if target["state"] != "reserved" or target["invocation_started"] is not None:
+            raise AuthorityProtocolError("e4 invocation nested successor forked")
+        target["invocation_started"] = True
+        if after_attempts != expected_attempts or before_epochs != after_epochs:
+            raise AuthorityProtocolError("e4 invocation nested successor forked")
+    elif kind == "commit_attempt":
+        ordinal = active["attempt_ordinal"]
+        if type(ordinal) is not int or not 1 <= ordinal <= len(before_attempts):
+            raise AuthorityProtocolError("e4 commit nested successor forked")
+        if len(after_attempts) != len(before_attempts) or before_epochs != after_epochs:
+            raise AuthorityProtocolError("e4 commit nested successor forked")
+        for index, (before_attempt, after_attempt) in enumerate(
+            zip(before_attempts, after_attempts), 1
+        ):
+            if index != ordinal and before_attempt != after_attempt:
+                raise AuthorityProtocolError("e4 commit nested successor forked")
+        before_attempt = before_attempts[ordinal - 1]
+        after_attempt = after_attempts[ordinal - 1]
+        immutable_attempt = {
+            "attempt_ordinal", "slot_id", "permit_digest", "evidence_root_digest",
+            "replacement_of", "worker_session_digest", "worker_boot_digest",
+            "worker_pid", "worker_start_ticks", "recovery_epoch",
+        }
+        if (
+            before_attempt["state"] != "reserved"
+            or after_attempt["state"] != "committed"
+            or any(
+                before_attempt[field] != after_attempt[field]
+                for field in immutable_attempt
+            )
+            or (
+                before_attempt["invocation_started"] is True
+                and after_attempt["invocation_started"] is not True
+            )
+            or (
+                before_attempt["invocation_started"] is None
+                and after_attempt["invocation_started"] is not False
+            )
+            or active["permit_digest"] != after_attempt["permit_digest"]
+            or active["evidence_root_digest"]
+            != after_attempt["evidence_root_digest"]
+            or active["receipt_digest"] != after_attempt["receipt_digest"]
+        ):
+            raise AuthorityProtocolError("e4 commit nested successor forked")
+    elif kind == "recover_orphan_attempt":
+        changed = [
+            index
+            for index, (before_attempt, after_attempt) in enumerate(
+                zip(before_attempts, after_attempts), 1
+            )
+            if before_attempt != after_attempt
+        ]
+        if (
+            len(after_attempts) != len(before_attempts)
+            or len(changed) != 1
+            or len(after_epochs) != len(before_epochs) + 1
+            or after_epochs[:-1] != before_epochs
+        ):
+            raise AuthorityProtocolError("e4 recovery nested successor forked")
+        ordinal = changed[0]
+        before_attempt = before_attempts[ordinal - 1]
+        after_attempt = after_attempts[ordinal - 1]
+        epoch = after_epochs[-1]
+        try:
+            expected_epoch = execution_ledger._recovery_epoch_from_prior(
+                before_selected, attempt_ordinal=ordinal
+            )
+        except ValueError as error:
+            raise AuthorityProtocolError(
+                "e4 recovery nested successor forked"
+            ) from error
+        immutable_attempt = {
+            "attempt_ordinal", "slot_id", "permit_digest", "evidence_root_digest",
+            "replacement_of", "worker_session_digest", "worker_boot_digest",
+            "worker_pid", "worker_start_ticks",
+        }
+        expected_diagnostic = _digest(f"orphan:{ordinal}".encode("ascii"))
+        expected_count_delta = 1 if before_attempt["invocation_started"] is None else 0
+        if (
+            before_attempt["state"] != "reserved"
+            or epoch != expected_epoch
+            or after_attempt["state"] != "committed"
+            or any(
+                before_attempt[field] != after_attempt[field]
+                for field in immutable_attempt
+            )
+            or after_attempt["invocation_started"] is not True
+            or after_attempt["popen_attempted"] is not True
+            or after_attempt["outcome"] != "crash_orphan_failure"
+            or after_attempt["failure_stage"] != "crash-orphan"
+            or after_attempt["proof_digest"] is not None
+            or after_attempt["receipt_digest"] is not None
+            or after_attempt["diagnostic_digest"] != expected_diagnostic
+            or after_attempt["recovery_epoch"]
+            != epoch["recovery_epoch_digest"]
+            or after_selected["conservative_model_call_count"]
+            != before_selected["conservative_model_call_count"]
+            + expected_count_delta
+            or after_selected["generation_conservative_model_call_count"]
+            != before_selected["generation_conservative_model_call_count"]
+            + expected_count_delta
+        ):
+            raise AuthorityProtocolError("e4 recovery nested successor forked")
+    elif kind == "close_execution_phase":
+        if (
+            before_attempts != after_attempts
+            or before_epochs != after_epochs
+            or before_selected["phase_state"] != "open"
+            or after_selected["phase_state"] != "closed"
+            or any(item["state"] != "committed" for item in after_attempts)
+        ):
+            raise AuthorityProtocolError("e4 close nested successor forked")
+    elif kind == "handoff_canary_to_screen":
+        if (
+            before_attempts != after_attempts
+            or before_epochs != after_epochs
+            or before_selected["dormant_only"] is not True
+            or after_selected["dormant_only"] is not False
+            or before_selected["phase_state"] != "unopened"
+            or after_selected["phase_state"] != "unopened"
+        ):
+            raise AuthorityProtocolError("e4 handoff nested successor forked")
+    elif kind == "open_execution_phase" and (
+        before_attempts != after_attempts
+        or before_epochs != after_epochs
+        or before_selected["phase_state"] != "unopened"
+        or after_selected["phase_state"] != "open"
+    ):
+        raise AuthorityProtocolError("e4 open-phase nested successor forked")
 
 
 def _e4_dual_core_from_candidate(
@@ -1031,13 +1557,26 @@ class CompletionAuthorityLedger:
     algorithm = "external-hmac-sha256-v1"
     append_only = True
 
-    def __init__(self, path: Path, *, secret: bytes) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        secret: bytes,
+        approved_task12_packet_digest: str | None = None,
+    ) -> None:
         path = Path(path)
         if not path.is_absolute() or path.is_symlink():
             raise AuthorityProtocolError("ledger path must be an absolute non-symlink path")
         if not isinstance(secret, bytes) or len(secret) < 16:
             raise AuthorityProtocolError("authority secret is too short")
+        if approved_task12_packet_digest is not None:
+            _require_digest(
+                approved_task12_packet_digest,
+                "approved Task12 packet digest",
+            )
         self.path = path
+        self.approved_task12_packet_digest = approved_task12_packet_digest
+        self._durable_task12_packet_digest: str | None = None
         self._mutex_path = path.with_name(path.name + ".lock")
         self._secret = secret
         self._lock = threading.RLock()
@@ -1087,6 +1626,22 @@ class CompletionAuthorityLedger:
         self._execution_tokens = {}
         self._phase_permit_issues = {}
         self._first_reservation_commits = {}
+        self._durable_task12_packet_digest = None
+
+    def _bind_e4_task12_packet_digest(self, value: object) -> str:
+        _require_digest(value, "e4 durable Task12 packet digest")
+        configured = self.approved_task12_packet_digest
+        if configured is None or configured != value:
+            raise AuthorityProtocolError(
+                "e4 durable Task12 packet digest drifted"
+            )
+        if self._durable_task12_packet_digest is None:
+            self._durable_task12_packet_digest = str(value)
+        elif self._durable_task12_packet_digest != value:
+            raise AuthorityProtocolError(
+                "e4 durable Task12 packet history forked"
+            )
+        return str(value)
 
     @staticmethod
     def _validate_private_regular_fd(fd: int, path: Path, label: str) -> tuple[int, int]:
@@ -1383,6 +1938,7 @@ class CompletionAuthorityLedger:
             "task12_packet_digest",
         ):
             _require_digest(event.get(field), "e4 dual-ledger prepare event digest")
+        self._bind_e4_task12_packet_digest(event.get("task12_packet_digest"))
         for field in (
             "first_reservation_intent_digest", "issue_event_digest", "permit_digest",
             "previous_committed_candidate_digest",
@@ -1430,6 +1986,7 @@ class CompletionAuthorityLedger:
             raise AuthorityProtocolError("e4 dual-ledger commit event is invalid")
         _parse_whole_utc(event.get("committed_at_utc"))
         candidate = _validate_e4_dual_candidate(event.get("committed_candidate"))
+        self._bind_e4_task12_packet_digest(event.get("task12_packet_digest"))
         state = self._execution_tokens.get(str(event.get("prepare_token_digest")))
         if state is None or state.get("record_type") != "stage_d_e4_dual_ledger_prepared_state_v1":
             raise AuthorityProtocolError("e4 dual-ledger commit prepare state is missing")
@@ -1440,6 +1997,19 @@ class CompletionAuthorityLedger:
             "prepare_token_digest", "previous_committed_candidate_digest", "reserved_next_head",
             "screen_ledger_before_aggregate_digest", "task12_packet_digest", "transition_kind",
         }
+        previous_candidate = next(
+            (
+                item.get("committed_candidate")
+                for item in self._execution_tokens.values()
+                if item.get("state") == "committed"
+                and item.get("candidate_digest")
+                == state.get("previous_committed_candidate_digest")
+            ),
+            None,
+        )
+        _validate_e4_dual_unique_successor(
+            candidate, previous_candidate=previous_candidate
+        )
         if (
             state["state"] != "prepared"
             or self._execution_head != state["expected_previous_head"]
@@ -2062,6 +2632,7 @@ class CompletionAuthorityLedger:
             core = _validate_e4_dual_core(
                 proposed_after_core, forbidden_heads=frozenset(known_heads)
             )
+            self._bind_e4_task12_packet_digest(core["task12_packet_digest"])
             core_digest = _digest(_canonical(core))
             tuple_bytes = (expected_previous_head + "\0" + core_digest).encode("ascii")
             token = hmac.new(
@@ -2204,8 +2775,11 @@ class CompletionAuthorityLedger:
     def dual_ledger_handoff_prepare(
         self, expected_previous_head: str, proposed_core: Mapping[str, object]
     ) -> dict[str, object]:
-        """Reserve one Authority head for the exact dual-ledger handoff core."""
+        """Hard-deny the superseded second e4 write protocol."""
 
+        raise AuthorityProtocolError("legacy dual-ledger handoff wire is disabled")
+
+        # Historical parser retained below; it is unreachable from e4.
         if type(expected_previous_head) is not str or _DIGEST.fullmatch(expected_previous_head) is None:
             raise AuthorityProtocolError("e4 handoff previous execution head is invalid")
         core = _validate_e4_dual_handoff_core(proposed_core)
@@ -2265,8 +2839,11 @@ class CompletionAuthorityLedger:
     def dual_ledger_handoff_commit(
         self, prepare_token: str, final_candidate: Mapping[str, object]
     ) -> dict[str, object]:
-        """Commit the exact dual-ledger candidate and advance one Authority head."""
+        """Hard-deny the superseded second e4 write protocol."""
 
+        raise AuthorityProtocolError("legacy dual-ledger handoff wire is disabled")
+
+        # Historical parser retained below; it is unreachable from e4.
         if type(prepare_token) is not str or re.fullmatch(r"[0-9a-f]{64}", prepare_token) is None:
             raise AuthorityProtocolError("e4 dual-ledger handoff token is invalid")
         candidate = _validate_e4_dual_handoff_candidate(final_candidate)
@@ -2359,6 +2936,7 @@ class CompletionAuthorityLedger:
         self, prepare_token: str, final_candidate: Mapping[str, object]
     ) -> dict[str, object]:
         candidate = _validate_e4_dual_candidate(final_candidate)
+        self._bind_e4_task12_packet_digest(candidate["task12_packet_digest"])
         token_digest = _digest(prepare_token.encode("ascii"))
         with self._serialized():
             state = self._execution_tokens.get(token_digest)
@@ -2474,6 +3052,19 @@ class CompletionAuthorityLedger:
                 or first_reservation_marker_valid is not True
             ):
                 raise AuthorityProtocolError("e4 dual-ledger candidate escaped prepare")
+            previous_candidate = next(
+                (
+                    item.get("committed_candidate")
+                    for item in self._execution_tokens.values()
+                    if item.get("state") == "committed"
+                    and item.get("candidate_digest")
+                    == state.get("previous_committed_candidate_digest")
+                ),
+                None,
+            )
+            _validate_e4_dual_unique_successor(
+                candidate, previous_candidate=previous_candidate
+            )
             if state["transition_kind"] == "initial-release" and (
                 candidate["active_state_before_bytes_digest"] is not None
                 or candidate["final_screen_header_bytes_digest"]
@@ -2981,6 +3572,78 @@ class CompletionAuthorityServer:
 __all__ = ["AuthorityProtocolError", "CompletionAuthorityLedger", "CompletionAuthorityServer", "validate_e4_dual_ledger_handoff_binding"]
 
 
+_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST = Path(
+    "/etc/ghb-stage-d/completion-authority.task12-packet-digest"
+)
+
+
+def _read_approved_task12_packet_digest() -> str:
+    path = Path(_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST)
+    if not path.is_absolute() or not hasattr(os, "O_NOFOLLOW"):
+        raise AuthorityProtocolError("approved Task12 packet pin path is unsafe")
+    try:
+        cursor = path.parent
+        while True:
+            parent = os.lstat(cursor)
+            if (
+                not stat.S_ISDIR(parent.st_mode)
+                or stat.S_ISLNK(parent.st_mode)
+                or parent.st_uid != 0
+                or parent.st_gid != 0
+                or stat.S_IMODE(parent.st_mode) & 0o022
+            ):
+                raise OSError
+            if cursor == cursor.parent:
+                break
+            cursor = cursor.parent
+        named = os.lstat(path)
+        if (
+            not stat.S_ISREG(named.st_mode)
+            or stat.S_ISLNK(named.st_mode)
+            or named.st_uid != 0
+            or named.st_gid != 0
+            or stat.S_IMODE(named.st_mode) != 0o444
+            or named.st_nlink != 1
+            or named.st_size != 72
+        ):
+            raise OSError
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            held = os.fstat(fd)
+            identity = lambda item: (
+                item.st_dev,
+                item.st_ino,
+                item.st_mode,
+                item.st_uid,
+                item.st_gid,
+                item.st_nlink,
+                item.st_size,
+            )
+            if identity(held) != identity(named):
+                raise OSError
+            raw = os.read(fd, 73)
+            if identity(os.fstat(fd)) != identity(named):
+                raise OSError
+        finally:
+            os.close(fd)
+    except OSError as error:
+        raise AuthorityProtocolError(
+            "approved Task12 packet pin is unavailable or unsafe"
+        ) from error
+    if (
+        len(raw) != 72
+        or not raw.endswith(b"\n")
+        or raw.count(b"\n") != 1
+    ):
+        raise AuthorityProtocolError("approved Task12 packet pin bytes are invalid")
+    try:
+        value = raw[:-1].decode("ascii")
+    except UnicodeDecodeError as error:
+        raise AuthorityProtocolError("approved Task12 packet pin bytes are invalid") from error
+    _require_digest(value, "approved Task12 packet digest")
+    return value
+
+
 def _service_main() -> int:
     parser = argparse.ArgumentParser(description="Run the external GHB completion authority")
     parser.add_argument("--socket", required=True, type=Path)
@@ -2998,7 +3661,11 @@ def _service_main() -> int:
     secret = secret_path.read_bytes()
     server = CompletionAuthorityServer(
         args.socket,
-        CompletionAuthorityLedger(args.ledger, secret=secret),
+        CompletionAuthorityLedger(
+            args.ledger,
+            secret=secret,
+            approved_task12_packet_digest=_read_approved_task12_packet_digest(),
+        ),
         client_uid=args.client_uid,
         client_gid=args.client_gid,
     )

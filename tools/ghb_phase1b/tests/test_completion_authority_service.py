@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import inspect
 import json
 import os
 import socket
@@ -120,17 +121,124 @@ def _canonical_fixture(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
+def _ledger_header_fixture(phase: str) -> dict[str, object]:
+    is_canary = phase == "canary"
+    return _closed_self_digest({
+        "attempt_record_cap": 1 if is_canary else 80,
+        "authorization_phase": phase,
+        "dormant_only": True,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        "generation_call_count_before_phase": 0 if is_canary else 1,
+        "generation_model_call_cap": 41,
+        "per_slot_replacement_cap": 0 if is_canary else 1,
+        "phase_model_call_cap": 1 if is_canary else 40,
+        "record_type": "stage_d_generation_phase_execution_ledger_header_v1",
+        "schedule_digest": "sha256:" + ("2" if is_canary else "6") * 64,
+        "schedule_slots": [
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4/" + phase + "/1"
+        ],
+        "schema_version": 1,
+    })
+
+
+def _ledger_state_fixture(
+    header: dict[str, object], *, phase_state: str, revision: int,
+    previous_revision_digest: str | None, dormant_only: bool,
+    external_head: str | None,
+) -> dict[str, object]:
+    before = int(header["generation_call_count_before_phase"])
+    return _closed_self_digest({
+        "attempt_record_count": 0,
+        "attempts": [],
+        "authorization_phase": header["authorization_phase"],
+        "conservative_model_call_count": 0,
+        "dormant_only": dormant_only,
+        "experiment_generation": header["experiment_generation"],
+        "external_monotonic_head_digest": external_head,
+        "generation_call_count_before_phase": before,
+        "generation_conservative_model_call_count": before,
+        "next_attempt_ordinal": 1,
+        "permit_digest": None,
+        "phase_state": phase_state,
+        "previous_revision_digest": previous_revision_digest,
+        "record_type": "stage_d_generation_phase_execution_ledger_v1",
+        "recovery_epochs": [],
+        "revision": revision,
+        "schedule_digest": header["schedule_digest"],
+        "schedule_slots": header["schedule_slots"],
+        "schema_version": 2,
+    })
+
+
+def _ledger_head_fixture(state: dict[str, object]) -> dict[str, object]:
+    payload = _canonical_fixture(state)
+    return _closed_self_digest({
+        "authorization_phase": state["authorization_phase"],
+        "experiment_generation": state["experiment_generation"],
+        "history_file_digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+        "ledger_self_digest": state["self_digest"],
+        "record_type": "stage_d_generation_phase_execution_ledger_head_v1",
+        "revision": state["revision"],
+        "schema_version": 1,
+    })
+
+
 def _dual_initial_fixture(previous_head: str) -> tuple[dict[str, object], dict[str, object]]:
     digest = lambda char: "sha256:" + char * 64
+    canary_header = _ledger_header_fixture("canary")
+    screen_header = _ledger_header_fixture("screen")
+    canary_revision_one = _ledger_state_fixture(
+        canary_header,
+        phase_state="unopened",
+        revision=1,
+        previous_revision_digest=None,
+        dormant_only=True,
+        external_head=None,
+    )
+    canary_before = _ledger_state_fixture(
+        canary_header,
+        phase_state="open",
+        revision=2,
+        previous_revision_digest=str(canary_revision_one["self_digest"]),
+        dormant_only=True,
+        external_head=None,
+    )
+    screen_before = _ledger_state_fixture(
+        screen_header,
+        phase_state="unopened",
+        revision=1,
+        previous_revision_digest=None,
+        dormant_only=True,
+        external_head=None,
+    )
+    canary_before_head = _ledger_head_fixture(canary_before)
+    screen_before_head = _ledger_head_fixture(screen_before)
+    lock_before = _closed_self_digest({
+        "dormant_only": True,
+        "external_anchor_authority_uid": None,
+        "external_monotonic_head_digest": None,
+        "locked_generations": [
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e3",
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        ],
+        "permanently_locked_generations": [
+            "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+        ],
+        "record_type": "stage_d_external_execution_lock_v1",
+        "revision": 1,
+        "runtime_digest": digest("4"),
+        "schema_version": 1,
+        "source_digest": digest("7"),
+    })
     business = {
         "attempt_ordinal": None,
         "canary_conservative_model_call_count": 0,
         "canary_finalized": False,
-        "canary_ledger_header_digest": digest("1"),
+        "canary_ledger_header_digest": canary_header["self_digest"],
         "canary_ledger_revision": 2,
         "canary_model_call_cap": 1,
         "canary_phase_state": "open",
-        "canary_schedule_digest": digest("2"),
+        "canary_schedule_digest": canary_header["schedule_digest"],
         "evidence_root_digest": None,
         "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
         "first_reservation_intent_digest": None,
@@ -144,45 +252,45 @@ def _dual_initial_fixture(previous_head: str) -> tuple[dict[str, object], dict[s
         "runtime_commit": "3" * 40,
         "runtime_digest": digest("4"),
         "screen_conservative_model_call_count": 0,
-        "screen_ledger_header_digest": digest("5"),
+        "screen_ledger_header_digest": screen_header["self_digest"],
         "screen_ledger_revision": 1,
         "screen_model_call_cap": 40,
         "screen_phase_state": "unopened",
-        "screen_schedule_digest": digest("6"),
+        "screen_schedule_digest": screen_header["schedule_digest"],
         "selected_phase": "canary",
         "source_digest": digest("7"),
         "state_revision": 2,
         "transition_kind": "initial-release",
     }
-    final_screen_header = _closed_self_digest({"kind": "screen-header", "revision": 1})
-    final_screen_snapshot = _closed_self_digest({"kind": "screen-snapshot", "revision": 1})
-    final_screen_head = _closed_self_digest({"kind": "screen-head", "revision": 1})
     core = {
         "active_state_before_bytes_digest": None,
-        "canary_head_before_bytes_digest": digest("8"),
-        "canary_header_before_bytes_digest": digest("9"),
-        "canary_history_before_bytes_digest": digest("a"),
-        "canary_snapshot_before_bytes_digest": digest("b"),
+        "canary_head_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(canary_before_head)).hexdigest(),
+        "canary_header_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(canary_header)).hexdigest(),
+        "canary_history_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(canary_before)).hexdigest(),
+        "canary_snapshot_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(canary_before)).hexdigest(),
         "first_reservation_intent_bytes_digest": None,
         "fixed_root_binding_digest": digest("c"),
-        "lock_before_bytes_digest": digest("d"),
+        "lock_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(lock_before)).hexdigest(),
         "permit_envelope_bytes_digest": None,
         "proposed_after_business": business,
         "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
         "schema_version": 1,
-        "screen_head_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_head)).hexdigest(),
-        "screen_header_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_header)).hexdigest(),
-        "screen_history_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_snapshot)).hexdigest(),
-        "screen_snapshot_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_snapshot)).hexdigest(),
+        "screen_head_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(screen_before_head)).hexdigest(),
+        "screen_header_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(screen_header)).hexdigest(),
+        "screen_history_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(screen_before)).hexdigest(),
+        "screen_snapshot_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(screen_before)).hexdigest(),
         "task12_packet_digest": digest("e"),
         "test_only": False,
         "transition_kind": "initial-release",
     }
     return core, {
         "business": business,
-        "final_screen_header": final_screen_header,
-        "final_screen_snapshot": final_screen_snapshot,
-        "final_screen_head": final_screen_head,
+        "canary_before": canary_before,
+        "canary_header": canary_header,
+        "lock_before": lock_before,
+        "final_screen_header": screen_header,
+        "final_screen_snapshot": screen_before,
+        "final_screen_head": screen_before_head,
         "previous_head": previous_head,
     }
 
@@ -196,10 +304,23 @@ def _dual_initial_candidate(
     token_digest = "sha256:" + hashlib.sha256(
         str(prepared["prepare_token"]).encode()
     ).hexdigest()
-    final_lock = _closed_self_digest({"kind": "lock", "revision": 2})
-    final_canary_header = _closed_self_digest({"kind": "canary-header", "revision": 2})
-    final_canary_snapshot = _closed_self_digest({"kind": "canary-snapshot", "revision": 2})
-    final_canary_head = _closed_self_digest({"kind": "canary-head", "revision": 2})
+    final_lock = dict(fixture["lock_before"])
+    final_lock.update({
+        "dormant_only": False,
+        "external_anchor_authority_uid": os.getuid() + 1,
+        "external_monotonic_head_digest": prepared["reserved_next_head"],
+        "locked_generations": ["ghb-stage-d-g10-gpt-5p6-sol-high-e3"],
+        "revision": 2,
+    })
+    final_lock = _closed_self_digest(final_lock)
+    final_canary_header = dict(fixture["canary_header"])
+    final_canary_snapshot = dict(fixture["canary_before"])
+    final_canary_snapshot.update({
+        "dormant_only": False,
+        "external_monotonic_head_digest": prepared["reserved_next_head"],
+    })
+    final_canary_snapshot = _closed_self_digest(final_canary_snapshot)
+    final_canary_head = _ledger_head_fixture(final_canary_snapshot)
     final_active_state = dict(fixture["business"])
     final_active_state.update({
         "authority_uid": os.getuid(),
@@ -208,7 +329,7 @@ def _dual_initial_candidate(
         "current_external_monotonic_head": prepared["reserved_next_head"],
         "lock_after_self_digest": final_lock["self_digest"],
         "lock_before_revision": 1,
-        "lock_before_self_digest": "sha256:" + "f" * 64,
+        "lock_before_self_digest": fixture["lock_before"]["self_digest"],
         "previous_external_monotonic_head": previous_head,
         "publication_status": "committed",
         "record_type": "stage_d_authority_execution_state_v2",
@@ -304,7 +425,8 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             ledger_path = Path(raw) / "ledger.jsonl"
             ledger = CompletionAuthorityLedger(
-                ledger_path, secret=b"authority-test-secret"
+                ledger_path, secret=b"authority-test-secret",
+                approved_task12_packet_digest="sha256:" + "e" * 64,
             )
             previous = str(
                 ledger.execution_anchor_current()["current_external_monotonic_head"]
@@ -410,14 +532,50 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             }
             marker["self_digest"] = _closed_self_digest(marker)["self_digest"]
             marker_bytes = _canonical_fixture(marker)
-            final_lock = _closed_self_digest({"kind": "lock", "revision": 3})
+            final_lock = dict(initial_candidate["final_lock"])
+            final_lock.update(
+                external_monotonic_head_digest=prepared["reserved_next_head"],
+                revision=3,
+                self_digest="",
+            )
+            final_lock = _closed_self_digest(final_lock)
             final_canary_header = initial_candidate["final_canary_header"]
-            final_canary_snapshot = _closed_self_digest(
-                {"kind": "canary-snapshot", "revision": 3}
+            final_canary_snapshot = dict(initial_candidate["final_canary_snapshot"])
+            final_canary_snapshot.update(
+                attempts=[{
+                    "attempt_ordinal": 1,
+                    "diagnostic_digest": None,
+                    "evidence_root_digest": next_business["evidence_root_digest"],
+                    "failure_stage": None,
+                    "invocation_started": None,
+                    "outcome": None,
+                    "permit_digest": permit_digest,
+                    "popen_attempted": None,
+                    "proof_digest": None,
+                    "receipt_digest": None,
+                    "recovery_epoch": None,
+                    "replacement_of": None,
+                    "slot_id": initial_candidate["final_canary_snapshot"][
+                        "schedule_slots"
+                    ][0],
+                    "state": "reserved",
+                    "worker_boot_digest": "sha256:" + "b" * 64,
+                    "worker_pid": 1,
+                    "worker_session_digest": "sha256:" + "c" * 64,
+                    "worker_start_ticks": 1,
+                }],
+                attempt_record_count=1,
+                external_monotonic_head_digest=prepared["reserved_next_head"],
+                next_attempt_ordinal=2,
+                permit_digest=permit_digest,
+                previous_revision_digest=initial_candidate[
+                    "final_canary_snapshot_self_digest"
+                ],
+                revision=3,
+                self_digest="",
             )
-            final_canary_head = _closed_self_digest(
-                {"kind": "canary-head", "revision": 3}
-            )
+            final_canary_snapshot = _closed_self_digest(final_canary_snapshot)
+            final_canary_head = _ledger_head_fixture(final_canary_snapshot)
             final_active = dict(next_business)
             final_active["permit_consume_marker_self_digest"] = marker["self_digest"]
             final_active.update(
@@ -580,97 +738,282 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
     def test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             self.ledger_path = Path(raw) / "ledger.jsonl"
+            ledger_parameters = inspect.signature(
+                CompletionAuthorityLedger
+            ).parameters
+            with self.subTest(contract="independent-task12-packet-pin"):
+                self.assertIn(
+                    "approved_task12_packet_digest", ledger_parameters
+                )
+            ledger_options = (
+                {"approved_task12_packet_digest": "sha256:" + "e" * 64}
+                if "approved_task12_packet_digest" in ledger_parameters
+                else {}
+            )
             self.ledger = CompletionAuthorityLedger(
-                self.ledger_path, secret=b"authority-test-secret"
+                self.ledger_path,
+                secret=b"authority-test-secret",
+                **ledger_options,
             )
             self.previous_head = str(
                 self.ledger.execution_anchor_current()["current_external_monotonic_head"]
             )
             self.initial_core, fixture = _dual_initial_fixture(self.previous_head)
             prepared = self.ledger.execution_anchor_prepare(self.previous_head, self.initial_core)
-            token_digest = "sha256:" + hashlib.sha256(
-                str(prepared["prepare_token"]).encode()
-            ).hexdigest()
-            final_lock = _closed_self_digest({"kind": "lock", "revision": 2})
-            final_canary_header = _closed_self_digest({"kind": "canary-header", "revision": 2})
-            final_canary_snapshot = _closed_self_digest({"kind": "canary-snapshot", "revision": 2})
-            final_canary_head = _closed_self_digest({"kind": "canary-head", "revision": 2})
-            final_active_state = dict(fixture["business"])
-            final_active_state.update({
-                "authority_uid": os.getuid(),
-                "canary_ledger_head_self_digest": final_canary_head["self_digest"],
-                "canary_ledger_self_digest": final_canary_snapshot["self_digest"],
-                "current_external_monotonic_head": prepared["reserved_next_head"],
-                "final_unused": None,
-                "lock_after_self_digest": final_lock["self_digest"],
-                "lock_before_revision": 1,
-                "lock_before_self_digest": "sha256:" + "f" * 64,
-                "previous_external_monotonic_head": self.previous_head,
-                "publication_status": "committed",
-                "record_type": "stage_d_authority_execution_state_v2",
-                "schema_version": 2,
-                "screen_ledger_head_self_digest": fixture["final_screen_head"]["self_digest"],
-                "screen_ledger_self_digest": fixture["final_screen_snapshot"]["self_digest"],
-                "self_digest": "",
-                "test_only": False,
-                "transition_core_digest": prepared["core_digest"],
-            })
-            final_active_state.pop("final_unused")
-            final_active_state["self_digest"] = _closed_self_digest(final_active_state)["self_digest"]
-            candidate = {
-                "active_state_before_bytes_digest": self.initial_core["active_state_before_bytes_digest"],
-                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
-                "canary_head_before_bytes_digest": self.initial_core["canary_head_before_bytes_digest"],
-                "canary_header_before_bytes_digest": self.initial_core["canary_header_before_bytes_digest"],
-                "canary_history_before_bytes_digest": self.initial_core["canary_history_before_bytes_digest"],
-                "canary_snapshot_before_bytes_digest": self.initial_core["canary_snapshot_before_bytes_digest"],
-                "candidate_digest": "",
-                "core_digest": prepared["core_digest"],
-                "expected_previous_head": self.previous_head,
-                "final_active_state": final_active_state,
-                "final_active_state_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_active_state)).hexdigest(),
-                "final_active_state_self_digest": final_active_state["self_digest"],
-                "final_canary_head": final_canary_head,
-                "final_canary_head_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_head)).hexdigest(),
-                "final_canary_head_self_digest": final_canary_head["self_digest"],
-                "final_canary_header": final_canary_header,
-                "final_canary_header_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_header)).hexdigest(),
-                "final_canary_history_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_snapshot)).hexdigest(),
-                "final_canary_snapshot": final_canary_snapshot,
-                "final_canary_snapshot_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_snapshot)).hexdigest(),
-                "final_canary_snapshot_self_digest": final_canary_snapshot["self_digest"],
-                "final_lock": final_lock,
-                "final_lock_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_lock)).hexdigest(),
-                "final_lock_self_digest": final_lock["self_digest"],
-                "final_permit_consume_marker_bytes_digest": None,
-                "final_screen_head": fixture["final_screen_head"],
-                "final_screen_head_bytes_digest": self.initial_core["screen_head_before_bytes_digest"],
-                "final_screen_head_self_digest": fixture["final_screen_head"]["self_digest"],
-                "final_screen_header": fixture["final_screen_header"],
-                "final_screen_header_bytes_digest": self.initial_core["screen_header_before_bytes_digest"],
-                "final_screen_history_bytes_digest": self.initial_core["screen_history_before_bytes_digest"],
-                "final_screen_snapshot": fixture["final_screen_snapshot"],
-                "final_screen_snapshot_bytes_digest": self.initial_core["screen_snapshot_before_bytes_digest"],
-                "final_screen_snapshot_self_digest": fixture["final_screen_snapshot"]["self_digest"],
-                "first_reservation_intent_bytes_digest": None,
-                "fixed_root_binding_digest": self.initial_core["fixed_root_binding_digest"],
-                "lock_before_bytes_digest": self.initial_core["lock_before_bytes_digest"],
-                "permit_envelope_bytes_digest": None,
-                "prepare_token_digest": token_digest,
-                "record_type": "stage_d_e4_dual_ledger_transition_candidate_v1",
-                "reserved_next_head": prepared["reserved_next_head"],
-                "schema_version": 1,
-                "screen_head_before_bytes_digest": self.initial_core["screen_head_before_bytes_digest"],
-                "screen_header_before_bytes_digest": self.initial_core["screen_header_before_bytes_digest"],
-                "screen_history_before_bytes_digest": self.initial_core["screen_history_before_bytes_digest"],
-                "screen_snapshot_before_bytes_digest": self.initial_core["screen_snapshot_before_bytes_digest"],
-                "task12_packet_digest": self.initial_core["task12_packet_digest"],
-                "test_only": False,
-                "transition_kind": "initial-release",
-            }
-            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
-                _canonical_fixture({key: value for key, value in candidate.items() if key != "candidate_digest"})
-            ).hexdigest()
+            candidate = _dual_initial_candidate(
+                self.previous_head, prepared, self.initial_core, fixture
+            )
+            with self.subTest(contract="retained-task12-packet-pin"):
+                self.assertEqual(
+                    getattr(
+                        self.ledger, "approved_task12_packet_digest", None
+                    ),
+                    self.initial_core["task12_packet_digest"],
+                )
+            nested_names = (
+                "final_lock",
+                "final_canary_head",
+                "final_canary_header",
+                "final_canary_snapshot",
+                "final_screen_head",
+                "final_screen_header",
+                "final_screen_snapshot",
+            )
+            before_head = self.ledger.execution_anchor_current()[
+                "current_external_monotonic_head"
+            ]
+            before_lines = self.ledger_path.read_bytes()
+            for name in nested_names:
+                fork = json.loads(json.dumps(candidate))
+                pseudo = _closed_self_digest({"kind": name, "revision": 2})
+                fork[name] = pseudo
+                fork[f"{name}_bytes_digest"] = "sha256:" + hashlib.sha256(
+                    _canonical_fixture(pseudo)
+                ).hexdigest()
+                self_field = f"{name}_self_digest"
+                if self_field in fork:
+                    fork[self_field] = pseudo["self_digest"]
+                if name in {"final_canary_snapshot", "final_screen_snapshot"}:
+                    phase = "canary" if name == "final_canary_snapshot" else "screen"
+                    fork[f"final_{phase}_history_bytes_digest"] = fork[
+                        f"{name}_bytes_digest"
+                    ]
+                    fork["final_active_state"][
+                        f"{phase}_ledger_self_digest"
+                    ] = pseudo["self_digest"]
+                    fork["final_active_state"]["self_digest"] = _closed_self_digest(
+                        fork["final_active_state"]
+                    )["self_digest"]
+                    fork["final_active_state_self_digest"] = fork[
+                        "final_active_state"
+                    ]["self_digest"]
+                    fork["final_active_state_bytes_digest"] = (
+                        "sha256:"
+                        + hashlib.sha256(
+                            _canonical_fixture(fork["final_active_state"])
+                        ).hexdigest()
+                    )
+                elif name in {"final_canary_head", "final_screen_head"}:
+                    phase = "canary" if name == "final_canary_head" else "screen"
+                    fork["final_active_state"][
+                        f"{phase}_ledger_head_self_digest"
+                    ] = pseudo["self_digest"]
+                    fork["final_active_state"]["self_digest"] = _closed_self_digest(
+                        fork["final_active_state"]
+                    )["self_digest"]
+                    fork["final_active_state_self_digest"] = fork[
+                        "final_active_state"
+                    ]["self_digest"]
+                    fork["final_active_state_bytes_digest"] = (
+                        "sha256:"
+                        + hashlib.sha256(
+                            _canonical_fixture(fork["final_active_state"])
+                        ).hexdigest()
+                    )
+                fork["candidate_digest"] = "sha256:" + hashlib.sha256(
+                    _canonical_fixture(
+                        {
+                            key: value
+                            for key, value in fork.items()
+                            if key != "candidate_digest"
+                        }
+                    )
+                ).hexdigest()
+                with self.subTest(pseudo_nested=name), self.assertRaises(
+                    AuthorityProtocolError
+                ):
+                    completion_authority_service._validate_e4_dual_candidate(fork)
+                self.assertEqual(
+                    self.ledger.execution_anchor_current()[
+                        "current_external_monotonic_head"
+                    ],
+                    before_head,
+                )
+                self.assertEqual(self.ledger_path.read_bytes(), before_lines)
+            illegal_transition = json.loads(json.dumps(candidate))
+            illegal_canary = illegal_transition["final_canary_snapshot"]
+            illegal_canary["recovery_epochs"] = [
+                {
+                    "recovery_epoch_digest": "sha256:" + "8" * 64,
+                    "worker_boot_digest": "sha256:" + "9" * 64,
+                    "worker_pid": 4242,
+                    "worker_session_digest": "sha256:" + "a" * 64,
+                    "worker_start_ticks": 17,
+                }
+            ]
+            illegal_canary["self_digest"] = _closed_self_digest(illegal_canary)[
+                "self_digest"
+            ]
+            illegal_canary_bytes = _canonical_fixture(illegal_canary)
+            illegal_canary_digest = (
+                "sha256:" + hashlib.sha256(illegal_canary_bytes).hexdigest()
+            )
+            illegal_head = _ledger_head_fixture(illegal_canary)
+            illegal_transition.update(
+                final_canary_head=illegal_head,
+                final_canary_head_bytes_digest=(
+                    "sha256:"
+                    + hashlib.sha256(_canonical_fixture(illegal_head)).hexdigest()
+                ),
+                final_canary_head_self_digest=illegal_head["self_digest"],
+                final_canary_history_bytes_digest=illegal_canary_digest,
+                final_canary_snapshot_bytes_digest=illegal_canary_digest,
+                final_canary_snapshot_self_digest=illegal_canary["self_digest"],
+            )
+            illegal_active = illegal_transition["final_active_state"]
+            illegal_active.update(
+                canary_ledger_head_self_digest=illegal_head["self_digest"],
+                canary_ledger_self_digest=illegal_canary["self_digest"],
+            )
+            illegal_active["self_digest"] = _closed_self_digest(illegal_active)[
+                "self_digest"
+            ]
+            illegal_transition.update(
+                final_active_state_bytes_digest=(
+                    "sha256:"
+                    + hashlib.sha256(_canonical_fixture(illegal_active)).hexdigest()
+                ),
+                final_active_state_self_digest=illegal_active["self_digest"],
+            )
+            illegal_transition["candidate_digest"] = (
+                "sha256:"
+                + hashlib.sha256(
+                    _canonical_fixture(
+                        {
+                            key: value
+                            for key, value in illegal_transition.items()
+                            if key != "candidate_digest"
+                        }
+                    )
+                ).hexdigest()
+            )
+            with self.subTest(
+                contract="initial-release-has-one-legal-nested-after-image"
+            ), self.assertRaises(AuthorityProtocolError):
+                self.ledger.execution_anchor_commit(
+                    str(prepared["prepare_token"]), illegal_transition
+                )
+            self.assertEqual(
+                self.ledger.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ],
+                before_head,
+            )
+            self.assertEqual(self.ledger_path.read_bytes(), before_lines)
+
+            revision_path = Path(raw) / "initial-revision-fork.jsonl"
+            revision_ledger = CompletionAuthorityLedger(
+                revision_path,
+                secret=b"authority-test-secret",
+                approved_task12_packet_digest="sha256:" + "e" * 64,
+            )
+            revision_head = str(
+                revision_ledger.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+            )
+            revision_core, revision_fixture = _dual_initial_fixture(revision_head)
+            revision_lock_before = dict(revision_fixture["lock_before"])
+            revision_lock_before["revision"] = 41
+            revision_lock_before = _closed_self_digest(revision_lock_before)
+            revision_fixture["lock_before"] = revision_lock_before
+            revision_core["lock_before_bytes_digest"] = (
+                "sha256:"
+                + hashlib.sha256(
+                    _canonical_fixture(revision_lock_before)
+                ).hexdigest()
+            )
+            revision_business = revision_core["proposed_after_business"]
+            revision_business["lock_after_revision"] = 42
+            revision_business["state_revision"] = 42
+            revision_prepared = revision_ledger.execution_anchor_prepare(
+                revision_head, revision_core
+            )
+            revision_candidate = _dual_initial_candidate(
+                revision_head,
+                revision_prepared,
+                revision_core,
+                revision_fixture,
+            )
+            revision_final_lock = revision_candidate["final_lock"]
+            revision_final_lock["revision"] = 42
+            revision_final_lock = _closed_self_digest(revision_final_lock)
+            revision_candidate["final_lock"] = revision_final_lock
+            revision_candidate["final_lock_bytes_digest"] = (
+                "sha256:"
+                + hashlib.sha256(
+                    _canonical_fixture(revision_final_lock)
+                ).hexdigest()
+            )
+            revision_candidate["final_lock_self_digest"] = revision_final_lock[
+                "self_digest"
+            ]
+            revision_active = revision_candidate["final_active_state"]
+            revision_active.update(
+                lock_after_revision=42,
+                lock_after_self_digest=revision_final_lock["self_digest"],
+                lock_before_revision=41,
+                lock_before_self_digest=revision_lock_before["self_digest"],
+                state_revision=42,
+            )
+            revision_active["self_digest"] = _closed_self_digest(
+                revision_active
+            )["self_digest"]
+            revision_candidate["final_active_state_bytes_digest"] = (
+                "sha256:"
+                + hashlib.sha256(
+                    _canonical_fixture(revision_active)
+                ).hexdigest()
+            )
+            revision_candidate["final_active_state_self_digest"] = (
+                revision_active["self_digest"]
+            )
+            revision_candidate["candidate_digest"] = (
+                "sha256:"
+                + hashlib.sha256(
+                    _canonical_fixture(
+                        {
+                            key: value
+                            for key, value in revision_candidate.items()
+                            if key != "candidate_digest"
+                        }
+                    )
+                ).hexdigest()
+            )
+            revision_before = revision_path.read_bytes()
+            with self.subTest(
+                contract="initial-release-revision-is-exact-one-to-two"
+            ), self.assertRaises(AuthorityProtocolError):
+                revision_ledger.execution_anchor_commit(
+                    str(revision_prepared["prepare_token"]), revision_candidate
+                )
+            self.assertEqual(
+                revision_ledger.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ],
+                revision_head,
+            )
+            self.assertEqual(revision_path.read_bytes(), revision_before)
             self.initial_candidate = candidate
             committed = self.ledger.execution_anchor_commit(
                 str(prepared["prepare_token"]), self.initial_candidate
@@ -721,12 +1064,49 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             self.assertEqual(valid_next["core_digest"], "sha256:" + hashlib.sha256(
                 _canonical_fixture(self.next_core)
             ).hexdigest())
+            with self.subTest(contract="legacy-handoff-wire-hard-denied"):
+                legacy_path = Path(raw) / "legacy-wire.jsonl"
+                legacy = CompletionAuthorityLedger(
+                    legacy_path, secret=b"authority-test-secret"
+                )
+                legacy_head = legacy.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+                legacy_core = {
+                    "record_type": "stage_d_e4_dual_ledger_handoff_core_v1",
+                    "schema_version": 1,
+                    "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    "canary_before_bytes_digest": "sha256:" + "1" * 64,
+                    "schedule_digest": "sha256:" + "2" * 64,
+                    "canary_ledger_header_digest": "sha256:" + "3" * 64,
+                    "screen_ledger_header_digest": "sha256:" + "4" * 64,
+                    "generation_call_count_before_screen": 1,
+                    "canary_cap": 1,
+                    "screen_cap": 40,
+                    "generation_cap": 41,
+                }
+                before_legacy = (
+                    legacy_path.read_bytes() if legacy_path.exists() else b""
+                )
+                with self.assertRaises(AuthorityProtocolError):
+                    legacy.dual_ledger_handoff_prepare(legacy_head, legacy_core)
+                self.assertEqual(
+                    legacy.execution_anchor_current()[
+                        "current_external_monotonic_head"
+                    ],
+                    legacy_head,
+                )
+                self.assertEqual(
+                    legacy_path.read_bytes() if legacy_path.exists() else b"",
+                    before_legacy,
+                )
 
     def test_restarted_dual_commit_rejects_business_projection_drift_without_effects(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             ledger_path = Path(raw) / "ledger.jsonl"
             ledger = CompletionAuthorityLedger(
-                ledger_path, secret=b"authority-test-secret"
+                ledger_path, secret=b"authority-test-secret",
+                approved_task12_packet_digest="sha256:" + "e" * 64,
             )
             previous_head = str(
                 ledger.execution_anchor_current()["current_external_monotonic_head"]
@@ -749,7 +1129,8 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 })
             ).hexdigest()
             restarted = CompletionAuthorityLedger(
-                ledger_path, secret=b"authority-test-secret"
+                ledger_path, secret=b"authority-test-secret",
+                approved_task12_packet_digest="sha256:" + "e" * 64,
             )
             before_head = restarted.execution_anchor_current()[
                 "current_external_monotonic_head"
@@ -1213,8 +1594,9 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
 
     def test_dual_handoff_prepare_commit_replays_one_reserved_head(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
+            ledger_path = Path(raw) / "ledger.jsonl"
             ledger = CompletionAuthorityLedger(
-                Path(raw) / "ledger.jsonl", secret=b"authority-test-secret"
+                ledger_path, secret=b"authority-test-secret"
             )
             previous = ledger.execution_anchor_current()["current_external_monotonic_head"]
             core = {
@@ -1230,39 +1612,17 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "screen_cap": 40,
                 "generation_cap": 41,
             }
-            prepared = ledger.dual_ledger_handoff_prepare(previous, core)
-            self.assertEqual(prepared, ledger.dual_ledger_handoff_prepare(previous, core))
-            candidate = {
-                "record_type": "stage_d_e4_dual_ledger_handoff_candidate_v1",
-                "schema_version": 1,
-                "expected_previous_head": previous,
-                "reserved_next_head": prepared["reserved_next_head"],
-                "core_digest": prepared["core_digest"],
-                "prepare_token_digest": "sha256:" + hashlib.sha256(
-                    str(prepared["prepare_token"]).encode("ascii")
-                ).hexdigest(),
-                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
-                "canary_after_bytes_digest": "sha256:" + "5" * 64,
-                "screen_after_bytes_digest": "sha256:" + "6" * 64,
-                "final_lock_bytes_digest": "sha256:" + "7" * 64,
-                "final_screen_active_state_bytes_digest": "sha256:" + "8" * 64,
-                "test_only": True,
-                "candidate_digest": "",
-            }
-            body = dict(candidate)
-            body.pop("candidate_digest")
-            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
-                json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest()
-            committed = ledger.dual_ledger_handoff_commit(
-                str(prepared["prepare_token"]), candidate
-            )
-            self.assertEqual(committed["current_external_monotonic_head"], prepared["reserved_next_head"])
+            before = ledger_path.read_bytes() if ledger_path.exists() else b""
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.dual_ledger_handoff_prepare(previous, core)
+            with self.assertRaises(AuthorityProtocolError):
+                ledger.dual_ledger_handoff_commit("a" * 64, {})
             self.assertEqual(
-                committed,
-                ledger.dual_ledger_handoff_commit(
-                    str(prepared["prepare_token"]), candidate
-                ),
+                ledger.execution_anchor_current()["current_external_monotonic_head"],
+                previous,
+            )
+            self.assertEqual(
+                ledger_path.read_bytes() if ledger_path.exists() else b"", before
             )
 
     def test_dual_ledger_handoff_binding_is_canonical_and_head_free(self) -> None:
@@ -1621,42 +1981,87 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 ledger.attest(b"arbitrary", challenge=challenge["challenge"])
 
     def test_socket_server_exposes_prepare_commit_and_abort_protocol(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             socket_path = root / "authority.sock"
-            ledger = CompletionAuthorityLedger(root / "ledger.jsonl", secret=b"authority-test-secret")
-            server = CompletionAuthorityServer(
-                socket_path,
-                ledger,
-                client_uid=os.getuid() + 1,
-                client_gid=os.getgid(),
-            )
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                deadline = time.monotonic() + 1
-                while not socket_path.exists() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                # The client-side production check is intentionally bypassed
-                # only in this protocol unit test; peer-UID rejection is
-                # covered separately by the server's boundary test.
-                with mock.patch.object(server, "_validate_peer"), mock.patch.object(
-                    generation_termination,
-                    "_validate_external_authority_socket",
-                    return_value=socket_path,
-                ), mock.patch.object(
-                    generation_termination,
-                    "_validate_connected_peer",
+            actual_uid = os.getuid()
+            actual_gid = os.getgid()
+            client_process_uid = actual_uid + 1
+            digest_pin = "sha256:" + "e" * 64
+
+            class _ClientOSView:
+                def __getattr__(self, name: str):
+                    return getattr(os, name)
+
+                @staticmethod
+                def getuid() -> int:
+                    return client_process_uid
+
+            client_os = _ClientOSView()
+
+            def new_server(path: Path, ledger: CompletionAuthorityLedger):
+                with mock.patch.object(
+                    completion_authority_service, "os", client_os
                 ):
+                    server = CompletionAuthorityServer(
+                        path,
+                        ledger,
+                        client_uid=actual_uid,
+                        client_gid=actual_gid,
+                    )
+                real_peer_validation = server._validate_peer
+
+                def validate_external_test_peer(connection: socket.socket) -> None:
+                    with mock.patch.object(
+                        completion_authority_service, "os", client_os
+                    ):
+                        real_peer_validation(connection)
+
+                server._validate_peer = validate_external_test_peer
+                return server
+
+            def start_server(server: CompletionAuthorityServer):
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                deadline = time.monotonic() + 2
+                while (
+                    not server.socket_path.exists()
+                    and thread.is_alive()
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                self.assertTrue(thread.is_alive())
+                self.assertTrue(server.socket_path.exists())
+                return thread
+
+            ledger = CompletionAuthorityLedger(
+                root / "ledger.jsonl", secret=b"authority-test-secret"
+            )
+            server = new_server(socket_path, ledger)
+            thread = start_server(server)
+            restarted_server: CompletionAuthorityServer | None = None
+            restarted_thread: threading.Thread | None = None
+            replacement_server: CompletionAuthorityServer | None = None
+            replacement_thread: threading.Thread | None = None
+            try:
+                with mock.patch.object(generation_termination, "os", client_os):
                     client = ExternalCompletionAuthority(
                         socket_path,
-                        expected_service_uid=4242,
-                        expected_service_gid=4343,
-                        expected_client_uid=os.getuid(),
-                        expected_client_gid=os.getgid(),
-                        expected_socket_gid=os.getgid(),
+                        approved_task12_packet_digest=digest_pin,
+                        expected_service_uid=actual_uid,
+                        expected_service_gid=actual_gid,
+                        expected_client_uid=client_process_uid,
+                        expected_client_gid=actual_gid,
+                        expected_socket_gid=actual_gid,
                     )
                     client._request("probe")
+                    current = client._request("execution_anchor_current")
+                    self.assertEqual(
+                        current["current_external_monotonic_head"],
+                        ledger.execution_anchor_current()[
+                            "current_external_monotonic_head"
+                        ],
+                    )
                     token = client.prepare(b"binding")
                     signature = client.commit(token, b"completion")
                     client.verify(b"completion", signature)
@@ -1687,9 +2092,82 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                         expected_ledger_head=ledger.head_digest,
                     )
                     self.assertTrue(signature)
+
+                server.shutdown()
+                thread.join(timeout=2)
+                self.assertFalse(thread.is_alive())
+                restarted_server = new_server(socket_path, ledger)
+                restarted_thread = start_server(restarted_server)
+                with mock.patch.object(generation_termination, "os", client_os):
+                    restarted = client._request("probe")
+                self.assertEqual(restarted["ledger_head"], ledger.head_digest)
+
+                replacement_path = root / "replacement-authority.sock"
+                replacement_ledger = CompletionAuthorityLedger(
+                    root / "replacement-ledger.jsonl",
+                    secret=ledger._secret,
+                )
+                replacement_server = new_server(
+                    replacement_path, replacement_ledger
+                )
+                replacement_requests = 0
+                real_handle = replacement_server._handle
+
+                def counted_handle(connection: socket.socket) -> None:
+                    nonlocal replacement_requests
+                    replacement_requests += 1
+                    real_handle(connection)
+
+                replacement_server._handle = counted_handle
+                replacement_thread = start_server(replacement_server)
+                replacement_bytes = (
+                    replacement_ledger.path.read_bytes()
+                    if replacement_ledger.path.exists()
+                    else b""
+                )
+                real_validate = (
+                    generation_termination._validate_external_authority_socket
+                )
+
+                def validate_then_replace(path: Path, **pins: object):
+                    validated = real_validate(path, **pins)
+                    os.replace(replacement_path, socket_path)
+                    return validated
+
+                with mock.patch.object(
+                    generation_termination, "os", client_os
+                ), mock.patch.object(
+                    generation_termination,
+                    "_validate_external_authority_socket",
+                    side_effect=validate_then_replace,
+                ), self.assertRaisesRegex(
+                    GenerationTerminationError,
+                    "endpoint changed",
+                ):
+                    client.prepare(b"replacement-must-not-reach-authority")
+                deadline = time.monotonic() + 0.2
+                while replacement_requests and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(replacement_requests, 0)
+                self.assertEqual(
+                    (
+                        replacement_ledger.path.read_bytes()
+                        if replacement_ledger.path.exists()
+                        else b""
+                    ),
+                    replacement_bytes,
+                )
             finally:
                 server.shutdown()
                 thread.join(timeout=2)
+                if restarted_server is not None:
+                    restarted_server.shutdown()
+                if restarted_thread is not None:
+                    restarted_thread.join(timeout=2)
+                if replacement_server is not None:
+                    replacement_server.shutdown()
+                if replacement_thread is not None:
+                    replacement_thread.join(timeout=2)
 
     def test_server_requires_an_explicit_client_identity_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -1781,20 +2259,103 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:
             root = Path(raw)
             key = root / "key-id"
+            task12_packet_digest = root / "task12-packet-digest"
             service_uid = root / "service.uid"
             service_gid = root / "service.gid"
             client_uid = root / "client.uid"
             client_gid = root / "client.gid"
             socket_gid = root / "socket.gid"
             key.write_text("sha256:" + "a" * 64 + "\n", encoding="ascii")
+            task12_packet_digest.write_text(
+                "sha256:" + "b" * 64 + "\n", encoding="ascii"
+            )
             service_uid.write_text("4242\n", encoding="ascii")
             service_gid.write_text("4343\n", encoding="ascii")
             client_uid.write_text("2000\n", encoding="ascii")
             client_gid.write_text(f"{os.getgid()}\n", encoding="ascii")
             socket_gid.write_text("4444\n", encoding="ascii")
-            for path in (key, service_uid, service_gid, client_uid, client_gid, socket_gid):
+            for path in (
+                key,
+                task12_packet_digest,
+                service_uid,
+                service_gid,
+                client_uid,
+                client_gid,
+                socket_gid,
+            ):
                 path.chmod(0o400)
+            task12_packet_digest.chmod(0o444)
+            real_lstat = os.lstat
+            real_fstat = os.fstat
+            task12_named = real_lstat(task12_packet_digest)
+            task12_identity = (task12_named.st_dev, task12_named.st_ino)
+            task12_parents = set(task12_packet_digest.parents)
+
+            def stat_copy(info, **changes: int):
+                fields = {
+                    "st_dev": info.st_dev,
+                    "st_ino": info.st_ino,
+                    "st_mode": info.st_mode,
+                    "st_uid": info.st_uid,
+                    "st_gid": info.st_gid,
+                    "st_nlink": info.st_nlink,
+                    "st_size": info.st_size,
+                }
+                fields.update(changes)
+                return SimpleNamespace(**fields)
+
+            def rooted_pin_stats(
+                *,
+                file_uid: int = 0,
+                file_gid: int = 0,
+                file_mode: int = 0o444,
+                parent_uid: int = 0,
+                parent_gid: int = 0,
+                parent_mode: int | None = None,
+            ):
+                def fake_lstat(path):
+                    info = real_lstat(path)
+                    resolved = Path(path)
+                    if resolved == task12_packet_digest:
+                        return stat_copy(
+                            info,
+                            st_uid=file_uid,
+                            st_gid=file_gid,
+                            st_mode=stat.S_IFREG | file_mode,
+                        )
+                    if resolved in task12_parents:
+                        return stat_copy(
+                            info,
+                            st_uid=parent_uid,
+                            st_gid=parent_gid,
+                            st_mode=(
+                                stat.S_IFDIR | parent_mode
+                                if parent_mode is not None
+                                else info.st_mode
+                            ),
+                        )
+                    return info
+
+                def fake_fstat(fd):
+                    info = real_fstat(fd)
+                    if (info.st_dev, info.st_ino) == task12_identity:
+                        return stat_copy(
+                            info,
+                            st_uid=file_uid,
+                            st_gid=file_gid,
+                            st_mode=stat.S_IFREG | file_mode,
+                        )
+                    return info
+
+                return fake_lstat, fake_fstat
+
+            rooted_lstat, rooted_fstat = rooted_pin_stats()
             with mock.patch.object(generation_termination, "_DEFAULT_AUTHORITY_KEY_ID", key), mock.patch.object(
+                generation_termination,
+                "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                task12_packet_digest,
+                create=True,
+            ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_SERVICE_UID", service_uid
             ), mock.patch.object(
                 generation_termination, "_DEFAULT_AUTHORITY_SERVICE_GID", service_gid
@@ -1808,9 +2369,14 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 generation_termination, "ExternalCompletionAuthority", return_value="authority"
             ) as external_authority, mock.patch.object(
                 generation_termination.os, "getuid", return_value=2000
+            ), mock.patch.object(
+                generation_termination.os, "lstat", side_effect=rooted_lstat
+            ), mock.patch.object(
+                generation_termination.os, "fstat", side_effect=rooted_fstat
             ):
                 self.assertEqual(get_completion_authority(), "authority")
                 external_authority.assert_called_once_with(
+                    approved_task12_packet_digest="sha256:" + "b" * 64,
                     expected_key_id="sha256:" + "a" * 64,
                     expected_service_uid=4242,
                     expected_service_gid=4343,
@@ -1818,6 +2384,117 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                     expected_client_gid=os.getgid(),
                     expected_socket_gid=4444,
                 )
+            readers = (
+                (
+                    "client",
+                    generation_termination._read_approved_task12_packet_digest,
+                    GenerationTerminationError,
+                ),
+                (
+                    "service",
+                    completion_authority_service._read_approved_task12_packet_digest,
+                    AuthorityProtocolError,
+                ),
+            )
+            for reader_name, reader, _error in readers:
+                with self.subTest(
+                    contract="dedicated-task12-pin-control",
+                    reader=reader_name,
+                ), mock.patch.object(
+                    generation_termination,
+                    "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                    task12_packet_digest,
+                ), mock.patch.object(
+                    completion_authority_service,
+                    "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                    task12_packet_digest,
+                ), mock.patch.object(
+                    generation_termination.os, "lstat", side_effect=rooted_lstat
+                ), mock.patch.object(
+                    generation_termination.os, "fstat", side_effect=rooted_fstat
+                ):
+                    self.assertEqual(reader(), "sha256:" + "b" * 64)
+            pin_mutations = {
+                "file-owner": {"file_uid": 1},
+                "file-group": {"file_gid": 1},
+                "file-mode": {"file_mode": 0o400},
+                "parent-owner": {"parent_uid": 1},
+                "parent-group": {"parent_gid": 1},
+                "parent-writable": {"parent_mode": 0o775},
+            }
+            for mutation, changes in pin_mutations.items():
+                changed_lstat, changed_fstat = rooted_pin_stats(**changes)
+                for reader_name, reader, error_type in readers:
+                    with self.subTest(
+                        contract="dedicated-task12-pin-rejection",
+                        mutation=mutation,
+                        reader=reader_name,
+                    ), mock.patch.object(
+                        generation_termination,
+                        "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                        task12_packet_digest,
+                    ), mock.patch.object(
+                        completion_authority_service,
+                        "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                        task12_packet_digest,
+                    ), mock.patch.object(
+                        generation_termination.os,
+                        "lstat",
+                        side_effect=changed_lstat,
+                    ), mock.patch.object(
+                        generation_termination.os,
+                        "fstat",
+                        side_effect=changed_fstat,
+                    ), self.assertRaises(error_type):
+                        reader()
+            unsafe_service_pin = root / "unsafe-service-task12-packet-digest"
+            unsafe_service_pin.write_bytes(
+                ("sha256:" + "b" * 64 + "\n").encode("ascii")
+            )
+            unsafe_service_pin.chmod(0o666)
+            with self.subTest(
+                contract="service-pin-safe-file"
+            ), mock.patch.object(
+                completion_authority_service,
+                "_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST",
+                unsafe_service_pin,
+            ), self.assertRaises(AuthorityProtocolError):
+                completion_authority_service._read_approved_task12_packet_digest()
+
+            durable_path = root / "durable-pin-ledger.jsonl"
+            pin_a = "sha256:" + "e" * 64
+            pin_b = "sha256:" + "f" * 64
+            durable = CompletionAuthorityLedger(
+                durable_path,
+                secret=b"authority-test-secret",
+                approved_task12_packet_digest=pin_a,
+            )
+            durable_head = str(
+                durable.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+            )
+            durable_core, durable_fixture = _dual_initial_fixture(durable_head)
+            durable_core["task12_packet_digest"] = pin_a
+            durable_prepared = durable.execution_anchor_prepare(
+                durable_head, durable_core
+            )
+            durable_candidate = _dual_initial_candidate(
+                durable_head, durable_prepared, durable_core, durable_fixture
+            )
+            durable.execution_anchor_commit(
+                str(durable_prepared["prepare_token"]), durable_candidate
+            )
+            committed_bytes = durable_path.read_bytes()
+            with self.subTest(
+                contract="durable-pin-restart-drift"
+            ), self.assertRaises(AuthorityProtocolError):
+                CompletionAuthorityLedger(
+                    durable_path,
+                    secret=b"authority-test-secret",
+                    approved_task12_packet_digest=pin_b,
+                )
+            self.assertEqual(durable_path.read_bytes(), committed_bytes)
 
     def test_default_authority_rejects_adapter_owned_pin(self) -> None:
         with tempfile.TemporaryDirectory(dir=str(Path.cwd())) as raw:

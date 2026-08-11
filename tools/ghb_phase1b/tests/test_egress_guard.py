@@ -554,10 +554,7 @@ class EgressGuardTests(unittest.TestCase):
                 self.assertEqual(forwarded, [hello + b"ab", hello + b"c"])
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as rejected:
                     rejected.connect(str(guard.socket_path))
-                    rejected.sendall(
-                        b"CONNECT chatgpt.com:443 HTTP/1.1\r\n"
-                        b"Host: chatgpt.com:443\r\n\r\n"
-                    )
+                    rejected.settimeout(1.0)
                     self.assertTrue(rejected.recv(128).startswith(b"HTTP/1.1 429"))
                 self.assertEqual(len(upstream_peers), 2)
             finally:

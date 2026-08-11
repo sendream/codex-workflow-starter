@@ -4,15 +4,15 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source implementation paused
+- Current phase：Task12P final source fix round4 evidence/root-state complete/review-pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`plan-only` / write `none`；existing source diff count `4+5`, read-only within exact8/10 ceiling；Task8.8/external blocked=0
-- Protected non-doc path changes：zero
+- Authorization：`plan-only` / write `none`；source diff `4+6`, read-only within exact8/10；Task8.8/external blocked=0
+- Candidate source diff：cumulative exact `4+6` within exact8/10；read-only pending review
 - Provider/model calls：0
-- Next Action：fresh independent oracle fix1 review；PASS `0/0/0`后完成final scope/root gates和source commit
+- Next Action：fresh independent current-source review；only `0/0/0` may start Task8.8 refreeze
 
-## Round 2 fix state
+## Round 3 source / round 4 evidence state
 
 - H1：ledger 设计已分离 attempt records 与 conservative model calls；40 slots 不变，每 slot 最多
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
@@ -141,7 +141,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：egress fix1 reviewed `0/0/0`、remedial full exact 871/1F+1E/skip2 accepted；resume-oracle review-pending；external=0。
+- Current：round3 source closed；`6e469df` review FAIL0/0/2；round4 replay exact11F/0E + root-state fix complete/review-pending；external=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -151,31 +151,30 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | Task12P source-resume ancestry oracle review |
+| Current operation | Task12P round4 final source review handoff |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | egress fix1 PASS `0/0/0` + accepted remedial full; source-resume oracle review required |
-| Allowed write scope | read-only fixed docs review package；existing source diff read-only |
+| Authorization source | source-resume fix2 `9c09a5d` PASS `0/0/0` + local candidate evidence |
+| Allowed write scope | read-only round3 source + round4 evidence/root-state package |
 | Prohibited actions | every other path、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Egress scope fix1 `f1c47ae` passed `0/0/0` and the remedial full restored exact `871 / 1F+1E / skip2`. The existing
-source diff remains read-only until this source-resume oracle fix receives fresh docs PASS `0/0/0`; Task8.8 and external
-actions remain blocked/0.
+The final source candidate is locally complete and fixed to the reviewed source-resume parent. It remains read-only
+until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | source-resume oracle fix requires one fresh independent docs review |
-| Run ID | `20260812-stage-d-e4-task12p-source-resume-oracle-review` |
+| Authority source | round4 brief requires one fresh independent current-source review after amendment |
+| Run ID | `20260813-stage-d-e4-task12p-final-source-round4-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after exact amendment review disposition |
+| Expires | consumed after exact round4 amendment review disposition |
 
 ## Isolated Reviewer
 
@@ -183,9 +182,9 @@ actions remain blocked/0.
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | old final oracle direct-parent/protected-zero base predates the reviewed docs chain |
+| Reason | `6e469df` FAIL `0/0/2`; round3 source plus round4 replay/root-state closure must be reconstructed |
 | Authorization scope | task |
-| Authorization source | Task12P source-resume scope fix brief |
+| Authorization source | Task12P final current-source round4 brief/report |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -202,7 +201,7 @@ actions remain blocked/0.
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | fixed 5617 base、linear audit to reviewed SOURCE_RESUME_BASE、final sole child/exact subject/8-10-root3/protected-zero |
+| Review focus | round3 source closure、exact11 verbose RED/provenance、current root authority、exact4+6、two sentinels、external0 |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -212,7 +211,7 @@ actions remain blocked/0.
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12P source-resume oracle reviewer | task-authorized | fixed amendment package pending | ancestry/direct-parent/protected-zero + exact subject | PENDING | deferred | main Codex disposition deferred；source/Task8.8/external blocked |
+| Task12P final source reviewer | task-authorized | round4 package pending | round3 source + round4 replay/root-state/scope | PENDING | deferred | Task8.8/external blocked |
 
 ## Historical review summary
 
@@ -294,16 +293,16 @@ actions remain blocked/0.
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FINAL 7+4 REVIEWED | exact `a403161`/`dee41ec`；digest `sha256:870ab8…cc63b` | PASS | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | sole Task9 evidence baseline；scope-base identity remains separate |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK9 COMPLETE-REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | PASS | Task9 exact-eight/four freezes + independent review | source eligibility only |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | EGRESS SCOPE REVIEW-PENDING | retained full third ERROR audited `B/0-0-1`; exact8/10 amendment committed | BLOCKED | active successor plan + ignored amendment brief | source commit/Task8.8/external unauthorized |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | TASK12P FIX ROUND4 REVIEW-PENDING | replay `5/11F/0E`; GREEN5；full `871/1F+1E/s2`; exact4+6 | BLOCKED | active plan + ignored report | Task8.8/external unauthorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
 - Final source `ff379c3`/tree `4d813c5` fixed review package `sha256:2b7f2143...a5df8d` returned Spec/Quality FAIL
   C/H/M `4/2/0`; architecture adjudication split H5 into the three interfaces now frozen in design 3.3.1–3.3.3.
-- Egress fix1 `f1c47ae` independently PASS `0/0/0`; remedial full raw `sha256:79d41e…31b6e` is exact
-  `871 / 1F+1E / skip2` and parser-accepted. The source-resume oracle fix is review-pending；existing final-source diff
-  remains read-only and no source commit is authorized.
+- `7b6c66f` FAIL `2/3/0`后round3关闭C1/C2/H5/H6并保留C3/C4。`6e469df` review FAIL `0/0/2`；round4
+  immutable replay纠正旧10F摘要为exact `5/11F/0E`，retains all verbose stacks；current named `5/5` GREEN。
+  All source bytes/full raw `sha256:2049cf20…abe0d4` exact `871/1F+1E/skip2`均不变；candidate read-only。
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
@@ -312,4 +311,4 @@ actions remain blocked/0.
 - Current authority：`plan-only` / write `none`；existing source diff read-only；source commit、Task8.8、Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh source-resume oracle review `0/0/0`→final scope/root gates→source commit→fresh source review；Task8.8/external remain later gates。
+- Next transition：fresh current-source review `0/0/0`→Task8.8 refreeze；Task8.8/external remain blocked until that verdict。

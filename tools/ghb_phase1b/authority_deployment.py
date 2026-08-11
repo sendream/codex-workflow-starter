@@ -30,6 +30,8 @@ from .generation_termination import (
     ExternalCompletionAuthority,
     GenerationTerminationError,
     get_completion_authority,
+    _external_authority_socket_identity,
+    _validate_external_authority_socket,
     _validate_connected_peer,
 )
 from .completion_authority_service import CompletionAuthorityLedger
@@ -605,12 +607,25 @@ def _fixed_e4_authority_request(
     payload = _canonical(request) + b"\n"
     chunks: list[bytes] = []
     try:
-        before = authority.path.stat()
+        validated = _validate_external_authority_socket(
+            authority.path,
+            expected_uid=authority.expected_service_uid,
+            expected_gid=authority.expected_service_gid,
+            expected_socket_gid=authority.expected_socket_gid,
+            return_snapshot=True,
+        )
+        if type(validated) is not tuple or len(validated) != 2:
+            raise AuthorityDeploymentError(
+                "fixed external Authority snapshot is unavailable"
+            )
+        validated_path, before = validated
+        if _external_authority_socket_identity(os.lstat(validated_path)) != before:
+            raise AuthorityDeploymentError("fixed external Authority endpoint changed")
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(authority.timeout_seconds)
-            client.connect(str(authority.path))
-            after = authority.path.stat()
-            if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+            client.connect(str(validated_path))
+            after = _external_authority_socket_identity(os.lstat(validated_path))
+            if before != after:
                 raise AuthorityDeploymentError("fixed external Authority endpoint changed")
             _validate_connected_peer(
                 client,
@@ -816,10 +831,24 @@ class _TestCompletionAuthority:
             raise AuthorityDeploymentError("test Authority UID must differ")
         self.authority_uid = uid
         self._ledger = CompletionAuthorityLedger(root / "execution-head-ledger.jsonl", secret=secrets.token_bytes(32))
+        self._approved_task12_packet_digest: str | None = None
+        self._task12_contract = _task12_test_authority_contract()
+        self._task12_host_binding_bytes: bytes | None = None
         self.prepare_calls = 0
         self.commit_calls = 0
         self.current_calls = 0
         self._reserved_heads: set[str] = set()
+
+    @property
+    def approved_task12_packet_digest(self) -> str | None:
+        return self._approved_task12_packet_digest
+
+    @approved_task12_packet_digest.setter
+    def approved_task12_packet_digest(self, value: str) -> None:
+        if type(value) is not str or _DIGEST.fullmatch(value) is None:
+            raise AuthorityDeploymentError("test Authority packet pin is invalid")
+        self._approved_task12_packet_digest = value
+        self._ledger.approved_task12_packet_digest = value
 
     @property
     def distinct_reserved_heads(self) -> int:
@@ -876,6 +905,52 @@ def _canonical(value: Mapping[str, object]) -> bytes:
         raise AuthorityDeploymentError("authority deployment value is not canonical JSON") from error
 
 
+def _canonical_closed_json(value: object) -> bytes:
+    """Canonicalize an exact closed JSON value without widening mapping APIs."""
+
+    def require_exact(item: object) -> None:
+        if item is None or type(item) in {int, bool}:
+            return
+        if type(item) is str:
+            if unicodedata.normalize("NFC", item) != item:
+                raise AuthorityDeploymentError(
+                    "authority deployment value is not canonical JSON"
+                )
+            return
+        if type(item) is list:
+            for child in item:
+                require_exact(child)
+            return
+        if type(item) is dict:
+            for key, child in item.items():
+                if (
+                    type(key) is not str
+                    or unicodedata.normalize("NFC", key) != key
+                ):
+                    raise AuthorityDeploymentError(
+                        "authority deployment value is not canonical JSON"
+                    )
+                require_exact(child)
+            return
+        raise AuthorityDeploymentError(
+            "authority deployment value is not canonical JSON"
+        )
+
+    require_exact(value)
+    try:
+        return json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as error:
+        raise AuthorityDeploymentError(
+            "authority deployment value is not canonical JSON"
+        ) from error
+
+
 def _digest(value: bytes) -> str:
     return "sha256:" + hashlib.sha256(value).hexdigest()
 
@@ -888,6 +963,7 @@ _TASK12_PACKET_FIELDS = frozenset(
         "lock_before_self_digest", "pushed_commit_oid", "pushed_tree_oid", "record_type",
         "repository_gid", "repository_uid", "runtime_digest", "schema_version",
         "self_digest", "source_digest", "task10_binding_digest", "task11_review_digest",
+        "task11_review_commit_oid", "task11_review_tree_oid",
         "task9_canary_header_file_digest", "task9_screen_header_file_digest",
         "task9_screen_schedule_file_digest", "task9_source_freeze_file_digest",
     }
@@ -899,6 +975,52 @@ _TASK9_PATHS = (
     "docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json",
 )
 _EXPECTED_TASK9_PATHS = _TASK9_PATHS
+_TASK10_PATHS = (
+    "docs/evidence/20260811-ghb-stage-d-e4-freeze-evidence-binding.json",
+    "docs/evidence/20260811-ghb-stage-d-e4-clean-source-evidence.json",
+    "docs/evidence/20260811-ghb-stage-d-e4-clean-source-review.json",
+)
+_TASK11_REVIEW_PATH = "docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json"
+_TASK11_REVIEW_FIELDS = frozenset({
+    "allowed_commit_count", "allowed_object_count", "allowed_object_manifest_digest",
+    "authority_actions", "canary_actions", "critical_findings", "digest",
+    "evidence_commit_oid", "evidence_tree_oid", "fast_forward", "force_push",
+    "freeze_commit_oid", "freeze_tree_oid", "host_actions", "important_findings",
+    "local_review_commit_oid", "local_review_tree_oid", "model_actions",
+    "provider_actions", "push_performed", "record_type", "remote_clone_verified",
+    "remote_name", "remote_ref", "remote_tip_oid", "remote_tip_tree_oid",
+    "remote_url", "reviewer_id", "schema_version", "screen_actions",
+    "starting_remote_oid", "unresolved", "verdict",
+})
+_TASK12_SOURCE_ROOT = "tools/ghb_phase1b"
+_TASK12_RUNTIME_OWNERS = (
+    "tools/ghb_phase1b/external_execution_lock.py",
+    "tools/ghb_phase1b/execution_ledger.py",
+    "tools/ghb_phase1b/generation_termination.py",
+    "tools/ghb_phase1b/completion_authority_service.py",
+    "tools/ghb_phase1b/authority_deployment.py",
+    "tools/ghb_phase1b/authority_deployment_cli.py",
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/adapter.py",
+    "tools/ghb_phase1b/transport_canary.py",
+)
+_TASK12_SELECTOR_OWNERS = (
+    "tools/ghb_phase1b/authorization.py",
+    "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/transport_canary.py",
+)
+_TASK12_HOST_BINDING = Path("/etc/ghb-stage-d/e4-task12-host-binding.json")
+_TASK12_HOST_FIELDS = frozenset({
+    "authority_socket_group_id", "authority_socket_mode", "authority_socket_owner_id",
+    "authority_socket_path", "expected_authority_peer_gid", "expected_authority_peer_uid",
+    "fixed_root_device_id", "fixed_root_group_id", "fixed_root_inode", "fixed_root_mode",
+    "fixed_root_owner_id", "fixed_root_path", "record_type", "repository_device_id",
+    "repository_group_id", "repository_inode", "repository_mode", "repository_owner_id",
+    "repository_root_path", "schema_version", "self_digest",
+})
 _TASK9_PACKET_DIGEST_FIELDS = {
     _TASK9_PATHS[0]: "task9_source_freeze_file_digest",
     _TASK9_PATHS[1]: "task9_screen_schedule_file_digest",
@@ -936,7 +1058,10 @@ def _validate_task12_release_packet(
     ):
         if type(packet[field]) is not int or packet[field] < 0:
             raise AuthorityDeploymentError("Task12 release packet integer is invalid")
-    for field in ("freeze_commit_oid", "freeze_tree_oid", "pushed_commit_oid", "pushed_tree_oid"):
+    for field in (
+        "freeze_commit_oid", "freeze_tree_oid", "pushed_commit_oid", "pushed_tree_oid",
+        "task11_review_commit_oid", "task11_review_tree_oid",
+    ):
         if type(packet[field]) is not str or re.fullmatch(r"[0-9a-f]{40}", packet[field]) is None:
             raise AuthorityDeploymentError("Task12 release packet Git OID is invalid")
     for field in _TASK12_PACKET_FIELDS:
@@ -966,9 +1091,15 @@ def _e4_fixed_root_binding_from_fd(
         held = _stat_e4_root(root_fd)
         named = os.stat(fixed_root, follow_symlinks=False)
         expected_links = 2
-        transaction_journal = fixed_root / ".e4-dual-ledger-transition"
-        if transaction_journal.exists():
-            journal_info = transaction_journal.lstat()
+        try:
+            journal_info = os.stat(
+                ".e4-dual-ledger-transition",
+                dir_fd=root_fd,
+                follow_symlinks=False,
+            )
+        except FileNotFoundError:
+            journal_info = None
+        if journal_info is not None:
             if stat.S_ISLNK(journal_info.st_mode) or not stat.S_ISDIR(journal_info.st_mode):
                 raise OSError
             expected_links += 1
@@ -1061,11 +1192,14 @@ def _decode_task12_packet(payload: bytes) -> object:
         raise AuthorityDeploymentError("Task12 release packet cannot be decoded") from error
 
 
-def _read_task12_packet(fixed_root: Path) -> tuple[dict[str, object], dict[str, object]]:
+def _read_task12_packet(
+    fixed_root: Path,
+) -> tuple[dict[str, object], dict[str, object], int]:
     if not isinstance(fixed_root, Path) or not fixed_root.is_absolute():
         raise AuthorityDeploymentError("e4 fixed root is invalid")
     root_fd = -1
     packet_fd = -1
+    retain_root = False
     try:
         root_fd = os.open(fixed_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         packet_fd = os.open(
@@ -1101,13 +1235,14 @@ def _read_task12_packet(fixed_root: Path) -> tuple[dict[str, object], dict[str, 
         ):
             raise OSError
         binding = _e4_fixed_root_binding_from_fd(fixed_root, packet, root_fd)
-        return packet, binding
+        retain_root = True
+        return packet, binding, root_fd
     except OSError as error:
         raise AuthorityDeploymentError("Task12 release packet cannot be read safely") from error
     finally:
         if packet_fd >= 0:
             os.close(packet_fd)
-        if root_fd >= 0:
+        if root_fd >= 0 and not retain_root:
             os.close(root_fd)
 
 
@@ -1115,28 +1250,161 @@ def _repository_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _git_commit_tree_oid(commit_oid: str) -> str:
+def _git_object_command(*args: str) -> bytes:
+    """Read the local object database without replacements, prompts or lazy fetch."""
+
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("GIT_")
+    }
+    environment.update({
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    })
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", f"{commit_oid}^{{tree}}"], cwd=_repository_root(),
-            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        )
+        return subprocess.run(
+            [
+                "git", "--no-replace-objects", "-c", "credential.helper=",
+                "-c", "protocol.file.allow=never", *args,
+            ],
+            cwd=_repository_root(), env=environment, check=True,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ).stdout
     except (OSError, subprocess.CalledProcessError) as error:
-        raise AuthorityDeploymentError("Task12 Git commit is unavailable") from error
-    value = result.stdout.decode("ascii").strip()
-    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
-        raise AuthorityDeploymentError("Task12 Git tree is invalid")
-    return value
+        raise AuthorityDeploymentError("Task12 Git object is unavailable") from error
+
+
+def _git_commit(*, commit_oid: str) -> tuple[str, tuple[str, ...]]:
+    if type(commit_oid) is not str or re.fullmatch(r"[0-9a-f]{40}", commit_oid) is None:
+        raise AuthorityDeploymentError("Task12 Git commit OID is invalid")
+    raw = _git_object_command("cat-file", "commit", commit_oid)
+    try:
+        header = raw.split(b"\n\n", 1)[0].splitlines()
+        tree_rows = [row[5:] for row in header if row.startswith(b"tree ")]
+        parent_rows = [row[7:] for row in header if row.startswith(b"parent ")]
+        tree_oid = tree_rows[0].decode("ascii")
+        parents = tuple(row.decode("ascii") for row in parent_rows)
+    except (IndexError, UnicodeError) as error:
+        raise AuthorityDeploymentError("Task12 Git commit is malformed") from error
+    if (
+        len(tree_rows) != 1
+        or re.fullmatch(r"[0-9a-f]{40}", tree_oid) is None
+        or any(re.fullmatch(r"[0-9a-f]{40}", value) is None for value in parents)
+    ):
+        raise AuthorityDeploymentError("Task12 Git commit is malformed")
+    return tree_oid, parents
+
+
+def _git_tree_entry(*, tree_oid: str, path: str) -> tuple[str, str, bytes]:
+    if (
+        type(tree_oid) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", tree_oid) is None
+        or type(path) is not str
+        or not path
+        or path.startswith("/")
+        or "\x00" in path
+        or ".." in PurePosixPath(path).parts
+        or unicodedata.normalize("NFC", path) != path
+    ):
+        raise AuthorityDeploymentError("Task12 Git path is invalid")
+    rows = _git_object_command("ls-tree", "-z", "--full-tree", tree_oid, "--", path).split(b"\0")
+    rows = [row for row in rows if row]
+    if len(rows) != 1:
+        raise AuthorityDeploymentError("Task12 Git blob path is unavailable")
+    try:
+        metadata, raw_path = rows[0].split(b"\t", 1)
+        mode_raw, kind_raw, oid_raw = metadata.split(b" ", 2)
+        decoded_path = raw_path.decode("utf-8")
+        mode = mode_raw.decode("ascii")
+        kind = kind_raw.decode("ascii")
+        oid = oid_raw.decode("ascii")
+    except (ValueError, UnicodeError) as error:
+        raise AuthorityDeploymentError("Task12 Git tree entry is malformed") from error
+    if (
+        decoded_path != path
+        or re.fullmatch(r"[0-7]{6}", mode) is None
+        or re.fullmatch(r"[0-9a-f]{40}", oid) is None
+    ):
+        raise AuthorityDeploymentError("Task12 Git tree entry is malformed")
+    return mode, kind, oid_raw
+
+
+def _git_blob_at_tree(
+    *, tree_oid: str, path: str, required_mode: str | None = None
+) -> bytes:
+    mode, kind, oid_raw = _git_tree_entry(tree_oid=tree_oid, path=path)
+    if (
+        kind != "blob"
+        or (required_mode is not None and mode != required_mode)
+        or (required_mode is not None and required_mode not in {"100644", "100755"})
+    ):
+        raise AuthorityDeploymentError("Task12 Git blob type or mode drifted")
+    return _git_object_command("cat-file", "blob", oid_raw.decode("ascii"))
+
+
+def _git_tree_blobs(
+    *, tree_oid: str, root: str
+) -> tuple[tuple[bytes, str, bytes], ...]:
+    if (
+        type(tree_oid) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", tree_oid) is None
+        or type(root) is not str
+        or not root
+        or root.startswith("/")
+        or ".." in PurePosixPath(root).parts
+    ):
+        raise AuthorityDeploymentError("Task12 Git tree request is invalid")
+    rows = _git_object_command(
+        "ls-tree", "-r", "-z", "--full-tree", tree_oid, "--", root
+    ).split(b"\0")
+    result: list[tuple[bytes, str, bytes]] = []
+    seen: set[bytes] = set()
+    prefix = root.encode("utf-8") + b"/"
+    for row in rows:
+        if not row:
+            continue
+        try:
+            metadata, path_bytes = row.split(b"\t", 1)
+            mode_raw, kind_raw, oid_raw = metadata.split(b" ", 2)
+            path = path_bytes.decode("utf-8")
+            mode = mode_raw.decode("ascii")
+            kind = kind_raw.decode("ascii")
+            oid = oid_raw.decode("ascii")
+        except (ValueError, UnicodeError) as error:
+            raise AuthorityDeploymentError("Task12 Git tree is malformed") from error
+        if (
+            not path_bytes.startswith(prefix)
+            or path_bytes in seen
+            or path.startswith("/")
+            or "\x00" in path
+            or ".." in PurePosixPath(path).parts
+            or unicodedata.normalize("NFC", path) != path
+            or kind != "blob"
+            or re.fullmatch(r"[0-7]{6}", mode) is None
+            or mode not in {"100644", "100755"}
+            or re.fullmatch(r"[0-9a-f]{40}", oid) is None
+        ):
+            raise AuthorityDeploymentError("Task12 Git tree contains an illegal leaf")
+        seen.add(path_bytes)
+        result.append((path_bytes, mode, _git_object_command("cat-file", "blob", oid)))
+    return tuple(result)
+
+
+def _git_commit_tree_oid(commit_oid: str) -> str:
+    """Historical private wrapper; admission uses the exact helper above."""
+
+    return _git_commit(commit_oid=commit_oid)[0]
 
 
 def _git_blob_bytes(commit_oid: str, path: str) -> bytes:
-    try:
-        return subprocess.run(
-            ["git", "cat-file", "blob", f"{commit_oid}:{path}"], cwd=_repository_root(),
-            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        ).stdout
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise AuthorityDeploymentError("fixed Task9 Git input is unavailable") from error
+    """Historical private wrapper; admission resolves the commit before reading."""
+
+    tree_oid, _parents = _git_commit(commit_oid=commit_oid)
+    return _git_blob_at_tree(tree_oid=tree_oid, path=path)
 
 
 def _load_fixed_task9_inputs(*, pushed_commit_oid: str) -> dict[str, bytes]:
@@ -1149,7 +1417,550 @@ def _load_fixed_task9_inputs(*, pushed_commit_oid: str) -> dict[str, bytes]:
     return {path: _git_blob_bytes(pushed_commit_oid, path) for path in _TASK9_PATHS}
 
 
-def _task12_authority_contract_digest() -> str:
+def _canonical_git_record(
+    payload: bytes, *, fields: frozenset[str], record_type: str, schema_version: int,
+    digest_field: str | None = None,
+) -> dict[str, object]:
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("Task12 evidence is not canonical JSON") from error
+    _require_exact_execution_tree(value)
+    if (
+        type(value) is not dict
+        or set(value) != fields
+        or value.get("record_type") != record_type
+        or type(value.get("schema_version")) is not int
+        or value.get("schema_version") != schema_version
+        or _canonical(value) != payload
+    ):
+        raise AuthorityDeploymentError("Task12 evidence schema is invalid")
+    result = value.copy()
+    if digest_field is not None:
+        supplied = result.get(digest_field)
+        body = result.copy()
+        body.pop(digest_field, None)
+        if type(supplied) is not str or supplied != _digest(_canonical(body)):
+            raise AuthorityDeploymentError("Task12 evidence digest is invalid")
+    return result
+
+
+def _exact_nonnegative_int(value: object) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _exact_digest(value: object) -> bool:
+    return type(value) is str and _DIGEST.fullmatch(value) is not None
+
+
+def _exact_oid(value: object) -> bool:
+    return type(value) is str and re.fullmatch(r"[0-9a-f]{40}", value) is not None
+
+
+def _validate_task10_evidence(*, pushed_tree_oid: str) -> dict[str, object]:
+    binding_payload, evidence_payload, review_payload = (
+        _git_blob_at_tree(tree_oid=pushed_tree_oid, path=path, required_mode="100644")
+        for path in _TASK10_PATHS
+    )
+    binding = _canonical_git_record(
+        binding_payload,
+        fields=frozenset({
+            "baseline_closure_digest", "freeze_commit_oid", "freeze_tree_oid",
+            "git_object_format", "post_switch_closure_digest", "record_type",
+            "schema_version", "selector_change_digest", "task8_8_baseline_commit_oid",
+            "task8_8_baseline_tree_oid",
+        }),
+        record_type="stage_d_authority_protocol_freeze_evidence_binding_v2",
+        schema_version=2,
+    )
+    if (
+        binding["git_object_format"] != "sha1"
+        or any(not _exact_oid(binding[field]) for field in (
+            "freeze_commit_oid", "freeze_tree_oid", "task8_8_baseline_commit_oid",
+            "task8_8_baseline_tree_oid",
+        ))
+        or any(not _exact_digest(binding[field]) for field in (
+            "baseline_closure_digest", "post_switch_closure_digest", "selector_change_digest",
+        ))
+    ):
+        raise AuthorityDeploymentError("Task10 binding values are invalid")
+    binding_digest = _digest(binding_payload)
+    evidence = _canonical_git_record(
+        evidence_payload,
+        fields=frozenset({
+            "binding_digest", "clean_checkout", "digest", "executed_count",
+            "freeze_commit_oid", "freeze_tree_oid", "procedure_boundary", "record_type",
+            "schema_version", "skip_count", "source_digest", "test_count",
+            "test_receipt_digest",
+        }),
+        record_type="stage_d_e4_clean_source_evidence_v1", schema_version=1,
+        digest_field="digest",
+    )
+    clean = evidence.get("clean_checkout")
+    boundary = evidence.get("procedure_boundary")
+    if (
+        type(clean) is not dict
+        or set(clean) != {"detached_head", "git_status_clean", "local_branch_count", "remote_count"}
+        or clean != {"detached_head": True, "git_status_clean": True,
+                     "local_branch_count": 0, "remote_count": 0}
+        or type(boundary) is not dict
+        or set(boundary) != {"authority_actions", "canary_runs", "local_clone_only", "model_calls",
+                             "network_actions", "provider_calls", "push_actions", "screen_runs"}
+        or boundary.get("local_clone_only") is not True
+        or any(not _exact_nonnegative_int(boundary.get(field)) or boundary.get(field) != 0
+               for field in set(boundary) - {"local_clone_only"})
+        or any(not _exact_nonnegative_int(evidence.get(field))
+               for field in ("executed_count", "skip_count", "test_count"))
+        or evidence["executed_count"] + evidence["skip_count"] != evidence["test_count"]
+        or evidence.get("binding_digest") != binding_digest
+        or evidence.get("freeze_commit_oid") != binding["freeze_commit_oid"]
+        or evidence.get("freeze_tree_oid") != binding["freeze_tree_oid"]
+        or not _exact_digest(evidence.get("source_digest"))
+        or not _exact_digest(evidence.get("test_receipt_digest"))
+    ):
+        raise AuthorityDeploymentError("Task10 clean-source evidence is invalid")
+    review = _canonical_git_record(
+        review_payload,
+        fields=frozenset({
+            "baseline_closure_digest", "binding_digest", "critical_findings", "digest",
+            "eligible_to_request_separate_push_authorization", "evidence_commit_oid",
+            "evidence_tree_oid", "external_actions_performed", "freeze_commit_oid",
+            "freeze_tree_oid", "important_findings", "post_switch_closure_digest",
+            "push_authorized", "record_type", "reviewer_id", "schema_version",
+            "selector_change_digest", "source_manifest_digest", "task8_8_baseline_commit_oid",
+            "task8_8_baseline_tree_oid", "test_receipt_digest", "unresolved_findings", "verdict",
+        }),
+        record_type="stage_d_e4_clean_source_evidence_review_v1", schema_version=1,
+        digest_field="digest",
+    )
+    equalities = {
+        "baseline_closure_digest": binding["baseline_closure_digest"],
+        "binding_digest": binding_digest,
+        "freeze_commit_oid": binding["freeze_commit_oid"],
+        "freeze_tree_oid": binding["freeze_tree_oid"],
+        "post_switch_closure_digest": binding["post_switch_closure_digest"],
+        "selector_change_digest": binding["selector_change_digest"],
+        "task8_8_baseline_commit_oid": binding["task8_8_baseline_commit_oid"],
+        "task8_8_baseline_tree_oid": binding["task8_8_baseline_tree_oid"],
+        "source_manifest_digest": evidence["digest"],
+        "test_receipt_digest": evidence["test_receipt_digest"],
+    }
+    if (
+        any(review.get(field) != expected for field, expected in equalities.items())
+        or review.get("verdict") != "PASS"
+        or review.get("critical_findings") != 0
+        or type(review.get("critical_findings")) is not int
+        or review.get("important_findings") != 0
+        or type(review.get("important_findings")) is not int
+        or review.get("unresolved_findings") != []
+        or review.get("eligible_to_request_separate_push_authorization") is not True
+        or review.get("push_authorized") is not False
+        or review.get("external_actions_performed") is not False
+        or not _exact_oid(review.get("evidence_commit_oid"))
+        or not _exact_oid(review.get("evidence_tree_oid"))
+        or type(review.get("reviewer_id")) is not str
+        or not review["reviewer_id"]
+    ):
+        raise AuthorityDeploymentError("Task10 clean-source review is invalid")
+    return {
+        "binding": binding, "binding_bytes": binding_payload,
+        "binding_digest": binding_digest, "evidence": evidence, "review": review,
+    }
+
+
+def _git_diff_name_status(*, before: str, after: str) -> tuple[tuple[str, bytes], ...]:
+    raw = _git_object_command("diff-tree", "-r", "--no-commit-id", "--name-status", "-z",
+                              "--no-renames", before, after)
+    fields = raw.split(b"\0")
+    if fields and fields[-1] == b"":
+        fields.pop()
+    if len(fields) % 2:
+        raise AuthorityDeploymentError("Task11 review diff is malformed")
+    result: list[tuple[str, bytes]] = []
+    for index in range(0, len(fields), 2):
+        try:
+            status_text = fields[index].decode("ascii")
+            fields[index + 1].decode("utf-8")
+        except UnicodeError as error:
+            raise AuthorityDeploymentError("Task11 review diff path is invalid") from error
+        result.append((status_text, fields[index + 1]))
+    return tuple(result)
+
+
+def _git_is_ancestor(*, ancestor: str, descendant: str) -> None:
+    _git_object_command("merge-base", "--is-ancestor", ancestor, descendant)
+
+
+def _validate_task11_review(
+    *, task11_review_commit_oid: str, task11_review_tree_oid: str,
+    pushed_commit_oid: str, pushed_tree_oid: str, task10: Mapping[str, object],
+) -> dict[str, object]:
+    pushed_tree, _pushed_parents = _git_commit(commit_oid=pushed_commit_oid)
+    review_tree, review_parents = _git_commit(commit_oid=task11_review_commit_oid)
+    if (
+        pushed_tree != pushed_tree_oid
+        or review_tree != task11_review_tree_oid
+        or review_parents != (pushed_commit_oid,)
+        or _git_diff_name_status(before=pushed_commit_oid, after=task11_review_commit_oid)
+        != (("M", _TASK11_REVIEW_PATH.encode("utf-8")),)
+    ):
+        raise AuthorityDeploymentError("Task11 review provenance is invalid")
+    parent_mode, parent_kind, parent_oid = _git_tree_entry(
+        tree_oid=pushed_tree_oid, path=_TASK11_REVIEW_PATH
+    )
+    child_mode, child_kind, child_oid = _git_tree_entry(
+        tree_oid=task11_review_tree_oid, path=_TASK11_REVIEW_PATH
+    )
+    parent_payload = _git_blob_at_tree(
+        tree_oid=pushed_tree_oid, path=_TASK11_REVIEW_PATH, required_mode="100644"
+    )
+    child_payload = _git_blob_at_tree(
+        tree_oid=task11_review_tree_oid, path=_TASK11_REVIEW_PATH, required_mode="100644"
+    )
+    if (
+        parent_mode != "100644" or child_mode != "100644"
+        or parent_kind != "blob" or child_kind != "blob"
+        or parent_oid == child_oid or parent_payload == child_payload
+    ):
+        raise AuthorityDeploymentError("Task11 review replacement is not unique")
+    review = _canonical_git_record(
+        child_payload,
+        fields=_TASK11_REVIEW_FIELDS,
+        record_type="stage_d_e4_remote_source_review_v1", schema_version=1,
+        digest_field="digest",
+    )
+    parent_record = _canonical_git_record(
+        parent_payload,
+        fields=_TASK11_REVIEW_FIELDS,
+        record_type="stage_d_e4_remote_source_review_v1",
+        schema_version=1,
+        digest_field="digest",
+    )
+    if parent_record["digest"] == review["digest"]:
+        raise AuthorityDeploymentError(
+            "Task11 parent/child canonical review digest did not change"
+        )
+    task10_binding = task10.get("binding")
+    task10_review = task10.get("review")
+    if type(task10_binding) is not dict or type(task10_review) is not dict:
+        raise AuthorityDeploymentError("Task10 validated evidence is unavailable")
+    zero_fields = ("authority_actions", "canary_actions", "host_actions", "model_actions",
+                   "provider_actions", "screen_actions")
+    if (
+        review.get("verdict") != "PASS" or review.get("unresolved") != []
+        or review.get("critical_findings") != 0 or type(review.get("critical_findings")) is not int
+        or review.get("important_findings") != 0 or type(review.get("important_findings")) is not int
+        or review.get("fast_forward") is not True or review.get("force_push") is not False
+        or review.get("remote_clone_verified") is not True or review.get("push_performed") is not True
+        or any(not _exact_nonnegative_int(review.get(field)) or review.get(field) != 0
+               for field in zero_fields)
+        or any(not _exact_nonnegative_int(review.get(field))
+               for field in ("allowed_commit_count", "allowed_object_count"))
+        or not _exact_digest(review.get("allowed_object_manifest_digest"))
+        or review.get("remote_tip_oid") != pushed_commit_oid
+        or review.get("remote_tip_tree_oid") != pushed_tree_oid
+        or review.get("local_review_commit_oid") != pushed_commit_oid
+        or review.get("local_review_tree_oid") != pushed_tree_oid
+        or review.get("evidence_commit_oid") != task10_review["evidence_commit_oid"]
+        or review.get("evidence_tree_oid") != task10_review["evidence_tree_oid"]
+        or review.get("freeze_commit_oid") != task10_binding["freeze_commit_oid"]
+        or review.get("freeze_tree_oid") != task10_binding["freeze_tree_oid"]
+        or any(type(review.get(field)) is not str or not review.get(field)
+               for field in ("remote_name", "remote_ref", "remote_url", "reviewer_id"))
+        or not _exact_oid(review.get("starting_remote_oid"))
+    ):
+        raise AuthorityDeploymentError("Task11 remote-source review is invalid")
+    evidence_tree, evidence_parents = _git_commit(
+        commit_oid=str(task10_review["evidence_commit_oid"])
+    )
+    freeze_tree, _freeze_parents = _git_commit(
+        commit_oid=str(task10_binding["freeze_commit_oid"])
+    )
+    baseline_tree, _baseline_parents = _git_commit(
+        commit_oid=str(task10_binding["task8_8_baseline_commit_oid"])
+    )
+    if (
+        evidence_tree != task10_review["evidence_tree_oid"]
+        or evidence_parents != (task10_binding["freeze_commit_oid"],)
+        or freeze_tree != task10_binding["freeze_tree_oid"]
+        or baseline_tree != task10_binding["task8_8_baseline_tree_oid"]
+    ):
+        raise AuthorityDeploymentError("Task10/11 named Git identity drifted")
+    _git_is_ancestor(ancestor=str(task10_review["evidence_commit_oid"]),
+                     descendant=pushed_commit_oid)
+    return review
+
+
+def _task12_source_digest_from_tree(*, pushed_tree_oid: str) -> str:
+    closure: list[tuple[bytes, bytes]] = []
+    for path_bytes, mode, payload in _git_tree_blobs(
+        tree_oid=pushed_tree_oid, root=_TASK12_SOURCE_ROOT
+    ):
+        try:
+            path = path_bytes.decode("utf-8")
+        except UnicodeError as error:
+            raise AuthorityDeploymentError("Task12 source path is not UTF-8") from error
+        segments = PurePosixPath(path).parts
+        if "tests" in segments or "__pycache__" in segments:
+            continue
+        if not path.endswith((".py", ".json")):
+            continue
+        if mode not in {"100644", "100755"}:
+            raise AuthorityDeploymentError("Task12 source blob mode is invalid")
+        closure.append((path_bytes, payload))
+    if not closure or len({path for path, _payload in closure}) != len(closure):
+        raise AuthorityDeploymentError("Task12 source closure is empty or duplicated")
+    digest = hashlib.sha256()
+    for path_bytes, payload in sorted(closure, key=lambda item: item[0]):
+        digest.update(path_bytes)
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(payload).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def _task12_runtime_closure_from_tree(
+    *, tree_oid: str,
+) -> tuple[dict[str, object], dict[str, bytes]]:
+    if not _exact_oid(tree_oid):
+        raise AuthorityDeploymentError("Task9 runtime tree identity is invalid")
+    files: list[dict[str, object]] = []
+    payloads: dict[str, bytes] = {}
+    for owner in _TASK12_RUNTIME_OWNERS:
+        raw = _git_blob_at_tree(
+            tree_oid=tree_oid,
+            path=owner,
+            required_mode="100644",
+        )
+        payloads[owner] = raw
+        files.append({"path": owner, "sha256": _digest(raw), "size": len(raw)})
+    closure: dict[str, object] = {
+        "files": files,
+        "record_type": "stage_d_authority_protocol_commit_tree_closure_v1",
+        "schema_version": 1,
+    }
+    return closure, payloads
+
+
+def _task12_runtime_digest_from_tree(
+    *, pushed_tree_oid: str, task10: Mapping[str, object]
+) -> str:
+    payload = _git_blob_at_tree(
+        tree_oid=pushed_tree_oid, path=_TASK9_PATHS[0], required_mode="100644"
+    )
+    try:
+        parsed = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthorityDeploymentError("Task9 source freeze is invalid") from error
+    _require_exact_execution_tree(parsed)
+    fields = {
+        "task8_8_baseline_commit_oid", "task8_8_baseline_protocol_closure_digest",
+        "task8_8_baseline_protocol_closure_record", "task8_8_baseline_tree_oid",
+        "task9_post_switch_protocol_closure_digest", "task9_post_switch_protocol_closure_record",
+        "task9_selector_change_digest", "task9_selector_change_record",
+    }
+    if type(parsed) is not dict or set(parsed) != fields or _canonical(parsed) != payload:
+        raise AuthorityDeploymentError("Task9 source freeze schema is invalid")
+    artifact = parsed
+    closure, post_payloads = _task12_runtime_closure_from_tree(
+        tree_oid=pushed_tree_oid
+    )
+    runtime_digest = _digest(_canonical(closure))
+    binding = task10.get("binding")
+    review = task10.get("review")
+    if (
+        type(binding) is not dict or type(review) is not dict
+        or artifact.get("task9_post_switch_protocol_closure_record") != closure
+        or artifact.get("task9_post_switch_protocol_closure_digest") != runtime_digest
+        or binding.get("post_switch_closure_digest") != runtime_digest
+        or review.get("post_switch_closure_digest") != runtime_digest
+        or artifact.get("task8_8_baseline_commit_oid") != binding.get("task8_8_baseline_commit_oid")
+        or artifact.get("task8_8_baseline_tree_oid") != binding.get("task8_8_baseline_tree_oid")
+        or artifact.get("task8_8_baseline_protocol_closure_digest") != binding.get("baseline_closure_digest")
+        or artifact.get("task9_selector_change_digest") != binding.get("selector_change_digest")
+    ):
+        raise AuthorityDeploymentError("Task9 raw runtime closure drifted")
+    baseline_closure, baseline_payloads = _task12_runtime_closure_from_tree(
+        tree_oid=str(binding["task8_8_baseline_tree_oid"])
+    )
+    baseline_digest = _digest(_canonical(baseline_closure))
+    if (
+        artifact.get("task8_8_baseline_protocol_closure_record")
+        != baseline_closure
+        or artifact.get("task8_8_baseline_protocol_closure_digest")
+        != baseline_digest
+        or binding.get("baseline_closure_digest") != baseline_digest
+        or artifact.get("task8_8_baseline_protocol_closure_digest")
+        != _digest(_canonical_closed_json(
+            artifact.get("task8_8_baseline_protocol_closure_record")
+        ))
+    ):
+        raise AuthorityDeploymentError("Task9 raw runtime baseline drifted")
+    selector_change = [
+        {
+            "after_sha256": _digest(post_payloads[owner]),
+            "after_size": len(post_payloads[owner]),
+            "before_sha256": _digest(baseline_payloads[owner]),
+            "before_size": len(baseline_payloads[owner]),
+            "path": owner,
+        }
+        for owner in _TASK12_SELECTOR_OWNERS
+    ]
+    if any(
+        baseline_payloads[owner] != post_payloads[owner]
+        for owner in _TASK12_RUNTIME_OWNERS
+        if owner not in _TASK12_SELECTOR_OWNERS
+    ) or any(
+        baseline_payloads[owner] == post_payloads[owner]
+        for owner in _TASK12_SELECTOR_OWNERS
+    ):
+        raise AuthorityDeploymentError("Task9 raw runtime selector drifted")
+    selector_digest = _digest(_canonical_closed_json(selector_change))
+    if (
+        artifact.get("task9_selector_change_record") != selector_change
+        or artifact.get("task9_selector_change_digest") != selector_digest
+        or binding.get("selector_change_digest") != selector_digest
+        or artifact.get("task9_selector_change_digest")
+        != _digest(_canonical_closed_json(
+            artifact.get("task9_selector_change_record")
+        ))
+    ):
+        raise AuthorityDeploymentError("Task9 raw runtime selector drifted")
+    return runtime_digest
+
+
+def _validate_task12_host_binding(*, canonical_bytes: bytes) -> dict[str, object]:
+    if (
+        type(canonical_bytes) is not bytes
+        or not canonical_bytes
+        or len(canonical_bytes) > 16 * 1024
+        or canonical_bytes.startswith(b"\xef\xbb\xbf")
+        or canonical_bytes.endswith(b"\n")
+    ):
+        raise AuthorityDeploymentError("Task12 host binding bytes are invalid")
+    record = _canonical_git_record(
+        canonical_bytes, fields=_TASK12_HOST_FIELDS,
+        record_type="stage_d_e4_task12_host_binding_v1", schema_version=1,
+        digest_field="self_digest",
+    )
+    numeric = _TASK12_HOST_FIELDS - {
+        "authority_socket_path", "fixed_root_path", "repository_root_path", "record_type",
+        "self_digest",
+    }
+    if any(not _exact_nonnegative_int(record[field]) for field in numeric):
+        raise AuthorityDeploymentError("Task12 host binding integer is invalid")
+    for field in ("fixed_root_device_id", "fixed_root_inode", "repository_device_id", "repository_inode"):
+        if record[field] <= 0:
+            raise AuthorityDeploymentError("Task12 host binding identity is invalid")
+    for field in ("authority_socket_path", "fixed_root_path", "repository_root_path"):
+        _safe_absolute_path(record[field], field)
+        if unicodedata.normalize("NFC", str(record[field])) != record[field]:
+            raise AuthorityDeploymentError("Task12 host binding path is non-NFC")
+    if record["fixed_root_mode"] != 0o700 or record["authority_socket_mode"] != 0o660:
+        raise AuthorityDeploymentError("Task12 host binding mode is invalid")
+    return record
+
+
+def _load_task12_host_binding() -> tuple[bytes, dict[str, object]]:
+    path = _TASK12_HOST_BINDING
+    try:
+        for ancestor in (path.parent, *path.parent.parents):
+            info = os.lstat(ancestor)
+            if (
+                stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != 0 or stat.S_IMODE(info.st_mode) & 0o022
+            ):
+                raise OSError
+        named = os.lstat(path)
+        if (
+            not stat.S_ISREG(named.st_mode) or stat.S_IMODE(named.st_mode) != 0o444
+            or named.st_uid != 0 or named.st_gid != 0 or named.st_nlink != 1
+            or named.st_size <= 0 or named.st_size > 16 * 1024
+        ):
+            raise OSError
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            held = os.fstat(fd)
+            if (held.st_dev, held.st_ino, held.st_size) != (
+                named.st_dev, named.st_ino, named.st_size
+            ):
+                raise OSError
+            payload = os.read(fd, 16 * 1024 + 1)
+            after = os.fstat(fd)
+            if (after.st_dev, after.st_ino, after.st_size) != (
+                held.st_dev, held.st_ino, held.st_size
+            ):
+                raise OSError
+        finally:
+            os.close(fd)
+    except OSError as error:
+        raise AuthorityDeploymentError("Task12 host binding cannot be read safely") from error
+    return payload, _validate_task12_host_binding(canonical_bytes=payload)
+
+
+def _validate_authority_socket_for_request(
+    *, socket_path: Path, pins: Mapping[str, object]
+) -> dict[str, int]:
+    try:
+        info = os.lstat(socket_path)
+    except OSError as error:
+        raise AuthorityDeploymentError("Task12 Authority socket is unavailable") from error
+    if (
+        type(pins) is not dict
+        or str(socket_path) != pins.get("authority_socket_path")
+        or not stat.S_ISSOCK(info.st_mode)
+        or stat.S_IMODE(info.st_mode) != pins.get("authority_socket_mode")
+        or info.st_uid != pins.get("authority_socket_owner_id")
+        or info.st_gid != pins.get("authority_socket_group_id")
+    ):
+        raise AuthorityDeploymentError("Task12 Authority socket identity drifted")
+    return {"device_id": info.st_dev, "inode": info.st_ino}
+
+
+def _rebuild_task12_host_binding(
+    *, repository_fd: int, fixed_root_fd: int, socket_path: Path,
+    pins: Mapping[str, object],
+) -> dict[str, object]:
+    if type(pins) is not dict:
+        raise AuthorityDeploymentError("Task12 host pins are invalid")
+    try:
+        repository = os.fstat(repository_fd)
+        fixed_root = os.fstat(fixed_root_fd)
+    except OSError as error:
+        raise AuthorityDeploymentError("Task12 held directory identity is unavailable") from error
+    if (
+        not stat.S_ISDIR(repository.st_mode) or stat.S_IMODE(repository.st_mode) & 0o022
+        or not stat.S_ISDIR(fixed_root.st_mode) or stat.S_IMODE(fixed_root.st_mode) != 0o700
+    ):
+        raise AuthorityDeploymentError("Task12 held directory mode is unsafe")
+    record: dict[str, object] = {
+        "authority_socket_group_id": pins["authority_socket_group_id"],
+        "authority_socket_mode": pins["authority_socket_mode"],
+        "authority_socket_owner_id": pins["authority_socket_owner_id"],
+        "authority_socket_path": str(socket_path),
+        "expected_authority_peer_gid": pins["expected_authority_peer_gid"],
+        "expected_authority_peer_uid": pins["expected_authority_peer_uid"],
+        "fixed_root_device_id": fixed_root.st_dev,
+        "fixed_root_group_id": fixed_root.st_gid,
+        "fixed_root_inode": fixed_root.st_ino,
+        "fixed_root_mode": stat.S_IMODE(fixed_root.st_mode),
+        "fixed_root_owner_id": fixed_root.st_uid,
+        "fixed_root_path": pins["fixed_root_path"],
+        "record_type": "stage_d_e4_task12_host_binding_v1",
+        "repository_device_id": repository.st_dev,
+        "repository_group_id": repository.st_gid,
+        "repository_inode": repository.st_ino,
+        "repository_mode": stat.S_IMODE(repository.st_mode),
+        "repository_owner_id": repository.st_uid,
+        "repository_root_path": pins["repository_root_path"],
+        "schema_version": 1,
+        "self_digest": "",
+    }
+    record["self_digest"] = _execution_state_digest(record)
+    return _validate_task12_host_binding(canonical_bytes=_canonical(record))
+
+
+def _task12_test_authority_contract() -> AuthorityDeploymentContract:
     body: dict[str, object] = {
         "record_type": "stage-d-authority-deployment-contract-v1", "schema_version": 1,
         "authority_id": "ghb-completion-authority-v1",
@@ -1166,28 +1977,257 @@ def _task12_authority_contract_digest() -> str:
         "client_gid": 1000, "socket_access_gid": 1000, "socket_mode": "0660",
         "key_id": "sha256:" + "a" * 64,
         "ledger_record_type": "ghb-authority-ledger-event-v1",
+        "digest": "",
     }
-    return _digest(_canonical(body))
+    return AuthorityDeploymentContract.from_mapping(body)
 
 
-def _validate_task12_release_inputs(fixed_root: Path) -> dict[str, object]:
-    _validate_e4_fixed_root_pin(fixed_root)
-    packet, binding = _read_task12_packet(fixed_root)
+def _task12_authority_contract() -> AuthorityDeploymentContract:
+    from . import generation_termination
+
+    def pin(path: Path, label: str) -> str:
+        return generation_termination._read_authority_pin(path, label)
+
+    key_id = pin(generation_termination._DEFAULT_AUTHORITY_KEY_ID, "key")
+    identities = {
+        "service_uid": pin(generation_termination._DEFAULT_AUTHORITY_SERVICE_UID, "service UID"),
+        "service_gid": pin(generation_termination._DEFAULT_AUTHORITY_SERVICE_GID, "service GID"),
+        "client_uid": pin(generation_termination._DEFAULT_AUTHORITY_CLIENT_UID, "client UID"),
+        "client_gid": pin(generation_termination._DEFAULT_AUTHORITY_CLIENT_GID, "client GID"),
+        "socket_access_gid": pin(generation_termination._DEFAULT_AUTHORITY_SOCKET_GID, "socket access GID"),
+    }
+    if _DIGEST.fullmatch(key_id) is None or any(not value.isdigit() for value in identities.values()):
+        raise AuthorityDeploymentError("Task12 Authority contract pin is invalid")
+    body: dict[str, object] = {
+        "record_type": "stage-d-authority-deployment-contract-v1", "schema_version": 1,
+        "authority_id": "ghb-completion-authority-v1",
+        "algorithm": "external-hmac-sha256-v1",
+        "socket_path": str(generation_termination._DEFAULT_AUTHORITY_SOCKET),
+        "ledger_path": "/var/lib/ghb-stage-d/completion-authority/ledger.jsonl",
+        "key_id_path": str(generation_termination._DEFAULT_AUTHORITY_KEY_ID),
+        "service_uid_path": str(generation_termination._DEFAULT_AUTHORITY_SERVICE_UID),
+        "service_gid_path": str(generation_termination._DEFAULT_AUTHORITY_SERVICE_GID),
+        "client_uid_path": str(generation_termination._DEFAULT_AUTHORITY_CLIENT_UID),
+        "client_gid_path": str(generation_termination._DEFAULT_AUTHORITY_CLIENT_GID),
+        "socket_gid_path": str(generation_termination._DEFAULT_AUTHORITY_SOCKET_GID),
+        **{field: int(value, 10) for field, value in identities.items()},
+        "socket_mode": "0660", "key_id": key_id,
+        "ledger_record_type": "ghb-authority-ledger-event-v1", "digest": "",
+    }
+    return AuthorityDeploymentContract.from_mapping(body)
+
+
+def _task12_authority_contract_digest(
+    *, authority: object | None = None,
+) -> str:
+    if type(authority) is _TestCompletionAuthority:
+        contract = getattr(authority, "_task12_contract", None)
+        if type(contract) is not AuthorityDeploymentContract:
+            raise AuthorityDeploymentError("test Authority contract capability is missing")
+        return contract.digest()
+    try:
+        return _task12_authority_contract().digest()
+    except GenerationTerminationError as error:
+        raise AuthorityDeploymentError("Task12 Authority contract is unavailable") from error
+
+
+def _assert_task12_held_identities(context: Mapping[str, object], fixed_root: Path) -> None:
+    repository_fd = context.get("repository_fd")
+    fixed_root_fd = context.get("fixed_root_fd")
+    binding = context.get("fixed_root_binding")
+    repository_binding = context.get("repository_binding")
     if (
-        _git_commit_tree_oid(str(packet["pushed_commit_oid"])) != packet["pushed_tree_oid"]
-        or _git_commit_tree_oid(str(packet["freeze_commit_oid"])) != packet["freeze_tree_oid"]
-        or packet["authority_contract_digest"] != _task12_authority_contract_digest()
-        or packet["authority_socket_path"] != "/run/ghb-stage-d/completion-authority.sock"
-        or packet["expected_authority_peer_uid"] != 2000
-        or packet["expected_authority_peer_gid"] != 2000
+        type(repository_fd) is not int or type(fixed_root_fd) is not int
+        or type(binding) is not dict or type(repository_binding) is not tuple
+        or len(repository_binding) != 2
     ):
-        raise AuthorityDeploymentError("Task12 release packet independent binding drifted")
-    blobs = _load_fixed_task9_inputs(pushed_commit_oid=str(packet["pushed_commit_oid"]))
-    for path, field in _TASK9_PACKET_DIGEST_FIELDS.items():
-        payload = blobs.get(path)
-        if type(payload) is not bytes or _digest(payload) != packet[field]:
-            raise AuthorityDeploymentError("fixed Task9 Git input digest drifted")
-    return {"packet": packet, "fixed_root_binding": binding, "task9_inputs": blobs}
+        raise AuthorityDeploymentError("Task12 held identity context is invalid")
+    try:
+        held_root = os.fstat(fixed_root_fd)
+        named_root = os.stat(fixed_root, follow_symlinks=False)
+        held_repository = os.fstat(repository_fd)
+        named_repository = os.stat(_repository_root(), follow_symlinks=False)
+    except OSError as error:
+        raise AuthorityDeploymentError("Task12 held identity is unavailable") from error
+    if (
+        not stat.S_ISDIR(held_root.st_mode)
+        or not stat.S_ISDIR(named_root.st_mode)
+        or stat.S_IMODE(held_root.st_mode) != binding.get("mode")
+        or stat.S_IMODE(named_root.st_mode) != binding.get("mode")
+        or held_root.st_uid != binding.get("owner_id")
+        or named_root.st_uid != binding.get("owner_id")
+        or held_root.st_gid != binding.get("group_id")
+        or named_root.st_gid != binding.get("group_id")
+        or (held_root.st_dev, held_root.st_ino)
+        != (binding.get("device_id"), binding.get("inode"))
+        or (named_root.st_dev, named_root.st_ino) != (held_root.st_dev, held_root.st_ino)
+        or not stat.S_ISDIR(held_repository.st_mode)
+        or not stat.S_ISDIR(named_repository.st_mode)
+        or stat.S_IMODE(held_repository.st_mode) & 0o022
+        or stat.S_IMODE(named_repository.st_mode) & 0o022
+        or (held_repository.st_dev, held_repository.st_ino) != repository_binding
+        or (named_repository.st_dev, named_repository.st_ino) != repository_binding
+    ):
+        raise AuthorityDeploymentError("Task12 held identity changed")
+
+
+def _close_task12_context(context: Mapping[str, object]) -> None:
+    for field in ("journal_fd", "repository_fd", "fixed_root_fd"):
+        value = context.get(field)
+        if type(value) is int and value >= 0:
+            try:
+                os.close(value)
+            except OSError:
+                pass
+
+
+def _validate_task12_release_inputs(
+    fixed_root: Path, *, authority: object | None = None,
+) -> dict[str, object]:
+    from . import generation_termination
+
+    _validate_e4_fixed_root_pin(fixed_root)
+    packet, binding, fixed_root_fd = _read_task12_packet(fixed_root)
+    repository_fd = -1
+    context: dict[str, object] = {"fixed_root_fd": fixed_root_fd}
+    try:
+        repository_root = _repository_root()
+        repository_fd = os.open(
+            repository_root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        repository_info = os.fstat(repository_fd)
+        repository_named = os.stat(repository_root, follow_symlinks=False)
+        if (
+            not stat.S_ISDIR(repository_info.st_mode)
+            or stat.S_IMODE(repository_info.st_mode) & 0o022
+            or (repository_info.st_dev, repository_info.st_ino)
+               != (repository_named.st_dev, repository_named.st_ino)
+            or repository_info.st_uid != packet["repository_uid"]
+            or repository_info.st_gid != packet["repository_gid"]
+        ):
+            raise AuthorityDeploymentError("Task12 repository identity is unsafe")
+        context.update({
+            "packet": packet,
+            "fixed_root_binding": binding,
+            "repository_fd": repository_fd,
+            "repository_binding": (repository_info.st_dev, repository_info.st_ino),
+        })
+
+        if type(authority) is _TestCompletionAuthority:
+            host_bytes = getattr(authority, "_task12_host_binding_bytes", None)
+            approved_packet_digest = getattr(authority, "approved_task12_packet_digest", None)
+            if type(host_bytes) is not bytes:
+                raise AuthorityDeploymentError("test Authority host-binding capability is missing")
+            host_binding = _validate_task12_host_binding(canonical_bytes=host_bytes)
+        else:
+            host_bytes, host_binding = _load_task12_host_binding()
+            try:
+                approved_packet_digest = generation_termination._read_approved_task12_packet_digest()
+            except GenerationTerminationError as error:
+                raise AuthorityDeploymentError("Task12 client packet pin is unavailable") from error
+        if approved_packet_digest != packet["self_digest"]:
+            raise AuthorityDeploymentError("Task12 client packet pin drifted")
+
+        pushed_tree, _pushed_parents = _git_commit(
+            commit_oid=str(packet["pushed_commit_oid"])
+        )
+        freeze_tree, _freeze_parents = _git_commit(
+            commit_oid=str(packet["freeze_commit_oid"])
+        )
+        if pushed_tree != packet["pushed_tree_oid"] or freeze_tree != packet["freeze_tree_oid"]:
+            raise AuthorityDeploymentError("Task12 packet commit/tree binding drifted")
+        task10 = _validate_task10_evidence(pushed_tree_oid=str(packet["pushed_tree_oid"]))
+        task11 = _validate_task11_review(
+            task11_review_commit_oid=str(packet["task11_review_commit_oid"]),
+            task11_review_tree_oid=str(packet["task11_review_tree_oid"]),
+            pushed_commit_oid=str(packet["pushed_commit_oid"]),
+            pushed_tree_oid=str(packet["pushed_tree_oid"]), task10=task10,
+        )
+        source_digest = _task12_source_digest_from_tree(
+            pushed_tree_oid=str(packet["pushed_tree_oid"])
+        )
+        runtime_digest = _task12_runtime_digest_from_tree(
+            pushed_tree_oid=str(packet["pushed_tree_oid"]), task10=task10
+        )
+        task10_binding = task10["binding"]
+        task10_evidence = task10["evidence"]
+        task10_review = task10["review"]
+        if (
+            task10_binding["freeze_commit_oid"] != packet["freeze_commit_oid"]
+            or task10_binding["freeze_tree_oid"] != packet["freeze_tree_oid"]
+            or task10["binding_digest"] != packet["task10_binding_digest"]
+            or task11["digest"] != packet["task11_review_digest"]
+            or source_digest != packet["source_digest"]
+            or task10_evidence["source_digest"] != source_digest
+            or runtime_digest != packet["runtime_digest"]
+            or task10_review["post_switch_closure_digest"] != runtime_digest
+        ):
+            raise AuthorityDeploymentError("Task12 evidence binding drifted")
+
+        if _TASK9_PATHS != _EXPECTED_TASK9_PATHS:
+            raise AuthorityDeploymentError("fixed Task9 Git paths drifted")
+        blobs = {
+            path: _git_blob_at_tree(
+                tree_oid=str(packet["pushed_tree_oid"]), path=path, required_mode="100644"
+            ) for path in _TASK9_PATHS
+        }
+        for path, field in _TASK9_PACKET_DIGEST_FIELDS.items():
+            if _digest(blobs[path]) != packet[field]:
+                raise AuthorityDeploymentError("fixed Task9 Git input digest drifted")
+
+        contract_digest = _task12_authority_contract_digest(authority=authority)
+        contract = (
+            authority._task12_contract
+            if type(authority) is _TestCompletionAuthority
+            else _task12_authority_contract()
+        )
+        if type(contract) is not AuthorityDeploymentContract:
+            raise AuthorityDeploymentError("Task12 Authority contract is invalid")
+        stable = contract.as_mapping()
+        rebuilt = _rebuild_task12_host_binding(
+            repository_fd=repository_fd, fixed_root_fd=fixed_root_fd,
+            socket_path=contract.socket_path, pins=host_binding,
+        )
+        if (
+            _canonical(rebuilt) != host_bytes
+            or rebuilt["self_digest"] != packet["host_binding_digest"]
+            or packet["authority_contract_digest"] != contract_digest
+            or packet["authority_socket_path"] != str(contract.socket_path)
+            or packet["expected_authority_peer_uid"] != contract.service_uid
+            or packet["expected_authority_peer_gid"] != contract.service_gid
+            or host_binding["expected_authority_peer_uid"] != contract.service_uid
+            or host_binding["expected_authority_peer_gid"] != contract.service_gid
+            or host_binding["authority_socket_owner_id"] != contract.service_uid
+            or host_binding["authority_socket_group_id"] != contract.socket_access_gid
+            or host_binding["authority_socket_mode"] != int(str(stable["socket_mode"]), 8)
+            or host_binding["fixed_root_path"] != str(fixed_root)
+            or host_binding["repository_root_path"] != str(repository_root)
+            or host_binding["fixed_root_owner_id"] != packet["repository_uid"]
+            or host_binding["fixed_root_group_id"] != packet["repository_gid"]
+            or host_binding["repository_owner_id"] != packet["repository_uid"]
+            or host_binding["repository_group_id"] != packet["repository_gid"]
+        ):
+            raise AuthorityDeploymentError("Task12 host/Authority binding drifted")
+        if type(authority) is not _TestCompletionAuthority:
+            configured = generation_termination.configured_e4_fixed_root()
+            if configured != fixed_root:
+                raise AuthorityDeploymentError("Task12 configured fixed root drifted")
+            context["authority_socket_identity"] = _validate_authority_socket_for_request(
+                socket_path=contract.socket_path, pins=host_binding
+            )
+        context.update({
+            "task9_inputs": blobs, "task10": task10, "task11": task11,
+            "host_binding": host_binding, "host_binding_bytes": host_bytes,
+            "authority_contract": contract,
+        })
+        _assert_task12_held_identities(context, fixed_root)
+        return context
+    except Exception:
+        if repository_fd >= 0:
+            context["repository_fd"] = repository_fd
+        _close_task12_context(context)
+        raise
 
 
 def _e4_initial_release_failpoint(_label: str) -> None:
@@ -1211,6 +2251,117 @@ _E4_INITIAL_JOURNAL_NAMES = frozenset({
     "screen-snapshot-after.bin", "screen-history-before.bin",
     "screen-history-after.bin", "screen-head-before.bin", "screen-head-after.bin",
 })
+
+
+class _Task12DescriptorPath:
+    """A single basename resolved only below an already-held directory fd."""
+
+    def __init__(self, directory_fd: int, name: str) -> None:
+        if (
+            type(directory_fd) is not int
+            or directory_fd < 0
+            or type(name) is not str
+            or not name
+            or "/" in name
+            or name in {".", ".."}
+            or "\x00" in name
+        ):
+            raise AuthorityDeploymentError("Task12 descriptor path is invalid")
+        self.directory_fd = directory_fd
+        self.name = name
+
+    def _stat(self) -> os.stat_result:
+        return os.stat(
+            self.name, dir_fd=self.directory_fd, follow_symlinks=False
+        )
+
+    def exists(self) -> bool:
+        try:
+            self._stat()
+            return True
+        except FileNotFoundError:
+            return False
+
+    def is_file(self) -> bool:
+        try:
+            return stat.S_ISREG(self._stat().st_mode)
+        except OSError:
+            return False
+
+    def is_symlink(self) -> bool:
+        try:
+            return stat.S_ISLNK(self._stat().st_mode)
+        except OSError:
+            return False
+
+    def stat(self) -> os.stat_result:
+        return self._stat()
+
+    def unlink(self) -> None:
+        os.unlink(self.name, dir_fd=self.directory_fd)
+
+
+class _Task12DescriptorDirectory:
+    """Borrow a verified directory fd and expose only fd-relative children."""
+
+    def __init__(self, directory_fd: int) -> None:
+        if type(directory_fd) is not int or directory_fd < 0:
+            raise AuthorityDeploymentError("Task12 directory descriptor is invalid")
+        self.directory_fd = directory_fd
+
+    def __truediv__(self, name: str) -> _Task12DescriptorPath:
+        return _Task12DescriptorPath(self.directory_fd, name)
+
+    def iterdir(self) -> tuple[_Task12DescriptorPath, ...]:
+        return tuple(self / name for name in os.listdir(self.directory_fd))
+
+
+def _task12_transaction_directory(
+    context: Mapping[str, object], *, create: bool
+) -> _Task12DescriptorDirectory:
+    if type(context) is not dict:
+        raise AuthorityDeploymentError("Task12 transaction context is immutable")
+    existing = context.get("journal_fd")
+    if type(existing) is int and existing >= 0:
+        return _Task12DescriptorDirectory(existing)
+    root_fd = context.get("fixed_root_fd")
+    if type(root_fd) is not int or root_fd < 0:
+        raise AuthorityDeploymentError("Task12 held root is unavailable")
+    name = ".e4-dual-ledger-transition"
+    created = False
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=root_fd)
+            created = True
+        except FileExistsError:
+            pass
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=root_fd)
+        held = os.fstat(fd)
+        named = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISDIR(held.st_mode)
+            or stat.S_IMODE(held.st_mode) != 0o700
+            or held.st_uid != os.getuid()
+            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+    except OSError as error:
+        try:
+            os.close(fd)
+        except (OSError, UnboundLocalError):
+            pass
+        if created:
+            try:
+                os.rmdir(name, dir_fd=root_fd)
+            except OSError:
+                pass
+        raise AuthorityDeploymentError("Task12 transaction journal is unsafe") from error
+    context["journal_fd"] = fd
+    if created:
+        os.fsync(root_fd)
+    return _Task12DescriptorDirectory(fd)
 
 
 def _initial_journal_digest(value: Mapping[str, object]) -> str:
@@ -1242,25 +2393,27 @@ def _task9_ledger_header(payload: bytes, *, phase: str) -> dict[str, object]:
 
 
 def _load_or_create_initial_ledger(
-    *, fixed_root: Path, header: Mapping[str, object], phase: str
+    *, root_fd: int, header: Mapping[str, object], phase: str
 ) -> dict[str, object]:
     from . import execution_ledger
 
     name = f"{execution_ledger._namespace(str(header['experiment_generation']), phase)}.json"
-    if (fixed_root / name).exists():
-        return execution_ledger.load_execution_ledger(
-            root=fixed_root,
-            experiment_generation=str(header["experiment_generation"]),
-            authorization_phase=phase,
-        )
-    state = execution_ledger.create_execution_ledger(
-        root=fixed_root,
-        experiment_generation=str(header["experiment_generation"]),
+    if name in os.listdir(root_fd):
+        return execution_ledger._read_state(root_fd, name)
+    state = execution_ledger._dormant_e4_state_from_header(
+        {
+            "authorization_phase": phase,
+            "experiment_generation": header["experiment_generation"],
+            "schedule_digest": header["schedule_digest"],
+            "schedule_slots": header["schedule_slots"],
+        },
         authorization_phase=phase,
-        schedule_slots=tuple(header["schedule_slots"]),
-        schedule_digest=str(header["schedule_digest"]),
-        permit_digest=None,
-        generation_call_count_before_phase=int(header["generation_call_count_before_phase"]),
+    )
+    state = execution_ledger._write_state(
+        root_fd,
+        name,
+        state,
+        create=True,
     )
     _e4_initial_release_failpoint(f"{phase}-ledger-created")
     return state
@@ -1316,7 +2469,7 @@ def _initial_release_transaction(
         or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
     ):
         raise AuthorityDeploymentError("e4 initial release transaction context is invalid")
-    if getattr(authority, "approved_task12_packet_digest", packet["self_digest"]) != packet["self_digest"]:
+    if getattr(authority, "approved_task12_packet_digest", None) != packet["self_digest"]:
         raise AuthorityDeploymentError("Authority Task12 packet pin drifted")
     canary_header = _task9_ledger_header(
         inputs[_EXPECTED_TASK9_PATHS[2]], phase="canary"
@@ -1324,34 +2477,29 @@ def _initial_release_transaction(
     screen_header = _task9_ledger_header(
         inputs[_EXPECTED_TASK9_PATHS[3]], phase="screen"
     )
-    mutex = fixed_root / ".e4-dual-ledger-transition.lock"
+    _assert_task12_held_identities(context, fixed_root)
+    root_fd = context["fixed_root_fd"]
+    root_directory = _Task12DescriptorDirectory(root_fd)
     mutex_fd = -1
     try:
-        mutex_fd = os.open(
-            mutex, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0), 0o600
-        )
+        _assert_task12_held_identities(context, fixed_root)
+        mutex_fd = os.dup(root_fd)
         held = os.fstat(mutex_fd)
-        named = mutex.stat(follow_symlinks=False)
         if (
-            not stat.S_ISREG(held.st_mode)
-            or stat.S_IMODE(held.st_mode) != 0o600
-            or held.st_uid != os.getuid()
-            or held.st_nlink != 1
-            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+            not stat.S_ISDIR(held.st_mode)
+            or stat.S_IMODE(held.st_mode) != binding["mode"]
+            or held.st_uid != binding["owner_id"]
+            or held.st_gid != binding["group_id"]
+            or (held.st_dev, held.st_ino)
+            != (binding["device_id"], binding["inode"])
         ):
             raise OSError
         fcntl.flock(mutex_fd, fcntl.LOCK_EX)
-        journal = fixed_root / ".e4-dual-ledger-transition"
-        if journal.exists():
-            if journal.is_symlink() or not journal.is_dir() or stat.S_IMODE(journal.stat().st_mode) != 0o700:
-                raise AuthorityDeploymentError("e4 initial release journal is unsafe")
-        else:
-            journal.mkdir(mode=0o700)
-            root_fd = os.open(fixed_root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-            try:
-                os.fsync(root_fd)
-            finally:
-                os.close(root_fd)
+        _assert_task12_held_identities(context, fixed_root)
+        journal_preexisting = ".e4-dual-ledger-transition" in os.listdir(root_fd)
+        journal = _task12_transaction_directory(context, create=True)
+        if not journal_preexisting:
+            _assert_task12_held_identities(context, fixed_root)
             _e4_initial_release_failpoint("root-created")
         if any(path.name not in _E4_INITIAL_JOURNAL_NAMES for path in journal.iterdir()):
             raise AuthorityDeploymentError("e4 initial release journal has a foreign sibling")
@@ -1379,7 +2527,7 @@ def _initial_release_transaction(
                     )
                     final_state = json.loads(
                         _private_file_bytes(
-                            fixed_root / "authority-execution-state.json"
+                            root_directory / "authority-execution-state.json"
                         ).decode("utf-8")
                     )
                 except (UnicodeError, json.JSONDecodeError) as error:
@@ -1430,10 +2578,10 @@ def _initial_release_transaction(
                 raise AuthorityDeploymentError("e4 initial release ledger before image is invalid") from error
         else:
             canary_before = _load_or_create_initial_ledger(
-                fixed_root=fixed_root, header=canary_header, phase="canary"
+                root_fd=root_fd, header=canary_header, phase="canary"
             )
             screen_before = _load_or_create_initial_ledger(
-                fixed_root=fixed_root, header=screen_header, phase="screen"
+                root_fd=root_fd, header=screen_header, phase="screen"
             )
         if (
             canary_before.get("phase_state") != "unopened"
@@ -1450,7 +2598,7 @@ def _initial_release_transaction(
             **execution_ledger._ledger_image(canary_header, canary_before),
             **execution_ledger._ledger_image(screen_header, screen_before),
         }
-        lock_path = fixed_root / "external-execution-lock.json"
+        lock_path = root_directory / "external-execution-lock.json"
         try:
             saved_lock_before = journal / "lock-before.bin"
             lock_before_bytes = _private_file_bytes(
@@ -1565,6 +2713,7 @@ def _initial_release_transaction(
             _write_initial_journal(status_path, status)
             _e4_initial_release_failpoint("prepare-attempted-fsynced")
 
+        _assert_task12_held_identities(context, fixed_root)
         current = authority.execution_anchor_current()
         current_head = current.get("current_external_monotonic_head")
         authority_uid = current.get("authority_uid")
@@ -1583,6 +2732,7 @@ def _initial_release_transaction(
             except (UnicodeError, json.JSONDecodeError) as error:
                 raise AuthorityDeploymentError("e4 initial release prepare record is invalid") from error
         else:
+            _assert_task12_held_identities(context, fixed_root)
             prepared = authority.execution_anchor_prepare(str(current_head), core)
             prepare = {"expected_previous_head": current_head, **dict(prepared)}
             _atomic_private_write(prepare_path, _canonical(prepare))
@@ -1734,8 +2884,10 @@ def _initial_release_transaction(
             status["journal_state"] = "candidate-persisted"
             _write_initial_journal(status_path, status)
             _e4_initial_release_failpoint("candidate-fsynced")
+        _assert_task12_held_identities(context, fixed_root)
         current = authority.execution_anchor_current()
         if current.get("current_external_monotonic_head") == previous_head:
+            _assert_task12_held_identities(context, fixed_root)
             current = authority.execution_anchor_commit(str(token), candidate)
             status["journal_state"] = "authority-committed"
             _write_initial_journal(status_path, status)
@@ -1748,11 +2900,12 @@ def _initial_release_transaction(
 
         publications = (
             ("lock", lock_path, lock_after_bytes),
-            ("canary_history", fixed_root / canary_image["canary_history_name"], canary_image["canary_history_raw_bytes"]),
-            ("canary_snapshot", fixed_root / f"{execution_ledger._namespace(str(canary_header['experiment_generation']), 'canary')}.json", canary_image["canary_raw_bytes"]),
-            ("canary_head", fixed_root / canary_image["canary_head_name"], canary_image["canary_head_raw_bytes"]),
+            ("canary_history", root_directory / canary_image["canary_history_name"], canary_image["canary_history_raw_bytes"]),
+            ("canary_snapshot", root_directory / f"{execution_ledger._namespace(str(canary_header['experiment_generation']), 'canary')}.json", canary_image["canary_raw_bytes"]),
+            ("canary_head", root_directory / canary_image["canary_head_name"], canary_image["canary_head_raw_bytes"]),
         )
         for bit, path, payload in publications:
+            _assert_task12_held_identities(context, fixed_root)
             if path.exists() and _private_file_bytes(path) == payload:
                 pass
             else:
@@ -1779,7 +2932,8 @@ def _initial_release_transaction(
         status["journal_state"] = "screen-verified-or-published"
         _write_initial_journal(status_path, status)
         _e4_initial_release_failpoint("screen-verified-or-published")
-        active_path = fixed_root / "authority-execution-state.json"
+        active_path = root_directory / "authority-execution-state.json"
+        _assert_task12_held_identities(context, fixed_root)
         if active_path.exists() and _private_file_bytes(active_path) != active_bytes:
             raise AuthorityDeploymentError("e4 initial release active state drifted")
         if not active_path.exists():
@@ -1791,6 +2945,7 @@ def _initial_release_transaction(
         status["journal_state"] = "finalized"
         _write_initial_journal(status_path, status)
         _e4_initial_release_failpoint("final-journal-fsynced")
+        _assert_task12_held_identities(context, fixed_root)
         final_current = authority.execution_anchor_current()
         if (
             final_current.get("current_external_monotonic_head") != reserved_head
@@ -1811,30 +2966,22 @@ def _initial_release_transaction(
 
 
 def _e4_live_ledger_image(
-    *, fixed_root: Path, header: Mapping[str, object], phase: str
+    *, root_fd: int, header: Mapping[str, object], phase: str
 ) -> dict[str, object]:
     from . import execution_ledger
 
-    state = execution_ledger.load_execution_ledger(
-        root=fixed_root,
-        experiment_generation=str(header["experiment_generation"]),
-        authorization_phase=phase,
+    name = (
+        f"{execution_ledger._namespace(str(header['experiment_generation']), phase)}.json"
     )
+    state = execution_ledger._read_state(root_fd, name)
     image = execution_ledger._ledger_image(header, state)
-    root_fd = execution_ledger._open_private_root(fixed_root)
-    try:
-        history = execution_ledger._read_named_payload(
-            root_fd, str(image[f"{phase}_history_name"])
-        )
-        snapshot = execution_ledger._read_named_payload(
-            root_fd,
-            f"{execution_ledger._namespace(str(header['experiment_generation']), phase)}.json",
-        )
-        head = execution_ledger._read_named_payload(
-            root_fd, str(image[f"{phase}_head_name"])
-        )
-    finally:
-        os.close(root_fd)
+    history = execution_ledger._read_named_payload(
+        root_fd, str(image[f"{phase}_history_name"])
+    )
+    snapshot = execution_ledger._read_named_payload(root_fd, name)
+    head = execution_ledger._read_named_payload(
+        root_fd, str(image[f"{phase}_head_name"])
+    )
     if (
         history != image[f"{phase}_history_raw_bytes"]
         or snapshot != image[f"{phase}_raw_bytes"]
@@ -1893,7 +3040,7 @@ def _e4_dual_continuation_transaction(
     ):
         raise AuthorityDeploymentError("e4 dual-ledger continuation context is invalid")
     if (
-        getattr(authority, "approved_task12_packet_digest", packet["self_digest"])
+        getattr(authority, "approved_task12_packet_digest", None)
         != packet["self_digest"]
     ):
         raise AuthorityDeploymentError("Authority Task12 packet pin drifted")
@@ -1992,33 +3139,24 @@ def _e4_dual_continuation_transaction(
 
     mutex_fd = -1
     try:
-        mutex = fixed_root / ".e4-dual-ledger-transition.lock"
-        mutex_fd = os.open(
-            mutex,
-            os.O_RDWR
-            | os.O_CREAT
-            | os.O_CLOEXEC
-            | getattr(os, "O_NOFOLLOW", 0),
-            0o600,
-        )
+        _assert_task12_held_identities(context, fixed_root)
+        root_fd = context["fixed_root_fd"]
+        root_directory = _Task12DescriptorDirectory(root_fd)
+        _assert_task12_held_identities(context, fixed_root)
+        mutex_fd = os.dup(root_fd)
         held = os.fstat(mutex_fd)
-        named = mutex.stat(follow_symlinks=False)
         if (
-            not stat.S_ISREG(held.st_mode)
-            or stat.S_IMODE(held.st_mode) != 0o600
-            or held.st_uid != os.getuid()
-            or held.st_nlink != 1
-            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+            not stat.S_ISDIR(held.st_mode)
+            or stat.S_IMODE(held.st_mode) != binding["mode"]
+            or held.st_uid != binding["owner_id"]
+            or held.st_gid != binding["group_id"]
+            or (held.st_dev, held.st_ino)
+            != (binding["device_id"], binding["inode"])
         ):
             raise OSError
         fcntl.flock(mutex_fd, fcntl.LOCK_EX)
-        journal = fixed_root / ".e4-dual-ledger-transition"
-        if (
-            journal.is_symlink()
-            or not journal.is_dir()
-            or stat.S_IMODE(journal.stat().st_mode) != 0o700
-        ):
-            raise AuthorityDeploymentError("e4 continuation journal is unsafe")
+        _assert_task12_held_identities(context, fixed_root)
+        journal = _task12_transaction_directory(context, create=False)
         if any(path.name not in _E4_INITIAL_JOURNAL_NAMES for path in journal.iterdir()):
             raise AuthorityDeploymentError("e4 continuation journal has a foreign sibling")
         status_path = journal / "journal.json"
@@ -2147,13 +3285,7 @@ def _e4_dual_continuation_transaction(
                         "e4 continuation finalized journal is unsafe"
                     )
                 child.unlink()
-            journal_fd = os.open(
-                journal, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-            )
-            try:
-                os.fsync(journal_fd)
-            finally:
-                os.close(journal_fd)
+            os.fsync(journal.directory_fd)
             status = None
         if status is None:
             status = {
@@ -2227,17 +3359,17 @@ def _e4_dual_continuation_transaction(
         else:
             before_images = {
                 item: _e4_live_ledger_image(
-                    fixed_root=fixed_root, header=headers[item], phase=item
+                    root_fd=root_fd, header=headers[item], phase=item
                 )
                 for item in ("canary", "screen")
             }
             try:
                 active_bytes = _private_file_bytes(
-                    fixed_root / "authority-execution-state.json"
+                    root_directory / "authority-execution-state.json"
                 )
                 active_raw = json.loads(active_bytes.decode("utf-8"))
                 lock_bytes = _private_file_bytes(
-                    fixed_root / "external-execution-lock.json", maximum=16_384
+                    root_directory / "external-execution-lock.json", maximum=16_384
                 )
                 lock_before = validate_lock_record(
                     json.loads(lock_bytes.decode("utf-8"))
@@ -2417,6 +3549,7 @@ def _e4_dual_continuation_transaction(
                     "e4 continuation prepare record is invalid"
                 ) from error
         else:
+            _assert_task12_held_identities(context, fixed_root)
             current = authority.execution_anchor_current()
             if (
                 current.get("current_external_monotonic_head")
@@ -2424,6 +3557,7 @@ def _e4_dual_continuation_transaction(
                 or current.get("candidate_digest") is None
             ):
                 raise AuthorityDeploymentError("e4 continuation Authority head drifted")
+            _assert_task12_held_identities(context, fixed_root)
             prepared = authority.execution_anchor_prepare(
                 str(active_before["current_external_monotonic_head"]), core
             )
@@ -2682,11 +3816,13 @@ def _e4_dual_continuation_transaction(
                 final_business["permit_consume_marker_self_digest"] = marker[
                     "self_digest"
                 ]
-            candidate_authority_uid = (
-                os.getuid()
-                if type(authority) is _TestCompletionAuthority
-                else authority.execution_anchor_current().get("authority_uid")
-            )
+            if type(authority) is _TestCompletionAuthority:
+                candidate_authority_uid = os.getuid()
+            else:
+                _assert_task12_held_identities(context, fixed_root)
+                candidate_authority_uid = authority.execution_anchor_current().get(
+                    "authority_uid"
+                )
             active_after = build_e4_authority_execution_state_v2(
                 binding={
                     **final_business,
@@ -2896,41 +4032,38 @@ def _e4_dual_continuation_transaction(
                     status["journal_state"] = "permit-consumed"
                     _write_initial_journal(status_path, status)
 
-            root_fd = execution_ledger._open_private_root(fixed_root)
-            try:
-                existing_marker = execution_ledger._read_named_payload(
-                    root_fd, marker_name
-                )
-                if existing_marker is None:
-                    if status["journal_state"] not in {
-                        "candidate-persisted",
-                        "permit-marker-planned",
-                        "permit-marker-temp-created",
-                        "permit-marker-bytes-fsynced",
-                    }:
-                        raise AuthorityDeploymentError(
-                            "e4 continuation permit marker state drifted"
-                        )
-                    if status["journal_state"] == "candidate-persisted":
-                        status["journal_state"] = "permit-marker-planned"
-                        _write_initial_journal(status_path, status)
-                    execution_ledger._publish_payload(
-                        root_fd,
-                        marker_name,
-                        marker_payload,
-                        replace=False,
-                        durable_prefix=persist_marker_state,
-                    )
-                elif existing_marker != marker_payload:
+            existing_marker = execution_ledger._read_named_payload(
+                root_fd, marker_name
+            )
+            if existing_marker is None:
+                if status["journal_state"] not in {
+                    "candidate-persisted",
+                    "permit-marker-planned",
+                    "permit-marker-temp-created",
+                    "permit-marker-bytes-fsynced",
+                }:
                     raise AuthorityDeploymentError(
-                        "e4 continuation permit marker drifted"
+                        "e4 continuation permit marker state drifted"
                     )
-                elif status["publication_bitmap"]["permit_marker"] is not True:
-                    os.fsync(root_fd)
-                    persist_marker_state("marker-directory-fsynced")
-            finally:
-                os.close(root_fd)
+                if status["journal_state"] == "candidate-persisted":
+                    status["journal_state"] = "permit-marker-planned"
+                    _write_initial_journal(status_path, status)
+                execution_ledger._publish_payload(
+                    root_fd,
+                    marker_name,
+                    marker_payload,
+                    replace=False,
+                    durable_prefix=persist_marker_state,
+                )
+            elif existing_marker != marker_payload:
+                raise AuthorityDeploymentError(
+                    "e4 continuation permit marker drifted"
+                )
+            elif status["publication_bitmap"]["permit_marker"] is not True:
+                os.fsync(root_fd)
+                persist_marker_state("marker-directory-fsynced")
 
+        _assert_task12_held_identities(context, fixed_root)
         current = authority.execution_anchor_current()
         if current.get("current_external_monotonic_head") == prepare[
             "expected_previous_head"
@@ -2946,6 +4079,7 @@ def _e4_dual_continuation_transaction(
                 raise AuthorityDeploymentError(
                     "e4 continuation commit precondition is invalid"
                 )
+            _assert_task12_held_identities(context, fixed_root)
             committed = authority.execution_anchor_commit(str(token), candidate)
             status["journal_state"] = "authority-committed"
             _write_initial_journal(status_path, status)
@@ -2958,8 +4092,9 @@ def _e4_dual_continuation_transaction(
         ):
             raise AuthorityDeploymentError("e4 continuation commit response drifted")
 
-        lock_path = fixed_root / "external-execution-lock.json"
+        lock_path = root_directory / "external-execution-lock.json"
         if status["publication_bitmap"]["lock"] is not True:
+            _assert_task12_held_identities(context, fixed_root)
             current_lock = _private_file_bytes(lock_path)
             if current_lock != lock_after_bytes:
                 if current_lock != lock_before_bytes:
@@ -2973,10 +4108,11 @@ def _e4_dual_continuation_transaction(
             _e4_dual_continuation_failpoint("continuation-lock-published")
 
         for item in ("canary", "screen"):
+            _assert_task12_held_identities(context, fixed_root)
             base_name = (
                 f"{execution_ledger._namespace(str(headers[item]['experiment_generation']), item)}.json"
             )
-            snapshot_path = fixed_root / base_name
+            snapshot_path = root_directory / base_name
             before_snapshot = _private_file_bytes(
                 journal / f"{item}-snapshot-before.bin"
             )
@@ -2998,24 +4134,20 @@ def _e4_dual_continuation_transaction(
                 )
                 head_name = base_name.removesuffix(".json") + ".head.json"
                 if current_snapshot == before_snapshot:
-                    root_fd = execution_ledger._open_private_root(fixed_root)
-                    try:
-                        execution_ledger._publish_journaled_state_artifacts(
-                            root_fd,
-                            base_name,
-                            history_payload=after_history,
-                            snapshot_payload=after_snapshot,
-                            head_payload=after_head,
-                            before_state=execution_ledger._validate_state(
-                                json.loads(before_snapshot.decode("utf-8"))
-                            ),
-                        )
-                    finally:
-                        os.close(root_fd)
+                    execution_ledger._publish_journaled_state_artifacts(
+                        root_fd,
+                        base_name,
+                        history_payload=after_history,
+                        snapshot_payload=after_snapshot,
+                        head_payload=after_head,
+                        before_state=execution_ledger._validate_state(
+                            json.loads(before_snapshot.decode("utf-8"))
+                        ),
+                    )
                 elif (
                     current_snapshot != after_snapshot
-                    or _private_file_bytes(fixed_root / history_name) != after_history
-                    or _private_file_bytes(fixed_root / head_name) != after_head
+                    or _private_file_bytes(root_directory / history_name) != after_history
+                    or _private_file_bytes(root_directory / head_name) != after_head
                 ):
                     raise AuthorityDeploymentError(
                         "e4 continuation selected publication drifted"
@@ -3036,8 +4168,9 @@ def _e4_dual_continuation_transaction(
                 status["journal_state"] = publication_state
                 _write_initial_journal(status_path, status)
 
-        active_path = fixed_root / "authority-execution-state.json"
+        active_path = root_directory / "authority-execution-state.json"
         if status["publication_bitmap"]["active_state"] is not True:
+            _assert_task12_held_identities(context, fixed_root)
             current_active = _private_file_bytes(active_path)
             if current_active != active_after_bytes:
                 if current_active != active_before_bytes:
@@ -3084,25 +4217,29 @@ def _commit_e4_dual_ledger_transition(
         raise AuthorityDeploymentError("e4 dual-ledger transition input is invalid")
     context = _validate_task12_release_inputs(fixed_root)
     try:
-        authority = get_completion_authority()
-    except (GenerationTerminationError, OSError) as error:
-        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
-    if type(authority) is not ExternalCompletionAuthority:
-        raise AuthorityDeploymentError("external completion Authority type is invalid")
-    if transition_kind == "initial-release":
-        return _initial_release_transaction(
-            fixed_root=fixed_root, context=context, authority=authority
+        try:
+            authority = get_completion_authority()
+        except (GenerationTerminationError, OSError) as error:
+            raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+        if type(authority) is not ExternalCompletionAuthority:
+            raise AuthorityDeploymentError("external completion Authority type is invalid")
+        _assert_task12_held_identities(context, fixed_root)
+        if transition_kind == "initial-release":
+            return _initial_release_transaction(
+                fixed_root=fixed_root, context=context, authority=authority
+            )
+        return _e4_dual_continuation_transaction(
+            fixed_root=fixed_root,
+            context=context,
+            authority=authority,
+            transition_kind=transition_kind,
+            proposed_after_business=proposed_after_business,
+            first_reservation_intent_bytes=first_reservation_intent_bytes,
+            permit_envelope_bytes=permit_envelope_bytes,
+            permit_marker_bytes=permit_marker_bytes,
         )
-    return _e4_dual_continuation_transaction(
-        fixed_root=fixed_root,
-        context=context,
-        authority=authority,
-        transition_kind=transition_kind,
-        proposed_after_business=proposed_after_business,
-        first_reservation_intent_bytes=first_reservation_intent_bytes,
-        permit_envelope_bytes=permit_envelope_bytes,
-        permit_marker_bytes=permit_marker_bytes,
-    )
+    finally:
+        _close_task12_context(context)
 
 
 def _commit_e4_dual_ledger_transition_for_test(
@@ -3126,23 +4263,27 @@ def _commit_e4_dual_ledger_transition_for_test(
         )))
     ):
         raise AuthorityDeploymentError("e4 dual-ledger transition test seam is invalid")
-    context = _validate_task12_release_inputs(fixed_root)
-    if transition_kind == "initial-release":
-        return _initial_release_transaction(
+    context = _validate_task12_release_inputs(fixed_root, authority=authority)
+    try:
+        _assert_task12_held_identities(context, fixed_root)
+        if transition_kind == "initial-release":
+            return _initial_release_transaction(
+                fixed_root=fixed_root,
+                context=context,
+                authority=authority,
+            )
+        return _e4_dual_continuation_transaction(
             fixed_root=fixed_root,
             context=context,
             authority=authority,
+            transition_kind=transition_kind,
+            proposed_after_business=proposed_after_business,
+            first_reservation_intent_bytes=first_reservation_intent_bytes,
+            permit_envelope_bytes=permit_envelope_bytes,
+            permit_marker_bytes=permit_marker_bytes,
         )
-    return _e4_dual_continuation_transaction(
-        fixed_root=fixed_root,
-        context=context,
-        authority=authority,
-        transition_kind=transition_kind,
-        proposed_after_business=proposed_after_business,
-        first_reservation_intent_bytes=first_reservation_intent_bytes,
-        permit_envelope_bytes=permit_envelope_bytes,
-        permit_marker_bytes=permit_marker_bytes,
-    )
+    finally:
+        _close_task12_context(context)
 
 
 def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:
@@ -3159,14 +4300,17 @@ def publish_e4_initial_release(*, fixed_root: Path) -> dict[str, object]:
 def verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str, object]:
     context = _validate_task12_release_inputs(fixed_root)
     try:
-        authority = get_completion_authority()
-    except (GenerationTerminationError, OSError) as error:
-        raise AuthorityDeploymentError("external completion Authority is unavailable") from error
-    if type(authority) is not ExternalCompletionAuthority:
-        raise AuthorityDeploymentError("external completion Authority type is invalid")
-    return _verify_current_e4_external_execution_anchor(
-        fixed_root=fixed_root, context=context, authority=authority
-    )
+        try:
+            authority = get_completion_authority()
+        except (GenerationTerminationError, OSError) as error:
+            raise AuthorityDeploymentError("external completion Authority is unavailable") from error
+        if type(authority) is not ExternalCompletionAuthority:
+            raise AuthorityDeploymentError("external completion Authority type is invalid")
+        return _verify_current_e4_external_execution_anchor(
+            fixed_root=fixed_root, context=context, authority=authority
+        )
+    finally:
+        _close_task12_context(context)
 
 
 def _verify_current_e4_external_execution_anchor(
@@ -3183,14 +4327,23 @@ def _verify_current_e4_external_execution_anchor(
         or type(authority) not in {_TestCompletionAuthority, ExternalCompletionAuthority}
     ):
         raise AuthorityDeploymentError("e4 current-anchor verification context is invalid")
+    _assert_task12_held_identities(context, fixed_root)
+    root_fd = context.get("fixed_root_fd")
+    if type(root_fd) is not int or root_fd < 0:
+        raise AuthorityDeploymentError("e4 current held root is unavailable")
+    root_directory = _Task12DescriptorDirectory(root_fd)
+    journal = _task12_transaction_directory(context, create=False)
+    _assert_task12_held_identities(context, fixed_root)
     current = authority.execution_anchor_current()
-    journal = fixed_root / ".e4-dual-ledger-transition"
+    _assert_task12_held_identities(context, fixed_root)
     try:
         status = json.loads(_private_file_bytes(journal / "journal.json").decode("utf-8"))
         candidate = json.loads(
             _private_file_bytes(journal / "final-candidate.json").decode("utf-8")
         )
-        state_bytes = _private_file_bytes(fixed_root / "authority-execution-state.json")
+        state_bytes = _private_file_bytes(
+            root_directory / "authority-execution-state.json"
+        )
         state_value = json.loads(state_bytes.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise AuthorityDeploymentError("e4 current local anchor is unavailable") from error
@@ -3224,9 +4377,9 @@ def _verify_current_e4_external_execution_anchor(
                 before_state_value, expected_binding=before_binding
             )
             if (
-                _private_file_bytes(fixed_root / "authority-execution-state.json")
+                _private_file_bytes(root_directory / "authority-execution-state.json")
                 != before_state_bytes
-                or _private_file_bytes(fixed_root / "external-execution-lock.json")
+                or _private_file_bytes(root_directory / "external-execution-lock.json")
                 != _private_file_bytes(journal / "lock-before.bin")
                 or candidate.get("active_state_before_bytes_digest")
                 != _digest(before_state_bytes)
@@ -3258,9 +4411,9 @@ def _verify_current_e4_external_execution_anchor(
                     execution_ledger._state_artifact_payloads(name, snapshot)
                 )
                 if (
-                    _private_file_bytes(fixed_root / name) != before_snapshot
-                    or _private_file_bytes(fixed_root / history_name) != before_history
-                    or _private_file_bytes(fixed_root / head_name) != before_head
+                    _private_file_bytes(root_directory / name) != before_snapshot
+                    or _private_file_bytes(root_directory / history_name) != before_history
+                    or _private_file_bytes(root_directory / head_name) != before_head
                 ):
                     raise ValueError
         except (
@@ -3305,6 +4458,7 @@ def _verify_current_e4_external_execution_anchor(
             "verified": True,
         }
         result["self_digest"] = _execution_state_digest(result)
+        _assert_task12_held_identities(context, fixed_root)
         return result
     if (
         type(status) is not dict
@@ -3323,8 +4477,8 @@ def _verify_current_e4_external_execution_anchor(
         state_value, expected_binding=expected_state
     )
     local_pairs = (
-        (fixed_root / "external-execution-lock.json", journal / "lock-after.bin"),
-        (fixed_root / "authority-execution-state.json", journal / "active-state-after.bin"),
+        (root_directory / "external-execution-lock.json", journal / "lock-after.bin"),
+        (root_directory / "authority-execution-state.json", journal / "active-state-after.bin"),
     )
     if any(_private_file_bytes(live) != _private_file_bytes(saved) for live, saved in local_pairs):
         raise AuthorityDeploymentError("e4 current local anchor publication drifted")
@@ -3338,53 +4492,49 @@ def _verify_current_e4_external_execution_anchor(
             ),
         }
         ledger_records: dict[str, tuple[dict[str, object], dict[str, object]]] = {}
-        root_fd = execution_ledger._open_private_root(fixed_root)
-        try:
-            for phase in ("canary", "screen"):
-                final_snapshot = candidate[f"final_{phase}_snapshot"]
-                if type(final_snapshot) is not dict:
-                    raise ValueError
-                name = (
-                    f"{execution_ledger._namespace(str(headers[phase]['experiment_generation']), phase)}.json"
-                )
-                history_name, _snapshot_bytes, head_name, _head_bytes = (
-                    execution_ledger._state_artifact_payloads(name, final_snapshot)
-                )
-                history_bytes = execution_ledger._read_named_payload(root_fd, history_name)
-                snapshot_bytes = execution_ledger._read_named_payload(root_fd, name)
-                head_bytes = execution_ledger._read_named_payload(root_fd, head_name)
-                if any(
-                    type(payload) is not bytes
-                    for payload in (history_bytes, snapshot_bytes, head_bytes)
-                ):
-                    raise ValueError
-                live_state = execution_ledger._validate_state_artifact_payloads(
-                    name, history_bytes, snapshot_bytes, head_bytes
-                )
-                live_head = json.loads(head_bytes.decode("utf-8"))
-                if type(live_head) is not dict:
-                    raise ValueError
-                if (
-                    _digest(snapshot_bytes)
-                    != candidate[f"final_{phase}_snapshot_bytes_digest"]
-                    or _digest(history_bytes)
-                    != candidate[f"final_{phase}_history_bytes_digest"]
-                    or _digest(head_bytes)
-                    != candidate[f"final_{phase}_head_bytes_digest"]
-                    or live_state != final_snapshot
-                    or live_state["self_digest"]
-                    != candidate[f"final_{phase}_snapshot_self_digest"]
-                    or live_head != candidate[f"final_{phase}_head"]
-                    or live_head["self_digest"]
-                    != candidate[f"final_{phase}_head_self_digest"]
-                    or headers[phase] != candidate[f"final_{phase}_header"]
-                    or _digest(_canonical(headers[phase]))
-                    != candidate[f"final_{phase}_header_bytes_digest"]
-                ):
-                    raise ValueError
-                ledger_records[phase] = (live_state, live_head)
-        finally:
-            os.close(root_fd)
+        for phase in ("canary", "screen"):
+            final_snapshot = candidate[f"final_{phase}_snapshot"]
+            if type(final_snapshot) is not dict:
+                raise ValueError
+            name = (
+                f"{execution_ledger._namespace(str(headers[phase]['experiment_generation']), phase)}.json"
+            )
+            history_name, _snapshot_bytes, head_name, _head_bytes = (
+                execution_ledger._state_artifact_payloads(name, final_snapshot)
+            )
+            history_bytes = execution_ledger._read_named_payload(root_fd, history_name)
+            snapshot_bytes = execution_ledger._read_named_payload(root_fd, name)
+            head_bytes = execution_ledger._read_named_payload(root_fd, head_name)
+            if any(
+                type(payload) is not bytes
+                for payload in (history_bytes, snapshot_bytes, head_bytes)
+            ):
+                raise ValueError
+            live_state = execution_ledger._validate_state_artifact_payloads(
+                name, history_bytes, snapshot_bytes, head_bytes
+            )
+            live_head = json.loads(head_bytes.decode("utf-8"))
+            if type(live_head) is not dict:
+                raise ValueError
+            if (
+                _digest(snapshot_bytes)
+                != candidate[f"final_{phase}_snapshot_bytes_digest"]
+                or _digest(history_bytes)
+                != candidate[f"final_{phase}_history_bytes_digest"]
+                or _digest(head_bytes)
+                != candidate[f"final_{phase}_head_bytes_digest"]
+                or live_state != final_snapshot
+                or live_state["self_digest"]
+                != candidate[f"final_{phase}_snapshot_self_digest"]
+                or live_head != candidate[f"final_{phase}_head"]
+                or live_head["self_digest"]
+                != candidate[f"final_{phase}_head_self_digest"]
+                or headers[phase] != candidate[f"final_{phase}_header"]
+                or _digest(_canonical(headers[phase]))
+                != candidate[f"final_{phase}_header_bytes_digest"]
+            ):
+                raise ValueError
+            ledger_records[phase] = (live_state, live_head)
     except (
         OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, ValueError
     ) as error:
@@ -3439,6 +4589,7 @@ def _verify_current_e4_external_execution_anchor(
         "verified": True,
     }
     result["self_digest"] = _execution_state_digest(result)
+    _assert_task12_held_identities(context, fixed_root)
     return result
 
 
@@ -3447,11 +4598,13 @@ def _verify_current_e4_external_execution_anchor_for_test(
 ) -> dict[str, object]:
     if type(authority) is not _TestCompletionAuthority or allow_test_seam is not True:
         raise AuthorityDeploymentError("e4 current-anchor verification test seam is invalid")
-    return _verify_current_e4_external_execution_anchor(
-        fixed_root=fixed_root,
-        context=_validate_task12_release_inputs(fixed_root),
-        authority=authority,
-    )
+    context = _validate_task12_release_inputs(fixed_root, authority=authority)
+    try:
+        return _verify_current_e4_external_execution_anchor(
+            fixed_root=fixed_root, context=context, authority=authority,
+        )
+    finally:
+        _close_task12_context(context)
 
 
 def _publish_e4_initial_release_for_test(
@@ -4383,7 +5536,59 @@ def run_authority_deployment_probe(
     )
 
 
-def _private_file_bytes(path: Path, *, maximum: int = 1_048_576) -> bytes:
+def _private_file_bytes(path: object, *, maximum: int = 1_048_576) -> bytes:
+    if type(path) is _Task12DescriptorPath:
+        fd = -1
+        try:
+            fd = os.open(
+                path.name,
+                os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0),
+                dir_fd=path.directory_fd,
+            )
+            held = os.fstat(fd)
+            named = path.stat()
+            if (
+                not stat.S_ISREG(held.st_mode)
+                or held.st_uid != os.getuid()
+                or stat.S_IMODE(held.st_mode) != 0o600
+                or held.st_nlink != 1
+                or held.st_size > maximum
+                or (held.st_dev, held.st_ino)
+                != (named.st_dev, named.st_ino)
+            ):
+                raise OSError
+            chunks: list[bytes] = []
+            total = 0
+            while total <= maximum:
+                chunk = os.read(fd, min(65_536, maximum + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            payload = b"".join(chunks)
+            after = os.fstat(fd)
+            if len(payload) > maximum or len(payload) != held.st_size or (
+                held.st_dev,
+                held.st_ino,
+                held.st_size,
+                held.st_nlink,
+            ) != (
+                after.st_dev,
+                after.st_ino,
+                after.st_size,
+                after.st_nlink,
+            ):
+                raise OSError
+            return payload
+        except OSError as error:
+            raise AuthorityDeploymentError(
+                "authority transition file is unsafe"
+            ) from error
+        finally:
+            if fd >= 0:
+                os.close(fd)
+    if type(path) is not type(Path(".")):
+        raise AuthorityDeploymentError("authority transition file is unsafe")
     if not path.is_absolute() or path.is_symlink() or not path.is_file():
         raise AuthorityDeploymentError("authority transition file is unsafe")
     before = path.stat()
@@ -4403,7 +5608,72 @@ def _private_file_bytes(path: Path, *, maximum: int = 1_048_576) -> bytes:
     return payload
 
 
-def _atomic_private_write(path: Path, payload: bytes) -> None:
+def _atomic_private_write(path: object, payload: bytes) -> None:
+    if type(path) is _Task12DescriptorPath:
+        directory = os.fstat(path.directory_fd)
+        if (
+            not stat.S_ISDIR(directory.st_mode)
+            or directory.st_uid != os.getuid()
+            or stat.S_IMODE(directory.st_mode) != 0o700
+        ):
+            raise AuthorityDeploymentError(
+                "authority transition journal root is unsafe"
+            )
+        temporary = f".{path.name}.{secrets.token_hex(16)}.tmp"
+        fd = -1
+        try:
+            fd = os.open(
+                temporary,
+                os.O_WRONLY
+                | os.O_CREAT
+                | os.O_EXCL
+                | os.O_CLOEXEC
+                | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+                dir_fd=path.directory_fd,
+            )
+            offset = 0
+            while offset < len(payload):
+                written = os.write(fd, payload[offset:])
+                if written <= 0:
+                    raise OSError
+                offset += written
+            os.fsync(fd)
+            held = os.fstat(fd)
+            if (
+                not stat.S_ISREG(held.st_mode)
+                or stat.S_IMODE(held.st_mode) != 0o600
+                or held.st_nlink != 1
+                or held.st_size != len(payload)
+            ):
+                raise OSError
+            os.close(fd)
+            fd = -1
+            os.replace(
+                temporary,
+                path.name,
+                src_dir_fd=path.directory_fd,
+                dst_dir_fd=path.directory_fd,
+            )
+            temporary = ""
+            os.fsync(path.directory_fd)
+            return
+        except OSError as error:
+            raise AuthorityDeploymentError(
+                "authority transition journal persistence failed"
+            ) from error
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            if temporary:
+                try:
+                    os.unlink(temporary, dir_fd=path.directory_fd)
+                except FileNotFoundError:
+                    pass
+    if type(path) is not type(Path(".")):
+        raise AuthorityDeploymentError(
+            "authority transition journal root is unsafe"
+        )
     parent = path.parent
     if not parent.is_absolute() or parent.is_symlink() or not parent.is_dir():
         raise AuthorityDeploymentError("authority transition journal root is unsafe")
@@ -5260,19 +6530,7 @@ def _commit_authority_ledger_transition(
             experiment_generation=experiment_generation,
             authorization_phase=authorization_phase,
         )
-    binding = {key: state_value.get(key) for key in _PRODUCTION_BINDING_FIELDS}
-    validate_authority_execution_state(state_value, expected_binding=binding)
-    _commit_production_authority_transaction(
-        lock_root=Path(lock_root), ledger_root=Path(ledger_root), binding=binding,
-        transition_kind=transition_kind,
-        attempt_ordinal=attempt_ordinal, permit_digest=permit_digest,
-        evidence_root_digest=evidence_root_digest, receipt_digest=receipt_digest,
-        ledger_mutate=mutate,
-    )
-    return load_execution_ledger(
-        root=Path(ledger_root), experiment_generation=experiment_generation,
-        authorization_phase=authorization_phase,
-    )
+    raise AuthorityDeploymentError("current e4 transition requires active full-v2 state")
 
 
 def publish_authority_execution_state(
@@ -5784,18 +7042,9 @@ def _fixed_handoff_canary_to_screen(
     canary_ledger_header_digest: str,
     screen_ledger_header_digest: str,
 ) -> dict[str, object]:
-    """Run the public handoff only against the pinned external Authority."""
+    """Hard-deny the superseded second e4 handoff owner."""
 
-    return _handoff_canary_to_screen(
-        root=root,
-        experiment_generation=experiment_generation,
-        screen_schedule_slots=screen_schedule_slots,
-        screen_schedule_digest=screen_schedule_digest,
-        canary_ledger_header_digest=canary_ledger_header_digest,
-        screen_ledger_header_digest=screen_ledger_header_digest,
-        authority=_FixedE4DualHandoffAuthority(),
-        test_only=False,
-    )
+    raise AuthorityDeploymentError("legacy e4 dual-ledger handoff owner is disabled")
 
 
 def _handoff_canary_to_screen_for_test(
@@ -5811,16 +7060,7 @@ def _handoff_canary_to_screen_for_test(
 ) -> dict[str, object]:
     if allow_test_seam is not True or type(authority) is not _TestCompletionAuthority:
         raise AuthorityDeploymentError("e4 dual-ledger handoff test seam is invalid")
-    return _handoff_canary_to_screen(
-        root=root,
-        experiment_generation=experiment_generation,
-        screen_schedule_slots=screen_schedule_slots,
-        screen_schedule_digest=screen_schedule_digest,
-        canary_ledger_header_digest=canary_ledger_header_digest,
-        screen_ledger_header_digest=screen_ledger_header_digest,
-        authority=authority,
-        test_only=True,
-    )
+    raise AuthorityDeploymentError("legacy e4 dual-ledger handoff test owner is disabled")
 
 
 __all__ = [
