@@ -295,7 +295,7 @@ def _self_digest(value: Mapping[str, object]) -> str:
 class Task12InitialReleaseTests(unittest.TestCase):
     def packet_root_git_artifact_mutations(self):
         names = (
-            "unknown_field", "missing_field", "bool_as_int", "float_value",
+            "unknown_field", "missing_field", "bool_as_int", "schema_version_bool", "float_value",
             "subclass_value", "non_nfc", "noncanonical_bytes", "self_digest_drift",
             "pushed_commit_tree_mismatch", "freeze_commit_tree_mismatch",
             "task9_byte_digest_drift", "authority_contract_digest_drift", "alternate_path",
@@ -401,6 +401,8 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 packet.pop("task11_review_digest")
             elif mutation == "bool_as_int":
                 packet["lock_before_revision"] = True
+            elif mutation == "schema_version_bool":
+                packet["schema_version"] = True
             elif mutation == "float_value":
                 packet["lock_before_revision"] = 1.0
             elif mutation == "subclass_value":
@@ -501,6 +503,79 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 return authority_deployment._publish_e4_initial_release_for_test(
                     fixed_root=call_root, authority=authority, allow_test_seam=True
                 )
+
+    def literal_release_packet(self, *, fixed_root: Path) -> dict[str, object]:
+        digest = lambda char: "sha256:" + char * 64
+        packet: dict[str, object] = {
+            "approved_fixed_root": str(fixed_root),
+            "authority_contract_digest": digest("0"),
+            "authority_socket_path": "/run/ghb-stage-d/completion-authority.sock",
+            "expected_authority_peer_gid": 2000,
+            "expected_authority_peer_uid": 2000,
+            "freeze_commit_oid": "1" * 40,
+            "freeze_tree_oid": "2" * 40,
+            "host_binding_digest": digest("3"),
+            "lock_before_revision": 1,
+            "lock_before_self_digest": digest("4"),
+            "pushed_commit_oid": "5" * 40,
+            "pushed_tree_oid": "6" * 40,
+            "record_type": "stage_d_e4_task12_release_packet_v1",
+            "repository_gid": os.getgid(),
+            "repository_uid": os.getuid(),
+            "runtime_digest": digest("7"),
+            "schema_version": 1,
+            "self_digest": "",
+            "source_digest": digest("8"),
+            "task10_binding_digest": digest("9"),
+            "task11_review_digest": digest("a"),
+            "task9_canary_header_file_digest": digest("b"),
+            "task9_screen_header_file_digest": digest("c"),
+            "task9_screen_schedule_file_digest": digest("d"),
+            "task9_source_freeze_file_digest": digest("e"),
+        }
+        packet["self_digest"] = _self_digest(packet)
+        return packet
+
+    def test_packet_schema_version_requires_exact_builtin_int(self) -> None:
+        packet = self.literal_release_packet(fixed_root=Path("/tmp/task12-fixed-root"))
+        packet["schema_version"] = True
+        packet["self_digest"] = _self_digest(packet)
+        with self.assertRaises(AuthorityDeploymentError):
+            authority_deployment._validate_task12_release_packet(
+                packet, canonical_bytes=_canonical(packet)
+            )
+
+    def test_packet_and_root_binding_share_one_held_descriptor(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            top = Path(raw)
+            fixed_root = top / "fixed-root"
+            replacement = top / "replacement"
+            archived = top / "archived"
+            fixed_root.mkdir(mode=0o700)
+            replacement.mkdir(mode=0o700)
+            packet = self.literal_release_packet(fixed_root=fixed_root)
+            sidecar = fixed_root / "task12-release-packet.json"
+            sidecar.write_bytes(_canonical(packet))
+            sidecar.chmod(0o600)
+            old_inode = fixed_root.stat().st_ino
+            replacement_inode = replacement.stat().st_ino
+            real_close = os.close
+            replaced = False
+
+            def close_after_packet_read(fd: int) -> None:
+                nonlocal replaced
+                held = os.fstat(fd)
+                if not replaced and stat.S_ISDIR(held.st_mode) and held.st_ino == old_inode:
+                    fixed_root.rename(archived)
+                    replacement.rename(fixed_root)
+                    replaced = True
+                real_close(fd)
+
+            with mock.patch.object(authority_deployment.os, "close", side_effect=close_after_packet_read):
+                _packet, binding = authority_deployment._read_task12_packet(fixed_root)
+            self.assertTrue(replaced)
+            self.assertNotEqual(old_inode, replacement_inode)
+            self.assertEqual(binding["inode"], old_inode)
 
     def build_local_initial_state(self) -> dict[str, object]:
         digest = lambda char: "sha256:" + char * 64

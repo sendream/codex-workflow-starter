@@ -892,6 +892,7 @@ def _validate_task12_release_packet(
         raise AuthorityDeploymentError("Task12 release packet bytes are not canonical")
     if (
         packet["record_type"] != "stage_d_e4_task12_release_packet_v1"
+        or type(packet["schema_version"]) is not int
         or packet["schema_version"] != 1
     ):
         raise AuthorityDeploymentError("Task12 release packet identity is invalid")
@@ -922,6 +923,38 @@ def _validate_task12_release_packet(
 
 def _stat_e4_root(root_fd: int) -> os.stat_result:
     return os.fstat(root_fd)
+
+
+def _e4_fixed_root_binding_from_fd(
+    fixed_root: Path, packet: Mapping[str, object], root_fd: int
+) -> dict[str, object]:
+    try:
+        held = _stat_e4_root(root_fd)
+        named = os.stat(fixed_root, follow_symlinks=False)
+        if (
+            not stat.S_ISDIR(held.st_mode)
+            or stat.S_IMODE(held.st_mode) != 0o700
+            or held.st_uid != packet.get("repository_uid")
+            or held.st_gid != packet.get("repository_gid")
+            or held.st_nlink != 2
+            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+    except OSError as error:
+        raise AuthorityDeploymentError("e4 fixed root identity is unsafe") from error
+    binding: dict[str, object] = {
+        "absolute_path": str(fixed_root),
+        "device_id": held.st_dev,
+        "group_id": held.st_gid,
+        "inode": held.st_ino,
+        "mode": stat.S_IMODE(held.st_mode),
+        "owner_id": held.st_uid,
+        "record_type": "stage_d_e4_fixed_root_binding_v1",
+        "schema_version": 1,
+        "self_digest": "",
+    }
+    binding["self_digest"] = _execution_state_digest(binding)
+    return binding
 
 
 def _validate_e4_fixed_root_pin(fixed_root: Path) -> None:
@@ -972,29 +1005,7 @@ def _open_e4_fixed_root(
         root_fd = os.open(
             fixed_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
         )
-        held = _stat_e4_root(root_fd)
-        named = os.stat(fixed_root, follow_symlinks=False)
-        if (
-            not stat.S_ISDIR(held.st_mode)
-            or stat.S_IMODE(held.st_mode) != 0o700
-            or held.st_uid != packet.get("repository_uid")
-            or held.st_gid != packet.get("repository_gid")
-            or held.st_nlink != 2
-            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
-        ):
-            raise OSError
-        binding: dict[str, object] = {
-            "absolute_path": text,
-            "device_id": held.st_dev,
-            "group_id": held.st_gid,
-            "inode": held.st_ino,
-            "mode": stat.S_IMODE(held.st_mode),
-            "owner_id": held.st_uid,
-            "record_type": "stage_d_e4_fixed_root_binding_v1",
-            "schema_version": 1,
-            "self_digest": "",
-        }
-        binding["self_digest"] = _execution_state_digest(binding)
+        binding = _e4_fixed_root_binding_from_fd(fixed_root, packet, root_fd)
         return root_fd, binding
     except OSError as error:
         if root_fd >= 0:
@@ -1010,7 +1021,6 @@ def _decode_task12_packet(payload: bytes) -> object:
 
 
 def _read_task12_packet(fixed_root: Path) -> tuple[dict[str, object], dict[str, object]]:
-    preliminary = {"approved_fixed_root": str(fixed_root)}
     if not isinstance(fixed_root, Path) or not fixed_root.is_absolute():
         raise AuthorityDeploymentError("e4 fixed root is invalid")
     root_fd = -1
@@ -1043,8 +1053,14 @@ def _read_task12_packet(fixed_root: Path) -> tuple[dict[str, object], dict[str, 
         packet = _validate_task12_release_packet(
             _decode_task12_packet(payload), canonical_bytes=payload
         )
-        if held.st_uid != packet["repository_uid"] or held.st_gid != packet["repository_gid"]:
+        if (
+            packet["approved_fixed_root"] != str(fixed_root)
+            or held.st_uid != packet["repository_uid"]
+            or held.st_gid != packet["repository_gid"]
+        ):
             raise OSError
+        binding = _e4_fixed_root_binding_from_fd(fixed_root, packet, root_fd)
+        return packet, binding
     except OSError as error:
         raise AuthorityDeploymentError("Task12 release packet cannot be read safely") from error
     finally:
@@ -1052,10 +1068,6 @@ def _read_task12_packet(fixed_root: Path) -> tuple[dict[str, object], dict[str, 
             os.close(packet_fd)
         if root_fd >= 0:
             os.close(root_fd)
-    bound_fd, binding = _open_e4_fixed_root(fixed_root, packet)
-    os.close(bound_fd)
-    del preliminary
-    return packet, binding
 
 
 def _repository_root() -> Path:
