@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：fix2 `849db2c` independent Spec/Plan/Quality PASS C/H/M `0/0/0`；source fix authorized
+- Current phase：egress-gate scope amendment complete/review-pending；source implementation paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`implementation-authorized` / write `task` / final-fix exact8+9；root3 after GREEN；Task8.8/external blocked=0
+- Authorization：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
 - Protected non-doc path changes：zero
 - Provider/model calls：0
-- Next Action：execute final-fix brief concentrated local TDD wave，then fresh current-source review
+- Next Action：fresh independent docs review；PASS `0/0/0`后稳定one existing egress test并运行唯一补救full
 
 ## Round 2 fix state
 
@@ -141,7 +141,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：provenance fix2 complete-reviewed `0/0/0`；scoped source implementation authorized；external actions=0。
+- Current：provenance fix2 complete-reviewed `0/0/0`；egress amendment review-pending；source paused；external actions=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -150,26 +150,27 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | Task12P concentrated final source fix implementation |
+| Mode | plan-only |
+| Current operation | Task12P egress-gate stabilization scope review |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | fix2 `849db2c` independent Spec/Plan/Quality PASS C/H/M `0/0/0`; main disposition accepted |
-| Allowed write scope | final-fix brief exact8 production + exact9 tests；root3 only after GREEN |
+| Write authorization | none |
+| Authorization source | retained full third ERROR + independent audit `B/0-0-1`; docs amendment review required |
+| Allowed write scope | read-only fixed docs review package；existing source diff read-only |
 | Prohibited actions | every other path、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-Fix2 `849db2c` independently passed Spec/Plan/Quality with C/H/M `0/0/0`; main disposition is accepted. This authorizes
-only the final-fix brief exact8/9 local TDD wave and GREEN-gated root3 update. Task8.8 and external actions remain blocked/0.
+Fix2 `849db2c` independently passed `0/0/0`, but the rejected full exposed an audited test-only scheduling race. The
+existing source diff remains read-only until this exact8/10 amendment receives fresh docs PASS `0/0/0`; Task8.8 and
+external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | exact provenance-amendment fix2 brief requires one fresh independent docs review |
-| Run ID | `20260812-stage-d-e4-task12p-provenance-fix2-review` |
+| Authority source | egress-gate scope amendment brief requires one fresh independent docs review |
+| Run ID | `20260812-stage-d-e4-task12p-egress-scope-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -182,9 +183,9 @@ only the final-fix brief exact8/9 local TDD wave and GREEN-gated root3 update. T
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | final review isolated three underspecified provenance/host interfaces that must be mechanical before source fix |
+| Reason | retained full had a third non-sentinel ERROR outside the reviewed exact9 test ceiling |
 | Authorization scope | task |
-| Authorization source | Task12P final-review interface amendment brief |
+| Authorization source | Task12P egress-gate stabilization scope amendment brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -193,7 +194,7 @@ only the final-fix brief exact8/9 local TDD wave and GREEN-gated root3 update. T
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact seven tracked docs + fixed read-only source/evidence blobs；hard-turn-limit one verdict |
+| Runtime-enforced budget | fixed docs package + read-only retained log/source diff；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -201,7 +202,7 @@ only the final-fix brief exact8/9 local TDD wave and GREEN-gated root3 update. T
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | Task11 historical-parent `M` replacement、A/D/R/C/extra/unchanged/parent admission、current exact7 authority |
+| Review focus | exact8/10 ceiling、single existing egress method、one remedial full、no parser/production widening |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -211,7 +212,7 @@ only the final-fix brief exact8/9 local TDD wave and GREEN-gated root3 update. T
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12P provenance-fix2 reviewer | task-authorized | exact `849db2c` package `sha256:25d0d513...8ac930` | replacement semantics + cumulative authority | PASS `0/0/0` | accepted | final-fix exact8/9 authorized；Task8.8/external blocked |
+| Task12P egress-scope reviewer | task-authorized | fixed amendment package pending | exact8/10 ceiling + remedial full fail-closed boundary | PENDING | deferred | main Codex disposition deferred；source/Task8.8/external blocked |
 
 ## Historical review summary
 

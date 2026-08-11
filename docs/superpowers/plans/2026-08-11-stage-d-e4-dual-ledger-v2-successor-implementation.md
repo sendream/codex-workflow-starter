@@ -99,9 +99,12 @@ tools/ghb_phase1b/tests/test_task12_initial_release.py
 tools/ghb_phase1b/tests/test_authorization.py
 tools/ghb_phase1b/tests/test_live_boundary.py
 tools/ghb_phase1b/tests/test_coordinator.py
+tools/ghb_phase1b/tests/test_egress_guard.py
 ```
 
-`test_task12_initial_release.py` and `test_authorization.py` are created; the other seven tests are modified. The final
+`test_task12_initial_release.py` and `test_authorization.py` are created; the other eight modules are existing tests.
+`test_egress_guard.py` is scope-added only for existing
+`test_host_guard_enforces_total_bytes_across_connections`; no other method in it and no new `test_*` method is allowed. The final
 tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md`. From
 `TASK12P_PLAN_BASE_COMMIT`, the reviewed F183 successor implementation plan and successor design amendment are the only
 permitted protected-path delta. From `TASK12P_SCOPE_BASE_COMMIT` through the Task5 final source, every plan, spec,
@@ -586,7 +589,7 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
   callers in `execution_ledger.py` may not duplicate the candidate, Authority or publication transaction. The Task 4
   exact scope is thirteen paths: `completion_authority_service.py` and its existing test are included solely to close
   first-reservation core/marker verification. Both already belong to the cumulative Task12P set, so the ceiling remains
-  the same exact 8 production/9 tests.
+  Task4's then-current exact 8 production/9 tests. The current final-fix amendment below raises only the test ceiling to 10.
 - The first-reservation prepared core carries exact null `permit_consume_marker_self_digest`. After prepare, the owner
   builds the exact reviewed v1 marker from the returned prepare record/reserved head plus issue/permit/intent/core
   bindings, persists it before commit, and puts its real self digest only in the final active state. Authority commit
@@ -807,7 +810,7 @@ git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"
 
 **Files:**
 
-- Modify only if a named existing-path RED fails: the exact 8 production and exact 9 test paths above.
+- Modify only if a named existing-path RED fails: the exact 8 production and exact 10 test paths above.
 - Modify: `task_plan.md`
 - Modify: `findings.md`
 - Modify: `progress.md`
@@ -1019,6 +1022,15 @@ only allowed result is the closed pre-refreeze envelope below: it proves **all n
 green**, not current freeze validity or full all-green. A third failure/error, either sentinel's absence, name/status/
 fingerprint drift, a changed test/skip count, or a non-`1` exit is a stop; do not write a freeze artifact, revert the
 Task12P source, or start an external action.
+
+The retained rejected full log has SHA-256
+`ed5c6a228e8dd30defeefb4e4a6e23ce82a95c614eca0077413e9f0f83362b6e` and a third ERROR independently classified as
+existing scheduling race `B/0-0-1`. It remains rejected and does not widen this parser. Source work is paused pending
+fresh review of the ignored egress-stabilization scope brief. Only after docs PASS `0/0/0` may existing
+`test_egress_guard.py::test_host_guard_enforces_total_bytes_across_connections` be modified, without production or new
+test-method edits, followed by exactly one remedial unfiltered rerun. That run must be exact `Ran 871 tests`, exit `1`,
+`FAILED (failures=1, errors=1, skipped=2)` and only the two frozen sentinels below; any third item or other drift still
+fails closed. Retain/hash the fresh raw log before the unchanged parser runs.
 
 Capture the raw unfiltered output in the explicit ignored Task12P workspace path below. Print its absolute path, the
 captured discovery exit and its SHA-256 before parsing; retain that file whether the parser accepts or rejects it, at
@@ -1250,7 +1262,10 @@ tests = {
  'tools/ghb_phase1b/tests/test_authorization.py',
  'tools/ghb_phase1b/tests/test_live_boundary.py',
  'tools/ghb_phase1b/tests/test_coordinator.py',
+ 'tools/ghb_phase1b/tests/test_egress_guard.py',
 }
+assert len(production) == 8
+assert len(tests) == 10
 root = {'task_plan.md','findings.md','progress.md'}
 successor_docs = {
  'docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md',
@@ -1287,7 +1302,7 @@ Before the first Task5 edit, run the same identity assertions with `TASK12P_FINA
 assert `HEAD == TASK12P_SCOPE_BASE_COMMIT`; this establishes the supplied reviewed direct-parent scope base. Run the
 full oracle after the final commit. The normal final source has exact sole parent `TASK12P_SCOPE_BASE_COMMIT`. Only a
 named existing-path RED that forces a reviewed runtime fix may use the explicit exception literal above; then every
-intervening commit must be single-parent, nonempty, and limited to the existing 8/9/root3 allowlist.
+intervening commit must be single-parent, nonempty, and limited to the existing 8/10/root3 allowlist.
 
 Expected: cumulative runtime/tests/root3 and the independently reviewed two-doc F183 amendment are exact; protected
 paths are byte-identical from the reviewed scope base. Any new path requires a stopped candidate and a reviewed plan
@@ -1313,7 +1328,7 @@ with `Workflow source self-check passed`.
 
 - [ ] **Step 6: Commit and stop for implementation review**
 
-Stage only the exact 8 production, 9 tests and root3 paths. Commit:
+Stage only the exact 8 production, 10 tests and root3 paths. Commit:
 
 ```bash
 git commit -m "feat(stage-d): close dual-ledger v2 successor"
@@ -1331,8 +1346,9 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 This task is the one concentrated source/test fix wave governed by the ignored
 `task-5-final-review-fix-brief.md`. The final current-source review of `ff379c37904f7013bf7b6eafdc38147fcece42e7`
 remains Spec/Quality FAIL with C/H/M `4/2/0`; initial amendment `d0d0b4f` failed `1/1/0` and fix1 `ed8169c` failed
-`0/1/1`. They grant no implementation authority. Start only after current cumulative-exact7 fix2 receives fresh
-Spec/Plan/Quality PASS and C/H/M `0/0/0`. Task8.8 and every external action remain blocked.
+`0/1/1`; fix2 `849db2c` then passed `0/0/0`. The retained full gate exposed audited scheduling race `B/0-0-1`, so source
+implementation is paused. Resume only after the egress-stabilization scope amendment receives fresh Spec/Plan/Quality
+PASS `0/0/0`. Task8.8 and every external action remain blocked.
 
 **Files:**
 
@@ -1340,7 +1356,9 @@ Spec/Plan/Quality PASS and C/H/M `0/0/0`. Task8.8 and every external action rema
   `tools/ghb_phase1b/authority_deployment.py`, `tools/ghb_phase1b/completion_authority_service.py`,
   `tools/ghb_phase1b/generation_termination.py` and, only where the other five final-review findings require them, the
   remaining already-listed 8 production paths.
-- Strengthen only existing methods in the exact 9 listed test modules. For the three interfaces here, use
+- Strengthen only existing methods in the exact 10 listed test modules. The tenth is existing
+  `test_egress_guard.py`, where only `test_host_guard_enforces_total_bytes_across_connections` may stabilize the audited
+  race; it authorizes no production change or new test method. For the three provenance interfaces, use
   `Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority`,
   `Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed`,
   `CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks`,
@@ -1473,7 +1491,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
 
 Expected: all affected tests pass with no real socket/service/process/provider/model action. Complete the other five
 final-review findings in the same test-first wave, then run only the verification envelope fixed by the ignored final
-fix brief. Do not add tests or expand the exact 8/9 ceiling.
+fix brief plus the reviewed egress scope amendment. Do not add methods or expand the exact 8/10 ceiling.
 
 - [ ] **Step 5: Close locally and stop**
 
@@ -1496,7 +1514,7 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
 | Task5 pre-refreeze parser fix round1 | count and terminal summary lines are exact singletons; duplicate or contradictory `Ran`/`OK`/`FAILED` lines reject | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze parser fix round2 | empirical raw discovery headers bind to short `test_task9_freeze...` discovery IDs; high-level test FQNs remain distinct | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task12P final current-source review | `ff379c3` / `4d813c5`; fixed package `sha256:2b7f2143...a5df8d` | Spec/Quality FAIL; C/H/M `4/2/0` | non-authorizing; source fix/Task8.8/external blocked | exact provenance-interface amendment |
-| Task12P provenance amendment | cumulative exact7; `d0d0b4f` FAIL `1/1/0`, `ed8169c` FAIL `0/1/1`, current fix2 | complete/review-pending | `plan-only`; write authorization none; source fix/Task8.8/external blocked/0 | fresh fix2 docs PASS `0/0/0` required before concentrated source fix |
+| Task12P final-fix scope amendment | fix2 `849db2c` PASS `0/0/0`; retained full `sha256:ed5c…62b6e`, third ERROR `B/0-0-1` | complete/review-pending | `plan-only`; write none; existing source diff read-only; Task8.8/external blocked/0 | fresh docs `0/0/0`, then one egress-method stabilization and one remedial full rerun |
 
 ## Final Self-Review Checklist
 
@@ -1509,7 +1527,7 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
   mutation patch SHA, named-test nonzero classification, and restored-clean proof; they are not called original RED or TDD chronology.
 - [ ] The original P01–P08 contemporaneous test-only hash/chronology remains explicitly recorded as unresolved,
   unrecoverable deferred-to-next-phase provenance debt; no report claims it was recovered or passed.
-- [ ] All exact 8 production and 9 test paths change; no unreviewed runtime/test path changes.
+- [ ] Changed paths stay within exact 8 production and 10 test ceiling; egress scope changes only its named existing method.
 - [ ] Every action names exact files, interfaces, commands, failure evidence and expected result; no unresolved marker remains.
 - [ ] Function names, signatures, record types and field counts agree with design commit `8322174`.
 - [ ] Pre-refreeze discovery has exactly `871` tests, exit `1`, the two named freeze sentinels and `skipped=2`; it proves
