@@ -48,6 +48,7 @@ _STAGE_D_PROTOCOL_SELECTOR_PATHS = (
     "tools/ghb_phase1b/authorization.py",
     "tools/ghb_phase1b/coordinator.py",
     "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/transport_canary.py",
 )
 _STAGE_D_PROTOCOL_IMMUTABLE_PATHS = (
     "tools/ghb_phase1b/external_execution_lock.py",
@@ -57,12 +58,12 @@ _STAGE_D_PROTOCOL_IMMUTABLE_PATHS = (
     "tools/ghb_phase1b/authority_deployment.py",
     "tools/ghb_phase1b/authority_deployment_cli.py",
     "tools/ghb_phase1b/adapter.py",
-    "tools/ghb_phase1b/transport_canary.py",
 )
 _STAGE_D_PROTOCOL_BASELINE_SELECTOR_PATHS = (
     "tools/ghb_phase1b/authorization.py",
     "tools/ghb_phase1b/live_boundary.py",
     "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/transport_canary.py",
 )
 _PROTOCOL_CLOSURE_FIELDS = frozenset({"record_type", "schema_version", "files"})
 _PROTOCOL_FILE_FIELDS = frozenset({"path", "size", "sha256"})
@@ -584,7 +585,7 @@ def stage_d_protocol_baseline_artifact_at_tree(
 def stage_d_protocol_selector_change_record(
     source_root: Path, before_tree_oid: str, after_tree_oid: str
 ) -> list[dict[str, object]]:
-    """Build the exact three-selector change record after eight-owner equality."""
+    """Build the exact four-selector change record after seven-owner equality."""
 
     before = stage_d_protocol_closure_record_at_tree(source_root, before_tree_oid)
     after = stage_d_protocol_closure_record_at_tree(source_root, after_tree_oid)

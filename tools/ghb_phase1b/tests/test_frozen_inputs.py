@@ -37,6 +37,7 @@ _SELECTOR_PATHS = (
     "tools/ghb_phase1b/authorization.py",
     "tools/ghb_phase1b/coordinator.py",
     "tools/ghb_phase1b/live_boundary.py",
+    "tools/ghb_phase1b/transport_canary.py",
 )
 _IMMUTABLE_PATHS = (
     "tools/ghb_phase1b/external_execution_lock.py",
@@ -46,21 +47,27 @@ _IMMUTABLE_PATHS = (
     "tools/ghb_phase1b/authority_deployment.py",
     "tools/ghb_phase1b/authority_deployment_cli.py",
     "tools/ghb_phase1b/adapter.py",
-    "tools/ghb_phase1b/transport_canary.py",
 )
 _BASELINE_SELECTOR_PATHS = (
     "tools/ghb_phase1b/authorization.py",
     "tools/ghb_phase1b/live_boundary.py",
     "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/transport_canary.py",
 )
-_TASK8_7R_REVIEWED_COMMIT = "f67e6effc18b186466cff02e279a14bed09aeaa8"
-_TASK8_7R_REVIEWED_TREE = "29bd75868f30f361584d9e186d8f30e3a5518ffe"
+_TASK8_7R_REVIEWED_COMMIT = "923efccdc5623838a4e4b6862e6db9d51e493c37"
+_TASK8_7R_REVIEWED_TREE = "3170af610685e2b9a4495e8783991ce99abe927e"
 _TASK8_6_HISTORICAL_COMMIT = "e8356e56d0abd83c9d1a20c6801282117af14e67"
 _TASK8_7_OLD_REVIEWED_COMMIT = "8a125c1cd05f923e41d35efe6bb7bb2eb50fca23"
 _TASK8_7R_HISTORICAL_REVIEWED_COMMIT = (
     "9e552f68d8bf192b6200a5ac181b6b2c79894a0d"
 )
 _TASK8_8_OLD_REVIEWED_COMMIT = "d6194a0d516d7261587b88bd7a5550657daceb87"
+_TASK8_7R_SUPERSEDED_TRANSPORT_COMMIT = (
+    "f67e6effc18b186466cff02e279a14bed09aeaa8"
+)
+_TASK8_7R_FAILED_TRANSPORT_REVIEW_COMMIT = (
+    "99dd1f2924672e11111ad0a757421d45aaec17aa"
+)
 _TASK8_8_ARTIFACT_FIELDS = (
     "record_type",
     "schema_version",
@@ -729,7 +736,7 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
                     ]
                     self.assertEqual(changed_indexes, [index])
 
-    def test_selector_record_requires_eight_immutable_owners_and_exact_three_changes(self) -> None:
+    def test_selector_record_requires_seven_immutable_owners_and_exact_four_changes(self) -> None:
         selector_record = _protocol_api("stage_d_protocol_selector_change_record")
         record_digest = _protocol_api("stage_d_protocol_closure_digest")
         with tempfile.TemporaryDirectory() as raw:
@@ -793,9 +800,9 @@ class ProtocolCommitTreeEvidenceTests(unittest.TestCase):
         omitted = copy.deepcopy(baseline)
         omitted.pop()
         mutations["omitted selector"] = omitted
-        fourth = copy.deepcopy(baseline)
-        fourth.append(copy.deepcopy(fourth[-1]))
-        mutations["fourth selector"] = fourth
+        fifth = copy.deepcopy(baseline)
+        fifth.append(copy.deepcopy(fifth[-1]))
+        mutations["fifth selector"] = fifth
         wrong_order = copy.deepcopy(baseline)
         wrong_order[0], wrong_order[1] = wrong_order[1], wrong_order[0]
         mutations["wrong order"] = wrong_order
@@ -1208,6 +1215,14 @@ class Task88ProtocolClosureTests(unittest.TestCase):
                 _TASK8_7R_HISTORICAL_REVIEWED_COMMIT,
             ),
             ("old Task8.8 baseline", _TASK8_8_OLD_REVIEWED_COMMIT),
+            (
+                "superseded Task8.7R transport baseline",
+                _TASK8_7R_SUPERSEDED_TRANSPORT_COMMIT,
+            ),
+            (
+                "failed Task8.7R transport review baseline",
+                _TASK8_7R_FAILED_TRANSPORT_REVIEW_COMMIT,
+            ),
         )
         for name, commit_oid in rejected_baselines:
             tree_oid = _git(

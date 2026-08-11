@@ -12,8 +12,8 @@
       },
       {
         "path": "tools/ghb_phase1b/execution_ledger.py",
-        "size": 89113,
-        "sha256": "sha256:e47d93aeeaae3b7a7fe65200bb507f461d60760bdf976b2e82c34abc216b8b25"
+        "size": 89191,
+        "sha256": "sha256:436f42d0385dec38b67b47f5cce6dc0a3270767a5f9bd0d37e4fd3e89fb7c191"
       },
       {
         "path": "tools/ghb_phase1b/generation_termination.py",
@@ -27,8 +27,8 @@
       },
       {
         "path": "tools/ghb_phase1b/authority_deployment.py",
-        "size": 141665,
-        "sha256": "sha256:7f67f6965ad9d315bad370a11fd5485a32a994a17128851b8de98913be1ff7b5"
+        "size": 142374,
+        "sha256": "sha256:639b13e3db652f03ec8e22f8e887964bb6e02e88f3be0e5846c96db1185a4297"
       },
       {
         "path": "tools/ghb_phase1b/authority_deployment_cli.py",
@@ -47,22 +47,22 @@
       },
       {
         "path": "tools/ghb_phase1b/coordinator.py",
-        "size": 44810,
-        "sha256": "sha256:7bdc586fad8aad2b60639053f86ade1a07f3ba65a2de4a540f4e0fe1e2748079"
+        "size": 45474,
+        "sha256": "sha256:bea4d887159393aeadb937433e5283231ab56dc123f6ceba462ba9f3adfcf38c"
       },
       {
         "path": "tools/ghb_phase1b/adapter.py",
-        "size": 54454,
-        "sha256": "sha256:083ffed96abeb9bf212282d8d928ca4f225ad851c60b1cc859b9bdfedfa8c5c0"
+        "size": 65082,
+        "sha256": "sha256:a9ba51db1657fb99e6c1ad84c6b6f3d1543d6244dd5cc7b629efd16675b4552c"
       },
       {
         "path": "tools/ghb_phase1b/transport_canary.py",
-        "size": 93556,
-        "sha256": "sha256:1f5a4e40b296799c64c301a12c7109aa80b839597e0300ec717c4dbda1706d2c"
+        "size": 117176,
+        "sha256": "sha256:bcdf015b89a2a6cc04f3f6926997eedf52751b0c20c255bfbcbd44377822fca1"
       }
     ]
   },
-  "protocol_closure_digest": "sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571",
+  "protocol_closure_digest": "sha256:870ab86a17d816d4a211a9141d34913670e89558114d6212f3d5299f348cc63b",
   "immutable_owner_paths": [
     "tools/ghb_phase1b/external_execution_lock.py",
     "tools/ghb_phase1b/execution_ledger.py",
@@ -70,12 +70,12 @@
     "tools/ghb_phase1b/completion_authority_service.py",
     "tools/ghb_phase1b/authority_deployment.py",
     "tools/ghb_phase1b/authority_deployment_cli.py",
-    "tools/ghb_phase1b/adapter.py",
-    "tools/ghb_phase1b/transport_canary.py"
+    "tools/ghb_phase1b/adapter.py"
   ],
   "selector_owner_paths": [
     "tools/ghb_phase1b/authorization.py",
     "tools/ghb_phase1b/live_boundary.py",
-    "tools/ghb_phase1b/coordinator.py"
+    "tools/ghb_phase1b/coordinator.py",
+    "tools/ghb_phase1b/transport_canary.py"
   ]
 }
