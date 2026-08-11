@@ -294,21 +294,22 @@ external actions remain blocked/0.
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FINAL 7+4 REVIEWED | exact `a403161`/`dee41ec`；digest `sha256:870ab8…cc63b` | PASS | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | sole Task9 evidence baseline；scope-base identity remains separate |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK9 COMPLETE-REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | PASS | Task9 exact-eight/four freezes + independent review | source eligibility only |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | INTERFACE AMENDMENT REVIEW-PENDING | final source FAIL `4/2/0`; exact Task10/11/source/runtime/host/pin interfaces amended | BLOCKED | active successor design/plan + fixed review package | source fix/Task8.8/external unauthorized |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | EGRESS SCOPE REVIEW-PENDING | retained full third ERROR audited `B/0-0-1`; exact8/10 amendment committed | BLOCKED | active successor plan + ignored amendment brief | source commit/Task8.8/external unauthorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
 - Final source `ff379c3`/tree `4d813c5` fixed review package `sha256:2b7f2143...a5df8d` returned Spec/Quality FAIL
   C/H/M `4/2/0`; architecture adjudication split H5 into the three interfaces now frozen in design 3.3.1–3.3.3.
-- Current amendment history is cumulative exact7 from `ff379c3`; fix2 `849db2c` independently PASS `0/0/0`. Package
-  `sha256:25d0d513…8ac930` and report `sha256:5ea7550a…ce53b9`；only final-fix exact8/9 local TDD is authorized.
+- Current amendment history is cumulative exact7 from `ff379c3`; fix2 `849db2c` independently PASS `0/0/0`. The
+  egress-gate exact8/10 scope amendment is review-pending；existing final-source diff is read-only and no source commit
+  is authorized.
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are read-only schema/provenance inputs, not current authorization。
-- Current authority：source fix `implementation-authorized` / write `task` / exact8+9+root3-after-GREEN；Task8.8、Task12–15 unauthorized；external actions=0。
+- Current authority：`plan-only` / write `none`；existing source diff read-only；source commit、Task8.8、Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：concentrated final-review TDD source fix→fresh current-source review；Task8.8/external remain later gates。
+- Next transition：fresh egress-scope docs review `0/0/0`→modify one existing egress method→one remedial full；source commit/Task8.8/external remain later gates。
