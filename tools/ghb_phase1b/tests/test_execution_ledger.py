@@ -363,7 +363,7 @@ class ExecutionLedgerTests(unittest.TestCase):
         )
 
     def test_full_v2_handoff_public_caller_calls_exact_dual_owner(self) -> None:
-        from tools.ghb_phase1b import authority_deployment
+        from tools.ghb_phase1b import authority_deployment, completion_authority_service
         from tools.ghb_phase1b.tests.test_task12_initial_release import (
             BUSINESS_FIELDS,
             Task12InitialReleaseTests,
@@ -432,44 +432,48 @@ class ExecutionLedgerTests(unittest.TestCase):
             permit_digest = digest("5")
             evidence_digest = digest("6")
 
-            def reserve(state):
-                state["permit_digest"] = permit_digest
-                state["attempts"] = [{
-                    "attempt_ordinal": 1,
-                    "slot_id": state["schedule_slots"][0],
-                    "permit_digest": permit_digest,
-                    "evidence_root_digest": evidence_digest,
-                    "replacement_of": None,
-                    "state": "reserved",
-                    "invocation_started": None,
-                    "popen_attempted": None,
-                    "outcome": None,
-                    "failure_stage": None,
-                    "proof_digest": None,
-                    "receipt_digest": None,
-                    "diagnostic_digest": None,
-                    **ledger_module._current_worker_lease(),
-                    "recovery_epoch": None,
-                }]
-                state["attempt_record_count"] = 1
-                state["next_attempt_ordinal"] = 2
-
-            prepare_canary(
-                "reserve_first_e4_attempt",
-                reserve,
-                lambda value, _state: value.update(
-                    attempt_ordinal=1,
-                    evidence_root_digest=evidence_digest,
-                    first_reservation_intent_digest=digest("9"),
-                    issue_event_digest=digest("a"),
-                    permit_consume_marker_self_digest=digest("b"),
-                    permit_digest=permit_digest,
-                    receipt_digest=None,
-                ),
-                intent=b"intent",
-                envelope=b"envelope",
-                marker=b"marker",
+            canary = ledger_module.load_execution_ledger(
+                root=fixed_root,
+                experiment_generation=E4,
+                authorization_phase="canary",
             )
+            head = authority.execution_anchor_current()[
+                "current_external_monotonic_head"
+            ]
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                permit = authority_deployment._issue_e4_phase_permit_for_test(
+                    authority_contract_digest=digest("1"),
+                    authority_current_head=head,
+                    authorization_phase="canary",
+                    authorization_record_digest=digest("2"),
+                    expires_at_utc="2026-08-10T00:15:00Z",
+                    experiment_generation=E4,
+                    host_binding_digest=digest("3"),
+                    ledger_header_digest=str(
+                        current_active()["canary_ledger_header_digest"]
+                    ),
+                    schedule_digest=str(canary["schedule_digest"]),
+                    authority=authority,
+                    allow_test_seam=True,
+                )
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc),
+            ):
+                ledger_module._reserve_first_e4_attempt_for_test(
+                    phase_permit=permit,
+                    lock_root=fixed_root,
+                    ledger_root=fixed_root,
+                    slot_id=str(canary["schedule_slots"][0]),
+                    evidence_root_digest=evidence_digest,
+                    authority=authority,
+                    allow_test_seam=True,
+                )
 
             def start(state):
                 state["attempts"][0]["invocation_started"] = True

@@ -300,6 +300,283 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
             mutate(value)
             yield SimpleNamespace(name=name, value=value)
 
+    def test_dual_first_reservation_core_is_marker_free_and_commit_binds_exact_v1_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            ledger_path = Path(raw) / "ledger.jsonl"
+            ledger = CompletionAuthorityLedger(
+                ledger_path, secret=b"authority-test-secret"
+            )
+            previous = str(
+                ledger.execution_anchor_current()["current_external_monotonic_head"]
+            )
+            initial_core, initial_fixture = _dual_initial_fixture(previous)
+            initial_prepared = ledger.execution_anchor_prepare(previous, initial_core)
+            initial_candidate = _dual_initial_candidate(
+                previous, initial_prepared, initial_core, initial_fixture
+            )
+            initial_committed = ledger.execution_anchor_commit(
+                str(initial_prepared["prepare_token"]), initial_candidate
+            )
+            current_head = str(initial_committed["current_external_monotonic_head"])
+            issue_request = {
+                "authority_contract_digest": "sha256:" + "1" * 64,
+                "authority_current_head": current_head,
+                "authorization_phase": "canary",
+                "authorization_record_digest": "sha256:" + "2" * 64,
+                "expires_at_utc": "2026-08-10T00:15:00Z",
+                "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "ledger_header_digest": initial_fixture["business"][
+                    "canary_ledger_header_digest"
+                ],
+                "operation": "issue_e4_phase_permit",
+                "protocol": "stage-d-e4-phase-permit-wire-v1",
+                "schedule_digest": initial_fixture["business"][
+                    "canary_schedule_digest"
+                ],
+            }
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+            ):
+                issued = ledger.issue_e4_phase_permit(issue_request)
+            envelope_bytes = base64.b64decode(issued["canonical_envelope"], validate=True)
+            envelope = json.loads(envelope_bytes.decode("utf-8"))
+            permit_digest = "sha256:" + hashlib.sha256(envelope_bytes).hexdigest()
+            intent_digest = "sha256:" + hashlib.sha256(b"first-intent").hexdigest()
+            next_core = json.loads(json.dumps(initial_core))
+            for before, final in (
+                ("active_state_before_bytes_digest", "final_active_state_bytes_digest"),
+                ("lock_before_bytes_digest", "final_lock_bytes_digest"),
+                ("canary_head_before_bytes_digest", "final_canary_head_bytes_digest"),
+                ("canary_header_before_bytes_digest", "final_canary_header_bytes_digest"),
+                ("canary_history_before_bytes_digest", "final_canary_history_bytes_digest"),
+                ("canary_snapshot_before_bytes_digest", "final_canary_snapshot_bytes_digest"),
+                ("screen_head_before_bytes_digest", "final_screen_head_bytes_digest"),
+                ("screen_header_before_bytes_digest", "final_screen_header_bytes_digest"),
+                ("screen_history_before_bytes_digest", "final_screen_history_bytes_digest"),
+                ("screen_snapshot_before_bytes_digest", "final_screen_snapshot_bytes_digest"),
+            ):
+                next_core[before] = initial_candidate[final]
+            next_core.update(
+                first_reservation_intent_bytes_digest=intent_digest,
+                permit_envelope_bytes_digest=permit_digest,
+                transition_kind="reserve_first_e4_attempt",
+            )
+            next_business = dict(initial_candidate["final_active_state"])
+            next_business = {
+                field: next_business[field]
+                for field in completion_authority_service._E4_DUAL_BUSINESS_FIELDS
+            }
+            next_business.update(
+                attempt_ordinal=1,
+                canary_ledger_revision=3,
+                evidence_root_digest="sha256:" + "4" * 64,
+                first_reservation_intent_digest=intent_digest,
+                issue_event_digest=issued["issue_event_digest"],
+                lock_after_revision=3,
+                permit_consume_marker_self_digest=None,
+                permit_digest=permit_digest,
+                receipt_digest=None,
+                state_revision=3,
+                transition_kind="reserve_first_e4_attempt",
+            )
+            next_core["proposed_after_business"] = next_business
+            try:
+                prepared = ledger.execution_anchor_prepare(current_head, next_core)
+            except AuthorityProtocolError as error:
+                self.fail(
+                    f"service rejected marker-free first-reservation core: {error}"
+                )
+            marker = {
+                "authority_expected_previous_head": current_head,
+                "authority_prepare_record_digest": prepared[
+                    "authority_prepare_record_digest"
+                ],
+                "authority_reserved_next_head": prepared["reserved_next_head"],
+                "core_digest": prepared["core_digest"],
+                "first_reservation_intent_digest": intent_digest,
+                "issue_event_digest": issued["issue_event_digest"],
+                "permit_digest": permit_digest,
+                "permit_envelope_bytes_digest": permit_digest,
+                "record_type": "stage_d_e4_phase_permit_consume_marker_v1",
+                "schema_version": 1,
+                "self_digest": "",
+                "single_use_nonce_digest": "sha256:" + hashlib.sha256(
+                    envelope["signed_body"]["single_use_nonce"].encode("ascii")
+                ).hexdigest(),
+                "status": "consumed-before-authority-commit",
+            }
+            marker["self_digest"] = _closed_self_digest(marker)["self_digest"]
+            marker_bytes = _canonical_fixture(marker)
+            final_lock = _closed_self_digest({"kind": "lock", "revision": 3})
+            final_canary_header = initial_candidate["final_canary_header"]
+            final_canary_snapshot = _closed_self_digest(
+                {"kind": "canary-snapshot", "revision": 3}
+            )
+            final_canary_head = _closed_self_digest(
+                {"kind": "canary-head", "revision": 3}
+            )
+            final_active = dict(next_business)
+            final_active["permit_consume_marker_self_digest"] = marker["self_digest"]
+            final_active.update(
+                authority_uid=os.getuid(),
+                canary_ledger_head_self_digest=final_canary_head["self_digest"],
+                canary_ledger_self_digest=final_canary_snapshot["self_digest"],
+                current_external_monotonic_head=prepared["reserved_next_head"],
+                lock_after_self_digest=final_lock["self_digest"],
+                lock_before_revision=2,
+                lock_before_self_digest=initial_candidate["final_lock_self_digest"],
+                previous_external_monotonic_head=current_head,
+                publication_status="committed",
+                record_type="stage_d_authority_execution_state_v2",
+                schema_version=2,
+                screen_ledger_head_self_digest=initial_candidate[
+                    "final_screen_head_self_digest"
+                ],
+                screen_ledger_self_digest=initial_candidate[
+                    "final_screen_snapshot_self_digest"
+                ],
+                self_digest="",
+                test_only=False,
+                transition_core_digest=prepared["core_digest"],
+            )
+            final_active["self_digest"] = _closed_self_digest(final_active)[
+                "self_digest"
+            ]
+            candidate = {
+                key: initial_candidate[key]
+                for key in completion_authority_service._E4_DUAL_CANDIDATE_FIELDS
+            }
+            candidate.update(
+                active_state_before_bytes_digest=next_core[
+                    "active_state_before_bytes_digest"
+                ],
+                authority_prepare_record_digest=prepared[
+                    "authority_prepare_record_digest"
+                ],
+                canary_head_before_bytes_digest=next_core[
+                    "canary_head_before_bytes_digest"
+                ],
+                canary_header_before_bytes_digest=next_core[
+                    "canary_header_before_bytes_digest"
+                ],
+                canary_history_before_bytes_digest=next_core[
+                    "canary_history_before_bytes_digest"
+                ],
+                canary_snapshot_before_bytes_digest=next_core[
+                    "canary_snapshot_before_bytes_digest"
+                ],
+                candidate_digest="",
+                core_digest=prepared["core_digest"],
+                expected_previous_head=current_head,
+                final_active_state=final_active,
+                final_active_state_bytes_digest="sha256:" + hashlib.sha256(
+                    _canonical_fixture(final_active)
+                ).hexdigest(),
+                final_active_state_self_digest=final_active["self_digest"],
+                final_canary_head=final_canary_head,
+                final_canary_head_bytes_digest="sha256:" + hashlib.sha256(
+                    _canonical_fixture(final_canary_head)
+                ).hexdigest(),
+                final_canary_head_self_digest=final_canary_head["self_digest"],
+                final_canary_header=final_canary_header,
+                final_canary_header_bytes_digest=initial_candidate[
+                    "final_canary_header_bytes_digest"
+                ],
+                final_canary_history_bytes_digest="sha256:" + hashlib.sha256(
+                    _canonical_fixture(final_canary_snapshot)
+                ).hexdigest(),
+                final_canary_snapshot=final_canary_snapshot,
+                final_canary_snapshot_bytes_digest="sha256:" + hashlib.sha256(
+                    _canonical_fixture(final_canary_snapshot)
+                ).hexdigest(),
+                final_canary_snapshot_self_digest=final_canary_snapshot[
+                    "self_digest"
+                ],
+                final_lock=final_lock,
+                final_lock_bytes_digest="sha256:" + hashlib.sha256(
+                    _canonical_fixture(final_lock)
+                ).hexdigest(),
+                final_lock_self_digest=final_lock["self_digest"],
+                final_permit_consume_marker_bytes_digest="sha256:" + hashlib.sha256(
+                    marker_bytes
+                ).hexdigest(),
+                first_reservation_intent_bytes_digest=intent_digest,
+                lock_before_bytes_digest=next_core["lock_before_bytes_digest"],
+                permit_envelope_bytes_digest=permit_digest,
+                prepare_token_digest=prepared["prepare_token_digest"],
+                reserved_next_head=prepared["reserved_next_head"],
+                transition_kind="reserve_first_e4_attempt",
+            )
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                _canonical_fixture(
+                    {
+                        key: value for key, value in candidate.items()
+                        if key != "candidate_digest"
+                    }
+                )
+            ).hexdigest()
+            with mock.patch.object(
+                completion_authority_service,
+                "_utc_now",
+                return_value=datetime(2026, 8, 10, 0, 5, tzinfo=timezone.utc),
+            ):
+                committed = ledger.execution_anchor_commit(
+                    str(prepared["prepare_token"]), candidate
+                )
+            self.assertEqual(committed["candidate_digest"], candidate["candidate_digest"])
+
+            def resign(value: dict[str, object]) -> None:
+                active = value["final_active_state"]
+                active["self_digest"] = _closed_self_digest(active)["self_digest"]
+                value["final_active_state_self_digest"] = active["self_digest"]
+                value["final_active_state_bytes_digest"] = "sha256:" + hashlib.sha256(
+                    _canonical_fixture(active)
+                ).hexdigest()
+                value["candidate_digest"] = "sha256:" + hashlib.sha256(
+                    _canonical_fixture(
+                        {
+                            key: item for key, item in value.items()
+                            if key != "candidate_digest"
+                        }
+                    )
+                ).hexdigest()
+
+            mutations = {
+                "marker-bytes": lambda value: value.__setitem__(
+                    "final_permit_consume_marker_bytes_digest", "sha256:" + "8" * 64
+                ),
+                "marker-self": lambda value: value["final_active_state"].__setitem__(
+                    "permit_consume_marker_self_digest", "sha256:" + "9" * 64
+                ),
+                "final-active": lambda value: value["final_active_state"].__setitem__(
+                    "evidence_root_digest", "sha256:" + "a" * 64
+                ),
+            }
+            for name, mutate in mutations.items():
+                fork = json.loads(json.dumps(candidate))
+                mutate(fork)
+                resign(fork)
+                before_head = ledger.execution_anchor_current()[
+                    "current_external_monotonic_head"
+                ]
+                before_lines = ledger_path.read_bytes()
+                with self.subTest(mutation=name), self.assertRaises(
+                    AuthorityProtocolError
+                ):
+                    ledger.execution_anchor_commit(
+                        str(prepared["prepare_token"]), fork
+                    )
+                self.assertEqual(
+                    ledger.execution_anchor_current()[
+                        "current_external_monotonic_head"
+                    ],
+                    before_head,
+                )
+                self.assertEqual(ledger_path.read_bytes(), before_lines)
+
     def test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             self.ledger_path = Path(raw) / "ledger.jsonl"
@@ -422,7 +699,7 @@ class CompletionAuthorityLedgerTests(unittest.TestCase):
                 "first_reservation_intent_digest": "sha256:" + "4" * 64,
                 "issue_event_digest": "sha256:" + "5" * 64,
                 "lock_after_revision": 3,
-                "permit_consume_marker_self_digest": "sha256:" + "6" * 64,
+                "permit_consume_marker_self_digest": None,
                 "permit_digest": "sha256:" + "7" * 64,
                 "state_revision": 3,
                 "transition_kind": "reserve_first_e4_attempt",

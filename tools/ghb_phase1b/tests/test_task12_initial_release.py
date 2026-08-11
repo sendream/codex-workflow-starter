@@ -299,6 +299,8 @@ def _self_digest(value: Mapping[str, object]) -> str:
 
 class Task12InitialReleaseTests(unittest.TestCase):
     def test_all_eight_transitions_preserve_full_v2_and_nonselected_ledger(self) -> None:
+        from tools.ghb_phase1b import completion_authority_service
+
         observed: list[str] = []
         digest = lambda text: "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
 
@@ -484,32 +486,69 @@ class Task12InitialReleaseTests(unittest.TestCase):
                 return after_active
 
             def first_reserve(phase: str, tag: str, *, record: bool = True) -> None:
-                mutate, permit_digest, evidence_digest = reserve_mutation(tag)
-                intent = ("intent-" + tag).encode("ascii")
-                envelope = ("envelope-" + tag).encode("ascii")
-                marker = ("marker-" + tag).encode("ascii")
-
-                def business(value, _state) -> None:
-                    value.update(
-                        attempt_ordinal=1,
-                        evidence_root_digest=evidence_digest,
-                        first_reservation_intent_digest=digest("intent-" + tag),
-                        issue_event_digest=digest("issue-" + tag),
-                        permit_consume_marker_self_digest=digest("marker-" + tag),
-                        permit_digest=permit_digest,
-                        receipt_digest=None,
+                before_active = active()
+                before_state = ledger(phase)
+                other = "screen" if phase == "canary" else "canary"
+                other_name = (
+                    execution_ledger._namespace(
+                        "ghb-stage-d-g10-gpt-5p6-sol-high-e4", other
                     )
-
-                perform(
-                    "reserve_first_e4_attempt",
-                    phase=phase,
-                    mutate=mutate,
-                    business_mutate=business,
-                    intent=intent,
-                    envelope=envelope,
-                    marker=marker,
-                    record=record,
+                    + ".json"
                 )
+                nonselected_before = (fixed_root / other_name).read_bytes()
+                prepare_before = authority.prepare_calls
+                commit_before = authority.commit_calls
+                with mock.patch.object(
+                    completion_authority_service,
+                    "_utc_now",
+                    return_value=datetime(2026, 8, 10, 0, 0, tzinfo=timezone.utc),
+                ):
+                    permit = authority_deployment._issue_e4_phase_permit_for_test(
+                        authority_contract_digest="sha256:" + "1" * 64,
+                        authority_current_head=before_active[
+                            "current_external_monotonic_head"
+                        ],
+                        authorization_phase=phase,
+                        authorization_record_digest="sha256:" + "2" * 64,
+                        expires_at_utc="2026-08-10T00:15:00Z",
+                        experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                        host_binding_digest="sha256:" + "3" * 64,
+                        ledger_header_digest=before_active[
+                            f"{phase}_ledger_header_digest"
+                        ],
+                        schedule_digest=before_state["schedule_digest"],
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+                with mock.patch.object(
+                    completion_authority_service,
+                    "_utc_now",
+                    return_value=datetime(2026, 8, 10, 0, 10, tzinfo=timezone.utc),
+                ):
+                    execution_ledger._reserve_first_e4_attempt_for_test(
+                        phase_permit=permit,
+                        lock_root=fixed_root,
+                        ledger_root=fixed_root,
+                        slot_id=before_state["schedule_slots"][0],
+                        evidence_root_digest=digest("evidence-" + tag),
+                        authority=authority,
+                        allow_test_seam=True,
+                    )
+                after_active = active()
+                self.assertEqual(len(after_active), 46)
+                self.assertEqual((fixed_root / other_name).read_bytes(), nonselected_before)
+                self.assertNotEqual(
+                    after_active["current_external_monotonic_head"],
+                    before_active["current_external_monotonic_head"],
+                )
+                self.assertEqual(authority.prepare_calls - prepare_before, 1)
+                self.assertEqual(authority.commit_calls - commit_before, 1)
+                self.assertEqual(
+                    after_active["state_revision"] - before_active["state_revision"], 1
+                )
+                self.assertEqual(ledger(phase)["revision"] - before_state["revision"], 1)
+                if record:
+                    observed.append("reserve_first_e4_attempt")
 
             def mark(phase: str, *, record: bool = True) -> None:
                 def mutate(state) -> None:

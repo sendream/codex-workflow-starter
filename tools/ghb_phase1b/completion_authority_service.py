@@ -677,6 +677,9 @@ def _e4_dual_core_from_candidate(
     candidate: Mapping[str, object]
 ) -> dict[str, object]:
     active = candidate["final_active_state"]
+    business = {field: active[field] for field in _E4_DUAL_BUSINESS_FIELDS}
+    if candidate["transition_kind"] == "reserve_first_e4_attempt":
+        business["permit_consume_marker_self_digest"] = None
     core = {
         "active_state_before_bytes_digest": candidate["active_state_before_bytes_digest"],
         "canary_head_before_bytes_digest": candidate["canary_head_before_bytes_digest"],
@@ -687,9 +690,7 @@ def _e4_dual_core_from_candidate(
         "fixed_root_binding_digest": candidate["fixed_root_binding_digest"],
         "lock_before_bytes_digest": candidate["lock_before_bytes_digest"],
         "permit_envelope_bytes_digest": candidate["permit_envelope_bytes_digest"],
-        "proposed_after_business": {
-            field: active[field] for field in _E4_DUAL_BUSINESS_FIELDS
-        },
+        "proposed_after_business": business,
         "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
         "schema_version": 1,
         "screen_head_before_bytes_digest": candidate["screen_head_before_bytes_digest"],
@@ -753,14 +754,14 @@ def _validate_e4_dual_business_delta(
         raise AuthorityProtocolError("e4 dual-ledger revision delta is invalid")
     if kind == "reserve_first_e4_attempt":
         bindings = (
-            "first_reservation_intent_digest", "issue_event_digest",
-            "permit_consume_marker_self_digest", "permit_digest",
+            "first_reservation_intent_digest", "issue_event_digest", "permit_digest",
         )
         if (
             previous["selected_phase"] not in {"canary", "screen"}
             or previous[f"{previous['selected_phase']}_phase_state"] != "open"
             or any(previous[field] is not None for field in bindings)
             or any(proposed[field] is None for field in bindings)
+            or proposed["permit_consume_marker_self_digest"] is not None
             or proposed["attempt_ordinal"] != 1
             or proposed["evidence_root_digest"] is None
             or proposed["receipt_digest"] is not None
@@ -2386,6 +2387,62 @@ class CompletionAuthorityLedger:
             reconstructed_core_digest = _digest(
                 _canonical(_e4_dual_core_from_candidate(candidate))
             )
+            first_reservation_marker_valid = True
+            if state["transition_kind"] == "reserve_first_e4_attempt":
+                issue = next(
+                    (
+                        item for item in self._phase_permit_issues.values()
+                        if item["record_digest"] == state["issue_event_digest"]
+                    ),
+                    None,
+                )
+                if issue is None:
+                    first_reservation_marker_valid = False
+                else:
+                    envelope, envelope_bytes = self._permit_envelope_from_event(issue)
+                    signed_body = envelope["signed_body"]
+                    marker: dict[str, object] = {
+                        "authority_expected_previous_head": state[
+                            "expected_previous_head"
+                        ],
+                        "authority_prepare_record_digest": state[
+                            "authority_prepare_record_digest"
+                        ],
+                        "authority_reserved_next_head": state["reserved_next_head"],
+                        "core_digest": state["core_digest"],
+                        "first_reservation_intent_digest": state[
+                            "first_reservation_intent_digest"
+                        ],
+                        "issue_event_digest": state["issue_event_digest"],
+                        "permit_digest": state["permit_digest"],
+                        "permit_envelope_bytes_digest": _digest(envelope_bytes),
+                        "record_type": "stage_d_e4_phase_permit_consume_marker_v1",
+                        "schema_version": 1,
+                        "self_digest": "",
+                        "single_use_nonce_digest": _digest(
+                            signed_body["single_use_nonce"].encode("ascii")
+                        ),
+                        "status": "consumed-before-authority-commit",
+                    }
+                    marker_body = marker.copy()
+                    marker_body.pop("self_digest")
+                    marker["self_digest"] = _digest(_canonical(marker_body))
+                    now = _utc_now().astimezone(timezone.utc).replace(microsecond=0)
+                    first_reservation_marker_valid = (
+                        set(marker) == _E4_CONSUME_MARKER_FIELDS
+                        and state["permit_digest"] == _digest(envelope_bytes)
+                        and candidate["permit_envelope_bytes_digest"]
+                        == _digest(envelope_bytes)
+                        and candidate["final_permit_consume_marker_bytes_digest"]
+                        == _digest(_canonical(marker))
+                        and active["permit_consume_marker_self_digest"]
+                        == marker["self_digest"]
+                        and _parse_whole_utc(issue["issued_at_utc"])
+                        <= now
+                        <= _parse_whole_utc(
+                            issue["authorization_binding"]["expires_at_utc"]
+                        )
+                    )
             if (
                 candidate["expected_previous_head"] != state["expected_previous_head"]
                 or candidate["reserved_next_head"] != state["reserved_next_head"]
@@ -2414,6 +2471,7 @@ class CompletionAuthorityLedger:
                 != candidate["final_screen_head_self_digest"]
                 or active["screen_ledger_self_digest"]
                 != candidate["final_screen_snapshot_self_digest"]
+                or first_reservation_marker_valid is not True
             ):
                 raise AuthorityProtocolError("e4 dual-ledger candidate escaped prepare")
             if state["transition_kind"] == "initial-release" and (

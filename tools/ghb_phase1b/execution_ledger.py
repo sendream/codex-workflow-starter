@@ -1764,17 +1764,6 @@ def _reserve_first_e4_attempt_full_v2(
     proposed["self_digest"] = _self_digest(proposed)
     proposed = _validate_state(proposed)
     intent_digest = "sha256:" + hashlib.sha256(intent_payload).hexdigest()
-    marker: dict[str, object] = {
-        "first_reservation_intent_digest": intent_digest,
-        "issue_event_digest": envelope["issue_event_digest"],
-        "permit_digest": phase_permit._permit_digest,
-        "record_type": "stage_d_e4_phase_permit_consume_marker_v2",
-        "schema_version": 2,
-        "self_digest": "",
-        "status": "consumed-before-authority-commit",
-    }
-    marker["self_digest"] = _self_digest(marker)
-    marker_payload = _canonical(marker)
     business = {
         field: active[field] for field in authority_deployment._E4_DUAL_BUSINESS_FIELDS
     }
@@ -1786,7 +1775,7 @@ def _reserve_first_e4_attempt_full_v2(
         evidence_root_digest=evidence_root_digest,
         first_reservation_intent_digest=intent_digest,
         issue_event_digest=envelope["issue_event_digest"],
-        permit_consume_marker_self_digest=marker["self_digest"],
+        permit_consume_marker_self_digest=None,
         permit_digest=phase_permit._permit_digest,
         receipt_digest=None,
         **{
@@ -1808,7 +1797,7 @@ def _reserve_first_e4_attempt_full_v2(
                 proposed_after_business=business,
                 first_reservation_intent_bytes=intent_payload,
                 permit_envelope_bytes=phase_permit._canonical_envelope_bytes,
-                permit_marker_bytes=marker_payload,
+                permit_marker_bytes=None,
                 authority=authority,
                 allow_test_seam=True,
             )
@@ -1819,7 +1808,7 @@ def _reserve_first_e4_attempt_full_v2(
                 proposed_after_business=business,
                 first_reservation_intent_bytes=intent_payload,
                 permit_envelope_bytes=phase_permit._canonical_envelope_bytes,
-                permit_marker_bytes=marker_payload,
+                permit_marker_bytes=None,
             )
     except (OSError, TypeError, ValueError) as error:
         raise ExecutionLedgerError("first e4 reservation dual owner failed") from error
