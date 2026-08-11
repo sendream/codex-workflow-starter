@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -105,7 +106,255 @@ def _execution_candidate(previous: str, prepared: dict[str, object], core: dict[
     return candidate
 
 
+def _closed_self_digest(value: dict[str, object]) -> dict[str, object]:
+    result = dict(value, self_digest="")
+    body = dict(result)
+    body.pop("self_digest")
+    result["self_digest"] = "sha256:" + hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return result
+
+
+def _canonical_fixture(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _dual_initial_fixture(previous_head: str) -> tuple[dict[str, object], dict[str, object]]:
+    digest = lambda char: "sha256:" + char * 64
+    business = {
+        "attempt_ordinal": None,
+        "canary_conservative_model_call_count": 0,
+        "canary_finalized": False,
+        "canary_ledger_header_digest": digest("1"),
+        "canary_ledger_revision": 2,
+        "canary_model_call_cap": 1,
+        "canary_phase_state": "open",
+        "canary_schedule_digest": digest("2"),
+        "evidence_root_digest": None,
+        "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+        "first_reservation_intent_digest": None,
+        "generation_call_count_before_phase": 0,
+        "generation_model_call_cap": 41,
+        "issue_event_digest": None,
+        "lock_after_revision": 2,
+        "permit_consume_marker_self_digest": None,
+        "permit_digest": None,
+        "receipt_digest": None,
+        "runtime_commit": "3" * 40,
+        "runtime_digest": digest("4"),
+        "screen_conservative_model_call_count": 0,
+        "screen_ledger_header_digest": digest("5"),
+        "screen_ledger_revision": 1,
+        "screen_model_call_cap": 40,
+        "screen_phase_state": "unopened",
+        "screen_schedule_digest": digest("6"),
+        "selected_phase": "canary",
+        "source_digest": digest("7"),
+        "state_revision": 2,
+        "transition_kind": "initial-release",
+    }
+    final_screen_header = _closed_self_digest({"kind": "screen-header", "revision": 1})
+    final_screen_snapshot = _closed_self_digest({"kind": "screen-snapshot", "revision": 1})
+    final_screen_head = _closed_self_digest({"kind": "screen-head", "revision": 1})
+    core = {
+        "active_state_before_bytes_digest": None,
+        "canary_head_before_bytes_digest": digest("8"),
+        "canary_header_before_bytes_digest": digest("9"),
+        "canary_history_before_bytes_digest": digest("a"),
+        "canary_snapshot_before_bytes_digest": digest("b"),
+        "first_reservation_intent_bytes_digest": None,
+        "fixed_root_binding_digest": digest("c"),
+        "lock_before_bytes_digest": digest("d"),
+        "permit_envelope_bytes_digest": None,
+        "proposed_after_business": business,
+        "record_type": "stage_d_e4_dual_ledger_transition_core_v1",
+        "schema_version": 1,
+        "screen_head_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_head)).hexdigest(),
+        "screen_header_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_header)).hexdigest(),
+        "screen_history_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_snapshot)).hexdigest(),
+        "screen_snapshot_before_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_screen_snapshot)).hexdigest(),
+        "task12_packet_digest": digest("e"),
+        "test_only": False,
+        "transition_kind": "initial-release",
+    }
+    return core, {
+        "business": business,
+        "final_screen_header": final_screen_header,
+        "final_screen_snapshot": final_screen_snapshot,
+        "final_screen_head": final_screen_head,
+        "previous_head": previous_head,
+    }
+
+
 class CompletionAuthorityLedgerTests(unittest.TestCase):
+    def last_dual_commit_event(self) -> dict[str, object]:
+        return json.loads(self.ledger_path.read_text(encoding="utf-8").splitlines()[-1])
+
+    def next_core_forks(self):
+        mutations = {
+            "prior-final-lock-bytes": lambda core: core.__setitem__("lock_before_bytes_digest", "sha256:" + "0" * 64),
+            "prior-final-state-bytes": lambda core: core.__setitem__("active_state_before_bytes_digest", "sha256:" + "1" * 64),
+            "canary-count": lambda core: core["proposed_after_business"].__setitem__("canary_conservative_model_call_count", 1),
+            "canary-cap": lambda core: core["proposed_after_business"].__setitem__("canary_model_call_cap", 2),
+            "screen-count": lambda core: core["proposed_after_business"].__setitem__("screen_conservative_model_call_count", 1),
+            "screen-cap": lambda core: core["proposed_after_business"].__setitem__("screen_model_call_cap", 39),
+            "capability-binding": lambda core: core["proposed_after_business"].__setitem__("permit_digest", None),
+            "selected-ledger": lambda core: core.__setitem__("canary_snapshot_before_bytes_digest", "sha256:" + "3" * 64),
+            "non-selected-ledger": lambda core: core.__setitem__("screen_snapshot_before_bytes_digest", "sha256:" + "4" * 64),
+            "packet-digest": lambda core: core.__setitem__("task12_packet_digest", "sha256:" + "5" * 64),
+            "v1-pseudo-v2-history": lambda core: core.__setitem__("active_state_before_bytes_digest", "sha256:" + "6" * 64),
+        }
+        for name, mutate in mutations.items():
+            value = json.loads(json.dumps(self.next_core))
+            mutate(value)
+            yield SimpleNamespace(name=name, value=value)
+
+    def test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            self.ledger_path = Path(raw) / "ledger.jsonl"
+            self.ledger = CompletionAuthorityLedger(
+                self.ledger_path, secret=b"authority-test-secret"
+            )
+            self.previous_head = str(
+                self.ledger.execution_anchor_current()["current_external_monotonic_head"]
+            )
+            self.initial_core, fixture = _dual_initial_fixture(self.previous_head)
+            prepared = self.ledger.execution_anchor_prepare(self.previous_head, self.initial_core)
+            token_digest = "sha256:" + hashlib.sha256(
+                str(prepared["prepare_token"]).encode()
+            ).hexdigest()
+            final_lock = _closed_self_digest({"kind": "lock", "revision": 2})
+            final_canary_header = _closed_self_digest({"kind": "canary-header", "revision": 2})
+            final_canary_snapshot = _closed_self_digest({"kind": "canary-snapshot", "revision": 2})
+            final_canary_head = _closed_self_digest({"kind": "canary-head", "revision": 2})
+            final_active_state = dict(fixture["business"])
+            final_active_state.update({
+                "authority_uid": os.getuid(),
+                "canary_ledger_head_self_digest": final_canary_head["self_digest"],
+                "canary_ledger_self_digest": final_canary_snapshot["self_digest"],
+                "current_external_monotonic_head": prepared["reserved_next_head"],
+                "final_unused": None,
+                "lock_after_self_digest": final_lock["self_digest"],
+                "lock_before_revision": 1,
+                "lock_before_self_digest": "sha256:" + "f" * 64,
+                "previous_external_monotonic_head": self.previous_head,
+                "publication_status": "committed",
+                "record_type": "stage_d_authority_execution_state_v2",
+                "schema_version": 2,
+                "screen_ledger_head_self_digest": fixture["final_screen_head"]["self_digest"],
+                "screen_ledger_self_digest": fixture["final_screen_snapshot"]["self_digest"],
+                "self_digest": "",
+                "test_only": False,
+                "transition_core_digest": prepared["core_digest"],
+            })
+            final_active_state.pop("final_unused")
+            final_active_state["self_digest"] = _closed_self_digest(final_active_state)["self_digest"]
+            candidate = {
+                "active_state_before_bytes_digest": self.initial_core["active_state_before_bytes_digest"],
+                "authority_prepare_record_digest": prepared["authority_prepare_record_digest"],
+                "canary_head_before_bytes_digest": self.initial_core["canary_head_before_bytes_digest"],
+                "canary_header_before_bytes_digest": self.initial_core["canary_header_before_bytes_digest"],
+                "canary_history_before_bytes_digest": self.initial_core["canary_history_before_bytes_digest"],
+                "canary_snapshot_before_bytes_digest": self.initial_core["canary_snapshot_before_bytes_digest"],
+                "candidate_digest": "",
+                "core_digest": prepared["core_digest"],
+                "expected_previous_head": self.previous_head,
+                "final_active_state": final_active_state,
+                "final_active_state_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_active_state)).hexdigest(),
+                "final_active_state_self_digest": final_active_state["self_digest"],
+                "final_canary_head": final_canary_head,
+                "final_canary_head_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_head)).hexdigest(),
+                "final_canary_head_self_digest": final_canary_head["self_digest"],
+                "final_canary_header": final_canary_header,
+                "final_canary_header_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_header)).hexdigest(),
+                "final_canary_history_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_snapshot)).hexdigest(),
+                "final_canary_snapshot": final_canary_snapshot,
+                "final_canary_snapshot_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_canary_snapshot)).hexdigest(),
+                "final_canary_snapshot_self_digest": final_canary_snapshot["self_digest"],
+                "final_lock": final_lock,
+                "final_lock_bytes_digest": "sha256:" + hashlib.sha256(_canonical_fixture(final_lock)).hexdigest(),
+                "final_lock_self_digest": final_lock["self_digest"],
+                "final_permit_consume_marker_bytes_digest": None,
+                "final_screen_head": fixture["final_screen_head"],
+                "final_screen_head_bytes_digest": self.initial_core["screen_head_before_bytes_digest"],
+                "final_screen_head_self_digest": fixture["final_screen_head"]["self_digest"],
+                "final_screen_header": fixture["final_screen_header"],
+                "final_screen_header_bytes_digest": self.initial_core["screen_header_before_bytes_digest"],
+                "final_screen_history_bytes_digest": self.initial_core["screen_history_before_bytes_digest"],
+                "final_screen_snapshot": fixture["final_screen_snapshot"],
+                "final_screen_snapshot_bytes_digest": self.initial_core["screen_snapshot_before_bytes_digest"],
+                "final_screen_snapshot_self_digest": fixture["final_screen_snapshot"]["self_digest"],
+                "first_reservation_intent_bytes_digest": None,
+                "fixed_root_binding_digest": self.initial_core["fixed_root_binding_digest"],
+                "lock_before_bytes_digest": self.initial_core["lock_before_bytes_digest"],
+                "permit_envelope_bytes_digest": None,
+                "prepare_token_digest": token_digest,
+                "record_type": "stage_d_e4_dual_ledger_transition_candidate_v1",
+                "reserved_next_head": prepared["reserved_next_head"],
+                "schema_version": 1,
+                "screen_head_before_bytes_digest": self.initial_core["screen_head_before_bytes_digest"],
+                "screen_header_before_bytes_digest": self.initial_core["screen_header_before_bytes_digest"],
+                "screen_history_before_bytes_digest": self.initial_core["screen_history_before_bytes_digest"],
+                "screen_snapshot_before_bytes_digest": self.initial_core["screen_snapshot_before_bytes_digest"],
+                "task12_packet_digest": self.initial_core["task12_packet_digest"],
+                "test_only": False,
+                "transition_kind": "initial-release",
+            }
+            candidate["candidate_digest"] = "sha256:" + hashlib.sha256(
+                _canonical_fixture({key: value for key, value in candidate.items() if key != "candidate_digest"})
+            ).hexdigest()
+            self.initial_candidate = candidate
+            committed = self.ledger.execution_anchor_commit(
+                str(prepared["prepare_token"]), self.initial_candidate
+            )
+            replay = self.ledger.execution_anchor_commit(
+                str(prepared["prepare_token"]), self.initial_candidate
+            )
+            self.assertEqual(replay, committed)
+            event = self.last_dual_commit_event()
+            self.assertEqual(event["committed_candidate"], self.initial_candidate)
+            self.next_core = json.loads(json.dumps(self.initial_core))
+            self.next_core["active_state_before_bytes_digest"] = candidate["final_active_state_bytes_digest"]
+            self.next_core["lock_before_bytes_digest"] = candidate["final_lock_bytes_digest"]
+            self.next_core["canary_header_before_bytes_digest"] = candidate["final_canary_header_bytes_digest"]
+            self.next_core["canary_snapshot_before_bytes_digest"] = candidate["final_canary_snapshot_bytes_digest"]
+            self.next_core["canary_history_before_bytes_digest"] = candidate["final_canary_history_bytes_digest"]
+            self.next_core["canary_head_before_bytes_digest"] = candidate["final_canary_head_bytes_digest"]
+            self.next_core["first_reservation_intent_bytes_digest"] = "sha256:" + "1" * 64
+            self.next_core["permit_envelope_bytes_digest"] = "sha256:" + "2" * 64
+            self.next_core["transition_kind"] = "reserve_first_e4_attempt"
+            next_business = self.next_core["proposed_after_business"]
+            next_business.update({
+                "attempt_ordinal": 1,
+                "canary_ledger_revision": 3,
+                "evidence_root_digest": "sha256:" + "3" * 64,
+                "first_reservation_intent_digest": "sha256:" + "4" * 64,
+                "issue_event_digest": "sha256:" + "5" * 64,
+                "lock_after_revision": 3,
+                "permit_consume_marker_self_digest": "sha256:" + "6" * 64,
+                "permit_digest": "sha256:" + "7" * 64,
+                "state_revision": 3,
+                "transition_kind": "reserve_first_e4_attempt",
+            })
+            before_lines = len(self.ledger_path.read_text(encoding="utf-8").splitlines())
+            before_head = committed["current_external_monotonic_head"]
+            for fork in self.next_core_forks():
+                with self.subTest(candidate=fork.name):
+                    with self.assertRaises(AuthorityProtocolError):
+                        self.ledger.execution_anchor_prepare(before_head, fork.value)
+                    self.assertEqual(
+                        self.ledger.execution_anchor_current()["current_external_monotonic_head"],
+                        before_head,
+                    )
+                    self.assertEqual(
+                        len(self.ledger_path.read_text(encoding="utf-8").splitlines()), before_lines
+                    )
+            valid_next = self.ledger.execution_anchor_prepare(before_head, self.next_core)
+            self.assertEqual(valid_next["core_digest"], "sha256:" + hashlib.sha256(
+                _canonical_fixture(self.next_core)
+            ).hexdigest())
+
     def test_e4_first_commit_event_and_history_proof_are_exact_and_commit_time_valid(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             path = Path(raw) / "ledger.jsonl"

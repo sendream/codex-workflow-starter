@@ -11,11 +11,16 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Mapping, get_type_hints
 from unittest import mock
 
-from tools.ghb_phase1b import authority_deployment, execution_ledger
+from tools.ghb_phase1b import authority_deployment, execution_ledger, generation_termination
 from tools.ghb_phase1b.authority_deployment import AuthorityDeploymentError
+from tools.ghb_phase1b.generation_termination import (
+    ExternalCompletionAuthority,
+    GenerationTerminationError,
+)
 
 
 PACKET_FIELDS = (
@@ -293,6 +298,151 @@ def _self_digest(value: Mapping[str, object]) -> str:
 
 
 class Task12InitialReleaseTests(unittest.TestCase):
+    def fixed_root_pin_mutations(self):
+        def absent(provider, _private_provider) -> None:
+            with tempfile.TemporaryDirectory() as raw, mock.patch.object(
+                generation_termination, "_E4_FIXED_ROOT_PIN", Path(raw) / "missing"
+            ):
+                provider()
+
+        def capability(_provider, private_provider) -> None:
+            with tempfile.TemporaryDirectory() as raw:
+                private_provider(fixed_root=Path(raw), allow_test_seam=False)
+
+        def mode(_provider, private_provider) -> None:
+            with tempfile.TemporaryDirectory() as raw:
+                root = Path(raw) / "root"
+                root.mkdir(mode=0o755)
+                private_provider(fixed_root=root, allow_test_seam=True)
+
+        def symlink(_provider, private_provider) -> None:
+            with tempfile.TemporaryDirectory() as raw:
+                target = Path(raw) / "target"
+                target.mkdir(mode=0o700)
+                link = Path(raw) / "link"
+                link.symlink_to(target, target_is_directory=True)
+                private_provider(fixed_root=link, allow_test_seam=True)
+
+        for name, invoke in (
+            ("pin-absent", absent),
+            ("private-capability", capability),
+            ("private-mode", mode),
+            ("private-symlink", symlink),
+        ):
+            yield SimpleNamespace(name=name, invoke=invoke)
+
+    def prepare_and_commit_response_mutations(self):
+        class _DictSubclass(dict):
+            pass
+
+        def prepare(name, mutate):
+            def invoke(client) -> None:
+                original = self._prepare_response
+                try:
+                    value = dict(original)
+                    mutate(value)
+                    self._prepare_response = value
+                    client.execution_anchor_prepare(self.previous_head, self.initial_core)
+                finally:
+                    self._prepare_response = original
+            return SimpleNamespace(name=name, invoke=invoke)
+
+        def commit(name, mutate):
+            def invoke(client) -> None:
+                original = self._commit_response
+                try:
+                    value = dict(original)
+                    mutate(value)
+                    self._commit_response = value
+                    client.execution_anchor_commit(self.prepare_token, self.initial_candidate)
+                finally:
+                    self._commit_response = original
+            return SimpleNamespace(name=name, invoke=invoke)
+
+        mutations = [
+            prepare("prepare-missing", lambda value: value.pop("prepare_token_digest")),
+            prepare("prepare-extra", lambda value: value.__setitem__("extra", None)),
+            prepare("prepare-bool-head", lambda value: value.__setitem__("reserved_next_head", True)),
+            prepare("prepare-wrong-core", lambda value: value.__setitem__("core_digest", "sha256:" + "9" * 64)),
+            prepare("prepare-wrong-token", lambda value: value.__setitem__("prepare_token", "z" * 64)),
+            commit("commit-missing", lambda value: value.pop("publication_status")),
+            commit("commit-extra", lambda value: value.__setitem__("extra", None)),
+            commit("commit-bool-uid", lambda value: value.__setitem__("authority_uid", True)),
+            commit("commit-wrong-candidate", lambda value: value.__setitem__("candidate_digest", "sha256:" + "8" * 64)),
+            commit("commit-wrong-previous", lambda value: value.__setitem__("previous_external_monotonic_head", "sha256:" + "7" * 64)),
+            commit("commit-wrong-current", lambda value: value.__setitem__("current_external_monotonic_head", "sha256:" + "6" * 64)),
+            commit("commit-wrong-status", lambda value: value.__setitem__("publication_status", "prepared")),
+        ]
+        for mutation in mutations:
+            yield mutation
+        self._prepare_response = _DictSubclass(self._prepare_response)
+        yield SimpleNamespace(
+            name="prepare-subclass",
+            invoke=lambda client: client.execution_anchor_prepare(self.previous_head, self.initial_core),
+        )
+
+    def test_fixed_root_provider_and_external_client_responses_are_closed(self) -> None:
+        provider = getattr(generation_termination, "configured_e4_fixed_root", None)
+        private_provider = getattr(generation_termination, "_configured_e4_fixed_root_for_test", None)
+        with self.subTest(contract="root-provider"):
+            self.assertTrue(callable(provider))
+            self.assertTrue(callable(private_provider))
+            self.assertEqual(tuple(inspect.signature(provider).parameters), ())
+            self.assertEqual(get_type_hints(provider), {"return": Path})
+            for mutation in self.fixed_root_pin_mutations():
+                with self.assertRaises(GenerationTerminationError):
+                    mutation.invoke(provider, private_provider)
+        digest = lambda char: "sha256:" + char * 64
+        self.previous_head = digest("1")
+        self.prepare_token = "a" * 64
+        self.initial_core = {"record_type": "stage_d_e4_dual_ledger_transition_core_v1"}
+        self.initial_candidate = {
+            "candidate_digest": digest("2"),
+            "expected_previous_head": self.previous_head,
+            "reserved_next_head": digest("3"),
+        }
+        self._prepare_response = {
+            "authority_prepare_record_digest": digest("4"),
+            "core_digest": "sha256:" + hashlib.sha256(_canonical(self.initial_core)).hexdigest(),
+            "prepare_token": self.prepare_token,
+            "prepare_token_digest": "sha256:" + hashlib.sha256(self.prepare_token.encode()).hexdigest(),
+            "reserved_next_head": self.initial_candidate["reserved_next_head"],
+        }
+        self._commit_response = {
+            "authority_uid": 4242,
+            "candidate_digest": self.initial_candidate["candidate_digest"],
+            "current_external_monotonic_head": self.initial_candidate["reserved_next_head"],
+            "previous_external_monotonic_head": self.previous_head,
+            "publication_status": "committed",
+        }
+        self.operations: list[str] = []
+        self.requests: list[dict[str, object]] = []
+        self.client = object.__new__(ExternalCompletionAuthority)
+        self.client.expected_service_uid = 4242
+
+        def transport(operation: str, **fields: object) -> Mapping[str, object]:
+            self.operations.append(operation)
+            self.requests.append({"operation": operation, **fields})
+            return self._prepare_response if operation == "execution_anchor_prepare" else self._commit_response
+
+        self.client._request = transport
+        with mock.patch.object(generation_termination.socket, "socket", side_effect=AssertionError("socket forbidden")):
+            prepared = self.client.execution_anchor_prepare(self.previous_head, self.initial_core)
+            committed = self.client.execution_anchor_commit(self.prepare_token, self.initial_candidate)
+            self.assertEqual(self.operations, ["execution_anchor_prepare", "execution_anchor_commit"])
+            self.assertEqual(tuple(sorted(self.requests[0])), ("expected_previous_head", "operation", "proposed_after_core"))
+            self.assertEqual(tuple(sorted(self.requests[1])), ("final_candidate", "operation", "prepare_token"))
+            self.assertEqual(tuple(sorted(prepared)),
+                             ("authority_prepare_record_digest", "core_digest", "prepare_token",
+                              "prepare_token_digest", "reserved_next_head"))
+            self.assertEqual(tuple(sorted(committed)),
+                             ("authority_uid", "candidate_digest", "current_external_monotonic_head",
+                              "previous_external_monotonic_head", "publication_status"))
+            for response in self.prepare_and_commit_response_mutations():
+                with self.subTest(response=response.name):
+                    with self.assertRaises(GenerationTerminationError):
+                        response.invoke(self.client)
+
     def packet_root_git_artifact_mutations(self):
         names = (
             "unknown_field", "missing_field", "bool_as_int", "schema_version_bool", "float_value",

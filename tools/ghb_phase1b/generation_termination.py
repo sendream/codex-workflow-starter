@@ -9,6 +9,7 @@ import os
 import re
 import socket
 import stat
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Protocol
@@ -34,6 +35,9 @@ _DEFAULT_AUTHORITY_SERVICE_GID = Path("/etc/ghb-stage-d/completion-authority.ser
 _DEFAULT_AUTHORITY_CLIENT_UID = Path("/etc/ghb-stage-d/completion-authority.client.uid")
 _DEFAULT_AUTHORITY_CLIENT_GID = Path("/etc/ghb-stage-d/completion-authority.client.gid")
 _DEFAULT_AUTHORITY_SOCKET_GID = Path("/etc/ghb-stage-d/completion-authority.socket-gid")
+_E4_FIXED_ROOT_PIN = Path("/etc/ghb-stage-d/e4-fixed-root")
+_E4_FIXED_ROOT_PIN_UID = 0
+_E4_FIXED_ROOT_PIN_GID = 0
 _RECEIPT_CONSUMPTION_DIR = "receipt-consumption"
 _HISTORICAL_PROJECTION = "stage-d-transport-canary-historical-normalization-v1"
 
@@ -44,6 +48,87 @@ class GenerationTerminationError(ValueError):
 
 class GenerationTerminatedError(GenerationTerminationError):
     """The generation has already consumed its terminal failure budget."""
+
+
+def _decode_configured_e4_fixed_root(payload: bytes) -> Path:
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise GenerationTerminationError("configured e4 fixed root pin is not UTF-8") from error
+    if (
+        not text.endswith("\n")
+        or text.count("\n") != 1
+        or text[:-1] == ""
+        or unicodedata.normalize("NFC", text[:-1]) != text[:-1]
+    ):
+        raise GenerationTerminationError("configured e4 fixed root pin bytes are invalid")
+    raw = text[:-1]
+    if (
+        not raw.startswith("/")
+        or "\x00" in raw
+        or ".." in Path(raw).parts
+        or os.path.normpath(raw) != raw
+    ):
+        raise GenerationTerminationError("configured e4 fixed root path is invalid")
+    return Path(raw)
+
+
+def configured_e4_fixed_root() -> Path:
+    """Return the sole root selected by the root-owned fixed pin."""
+
+    pin = _E4_FIXED_ROOT_PIN
+    _validate_authority_pin_parent_chain(pin)
+    try:
+        named = os.lstat(pin)
+    except OSError as error:
+        raise GenerationTerminationError("configured e4 fixed root pin is unavailable") from error
+    if (
+        not stat.S_ISREG(named.st_mode)
+        or named.st_uid != _E4_FIXED_ROOT_PIN_UID
+        or named.st_gid != _E4_FIXED_ROOT_PIN_GID
+        or stat.S_IMODE(named.st_mode) != 0o444
+        or named.st_nlink != 1
+    ):
+        raise GenerationTerminationError("configured e4 fixed root pin is unsafe")
+    flags = os.O_RDONLY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(pin, flags)
+    except OSError as error:
+        raise GenerationTerminationError("configured e4 fixed root pin is unavailable") from error
+    try:
+        held = os.fstat(fd)
+        if (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino):
+            raise GenerationTerminationError("configured e4 fixed root pin identity changed")
+        payload = os.read(fd, 64 * 1024 + 1)
+    finally:
+        os.close(fd)
+    if len(payload) > 64 * 1024:
+        raise GenerationTerminationError("configured e4 fixed root pin is too large")
+    return _decode_configured_e4_fixed_root(payload)
+
+
+def _configured_e4_fixed_root_for_test(
+    *, fixed_root: Path, allow_test_seam: object
+) -> Path:
+    if allow_test_seam is not True or not isinstance(fixed_root, Path):
+        raise GenerationTerminationError("configured e4 fixed root test capability is invalid")
+    root = Path(fixed_root)
+    try:
+        info = root.lstat()
+    except OSError as error:
+        raise GenerationTerminationError("configured e4 fixed root test directory is unavailable") from error
+    if (
+        not root.is_absolute()
+        or root.is_symlink()
+        or not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_gid != os.getgid()
+        or stat.S_IMODE(info.st_mode) != 0o700
+    ):
+        raise GenerationTerminationError("configured e4 fixed root test directory is unsafe")
+    return root
 
 
 class CompletionAuthority(Protocol):
@@ -340,16 +425,42 @@ class ExternalCompletionAuthority:
             expected_previous_head=expected_previous_head,
             proposed_after_core=proposed_after_core,
         )
+        expected_fields = {
+            "authority_prepare_record_digest", "core_digest", "prepare_token",
+            "prepare_token_digest", "reserved_next_head",
+        }
+        envelope_fields = {
+            "algorithm", "authority_id", "key_id", "ledger_head", "status",
+        }
+        if type(value) is not dict or frozenset(value) not in {
+            frozenset(expected_fields), frozenset(expected_fields | envelope_fields)
+        }:
+            raise GenerationTerminationError("external execution anchor prepare response fields are not closed")
         for field in (
-            "reserved_next_head", "core_digest", "authority_prepare_record_digest"
+            "reserved_next_head", "core_digest", "authority_prepare_record_digest",
+            "prepare_token_digest",
         ):
             if type(value.get(field)) is not str or _DIGEST.fullmatch(value[field]) is None:
                 raise GenerationTerminationError("external execution anchor prepare response is invalid")
         token = value.get("prepare_token")
         if type(token) is not str or re.fullmatch(r"[0-9a-f]{64}", token) is None:
             raise GenerationTerminationError("external execution anchor prepare token is invalid")
+        core_digest = "sha256:" + hashlib.sha256(
+            json.dumps(
+                proposed_after_core, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        if (
+            value["core_digest"] != core_digest
+            or value["prepare_token_digest"]
+            != "sha256:" + hashlib.sha256(token.encode("ascii")).hexdigest()
+            or value["reserved_next_head"] == expected_previous_head
+        ):
+            raise GenerationTerminationError("external execution anchor prepare response drifted")
         return {field: value[field] for field in (
-            "prepare_token", "reserved_next_head", "core_digest", "authority_prepare_record_digest"
+            "authority_prepare_record_digest", "core_digest", "prepare_token",
+            "prepare_token_digest", "reserved_next_head",
         )}
 
     def execution_anchor_commit(
@@ -362,6 +473,17 @@ class ExternalCompletionAuthority:
             prepare_token=prepare_token,
             final_candidate=final_candidate,
         )
+        expected_fields = {
+            "authority_uid", "candidate_digest", "current_external_monotonic_head",
+            "previous_external_monotonic_head", "publication_status",
+        }
+        envelope_fields = {
+            "algorithm", "authority_id", "key_id", "ledger_head", "status",
+        }
+        if type(value) is not dict or frozenset(value) not in {
+            frozenset(expected_fields), frozenset(expected_fields | envelope_fields)
+        }:
+            raise GenerationTerminationError("external execution anchor commit response fields are not closed")
         head = value.get("current_external_monotonic_head")
         candidate_digest = value.get("candidate_digest")
         if (
@@ -369,12 +491,28 @@ class ExternalCompletionAuthority:
             or _DIGEST.fullmatch(head) is None
             or type(candidate_digest) is not str
             or _DIGEST.fullmatch(candidate_digest) is None
+            or type(value.get("previous_external_monotonic_head")) is not str
+            or _DIGEST.fullmatch(value["previous_external_monotonic_head"]) is None
+            or type(value.get("authority_uid")) is not int
+            or value["authority_uid"] < 0
+            or value["authority_uid"] != self.expected_service_uid
+            or value.get("publication_status") != "committed"
         ):
             raise GenerationTerminationError("external execution anchor commit response is invalid")
+        if (
+            candidate_digest != final_candidate.get("candidate_digest")
+            or head != final_candidate.get("reserved_next_head")
+            or value["previous_external_monotonic_head"]
+            != final_candidate.get("expected_previous_head")
+            or head == value["previous_external_monotonic_head"]
+        ):
+            raise GenerationTerminationError("external execution anchor commit response drifted")
         return {
-            "current_external_monotonic_head": head,
-            "candidate_digest": candidate_digest,
             "authority_uid": self.expected_service_uid,
+            "candidate_digest": candidate_digest,
+            "current_external_monotonic_head": head,
+            "previous_external_monotonic_head": value["previous_external_monotonic_head"],
+            "publication_status": value["publication_status"],
         }
 
 

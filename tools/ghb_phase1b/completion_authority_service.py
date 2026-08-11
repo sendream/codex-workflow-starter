@@ -351,6 +351,432 @@ _FINAL_CANDIDATE_FIELDS = frozenset(
         "candidate_digest",
     }
 )
+_E4_DUAL_CORE_FIELDS = frozenset(
+    {
+        "active_state_before_bytes_digest", "canary_head_before_bytes_digest",
+        "canary_header_before_bytes_digest", "canary_history_before_bytes_digest",
+        "canary_snapshot_before_bytes_digest", "first_reservation_intent_bytes_digest",
+        "fixed_root_binding_digest", "lock_before_bytes_digest",
+        "permit_envelope_bytes_digest", "proposed_after_business", "record_type",
+        "schema_version", "screen_head_before_bytes_digest",
+        "screen_header_before_bytes_digest", "screen_history_before_bytes_digest",
+        "screen_snapshot_before_bytes_digest", "task12_packet_digest", "test_only",
+        "transition_kind",
+    }
+)
+_E4_DUAL_BUSINESS_FIELDS = frozenset(
+    {
+        "attempt_ordinal", "canary_conservative_model_call_count", "canary_finalized",
+        "canary_ledger_header_digest", "canary_ledger_revision", "canary_model_call_cap",
+        "canary_phase_state", "canary_schedule_digest", "evidence_root_digest",
+        "experiment_generation", "first_reservation_intent_digest",
+        "generation_call_count_before_phase", "generation_model_call_cap",
+        "issue_event_digest", "lock_after_revision", "permit_consume_marker_self_digest",
+        "permit_digest", "receipt_digest", "runtime_commit", "runtime_digest",
+        "screen_conservative_model_call_count", "screen_ledger_header_digest",
+        "screen_ledger_revision", "screen_model_call_cap", "screen_phase_state",
+        "screen_schedule_digest", "selected_phase", "source_digest", "state_revision",
+        "transition_kind",
+    }
+)
+_E4_DUAL_CANDIDATE_FIELDS = frozenset(
+    {
+        "active_state_before_bytes_digest", "authority_prepare_record_digest",
+        "canary_head_before_bytes_digest", "canary_header_before_bytes_digest",
+        "canary_history_before_bytes_digest", "canary_snapshot_before_bytes_digest",
+        "candidate_digest", "core_digest", "expected_previous_head", "final_active_state",
+        "final_active_state_bytes_digest", "final_active_state_self_digest",
+        "final_canary_head", "final_canary_head_bytes_digest",
+        "final_canary_head_self_digest", "final_canary_header",
+        "final_canary_header_bytes_digest", "final_canary_history_bytes_digest",
+        "final_canary_snapshot", "final_canary_snapshot_bytes_digest",
+        "final_canary_snapshot_self_digest", "final_lock", "final_lock_bytes_digest",
+        "final_lock_self_digest", "final_permit_consume_marker_bytes_digest",
+        "final_screen_head", "final_screen_head_bytes_digest", "final_screen_head_self_digest",
+        "final_screen_header", "final_screen_header_bytes_digest",
+        "final_screen_history_bytes_digest", "final_screen_snapshot",
+        "final_screen_snapshot_bytes_digest", "final_screen_snapshot_self_digest",
+        "first_reservation_intent_bytes_digest", "fixed_root_binding_digest",
+        "lock_before_bytes_digest", "permit_envelope_bytes_digest", "prepare_token_digest",
+        "record_type", "reserved_next_head", "schema_version",
+        "screen_head_before_bytes_digest", "screen_header_before_bytes_digest",
+        "screen_history_before_bytes_digest", "screen_snapshot_before_bytes_digest",
+        "task12_packet_digest", "test_only", "transition_kind",
+    }
+)
+_E4_ACTIVE_STATE_V2_FIELDS = _E4_DUAL_BUSINESS_FIELDS | {
+    "authority_uid", "canary_ledger_head_self_digest", "canary_ledger_self_digest",
+    "current_external_monotonic_head", "lock_after_self_digest", "lock_before_revision",
+    "lock_before_self_digest", "previous_external_monotonic_head", "publication_status",
+    "record_type", "schema_version", "screen_ledger_head_self_digest",
+    "screen_ledger_self_digest", "self_digest", "test_only", "transition_core_digest",
+}
+_E4_DUAL_PREPARE_EVENT_FIELDS = frozenset(
+    {
+        "canary_ledger_before_aggregate_digest", "core_digest", "event",
+        "expected_previous_head", "first_reservation_intent_digest",
+        "fixed_root_binding_digest", "issue_event_digest", "lock_before_bytes_digest",
+        "permit_digest", "prepare_token_digest", "previous_committed_candidate_digest",
+        "previous_digest", "record_digest", "record_type", "reserved_next_head",
+        "schema_version", "screen_ledger_before_aggregate_digest",
+        "task12_packet_digest", "transition_kind",
+    }
+)
+_E4_DUAL_PREPARED_STATE_FIELDS = frozenset(
+    {
+        "authority_prepare_record_digest", "canary_ledger_before_aggregate_digest",
+        "candidate_digest", "committed_candidate", "core_digest",
+        "expected_previous_head", "first_reservation_intent_digest",
+        "fixed_root_binding_digest", "issue_event_digest", "lock_before_bytes_digest",
+        "permit_digest", "prepare_token_digest", "previous_committed_candidate_digest",
+        "record_type", "reserved_next_head", "schema_version",
+        "screen_ledger_before_aggregate_digest", "state", "task12_packet_digest",
+        "transition_kind",
+    }
+)
+_E4_DUAL_COMMIT_EVENT_FIELDS = frozenset(
+    {
+        "authority_prepare_record_digest", "canary_ledger_before_aggregate_digest",
+        "candidate_digest", "committed_at_utc", "committed_candidate", "core_digest",
+        "event", "expected_previous_head", "first_reservation_intent_digest",
+        "fixed_root_binding_digest", "issue_event_digest", "permit_digest",
+        "prepare_token_digest", "previous_committed_candidate_digest", "previous_digest",
+        "record_digest", "record_type", "reserved_next_head", "schema_version",
+        "screen_ledger_before_aggregate_digest", "task12_packet_digest", "transition_kind",
+    }
+)
+
+
+def _require_digest(value: object, label: str, *, nullable: bool = False) -> None:
+    if nullable and value is None:
+        return
+    if type(value) is not str or _DIGEST.fullmatch(value) is None:
+        raise AuthorityProtocolError(f"{label} is invalid")
+
+
+def _validate_e4_dual_business(value: object, *, transition_kind: str) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_BUSINESS_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger business fields are not closed")
+    business = value.copy()
+    if (
+        business["transition_kind"] != transition_kind
+        or business["experiment_generation"] != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+        or business["selected_phase"] not in {"canary", "screen"}
+        or business["canary_phase_state"] not in {"unopened", "open", "closed"}
+        or business["screen_phase_state"] not in {"unopened", "open", "closed"}
+        or type(business["canary_finalized"]) is not bool
+        or type(business["runtime_commit"]) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", business["runtime_commit"]) is None
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger business identity is invalid")
+    for field in (
+        "canary_conservative_model_call_count", "canary_ledger_revision",
+        "canary_model_call_cap", "generation_call_count_before_phase",
+        "generation_model_call_cap", "lock_after_revision",
+        "screen_conservative_model_call_count", "screen_ledger_revision",
+        "screen_model_call_cap", "state_revision",
+    ):
+        if type(business[field]) is not int or business[field] < 0:
+            raise AuthorityProtocolError("e4 dual-ledger business integer is invalid")
+    if (
+        business["canary_model_call_cap"] != 1
+        or business["screen_model_call_cap"] != 40
+        or business["generation_model_call_cap"] != 41
+        or business["canary_conservative_model_call_count"] > 1
+        or business["screen_conservative_model_call_count"] > 40
+        or business["canary_conservative_model_call_count"]
+        + business["screen_conservative_model_call_count"] > 41
+        or business["lock_after_revision"] != business["state_revision"]
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger business cap or revision drifted")
+    ordinal = business["attempt_ordinal"]
+    if ordinal is not None and (type(ordinal) is not int or ordinal < 1):
+        raise AuthorityProtocolError("e4 dual-ledger attempt ordinal is invalid")
+    for field in (
+        "canary_ledger_header_digest", "canary_schedule_digest", "runtime_digest",
+        "screen_ledger_header_digest", "screen_schedule_digest", "source_digest",
+    ):
+        _require_digest(business[field], "e4 dual-ledger business digest")
+    for field in (
+        "evidence_root_digest", "first_reservation_intent_digest", "issue_event_digest",
+        "permit_consume_marker_self_digest", "permit_digest", "receipt_digest",
+    ):
+        _require_digest(business[field], "e4 dual-ledger business optional digest", nullable=True)
+    if transition_kind == "initial-release" and (
+        ordinal is not None
+        or any(business[field] is not None for field in (
+            "evidence_root_digest", "first_reservation_intent_digest", "issue_event_digest",
+            "permit_consume_marker_self_digest", "permit_digest", "receipt_digest",
+        ))
+        or business["selected_phase"] != "canary"
+        or business["canary_phase_state"] != "open"
+        or business["screen_phase_state"] != "unopened"
+        or business["canary_conservative_model_call_count"] != 0
+        or business["screen_conservative_model_call_count"] != 0
+        or business["generation_call_count_before_phase"] != 0
+        or business["canary_finalized"] is not False
+    ):
+        raise AuthorityProtocolError("e4 initial-release business is invalid")
+    return business
+
+
+def _ledger_before_aggregate(core: Mapping[str, object], phase: str) -> str:
+    aggregate = {
+        "head_before_bytes_digest": core[f"{phase}_head_before_bytes_digest"],
+        "header_before_bytes_digest": core[f"{phase}_header_before_bytes_digest"],
+        "history_before_bytes_digest": core[f"{phase}_history_before_bytes_digest"],
+        "phase": phase,
+        "record_type": "stage_d_e4_ledger_before_aggregate_v1",
+        "schema_version": 1,
+        "snapshot_before_bytes_digest": core[f"{phase}_snapshot_before_bytes_digest"],
+    }
+    return _digest(_canonical(aggregate))
+
+
+def _reject_e4_dual_head_values(value: object, *, forbidden_heads: frozenset[str]) -> None:
+    if type(value) is dict:
+        for item in value.values():
+            _reject_e4_dual_head_values(item, forbidden_heads=forbidden_heads)
+    elif type(value) is list:
+        for item in value:
+            _reject_e4_dual_head_values(item, forbidden_heads=forbidden_heads)
+    elif type(value) is str:
+        representations = _head_representations(forbidden_heads)
+        if value in representations or any(head in value for head in forbidden_heads):
+            raise AuthorityProtocolError("e4 dual-ledger core smuggles an authority head")
+
+
+def _validate_e4_dual_core(value: object, *, forbidden_heads: frozenset[str]) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_CORE_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger core fields are not closed")
+    core = value.copy()
+    if (
+        core["record_type"] != "stage_d_e4_dual_ledger_transition_core_v1"
+        or core["schema_version"] != 1
+        or core["transition_kind"] not in _TRANSITION_KINDS
+        or type(core["test_only"]) is not bool
+        or core["test_only"] is not False
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger core identity is invalid")
+    _reject_e4_dual_head_values(core, forbidden_heads=forbidden_heads)
+    nullable = {
+        "active_state_before_bytes_digest",
+        "first_reservation_intent_bytes_digest",
+        "permit_envelope_bytes_digest",
+    }
+    for field in _E4_DUAL_CORE_FIELDS:
+        if field.endswith("_digest"):
+            _require_digest(core[field], "e4 dual-ledger core digest", nullable=field in nullable)
+    kind = str(core["transition_kind"])
+    if (core["active_state_before_bytes_digest"] is None) != (kind == "initial-release"):
+        raise AuthorityProtocolError("e4 dual-ledger active-state before binding drifted")
+    first = kind == "reserve_first_e4_attempt"
+    if any(core[field] is not None for field in (
+        "first_reservation_intent_bytes_digest", "permit_envelope_bytes_digest"
+    )) != first:
+        raise AuthorityProtocolError("e4 dual-ledger first-reservation bytes drifted")
+    _validate_e4_dual_business(core["proposed_after_business"], transition_kind=kind)
+    return core
+
+
+def _validate_self_digest_object(value: object, *, label: str) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or "self_digest" not in value:
+        raise AuthorityProtocolError(f"{label} is invalid")
+    result = value.copy()
+    supplied = result.pop("self_digest")
+    _require_digest(supplied, f"{label} self digest")
+    if supplied != _digest(_canonical(result)):
+        raise AuthorityProtocolError(f"{label} self digest is invalid")
+    return value.copy()
+
+
+def _validate_e4_active_state_v2(value: object) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_ACTIVE_STATE_V2_FIELDS:
+        raise AuthorityProtocolError("e4 active state v2 fields are not closed")
+    state = value.copy()
+    if (
+        state["record_type"] != "stage_d_authority_execution_state_v2"
+        or state["schema_version"] != 2
+        or state["publication_status"] != "committed"
+        or type(state["test_only"]) is not bool
+        or state["test_only"] is not False
+        or type(state["authority_uid"]) is not int
+        or state["authority_uid"] < 0
+        or type(state["lock_before_revision"]) is not int
+        or state["lock_before_revision"] < 0
+    ):
+        raise AuthorityProtocolError("e4 active state v2 identity is invalid")
+    _validate_e4_dual_business(
+        {field: state[field] for field in _E4_DUAL_BUSINESS_FIELDS},
+        transition_kind=str(state["transition_kind"]),
+    )
+    for field in _E4_ACTIVE_STATE_V2_FIELDS - _E4_DUAL_BUSINESS_FIELDS - {
+        "authority_uid", "publication_status", "record_type", "schema_version",
+        "test_only", "lock_before_revision",
+    }:
+        _require_digest(state[field], "e4 active state v2 digest")
+    body = state.copy()
+    supplied = body.pop("self_digest")
+    if supplied != _digest(_canonical(body)):
+        raise AuthorityProtocolError("e4 active state v2 self digest is invalid")
+    return state
+
+
+def _validate_e4_dual_candidate(value: object) -> dict[str, object]:
+    _exact_json_tree(value)
+    if type(value) is not dict or set(value) != _E4_DUAL_CANDIDATE_FIELDS:
+        raise AuthorityProtocolError("e4 dual-ledger candidate fields are not closed")
+    candidate = value.copy()
+    if (
+        candidate["record_type"] != "stage_d_e4_dual_ledger_transition_candidate_v1"
+        or candidate["schema_version"] != 1
+        or candidate["transition_kind"] not in _TRANSITION_KINDS
+        or type(candidate["test_only"]) is not bool
+        or candidate["test_only"] is not False
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger candidate identity is invalid")
+    nullable = {
+        "active_state_before_bytes_digest", "final_permit_consume_marker_bytes_digest",
+        "first_reservation_intent_bytes_digest", "permit_envelope_bytes_digest",
+    }
+    for field in _E4_DUAL_CANDIDATE_FIELDS:
+        if field.endswith("_digest"):
+            _require_digest(candidate[field], "e4 dual-ledger candidate digest", nullable=field in nullable)
+    body = candidate.copy()
+    supplied = body.pop("candidate_digest")
+    if supplied != _digest(_canonical(body)):
+        raise AuthorityProtocolError("e4 dual-ledger candidate self digest is invalid")
+    active_state = _validate_e4_active_state_v2(candidate["final_active_state"])
+    for name in (
+        "final_lock", "final_canary_head", "final_canary_header", "final_canary_snapshot",
+        "final_screen_head", "final_screen_header", "final_screen_snapshot",
+    ):
+        nested = _validate_self_digest_object(candidate[name], label=name)
+        if candidate[f"{name}_bytes_digest"] != _digest(_canonical(nested)):
+            raise AuthorityProtocolError(f"{name} bytes digest is invalid")
+        self_field = f"{name}_self_digest"
+        if self_field in candidate and candidate[self_field] != nested["self_digest"]:
+            raise AuthorityProtocolError(f"{name} self binding drifted")
+    if (
+        candidate["final_canary_history_bytes_digest"]
+        != candidate["final_canary_snapshot_bytes_digest"]
+        or candidate["final_screen_history_bytes_digest"]
+        != candidate["final_screen_snapshot_bytes_digest"]
+        or candidate["final_active_state_bytes_digest"] != _digest(_canonical(active_state))
+        or candidate["final_active_state_self_digest"] != active_state["self_digest"]
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger final artifact binding drifted")
+    return candidate
+
+
+def _validate_e4_dual_business_delta(
+    previous: Mapping[str, object], proposed: Mapping[str, object]
+) -> None:
+    kind = str(proposed["transition_kind"])
+    common_changes = {"lock_after_revision", "state_revision", "transition_kind"}
+    transition_changes = {
+        "reserve_first_e4_attempt": {
+            "attempt_ordinal", "evidence_root_digest", "first_reservation_intent_digest",
+            "issue_event_digest", "permit_consume_marker_self_digest", "permit_digest",
+        },
+        "reserve_attempt": {"attempt_ordinal", "evidence_root_digest", "receipt_digest"},
+        "mark_invocation_started": {
+            "canary_conservative_model_call_count",
+            "screen_conservative_model_call_count",
+        },
+        "commit_attempt": {"receipt_digest"},
+        "recover_orphan_attempt": set(),
+        "close_execution_phase": {
+            "attempt_ordinal", "canary_finalized", "canary_phase_state",
+            "evidence_root_digest", "receipt_digest", "screen_phase_state",
+        },
+        "handoff_canary_to_screen": {
+            "attempt_ordinal", "evidence_root_digest", "first_reservation_intent_digest",
+            "generation_call_count_before_phase", "issue_event_digest",
+            "permit_consume_marker_self_digest", "permit_digest", "receipt_digest",
+            "selected_phase",
+        },
+        "open_execution_phase": {"screen_phase_state"},
+    }
+    if kind not in transition_changes:
+        raise AuthorityProtocolError("e4 dual-ledger continuity transition is invalid")
+    selected_revision = (
+        "screen_ledger_revision"
+        if kind in {"handoff_canary_to_screen", "open_execution_phase"}
+        else f"{previous['selected_phase']}_ledger_revision"
+    )
+    allowed = common_changes | transition_changes[kind] | {selected_revision}
+    for field in _E4_DUAL_BUSINESS_FIELDS - allowed:
+        if proposed[field] != previous[field]:
+            raise AuthorityProtocolError("e4 dual-ledger business delta forked")
+    if (
+        proposed["state_revision"] != previous["state_revision"] + 1
+        or proposed["lock_after_revision"] != previous["lock_after_revision"] + 1
+        or proposed[selected_revision] != previous[selected_revision] + 1
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger revision delta is invalid")
+    if kind == "reserve_first_e4_attempt":
+        bindings = (
+            "first_reservation_intent_digest", "issue_event_digest",
+            "permit_consume_marker_self_digest", "permit_digest",
+        )
+        if (
+            previous["selected_phase"] not in {"canary", "screen"}
+            or previous[f"{previous['selected_phase']}_phase_state"] != "open"
+            or any(previous[field] is not None for field in bindings)
+            or any(proposed[field] is None for field in bindings)
+            or proposed["attempt_ordinal"] != 1
+            or proposed["evidence_root_digest"] is None
+            or proposed["receipt_digest"] is not None
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger first-reservation delta is invalid")
+    elif kind == "mark_invocation_started":
+        phase = str(previous["selected_phase"])
+        other = "screen" if phase == "canary" else "canary"
+        if (
+            proposed[f"{phase}_conservative_model_call_count"]
+            != previous[f"{phase}_conservative_model_call_count"] + 1
+            or proposed[f"{other}_conservative_model_call_count"]
+            != previous[f"{other}_conservative_model_call_count"]
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger invocation count delta is invalid")
+    elif kind == "close_execution_phase":
+        phase = str(previous["selected_phase"])
+        expected_count = 1 if phase == "canary" else 40
+        if (
+            previous[f"{phase}_phase_state"] != "open"
+            or proposed[f"{phase}_phase_state"] != "closed"
+            or proposed[f"{phase}_conservative_model_call_count"] != expected_count
+            or proposed["attempt_ordinal"] is not None
+            or proposed["evidence_root_digest"] is not None
+            or proposed["receipt_digest"] is not None
+            or (phase == "canary" and proposed["canary_finalized"] is not True)
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger close delta is invalid")
+    elif kind == "handoff_canary_to_screen":
+        if (
+            previous["selected_phase"] != "canary"
+            or previous["canary_phase_state"] != "closed"
+            or previous["canary_finalized"] is not True
+            or proposed["selected_phase"] != "screen"
+            or proposed["generation_call_count_before_phase"] != 1
+            or any(proposed[field] is not None for field in (
+                "attempt_ordinal", "evidence_root_digest", "first_reservation_intent_digest",
+                "issue_event_digest", "permit_consume_marker_self_digest", "permit_digest",
+                "receipt_digest",
+            ))
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger handoff delta is invalid")
+    elif kind == "open_execution_phase" and (
+        previous["selected_phase"] != "screen"
+        or previous["screen_phase_state"] != "unopened"
+        or proposed["screen_phase_state"] != "open"
+    ):
+        raise AuthorityProtocolError("e4 dual-ledger open-phase delta is invalid")
 
 
 def _exact_json_tree(value: object) -> None:
@@ -385,9 +811,7 @@ def _walk_transition_core(value: object, *, forbidden_heads: frozenset[str]) -> 
     if type(value) is dict:
         for key, item in value.items():
             lowered = key.lower().replace("-", "_")
-            if key not in {
-                "lock_before_bytes_digest",
-                "ledger_before_bytes_digest",
+            if not lowered.endswith("_before_bytes_digest") and key not in {
                 "ledger_header_digest",
             } and (
                 "head" in lowered
@@ -591,6 +1015,7 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares: dict[str, dict[str, object]] = {}
         self._execution_tokens: dict[str, dict[str, object]] = {}
+        self._dual_prepared_business: dict[str, dict[str, object]] = {}
         self._phase_permit_issues: dict[tuple[str, str, str], dict[str, object]] = {}
         self._first_reservation_commits: dict[str, dict[str, object]] = {}
         self._attestation_challenges: dict[str, dict[str, str]] = {}
@@ -628,6 +1053,7 @@ class CompletionAuthorityLedger:
         self._execution_head = _digest(b"ghb-authority-execution-head-empty-v1")
         self._execution_prepares = {}
         self._execution_tokens = {}
+        self._dual_prepared_business = {}
         self._phase_permit_issues = {}
         self._first_reservation_commits = {}
 
@@ -723,6 +1149,12 @@ class CompletionAuthorityLedger:
             return
         if event.get("record_type") == "stage_d_e4_first_reservation_commit_event_v1":
             self._apply_first_reservation_commit_event(event)
+            return
+        if event.get("record_type") == "stage_d_e4_dual_ledger_prepare_event_v1":
+            self._apply_e4_dual_prepare_event(event)
+            return
+        if event.get("record_type") == "stage_d_e4_dual_ledger_commit_event_v1":
+            self._apply_e4_dual_commit_event(event)
             return
         if event.get("event") in {"execution_anchor_prepare", "execution_anchor_commit"}:
             self._apply_execution_event(event)
@@ -904,6 +1336,90 @@ class CompletionAuthorityLedger:
         state["state"] = "committed"
         state["candidate_digest"] = candidate_digest
         self._execution_head = str(reserved)
+
+    def _apply_e4_dual_prepare_event(self, event: Mapping[str, object]) -> None:
+        if set(event) != _E4_DUAL_PREPARE_EVENT_FIELDS or (
+            event.get("record_type") != "stage_d_e4_dual_ledger_prepare_event_v1"
+            or event.get("schema_version") != 1
+            or event.get("event") != "execution_anchor_prepare"
+            or event.get("transition_kind") not in _TRANSITION_KINDS
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger prepare event is invalid")
+        for field in (
+            "canary_ledger_before_aggregate_digest", "core_digest", "expected_previous_head",
+            "fixed_root_binding_digest", "lock_before_bytes_digest", "prepare_token_digest",
+            "record_digest", "reserved_next_head", "screen_ledger_before_aggregate_digest",
+            "task12_packet_digest",
+        ):
+            _require_digest(event.get(field), "e4 dual-ledger prepare event digest")
+        for field in (
+            "first_reservation_intent_digest", "issue_event_digest", "permit_digest",
+            "previous_committed_candidate_digest",
+        ):
+            _require_digest(
+                event.get(field), "e4 dual-ledger prepare optional digest", nullable=True
+            )
+        previous = str(event["expected_previous_head"])
+        if previous != self._execution_head or previous in self._execution_prepares:
+            raise AuthorityProtocolError("e4 dual-ledger prepare history diverged")
+        state = {
+            "authority_prepare_record_digest": event["record_digest"],
+            "canary_ledger_before_aggregate_digest": event["canary_ledger_before_aggregate_digest"],
+            "candidate_digest": None,
+            "committed_candidate": None,
+            "core_digest": event["core_digest"],
+            "expected_previous_head": previous,
+            "first_reservation_intent_digest": event["first_reservation_intent_digest"],
+            "fixed_root_binding_digest": event["fixed_root_binding_digest"],
+            "issue_event_digest": event["issue_event_digest"],
+            "lock_before_bytes_digest": event["lock_before_bytes_digest"],
+            "permit_digest": event["permit_digest"],
+            "prepare_token_digest": event["prepare_token_digest"],
+            "previous_committed_candidate_digest": event["previous_committed_candidate_digest"],
+            "record_type": "stage_d_e4_dual_ledger_prepared_state_v1",
+            "reserved_next_head": event["reserved_next_head"],
+            "schema_version": 1,
+            "screen_ledger_before_aggregate_digest": event["screen_ledger_before_aggregate_digest"],
+            "state": "prepared",
+            "task12_packet_digest": event["task12_packet_digest"],
+            "transition_kind": event["transition_kind"],
+        }
+        if set(state) != _E4_DUAL_PREPARED_STATE_FIELDS:
+            raise AuthorityProtocolError("e4 dual-ledger prepared state is invalid")
+        self._execution_prepares[previous] = state
+        self._execution_tokens[str(event["prepare_token_digest"])] = state
+
+    def _apply_e4_dual_commit_event(self, event: Mapping[str, object]) -> None:
+        if set(event) != _E4_DUAL_COMMIT_EVENT_FIELDS or (
+            event.get("record_type") != "stage_d_e4_dual_ledger_commit_event_v1"
+            or event.get("schema_version") != 1
+            or event.get("event") != "execution_anchor_commit"
+            or event.get("transition_kind") not in _TRANSITION_KINDS
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger commit event is invalid")
+        _parse_whole_utc(event.get("committed_at_utc"))
+        candidate = _validate_e4_dual_candidate(event.get("committed_candidate"))
+        state = self._execution_tokens.get(str(event.get("prepare_token_digest")))
+        if state is None or state.get("record_type") != "stage_d_e4_dual_ledger_prepared_state_v1":
+            raise AuthorityProtocolError("e4 dual-ledger commit prepare state is missing")
+        repeated = {
+            "authority_prepare_record_digest", "canary_ledger_before_aggregate_digest",
+            "core_digest", "expected_previous_head", "first_reservation_intent_digest",
+            "fixed_root_binding_digest", "issue_event_digest", "permit_digest",
+            "prepare_token_digest", "previous_committed_candidate_digest", "reserved_next_head",
+            "screen_ledger_before_aggregate_digest", "task12_packet_digest", "transition_kind",
+        }
+        if (
+            state["state"] != "prepared"
+            or self._execution_head != state["expected_previous_head"]
+            or event.get("candidate_digest") != candidate["candidate_digest"]
+            or any(event.get(field) != state[field] for field in repeated)
+        ):
+            raise AuthorityProtocolError("e4 dual-ledger commit history diverged")
+        state["state"] = "committed"
+        state["candidate_digest"] = candidate["candidate_digest"]
+        state["committed_candidate"] = candidate
+        self._execution_head = str(state["reserved_next_head"])
 
     def _append(self, body: Mapping[str, object]) -> None:
         event = dict(body)
@@ -1431,6 +1947,14 @@ class CompletionAuthorityLedger:
     ) -> dict[str, object]:
         if type(expected_previous_head) is not str or _DIGEST.fullmatch(expected_previous_head) is None:
             raise AuthorityProtocolError("authority previous execution head is invalid")
+        if (
+            type(proposed_after_core) is dict
+            and proposed_after_core.get("record_type")
+            == "stage_d_e4_dual_ledger_transition_core_v1"
+        ):
+            return self._execution_anchor_prepare_e4_dual(
+                expected_previous_head, proposed_after_core
+            )
         with self._serialized():
             known_heads = {self._execution_head}
             known_heads.update(self._execution_prepares)
@@ -1492,6 +2016,159 @@ class CompletionAuthorityLedger:
                 "reserved_next_head": reserved,
                 "core_digest": core_digest,
                 "authority_prepare_record_digest": record_digest,
+            }
+
+    def _execution_anchor_prepare_e4_dual(
+        self, expected_previous_head: str, proposed_after_core: Mapping[str, object]
+    ) -> dict[str, object]:
+        with self._serialized():
+            known_heads = {self._execution_head}
+            known_heads.update(self._execution_prepares)
+            known_heads.update(
+                str(state["reserved_next_head"])
+                for state in self._execution_prepares.values()
+            )
+            core = _validate_e4_dual_core(
+                proposed_after_core, forbidden_heads=frozenset(known_heads)
+            )
+            core_digest = _digest(_canonical(core))
+            tuple_bytes = (expected_previous_head + "\0" + core_digest).encode("ascii")
+            token = hmac.new(
+                self._secret, b"execution-prepare\0" + tuple_bytes, hashlib.sha256
+            ).hexdigest()
+            token_digest = _digest(token.encode("ascii"))
+            reserved = _digest(
+                hmac.new(
+                    self._secret, b"execution-head\0" + tuple_bytes, hashlib.sha256
+                ).digest()
+            )
+            replay = self._execution_prepares.get(expected_previous_head)
+            if replay is not None:
+                if (
+                    replay.get("record_type")
+                    != "stage_d_e4_dual_ledger_prepared_state_v1"
+                    or replay["core_digest"] != core_digest
+                ):
+                    raise AuthorityProtocolError("e4 dual-ledger prepare tuple drifted")
+                return {
+                    "authority_prepare_record_digest": replay["authority_prepare_record_digest"],
+                    "core_digest": core_digest,
+                    "prepare_token": token,
+                    "prepare_token_digest": token_digest,
+                    "reserved_next_head": replay["reserved_next_head"],
+                }
+            if expected_previous_head != self._execution_head:
+                raise AuthorityProtocolError("e4 dual-ledger previous execution head is stale")
+            previous_state = next(
+                (
+                    state
+                    for state in self._execution_tokens.values()
+                    if state.get("record_type") == "stage_d_e4_dual_ledger_prepared_state_v1"
+                    and state.get("state") == "committed"
+                    and state.get("reserved_next_head") == expected_previous_head
+                ),
+                None,
+            )
+            previous_candidate = (
+                None if previous_state is None else previous_state.get("committed_candidate")
+            )
+            kind = str(core["transition_kind"])
+            if previous_candidate is None:
+                if kind != "initial-release":
+                    raise AuthorityProtocolError("e4 dual-ledger first transition is not initial release")
+                previous_candidate_digest = None
+            else:
+                previous_candidate = _validate_e4_dual_candidate(previous_candidate)
+                if kind == "initial-release":
+                    raise AuthorityProtocolError("e4 dual-ledger initial release cannot repeat")
+                required_before = {
+                    "active_state_before_bytes_digest": "final_active_state_bytes_digest",
+                    "lock_before_bytes_digest": "final_lock_bytes_digest",
+                    "canary_head_before_bytes_digest": "final_canary_head_bytes_digest",
+                    "canary_header_before_bytes_digest": "final_canary_header_bytes_digest",
+                    "canary_history_before_bytes_digest": "final_canary_history_bytes_digest",
+                    "canary_snapshot_before_bytes_digest": "final_canary_snapshot_bytes_digest",
+                    "screen_head_before_bytes_digest": "final_screen_head_bytes_digest",
+                    "screen_header_before_bytes_digest": "final_screen_header_bytes_digest",
+                    "screen_history_before_bytes_digest": "final_screen_history_bytes_digest",
+                    "screen_snapshot_before_bytes_digest": "final_screen_snapshot_bytes_digest",
+                }
+                if any(
+                    core[before] != previous_candidate[after]
+                    for before, after in required_before.items()
+                ):
+                    raise AuthorityProtocolError("e4 dual-ledger previous after-image forked")
+                if any(
+                    core[field] != previous_candidate[field]
+                    for field in ("fixed_root_binding_digest", "task12_packet_digest")
+                ):
+                    raise AuthorityProtocolError("e4 dual-ledger immutable root or packet forked")
+                prior_active = previous_candidate["final_active_state"]
+                business = core["proposed_after_business"]
+                immutable = (
+                    "canary_ledger_header_digest", "canary_model_call_cap",
+                    "canary_schedule_digest", "experiment_generation", "generation_model_call_cap",
+                    "runtime_commit", "runtime_digest", "screen_ledger_header_digest",
+                    "screen_model_call_cap", "screen_schedule_digest", "source_digest",
+                )
+                if any(business[field] != prior_active[field] for field in immutable):
+                    raise AuthorityProtocolError("e4 dual-ledger immutable business forked")
+                _validate_e4_dual_business_delta(prior_active, business)
+                previous_candidate_digest = previous_candidate["candidate_digest"]
+            business = core["proposed_after_business"]
+            event_body = {
+                "canary_ledger_before_aggregate_digest": _ledger_before_aggregate(core, "canary"),
+                "core_digest": core_digest,
+                "event": "execution_anchor_prepare",
+                "expected_previous_head": expected_previous_head,
+                "first_reservation_intent_digest": business["first_reservation_intent_digest"],
+                "fixed_root_binding_digest": core["fixed_root_binding_digest"],
+                "issue_event_digest": business["issue_event_digest"],
+                "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+                "permit_digest": business["permit_digest"],
+                "prepare_token_digest": token_digest,
+                "previous_committed_candidate_digest": previous_candidate_digest,
+                "record_type": "stage_d_e4_dual_ledger_prepare_event_v1",
+                "reserved_next_head": reserved,
+                "schema_version": 1,
+                "screen_ledger_before_aggregate_digest": _ledger_before_aggregate(core, "screen"),
+                "task12_packet_digest": core["task12_packet_digest"],
+                "transition_kind": kind,
+            }
+            self._append(event_body)
+            state = {
+                "authority_prepare_record_digest": self._last_digest,
+                "canary_ledger_before_aggregate_digest": event_body["canary_ledger_before_aggregate_digest"],
+                "candidate_digest": None,
+                "committed_candidate": None,
+                "core_digest": core_digest,
+                "expected_previous_head": expected_previous_head,
+                "first_reservation_intent_digest": event_body["first_reservation_intent_digest"],
+                "fixed_root_binding_digest": core["fixed_root_binding_digest"],
+                "issue_event_digest": event_body["issue_event_digest"],
+                "lock_before_bytes_digest": core["lock_before_bytes_digest"],
+                "permit_digest": event_body["permit_digest"],
+                "prepare_token_digest": token_digest,
+                "previous_committed_candidate_digest": previous_candidate_digest,
+                "record_type": "stage_d_e4_dual_ledger_prepared_state_v1",
+                "reserved_next_head": reserved,
+                "schema_version": 1,
+                "screen_ledger_before_aggregate_digest": event_body["screen_ledger_before_aggregate_digest"],
+                "state": "prepared",
+                "task12_packet_digest": core["task12_packet_digest"],
+                "transition_kind": kind,
+            }
+            if set(state) != _E4_DUAL_PREPARED_STATE_FIELDS:
+                raise AuthorityProtocolError("e4 dual-ledger prepared state is invalid")
+            self._execution_prepares[expected_previous_head] = state
+            self._execution_tokens[token_digest] = state
+            self._dual_prepared_business[core_digest] = dict(business)
+            return {
+                "authority_prepare_record_digest": self._last_digest,
+                "core_digest": core_digest,
+                "prepare_token": token,
+                "prepare_token_digest": token_digest,
+                "reserved_next_head": reserved,
             }
 
     def dual_ledger_handoff_prepare(
@@ -1603,6 +2280,12 @@ class CompletionAuthorityLedger:
     ) -> dict[str, object]:
         if type(prepare_token) is not str or re.fullmatch(r"[0-9a-f]{64}", prepare_token) is None:
             raise AuthorityProtocolError("authority execution prepare token is invalid")
+        if (
+            type(final_candidate) is dict
+            and final_candidate.get("record_type")
+            == "stage_d_e4_dual_ledger_transition_candidate_v1"
+        ):
+            return self._execution_anchor_commit_e4_dual(prepare_token, final_candidate)
         candidate = _validate_final_candidate(final_candidate)
         token_digest = _digest(prepare_token.encode("ascii"))
         with self._serialized():
@@ -1641,6 +2324,132 @@ class CompletionAuthorityLedger:
             state["candidate_digest"] = candidate["candidate_digest"]
             self._execution_head = str(state["reserved_next_head"])
             return self._execution_anchor_current_unlocked()
+
+    def _execution_anchor_commit_e4_dual(
+        self, prepare_token: str, final_candidate: Mapping[str, object]
+    ) -> dict[str, object]:
+        candidate = _validate_e4_dual_candidate(final_candidate)
+        token_digest = _digest(prepare_token.encode("ascii"))
+        with self._serialized():
+            state = self._execution_tokens.get(token_digest)
+            if (
+                state is None
+                or state.get("record_type") != "stage_d_e4_dual_ledger_prepared_state_v1"
+            ):
+                raise AuthorityProtocolError("e4 dual-ledger prepare token is unknown")
+            canary_aggregate = _digest(_canonical({
+                "head_before_bytes_digest": candidate["canary_head_before_bytes_digest"],
+                "header_before_bytes_digest": candidate["canary_header_before_bytes_digest"],
+                "history_before_bytes_digest": candidate["canary_history_before_bytes_digest"],
+                "phase": "canary", "record_type": "stage_d_e4_ledger_before_aggregate_v1",
+                "schema_version": 1,
+                "snapshot_before_bytes_digest": candidate["canary_snapshot_before_bytes_digest"],
+            }))
+            screen_aggregate = _digest(_canonical({
+                "head_before_bytes_digest": candidate["screen_head_before_bytes_digest"],
+                "header_before_bytes_digest": candidate["screen_header_before_bytes_digest"],
+                "history_before_bytes_digest": candidate["screen_history_before_bytes_digest"],
+                "phase": "screen", "record_type": "stage_d_e4_ledger_before_aggregate_v1",
+                "schema_version": 1,
+                "snapshot_before_bytes_digest": candidate["screen_snapshot_before_bytes_digest"],
+            }))
+            active = candidate["final_active_state"]
+            prepared_business = self._dual_prepared_business.get(str(state["core_digest"]))
+            if (
+                candidate["expected_previous_head"] != state["expected_previous_head"]
+                or candidate["reserved_next_head"] != state["reserved_next_head"]
+                or candidate["core_digest"] != state["core_digest"]
+                or candidate["prepare_token_digest"] != token_digest
+                or candidate["authority_prepare_record_digest"]
+                != state["authority_prepare_record_digest"]
+                or candidate["lock_before_bytes_digest"] != state["lock_before_bytes_digest"]
+                or canary_aggregate != state["canary_ledger_before_aggregate_digest"]
+                or screen_aggregate != state["screen_ledger_before_aggregate_digest"]
+                or candidate["fixed_root_binding_digest"] != state["fixed_root_binding_digest"]
+                or candidate["task12_packet_digest"] != state["task12_packet_digest"]
+                or candidate["transition_kind"] != state["transition_kind"]
+                or active["transition_kind"] != state["transition_kind"]
+                or active["transition_core_digest"] != state["core_digest"]
+                or active["previous_external_monotonic_head"] != state["expected_previous_head"]
+                or active["current_external_monotonic_head"] != state["reserved_next_head"]
+                or active["authority_uid"] != os.getuid()
+                or active["lock_after_self_digest"] != candidate["final_lock_self_digest"]
+                or active["canary_ledger_head_self_digest"]
+                != candidate["final_canary_head_self_digest"]
+                or active["canary_ledger_self_digest"]
+                != candidate["final_canary_snapshot_self_digest"]
+                or active["screen_ledger_head_self_digest"]
+                != candidate["final_screen_head_self_digest"]
+                or active["screen_ledger_self_digest"]
+                != candidate["final_screen_snapshot_self_digest"]
+                or (
+                    prepared_business is not None
+                    and any(active[field] != prepared_business[field]
+                            for field in _E4_DUAL_BUSINESS_FIELDS)
+                )
+            ):
+                raise AuthorityProtocolError("e4 dual-ledger candidate escaped prepare")
+            if state["transition_kind"] == "initial-release" and (
+                candidate["active_state_before_bytes_digest"] is not None
+                or candidate["final_screen_header_bytes_digest"]
+                != candidate["screen_header_before_bytes_digest"]
+                or candidate["final_screen_snapshot_bytes_digest"]
+                != candidate["screen_snapshot_before_bytes_digest"]
+                or candidate["final_screen_history_bytes_digest"]
+                != candidate["screen_history_before_bytes_digest"]
+                or candidate["final_screen_head_bytes_digest"]
+                != candidate["screen_head_before_bytes_digest"]
+            ):
+                raise AuthorityProtocolError("e4 dual-ledger initial Screen state drifted")
+            if state["state"] == "committed":
+                if (
+                    state["candidate_digest"] != candidate["candidate_digest"]
+                    or state["committed_candidate"] != candidate
+                ):
+                    raise AuthorityProtocolError("e4 dual-ledger commit replay drifted")
+                return {
+                    "authority_uid": os.getuid(),
+                    "candidate_digest": state["candidate_digest"],
+                    "current_external_monotonic_head": state["reserved_next_head"],
+                    "previous_external_monotonic_head": state["expected_previous_head"],
+                    "publication_status": "committed",
+                }
+            if self._execution_head != state["expected_previous_head"]:
+                raise AuthorityProtocolError("e4 dual-ledger execution head advanced")
+            event_body = {
+                "authority_prepare_record_digest": state["authority_prepare_record_digest"],
+                "canary_ledger_before_aggregate_digest": state["canary_ledger_before_aggregate_digest"],
+                "candidate_digest": candidate["candidate_digest"],
+                "committed_at_utc": _utc_timestamp(_utc_now()),
+                "committed_candidate": candidate,
+                "core_digest": state["core_digest"],
+                "event": "execution_anchor_commit",
+                "expected_previous_head": state["expected_previous_head"],
+                "first_reservation_intent_digest": state["first_reservation_intent_digest"],
+                "fixed_root_binding_digest": state["fixed_root_binding_digest"],
+                "issue_event_digest": state["issue_event_digest"],
+                "permit_digest": state["permit_digest"],
+                "prepare_token_digest": token_digest,
+                "previous_committed_candidate_digest": state["previous_committed_candidate_digest"],
+                "record_type": "stage_d_e4_dual_ledger_commit_event_v1",
+                "reserved_next_head": state["reserved_next_head"],
+                "schema_version": 1,
+                "screen_ledger_before_aggregate_digest": state["screen_ledger_before_aggregate_digest"],
+                "task12_packet_digest": state["task12_packet_digest"],
+                "transition_kind": state["transition_kind"],
+            }
+            self._append(event_body)
+            state["state"] = "committed"
+            state["candidate_digest"] = candidate["candidate_digest"]
+            state["committed_candidate"] = candidate
+            self._execution_head = str(state["reserved_next_head"])
+            return {
+                "authority_uid": os.getuid(),
+                "candidate_digest": candidate["candidate_digest"],
+                "current_external_monotonic_head": state["reserved_next_head"],
+                "previous_external_monotonic_head": state["expected_previous_head"],
+                "publication_status": "committed",
+            }
 
     def prepare(self, binding: bytes) -> str:
         if not isinstance(binding, bytes) or not binding or len(binding) > 64 * 1024:
@@ -1944,31 +2753,16 @@ class CompletionAuthorityServer:
             "verify_e4_first_reservation_history",
             "prepare_e4_first_reservation", "commit_e4_first_reservation",
         }:
+            if operation in {
+                "prepare_e4_first_reservation", "commit_e4_first_reservation"
+            }:
+                raise AuthorityProtocolError(
+                    "historical e4 first-reservation mutation is disabled"
+                )
             if operation == "issue_e4_phase_permit":
                 result = self.ledger.issue_e4_phase_permit(request)
             elif operation == "verify_e4_phase_permit":
                 result = self.ledger.verify_e4_phase_permit(request)
-            elif operation == "prepare_e4_first_reservation":
-                if set(request) != {
-                    "canonical_envelope", "core_digest", "first_reservation_intent_digest",
-                    "operation", "protocol",
-                }:
-                    raise AuthorityProtocolError("e4 first reservation prepare request is invalid")
-                try:
-                    canonical_envelope = base64.b64decode(request["canonical_envelope"], validate=True)
-                except (TypeError, ValueError) as error:
-                    raise AuthorityProtocolError("e4 first reservation prepare envelope is invalid") from error
-                result = self.ledger.prepare_e4_first_reservation(
-                    canonical_envelope=canonical_envelope,
-                    first_reservation_intent_digest=request["first_reservation_intent_digest"],
-                    core_digest=request["core_digest"],
-                )
-            elif operation == "commit_e4_first_reservation":
-                if set(request) != {"candidate", "operation", "prepare_token", "protocol"}:
-                    raise AuthorityProtocolError("e4 first reservation commit request is invalid")
-                result = self.ledger.commit_e4_first_reservation(
-                    prepare_token=request["prepare_token"], candidate=request["candidate"]
-                )
             else:
                 result = self.ledger.verify_e4_first_reservation_history(request)
             connection.sendall(_canonical(result) + b"\n")
