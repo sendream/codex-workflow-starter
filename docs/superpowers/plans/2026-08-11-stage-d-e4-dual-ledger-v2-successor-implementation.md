@@ -1330,9 +1330,9 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 
 This task is the one concentrated source/test fix wave governed by the ignored
 `task-5-final-review-fix-brief.md`. The final current-source review of `ff379c37904f7013bf7b6eafdc38147fcece42e7`
-remains Spec/Quality FAIL with C/H/M `4/2/0`; it grants no implementation authority. Start only after this exact
-design/plan amendment receives fresh Spec/Plan/Quality PASS and C/H/M `0/0/0`. Task8.8 and every external action remain
-blocked.
+remains Spec/Quality FAIL with C/H/M `4/2/0`; initial amendment `d0d0b4f` failed `1/1/0` and fix1 `ed8169c` failed
+`0/1/1`. They grant no implementation authority. Start only after current cumulative-exact7 fix2 receives fresh
+Spec/Plan/Quality PASS and C/H/M `0/0/0`. Task8.8 and every external action remain blocked.
 
 **Files:**
 
@@ -1360,8 +1360,11 @@ blocked.
   `_validate_task11_review(*, task11_review_commit_oid: str, task11_review_tree_oid: str,
   pushed_commit_oid: str, pushed_tree_oid: str, task10: Mapping[str, object]) -> dict[str, object]`.
   Task10 reads only its three literal pushed-tree paths. Task11 reads its one literal record only from the review tree;
-  it resolves both packet pairs, requires the review commit's sole parent to be the pushed commit, and requires the
-  parent-to-review changed-path set to be exactly that one added record. They enforce the exact closed schemas/raw
+  it resolves both packet pairs, requires the review commit's sole parent to be the pushed commit, and requires the raw
+  parent-to-review diff to be exactly that record with status `M`. The path must be a `100644` regular blob in both
+  trees; raw bytes, blob OID and canonical digest must differ. Reject `A/D/R/C`, type/mode change, unchanged bytes and
+  every extra path. Validate only the fresh child record; the historical parent record is never admission authority.
+  They enforce the exact closed schemas/raw
   canonical bytes/top-level digests and all actual ancestry/cross-record relations, returning only validated values
   needed downstream. Task10 clean checkout is exact detached/status-clean true and local-branch/remote counts zero;
   Task11 requires `push_performed=true`, requires its remote/local record tips to equal the pushed pair, binds only its
@@ -1396,12 +1399,15 @@ blocked.
 
 - [ ] **Step 1: Strengthen existing tests before production edits**
 
-Within the existing four named methods, build one complete valid baseline from raw temporary Git objects, exact
-canonical Task9/10/11 blobs, canonical host-binding bytes/kernel facts and one explicit private approved packet digest.
+Within the existing four named methods, build one complete valid baseline from raw temporary Git objects: seed the
+pushed tree with a stale historical canonical Task11 record, then create its sole child by replacing exactly that path
+with the fresh canonical record and raw status `M`. Also include exact Task9/10 blobs, canonical host-binding bytes/
+kernel facts and one explicit private approved packet digest.
 Then add subtests that mutate exactly one leaf for:
 
 1. each Task10/Task11 unknown/missing/extra/type/canonical/digest/verdict/action/identity/ancestry/cross-record relation,
-   including review tree, sole parent, exact-one changed path and remote/local record-tip mutations;
+   including review tree, sole parent, exact-one status-`M` path, `A/D/extra/unchanged`, mode/type, accidental parent-
+   record admission and remote/local record-tip mutations;
 2. source tree path encoding, exact-segment exclusion, duplicate/illegal path, mode/type, blob payload and empty closure;
 3. Task9 eight-field schema, literal owner order, owner mode/size/hash, four file relations, Task8.8/selector relations,
    rebuilt closure and Task10/packet runtime-digest equality;
@@ -1437,8 +1443,9 @@ Implement the helpers above and make `_validate_task12_release_inputs` the sole 
 
 1. retain the safely opened repository/fixed-root descriptors and validate the canonical packet/sidecar;
 2. load and validate fixed host-binding bytes plus the independently configured client approved-packet digest;
-3. resolve every named commit/tree, require the review commit's sole parent/exact-one record-path diff from the pushed
-   commit, and reject any optional bookkeeping commit as provenance;
+3. resolve every named commit/tree; require the review commit's sole parent and exact-one status-`M` record replacement
+   from the pushed commit, with distinct parent/child blob bytes/OIDs/digests; reject parent-record admission and any
+   optional bookkeeping commit as provenance;
 4. read/validate Task9/10 only from `pushed_tree_oid`, Task11 only from `task11_review_tree_oid`, and close all evidence
    cross-relations including pushed record tips;
 5. independently rebuild `source_digest` and the 11-owner `runtime_digest` from raw objects;
@@ -1489,7 +1496,7 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
 | Task5 pre-refreeze parser fix round1 | count and terminal summary lines are exact singletons; duplicate or contradictory `Ran`/`OK`/`FAILED` lines reject | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze parser fix round2 | empirical raw discovery headers bind to short `test_task9_freeze...` discovery IDs; high-level test FQNs remain distinct | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task12P final current-source review | `ff379c3` / `4d813c5`; fixed package `sha256:2b7f2143...a5df8d` | Spec/Quality FAIL; C/H/M `4/2/0` | non-authorizing; source fix/Task8.8/external blocked | exact provenance-interface amendment |
-| Task12P final-review interface amendment | design sections 3.3.1–3.3.3 + Task 6 + root3 | complete/review-pending | `plan-only`; write authorization none | fresh independent docs review PASS `0/0/0` required before concentrated source fix |
+| Task12P provenance amendment | cumulative exact7; `d0d0b4f` FAIL `1/1/0`, `ed8169c` FAIL `0/1/1`, current fix2 | complete/review-pending | `plan-only`; write authorization none; source fix/Task8.8/external blocked/0 | fresh fix2 docs PASS `0/0/0` required before concentrated source fix |
 
 ## Final Self-Review Checklist
 

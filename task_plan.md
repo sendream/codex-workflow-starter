@@ -13,21 +13,21 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：three-interface amendment `d0d0b4f` review FAIL `1/1/0`；provenance amendment fix1 complete/review-pending
+- Current gate：`d0d0b4f` review FAIL `1/1/0`；`ed8169c` fix1 FAIL `0/1/1`；fix2 complete/review-pending
 - Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent fix1 Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then one concentrated final-review TDD source fix wave
+- Next transition：fresh independent fix2 Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then concentrated source TDD
 
 ## Current design decisions
 
 - Task12P Tasks 1–5 produced final source `ff379c3`, but fresh review remained Spec/Quality FAIL `4/2/0`; that verdict is
   non-authorizing. The follow-up design amendment closes only three missing interfaces while retaining exact8/9.
-- Task10 admission has three literal pushed-tree leaves; Task11 has one literal review-tree leaf in a sole-parent
-  exact-one-record evidence child. The packet carries the executable pushed pair plus evidence-only review pair; later
-  root3 bookkeeping is separate/non-provenance. Exact schemas, canonical bytes/digests and cross-relations remain closed.
+- Task10 reads three pushed-tree leaves；Task11 sole-parent child replaces its stale record with exact-one status `M`。
+  Both `100644` blobs differ in bytes/OID/digest；拒绝A/D/R/C、type/mode/unchanged/extra/parent admission。Pushed pair
+  executable，review pair evidence-only，later root3 non-provenance；schemas/canonical/cross-relations closed。
 - Source digest is the exact historical raw-Git-object algorithm; runtime digest is an independent literal 11-owner
   reconstruction plus exact eight-field Task9 and Task10 equality, never a trusted artifact copy.
 - Host binding is the exact fixed 21-field stable record: socket path/mode/owner/group/peer pins enter its digest, while
@@ -177,10 +177,9 @@
 
 ## Current Scope
 
-- In scope：exact5 docs-only provenance-interface amendment plus ignored amendment/final-fix briefs and report。
-- Read-only inputs：`ff379c3` source/tree、its fixed review verdict/package、pushed-tree Task9/10 schema blobs and the
-  separately committed Task11 review-tree schema blob。
-- Selected work：freeze the three interfaces and one mechanical Task 6 helper/order/RED-GREEN contract；fresh docs review pending。
+- In scope：cumulative exact7 docs-only provenance amendment plus ignored amendment/final-fix briefs and reports。
+- Read-only inputs：`ff379c3` source/tree/review、pushed-tree Task9/10 blobs、Task11 review-tree blob。
+- Selected work：fix2 replacement semantics + synchronized Task6/current authority；fresh docs review pending。
 - Out of scope：runtime/tests/evidence/artifacts/starter/benchmark、Task8.8、push、host/Home/real Authority/socket、Provider/API/model/Canary/Screen and every external action。
 
 ## Behavior Scenarios
@@ -270,8 +269,9 @@
   非 exact eight fields、baseline commit 不是 reviewed Task8.8 target、baseline commit/tree 或 closure/tree mismatch、
   含Task9自身 staged/tree/commit identity，Task10 未以第二实现重算/复验 baseline 并由 child evidence commit 绑定
   parent freeze commit/tree/closure，或 API/CLI/launcher/reflection 仍有 admission authority：停止。
-- Task12 packet 非 exact27、Task9/10未从pushed tree而Task11未从review tree读取、review commit非pushed的
-  sole-parent exact-one-record child、record tips不等pushed pair、把review/root3 child当runtime source，或任一
+- Task12 packet非exact27、Task9/10不读pushed tree或Task11不读review tree、child非sole-parent exact-one `M`、
+  parent/child非`100644`或bytes/OID/digest未变、接受A/D/R/C/type/mode/unchanged/extra/parent admission、tips不等
+  pushed pair、把review/root3当runtime source，或任一
   schema/canonical/digest/PASS/zero-action/commit-tree/ancestry/cross-record关系不成立：停止。
 - fixed host-binding非exact21或stable path/mode/owner/group/peer pin不闭合，socket device/inode进入pin/packet、
   fresh per-request socket type/metadata/peer/replacement检查缺失，repository/fixed-root identity变化未拒绝，或

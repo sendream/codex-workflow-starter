@@ -2155,17 +2155,18 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 **GREEN**
 
-仅在用户明确授权后 push exact reviewed commits；远端 reviewer 校验对象可达、diff scope 和 digest。随后以
-pushed commit 为 sole parent 提交 exact one tracked
-`docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json`，且 parent-to-child changed paths 必须只含该新增
-record。record 的 remote/local tips 仍等于 pushed commit/tree，不得写 review child 自身 identity。任何 root3
+仅在用户明确授权后 push exact reviewed commits；远端 reviewer 校验对象可达、diff scope 和 digest。pushed
+tree 已含historical/non-authorizing remote-review record；随后以pushed commit为sole parent，只把该path替换为
+fresh record，raw Git status必须exact `M`。parent/child均须为`100644`regular blob且bytes/OID/digest不同；拒绝
+`A/D/R/C`、type/mode change、unchanged或extra path，只校验child record，parent record永不作admission authority。
+record 的 remote/local tips 仍等于 pushed commit/tree，不得写 review child 自身 identity。任何 root3
 bookkeeping 必须是另一个更晚的 docs-only child，且不得进入 packet provenance。不得顺便部署。
 
 **Commands**
 
 授权前只运行 read-only remote/ref/status checks；授权后使用 explicit remote/ref 的 non-force push，随后
-验证远端 exact OID；远端 review PASS 后创建上述 exact-one evidence child，并机械验证 child tree、sole parent、
-exact-one record path 和 record tips。命令必须在执行前写入 operator packet。
+验证远端 exact OID；远端 review PASS 后创建上述 exact-one status-`M` replacement child，并机械验证 child tree、
+sole parent、both-tree blob type/mode、distinct bytes/OID/digest、record tips及无extra path。命令必须在执行前写入operator packet。
 
 **Commit**
 
@@ -2173,7 +2174,7 @@ exact-one record path 和 record tips。命令必须在执行前写入 operator 
 
 **Review gate**
 
-远端源码 review PASS，exact pushed OID 与 freeze/evidence 绑定，且 sole-parent exact-one record child 闭合；
+远端源码 review PASS，exact pushed OID 与 freeze/evidence 绑定，且 sole-parent exact-one status-`M` replacement child 闭合；
 否则不进入 packet。后续 root3 child 仅作 bookkeeping。
 
 **Allowed external actions**
@@ -2183,11 +2184,14 @@ exact-one record path 和 record tips。命令必须在执行前写入 operator 
 **Stop conditions**
 
 无授权、remote/ref/OID 不同、需 force、远端多余对象、review 未通过、review child 非 sole-parent/exact-one
-record path、record tips 指向 child、或把 root3 bookkeeping 当 packet provenance。
+status-`M` replacement、出现`A/D/R/C`/type/mode/unchanged/extra/parent-record admission、record tips 指向 child、
+或把 root3 bookkeeping 当 packet provenance。
 
 ## Task 12P：successor dual-ledger/v2 pre-freeze closure
 
-**Current disposition:** `PLAN FIX FOR 0/3/0 UNDER REVIEW / RUNTIME NOT AUTHORIZED`. This is a successor source task, not
+**Current disposition:** `PROVENANCE FIX2 COMPLETE / REVIEW-PENDING / RUNTIME NOT AUTHORIZED`. Initial amendment
+`d0d0b4f` failed `1/1/0`; fix1 `ed8169c` failed `0/1/1`. Current scope is cumulative exact7, mode `plan-only`, write
+authorization `none`; source fix, Task8.8 and external actions remain blocked/0 until fresh fix2 docs `0/0/0`. This is a successor source task, not
 Task8.x and not an external Task12 action. Its sole design authority is the exact independently reviewed
 `2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`; the earlier single-ledger/v1 source and all Task8.8–11
 identities remain historical/non-authorizing after this task changes any protocol owner.

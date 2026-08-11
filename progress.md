@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：three-interface amendment `d0d0b4f` review FAIL `1/1/0`；provenance fix1 complete/review-pending
+- Current phase：`d0d0b4f` FAIL `1/1/0`；`ed8169c` fix1 FAIL `0/1/1`；fix2 complete/review-pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
 - Protected non-doc path changes：zero
 - Provider/model calls：0
-- Next Action：fresh independent fix1 Spec/Plan/Quality PASS `0/0/0`→one concentrated final-review TDD fix wave
+- Next Action：fresh independent fix2 Spec/Plan/Quality PASS `0/0/0`→concentrated final-review TDD fix wave
 
 ## Round 2 fix state
 
@@ -141,7 +141,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：final source `ff379c3` review FAIL `4/2/0`；interface amendment review-pending；external actions=0。
+- Current：provenance fix2 complete/review-pending；cumulative exact7；external actions=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -151,26 +151,26 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | Task12P provenance amendment fix1 complete / review-pending |
+| Current operation | Task12P provenance amendment fix2 complete / review-pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | amendment review FAIL `1/1/0` + exact fix1 brief；non-authorizing |
+| Authorization source | `d0d0b4f` FAIL `1/1/0` + `ed8169c` FAIL `0/1/1` + exact fix2 brief；non-authorizing |
 | Allowed write scope | none |
 | Prohibited actions | exact7 docs之外的tracked paths、source fix、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-The initial amendment review is Spec/Plan/Quality FAIL `1/1/0` and cannot authorize implementation. Fix1 removes the
-Task11 Git self-reference with a separate exact-one evidence child and removes unstable socket device/inode from the
-exact21 host pin. Fresh fix1 PASS `0/0/0` is required before the single concentrated source fix. External actions stay 0.
+Initial amendment `d0d0b4f` failed `1/1/0`; fix1 `ed8169c` failed `0/1/1`. Fix2 requires the existing Task11 parent blob
+to be replaced by an exact-one status-`M` child and synchronizes cumulative exact7 authority. Fresh fix2 PASS `0/0/0`
+is required before the concentrated source fix. Source fix, Task8.8 and external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | exact provenance-amendment fix1 brief requires one fresh independent docs review |
-| Run ID | `20260812-stage-d-e4-task12p-provenance-fix1-review` |
+| Authority source | exact provenance-amendment fix2 brief requires one fresh independent docs review |
+| Run ID | `20260812-stage-d-e4-task12p-provenance-fix2-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -202,7 +202,7 @@ exact21 host pin. Fresh fix1 PASS `0/0/0` is required before the single concentr
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | Task11 evidence-child/tree/parent/path/tips、exact27 packet、exact21 stable host pin、restart/request identity、Task6 TDD contract |
+| Review focus | Task11 historical-parent `M` replacement、A/D/R/C/extra/unchanged/parent admission、current exact7 authority |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -212,7 +212,7 @@ exact21 host pin. Fresh fix1 PASS `0/0/0` is required before the single concentr
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12P provenance-amendment reviewer | task-authorized | exact `d0d0b4f` package `sha256:74ee2c0e...d80d453` | Task11 Git self-reference + socket-inode/restart cycle | fail `1/1/0` | accepted | fix1 review pending；source fix/Task8.8/external unauthorized |
+| Task12P provenance-fix1 reviewer | task-authorized | exact `ed8169c` package `sha256:19247153...55790a` | replacement semantics + current-authority drift | fail `0/1/1` | accepted | fix2 review pending；source fix/Task8.8/external unauthorized |
 
 ## Historical review summary
 
@@ -301,14 +301,14 @@ exact21 host pin. Fresh fix1 PASS `0/0/0` is required before the single concentr
 
 - Final source `ff379c3`/tree `4d813c5` fixed review package `sha256:2b7f2143...a5df8d` returned Spec/Quality FAIL
   C/H/M `4/2/0`; architecture adjudication split H5 into the three interfaces now frozen in design 3.3.1–3.3.3.
-- Initial amendment changed exact5 docs from `ff379c3`; fix1 changes exact7 docs from `d0d0b4f`. Protected non-doc paths
-  remain byte-identical to `ff379c3`. Root validators/self-check and fresh fix1 review remain required before source fix.
+- Current amendment history is cumulative exact7 from `ff379c3`: `d0d0b4f` FAIL `1/1/0`, `ed8169c` FAIL `0/1/1`,
+  fix2 review-pending. Protected non-doc paths remain byte-identical; fresh fix2 review remains required before source fix.
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are read-only schema/provenance inputs, not current authorization。
-- Current authority：provenance fix1 complete/review-pending；`plan-only` / write authorization none；source fix、Task8.8、Task12–15 unauthorized；external actions=0。
+- Current authority：provenance fix2 complete/review-pending；`plan-only` / write authorization none；source fix、Task8.8、Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh fix1 PASS `0/0/0`→one concentrated final-review TDD source fix→fresh current-source review；Task8.8/external remain separate later gates。
+- Next transition：fresh fix2 PASS `0/0/0`→concentrated final-review TDD source fix→fresh current-source review；Task8.8/external remain separate later gates。

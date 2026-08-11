@@ -185,8 +185,9 @@ expected facts only. Production independently validates the Git/evidence leaves 
 host/pin facts in section 3.3.3 before any Authority or downstream call. The packet's `approved_fixed_root` must equal
 the sole public `fixed_root` argument byte-for-byte after normalization.
 
-Packet lifecycle is non-circular: build/review/push the exact source pair; independently review that remote source; then
-commit exactly the one tracked Task11 remote-review record as a sole-parent evidence child of the pushed commit. Optional
+Packet lifecycle is non-circular: build/review/push the exact source pair, whose tree already contains the historical
+non-authorizing Task11 record; independently review that remote source; then replace exactly that one tracked record in
+a sole-parent evidence child with raw Git status `M`. Optional
 root3 bookkeeping is a separate later docs-only child and is never packet provenance. Only after that separation may a
 local read-only builder emit canonical packet bytes containing both the executable pushed pair and evidence-only Task11
 review pair into an owner-controlled staging directory outside the Git checkout. A fresh independent packet review fixes
@@ -256,9 +257,11 @@ binding and clean-source evidence; `source_manifest_digest` equals the clean-sou
 `docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json:digest` read only from
 `task11_review_tree_oid`, never from `pushed_tree_oid` or the worktree. Production first requires
 `task11_review_commit_oid^{tree}=task11_review_tree_oid`, exactly one review-commit parent equal to
-`pushed_commit_oid`, and `pushed_commit_oid^{tree}=pushed_tree_oid`. The parent-to-review diff must contain exactly that
-one added record path and no other changed path; source, runtime, prior evidence, artifacts, root3, starter-pack and
-benchmark drift all reject. The exact
+`pushed_commit_oid`, and `pushed_commit_oid^{tree}=pushed_tree_oid`. The parent-to-review raw diff must contain exactly
+that one path with status `M`; the path is an exact `100644` regular blob in both trees and its raw bytes, blob OID and
+canonical digest all differ. Only the fresh child record is validated below; the parent record is never current
+authority. Status `A`, `D`, `R` or `C`, type/mode change, unchanged bytes, or any additional path rejects; source,
+runtime, prior evidence, artifacts, root3, starter-pack and benchmark drift all reject. The exact
 `stage_d_e4_remote_source_review_v1`, version 1, has only:
 
 ```text
@@ -1145,8 +1148,9 @@ owner-controlled roots.
 3. Implement the successor locally; require fresh implementation review `0/0/0`.
 4. Rebuild Task8.8 from the reviewed successor tree, including every changed protocol owner.
 5. Rebuild Task9 freezes/selectors and Task10 clean-source evidence from the new baseline.
-6. Push the newly reviewed source exactly once under a fresh Task11 authorization and remote review; commit exactly the
-   one remote-review record as its sole-parent evidence child. Any root3 bookkeeping is a separate later child.
+6. Push the newly reviewed source exactly once under a fresh Task11 authorization and remote review; replace its stale
+   historical record with the fresh record as a sole-parent, exact-one-path status-`M` evidence child. Any root3
+   bookkeeping is a separate later child.
 7. Build a non-secret exact Task12 packet outside the Git checkout from the executable pushed pair, evidence-child review
    pair and stable read-only host facts; require fresh packet review and fix its bytes/digest.
 8. Under a separate Task12 external-action authorization, install those exact bytes at the fixed-root sidecar and the
