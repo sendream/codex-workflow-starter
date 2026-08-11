@@ -538,6 +538,7 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
 
 **Files:**
 
+- Modify: `tools/ghb_phase1b/authority_deployment.py`
 - Modify: `tools/ghb_phase1b/execution_ledger.py`
 - Modify: `tools/ghb_phase1b/authorization.py`
 - Modify: `tools/ghb_phase1b/live_boundary.py`
@@ -557,6 +558,10 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
   `commit_attempt→commit_attempt`, `recover_orphan_attempt→recover_orphan_attempt`,
   `close_execution_phase→close_execution_phase`, `handoff_canary_to_screen→handoff_canary_to_screen`, and
   `open_execution_phase→open_execution_phase`.
+- Task 3 intentionally creates this sole transaction owner in `authority_deployment.py` with an initial-release-only
+  gate. Task 4 therefore extends that same owner for the seven continuation transition kinds and marker durability;
+  callers in `execution_ledger.py` may not duplicate the candidate, Authority or publication transaction. The Task 4
+  exact scope is eleven paths, while the cumulative Task12P ceiling remains the same exact 8 production/9 tests.
 - Exact real production entries are:
 
   ```python
@@ -723,7 +728,7 @@ fail before downstream effects on every stale/unavailable/drift mutation.
 - [ ] **Step 6: Commit Task 4**
 
 ```bash
-git add -- tools/ghb_phase1b/execution_ledger.py tools/ghb_phase1b/authorization.py \
+git add -- tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/execution_ledger.py tools/ghb_phase1b/authorization.py \
   tools/ghb_phase1b/live_boundary.py tools/ghb_phase1b/coordinator.py \
   tools/ghb_phase1b/tests/test_execution_ledger.py tools/ghb_phase1b/tests/test_authorization.py \
   tools/ghb_phase1b/tests/test_live_boundary.py tools/ghb_phase1b/tests/test_coordinator.py \

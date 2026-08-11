@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current phase：successor plan through `e5c9e13` fresh PASS `0/0/0`；Task12P Task 1 local-only TDD next
+- Lifecycle state：`plan-only`
+- Current phase：Tasks 1–3 complete-reviewed；Task4 sole-owner path scope repair/review，runtime paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`reviewed Tasks 1–5 local-source-only / external-task12–15-host-authority-model-live-actions=0`
+- Authorization：`docs-repair-only / Task4-runtime-paused / all-external-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：Task 1 pre-edit P01/P04 RED→minimal GREEN→fresh task review
+- Next Action：commit/review exact-four Task4 scope repair；PASS后恢复saved candidate
 
 ## Round 2 fix state
 
@@ -150,17 +150,17 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | execute reviewed Task12P Tasks 1–5 local TDD；Task 1 is next |
+| Mode | plan-only |
+| Current operation | close Task4 exact-scope omission and independently rereview |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | successor design `8322174f` PASS + executable plan fix2 `e5c9e13` fresh PASS `0/0/0` |
-| Allowed write scope | reviewed successor plan exact Tasks 1–5 production/tests + root three + ignored SDD reports |
+| Write authorization | none |
+| Authorization source | Tasks 1–3 reviewed + Task4 valid RED exposing owner path omission；docs fix only |
+| Allowed write scope | not-needed |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-当前仅授权reviewed local source TDD；不授权external Task12–15、push、host、real Authority、socket、sudo或live。
+当前仅授权docs scope repair；Task4 runtime与全部external动作暂停。
 
 ## Reviewer Start Authority
 
@@ -168,12 +168,12 @@
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | 用户要求相关角色无上下文独立审查，PASS可代替逐项授权 |
-| Run ID | `20260811-stage-d-e4-dual-ledger-v2-plan-review` |
+| Run ID | `20260811-stage-d-e4-task4-scope-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after executable-plan fix2 disposition |
+| Expires | consumed after exact Task4 scope repair disposition |
 
 ## Isolated Reviewer
 
@@ -181,7 +181,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | successor runtime required an exact independently reviewed executable plan |
+| Reason | Task4 valid RED proved the sole transaction owner path was omitted from its exact scope |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
 | Start required | no |
@@ -202,15 +202,15 @@
 | Durable review summary | not-created |
 | Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
-| Fallback | none |
+| Verdict | incomplete |
+| Disposition | deferred |
+| Fallback | keep saved candidate paused until exact docs review |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 executable-plan reviewer | task-authorized | exact fix2 `e5c9e13` fresh/scoped | interfaces/test seams/RED order；main Codex accepts PASS and authorizes local TDD | pass `0/0/0` | accepted | none；external remains blocked |
+| Task12 Task4 scope reviewer | task-authorized | exact docs repair pending | sole-owner path/exact11/cumulative8+9；main Codex disposition pending | incomplete | deferred | F182；runtime paused |
 
 ## Historical review summary
 

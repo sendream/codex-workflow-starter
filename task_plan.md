@@ -12,21 +12,23 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current gate：successor design `8322174f`与executable plan through `e5c9e13`均fresh review PASS `0/0/0`
-- Authorization：`Task12P Tasks 1–5 local-only TDD authorized / external Task12–15 and all host-authority-model actions=0`
+- Lifecycle state：`plan-only`
+- Current gate：Tasks 1–3 complete-reviewed；Task 4 RED证明transaction owner路径漏出exact10，docs-only scope amendment review pending
+- Authorization：`Task4 runtime paused / only successor-plan+root3 scope repair / all external actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：执行Task12P Task 1 pre-edit RED→minimal GREEN→fresh task review；只在Tasks 1–5 source review完成后重建Task8.8–11
+- Next transition：review exact-four docs scope repair；`0/0/0`后恢复已保存Task4 candidate并继续RED→GREEN
 
 ## Current design decisions
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
   Task8.8–11 chain. First plan review found `0/3/0`; fix2 `e5c9e13` fresh review PASS `0/0/0` and authorizes local-only
-  Tasks 1–5 TDD. The amendment locks no-argument fixed-root pin/provider, real
+  Tasks 1–5 TDD. Tasks 1–3 are complete-reviewed. Task 4's valid transition RED proved its Task3-owned
+  `authority_deployment.py` transaction owner must be the eleventh Task 4 path; this does not expand the cumulative
+  exact 8-production/9-test ceiling. The amendment locks no-argument fixed-root pin/provider, real
   live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
   and true pre-edit P01–P08 RED；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
   不是调用方向。Exact ceiling remains 8 production/9 tests.
@@ -174,9 +176,9 @@
 
 ## Current Scope
 
-- In scope：reviewed successor plan Tasks 1–5 exact 8-production/9-test ceiling、root three与ignored SDD reports。
+- In scope：successor plan + root3 exact-four Task4 scope repair；saved candidate remains paused and recoverable。
 - Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
-- Selected work：Task 1 exact five paths，先取得P01/P04真实nonzero RED，再做closed packet/fixed root/Git inputs/full-v2 minimal GREEN与fresh review。
+- Selected work：add existing Task3 owner `authority_deployment.py` to Task4 exact scope/commit command；keep cumulative exact8/9 unchanged。
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
