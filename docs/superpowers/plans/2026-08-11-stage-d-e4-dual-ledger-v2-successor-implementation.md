@@ -904,15 +904,19 @@ assert {path for path in changed if path.startswith('tools/ghb_phase1b/')} == pr
 assert {path for path in changed if any(path == prefix or path.startswith(prefix + '/') for prefix in protected_prefixes)} == successor_docs
 for prefix in protected_prefixes:
     subprocess.run(['git', 'diff', '--quiet', scope_base, final_source, '--', prefix], check=True)
+subprocess.run(['git', 'merge-base', '--is-ancestor', scope_base, final_source], check=True)
 parents = output('git', 'show', '-s', '--format=%P', final_source).split()
 if parents != [scope_base]:
     assert os.environ.get('TASK12P_SCOPE_EXCEPTION') == 'named-existing-path-red-reviewed-runtime-fix'
     commits = output('git', 'rev-list', '--reverse', f'{scope_base}..{final_source}').splitlines()
     assert commits
+    previous = scope_base
     for commit in commits:
-        assert len(output('git', 'show', '-s', '--format=%P', commit).split()) == 1
+        assert output('git', 'show', '-s', '--format=%P', commit).split() == [previous]
         commit_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', commit).splitlines())
         assert commit_paths and commit_paths <= production | tests | root, sorted(commit_paths - (production | tests | root))
+        previous = commit
+    assert previous == final_source
 print('Task12P dual-base exact scope PASS')
 PY
 ```
@@ -962,6 +966,7 @@ and Critical/High/Medium `0/0/0` before Task8.8 refreeze or any external action.
 |---|---|---|---|---|
 | Task4 final completion | `97a723723c1f8ca9686ce97037794438562d52c0` / `1292cd50b5b47f3e9e286715664b2750deefca91` | fresh Spec/Quality PASS; C/H/M `0/0/0` | Task4 complete-reviewed; external actions remain blocked/0 | docs-only Task5 scope repair |
 | Task5 scope repair candidate | current docs-only repair; identity intentionally supplied after review as `TASK12P_SCOPE_BASE_COMMIT/TREE` | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 scope repair fix round1 | explicit scope-base-to-final ancestry and contiguous-parent exception chain | review-pending | read-only; does not authorize Task5 execution | fresh no-context review required |
 
 ## Final Self-Review Checklist
 
