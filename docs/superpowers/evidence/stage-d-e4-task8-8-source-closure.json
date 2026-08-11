@@ -37,18 +37,18 @@
       },
       {
         "path": "tools/ghb_phase1b/authorization.py",
-        "size": 46082,
-        "sha256": "sha256:46ce724098d7ae2292505ad108b0af0c50739e85ef6a5fe6fe9ae7b6d329ba0a"
+        "size": 46315,
+        "sha256": "sha256:0f5d3e6cfaf742c6a843c251cf2606ec39cacbcb21f749d268b9600af4e632b7"
       },
       {
         "path": "tools/ghb_phase1b/live_boundary.py",
-        "size": 44195,
-        "sha256": "sha256:f260e1da6ddae1fdf813f2bd6606273aa1b38aec6309c17fb316245c49ba82e8"
+        "size": 44971,
+        "sha256": "sha256:867dfd0496e42e5361175691f017224a567b4d097bec2bad1d57874544294c8c"
       },
       {
         "path": "tools/ghb_phase1b/coordinator.py",
-        "size": 44287,
-        "sha256": "sha256:c65e70024567044c674e5caf7f29f9cece896f79ca9b3fc792573707ed41e039"
+        "size": 44810,
+        "sha256": "sha256:7bdc586fad8aad2b60639053f86ade1a07f3ba65a2de4a540f4e0fe1e2748079"
       },
       {
         "path": "tools/ghb_phase1b/adapter.py",
@@ -62,7 +62,7 @@
       }
     ]
   },
-  "protocol_closure_digest": "sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f",
+  "protocol_closure_digest": "sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571",
   "immutable_owner_paths": [
     "tools/ghb_phase1b/external_execution_lock.py",
     "tools/ghb_phase1b/execution_ledger.py",

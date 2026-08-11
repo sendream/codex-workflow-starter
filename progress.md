@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：reopened Task8.7R exact `f67e6eff`/`29bd7586` complete-reviewed Spec/Quality PASS `0/0/0`；Task8.8 exact root-three-only docs scope-base candidate review pending
+- Current phase：Task8.8 scope base `2b627061`/`9fcb07f` fresh Spec/Plan PASS `0/0/0`；exact-five closure rebuild candidate review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.7r-complete-reviewed=true / task8.8-scope-base-candidate=true / task8.8-scope-base-review-pending=true / task8.8-runtime-artifact-authorized=false / task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/spec/starter/benchmark changes：none；current docs-only candidate changes tracked root three only and does not start Task8.8 runtime/tests/artifact
+- Authorization：`task8.8-scope-base-reviewed=true / task8.8-exact-five-candidate=true / task8.8-implementation-review-pending=true / task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/spec/starter/benchmark changes：production/spec/starter/benchmark zero；tracked changes exact `test_frozen_inputs.py` + closure artifact + root three
 - Provider/model calls：0
-- Next Action：以exact parent `f67e6effc18b186466cff02e279a14bed09aeaa8`提交root3-only candidate并强制停止；postcommit identity只写ignored rebuild report；fresh no-context exact-commit Spec/Plan `0/0/0`显式授权前Task8.8 runtime/artifact与所有later/external/model保持blocked/0
+- Next Action：完成brief gates，以exact subject提交、postcommit identity只写ignored v3 report并强制停止；fresh no-context implementation review `0/0/0`前Task9/later/external/model保持blocked/0
 
 ## Round 2 fix state
 
@@ -128,15 +128,17 @@
   `183/3F+112E`。Independent verdict `FAIL 1/2/0` reopened Task8.7R；production/artifacts/external actions stayed zero。
 - Reopened Task8.7R implementation/fix exact `f67e6effc18b186466cff02e279a14bed09aeaa8` / tree
   `29bd75868f30f361584d9e186d8f30e3a5518ffe` received fresh no-context Spec/Quality PASS、C/H/M=`0/0/0`；
-  findings none；fixed implementation report/package SHA-256 `aa7e2233…b035` / `92c48092…778`；Task8.8
-  scope-base preparation is next while runtime/artifact/later/external remain blocked/0.
+  findings none；fixed implementation report/package SHA-256 `aa7e2233…b035` / `92c48092…778`。
+- Task8.8 scope base `2b627061`/`9fcb07f` fresh Spec/Plan PASS `0/0/0`；fixed report/package SHA-256
+  `9fac1be6…9410` / `0a62bfb9…fdc`。Current TDD RED 32/2F/skip1 only stale artifact；new exact-six artifact
+  digest `sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571`；named oracle PASS，default5 locked。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：历史证据保留；Task8.7R complete-reviewed；Task8.8 docs-only scope-base candidate review pending，runtime/artifact unauthorized。
-- Task8.7R：exact `f67e6ef`/`29bd758`是唯一future Task8.8 raw Git-object source；older Task8.7R、replacement Task8.8 `bc6689c`/`dcd81def`与scope base `83bedc4`/`7ab3b914`均truthful historical/non-authorizing；Task8.8 runtime、new Task9 scope/runtime与Task10–15顺序阻塞。
+- e4：历史证据保留；Task8.8 exact-five local candidate完成RED→GREEN，fresh implementation review pending。
+- Task8.8：raw source exact `f67e6ef`/`29bd758`；direct parent exact `2b627061`/`9fcb07f`；older Task8.7R/8.8/9-scope identities historical/non-authorizing；new Task9 scope/runtime与Task10–15顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -146,29 +148,29 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task8.8 exact root-three-only docs scope-base preparation；runtime/artifact start waits for this candidate exact commit/tree fresh `0/0/0` review |
+| Current operation | Task8.8 exact-five closure rebuild and local gates；implementation review pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | explicit controller brief consuming fixed fresh no-context Task8.7R implementation review for exact `f67e6ef`/`29bd758`; packages `aa7e2233…b035` / `92c48092…778` |
-| Allowed write scope | current candidate exact tracked root three only；postcommit identity only in ignored `task-8.8-rebuild-scope-base-report.md` |
-| Prohibited actions | active plan/spec/review evidence、runtime/tests、Task8.8 artifact/RED replay、Task9/10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | Task8.8 v3 brief + reviewed scope base exact `2b627061`/`9fcb07f`; fixed report/package `9fac…9410` / `0a62…fdc` |
+| Allowed write scope | exact default five；postcommit identity only in ignored `task-8.8-rebuild-v3-report.md` |
+| Prohibited actions | `frozen_inputs.py`、active spec/review evidence、Task9/10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task8.8 root3-only docs scope-base candidate；Task8.8 runtime/artifact在candidate fresh exact-commit `0/0/0` review显式授权default5/conditional6前不得开始，且不扩展到Task9/10+或external/model action。
+本边界只授权Task8.8 exact-five local rebuild与gates；不扩展到Task9/10+或external/model action。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | controller brief requires one fresh no-context exact-commit review of this Task8.8 scope-base candidate before local rebuild |
-| Run ID | `20260811-stage-d-task8-8-rebuild-scope-base-review` |
+| Authority source | v3 brief requires one fresh no-context exact-commit implementation review after candidate commit |
+| Run ID | `20260811-stage-d-task8-8-rebuild-v3-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | after one exact candidate commit/tree Spec/Plan review disposition |
+| Expires | after one exact candidate commit/tree Spec/Quality review disposition |
 
 ## Isolated Reviewer
 
@@ -176,9 +178,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | Task8.8 implementation cannot start until this exact docs-only candidate receives fresh no-context `0/0/0` review |
+| Reason | Task9 scope base cannot start until this exact Task8.8 candidate receives fresh no-context `0/0/0` review |
 | Authorization scope | task |
-| Authorization source | current docs-only scope-base boundary |
+| Authorization source | current Task8.8 v3 candidate boundary |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -187,7 +189,7 @@
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact root-three candidate diff plus fixed read-only inputs；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit exact-five candidate diff plus fixed read-only inputs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
@@ -195,17 +197,17 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `f67e6ef`；exact root3-only scope；reviewed raw source identity；default5/conditional6 authorization wording；Task8.8 runtime and later/external/model blocked/0 |
+| Review focus | exact parent `2b627061`；exact-five scope；raw source/closure/schema/order/identity/TDD/gates；Task9/later/external/model blocked/0 |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
-| Fallback | controller keeps Task8.8 implementation blocked and starts the exact postcommit reviewer |
+| Fallback | controller keeps Task9/later blocked and starts the exact postcommit reviewer |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task8.7R implementation reviewer | assessment-only | fixed report/package `aa7e2233…b035` / `92c48092…778` for exact `f67e6ef`/`29bd758` | cumulative selector compatibility implementation and fix；LIVE=e3；blocked boundaries | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | Task8.8 scope-base exact-commit review pending；later/external/model blocked/0 |
+| Fresh Task8.7R implementation reviewer | assessment-only | fixed report/package `aa7e2233…b035` / `92c48092…778` for exact `f67e6ef`/`29bd758` | cumulative selector compatibility implementation and fix；LIVE=e3；blocked boundaries | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | Task8.8 implementation review pending；Task9/later/external/model blocked/0 |
 
 ## Historical review summary
 
@@ -285,7 +287,7 @@
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | HISTORICAL REVIEW PASS / SUPERSEDED | old and replacement Task8.8 reviews remain truthful | BLOCKED | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | all existing baselines non-authorizing for future Task9 |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | EXACT-FIVE CANDIDATE | raw source exact `f67e6ef`/`29bd758`；digest `sha256:35d4…4571` | BLOCKED | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | fresh implementation review pending；does not authorize Task9 |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | IMPLEMENTATION COMPLETE-REVIEWED | exact `f67e6ef`/`29bd758` fresh Spec/Quality PASS `0/0/0` | PASS | fixed Task8.7R implementation report + cumulative review package | sole Task8.8 raw source；does not authorize runtime/artifact by itself |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | RECOVERY CHAIN BLOCKED | reopened Task8.7R→new Task8.8→new Task9 scope-base→Task9 scratch | BLOCKED | active plan/root diff | runtime/freeze/external not run |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
@@ -306,13 +308,14 @@
 - Replacement Task8.8 final local gates：exact-env frozen32(skip1)、named independent1、focused6、full809(skip2)、security47、literal11 raw `100644 blob`、8+3、historical rejection、nested mutation、recursive identity、LIVE=e3、production/forbidden diff0、traceability17/17/17、focused root validators、root-state与`--all` self-check全部PASS；side effects/actions=0。
 - Replacement Task8.8 independent review：exact `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`，Spec/Quality PASS、C/H/M=`0/0/0`、findings none；package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
 - Fresh Task9 selector conflict review：clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / `7ab3b9147b7751f5c64f933774a26758c05c95f2`；patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；Spec/Plan FAIL、C/H/M=`1/2/0`；production/artifacts/external actions=0。只授权本docs repair。
-- Fresh Task8.7R implementation review：exact `f67e6effc18b186466cff02e279a14bed09aeaa8` / `29bd75868f30f361584d9e186d8f30e3a5518ffe`；fixed implementation report/package SHA-256 `aa7e2233c2f44248ce7fd72516fdd680be0e4fe4cc38cdbb31c01b3bafb1b035` / `92c48092825a393472ffebd878e6d438fc5ebd3d77a5913790b42f08308fa778`；Spec/Quality PASS、C/H/M=`0/0/0`；findings none；only Task8.8 docs scope-base preparation follows.
+- Fresh Task8.7R implementation review：exact `f67e6ef`/`29bd758`；fixed report/package `aa7e2233…b035` / `92c48092…778`；Spec/Quality PASS、C/H/M=`0/0/0`。
+- Current Task8.8 v3：scope base exact `2b627061`/`9fcb07f` reviewed PASS `0/0/0`；RED 32/2F/skip1 only old artifact；GREEN exact-env32(skip1)+named1、full825(skip2)、security50、schema/raw/scope/compile/static/LIVE/side-effects、root-state与`--all` PASS；digest `sha256:35d4…4571`。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
-- Current artifacts：Task8.6、Task8.7、old Task8.7R/Task8.8/scope-base historical evidence；fresh Task9 patch/report仅ignored diagnostic evidence，不是input/seed/authority。
-- Current authority：Task8.7R complete-reviewed；Task8.8 docs-only scope-base candidate review pending，runtime/artifact unauthorized；Task9/10+及external/model/live actions blocked/0。
+- Current artifacts：Task8.8 v3 exact-six closure candidate from reviewed raw Git objects；older Task8.8/Task9 artifacts are historical/non-authorizing。
+- Current authority：Task8.8 exact-five candidate / implementation review pending；Task9/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：提交exact-parent `f67e6ef`的root3-only Task8.8 scope-base candidate，在ignored rebuild report记录commit/tree后强制停止；fresh no-context exact-commit `0/0/0`前不开始Task8.8 runtime/artifact。
+- Next transition：完成gates，以exact subject提交，在ignored v3 report记录commit/tree后强制停止；fresh exact-commit `0/0/0`前不建Task9 scope base。

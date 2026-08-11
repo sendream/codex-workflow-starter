@@ -53,10 +53,13 @@ _BASELINE_SELECTOR_PATHS = (
     "tools/ghb_phase1b/live_boundary.py",
     "tools/ghb_phase1b/coordinator.py",
 )
-_TASK8_7R_REVIEWED_COMMIT = "9e552f68d8bf192b6200a5ac181b6b2c79894a0d"
-_TASK8_7R_REVIEWED_TREE = "c8138802fb7a9c82eb8befee6bd461d0c507c6b5"
+_TASK8_7R_REVIEWED_COMMIT = "f67e6effc18b186466cff02e279a14bed09aeaa8"
+_TASK8_7R_REVIEWED_TREE = "29bd75868f30f361584d9e186d8f30e3a5518ffe"
 _TASK8_6_HISTORICAL_COMMIT = "e8356e56d0abd83c9d1a20c6801282117af14e67"
 _TASK8_7_OLD_REVIEWED_COMMIT = "8a125c1cd05f923e41d35efe6bb7bb2eb50fca23"
+_TASK8_7R_HISTORICAL_REVIEWED_COMMIT = (
+    "9e552f68d8bf192b6200a5ac181b6b2c79894a0d"
+)
 _TASK8_8_OLD_REVIEWED_COMMIT = "d6194a0d516d7261587b88bd7a5550657daceb87"
 _TASK8_8_ARTIFACT_FIELDS = (
     "record_type",
@@ -1200,6 +1203,10 @@ class Task88ProtocolClosureTests(unittest.TestCase):
         rejected_baselines = (
             ("historical Task8.6 baseline", _TASK8_6_HISTORICAL_COMMIT),
             ("old Task8.7 baseline", _TASK8_7_OLD_REVIEWED_COMMIT),
+            (
+                "historical Task8.7R baseline",
+                _TASK8_7R_HISTORICAL_REVIEWED_COMMIT,
+            ),
             ("old Task8.8 baseline", _TASK8_8_OLD_REVIEWED_COMMIT),
         )
         for name, commit_oid in rejected_baselines:
