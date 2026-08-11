@@ -17,6 +17,48 @@ OTHER_DIGEST = "sha256:" + "b" * 64
 
 
 class ExecutionLedgerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.effects = type(
+            "Effects",
+            (),
+            {
+                "authority": 0,
+                "socket": 0,
+                "adapter": 0,
+                "process": 0,
+                "provider": 0,
+                "network": 0,
+                "model": 0,
+                "all_zero": lambda value: not any(vars(value).values()),
+            },
+        )()
+        self.literal_canary_header = {
+            "experiment_generation": E4,
+            "authorization_phase": "canary",
+            "schedule_slots": ["canary-001"],
+            "schedule_digest": DIGEST,
+        }
+        self.literal_screen_header = {
+            "experiment_generation": E4,
+            "authorization_phase": "screen",
+            "schedule_slots": ["screen-001"],
+            "schedule_digest": OTHER_DIGEST,
+        }
+
+    def test_dual_ledger_helpers_construct_exact_initial_pair_without_effects(self) -> None:
+        execution_ledger = self._module()
+        build = getattr(execution_ledger, "_build_dormant_e4_dual_ledgers", None)
+        derive = getattr(execution_ledger, "_derive_e4_dual_ledger_after_images", None)
+        self.assertTrue(callable(build))
+        self.assertTrue(callable(derive))
+        before = build(canary_header=self.literal_canary_header,
+                       screen_header=self.literal_screen_header)
+        after = derive(before=before, transition_kind="initial-release")
+        self.assertEqual(after["screen_raw_bytes"], before["screen_raw_bytes"])
+        self.assertEqual(after["canary_state"]["phase_state"], "open")
+        self.assertEqual(after["screen_state"]["phase_state"], "unopened")
+        self.assertTrue(self.effects.all_zero())
+
     def test_new_e4_ledger_ignores_caller_permit_and_generic_first_reservation_is_inert(self) -> None:
         ledger = self._module()
         with tempfile.TemporaryDirectory() as raw:

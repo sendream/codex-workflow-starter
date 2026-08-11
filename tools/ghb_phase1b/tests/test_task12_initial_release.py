@@ -1,0 +1,591 @@
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+import os
+import stat
+import tempfile
+import unittest
+import unicodedata
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Mapping, get_type_hints
+from unittest import mock
+
+from tools.ghb_phase1b import authority_deployment, execution_ledger
+from tools.ghb_phase1b.authority_deployment import AuthorityDeploymentError
+
+
+PACKET_FIELDS = (
+    "approved_fixed_root",
+    "authority_contract_digest",
+    "authority_socket_path",
+    "expected_authority_peer_gid",
+    "expected_authority_peer_uid",
+    "freeze_commit_oid",
+    "freeze_tree_oid",
+    "host_binding_digest",
+    "lock_before_revision",
+    "lock_before_self_digest",
+    "pushed_commit_oid",
+    "pushed_tree_oid",
+    "record_type",
+    "repository_gid",
+    "repository_uid",
+    "runtime_digest",
+    "schema_version",
+    "self_digest",
+    "source_digest",
+    "task10_binding_digest",
+    "task11_review_digest",
+    "task9_canary_header_file_digest",
+    "task9_screen_header_file_digest",
+    "task9_screen_schedule_file_digest",
+    "task9_source_freeze_file_digest",
+)
+
+ACTIVE_STATE_V2_FIELDS = (
+    "attempt_ordinal",
+    "authority_uid",
+    "canary_conservative_model_call_count",
+    "canary_finalized",
+    "canary_ledger_head_self_digest",
+    "canary_ledger_header_digest",
+    "canary_ledger_revision",
+    "canary_ledger_self_digest",
+    "canary_model_call_cap",
+    "canary_phase_state",
+    "canary_schedule_digest",
+    "current_external_monotonic_head",
+    "evidence_root_digest",
+    "experiment_generation",
+    "first_reservation_intent_digest",
+    "generation_call_count_before_phase",
+    "generation_model_call_cap",
+    "issue_event_digest",
+    "lock_after_revision",
+    "lock_after_self_digest",
+    "lock_before_revision",
+    "lock_before_self_digest",
+    "permit_consume_marker_self_digest",
+    "permit_digest",
+    "previous_external_monotonic_head",
+    "publication_status",
+    "receipt_digest",
+    "record_type",
+    "runtime_commit",
+    "runtime_digest",
+    "schema_version",
+    "screen_conservative_model_call_count",
+    "screen_ledger_head_self_digest",
+    "screen_ledger_header_digest",
+    "screen_ledger_revision",
+    "screen_ledger_self_digest",
+    "screen_model_call_cap",
+    "screen_phase_state",
+    "screen_schedule_digest",
+    "selected_phase",
+    "self_digest",
+    "source_digest",
+    "state_revision",
+    "test_only",
+    "transition_core_digest",
+    "transition_kind",
+)
+
+CORE_FIELDS = (
+    "active_state_before_bytes_digest",
+    "canary_head_before_bytes_digest",
+    "canary_header_before_bytes_digest",
+    "canary_history_before_bytes_digest",
+    "canary_snapshot_before_bytes_digest",
+    "first_reservation_intent_bytes_digest",
+    "fixed_root_binding_digest",
+    "lock_before_bytes_digest",
+    "permit_envelope_bytes_digest",
+    "proposed_after_business",
+    "record_type",
+    "schema_version",
+    "screen_head_before_bytes_digest",
+    "screen_header_before_bytes_digest",
+    "screen_history_before_bytes_digest",
+    "screen_snapshot_before_bytes_digest",
+    "task12_packet_digest",
+    "test_only",
+    "transition_kind",
+)
+
+BUSINESS_FIELDS = (
+    "attempt_ordinal",
+    "canary_conservative_model_call_count",
+    "canary_finalized",
+    "canary_ledger_header_digest",
+    "canary_ledger_revision",
+    "canary_model_call_cap",
+    "canary_phase_state",
+    "canary_schedule_digest",
+    "evidence_root_digest",
+    "experiment_generation",
+    "first_reservation_intent_digest",
+    "generation_call_count_before_phase",
+    "generation_model_call_cap",
+    "issue_event_digest",
+    "lock_after_revision",
+    "permit_consume_marker_self_digest",
+    "permit_digest",
+    "receipt_digest",
+    "runtime_commit",
+    "runtime_digest",
+    "screen_conservative_model_call_count",
+    "screen_ledger_header_digest",
+    "screen_ledger_revision",
+    "screen_model_call_cap",
+    "screen_phase_state",
+    "screen_schedule_digest",
+    "selected_phase",
+    "source_digest",
+    "state_revision",
+    "transition_kind",
+)
+
+CANDIDATE_FIELDS = (
+    "active_state_before_bytes_digest",
+    "authority_prepare_record_digest",
+    "canary_head_before_bytes_digest",
+    "canary_header_before_bytes_digest",
+    "canary_history_before_bytes_digest",
+    "canary_snapshot_before_bytes_digest",
+    "candidate_digest",
+    "core_digest",
+    "expected_previous_head",
+    "final_active_state",
+    "final_active_state_bytes_digest",
+    "final_active_state_self_digest",
+    "final_canary_head",
+    "final_canary_head_bytes_digest",
+    "final_canary_head_self_digest",
+    "final_canary_header",
+    "final_canary_header_bytes_digest",
+    "final_canary_history_bytes_digest",
+    "final_canary_snapshot",
+    "final_canary_snapshot_bytes_digest",
+    "final_canary_snapshot_self_digest",
+    "final_lock",
+    "final_lock_bytes_digest",
+    "final_lock_self_digest",
+    "final_permit_consume_marker_bytes_digest",
+    "final_screen_head",
+    "final_screen_head_bytes_digest",
+    "final_screen_head_self_digest",
+    "final_screen_header",
+    "final_screen_header_bytes_digest",
+    "final_screen_history_bytes_digest",
+    "final_screen_snapshot",
+    "final_screen_snapshot_bytes_digest",
+    "final_screen_snapshot_self_digest",
+    "first_reservation_intent_bytes_digest",
+    "fixed_root_binding_digest",
+    "lock_before_bytes_digest",
+    "permit_envelope_bytes_digest",
+    "prepare_token_digest",
+    "record_type",
+    "reserved_next_head",
+    "schema_version",
+    "screen_head_before_bytes_digest",
+    "screen_header_before_bytes_digest",
+    "screen_history_before_bytes_digest",
+    "screen_snapshot_before_bytes_digest",
+    "task12_packet_digest",
+    "test_only",
+    "transition_kind",
+)
+
+JOURNAL_FIELDS = (
+    "authority_expected_previous_head",
+    "authority_prepare_record_digest",
+    "authority_prepare_token_digest",
+    "authority_reserved_next_head",
+    "candidate_digest",
+    "core_digest",
+    "fixed_root_binding_digest",
+    "journal_state",
+    "prepare_attempted",
+    "publication_bitmap",
+    "record_type",
+    "schema_version",
+    "self_digest",
+    "task12_packet_digest",
+    "transition_kind",
+)
+
+RESULT_FIELDS = (
+    "active_state_self_digest",
+    "authority_uid",
+    "canary_conservative_model_call_count",
+    "canary_ledger_head_self_digest",
+    "canary_ledger_self_digest",
+    "candidate_digest",
+    "current_external_monotonic_head",
+    "fixed_root_binding_digest",
+    "previous_external_monotonic_head",
+    "publication_status",
+    "record_type",
+    "schema_version",
+    "screen_conservative_model_call_count",
+    "screen_ledger_head_self_digest",
+    "screen_ledger_self_digest",
+    "self_digest",
+    "task12_packet_digest",
+)
+
+VERIFICATION_FIELDS = (
+    "active_state_self_digest",
+    "authority_uid",
+    "canary_conservative_model_call_count",
+    "canary_ledger_head_self_digest",
+    "canary_ledger_self_digest",
+    "current_external_monotonic_head",
+    "fixed_root_binding_digest",
+    "publication_status",
+    "record_type",
+    "schema_version",
+    "screen_conservative_model_call_count",
+    "screen_ledger_head_self_digest",
+    "screen_ledger_self_digest",
+    "selected_phase",
+    "self_digest",
+    "task12_packet_digest",
+    "transition_core_digest",
+    "verified",
+)
+
+
+class _Effects:
+    def __init__(self) -> None:
+        self.authority = 0
+        self.socket = 0
+        self.adapter = 0
+        self.process = 0
+        self.provider = 0
+        self.network = 0
+        self.model = 0
+
+    def all_zero(self) -> bool:
+        return not any(vars(self).values())
+
+
+def _canonical(value: object) -> bytes:
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _self_digest(value: Mapping[str, object]) -> str:
+    body = dict(value)
+    body.pop("self_digest", None)
+    return "sha256:" + hashlib.sha256(_canonical(body)).hexdigest()
+
+
+class Task12InitialReleaseTests(unittest.TestCase):
+    def packet_root_git_artifact_mutations(self):
+        names = (
+            "unknown_field", "missing_field", "bool_as_int", "float_value",
+            "subclass_value", "non_nfc", "noncanonical_bytes", "self_digest_drift",
+            "pushed_commit_tree_mismatch", "freeze_commit_tree_mismatch",
+            "task9_byte_digest_drift", "authority_contract_digest_drift", "alternate_path",
+            "pin_path_drift", "pin_owner_drift", "pin_group_drift", "pin_mode_drift",
+            "pin_link_drift", "pin_newline_drift", "root_path_drift", "root_device_drift",
+            "root_inode_drift", "root_owner_drift", "root_group_drift", "root_mode_drift",
+            "root_link_drift", "root_symlink_drift", "authority_packet_pin_absent",
+            "authority_packet_pin_different",
+        )
+        for name in names:
+            def mutate(context: dict[str, object], *, _name: str = name) -> None:
+                context["mutation"] = _name
+            mutate.__name__ = name
+            yield mutate
+
+    def invoke_local_release(self, *, mutate, effects: _Effects) -> dict[str, object]:
+        del effects
+        digest = lambda payload: "sha256:" + hashlib.sha256(payload).hexdigest()
+        task9_paths = (
+            "docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json",
+            "docs/superpowers/evidence/stage-d-e4-task9-screen-schedule-freeze.json",
+            "docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json",
+            "docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json",
+        )
+        blobs = {
+            path: _canonical({"record_type": f"fixture-{index}", "schema_version": 1})
+            for index, path in enumerate(task9_paths, 1)
+        }
+        contract_body = {
+            "record_type": "stage-d-authority-deployment-contract-v1", "schema_version": 1,
+            "authority_id": "ghb-completion-authority-v1",
+            "algorithm": "external-hmac-sha256-v1",
+            "socket_path": "/run/ghb-stage-d/completion-authority.sock",
+            "ledger_path": "/var/lib/ghb-stage-d/completion-authority/ledger.jsonl",
+            "key_id_path": "/etc/ghb-stage-d/completion-authority.key-id",
+            "service_uid_path": "/etc/ghb-stage-d/completion-authority.service.uid",
+            "service_gid_path": "/etc/ghb-stage-d/completion-authority.service.gid",
+            "client_uid_path": "/etc/ghb-stage-d/completion-authority.client.uid",
+            "client_gid_path": "/etc/ghb-stage-d/completion-authority.client.gid",
+            "socket_gid_path": "/etc/ghb-stage-d/completion-authority.socket-gid",
+            "service_uid": 2000, "service_gid": 2000, "client_uid": 1000,
+            "client_gid": 1000, "socket_access_gid": 1000, "socket_mode": "0660",
+            "key_id": "sha256:" + "a" * 64,
+            "ledger_record_type": "ghb-authority-ledger-event-v1",
+        }
+        with tempfile.TemporaryDirectory() as raw:
+            top = Path(raw)
+            fixed_root = top / "fixed-root"
+            authority_root = top / "authority"
+            pin_parent = top / "pin-parent"
+            fixed_root.mkdir(mode=0o700)
+            authority_root.mkdir(mode=0o700)
+            pin_parent.mkdir(mode=0o700)
+            pin = pin_parent / "e4-fixed-root"
+            pin.write_bytes((str(fixed_root) + "\n").encode("utf-8"))
+            pin.chmod(0o444)
+            packet: dict[str, object] = {
+                "approved_fixed_root": str(fixed_root),
+                "authority_contract_digest": digest(_canonical(contract_body)),
+                "authority_socket_path": "/run/ghb-stage-d/completion-authority.sock",
+                "expected_authority_peer_gid": 2000,
+                "expected_authority_peer_uid": 2000,
+                "freeze_commit_oid": "1" * 40,
+                "freeze_tree_oid": "2" * 40,
+                "host_binding_digest": "sha256:" + "3" * 64,
+                "lock_before_revision": 1,
+                "lock_before_self_digest": "sha256:" + "4" * 64,
+                "pushed_commit_oid": "5" * 40,
+                "pushed_tree_oid": "6" * 40,
+                "record_type": "stage_d_e4_task12_release_packet_v1",
+                "repository_gid": os.getgid(),
+                "repository_uid": os.getuid(),
+                "runtime_digest": "sha256:" + "7" * 64,
+                "schema_version": 1,
+                "self_digest": "",
+                "source_digest": "sha256:" + "8" * 64,
+                "task10_binding_digest": "sha256:" + "9" * 64,
+                "task11_review_digest": "sha256:" + "a" * 64,
+                "task9_canary_header_file_digest": digest(blobs[task9_paths[2]]),
+                "task9_screen_header_file_digest": digest(blobs[task9_paths[3]]),
+                "task9_screen_schedule_file_digest": digest(blobs[task9_paths[1]]),
+                "task9_source_freeze_file_digest": digest(blobs[task9_paths[0]]),
+            }
+            packet["self_digest"] = _self_digest(packet)
+            context: dict[str, object] = {"packet": packet, "mutation": ""}
+            mutate(context)
+            mutation = str(context["mutation"])
+            call_root = fixed_root
+            decoder_patch = mock.patch.object(
+                authority_deployment, "_decode_task12_packet", wraps=authority_deployment._decode_task12_packet
+            )
+            task9_constant_patch = mock.patch.object(
+                authority_deployment, "_TASK9_PATHS", task9_paths
+            )
+            root_stat_patch = mock.patch.object(
+                authority_deployment, "_stat_e4_root", wraps=authority_deployment._stat_e4_root
+            )
+            pin_uid = os.getuid()
+            pin_gid = os.getgid()
+            if mutation == "unknown_field":
+                packet["unknown"] = None
+            elif mutation == "missing_field":
+                packet.pop("task11_review_digest")
+            elif mutation == "bool_as_int":
+                packet["lock_before_revision"] = True
+            elif mutation == "float_value":
+                packet["lock_before_revision"] = 1.0
+            elif mutation == "subclass_value":
+                class _IntSubclass(int):
+                    pass
+                decoded = dict(packet, lock_before_revision=_IntSubclass(1))
+                decoder_patch = mock.patch.object(
+                    authority_deployment, "_decode_task12_packet", return_value=decoded
+                )
+            elif mutation == "non_nfc":
+                packet["approved_fixed_root"] = str(fixed_root) + "/e\u0301"
+            elif mutation == "self_digest_drift":
+                packet["self_digest"] = "sha256:" + "0" * 64
+            elif mutation == "pushed_commit_tree_mismatch":
+                packet["pushed_tree_oid"] = "7" * 40
+            elif mutation == "freeze_commit_tree_mismatch":
+                packet["freeze_tree_oid"] = "7" * 40
+            elif mutation == "task9_byte_digest_drift":
+                blobs[task9_paths[0]] += b" "
+            elif mutation == "authority_contract_digest_drift":
+                packet["authority_contract_digest"] = "sha256:" + "0" * 64
+            elif mutation == "alternate_path":
+                task9_constant_patch = mock.patch.object(
+                    authority_deployment, "_TASK9_PATHS", task9_paths[:-1] + ("alternate.json",)
+                )
+            elif mutation == "pin_path_drift":
+                pin.chmod(0o600)
+                pin.write_bytes((str(top / "other") + "\n").encode("utf-8"))
+                pin.chmod(0o444)
+            elif mutation == "pin_owner_drift":
+                pin_uid += 1
+            elif mutation == "pin_group_drift":
+                pin_gid += 1
+            elif mutation == "pin_mode_drift":
+                pin.chmod(0o644)
+            elif mutation == "pin_link_drift":
+                os.link(pin, pin_parent / "other-link")
+            elif mutation == "pin_newline_drift":
+                pin.chmod(0o600)
+                pin.write_bytes(str(fixed_root).encode("utf-8"))
+                pin.chmod(0o444)
+            elif mutation == "root_path_drift":
+                packet["approved_fixed_root"] = str(top / "other")
+            elif mutation in {"root_device_drift", "root_inode_drift"}:
+                held = fixed_root.stat()
+                changed = mock.Mock(
+                    st_mode=held.st_mode, st_uid=held.st_uid, st_gid=held.st_gid,
+                    st_nlink=held.st_nlink,
+                    st_dev=held.st_dev + (1 if mutation == "root_device_drift" else 0),
+                    st_ino=held.st_ino + (1 if mutation == "root_inode_drift" else 0),
+                )
+                root_stat_patch = mock.patch.object(
+                    authority_deployment, "_stat_e4_root", return_value=changed
+                )
+            elif mutation == "root_owner_drift":
+                packet["repository_uid"] = os.getuid() + 1
+            elif mutation == "root_group_drift":
+                packet["repository_gid"] = os.getgid() + 1
+            elif mutation == "root_mode_drift":
+                fixed_root.chmod(0o755)
+            elif mutation == "root_link_drift":
+                (fixed_root / "directory").mkdir()
+            elif mutation == "root_symlink_drift":
+                link = top / "fixed-root-link"
+                link.symlink_to(fixed_root, target_is_directory=True)
+                call_root = link
+                packet["approved_fixed_root"] = str(link)
+                pin.chmod(0o600)
+                pin.write_bytes((str(link) + "\n").encode("utf-8"))
+                pin.chmod(0o444)
+            if mutation != "self_digest_drift":
+                packet["self_digest"] = _self_digest(packet)
+            payload = _canonical(packet)
+            if mutation == "noncanonical_bytes":
+                payload = json.dumps(packet, sort_keys=True, indent=2).encode("utf-8")
+            sidecar = fixed_root / "task12-release-packet.json"
+            sidecar.write_bytes(payload)
+            sidecar.chmod(0o600)
+            authority = authority_deployment._TestCompletionAuthority(authority_root)
+            if mutation != "authority_packet_pin_absent":
+                authority.approved_task12_packet_digest = (
+                    "sha256:" + "f" * 64
+                    if mutation == "authority_packet_pin_different"
+                    else packet["self_digest"]
+                )
+            trees = {"1" * 40: "2" * 40, "5" * 40: "6" * 40}
+            with (
+                mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN", pin),
+                mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_UID", pin_uid),
+                mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_GID", pin_gid),
+                mock.patch.object(authority_deployment, "_E4_FIXED_ROOT_PIN_PARENT_MODE", 0o700),
+                mock.patch.object(authority_deployment, "_git_commit_tree_oid", side_effect=trees.__getitem__),
+                mock.patch.object(authority_deployment, "_git_blob_bytes", side_effect=lambda _oid, path: blobs[path]),
+                decoder_patch,
+                task9_constant_patch,
+                root_stat_patch,
+            ):
+                return authority_deployment._publish_e4_initial_release_for_test(
+                    fixed_root=call_root, authority=authority, allow_test_seam=True
+                )
+
+    def build_local_initial_state(self) -> dict[str, object]:
+        digest = lambda char: "sha256:" + char * 64
+        binding: dict[str, object] = {
+            "attempt_ordinal": None,
+            "authority_uid": os.getuid() + 1,
+            "canary_conservative_model_call_count": 0,
+            "canary_finalized": False,
+            "canary_ledger_head_self_digest": digest("1"),
+            "canary_ledger_header_digest": digest("2"),
+            "canary_ledger_revision": 2,
+            "canary_ledger_self_digest": digest("3"),
+            "canary_model_call_cap": 1,
+            "canary_phase_state": "open",
+            "canary_schedule_digest": digest("4"),
+            "current_external_monotonic_head": digest("5"),
+            "evidence_root_digest": None,
+            "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            "first_reservation_intent_digest": None,
+            "generation_call_count_before_phase": 0,
+            "generation_model_call_cap": 41,
+            "issue_event_digest": None,
+            "lock_after_revision": 2,
+            "lock_after_self_digest": digest("6"),
+            "lock_before_revision": 1,
+            "lock_before_self_digest": digest("7"),
+            "permit_consume_marker_self_digest": None,
+            "permit_digest": None,
+            "previous_external_monotonic_head": digest("8"),
+            "publication_status": "committed",
+            "receipt_digest": None,
+            "runtime_commit": "9" * 40,
+            "runtime_digest": digest("a"),
+            "screen_conservative_model_call_count": 0,
+            "screen_ledger_head_self_digest": digest("b"),
+            "screen_ledger_header_digest": digest("c"),
+            "screen_ledger_revision": 1,
+            "screen_ledger_self_digest": digest("d"),
+            "screen_model_call_cap": 40,
+            "screen_phase_state": "unopened",
+            "screen_schedule_digest": digest("e"),
+            "selected_phase": "canary",
+            "source_digest": digest("f"),
+            "state_revision": 2,
+            "test_only": False,
+            "transition_core_digest": digest("0"),
+            "transition_kind": "initial-release",
+        }
+        try:
+            return authority_deployment.build_e4_authority_execution_state_v2(binding=binding)
+        except AuthorityDeploymentError:
+            historical = {
+                "experiment_generation": binding["experiment_generation"],
+                "authorization_phase": "canary",
+                "ledger_namespace": "e4-canary",
+                "runtime_commit": binding["runtime_commit"],
+                "source_digest": binding["source_digest"],
+                "runtime_digest": binding["runtime_digest"],
+                "schedule_digest": binding["canary_schedule_digest"],
+                "ledger_header_digest": binding["canary_ledger_header_digest"],
+            }
+            return authority_deployment.build_e4_authority_execution_state_v2(
+                binding=historical
+            )
+
+    def test_packet_root_git_artifact_and_schema_matrix_fail_before_authority(self) -> None:
+        function = getattr(authority_deployment, "publish_e4_initial_release", None)
+        self.assertTrue(callable(function))
+        signature = inspect.signature(function)
+        self.assertEqual(tuple(signature.parameters), ("fixed_root",))
+        self.assertEqual(signature.parameters["fixed_root"].kind, inspect.Parameter.KEYWORD_ONLY)
+        self.assertEqual(get_type_hints(function),
+                         {"fixed_root": Path, "return": dict[str, object]})
+        effects = _Effects()
+        for mutate in self.packet_root_git_artifact_mutations():
+            with self.subTest(mutate=mutate.__name__):
+                with self.assertRaises(AuthorityDeploymentError):
+                    self.invoke_local_release(mutate=mutate, effects=effects)
+                self.assertTrue(effects.all_zero())
+
+    def test_active_state_v2_is_exact_46_and_initial_release_values_are_closed(self) -> None:
+        state = self.build_local_initial_state()
+        self.assertEqual(tuple(sorted(state)), ACTIVE_STATE_V2_FIELDS)
+        self.assertEqual(len(state), 46)
+        self.assertEqual((state["canary_conservative_model_call_count"],
+                          state["screen_conservative_model_call_count"]), (0, 0))
+        self.assertEqual((state["canary_model_call_cap"], state["screen_model_call_cap"],
+                          state["generation_model_call_cap"]), (1, 40, 41))

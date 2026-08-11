@@ -286,11 +286,12 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                 )
                 active = json.loads(active_bytes)
                 binding = {
-                    key: active[key]
-                    for key in (
-                        "experiment_generation", "runtime_commit", "source_digest",
-                        "runtime_digest", "schedule_digest", "ledger_header_digest",
-                    )
+                    "experiment_generation": active["experiment_generation"],
+                    "runtime_commit": active["runtime_commit"],
+                    "source_digest": active["source_digest"],
+                    "runtime_digest": active["runtime_digest"],
+                    "schedule_digest": active["screen_schedule_digest"],
+                    "ledger_header_digest": active["screen_ledger_header_digest"],
                 }
 
                 def open_with_test_authority(**values):
@@ -410,22 +411,59 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                         allow_test_seam=True,
                     )
 
-    def test_e4_active_state_v2_closes_phase_and_ledger_namespace(self) -> None:
+    def test_e4_active_state_v2_is_full_dual_ledger_contract(self) -> None:
         from tools.ghb_phase1b import authority_deployment
 
+        digest = lambda char: "sha256:" + char * 64
         binding = {
+            "attempt_ordinal": None,
+            "authority_uid": os.getuid() + 1,
+            "canary_conservative_model_call_count": 0,
+            "canary_finalized": False,
+            "canary_ledger_head_self_digest": digest("1"),
+            "canary_ledger_header_digest": digest("2"),
+            "canary_ledger_revision": 2,
+            "canary_ledger_self_digest": digest("3"),
+            "canary_model_call_cap": 1,
+            "canary_phase_state": "open",
+            "canary_schedule_digest": digest("4"),
+            "current_external_monotonic_head": digest("5"),
+            "evidence_root_digest": None,
             "experiment_generation": "ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-            "authorization_phase": "screen",
-            "ledger_namespace": "e4-screen",
-            "runtime_commit": "1" * 40,
-            "source_digest": "sha256:" + "2" * 64,
-            "runtime_digest": "sha256:" + "3" * 64,
-            "schedule_digest": "sha256:" + "4" * 64,
-            "ledger_header_digest": "sha256:" + "5" * 64,
+            "first_reservation_intent_digest": None,
+            "generation_call_count_before_phase": 0,
+            "generation_model_call_cap": 41,
+            "issue_event_digest": None,
+            "lock_after_revision": 2,
+            "lock_after_self_digest": digest("6"),
+            "lock_before_revision": 1,
+            "lock_before_self_digest": digest("7"),
+            "permit_consume_marker_self_digest": None,
+            "permit_digest": None,
+            "previous_external_monotonic_head": digest("8"),
+            "publication_status": "committed",
+            "receipt_digest": None,
+            "runtime_commit": "9" * 40,
+            "runtime_digest": digest("a"),
+            "screen_conservative_model_call_count": 0,
+            "screen_ledger_head_self_digest": digest("b"),
+            "screen_ledger_header_digest": digest("c"),
+            "screen_ledger_revision": 1,
+            "screen_ledger_self_digest": digest("d"),
+            "screen_model_call_cap": 40,
+            "screen_phase_state": "unopened",
+            "screen_schedule_digest": digest("e"),
+            "selected_phase": "canary",
+            "source_digest": digest("f"),
+            "state_revision": 2,
+            "test_only": False,
+            "transition_core_digest": digest("0"),
+            "transition_kind": "initial-release",
         }
         candidate = authority_deployment.build_e4_authority_execution_state_v2(
             binding=binding
         )
+        self.assertEqual(len(candidate), 46)
         self.assertEqual(candidate["schema_version"], 2)
         self.assertEqual(
             authority_deployment.validate_e4_authority_execution_state_v2(

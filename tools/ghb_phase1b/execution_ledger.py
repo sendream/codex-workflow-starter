@@ -785,6 +785,133 @@ def _state_artifact_payloads(
     return history_name, payload, head_name, _canonical(head)
 
 
+def _dormant_e4_state_from_header(
+    header: Mapping[str, object], *, authorization_phase: str
+) -> dict[str, object]:
+    if (
+        type(header) is not dict
+        or set(header) != {
+            "experiment_generation", "authorization_phase", "schedule_slots",
+            "schedule_digest",
+        }
+        or header["experiment_generation"] != E4_GENERATION
+        or header["authorization_phase"] != authorization_phase
+        or type(header["schedule_slots"]) is not list
+        or not header["schedule_slots"]
+        or any(not _is_schedule_slot(slot) for slot in header["schedule_slots"])
+        or len(set(header["schedule_slots"])) != len(header["schedule_slots"])
+        or not _is_digest(header["schedule_digest"])
+    ):
+        raise ExecutionLedgerError("e4 ledger header is invalid")
+    state: dict[str, object] = {
+        "record_type": EXECUTION_LEDGER_RECORD_TYPE,
+        "schema_version": 2,
+        "experiment_generation": E4_GENERATION,
+        "authorization_phase": authorization_phase,
+        "phase_state": "unopened",
+        "schedule_slots": list(header["schedule_slots"]),
+        "schedule_digest": header["schedule_digest"],
+        "permit_digest": None,
+        "generation_call_count_before_phase": 0 if authorization_phase == "canary" else 1,
+        "attempt_record_count": 0,
+        "conservative_model_call_count": 0,
+        "generation_conservative_model_call_count": 0 if authorization_phase == "canary" else 1,
+        "next_attempt_ordinal": 1,
+        "attempts": [],
+        "recovery_epochs": [],
+        "dormant_only": True,
+        "external_monotonic_head_digest": None,
+        "revision": 1,
+        "previous_revision_digest": None,
+        "self_digest": "",
+    }
+    state["self_digest"] = _self_digest(state)
+    return _validate_state(state)
+
+
+def _ledger_image(
+    header: Mapping[str, object], state: Mapping[str, object]
+) -> dict[str, object]:
+    phase = str(state["authorization_phase"])
+    name = f"{_namespace(E4_GENERATION, phase)}.json"
+    history_name, snapshot_bytes, head_name, head_bytes = _state_artifact_payloads(name, state)
+    return {
+        f"{phase}_header": dict(header),
+        f"{phase}_header_raw_bytes": _canonical(header),
+        f"{phase}_state": dict(state),
+        f"{phase}_history_name": history_name,
+        f"{phase}_history_raw_bytes": snapshot_bytes,
+        f"{phase}_raw_bytes": snapshot_bytes,
+        f"{phase}_head_name": head_name,
+        f"{phase}_head_raw_bytes": head_bytes,
+    }
+
+
+def _build_dormant_e4_dual_ledgers(
+    *, canary_header: Mapping[str, object], screen_header: Mapping[str, object]
+) -> dict[str, object]:
+    """Purely construct the exact dormant Canary/Screen ledger pair."""
+
+    canary = _dormant_e4_state_from_header(
+        canary_header, authorization_phase="canary"
+    )
+    screen = _dormant_e4_state_from_header(
+        screen_header, authorization_phase="screen"
+    )
+    return {
+        **_ledger_image(canary_header, canary),
+        **_ledger_image(screen_header, screen),
+    }
+
+
+def _derive_e4_dual_ledger_after_images(
+    *, before: Mapping[str, object], transition_kind: str
+) -> dict[str, object]:
+    """Purely derive the initial-release pair without publication or Authority use."""
+
+    if type(before) is not dict or transition_kind != "initial-release":
+        raise ExecutionLedgerError("e4 dual-ledger transition is invalid")
+    required = {
+        "canary_header", "canary_header_raw_bytes", "canary_state",
+        "canary_history_name", "canary_history_raw_bytes", "canary_raw_bytes",
+        "canary_head_name", "canary_head_raw_bytes", "screen_header",
+        "screen_header_raw_bytes", "screen_state", "screen_history_name",
+        "screen_history_raw_bytes", "screen_raw_bytes", "screen_head_name",
+        "screen_head_raw_bytes",
+    }
+    if set(before) != required:
+        raise ExecutionLedgerError("e4 dual-ledger before image is invalid")
+    canary_before = _validate_state(before["canary_state"])
+    screen_before = _validate_state(before["screen_state"])
+    if (
+        canary_before["authorization_phase"] != "canary"
+        or screen_before["authorization_phase"] != "screen"
+        or canary_before["phase_state"] != "unopened"
+        or screen_before["phase_state"] != "unopened"
+    ):
+        raise ExecutionLedgerError("e4 dual-ledger initial state is invalid")
+    canary_after = dict(canary_before)
+    canary_after.update(
+        phase_state="open",
+        revision=int(canary_before["revision"]) + 1,
+        previous_revision_digest=canary_before["self_digest"],
+        self_digest="",
+    )
+    canary_after["self_digest"] = _self_digest(canary_after)
+    canary_after = _validate_state(canary_after)
+    return {
+        **_ledger_image(before["canary_header"], canary_after),
+        "screen_header": before["screen_header"],
+        "screen_header_raw_bytes": before["screen_header_raw_bytes"],
+        "screen_state": before["screen_state"],
+        "screen_history_name": before["screen_history_name"],
+        "screen_history_raw_bytes": before["screen_history_raw_bytes"],
+        "screen_raw_bytes": before["screen_raw_bytes"],
+        "screen_head_name": before["screen_head_name"],
+        "screen_head_raw_bytes": before["screen_head_raw_bytes"],
+    }
+
+
 def _validate_state_artifact_payloads(
     name: str, history_payload: bytes, snapshot_payload: bytes, head_payload: bytes
 ) -> dict[str, object]:
