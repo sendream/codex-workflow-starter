@@ -39,6 +39,12 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
   `_TestCompletionAuthority`, `_configured_e4_fixed_root_for_test(...)`, exact UTC where needed and literal
   `allow_test_seam is True`; none is exported.
 - The four Task9 inputs are the exact tracked paths in design section 3.1. No caller or packet may replace those paths.
+- Packet provenance uses only the pushed-tree Task9/10/11 blobs, raw Git objects and fixed host pins in design sections
+  3.3.1–3.3.3. Worktree bytes, caller paths/digests, implicit defaults and self-authorizing packet fallbacks are forbidden.
+- `/etc/ghb-stage-d/e4-task12-host-binding.json` and
+  `/etc/ghb-stage-d/completion-authority.task12-packet-digest` are the only production configuration paths for their
+  records. Private tests carry canonical host-binding bytes and the approved packet digest only through exact
+  `_TestCompletionAuthority`; public release/operator signatures remain unchanged.
 - Production e4 active state is exact 46-field `stage_d_authority_execution_state_v2`, version 2. The ten-field
   pseudo-v2 and historical v1 publisher/verifier are production hard denials.
 - Every transaction uses the exact core/business/candidate/journal/result/verification/prepare/prepared/commit schemas
@@ -1316,6 +1322,144 @@ commit/tree/report SHA-256, then mandatory stop. A new no-context implementation
 and Critical/High/Medium `0/0/0` with the disclosed pre-refreeze sentinel exception before Task8.8 refreeze; Task8.8,
 Task9/10 and Task11 must then each rebuild/review before the required unfiltered all-green gate or any external action.
 
+---
+
+### Task 6: Final-Review Provenance Interface Fix Wave
+
+This task is the one concentrated source/test fix wave governed by the ignored
+`task-5-final-review-fix-brief.md`. The final current-source review of `ff379c37904f7013bf7b6eafdc38147fcece42e7`
+remains Spec/Quality FAIL with C/H/M `4/2/0`; it grants no implementation authority. Start only after this exact
+design/plan amendment receives fresh Spec/Plan/Quality PASS and C/H/M `0/0/0`. Task8.8 and every external action remain
+blocked.
+
+**Files:**
+
+- Modify within the existing ceiling only:
+  `tools/ghb_phase1b/authority_deployment.py`, `tools/ghb_phase1b/completion_authority_service.py`,
+  `tools/ghb_phase1b/generation_termination.py` and, only where the other five final-review findings require them, the
+  remaining already-listed 8 production paths.
+- Strengthen only existing methods in the exact 9 listed test modules. For the three interfaces here, use
+  `Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority`,
+  `Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed`,
+  `CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks`,
+  and `CompletionAuthorityLedgerTests.test_default_authority_loads_key_uid_and_gid_pins`.
+- Do not add a test module or `test_*` method; discovery remains exactly `871` until the separately reviewed refreeze.
+
+**Exact source-to-target helper contract:**
+
+- In `authority_deployment.py`, replace partial `_git_commit_tree_oid` / `_git_blob_bytes` admission with:
+  `_git_commit(*, commit_oid: str) -> tuple[str, tuple[str, ...]]`,
+  `_git_blob_at_tree(*, tree_oid: str, path: str, required_mode: str | None = None) -> bytes`, and
+  `_git_tree_blobs(*, tree_oid: str, root: str) -> tuple[tuple[bytes, str, bytes], ...]`.
+  `_git_commit` returns exactly `(tree_oid, parent_oids)`; every tree tuple is `(UTF8_path_bytes, mode, raw_payload)`.
+  These helpers use only the local object database with replacement/lazy-fetch/config influence disabled, parse
+  NUL-delimited object metadata, validate exact object type/mode/path, and never read the worktree.
+- Add `_validate_task10_evidence(*, pushed_tree_oid: str) -> dict[str, object]` and
+  `_validate_task11_review(*, pushed_tree_oid: str, task10: Mapping[str, object], pushed_commit_oid: str) -> dict[str, object]`.
+  They read only the four literal design-section 3.3.1 paths, enforce their exact closed schemas/raw canonical bytes/
+  top-level digests and all actual commit/tree/parent/ancestry/cross-record relations, and return only validated values
+  needed downstream. Task10 clean checkout is exact detached/status-clean true and local-branch/remote counts zero;
+  Task11 requires `push_performed=true`, binds only its actual freeze/evidence/pushed fields, and does not invent
+  Task8.8/selector/post-switch fields. They do not treat `allowed_object_manifest_digest` as a separately recomputed
+  admission leaf.
+- Add `_task12_source_digest_from_tree(*, pushed_tree_oid: str) -> str` implementing the exact segment exclusion,
+  mode/type/path ordering and `path\0blob-sha256\0` algorithm in design section 3.3.2, and
+  `_task12_runtime_digest_from_tree(*, pushed_tree_oid: str, task10: Mapping[str, object]) -> str` rebuilding the literal
+  11-owner closure from `100644` blobs and validating the exact eight-field Task9 artifact and Task8.8/selector/file
+  relations.
+- Add `_load_task12_host_binding() -> tuple[bytes, dict[str, object]]`,
+  `_validate_task12_host_binding(*, canonical_bytes: bytes) -> dict[str, object]`, and
+  `_rebuild_task12_host_binding(*, repository_fd: int, fixed_root_fd: int, socket_path: Path,
+  pins: Mapping[str, object]) -> dict[str, object]`. Production loads only the fixed 16 KiB host-binding path; the private
+  `_TestCompletionAuthority` carries canonical in-memory bytes. The rebuilt record uses fresh fd/socket kernel facts and
+  must be byte/digest/cross-field equal to the pin and packet before any Authority call.
+- In `generation_termination.py`, add fixed `_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST` and exact
+  `_read_approved_task12_packet_digest() -> str`. `get_completion_authority()` reads it independently and constructs
+  `ExternalCompletionAuthority(..., approved_task12_packet_digest=...)`; every `_request` revalidates socket metadata and
+  `SO_PEERCRED`, and e4 requests reject a different core digest before sending. No `.strip()` or packet fallback exists.
+- In `completion_authority_service.py`, add the same fixed pin path and
+  `_read_approved_task12_packet_digest() -> str`. `_service_main()` reads it without a caller/CLI option and constructs
+  `CompletionAuthorityLedger(..., approved_task12_packet_digest=...)`. The ledger validates/stores the exact digest on
+  construction/restart and rejects absent/different e4 `task12_packet_digest` before current, prepare, commit,
+  reservation or append can mutate state. `_TestCompletionAuthority` must receive the approved digest explicitly via
+  its existing private capability construction; there is no public or implicit default.
+
+- [ ] **Step 1: Strengthen existing tests before production edits**
+
+Within the existing four named methods, build one complete valid baseline from raw temporary Git objects, exact
+canonical Task9/10/11 blobs, canonical host-binding bytes/kernel facts and one explicit private approved packet digest.
+Then add subtests that mutate exactly one leaf for:
+
+1. each Task10/Task11 unknown/missing/type/canonical/digest/verdict/action/identity/parent/ancestry/cross-record relation;
+2. source tree path encoding, exact-segment exclusion, duplicate/illegal path, mode/type, blob payload and empty closure;
+3. Task9 eight-field schema, literal owner order, owner mode/size/hash, four file relations, Task8.8/selector relations,
+   rebuilt closure and Task10/packet runtime-digest equality;
+4. host pin path/owner/group/mode/link/BOM/LF/size/schema/type/self-digest and every path/UID/GID/device/inode/mode/kernel
+   cross-equality, including repository replacement, fixed-root replacement and socket restart;
+5. missing/different/restarted service/client packet pins, and e4 current/prepare/commit/reservation/append attempts whose
+   core digest differs from the service-side pin.
+
+Every rejection asserts the exact admission phase/message and real private fake counters: Authority current/prepare/
+commit/reservation/append, socket, subprocess, provider, model, Adapter and downstream all remain zero. Each mutation
+starts from the successful complete baseline; no unused `_Effects` object or unrelated lock rejection counts.
+
+- [ ] **Step 2: Run the exact named RED gate**
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_packet_root_git_artifact_and_schema_matrix_fail_before_authority \
+  tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_fixed_root_provider_and_external_client_responses_are_closed \
+  tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_prepare_commit_persists_full_candidate_and_rejects_cross_transaction_forks \
+  tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_default_authority_loads_key_uid_and_gid_pins
+```
+
+Expected before any production edit: nonzero behavior failures showing that the current implementation accepts at least
+one incomplete evidence/source/runtime/host/pin case or lacks the fixed service/client pin. Import, fixture, syntax,
+unrelated missing-lock and already-GREEN failures are invalid. Record clean parent/tree, test-only path list and binary
+diff SHA-256, exact command/exit/failure fingerprints, and zero-effect counters in the ignored final-fix report. Do not
+edit production until every interface has one valid named RED.
+
+- [ ] **Step 3: Implement one ordered admission pipeline**
+
+Implement the helpers above and make `_validate_task12_release_inputs` the sole coordinator in this exact order:
+
+1. retain the safely opened repository/fixed-root descriptors and validate the canonical packet/sidecar;
+2. load and validate fixed host-binding bytes plus the independently configured client approved-packet digest;
+3. resolve every named commit/tree and exact ancestry/parent relation;
+4. read/validate Task9/10/11 only from `pushed_tree_oid` and close all evidence cross-relations;
+5. independently rebuild `source_digest` and the 11-owner `runtime_digest` from raw objects;
+6. rebuild `AuthorityDeploymentContract` from real fixed pins and reconstruct the host record from held-fd/socket facts;
+7. compare every packet digest/path/UID/GID/tree/evidence/host/contract field, re-`fstat` repository/fixed-root, then and
+   only then obtain the concrete Authority;
+8. before every request recheck socket metadata/peer credentials and fixed-root identity; the service independently
+   checks its approved packet pin before any head mutation or append.
+
+The first mismatch raises the closed module error and preserves all Authority/downstream counts at zero. No packet,
+caller, worktree or `getattr(..., packet_digest)` fallback may satisfy an independent leaf.
+
+- [ ] **Step 4: Run named GREEN and exact affected modules**
+
+Run the Step 2 command unchanged; expected exit `0`. Then run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+  tools.ghb_phase1b.tests.test_task12_initial_release \
+  tools.ghb_phase1b.tests.test_completion_authority_service \
+  tools.ghb_phase1b.tests.test_authority_deployment \
+  tools.ghb_phase1b.tests.test_generation_termination
+```
+
+Expected: all affected tests pass with no real socket/service/process/provider/model action. Complete the other five
+final-review findings in the same test-first wave, then run only the verification envelope fixed by the ignored final
+fix brief. Do not add tests or expand the exact 8/9 ceiling.
+
+- [ ] **Step 5: Close locally and stop**
+
+Update root3 to final source fix complete/review-pending, keep mode `plan-only`, write authorization `none`, Task8.8 and
+external actions blocked/0. Commit the whole concentrated source/test fix with exact subject from the final-fix brief,
+record identities/hashes, and stop for one fresh current-source review. This amendment itself authorizes none of those
+implementation steps until its own fresh docs review is PASS `0/0/0`.
+
 ## Task12P Workspace Ledger
 
 | entry | source | status | authority | next action |
@@ -1329,6 +1473,8 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 | Task5 pre-refreeze full-gate fix round2 | retained ignored raw log with printed path/SHA; real unittest headers; parser failure short-circuits security and compile | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze parser fix round1 | count and terminal summary lines are exact singletons; duplicate or contradictory `Ran`/`OK`/`FAILED` lines reject | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze parser fix round2 | empirical raw discovery headers bind to short `test_task9_freeze...` discovery IDs; high-level test FQNs remain distinct | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task12P final current-source review | `ff379c3` / `4d813c5`; fixed package `sha256:2b7f2143...a5df8d` | Spec/Quality FAIL; C/H/M `4/2/0` | non-authorizing; source fix/Task8.8/external blocked | exact provenance-interface amendment |
+| Task12P final-review interface amendment | design sections 3.3.1–3.3.3 + Task 6 + root3 | complete/review-pending | `plan-only`; write authorization none | fresh independent docs review PASS `0/0/0` required before concentrated source fix |
 
 ## Final Self-Review Checklist
 

@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：Task12P local implementation closure complete/review-pending；pre-refreeze full envelope 871/1F+1E/skip2 parser accepted
+- Current phase：Task12P three-interface docs amendment complete/review-pending；final source `ff379c3` review FAIL `4/2/0`
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：Task12P local closure complete / fresh current-source review only / no writes / external actions=0
-- Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
+- Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
+- Protected non-doc path changes：zero
 - Provider/model calls：0
-- Next Action：fresh current-source review 0/0/0（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit 0→external
+- Next Action：fresh independent amendment Spec/Plan/Quality PASS `0/0/0`→one concentrated final-review TDD fix wave
 
 ## Round 2 fix state
 
@@ -141,7 +141,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Task12 frozen-interface readiness FAIL `2/2/0`；external mutations/actions=0；Task11 remote tip保持`bab4d8f`。
+- Current：final source `ff379c3` review FAIL `4/2/0`；interface amendment review-pending；external actions=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -151,32 +151,31 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | Task12P local implementation complete / review-pending |
+| Current operation | Task12P final-review three-interface docs amendment complete / review-pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | reviewed Task5 brief; current-source review still required |
+| Authorization source | final source FAIL `4/2/0` + exact interface-amendment brief；non-authorizing |
 | Allowed write scope | none |
-| Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Prohibited actions | exact5 docs之外的tracked paths、source fix、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Evidence audit: original P01–P08 test-first chronology remains unrecoverable non-behavioral provenance debt. Retained
-pre-refreeze discovery is 871 / 1 failure + 1 error / skipped=2 / exit 1: only the two exact stale-freeze sentinels
-are allowlisted; the corrected short-discovery-ID parser passed and security/compile then passed. This is not all-green;
-current-source review, refreezes and a later unfiltered exit 0 remain required. External actions stay blocked/0.
+Final source review is Spec/Quality FAIL `4/2/0` and cannot authorize implementation. This amendment fixes only the
+Task10/11 leaf, raw source/runtime and host/independent-pin interface definitions. Fresh docs PASS `0/0/0` is required
+before the single concentrated source fix; prior pre-refreeze evidence does not waive that gate. External actions stay 0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task5 closure is complete; fresh current-source review 0/0/0 with both sentinels disclosed precedes Task8.8 |
-| Run ID | `20260812-stage-d-e4-task5-prefreeze-full-gate-review` |
+| Authority source | exact interface-amendment brief requires one fresh independent docs review |
+| Run ID | `20260812-stage-d-e4-task12p-provenance-interface-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after fresh current-source implementation review |
+| Expires | consumed after exact amendment review disposition |
 
 ## Isolated Reviewer
 
@@ -184,18 +183,18 @@ current-source review, refreezes and a later unfiltered exit 0 remain required. 
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | pre-refreeze full `871/1F+1E/skip2` needs exact sentinel ordering before rebuild |
+| Reason | final review isolated three underspecified provenance/host interfaces that must be mechanical before source fix |
 | Authorization scope | task |
-| Authorization source | Task5 pre-refreeze full-gate brief |
+| Authorization source | Task12P final-review interface amendment brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
-| Reviewer tool | fresh isolated Codex subagent required after pre-refreeze full-gate candidate commit |
+| Reviewer tool | fresh isolated Codex subagent required after amendment commit |
 | Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact four tracked paths + fixed read-only source；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit exact five tracked docs + fixed read-only source/evidence blobs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -203,7 +202,7 @@ current-source review, refreezes and a later unfiltered exit 0 remain required. 
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | exact two full-discovery sentinels、closed parser、post-refreeze all-green order、read-only handoff |
+| Review focus | Task10/11 exact leaves、raw source/runtime算法、host/kernel cross-binding、independent client/service packet pin、Task6 mechanical TDD contract |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -213,7 +212,7 @@ current-source review, refreezes and a later unfiltered exit 0 remain required. 
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 final reviewer | task-authorized | exact `97a7237` fixed package | journal/candidate/marker/state monotonicity；main Codex accepts PASS | pass `0/0/0` | accepted | Task5 local closure review-pending；external blocked |
+| Task12P final current-source reviewer | task-authorized | exact `ff379c3` fixed package `sha256:2b7f2143...a5df8d` | six load-bearing findings；main Codex accepts FAIL findings | fail `4/2/0` | accepted | three interfaces amended；source fix/Task8.8/external unauthorized |
 
 ## Historical review summary
 
@@ -295,28 +294,21 @@ current-source review, refreezes and a later unfiltered exit 0 remain required. 
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FINAL 7+4 REVIEWED | exact `a403161`/`dee41ec`；digest `sha256:870ab8…cc63b` | PASS | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | sole Task9 evidence baseline；scope-base identity remains separate |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK9 COMPLETE-REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | PASS | Task9 exact-eight/four freezes + independent review | source eligibility only |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | TASK12 READINESS FAIL | single-ledger/v1；operator absent；v2/host packet incomplete | BLOCKED | Task11 review + Task12 readiness evidence | Task12–15 deferred next phase |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | INTERFACE AMENDMENT REVIEW-PENDING | final source FAIL `4/2/0`; exact Task10/11/source/runtime/host/pin interfaces amended | BLOCKED | active successor design/plan + fixed review package | source fix/Task8.8/external unauthorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
 
-- Historical source/evidence chain through Task11 remains truthful but becomes non-authorizing after any Task12P
-  protocol-owner byte change; exact identities remain in Git history and the tracked evidence records.
-- Task12 readiness is `FAIL 2/2/0`. Successor candidate `3a83eb0` is exact four-doc scope with protected zero-diff and
-  root state PASS, but reused-thread Spec/Plan review is `FAIL 2/3/1`.
-- Fix2 review `0/1/0` confirmed full46/Screen count, committed after-image and fixed-root sidecar, but found that
-  `marker-linked` incorrectly claimed directory fsync before the separate dir-fsynced state；fix3 makes that boundary unique.
-- Fix1 focused validators、root-state and full `verify-workflow-self-check.sh --all` completed with exit `0`;
-  exact schema field lists are duplicate-free/canonical-order and root files remain below 36KB. This proves workflow
-  consistency only; fresh design review then returned FAIL `1/2/0`.
-- Fix2 exact-six/protected-zero、12-schema/9-transition oracle、focused validators/root-state/full self-check passed;
-  its fresh review was `0/1/0`. Fix3 stays docs-only until a new exact review is `0/0/0`.
+- Final source `ff379c3`/tree `4d813c5` fixed review package `sha256:2b7f2143...a5df8d` returned Spec/Quality FAIL
+  C/H/M `4/2/0`; architecture adjudication split H5 into the three interfaces now frozen in design 3.3.1–3.3.3.
+- Amendment changes exact5 docs only; protected non-doc paths remain byte-identical to
+  `ff379c3`. Root validators/self-check and fresh docs review remain required before any source fix.
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
 
-- Current artifacts：Task8.8 `a403161` and four Task9 freezes remain historical inputs; a future Task12P source change requires one rebuilt chain。
-- Current authority：Task12P local closure complete / fresh current-source review only / no writes；runtime refreeze and Task12–15 unauthorized；all external actions=0。
+- Current artifacts：existing Task8.8/Task9/10/11 records are read-only schema/provenance inputs, not current authorization。
+- Current authority：interface amendment complete/review-pending；`plan-only` / write authorization none；source fix、Task8.8、Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh current-source review 0/0/0（披露两 sentinel）→Task8.8→Task9/10→Task11→fresh unfiltered full exit 0→external；third failure/sentinel drift/premature action STOP。
+- Next transition：fresh amendment PASS `0/0/0`→one concentrated final-review TDD source fix→fresh current-source review；Task8.8/external remain separate later gates。

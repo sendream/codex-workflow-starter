@@ -1,11 +1,11 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
-**Status:** exact fix3 commit `8322174f41bb67a4734d24997e2049e1741efde7`, tree
-`023cc31810d28f3b876e45847d922acda8e22685`, received fresh/no-context Spec/Plan PASS `0/0/0`; findings none. The first
-executable-plan candidate `25af28de411a937666009f58ead0f28919934ea8` failed fresh review `0/3/0` because it did not
-freeze a non-caller fixed-root source or a real three-seam call graph, lacked a socket-free public-transaction test
-seam, and allowed a non-RED/late mutation substitute. This amendment closes only those findings. Runtime
-implementation and every external action remain unauthorized until the amended exact plan review returns `0/0/0`.
+**Status:** Task12P final current-source commit `ff379c37904f7013bf7b6eafdc38147fcece42e7`, tree
+`4d813c57762cf31838831b22248638d3a0b84c4d`, received fresh Spec/Quality FAIL with Critical/High/Medium `4/2/0`.
+The follow-up architecture adjudication isolated three underspecified provenance/host interfaces plus a separately
+defined real-Authority packet-pin implementation finding. This docs-only amendment closes those interfaces and is
+review-pending. It does not authorize the source fix, Task8.8, packet installation, or any external action; the exact
+amended design and plan require fresh Spec/Plan/Quality PASS with `0/0/0` first.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
@@ -176,12 +176,11 @@ non-negative integers; the two commit/tree pairs are lowercase 40-hex Git OIDs; 
 JSON are rejected. `self_digest` equals SHA-256 of canonical JSON after removing only `self_digest`.
 
 The packet contains no credential, token, key, secret or raw socket material. `authority_contract_digest` is the exact
-reviewed `AuthorityDeploymentContract.digest()` and production independently rebuilds the contract from the fixed
-socket/key/UID/GID pins before using it. UID/GID/path fields are expected facts
-only; production rechecks Git objects, filesystem identity, owner/mode and kernel socket peer facts. The fixed
-Authority configuration contains exact `approved_task12_packet_digest` and rejects an absent/different pin before it
-reserves a head. The packet's `approved_fixed_root` must equal the sole public `fixed_root` argument byte-for-byte after
-normalization. Any mismatch is rejected before an Authority or downstream call.
+reviewed `AuthorityDeploymentContract.digest()` and production independently rebuilds the contract from fixed
+socket/key/UID/GID pins before use; no hard-coded identity or caller value participates. UID/GID/path fields are
+expected facts only. Production independently validates the Git/evidence leaves in sections 3.3.1–3.3.2 and the fixed
+host/pin facts in section 3.3.3 before any Authority or downstream call. The packet's `approved_fixed_root` must equal
+the sole public `fixed_root` argument byte-for-byte after normalization.
 
 Packet lifecycle is non-circular: after the exact Task11 remote source/review exists, a local read-only builder emits
 canonical packet bytes into an owner-controlled staging directory outside the Git checkout. A fresh independent packet
@@ -192,14 +191,222 @@ before invoking the fixed CLI. The deployed source checkout stays at
 `pushed_commit_oid/pushed_tree_oid`; installing the sidecar does not create a source commit or alter Git identity.
 Any tracked post-action receipt is output evidence only and is never an admission input.
 
-The packet relationships are closed rather than merely well-typed: each commit resolves to its paired tree;
-`pushed_commit_oid/pushed_tree_oid` identify the exact independently reviewed remote source; the freeze pair is its
-reviewed clean-source ancestor; the four Task9 file digests equal canonical bytes at the pushed tree; `source_digest`
-and `runtime_digest` equal the values independently recomputed from those artifacts and Git objects; the v2
-`runtime_commit` is not a packet field and must equal exact `pushed_commit_oid`;
-`task10_binding_digest` and `task11_review_digest` equal the tracked reviewed evidence records; and repository/peer/root
-facts equal fresh kernel facts. A field that is internally self-consistent but not equal to one of these independent
-facts is rejected.
+The packet relationships are closed rather than merely well-typed. A field that is internally self-consistent but not
+equal to an independently reconstructed fact below is rejected.
+
+#### 3.3.1 Exact Task10 and Task11 evidence leaves
+
+Production reads these three exact Task10 paths only as raw blobs from `pushed_tree_oid`, never from the worktree:
+
+```text
+docs/evidence/20260811-ghb-stage-d-e4-freeze-evidence-binding.json
+docs/evidence/20260811-ghb-stage-d-e4-clean-source-evidence.json
+docs/evidence/20260811-ghb-stage-d-e4-clean-source-review.json
+```
+
+The binding is exact `record_type=stage_d_authority_protocol_freeze_evidence_binding_v2`, `schema_version=2`, and has
+only these fields:
+
+```text
+baseline_closure_digest
+freeze_commit_oid
+freeze_tree_oid
+git_object_format
+post_switch_closure_digest
+record_type
+schema_version
+selector_change_digest
+task8_8_baseline_commit_oid
+task8_8_baseline_tree_oid
+```
+
+`git_object_format=sha1`; OIDs are lowercase 40-hex and digests are canonical `sha256:` values. Its raw blob must
+already equal canonical JSON of the entire parsed value using UTF-8, sorted keys, separators `(',', ':')`,
+`ensure_ascii=False`, `allow_nan=False`. `task10_binding_digest` is SHA-256 of exactly those canonical/raw bytes. The
+same value must be `binding_digest` in both remaining Task10 records.
+
+The clean-source evidence is exact `stage_d_e4_clean_source_evidence_v1`, version 1, with only
+`binding_digest,clean_checkout,digest,executed_count,freeze_commit_oid,freeze_tree_oid,procedure_boundary,record_type,
+schema_version,skip_count,source_digest,test_count,test_receipt_digest`. `clean_checkout` has only
+`detached_head,git_status_clean,local_branch_count,remote_count`; `procedure_boundary` has only
+`authority_actions,canary_runs,local_clone_only,model_calls,network_actions,provider_calls,push_actions,screen_runs`.
+Its raw blob is canonical; `digest` is canonical SHA-256 after removing only `digest`. All counters are exact built-in
+non-negative integers, booleans are exact built-in booleans, and the procedure boundary requires every external-action
+counter to be zero and `local_clone_only=true`. `clean_checkout` requires exact `detached_head=true`,
+`git_status_clean=true`, `local_branch_count=0`, and `remote_count=0`.
+
+The clean-source review is exact `stage_d_e4_clean_source_evidence_review_v1`, version 1, with only
+`baseline_closure_digest,binding_digest,critical_findings,digest,eligible_to_request_separate_push_authorization,
+evidence_commit_oid,evidence_tree_oid,external_actions_performed,freeze_commit_oid,freeze_tree_oid,important_findings,
+post_switch_closure_digest,push_authorized,record_type,reviewer_id,schema_version,selector_change_digest,
+source_manifest_digest,task8_8_baseline_commit_oid,task8_8_baseline_tree_oid,test_receipt_digest,unresolved_findings,
+verdict`. Its raw blob is canonical and `digest` is canonical SHA-256 after removing only `digest`. It requires
+`verdict=PASS`, exact built-in `critical_findings=0`, `important_findings=0`, `unresolved_findings=[]`,
+`eligible_to_request_separate_push_authorization=true`, `push_authorized=false`, and
+`external_actions_performed=false`. Its freeze/baseline/selector/post-switch/binding/Test Receipt values equal the
+binding and clean-source evidence; `source_manifest_digest` equals the clean-source evidence `digest`.
+
+`task11_review_digest` has one source, raw pushed-tree blob
+`docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json:digest`. The exact
+`stage_d_e4_remote_source_review_v1`, version 1, has only:
+
+```text
+allowed_commit_count
+allowed_object_count
+allowed_object_manifest_digest
+authority_actions
+canary_actions
+critical_findings
+digest
+evidence_commit_oid
+evidence_tree_oid
+fast_forward
+force_push
+freeze_commit_oid
+freeze_tree_oid
+host_actions
+important_findings
+local_review_commit_oid
+local_review_tree_oid
+model_actions
+provider_actions
+push_performed
+record_type
+remote_clone_verified
+remote_name
+remote_ref
+remote_tip_oid
+remote_tip_tree_oid
+remote_url
+reviewer_id
+schema_version
+screen_actions
+starting_remote_oid
+unresolved
+verdict
+```
+
+The raw record is canonical and `digest` is canonical SHA-256 after removing only `digest`. It requires `verdict=PASS`,
+`unresolved=[]`, critical/important `0/0`, `fast_forward=true`, `force_push=false`, `remote_clone_verified=true`, and
+`push_performed=true`; authority/Canary/host/model/provider/Screen actions are all zero. `remote_tip_oid/tree` and
+`local_review_commit_oid/tree` equal the packet pushed pair. Its evidence pair equals the Task10 clean-source review
+pair, and its freeze pair equals the Task10 binding/review and packet freeze pair. Task8.8/selector/post-switch closure
+relations are validated from the Task10 records and section 3.3.2 runtime gate, not inferred as absent Task11 fields.
+The evidence commit has exactly one parent, the freeze commit; the evidence commit is an ancestor of the pushed commit;
+and every named commit resolves to its named tree. `allowed_object_manifest_digest` remains integrity-bound by this
+reviewed Task11 record but is not a separately recomputed packet-admission leaf; section 3.3.2 raw reconstruction is the
+independent admission evidence.
+
+#### 3.3.2 Exact source and runtime digests
+
+`source_digest` is independently rebuilt from raw Git objects under `tools/ghb_phase1b` at `pushed_tree_oid`; no
+worktree byte is read. Recursively walk the tree, exclude only paths whose exact UTF-8 segments are `tests` or
+`__pycache__`, and include only `.py`/`.json` regular blobs with mode `100644` or `100755`. Reject an empty closure,
+non-UTF-8, duplicate or illegal path, submodule/symlink/foreign leaf object type, or foreign mode. Tree objects are only
+recursion containers and never digest leaves. Sort entries by exact UTF-8 path bytes. For every entry feed
+`UTF8(path) || NUL || SHA256(raw_blob_payload).digest() || NUL` to one SHA-256
+context and prefix the lowercase result with `sha256:`. This is the adopted historical Task10 verifier algorithm; the
+result must equal both packet `source_digest` and validated Task10 clean-source evidence `source_digest`.
+
+`runtime_digest` has one artifact source, exact raw pushed-tree blob
+`docs/superpowers/evidence/stage-d-e4-task9-source-freeze.json:task9_post_switch_protocol_closure_digest`. Production
+validates the artifact's exact eight top-level fields:
+
+```text
+task8_8_baseline_commit_oid
+task8_8_baseline_protocol_closure_digest
+task8_8_baseline_protocol_closure_record
+task8_8_baseline_tree_oid
+task9_post_switch_protocol_closure_digest
+task9_post_switch_protocol_closure_record
+task9_selector_change_digest
+task9_selector_change_record
+```
+
+It independently rebuilds `task9_post_switch_protocol_closure_record` with exact top-level fields
+`record_type,schema_version,files`; each file element has only `path,size,sha256` with exact built-in types. Owners are
+in this literal order:
+
+```text
+tools/ghb_phase1b/external_execution_lock.py
+tools/ghb_phase1b/execution_ledger.py
+tools/ghb_phase1b/generation_termination.py
+tools/ghb_phase1b/completion_authority_service.py
+tools/ghb_phase1b/authority_deployment.py
+tools/ghb_phase1b/authority_deployment_cli.py
+tools/ghb_phase1b/authorization.py
+tools/ghb_phase1b/live_boundary.py
+tools/ghb_phase1b/coordinator.py
+tools/ghb_phase1b/adapter.py
+tools/ghb_phase1b/transport_canary.py
+```
+
+Each owner is an exact `100644` raw blob from `pushed_tree_oid`; `size` and `sha256` are recomputed from its payload.
+Canonical SHA-256 of the rebuilt closure record must equal the artifact record, artifact
+`task9_post_switch_protocol_closure_digest`, Task10 binding/review `post_switch_closure_digest`, and packet
+`runtime_digest`. The artifact's four fixed Task9 file relations and Task8.8/selector relations remain mandatory. A
+self-consistent artifact unequal to raw Git objects rejects.
+
+#### 3.3.3 Exact host binding and independent packet pin
+
+The single non-caller host-binding configuration path is
+`/etc/ghb-stage-d/e4-task12-host-binding.json`. It is reached through a root-owned, non-group/world-writable,
+non-symlink parent chain and is a root-owned/root-group regular single-link file with mode `0444`. No environment, cwd,
+packet or ordinary caller selects it; the private test capability may supply canonical in-memory bytes only. The pin is
+at most 16 KiB, has no BOM or trailing LF, has matching open-time `lstat`/`fstat` identity, and its raw UTF-8 bytes must
+equal canonical JSON. Identity is `record_type=stage_d_e4_task12_host_binding_v1`, `schema_version=1`, with only:
+
+```text
+authority_socket_device_id
+authority_socket_group_id
+authority_socket_inode
+authority_socket_mode
+authority_socket_owner_id
+authority_socket_path
+expected_authority_peer_gid
+expected_authority_peer_uid
+fixed_root_device_id
+fixed_root_group_id
+fixed_root_inode
+fixed_root_mode
+fixed_root_owner_id
+fixed_root_path
+record_type
+repository_device_id
+repository_group_id
+repository_inode
+repository_mode
+repository_owner_id
+repository_root_path
+schema_version
+self_digest
+```
+
+Every numeric field is an exact built-in non-negative integer; device/inode values are positive; paths are absolute,
+normalized NFC UTF-8 without `..`; modes are `stat.S_IMODE(st_mode)`. Repository/fixed-root are real non-symlink
+directories, the repository rejects group/world write, fixed-root mode is exact `448` (`0700`), and the Authority path
+is a real non-symlink Unix socket with exact mode `432` (`0660`). Unknown/missing fields, bool-as-int, float, subclass,
+or noncanonical JSON reject. `self_digest` is canonical SHA-256 after removing only `self_digest`.
+
+Before any Authority operation, production safely opens and holds no-follow repository and fixed-root directory fds,
+freshly obtains the socket path's `lstat`, and reconstructs the host record from those kernel facts. Repository path is
+the code-derived repository root and owner/group equal packet repository UID/GID. Fixed-root path equals packet
+`approved_fixed_root` and `configured_e4_fixed_root()`, with the same owner/group pair. Socket path equals packet and
+rebuilt Authority-contract paths; socket owner/group equal fixed service-UID/socket-access-GID pins. Expected peer
+UID/GID equal packet, host record, service pins and rebuilt contract. Packet `host_binding_digest`, pinned
+`self_digest`, and reconstructed-record digest are identical. Re-`fstat` repository/fixed-root after Git validation and
+immediately before the first Authority call; retain the same fixed-root fd and recheck it at every transaction boundary.
+Recheck socket metadata before every request, and require actual Unix `SO_PEERCRED` in `ExternalCompletionAuthority` on
+every connection. Checkout replacement or socket restart invalidates the packet and requires a new packet review.
+
+The approved packet digest has one fixed path,
+`/etc/ghb-stage-d/completion-authority.task12-packet-digest`, under the same immutable-pin rules. Its bytes are exactly
+one `sha256:<64 lowercase hex>` plus one LF; no `.strip()`, alternate whitespace or fallback to the packet under review
+is allowed. Production service launch loads and retains it in the different-UID Authority ledger across restart; the
+client independently loads the same pin into `ExternalCompletionAuthority`. Missing/different pins reject before
+current/prepare/commit/reservation/append. Every e4 prepare core `task12_packet_digest` must equal the service-side pin
+before head mutation; client comparison cannot substitute. Private test Authorities explicitly carry the approved
+digest through the existing private capability seam, never via a public argument or implicit default.
 
 Before packet comparison, production builds exact
 `record_type=stage_d_e4_fixed_root_binding_v1`, `schema_version=1`, with fields:

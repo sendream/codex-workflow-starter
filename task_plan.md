@@ -13,28 +13,24 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：Task12P local implementation closure complete / review-pending；pre-refreeze 871/1F+1E/skip2 sentinel parser accepted，fresh current-source review pending
-- Authorization：Task12P local closure complete / fresh current-source review only / no writes / external actions=0
+- Current gate：Task12P final source `ff379c3` review FAIL `4/2/0`；three-interface docs amendment complete/review-pending
+- Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh no-context current-source review returns Spec/Quality PASS and C/H/M 0/0/0 with the two pre-refreeze sentinels disclosed；then only Task8.8→Task9/10→Task11 rebuild/review
+- Next transition：fresh independent amendment Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then one concentrated final-review TDD source fix wave
 
 ## Current design decisions
 
-- Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
-  result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
-  Task8.8–11 chain. First plan review found `0/3/0`; fix2 `e5c9e13` fresh review PASS `0/0/0` and authorizes local-only
-  Tasks 1–5 TDD. Tasks 1–3 are complete-reviewed. Task4 review found two High: the generic journal was postcommit and
-  first reservation used a simplified marker. Fresh RED then exposed an acyclic-binding gap: the prepare core cannot
-  contain the exact marker digest because that marker binds prepare-only outputs. The repair keeps the core marker null,
-  binds the real v1 marker only in candidate/final state, and makes Authority independently reconstruct it while using
-  the null projection for core equality. Task4 exact13 adds service+test but the cumulative exact8/9 ceiling is unchanged.
-  The prior amendment also locks no-argument fixed-root pin/provider, real
-  live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
-  and historical intended P01–P08 mapping；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
-  不是调用方向。Exact ceiling remains 8 production/9 tests.
+- Task12P Tasks 1–5 produced final source `ff379c3`, but fresh review remained Spec/Quality FAIL `4/2/0`; that verdict is
+  non-authorizing. The follow-up design amendment closes only three missing interfaces while retaining exact8/9.
+- Task10/11 admission has four literal pushed-tree leaves with exact closed schemas, raw canonical bytes/digests,
+  PASS/zero-action values and commit/tree/parent/ancestry/cross-record relations; no worktree or manifest substitute.
+- Source digest is the exact historical raw-Git-object algorithm; runtime digest is an independent literal 11-owner
+  reconstruction plus exact eight-field Task9 and Task10 equality, never a trusted artifact copy.
+- Host binding is the exact fixed 23-field kernel-fact record. Client/service independently load the fixed approved
+  packet digest; service-side equality precedes any head mutation, with no caller/default/self-authorization path.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -179,10 +175,10 @@
 
 ## Current Scope
 
-- In scope：Task5 P01–P08 retrospective disposition、cumulative local verification、root3 and ignored implementation report。
-- Read-only inputs：Task4 final `97a7237`、reviewed Task5 scope fix/fix1、active successor design、runtime/tests/evidence/starter/benchmark。
-- Selected work：retrospective regression-kills、focused/security/compile、pre-refreeze full-sentinel parser、dual-base scope and workflow closure complete; original test-first chronology remains deferred provenance debt. Current-source review is required before any refreeze or external action.
-- Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：exact5 docs-only provenance-interface amendment plus ignored amendment/final-fix briefs and report。
+- Read-only inputs：`ff379c3` source/tree、its fixed review verdict/package and pushed-tree Task9/10/11 schema blobs。
+- Selected work：freeze the three interfaces and one mechanical Task 6 helper/order/RED-GREEN contract；fresh docs review pending。
+- Out of scope：runtime/tests/evidence/artifacts/starter/benchmark、Task8.8、push、host/Home/real Authority/socket、Provider/API/model/Canary/Screen and every external action。
 
 ## Behavior Scenarios
 
@@ -271,9 +267,10 @@
   非 exact eight fields、baseline commit 不是 reviewed Task8.8 target、baseline commit/tree 或 closure/tree mismatch、
   含Task9自身 staged/tree/commit identity，Task10 未以第二实现重算/复验 baseline 并由 child evidence commit 绑定
   parent freeze commit/tree/closure，或 API/CLI/launcher/reflection 仍有 admission authority：停止。
-- Task 12 anchor 未绑定 exact commit/source/runtime/lock revision+self digest/两phase schedule+headers，未从Task9
-  headers在same fixed root预置两个dormant/unopened ledger，initial publication非active-state v2或改变Screen bytes，
-  或 Authority unavailable/stale/rollback/replay、e3 release、第二 allowlist：停止。
+- Task12 packet 未从 pushed tree literal Task9/10/11 blobs 与 raw Git objects独立闭合source/runtime，或任一
+  schema/canonical/digest/PASS/zero-action/commit-tree-parent-ancestry/cross-record关系不成立：停止。
+- fixed host-binding 23-field pin不等于held-fd/socket kernel重建，repository/fixed-root/socket identity变化未拒绝，
+  或client/service approved packet pin缺失、漂移、fallback/self-authorize、未在head mutation前比较：停止。
 - Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger open/reserve/start/commit/recover/close/
   handoff 未提交 frozen
   external transaction 并推进 current Authority head：停止。
@@ -291,7 +288,8 @@
 
 - Design：`docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
 - Task12–15 normative successor：`docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`
-- Implementation plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
+- Active Task12P plan：`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`
+- Parent implementation plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
 - Historical root-state archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Archive base：`4cdefb915d263e2d072b6a87d653253da8c167d4`；historical-only/non-authorizing
 - GHB R1–R6 and F1–F109 are retained byte-for-byte in the archive payload and base Git blobs.

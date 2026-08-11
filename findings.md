@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P1–5 complete/review-pending；P01–P08 chronology debt deferred
-- Authority：Task12P closure complete / current-source review only / no writes / external=0
+- 当前状态：Task12P final source `ff379c3` review FAIL `4/2/0`；three-interface amendment complete/review-pending
+- Authority：`plan-only` / write authorization `none`；source fix、Task8.8、external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -13,12 +13,6 @@
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
-| F110 | ledger 将 attempt 数量直接作为模型调用 cap，会错误禁止合法 pre-invocation replacement，也不能精确证明 counted-call 上限 | S1 | closed / Task 1 independent max review PASS | `attempt_record_count` 与 `conservative_model_call_count` 已分离；Screen<=40、Generation<=41、per-slot attempt/replacement 和 crash recovery 均有机械负例 |
-| F111 | 只把 e4 dormant API 标成 locked 不能阻止旧 e3 public path 在 Task 1–8 被调用 | S1 | closed / Task 1 independent max review PASS | packet issuer/public coordinator/live boundary 共享 earliest global lock；e3/e4 在 permit/ledger/Adapter/Popen 前拒绝；e3 永久 locked |
-| F112 | Task 9 若在 final source switch 前重算摘要，最后源码编辑会使 source/runtime/materials/readiness/manifest/Test Receipt 立即 stale | S1 | closed / Task9+10 | switch为最后runtime/test edit；Task9 post-tree与Task10 detached raw/receipt均从`25d0b3d`重算 |
-| F113 | 根三文件均超过 snapshot 的 36KB 上限，使 `source_status=invalid/partial` 且 lifecycle/risk/impact 不可依赖 | S1 | closed | 完整旧根状态按 `4cdefb9` 原文机械归档；根三各<36KB，显式 high/external-system/current lifecycle，snapshot complete；本轮新增downstream acceptance后17/17/17 |
-| F114 | 旧 Task 9 混合 source switch 与 deployed authority-state change，但 Task 1 lock/ledger closed schema 只接受 dormant/null anchor、无 active-state API，真实 different-UID Authority 又在 Task 12；因此 Task 9 不具备后者的安全前置与文件白名单 | S1 | closed in plan / Task 8.5 runtime implemented；Tasks 8.6/9/12–13 pending | 插入 local-only Task 8.5；Task 9 仅 source eligibility；Task 12 才发布 Authority state；Task 13/15 每 seam 固定验证且每 ledger transition 外部提交 |
-| F115 | 首版 Task 8.5 production publish/verify API 接受 caller-supplied `CompletionAuthority`，synthetic fake 可穿过同一入口，形成 self-authorizing seam | S1 | closed in implementation through `afa9f3b` | production API 不接受 Authority/UID/head/transport；内部固定 concrete client+pinned socket peer UID；private test seam 产物 `test_only=true` 且 production 恒拒绝；duck/subclass/fake/sameUID/caller-head 全部负测 |
 | F116 | 只在 ledger transition 前静态重验 Task 12 head，无法抵抗完整本地 rollback，也没有把 before/after state 与 attempt/permit/root/receipt 外部提交 | S1 | closed in implementation through `afa9f3b` | Task 12 initial release 与每次 reserve/start/commit/close 使用 prepare/commit/local-publish frozen transaction；Authority head 每次推进；五个 crash window 只允许 exact saved core/final candidate recovery |
 | F117 | round1 transaction 在 commit 前要求 final after bytes/self digest，但 next head 直到 commit 才返回，形成 after→candidate→head→after 的不可实现循环 | S1 | closed in implementation through `afa9f3b` | proposed-after core 无任何 Authority head/token/final self/final bytes；prepare 独立 previous-head 参数并持久返回 token+reserved head；final bytes/self/candidate 在 commit 前 fsync；commit 只能推进到同一 head且不能改 bytes；五窗口恢复闭合 |
 | F118 | round2 同时宣称 proposed-after core head-free，又把 expected previous external head 列为 core 字段，导致 prepare tuple 与 head-smuggling 负测边界含混 | S2 | closed in implementation through `afa9f3b` | prepare 输入中的 expected previous head 仅为 core 外独立参数；Authority durable record 绑定 `(expected_previous_head, core_digest)`；core 拒绝 previous/current/reserved/next 任一 head；final candidate 通过 token/digest 继承并显式绑定 previous+reserved heads/core/final bytes+self |
@@ -80,6 +74,7 @@
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
 | F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | closed-reviewed `97a7237` / `0/0/0` | preprepare journal；candidate-last；状态/bitmap单调且pre-candidate drift fail closed；core null projection+exact v1 marker；累计exact8/9不变 |
+| F184 | final source review证明packet provenance仍缺Task10/11 exact leaves、raw source/runtime重建和fresh host/service pin唯一接口 | S0/S1 | design amendment complete/review-pending | design 3.3.1–3.3.3 + plan Task6；`ff379c3` verdict `4/2/0` non-authorizing；fresh docs `0/0/0`前source fix/Task8.8/external blocked |
 
 ## Current Decisions
 
@@ -162,20 +157,21 @@
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
 | D91/f2 | Task5 closure complete/review-pending; source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | pre-refreeze 871/1F+1E/s2 parser accepted; Task12–15/external blocked |
+| D92 | 三接口采用literal pushed-tree leaves + raw Git rebuild + fixed host/pin，active plan固定helper/order/现有method RED-GREEN | 移除worktree、artifact-copy、caller/default/self-authorize歧义；不扩exact8/9 |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12P1–5 local implementation complete/review-pending；P01–P08 provenance debt remains deferred。
+- Task12P final source review FAIL `4/2/0`；interface amendment review-pending；source fix/Task8.8均未授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task12P local closure complete/review-pending；current-source review required。
+- Current phase：three-interface docs amendment complete/review-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：Task12P closure complete / review only / no writes / external=0。
-- Next safe action：fresh no-context current-source review；Spec/Quality PASS且C/H/M=0/0/0并披露two sentinels后，才可开始Task8.8 refreeze。
+- Current authority：`plan-only` / write authorization `none` / external=0。
+- Next safe action：fresh independent amendment review；Spec/Plan/Quality PASS且C/H/M=`0/0/0`后才可执行concentrated source fix。
 
 ## Historical provenance
 
