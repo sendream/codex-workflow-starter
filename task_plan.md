@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：retained full third ERROR audited as existing scheduling race `B/0-0-1`；scope amendment review-pending
-- Authorization：`plan-only` / write `none`；final-source diff read-only；egress stabilization not yet authorized
+- Current gate：remedial full accepted exact `871 / 1F+1E / skip2`；source-resume ancestry oracle review-pending
+- Authorization：`plan-only` / write `none`；final-source diff read-only；source commit not yet authorized
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.8及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent docs review；PASS `0/0/0` then stabilize one existing egress test method
+- Next transition：fresh independent source-resume oracle review；PASS `0/0/0` then final scope/root gates and source commit
 
 ## Current design decisions
 
@@ -178,8 +178,8 @@
 
 ## Current Scope
 
-- In scope：docs-only egress-gate amendment：successor implementation plan + root3；existing source diff read-only。
-- Read-only authority：retained full `sha256:ed5c6a22…62b6e` + independent race audit `B/0-0-1`。
+- In scope：docs-only source-resume oracle fix：successor implementation plan + root3；existing source diff read-only。
+- Read-only authority：egress fix1 `f1c47ae` PASS `0/0/0` + remedial full `sha256:79d41e02…31b6e` accepted。
 - Out of scope：runtime/tests until docs PASS、parent plan/spec、evidence/artifacts/starter/benchmark、Task8.8及全部external action。
 
 ## Behavior Scenarios

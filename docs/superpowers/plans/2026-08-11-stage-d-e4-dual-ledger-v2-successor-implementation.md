@@ -1237,10 +1237,13 @@ def rev_parse(revision):
 plan_base = os.environ['TASK12P_PLAN_BASE_COMMIT']
 scope_base = os.environ['TASK12P_SCOPE_BASE_COMMIT']
 scope_tree = os.environ['TASK12P_SCOPE_BASE_TREE']
+source_resume_base = os.environ['TASK12P_SOURCE_RESUME_BASE_COMMIT']
+source_resume_tree = os.environ['TASK12P_SOURCE_RESUME_BASE_TREE']
 final_source = rev_parse(os.environ['TASK12P_FINAL_SOURCE_COMMIT'])
 assert plan_base == '80de1da468fd0015f689ef9d045c8e0a012ed98f'
 assert rev_parse(f'{plan_base}^{{tree}}') == '1af2e8a6cc7d27b70534ab3298ac6d3470f91517'
 assert rev_parse(f'{scope_base}^{{tree}}') == scope_tree
+assert rev_parse(f'{source_resume_base}^{{tree}}') == source_resume_tree
 subprocess.run(['git', 'merge-base', '--is-ancestor', plan_base, scope_base], check=True)
 production = {
  'tools/ghb_phase1b/authority_deployment.py',
@@ -1267,7 +1270,9 @@ tests = {
 assert len(production) == 8
 assert len(tests) == 10
 root = {'task_plan.md','findings.md','progress.md'}
-successor_docs = {
+reviewed_docs = {
+ 'docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md',
+ 'docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md',
  'docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md',
  'docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md',
 }
@@ -1275,37 +1280,41 @@ protected_prefixes = (
  'docs/superpowers/plans', 'docs/superpowers/specs', 'docs/evidence', 'starter-pack', 'benchmark',
 )
 changed = set(output('git', 'diff', '--name-only', plan_base, final_source, '--').splitlines())
-assert changed == production | tests | root | successor_docs, sorted(changed ^ (production | tests | root | successor_docs))
+assert changed == production | tests | root | reviewed_docs, sorted(changed ^ (production | tests | root | reviewed_docs))
 assert {path for path in changed if path in root} == root
 assert {path for path in changed if path.startswith('tools/ghb_phase1b/')} == production | tests
-assert {path for path in changed if any(path == prefix or path.startswith(prefix + '/') for prefix in protected_prefixes)} == successor_docs
+assert {path for path in changed if any(path == prefix or path.startswith(prefix + '/') for prefix in protected_prefixes)} == reviewed_docs
+subprocess.run(['git', 'merge-base', '--is-ancestor', scope_base, source_resume_base], check=True)
+commits = output('git', 'rev-list', '--reverse', f'{scope_base}..{source_resume_base}').splitlines()
+assert commits
+previous = scope_base
+for commit in commits:
+    assert output('git', 'show', '-s', '--format=%P', commit).split() == [previous]
+    commit_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', commit).splitlines())
+    assert commit_paths and commit_paths <= production | tests | root | reviewed_docs, sorted(
+        commit_paths - (production | tests | root | reviewed_docs)
+    )
+    previous = commit
+assert previous == source_resume_base
+assert output('git', 'show', '-s', '--format=%P', final_source).split() == [source_resume_base]
+final_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', final_source).splitlines())
+assert final_paths and final_paths <= production | tests | root, sorted(final_paths - (production | tests | root))
 for prefix in protected_prefixes:
-    subprocess.run(['git', 'diff', '--quiet', scope_base, final_source, '--', prefix], check=True)
-subprocess.run(['git', 'merge-base', '--is-ancestor', scope_base, final_source], check=True)
-parents = output('git', 'show', '-s', '--format=%P', final_source).split()
-if parents != [scope_base]:
-    assert os.environ.get('TASK12P_SCOPE_EXCEPTION') == 'named-existing-path-red-reviewed-runtime-fix'
-    commits = output('git', 'rev-list', '--reverse', f'{scope_base}..{final_source}').splitlines()
-    assert commits
-    previous = scope_base
-    for commit in commits:
-        assert output('git', 'show', '-s', '--format=%P', commit).split() == [previous]
-        commit_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', commit).splitlines())
-        assert commit_paths and commit_paths <= production | tests | root, sorted(commit_paths - (production | tests | root))
-        previous = commit
-    assert previous == final_source
+    subprocess.run(['git', 'diff', '--quiet', source_resume_base, final_source, '--', prefix], check=True)
 print('Task12P dual-base exact scope PASS')
 PY
 ```
 
-Before the first Task5 edit, run the same identity assertions with `TASK12P_FINAL_SOURCE_COMMIT=HEAD` and additionally
-assert `HEAD == TASK12P_SCOPE_BASE_COMMIT`; this establishes the supplied reviewed direct-parent scope base. Run the
-full oracle after the final commit. The normal final source has exact sole parent `TASK12P_SCOPE_BASE_COMMIT`. Only a
-named existing-path RED that forces a reviewed runtime fix may use the explicit exception literal above; then every
-intervening commit must be single-parent, nonempty, and limited to the existing 8/10/root3 allowlist.
+The historical Task5 start check established `HEAD == TASK12P_SCOPE_BASE_COMMIT` before the original source wave. After
+this docs fix is committed and independently reviewed, its exact commit/tree are supplied as the fixed
+`TASK12P_SOURCE_RESUME_BASE_*` pair; the oracle audits every intervening
+commit from the historical scope base as a contiguous single-parent, nonempty subset of exact8/10/root3/four reviewed
+protocol docs,
+then requires the final source fix to be the sole child of `source_resume_base` and limited to exact8/10/root3. Run the
+full oracle after that final commit; no exception environment variable or unreviewed side branch is accepted.
 
-Expected: cumulative runtime/tests/root3 and the independently reviewed two-doc F183 amendment are exact; protected
-paths are byte-identical from the reviewed scope base. Any new path requires a stopped candidate and a reviewed plan
+Expected: cumulative runtime/tests/root3 and the exact four reviewed parent/successor protocol docs are exact; protected
+paths are byte-identical from the reviewed source-resume base. Any new path requires a stopped candidate and a reviewed plan
 amendment.
 
 - [ ] **Step 5: Update root state and run workflow gates**
@@ -1328,10 +1337,11 @@ with `Workflow source self-check passed`.
 
 - [ ] **Step 6: Commit and stop for implementation review**
 
-Stage only the exact 8 production, 10 tests and root3 paths. Commit:
+Stage only actually changed paths within the exact 8 production, 10 tests and root3 allowlist; do not manufacture
+no-op changes to untouched ceiling paths. Commit:
 
 ```bash
-git commit -m "feat(stage-d): close dual-ledger v2 successor"
+git commit -m "fix(stage-d): close Task12P final review findings"
 ```
 
 Postcommit verify exact subject, the dual-base scope oracle, tracked clean worktree, and protected-zero. Record
@@ -1515,6 +1525,8 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
 | Task5 pre-refreeze parser fix round2 | empirical raw discovery headers bind to short `test_task9_freeze...` discovery IDs; high-level test FQNs remain distinct | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task12P final current-source review | `ff379c3` / `4d813c5`; fixed package `sha256:2b7f2143...a5df8d` | Spec/Quality FAIL; C/H/M `4/2/0` | non-authorizing; source fix/Task8.8/external blocked | exact provenance-interface amendment |
 | Task12P final-fix scope amendment | fix2 `849db2c` PASS `0/0/0`; retained full `sha256:ed5c…62b6e`, third ERROR `B/0-0-1` | complete/review-pending | `plan-only`; write none; existing source diff read-only; Task8.8/external blocked/0 | fresh docs `0/0/0`, then one egress-method stabilization and one remedial full rerun |
+| Task12P egress scope fix1 | `f1c47ae` fresh Spec/Plan/Quality PASS `0/0/0`; remedial full `sha256:79d41e…31b6e` exact 871/1F+1E/skip2 | gate-complete | one existing egress method only; production unchanged; source commit/Task8.8/external blocked | review source-resume ancestry oracle, then close final source commit |
+| Task12P source-resume oracle fix | reviewed post-fix commit/tree parameter plus linear `5617a5d..SOURCE_RESUME_BASE` cumulative audit | review-pending | docs-only; existing source diff read-only | fresh no-context Spec/Plan PASS `0/0/0` required |
 
 ## Final Self-Review Checklist
 

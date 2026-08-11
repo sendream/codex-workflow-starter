@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：egress-gate scope amendment complete/review-pending；source implementation paused
+- 当前状态：egress gate complete；source-resume ancestry oracle fix review-pending；source implementation paused
 - Authority：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -77,7 +77,8 @@
 | F184 | final source provenance/host interfaces不闭合 | S0/S1 | docs fix2 `849db2c` independent PASS `0/0/0` | design 3.3.1–3.3.3 + Task6；only final-fix exact8/9 local TDD authorized；Task8.8/external blocked |
 | F185 | pushed tree已有historical Task11 record，fix1误要求child新增该path | S1 | fixed-reviewed `849db2c` / `0/0/0` | sole-parent child只允许exact-one status M；both blobs/digests differ；拒绝A/D/R/C/type/mode/unchanged/extra/parent admission |
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
-| F187 | pre-refreeze full除两项既定freeze sentinel外偶发`egress_guard` BrokenPipe | S2 | scope amendment review-pending | production/test均与起点byte-identical；独立named PASS；仅把现有方法稳定为quota耗尽后直接读取429，禁止production/new method；随后只允许一次remedial full且必须恢复exact 1F+1E/skip2 |
+| F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
+| F188 | old oracle把`5617a5d`固定为final直父/zero-diff base，但reviewed链已延伸 | S1 | resume-oracle fix review-pending | 审计`5617a5d..SOURCE_RESUME_BASE`仅8/10/root3/four docs；final是其sole child且protected-zero |
 
 ## Current Decisions
 
@@ -163,20 +164,21 @@
 | D92 | 三接口采用literal Git-tree leaves + raw Git rebuild + fixed host/pin，active plan固定helper/order/现有method RED-GREEN | Task10来自pushed tree；D93进一步纠正Task11与socket生命周期；不扩exact8/9 |
 | D93 | Task11使用sole-parent exact-one status-`M` replacement child；host exact21只pin stable socket facts | pushed historical record非authority；只验fresh child；pushed pair仍为runtime source，review pair仅证据，root3另行bookkeeping |
 | D94 | 将既有egress test调度竞态作为test-only gate stabilization，不扩第三sentinel | production exact8不变；test ceiling exact10仅多一个existing method；fresh docs review后才可修改和唯一补救full |
+| D95 | final source repair以本docs fix的fresh-reviewed commit/tree参数作唯一direct parent，历史scope-base到该点逐commit审计 | 避免tracked self-reference；final commit不再需要exception或修改protected docs |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task12P fix2 PASS `0/0/0`；final source diff保留但暂停；egress exact8/10 scope amendment等待独立review。
+- Egress exact8/10 amendment fix1 PASS `0/0/0`且remedial full accepted；source diff保留但等待resume-oracle review。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：egress-gate scope amendment review-pending；final source implementation paused。
+- Current phase：source-resume ancestry oracle fix review-pending；final source implementation paused。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
 - Current authority：`plan-only` / write `none` / existing source diff read-only / external=0。
-- Next safe action：fresh docs review；PASS `0/0/0`后只稳定一个existing egress test method并运行唯一补救full。
+- Next safe action：fresh oracle docs review；PASS `0/0/0`后完成scope/root gates和final source commit。
 
 ## Historical provenance
 

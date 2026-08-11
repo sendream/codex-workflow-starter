@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：egress-gate scope amendment complete/review-pending；source implementation paused
+- Current phase：remedial full accepted；source-resume ancestry oracle fix review-pending；source implementation paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
 - Protected non-doc path changes：zero
 - Provider/model calls：0
-- Next Action：fresh independent docs review；PASS `0/0/0`后稳定one existing egress test并运行唯一补救full
+- Next Action：fresh independent oracle review；PASS `0/0/0`后完成final scope/root gates和source commit
 
 ## Round 2 fix state
 
@@ -141,7 +141,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：provenance fix2 complete-reviewed `0/0/0`；egress amendment review-pending；source paused；external actions=0。
+- Current：egress fix1 reviewed `0/0/0`、remedial full exact 871/1F+1E/skip2 accepted；resume-oracle review-pending；external=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -151,10 +151,10 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | Task12P egress-gate stabilization scope review |
+| Current operation | Task12P source-resume ancestry oracle review |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | retained full third ERROR + independent audit `B/0-0-1`; docs amendment review required |
+| Authorization source | egress fix1 PASS `0/0/0` + accepted remedial full; source-resume oracle review required |
 | Allowed write scope | read-only fixed docs review package；existing source diff read-only |
 | Prohibited actions | every other path、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
@@ -169,8 +169,8 @@ external actions remain blocked/0.
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | egress-gate scope amendment brief requires one fresh independent docs review |
-| Run ID | `20260812-stage-d-e4-task12p-egress-scope-review` |
+| Authority source | source-resume oracle fix requires one fresh independent docs review |
+| Run ID | `20260812-stage-d-e4-task12p-source-resume-oracle-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -183,9 +183,9 @@ external actions remain blocked/0.
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | retained full had a third non-sentinel ERROR outside the reviewed exact9 test ceiling |
+| Reason | old final oracle direct-parent/protected-zero base predates the reviewed docs chain |
 | Authorization scope | task |
-| Authorization source | Task12P egress-gate stabilization scope amendment brief |
+| Authorization source | Task12P source-resume scope fix brief |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -202,7 +202,7 @@ external actions remain blocked/0.
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | exact8/10 ceiling、single existing egress method、one remedial full、no parser/production widening |
+| Review focus | f1c direct parent、linear 5617..f1c audit、final exact8/10/root3、protected-zero from f1c |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -212,7 +212,7 @@ external actions remain blocked/0.
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12P egress-scope reviewer | task-authorized | fixed amendment package pending | exact8/10 ceiling + remedial full fail-closed boundary | PENDING | deferred | main Codex disposition deferred；source/Task8.8/external blocked |
+| Task12P source-resume oracle reviewer | task-authorized | fixed amendment package pending | ancestry/direct-parent/protected-zero + exact subject | PENDING | deferred | main Codex disposition deferred；source/Task8.8/external blocked |
 
 ## Historical review summary
 
@@ -301,9 +301,9 @@ external actions remain blocked/0.
 
 - Final source `ff379c3`/tree `4d813c5` fixed review package `sha256:2b7f2143...a5df8d` returned Spec/Quality FAIL
   C/H/M `4/2/0`; architecture adjudication split H5 into the three interfaces now frozen in design 3.3.1–3.3.3.
-- Current amendment history is cumulative exact7 from `ff379c3`; fix2 `849db2c` independently PASS `0/0/0`. The
-  egress-gate exact8/10 scope amendment is review-pending；existing final-source diff is read-only and no source commit
-  is authorized.
+- Egress fix1 `f1c47ae` independently PASS `0/0/0`; remedial full raw `sha256:79d41e…31b6e` is exact
+  `871 / 1F+1E / skip2` and parser-accepted. The source-resume oracle fix is review-pending；existing final-source diff
+  remains read-only and no source commit is authorized.
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
@@ -312,4 +312,4 @@ external actions remain blocked/0.
 - Current authority：`plan-only` / write `none`；existing source diff read-only；source commit、Task8.8、Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh egress-scope docs review `0/0/0`→modify one existing egress method→one remedial full；source commit/Task8.8/external remain later gates。
+- Next transition：fresh source-resume oracle review `0/0/0`→final scope/root gates→source commit→fresh source review；Task8.8/external remain later gates。
