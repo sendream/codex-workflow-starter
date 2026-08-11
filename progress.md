@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review`
-- Current phase：Tasks 1–3 complete-reviewed；Task4 review FAIL `0/2/0`，F183 docs repair pending
+- Lifecycle state：`implementation`
+- Current phase：F183 docs `a3f0ac3` fresh PASS `0/0/0`；Task4 exact13 fix1 active
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`docs-only protocol/scope repair / Task4 runtime+external actions=0`
+- Authorization：`reviewed Task4 exact13 local-only / external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：exact docs review→authorize exact13→restore RED hash→minimal GREEN
+- Next Action：restore RED→service RED→minimal journal/marker GREEN→fresh review
 
 ## Round 2 fix state
 
@@ -150,17 +150,17 @@
 
 | item | value |
 |---|---|
-| Mode | plan-only |
-| Current operation | review Task4 marker/core protocol and exact13 scope repair |
+| Mode | implementation-authorized |
+| Current operation | execute reviewed Task4 exact13 fix1 local TDD |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | Task4 implementation review `0/2/0` + valid marker-cycle RED |
-| Allowed write scope | successor design/plan + root3 + ignored brief/report only |
+| Write authorization | task |
+| Authorization source | F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` |
+| Allowed write scope | reviewed Task4 exact13 production/tests + ignored report |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
-当前仅授权docs repair；Task4 runtime与全部external动作blocked/0。
+当前仅授权Task4 exact13 local source；全部external动作blocked/0。
 
 ## Reviewer Start Authority
 
@@ -173,7 +173,7 @@
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task4 marker plan disposition |
+| Expires | consumed after Task4 fix1 implementation review disposition |
 
 ## Isolated Reviewer
 
@@ -202,15 +202,15 @@
 | Durable review summary | not-created |
 | Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | deferred |
-| Disposition | deferred |
+| Verdict | pass |
+| Disposition | accepted |
 | Fallback | none |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 marker-plan reviewer | task-authorized | fixed exact docs package pending | null core projection/exact v1 marker/journal recovery/exact13；main Codex disposition deferred | pending | deferred | Task4 runtime blocked |
+| Task12 Task4 marker-plan reviewer | task-authorized | exact `a3f0ac3` fixed package | null core projection/exact v1 marker/journal recovery/exact13；main Codex accepts PASS | pass `0/0/0` | accepted | external blocked；local fix authorized |
 
 ## Historical review summary
 

@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-review`
-- Current gate：Tasks 1–3 complete-reviewed；Task4 implementation review FAIL `0/2/0`，marker/core cycle docs repair pending
-- Authorization：`docs-only protocol/scope repair / Task4 runtime and all external actions blocked=0`
+- Lifecycle state：`implementation`
+- Current gate：F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0`；Task4 exact13 fix1 TDD authorized
+- Authorization：`Task4 exact13 local-only / all external actions blocked=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：review exact docs repair→authorize exact13→restore saved RED hash→minimal GREEN
+- Next transition：restore saved RED hash→add service RED→minimal journal/marker GREEN→fresh review
 
 ## Current design decisions
 
@@ -179,9 +179,9 @@
 
 ## Current Scope
 
-- In scope：successor design/plan + root3 docs-only repair；saved RED stash `bb0dd0d` remains untouched。
+- In scope：reviewed Task4 exact13 local TDD；restore saved RED stash `bb0dd0d` exactly once。
 - Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
-- Selected work：close marker/core projection and exact13 scope, validate docs, obtain independent review；runtime remains paused。
+- Selected work：preprepare journal/recovery + marker null projection/exact v1 Authority verification；run focused gates/review。
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
