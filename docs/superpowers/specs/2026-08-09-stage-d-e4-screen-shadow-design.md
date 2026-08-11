@@ -615,7 +615,7 @@ Critical/High/Medium=`0/0/0`，否则 Task 8.8 不得开始。
 上述历史结果保持 truthful，但 fresh Task9 diagnostic direct-rebinding probe 与独立 verdict `FAIL 1/2/0`
 再次重开 Task8.7R：historical authorization、route readiness/readiness-manifest v2 仍读取 mutable `LIVE`，四个
 public validators/runners缺显式 historical symbols，且 e3/e4 callable signatures/schemas 不兼容。任何 runtime
-前必须先让本 exact-seven docs repair 取得 fresh context-isolated Spec/Plan `0/0/0` review。
+前必须先让本 exact-five docs repair 取得 fresh context-isolated Spec/Plan `0/0/0` review。
 
 Reopened Task8.7R 保持 `LIVE=e3`，复用原 Task8.7 exact 18 production/23 tests maximum envelope；每个 byte
 change 必须由 named failing RED 证明。Confirmed production lower bound exact 11 是 `auth_route.py`、
@@ -669,7 +669,7 @@ Task8.7R-T 是一个最终 bounded addendum，不重开已reviewed selector comp
 
 ```text
 run_historical_e3_transport_canary_v2(*, adapter: AuthorizedCommandAdapter, permit: LiveRunPermit, root: Path, experiment_generation: str, source_root: Path) -> TransportCanaryResult
-run_e4_transport_canary_v3(*, adapter: CommandAdapter, phase_permit: E4PhasePermit, authorization_packet: Mapping[str, object], validation_context: Mapping[str, object], expected_authorization_scope_digest: str, verification_time_utc: str, lock_root: Path, ledger_root: Path, evidence_root: TrialEvidenceRoot, source_root: Path) -> E4TransportCanaryResult
+run_e4_transport_canary_v3(*, adapter: CommandAdapter, phase_permit: E4PhasePermit, authorization_packet: Mapping[str, object], validation_context: Mapping[str, object], verification_time_utc: str, lock_root: Path, ledger_root: Path, evidence_root: TrialEvidenceRoot, source_root: Path) -> E4TransportCanaryResult
 ```
 
 Task9前public `run_transport_canary`必须是historical runner的普通identity alias；Task9第七个final selector才切到
@@ -677,22 +677,33 @@ e4 runner。禁止public dual-generation dispatcher、caller mode/version/callba
 workspace、一次adapter调用及stdout/stderr/outcome normalization；permit/ledger、generation/schema、guard/receipt、
 report/receipt persistence必须由generation-specific closure固定。
 
-e4 runner不接受caller generation、ordinal、permit/ledger/receipt digest或attempt binding。它exact验证sealed
-`E4PhasePermit`、authorization context与`TrialEvidenceRoot`，读取Task13唯一`reserve_first_e4_attempt`已固定的Canary
-slot 1 reserved ledger，并从permit、ordinal、evidence root/trial/call与ledger digest内部派生
-`EgressAttemptBindingV3`。production adapter必须真实执行e4 guard、receipt-v3 validation和
-`persist_egress_receipt_v3`；`_run_dormant_e4_locked_adapter`的caller-supplied fake result不能冒充execution path。
-runner随后用`commit_attempt`提交同一ordinal，并atomic persist/re-read exact
-`stage-d-transport-canary-v3` report与`stage-d-transport-canary-receipt-v2`，均绑定committed ledger和egress receipt。
-pre-Popen失败记录typed terminal/no model call；started outcome不得retry。
+e4 runner不接受caller generation、ordinal、任何digest、attempt binding或receipt。它exact验证sealed
+`E4PhasePermit`、authorization context与`TrialEvidenceRoot`，并要求authorization packet canonical bytes digest
+等于permit的`signed_body.authorization_record_digest`；authorization-scope digest只从该packet内部重算后交给
+fixed validator，caller即使提供self-consistent alternate packet/digest pair也必须在effect前拒绝。runner读取Task13
+唯一`reserve_first_e4_attempt`已固定的Canary slot 1 reserved ledger，并从permit、ordinal、evidence root/trial/call
+与post-reservation/pre-start ledger `self_digest`内部派生`EgressAttemptBindingV3`。V3 binding与egress receipt v3新增
+exact `reserved_generation_phase_ledger_digest`字段；它只绑定该reserved digest，不能由caller提供。
 
-Task8.7R-T production lower bound仅`transport_canary.py,adapter.py,egress_guard.py`；test lower bound仅
-`test_transport_canary.py,test_adapter.py,test_egress_guard.py,test_egress_integration.py,
+production adapter必须独立重读同一reservation，真实执行e4 guard、receipt-v3 validation和
+`persist_egress_receipt_v3`；`_run_dormant_e4_locked_adapter`的caller-supplied fake result不能冒充execution path。
+sandbox/bridge/route/guard全部preflight成功后，adapter内部紧邻`subprocess.Popen`的最后动作必须exact一次调用
+`mark_invocation_started(... attempt_ordinal=1)`，不得由caller callback/result/flag控制。mark前失败以
+`invocation_started=False,popen_attempted=False`提交且不计数；mark持久化后即使Popen前crash、Popen抛错或child失败，
+也必须保守提交`invocation_started=True,popen_attempted=True`，不得回退或retry。runner随后用`commit_attempt`提交
+同一ordinal；返回的committed ledger `self_digest`才是report v3与transport receipt v2的
+`generation_phase_ledger_digest`。reserved/start/committed三种digest禁止混用；egress receipt v3只绑定reserved
+digest，三类artifact各exact一次atomic persist/re-read并绑定同一attempt。
+
+Task8.7R-T production lower bound仅`transport_canary.py,adapter.py,egress_guard.py,egress_receipt.py`；test lower bound仅
+`test_transport_canary.py,test_adapter.py,test_egress_guard.py,test_egress_receipt_v3.py,test_egress_integration.py,
 test_e4_phase_security_mutations.py`。只有named failing call-graph RED证明sealed input/transition无法形成时，才可在
 既有18/23 ceiling内扩到对应owner/test。`generation_contract.py`、Task9 selectors、freeze artifacts、starter、
 benchmark保持zero diff且`LIVE=e3`。RED/GREEN必须覆盖historical alias/LIVE poisoning、V2/V3 cross rejection、
-permit/root/slot/ordinal/ledger drift before effects、real e4 report-v3/transport-receipt-v2/egress-receipt-v3、
-pre-reserved exact ordinal 1、no second reserve、exact-one commit/persist及locked side-effects=0。focused/full/security/static gates和fresh independent
+permit/root/slot/ordinal/reserved-ledger drift before effects、loose/self-consistent packet+digest rejection、real e4
+report-v3/transport-receipt-v2/egress-receipt-v3、pre-reserved exact ordinal 1、mark-as-final-pre-Popen、preflight
+failure before mark、post-mark/Popen failure conservative count、no second reserve、exact-one mark/commit/persist及
+locked side-effects=0。focused/full/security/static gates和fresh independent
 Spec/Quality C/H/M=`0/0/0`后才允许final Task8.8。
 
 Final Task 8.8 不再迁移 runtime。它只从未来 Task8.7R-T independently reviewed implementation commit/tree
@@ -1481,8 +1492,9 @@ Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议
 `0/0/0` review。该 Task 8.6 baseline 现在只作历史 mechanism evidence。Task8.7 历史证据保留，但 reopened Task8.7R
 必须在 `LIVE=e3` 下按原 exact envelope 修复 historical/current compatibility并取得独立 review；new Task8.8 从 recovery tree
 建立 11-owner reviewed baseline。Task9 冻结 schedule，并记录该 new reviewed Task8.8 baseline commit/tree/closure
-record/digest，再以最后一次 runtime/test 编辑应用 exact public mapping到 e4；8 个 immutable owners
-必须 raw-blob zero diff，3 个 selector owners 只允许 exact reviewed canonical change record，authority lock 仍拒绝。
+record/digest，再以最后一次 runtime/test 编辑应用 exact public mapping到 e4；7 个 immutable owners
+必须保持raw-blob zero diff；4个 selector owners（第四个为
+`transport_canary.py`）只允许 exact reviewed canonical change record，authority lock 仍拒绝。
 source switch 后必须从 staged 与 post-commit tree 重新计算 11-path post-switch closure record/digest 和
 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
 外，再运行完整 suite、compile 和 validators。Task 9 tracked freeze artifact 包含 exact reviewed Task 8.8 baseline
@@ -1504,7 +1516,7 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 Task8.7/old Task8.7R/Task8.8 的历史成功证据不重写；first reopened plan candidate `b4c0f9b`/`2bd6417`
 independent review is Spec/Plan FAIL、Critical/High/Medium=`0/3/0`。All older concrete identities are truthful
 historical/non-authorizing；future Task8.7R/Task8.8/Task9 authority uses only future independently reviewed identity
-parameters。当前只准备 cumulative exact-seven tracked-doc finding fix并等待 fresh exact-commit Spec/Plan
+parameters。当前只准备 cumulative exact-five tracked-doc finding fix并等待 fresh exact-commit Spec/Plan
 `0/0/0` review；runtime/tests、new Task8.8、new Task9 scope、Task9 runtime、Task10+ 与所有 push、host/Home、
 Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
 

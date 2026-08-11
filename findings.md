@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task9 local exact gate曾PASS但full discovery因Transport旧e3/v2链`1F+44E`；architecture review FAIL `1/2/0`
+- 当前状态：e2 terminal；e3 historical-only/locked；Task9 exact gate曾PASS但full discovery因Transport旧e3/v2链`1F+44E`；plan review FAIL `0/3/2`
 - Authority：当前仅Transport contract docs fix；Task8.7R-T runtime、final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -80,7 +80,7 @@
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
 | F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
-| F177 | Task9切`LIVE=e4`后Transport public runner仍绑定`LiveRunPermit`、Binding/receipt v2与report/receipt v2/v1；e4只有validator/fake seam | S0/S1 | open / docs contract review pending | exact gate `195/195`后full `1F+44E`；independent architecture FAIL `1/2/0`；先实现explicit historical e3/v2 + sealed real e4/v3 runner，再做7+4 Task8.8与七-selector Task9 |
+| F177 | Task9 Transport real V3链缺sealed packet digest、adapter final-pre-Popen mark与reserved/committed ledger区分 | S0/S1 | open / docs fix1 review pending | plan review `0/3/2`；public无caller digest；V3 receipt新增reserved ledger字段；mark exact一次且started保守计数；再做7+4 Task8.8与七-selector Task9 |
 
 ## Current Decisions
 
@@ -156,7 +156,7 @@
 | D82 | 接受exact `2b627061`/`9fcb07f` scope base fresh Spec/Plan PASS `0/0/0` | 只授权Task8.8 default5/conditional6 local rebuild，不替代raw evidence identity |
 | D83 | Historical Task8.8 `d3081a8`/`86a180e` review PASS `0/0/0` | closure `sha256:35d4…4571`真实但因F177 non-authorizing |
 | D84 | Historical Task9 scope base `50cde356`闭合linear exact4 docs oracle | F177使其仅保留provenance，不授权runtime |
-| D85 | 接受architecture resolution：explicit e3/v2 runner + sealed e4/v3 runner；public alias Task9前e3、Task9第七selector切e4 | e4读取Task13已reserve ordinal1并内部派生permit/reservation/evidence binding、commit/persist三类V3 evidence；禁止二次reserve/caller digests/dual dispatcher/fake result |
+| D85 | explicit e3/v2 runner + sealed e4/v3 runner；public alias Task9前e3、第七selector切e4 | e4内部验证packet→permit、绑定reserved ledger digest；adapter final-pre-Popen mark；report/transport绑定committed digest；禁二次reserve/caller digest/dispatcher/fake result |
 
 ## Current Blockers
 
@@ -171,10 +171,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Transport contract docs fix/review pending；Task9 diagnostic exact `195/195`后full `1F+44E`，architecture FAIL `1/2/0`。
+- Current phase：Transport contract docs fix1/review pending；Task9 diagnostic exact `195/195`后full `1F+44E`，plan review FAIL `0/3/2`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`docs-only / Task8.7R-T+final-Task8.8+Task9/10+-external blocked / model-calls-0`。
-- Next safe action：提交active plan/spec/root3 exact-five docs fix；fresh no-context `0/0/0`后立即Task8.7R-T TDD。
+- Next safe action：提交exact-five docs fix1；fresh no-context `0/0/0`后立即Task8.7R-T TDD。
 
 ## Historical provenance
 

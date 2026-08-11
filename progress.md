@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task9 exact gate曾`195/195`，full discovery因Transport Canary旧e3/v2 execution chain为`1F+44E`；fresh architecture review FAIL `1/2/0`，docs contract fix/review pending
+- Current phase：Task9 exact gate曾`195/195`，full discovery因Transport Canary旧e3/v2 execution chain为`1F+44E`；fresh plan review FAIL `0/3/2`，docs fix1/review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`transport-contract-docs-only=true / task8.7r-t-runtime=false / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
 - Runtime/starter/benchmark changes：zero；tracked docs scope exact active plan + spec + root three
 - Provider/model calls：0
-- Next Action：提交exact-five Transport contract docs fix；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 runner
+- Next Action：提交exact-five docs fix1；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 runner
 
 ## Round 2 fix state
 
@@ -140,7 +140,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Transport exact runners/real V3 path docs fix pending；fresh docs review前runtime、final 7+4 Task8.8、Task9 exact-ten与Task10–15阻塞。
+- Current：Transport sealed packet、final-pre-Popen mark、reserved/committed ledger语义docs fix1 pending；fresh review前runtime、final 7+4 Task8.8、Task9 exact-ten与Task10–15阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -150,10 +150,10 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Transport Canary contract docs fix；fresh plan review pending |
+| Current operation | Transport Canary contract docs fix1；fresh plan rereview pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | user continuation goal + fresh context-isolated Transport architecture verdict `1/2/0` |
+| Authorization source | user continuation goal + fresh exact-commit Transport plan verdict `0/3/2` |
 | Allowed write scope | exact active plan + active spec + root three；postcommit package/report ignored only |
 | Prohibited actions | all runtime/tests/artifacts、Task8.8/9/10+ implementation、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Transport architecture reviewer | assessment-only | clean `50cde356` + current source/diagnostic patches | real e4 runner、ledger/adapter/receipt chain、freeze partition | Spec/Plan FAIL；C/H/M=`1/2/0` | accepted | docs fix/review pending；runtime/later blocked/0 |
+| Fresh Transport plan reviewer | assessment-only | exact `9041abd`/`af29a21` | sealed packet、adapter mark、ledger digest、7+4/exact-five | Spec/Plan FAIL；C/H/M=`0/3/2` | accepted | exact-five fix1/rereview pending；runtime/later blocked/0 |
 
 ## Historical review summary
 
@@ -315,14 +315,14 @@
 - Fresh Task9 Transport diagnostic：pre-switch historical/future mapping PASS；selector RED符合预期；post-switch exact
   gate `195/195 OK`；full discovery `835`得到`1 failure + 44 errors`，均由public Transport runner进入旧e3/v2链。
   Candidate exact paths已恢复，HEAD `50cde356` tracked clean；两份invalid patch仅ignored diagnostic。
-- Context-isolated Transport architecture review：Spec/Plan FAIL、C/H/M=`1/2/0`；only alias/test fix rejected；required
-  sealed real e4/v3 runner、7+4 final baseline、Task9 seventh selector/exact-ten；no external/model action。
+- Context-isolated Transport plan review：Spec/Plan FAIL、C/H/M=`0/3/2`；required no caller digest、adapter exact
+  final-pre-Popen mark、V3 reserved ledger field、committed report digest，以及current 7+4/exact-five wording。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
 - Current artifacts：Task8.8 v3 `d3081a8`/`86a180e` closure remains historical/non-authorizing；invalid Task9 patches are diagnostic only。
-- Current authority：Transport contract docs fix/review only；Task8.7R-T runtime、final Task8.8、Task9/10+及external/model/live actions blocked/0。
+- Current authority：Transport contract docs fix1/rereview only；Task8.7R-T runtime、final Task8.8、Task9/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成exact-five docs gates并提交；fresh no-context Spec/Plan `0/0/0`后立即启动Task8.7R-T local TDD。
+- Next transition：完成exact-five fix1 gates并提交；fresh no-context Spec/Plan `0/0/0`后立即启动Task8.7R-T local TDD。

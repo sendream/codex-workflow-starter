@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task9 exact gate曾`195/195`，但full discovery因Transport Canary旧e3/v2 execution chain得到`1F+44E`；fresh architecture review FAIL `1/2/0`，当前仅docs contract fix/review pending
+- Current gate：Task9 exact gate曾`195/195`，但full discovery因Transport Canary旧e3/v2 execution chain得到`1F+44E`；fresh exact-commit plan review FAIL `0/3/2`，当前仅exact-five docs fix1/review pending
 - Authorization：`transport-contract-docs-only=true / task8.7r-t-runtime-authorized=false / historical-task8.8-task9-scope-non-authorizing / task9-task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：fresh docs Spec/Plan `0/0/0`前Task8.7R-T runtime；其implementation review前final Task8.8；随后Task9/10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
-- Next transition：提交active plan/spec/root3 exact-five docs contract；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 Transport runner，不再建立中间冻结链
+- Next transition：一次修复caller digest、pre-Popen mark线性化、reserved/committed ledger digest与两处时态；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 Transport runner，不再建立中间冻结链
 
 ## Current design decisions
 
@@ -167,7 +167,7 @@
 
 ## Current Scope
 
-- In scope：active plan、active spec、root three exact-five docs correction；固定Task8.7R-T interfaces、bounded TDD scope、final Task8.8 7+4、Task9 seven-selector/exact-ten gates。
+- In scope：active plan、active spec、root three exact-five docs fix1；关闭plan review `0/3/2`并固定Task8.7R-T sealed packet、adapter mark线性化、V3 reserved-ledger字段、final Task8.8 7+4与Task9 seven-selector/exact-ten gates。
 - Read-only inputs：clean `50cde356`/`84f3be3`；invalid Task9 candidate reports/patches only as diagnostics；fresh context-isolated Transport architecture verdict `1/2/0`。
 - Selected implementation：docs-only contract closure followed by one fresh no-context Spec/Plan review；runtime/tests/artifacts/starter/benchmark byte-zero-diff in this commit。
 - Out of scope：Task8.7R-T runtime until review `0/0/0`、final Task8.8/Task9/10+、push、host/Home、Authority/socket、permit、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。

@@ -1311,7 +1311,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 -m unittest \
 The first reopened Task8.7R plan candidate `b4c0f9b7bddeb1fea6e90133dce32ac4e520cbff` / tree
 `2bd64173460742d2f2c176e93cb957d427838321` returned independent Spec/Plan FAIL、
 Critical/High/Medium=`0/3/0`。All earlier implementation/review/artifact/scope-base identities remain truthful
-historical evidence only and are non-authorizing for this recovery or future Task9. This cumulative exact-seven
+historical evidence only and are non-authorizing for this recovery or future Task9. This cumulative exact-five
 docs fix must receive a fresh context-isolated exact-commit Spec/Plan and Critical/High/Medium=`0/0/0` review before
 any local TDD is separately authorized. `LIVE=e3`; runtime/tests、Task8.8
 rebuild、Task9、Task10+、push and every external/model action remain blocked/0.
@@ -1505,7 +1505,6 @@ def run_e4_transport_canary_v3(
     phase_permit: E4PhasePermit,
     authorization_packet: Mapping[str, object],
     validation_context: Mapping[str, object],
-    expected_authorization_scope_digest: str,
     verification_time_utc: str,
     lock_root: Path,
     ledger_root: Path,
@@ -1523,31 +1522,51 @@ binding, egress guard/receipt, report/receipt construction and persistence remai
 closures; any private strategy object must be an exact module singleton unavailable to callers.
 
 The e4 runner must validate the exact sealed `E4PhasePermit` and authorization context, validate the supplied
-`TrialEvidenceRoot`, then read the already-reserved Canary slot 1 created by Task13's sole
-`reserve_first_e4_attempt` call and derive `EgressAttemptBindingV3` from the sealed permit, reservation ordinal, exact evidence
-root/trial/call identity and ledger digest. It may not accept caller-supplied generation, ordinal, permit digest,
-ledger digest, attempt binding or receipt digest, and it may not create a second reservation. Before any process/guard effect it proves the reservation is
-ordinal 1 for the Canary slot and same permit/evidence root. The production adapter seam must use the V3 binding,
-e4 guard policy, receipt-v3 validation and `persist_egress_receipt_v3`; the old dormant fake result seam cannot
-stand in for this path. It commits exactly the same attempt through `commit_attempt`, then atomically persists and
-re-reads one `stage-d-transport-canary-v3` report and one `stage-d-transport-canary-receipt-v2`, both bound to the
-committed ledger digest and egress receipt digest. Any failure before Popen commits the existing typed pre-Popen
-terminal outcome with no model call; any started outcome binds its receipt and never retries.
+`TrialEvidenceRoot`, and prove that the canonical authorization-packet bytes digest equals the sealed permit
+`signed_body.authorization_record_digest`. It internally recomputes the packet's authorization-scope digest for
+the fixed validator; no digest is accepted from the caller, including a self-consistent alternate packet/digest pair.
+It then reads the already-reserved Canary slot 1 created by Task13's sole `reserve_first_e4_attempt` call and derives
+`EgressAttemptBindingV3` from the sealed permit, reservation ordinal, exact evidence root/trial/call identity and the
+canonical reserved ledger `self_digest`. The binding and egress-receipt-v3 add the exact field
+`reserved_generation_phase_ledger_digest`; it is the post-reservation/pre-start digest and cannot be supplied by the
+caller. The runner may not accept caller-supplied generation, ordinal, any digest, attempt binding or receipt, and
+it may not create a second reservation. Before any process/guard effect it proves the reservation is ordinal 1 for
+the Canary slot and the same permit/evidence root.
+
+The sealed production adapter entry independently re-reads that reservation. After every sandbox、bridge、route and
+egress-guard preflight succeeds, its final action immediately before `subprocess.Popen` is exactly one internal
+`mark_invocation_started(... attempt_ordinal=1)` call. No caller callback、result or flag controls this transition.
+Failures before the mark commit the typed pre-Popen outcome with `invocation_started=False`/`popen_attempted=False`
+and do not increment the conservative count. Once the mark persists, a crash before/during `Popen`, `Popen` raising,
+or child failure is conservatively committed with `invocation_started=True`/`popen_attempted=True`; the mark cannot
+be reverted and the runner never retries. The production adapter seam uses the V3 binding, e4 guard policy,
+receipt-v3 validation and `persist_egress_receipt_v3`; the old dormant fake result seam cannot stand in for this path.
+
+The egress receipt v3 binds the reserved-ledger digest above. After the adapter result, the runner commits exactly
+the same ordinal through `commit_attempt`; the returned committed ledger `self_digest` is the sole
+`generation_phase_ledger_digest` stored in the `stage-d-transport-canary-v3` report and
+`stage-d-transport-canary-receipt-v2`. Reservation、start-mark and committed digests are distinct and may not be
+substituted. The runner atomically persists/re-reads exactly one egress receipt, report and transport receipt, each
+bound to the same attempt and appropriate ledger state.
 
 **Exact bounded scope and TDD**
 
-- Production lower bound: `tools/ghb_phase1b/transport_canary.py`, `adapter.py`, `egress_guard.py`.
+- Production lower bound: `tools/ghb_phase1b/transport_canary.py`, `adapter.py`, `egress_guard.py`,
+  `egress_receipt.py`.
 - Test lower bound: `test_transport_canary.py`, `test_adapter.py`, `test_egress_guard.py`,
-  `test_egress_integration.py`, `test_e4_phase_security_mutations.py`.
-- `authorization.py`, `live_boundary.py`, `coordinator.py`, `execution_ledger.py`, `egress_receipt.py` and their tests
+  `test_egress_receipt_v3.py`, `test_egress_integration.py`, `test_e4_phase_security_mutations.py`.
+- `authorization.py`, `live_boundary.py`, `coordinator.py`, `execution_ledger.py` and their tests
   are read-only unless a named failing call-graph RED proves that an already specified sealed input or transition
   cannot be formed. Such an expansion must remain inside the existing Task8.7 exact 18/23 ceiling and be recorded
   path-for-path in the ignored implementation report. `generation_contract.py`, Task9 selectors, freeze artifacts,
   starter-pack and benchmark remain forbidden; `LIVE=e3` throughout.
 - RED first: historical runner survives public alias/LIVE poisoning and emits only e3 report-v2/receipt-v1 plus
-  egress receipt v2; e4 runner rejects loose/mismatched permit, root, slot, ordinal, ledger and V2 binding before
-  guard/Popen; real e4 control produces report-v3, transport receipt-v2 and egress receipt-v3, commits ordinal 1,
-  never reserves a second ordinal, persists each exactly once and leaves all external spies zero in locked/negative cases.
+  egress receipt v2; e4 runner rejects loose/mismatched permit, packet, root, slot, ordinal, reserved-ledger digest
+  and V2 binding before guard/Popen, including a caller's self-consistent alternate packet/digest pair. Order spies
+  prove every preflight failure occurs before mark, the mark is the final pre-Popen action, mark-after/pre-Popen
+  crash and `Popen` exceptions count conservatively, and there is exactly one mark and one commit. Real e4 control
+  produces report-v3, transport receipt-v2 and egress receipt-v3, commits ordinal 1, never reserves a second ordinal,
+  persists each exactly once and leaves all external spies zero in locked/negative cases.
 - GREEN minimally replaces the dormant V3 packaging seam with a sealed production adapter entry while preserving
   the explicit historical runner byte behavior. Run the changed tests, existing focused23, full discovery,
   security suite, compile/diff/scope/side-effect gates and one fresh context-isolated Spec/Quality review
