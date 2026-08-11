@@ -426,7 +426,10 @@ transition_kind
 ```
 
 Its generation, runtime/source, schedules, headers and caps are immutable after initial release. The nullable fields and
-transition-specific values follow the matrix in section 6. Neither core level may contain a key or value representing
+transition-specific values follow the matrix in section 6, with one necessary acyclic projection: for
+`reserve_first_e4_attempt`, the core/business `permit_consume_marker_self_digest` is exact null because the exact v1
+marker binds the Authority prepare record and reserved head that do not exist until after prepare. The final active
+state carries the non-null exact marker self digest. Neither core level may contain a key or value representing
 an Authority head, token, candidate, final bytes/self digest, raw before data, encoded raw data or serialization tree.
 The outer `test_only` is exact false in production and equals no caller input; all revision/count/ordinal/bool/enum/
 commit/digest values obey the section 4 scalar rules. Each before digest hashes the named saved raw sibling exactly;
@@ -491,7 +494,9 @@ each `final_*_header`, `final_*_snapshot` and `final_*_head` is the existing clo
 and ledger-head dict. The Authority validates their schemas and recomputes every canonical bytes/self digest. Each
 phase history artifact is exactly the same canonical bytes as that revision's snapshot, so its history bytes digest is
 also independently recomputed rather than trusted. The active-state ledger/count/head fields must equal these nested
-objects. The marker/intent/envelope fields are null outside first reservation. Candidate before digests exactly equal the core;
+objects. The marker/intent/envelope fields are null outside first reservation. For first reservation, the candidate's
+`final_permit_consume_marker_bytes_digest` and final active state's `permit_consume_marker_self_digest` bind one exact
+v1 marker generated only after the prepare response; they do not feed back into the prepared core. Candidate before digests exactly equal the core;
 final Screen byte digests equal their before digests during initial release. `expected_previous_head`,
 `reserved_next_head`, prepare-token digest and prepare-record digest are allowed only here and in the saved prepare
 record, never in core/business input.
@@ -554,6 +559,13 @@ match `final_permit_consume_marker_bytes_digest`; it makes no directory-durabili
 the containing-directory fsync has succeeded, after which the owner sets `permit_marker=true` and advances exactly to
 `permit-consumed`. Authority commit rejects a first-reservation candidate without the exact marker digest binding and
 cannot be called from any state other than exact `permit-consumed`; the local transaction owner is the sole caller.
+For that commit only, Authority reconstructs the prepared core from the candidate after normalizing the final active
+state's marker field back to exact null; every other business field remains byte-for-byte equal to the candidate after
+image. Independently, under the same serialized Authority lock, it reconstructs the exact v1 marker from the durable
+issue event, prepared record, reserved head and candidate bindings, then requires its canonical bytes digest to equal
+`final_permit_consume_marker_bytes_digest` and its self digest to equal the final active-state marker field. This
+one-way `core -> prepare -> marker -> candidate` binding is mandatory; placeholder marker digests and a simplified v2
+marker are forbidden.
 
 Exact allowed siblings are `journal.json`, `core.json`, `prepare-record.json`, `final-candidate.json`,
 `fixed-root-binding.json`, `task12-packet.bin`, `lock-before.bin`, `lock-after.bin`, `active-state-before.bin`,
@@ -758,7 +770,7 @@ projection while the closed Canary ledger/history/digests continue to bind its c
 | transition | selected ledger after | non-selected ledger after | full-v2 field delta | Authority validity branch |
 |---|---|---|---|---|
 | `initial-release` | Canary dormant/unopened→active/open, revision +1, external head=reserved, null/empty/count0 | Screen remains byte-identical dormant/unopened with null external head/count0 | create v2; selected=Canary; Canary/Screen counts `0/0`; all permit/intent/marker/attempt/evidence/receipt null; `canary_finalized=false` | generic dual prepare/commit; service requires pinned Task12 packet digest; one fresh previous head |
-| `reserve_first_e4_attempt` | selected open/null/empty→same phase with exact permit+issue-event+intent+marker and ordinal1 reserved, revision +1, head=reserved | unchanged | four capability digests become non-null together; attempt=1; evidence root non-null; receipt null; Canary/Screen counts unchanged | specialized validation branch inside generic dual `execution_anchor_prepare/commit`; reconstruct exact envelope from durable issue event, revalidate digest/single-use nonce/Authority UTC window under serialized Authority lock, require precommit marker, append the dual commit event with first-reservation bindings and retain fixed history proof |
+| `reserve_first_e4_attempt` | selected open/null/empty→same phase with exact permit+issue-event+intent+marker and ordinal1 reserved, revision +1, head=reserved | unchanged | final v2's four capability digests become non-null together, while the prepared core's marker field alone remains null; attempt=1; evidence root non-null; receipt null; Canary/Screen counts unchanged | specialized validation branch inside generic dual `execution_anchor_prepare/commit`; reconstruct exact envelope from durable issue event, revalidate digest/single-use nonce/Authority UTC window under serialized Authority lock, project the final marker field back to null for core equality, independently reconstruct and require the exact precommit v1 marker, append the dual commit event with first-reservation bindings and retain fixed history proof |
 | `reserve_attempt` | selected open/already-bound→append one ordinal>1 or permitted replacement, revision +1, head=reserved | unchanged | capability digests unchanged; attempt/evidence select appended attempt; receipt null; both counts unchanged | generic dual prepare/commit; reject ordinal1 and any capability rebinding |
 | `mark_invocation_started` | selected reserved attempt marks invocation started and increments its exact conservative count, revision +1, head=reserved | unchanged | Canary start changes counts `c/s→c+1/s`; Screen start changes `c/s→c/s+1`; capability and attempt/evidence bindings unchanged; receipt null | generic dual prepare/commit; reject duplicate/start-after-terminal, phase cap (`c<=1`,`s<=40`) or generation cap (`c+s<=41`) overflow |
 | `commit_attempt` | selected attempt becomes committed with exact outcome/proof and optional exact receipt, revision +1, head=reserved | unchanged | both counts unchanged; attempt/evidence unchanged; receipt equals ledger attempt receipt or null only when contract permits no receipt | generic dual prepare/commit; candidate binds final receipt-bearing ledger bytes |

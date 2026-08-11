@@ -12,23 +12,26 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current gate：Tasks 1–3 complete-reviewed；Task4 exact11 scope fix `9a6a3e3` fresh PASS `0/0/0`
-- Authorization：`Task4 local-only TDD resumed / external Task12–15 and all host-authority-model actions=0`
+- Lifecycle state：`plan-review`
+- Current gate：Tasks 1–3 complete-reviewed；Task4 implementation review FAIL `0/2/0`，marker/core cycle docs repair pending
+- Authorization：`docs-only protocol/scope repair / Task4 runtime and all external actions blocked=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：精确恢复saved Task4 candidate，复核diff hash后继续8-transition/marker GREEN与三seam behavior tests
+- Next transition：review exact docs repair→authorize exact13→restore saved RED hash→minimal GREEN
 
 ## Current design decisions
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
   Task8.8–11 chain. First plan review found `0/3/0`; fix2 `e5c9e13` fresh review PASS `0/0/0` and authorizes local-only
-  Tasks 1–5 TDD. Tasks 1–3 are complete-reviewed. Task 4's valid transition RED proved its Task3-owned
-  `authority_deployment.py` transaction owner must be the eleventh Task 4 path; this does not expand the cumulative
-  exact 8-production/9-test ceiling. The amendment locks no-argument fixed-root pin/provider, real
+  Tasks 1–5 TDD. Tasks 1–3 are complete-reviewed. Task4 review found two High: the generic journal was postcommit and
+  first reservation used a simplified marker. Fresh RED then exposed an acyclic-binding gap: the prepare core cannot
+  contain the exact marker digest because that marker binds prepare-only outputs. The repair keeps the core marker null,
+  binds the real v1 marker only in candidate/final state, and makes Authority independently reconstruct it while using
+  the null projection for core equality. Task4 exact13 adds service+test but the cumulative exact8/9 ceiling is unchanged.
+  The prior amendment also locks no-argument fixed-root pin/provider, real
   live-boundary→authorization-issue→sealed-return→coordinator-reserve caller stack, private full-transaction fake seam
   and true pre-edit P01–P08 RED；authorization-record→boundary-sealed-permit→coordinator-reservation仅描述语义产物流，
   不是调用方向。Exact ceiling remains 8 production/9 tests.
@@ -176,9 +179,9 @@
 
 ## Current Scope
 
-- In scope：reviewed Task4 exact11 local TDD + ignored report；saved candidate may be restored exactly once。
+- In scope：successor design/plan + root3 docs-only repair；saved RED stash `bb0dd0d` remains untouched。
 - Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
-- Selected work：extend sole owner for seven continuation kinds/marker，complete3 seam behavior，run5 named+six modules+fresh review。
+- Selected work：close marker/core projection and exact13 scope, validate docs, obtain independent review；runtime remains paused。
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios

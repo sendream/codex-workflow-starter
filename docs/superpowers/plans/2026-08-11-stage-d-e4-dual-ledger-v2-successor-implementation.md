@@ -539,6 +539,7 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
 **Files:**
 
 - Modify: `tools/ghb_phase1b/authority_deployment.py`
+- Modify: `tools/ghb_phase1b/completion_authority_service.py`
 - Modify: `tools/ghb_phase1b/execution_ledger.py`
 - Modify: `tools/ghb_phase1b/authorization.py`
 - Modify: `tools/ghb_phase1b/live_boundary.py`
@@ -547,6 +548,7 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
 - Create: `tools/ghb_phase1b/tests/test_authorization.py`
 - Modify: `tools/ghb_phase1b/tests/test_live_boundary.py`
 - Modify: `tools/ghb_phase1b/tests/test_coordinator.py`
+- Modify: `tools/ghb_phase1b/tests/test_completion_authority_service.py`
 - Modify: `tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py`
 - Modify: `tools/ghb_phase1b/tests/test_task12_initial_release.py`
 
@@ -561,7 +563,16 @@ git commit -m "feat(stage-d): add atomic e4 initial release"
 - Task 3 intentionally creates this sole transaction owner in `authority_deployment.py` with an initial-release-only
   gate. Task 4 therefore extends that same owner for the seven continuation transition kinds and marker durability;
   callers in `execution_ledger.py` may not duplicate the candidate, Authority or publication transaction. The Task 4
-  exact scope is eleven paths, while the cumulative Task12P ceiling remains the same exact 8 production/9 tests.
+  exact scope is thirteen paths: `completion_authority_service.py` and its existing test are included solely to close
+  first-reservation core/marker verification. Both already belong to the cumulative Task12P set, so the ceiling remains
+  the same exact 8 production/9 tests.
+- The first-reservation prepared core carries exact null `permit_consume_marker_self_digest`. After prepare, the owner
+  builds the exact reviewed v1 marker from the returned prepare record/reserved head plus issue/permit/intent/core
+  bindings, persists it before commit, and puts its real self digest only in the final active state. Authority commit
+  projects that one final marker field back to null when reconstructing the prepared core, and separately reconstructs
+  the same exact v1 marker from durable issue/prepared/candidate evidence. It rejects a simplified v2 marker, a
+  placeholder core digest, any mismatch between marker bytes/self digest and final candidate/active state, or commit
+  before the marker directory fsync.
 - Exact real production entries are:
 
   ```python
@@ -646,6 +657,26 @@ The transition matrix asserts the exact section 6 row for initial release, first
 recovery, close, handoff and open. It independently mutates non-selected bytes, counts/caps, capability digests,
 selected phase, revision, head and prior candidate.
 
+Add three review-fix REDs before any further production edit:
+
+```python
+def test_dual_first_reservation_core_is_marker_free_and_commit_binds_exact_v1_marker(self) -> None:
+    prepared = self.prepare_dual_first_reservation(core_marker_digest=None)
+    candidate = self.exact_v1_marker_candidate(prepared)
+    self.assertEqual(self.commit_dual(prepared, candidate)["candidate_digest"], candidate["candidate_digest"])
+    self.reject_marker_or_final_state_mutations(prepared, candidate)
+
+def test_full_v2_continuation_crash_reuses_saved_candidate_and_head(self) -> None: ...
+def test_full_v2_first_reservation_marker_retry_fsyncs_directory_before_commit(self) -> None: ...
+```
+
+The service test must be a real pre-edit RED against the current non-null core requirement and must verify exact v1
+marker reconstruction plus effect-free rejection of bytes/self/final-state mutations. The two security tests cover
+pre-prepare through partial-publication crash prefixes and the link-before-directory-fsync prefix through the real
+public continuation caller. They require one durable mutex/journal created before Authority prepare, one saved
+core/prepare/candidate, at most one prepare and commit, retry of the same candidate/head, a real directory `fsync`, and
+no second Authority mutation.
+
 - [ ] **Step 2: Write the three earliest-seam RED tests**
 
 Add exact tests P06–P08:
@@ -685,6 +716,9 @@ the earlier global lock as the first rejection and require verifier/downstream c
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_task12_initial_release.Task12InitialReleaseTests.test_all_eight_transitions_preserve_full_v2_and_nonselected_ledger \
   tools.ghb_phase1b.tests.test_execution_ledger.ExecutionLedgerTests.test_first_reservation_marker_has_one_durability_linearization_point \
+  tools.ghb_phase1b.tests.test_completion_authority_service.CompletionAuthorityLedgerTests.test_dual_first_reservation_core_is_marker_free_and_commit_binds_exact_v1_marker \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations.E4PhaseSecurityMutationTests.test_full_v2_continuation_crash_reuses_saved_candidate_and_head \
+  tools.ghb_phase1b.tests.test_e4_phase_security_mutations.E4PhaseSecurityMutationTests.test_full_v2_first_reservation_marker_retry_fsyncs_directory_before_commit \
   tools.ghb_phase1b.tests.test_authorization.Task12AuthorizationAnchorTests.test_authorization_revalidates_current_anchor_before_issue_or_audit \
   tools.ghb_phase1b.tests.test_live_boundary.LiveBoundaryTests.test_live_boundary_revalidates_current_anchor_before_sealing_permit \
   tools.ghb_phase1b.tests.test_coordinator.CoordinatorTests.test_coordinator_revalidates_current_anchor_before_ledger_adapter_or_transport
@@ -699,6 +733,13 @@ Route all eight operations through the private dual owner. Preserve first-reserv
 marker and history proof inside the generic prepare/commit branch. For all non-first transitions initialize marker
 bitmap skipped/true and skip marker states as one edge. Derive the selected change from current validated ledger state;
 bind the raw non-selected ledger in core/candidate and publish it unchanged.
+
+Before any Authority prepare, create and fsync the exact generic journal plus mutex and before siblings. Persist each
+prepare response and final candidate before the next effect. Recovery must load those exact bytes and continue the same
+tuple; it may neither recompute from live paths nor prepare/commit a second candidate. For first reservation, keep the
+core marker field null, build and persist the exact v1 marker only after prepare, hard-link it without replacement,
+fsync the containing directory, set the marker bitmap, then commit. Implement the one-field core projection and
+independent exact-marker reconstruction in `completion_authority_service.py`; do not add a second Authority round trip.
 
 Implement the exact production sequence from design section 6.1. Normal global/Formal lock denial is first and calls
 the root provider/verifier/downstream zero times. Released control is: live boundary closed packet/context validation →
@@ -715,6 +756,7 @@ all existing public e4 selectors unchanged.
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_execution_ledger \
+  tools.ghb_phase1b.tests.test_completion_authority_service \
   tools.ghb_phase1b.tests.test_authorization \
   tools.ghb_phase1b.tests.test_live_boundary \
   tools.ghb_phase1b.tests.test_coordinator \
@@ -728,10 +770,11 @@ fail before downstream effects on every stale/unavailable/drift mutation.
 - [ ] **Step 6: Commit Task 4**
 
 ```bash
-git add -- tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/execution_ledger.py tools/ghb_phase1b/authorization.py \
+git add -- tools/ghb_phase1b/authority_deployment.py tools/ghb_phase1b/completion_authority_service.py tools/ghb_phase1b/execution_ledger.py tools/ghb_phase1b/authorization.py \
   tools/ghb_phase1b/live_boundary.py tools/ghb_phase1b/coordinator.py \
   tools/ghb_phase1b/tests/test_execution_ledger.py tools/ghb_phase1b/tests/test_authorization.py \
   tools/ghb_phase1b/tests/test_live_boundary.py tools/ghb_phase1b/tests/test_coordinator.py \
+  tools/ghb_phase1b/tests/test_completion_authority_service.py \
   tools/ghb_phase1b/tests/test_e4_phase_security_mutations.py \
   tools/ghb_phase1b/tests/test_task12_initial_release.py
 git commit -m "feat(stage-d): preserve dual-ledger v2 through e4 transitions"

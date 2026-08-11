@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P Tasks 1–3 complete-reviewed；Task4 scope fix `9a6a3e3` fresh PASS `0/0/0`，local TDD resumed
-- Authority：仅reviewed Task4 exact11 local source；external Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
+- 当前状态：Task12P Tasks 1–3 complete-reviewed；Task4 review FAIL `0/2/0`，marker/core docs repair pending
+- Authority：仅successor design/plan+root3 docs repair；Task4 runtime/external actions blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -79,6 +79,7 @@
 | F180 | successor的link与dir-fsync状态曾重叠，crash linearization不唯一 | S1 | closed-reviewed `8322174f` / `0/0/0` | linked只证link+bytes；dir-fsynced是唯一durability点，其后consumed/Authority commit |
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
+| F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | docs repair in review | core marker=null；candidate/final state绑定exact v1 marker；Authority null-project core且独立重建marker；Task4 exact13含service+test，累计8/9不变 |
 
 ## Current Decisions
 
@@ -163,16 +164,16 @@
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12P Tasks 1–3 complete-reviewed；Task4 candidate授权精确恢复并继续local TDD。
+- Task11 complete；Task12P Tasks 1–3 complete-reviewed；Task4 runtime暂停，等待F183 docs review。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task4 exact11 local TDD；scope fix `9a6a3e3` fresh review `0/0/0`。
+- Current phase：Task4 marker/core exact13 docs repair review。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`reviewed Task4 exact11 local-source-only / all-external-actions-0`。
-- Next safe action：精确恢复stash、复核hash、继续GREEN与task review。
+- Current authority：`docs-only / Task4 runtime and all-external-actions-0`。
+- Next safe action：docs `0/0/0` review后再恢复stash `bb0dd0d`并继续GREEN。
 
 ## Historical provenance
 

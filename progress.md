@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current phase：Tasks 1–3 complete-reviewed；Task4 scope fix `9a6a3e3` fresh PASS `0/0/0`，local TDD resumed
+- Lifecycle state：`plan-review`
+- Current phase：Tasks 1–3 complete-reviewed；Task4 review FAIL `0/2/0`，F183 docs repair pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`reviewed Task4 exact11 local-source-only / all-external-actions=0`
+- Authorization：`docs-only protocol/scope repair / Task4 runtime+external actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：精确恢复saved candidate/hash复核→8-transition/marker/seam GREEN
+- Next Action：exact docs review→authorize exact13→restore RED hash→minimal GREEN
 
 ## Round 2 fix state
 
@@ -150,17 +150,17 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | execute reviewed Task4 exact11 local TDD |
+| Mode | plan-only |
+| Current operation | review Task4 marker/core protocol and exact13 scope repair |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | Task4 scope fix `9a6a3e3` fresh Spec/Plan PASS `0/0/0` |
-| Allowed write scope | reviewed Task4 exact11 production/tests + ignored SDD report |
+| Write authorization | none |
+| Authorization source | Task4 implementation review `0/2/0` + valid marker-cycle RED |
+| Allowed write scope | successor design/plan + root3 + ignored brief/report only |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-当前仅授权Task4 reviewed local source；全部external动作保持blocked/0。
+当前仅授权docs repair；Task4 runtime与全部external动作blocked/0。
 
 ## Reviewer Start Authority
 
@@ -168,12 +168,12 @@
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | 用户要求相关角色无上下文独立审查，PASS可代替逐项授权 |
-| Run ID | `20260811-stage-d-e4-task4-scope-review` |
+| Run ID | `20260812-stage-d-e4-task4-marker-plan-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after Task4 scope repair disposition |
+| Expires | consumed after Task4 marker plan disposition |
 
 ## Isolated Reviewer
 
@@ -181,7 +181,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task4 valid RED required an independently reviewed exact-scope repair |
+| Reason | Task4 review and valid RED exposed marker/core protocol cycle |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
 | Start required | no |
@@ -202,15 +202,15 @@
 | Durable review summary | not-created |
 | Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
+| Verdict | deferred |
+| Disposition | deferred |
 | Fallback | none |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 scope reviewer | task-authorized | exact `9a6a3e3` fresh/no-context | sole-owner path/exact11/cumulative8+9；main Codex accepts PASS and resumes local TDD | pass `0/0/0` | accepted | none；external blocked |
+| Task12 Task4 marker-plan reviewer | task-authorized | fixed exact docs package pending | null core projection/exact v1 marker/journal recovery/exact13；main Codex disposition deferred | pending | deferred | Task4 runtime blocked |
 
 ## Historical review summary
 
