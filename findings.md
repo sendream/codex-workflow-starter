@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task9 exact gate曾PASS但full因Transport旧链`1F+44E`；`f2c5008` review FAIL `0/1/1`
-- Authority：当前仅Transport contract docs fix；Task8.7R-T runtime、final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；`d9c58e6` review无C/H、仅状态措辞M=`0/0/1`
+- Authority：用户后置非承重Medium；Task8.7R-T local TDD已授权；final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -80,7 +80,7 @@
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
 | F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
-| F177 | Task9 Transport real V3链缺sealed packet digest、adapter final-pre-Popen mark与reserved/committed ledger区分 | S0/S1 | open / docs fix2 review pending | `f2c5008`已闭合承重语义；review `0/1/1`仅剩通用Receipt-v3字段清单与顶部状态；fix2后再TDD、7+4 Task8.8与七-selector Task9 |
+| F177 | Task9 Transport real V3链缺sealed packet digest、adapter final-pre-Popen mark与reserved/committed ledger区分 | S0/S1 | implementation-authorized | `d9c58e6`复审无C/H；状态措辞M按用户后置并已机械更新；现TDD real runner，再7+4 Task8.8与七-selector Task9 |
 
 ## Current Decisions
 
@@ -161,7 +161,7 @@
 ## Current Blockers
 
 - Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
-- Fresh docs `0/0/0`前Task8.7R-T runtime停止；其review后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
+- Task8.7R-T bounded local TDD已授权；其fresh implementation review无Critical/High后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
 - Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -171,10 +171,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Transport docs fix2/rereview pending；Task9 diagnostic exact `195/195`后full `1F+44E`，`f2c5008` review FAIL `0/1/1`。
+- Current phase：Task8.7R-T local TDD authorized；fix2 `d9c58e6` fresh review C/H/M=`0/0/1`，唯一非承重状态措辞已机械闭合。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`docs-only / Task8.7R-T+final-Task8.8+Task9/10+-external blocked / model-calls-0`。
-- Next safe action：提交exact-five docs fix2；fresh no-context `0/0/0`后立即Task8.7R-T TDD。
+- Current authority：`Task8.7R-T-local-TDD / final-Task8.8+Task9/10+-external blocked / model-calls-0`。
+- Next safe action：tests-first RED并minimal GREEN real e4/v3 Transport runner。
 
 ## Historical provenance
 

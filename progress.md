@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task9 exact gate曾`195/195`，full因Transport旧e3/v2链为`1F+44E`；`f2c5008` review FAIL `0/1/1`，docs fix2/rereview pending
+- Current phase：fix2 `d9c58e6` fresh review C/H/M=`0/0/1`，唯一状态措辞Medium按用户后置并机械闭合；Task8.7R-T local TDD authorized
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`transport-contract-docs-only=true / task8.7r-t-runtime=false / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
-- Runtime/starter/benchmark changes：zero；tracked docs scope exact active plan + spec + root three
+- Authorization：`task8.7r-t-local-tdd=true / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
+- Runtime/starter/benchmark changes：Task8.7R-T exact bounded production/tests authorized；starter/benchmark zero
 - Provider/model calls：0
-- Next Action：提交最小exact-five fix2；fresh no-context `0/0/0`后立即TDD实现historical e3/v2 + real e4/v3 runner
+- Next Action：tests-first RED→minimal real e4/v3 GREEN→focused/full/security/static→fresh implementation review
 
 ## Round 2 fix state
 
@@ -140,7 +140,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Receipt-v3 reserved-ledger字段清单与current-gate wording docs fix2 pending；fresh review前runtime、final 7+4 Task8.8、Task9 exact-ten与Task10–15阻塞。
+- Current：Task8.7R-T bounded local TDD authorized；fresh implementation review前final 7+4 Task8.8、Task9 exact-ten与Task10–15阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -150,29 +150,29 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Transport Canary contract docs fix2；fresh plan rereview pending |
+| Current operation | Task8.7R-T local TDD implementation |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | user continuation goal + fresh exact-commit `f2c5008` verdict `0/1/1` |
-| Allowed write scope | exact active plan + active spec + root three；postcommit package/report ignored only |
-| Prohibited actions | all runtime/tests/artifacts、Task8.8/9/10+ implementation、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | user continuation + `d9c58e6` review no C/H；non-load-bearing M explicitly deferred |
+| Allowed write scope | exact lower-bound 4 production + 6 tests；named RED expansion only inside18/23；root three；ignored implementation report |
+| Prohibited actions | other runtime/tests without named RED、freeze artifacts、Task8.8/9/10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Transport contract exact-five docs fix与gates；fresh `0/0/0`后才单独授权Task8.7R-T local TDD。
+本边界授权Task8.7R-T local TDD；final Task8.8仅在fresh implementation review无Critical/High后启动。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | 用户要求无上下文独立角色审查；current docs fix requires fresh exact-commit review |
-| Run ID | `20260811-stage-d-transport-contract-review` |
+| Authority source | 用户要求无上下文独立角色审查；current implementation requires fresh exact-commit review |
+| Run ID | `20260811-stage-d-transport-implementation-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | after one exact candidate commit/tree Spec/Plan review disposition |
+| Expires | after one exact implementation commit/tree Spec/Quality review disposition |
 
 ## Isolated Reviewer
 
@@ -180,9 +180,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | Task8.7R-T runtime cannot start until exact docs contract receives fresh no-context `0/0/0` review |
+| Reason | final Task8.8 cannot start until exact Task8.7R-T implementation receives fresh no-context review |
 | Authorization scope | task |
-| Authorization source | current Task9 docs-only scope-base boundary |
+| Authorization source | reviewed `d9c58e6` docs boundary + user non-load-bearing-M deferral |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Transport plan reviewer | assessment-only | exact `f2c5008`/`5ae1f68` | fix1 five findings closure | Spec/Plan FAIL；C/H/M=`0/1/1` | accepted | exact-five fix2/rereview pending；runtime/later blocked/0 |
+| Fresh Transport fix2 reviewer | assessment-only | exact `d9c58e6`/`b25f679` | remaining Receipt field/status | Spec/Plan FAIL；C/H/M=`0/0/1` | accepted | only status wording M；user deferred，runtime TDD authorized |
 
 ## Historical review summary
 
@@ -322,7 +322,7 @@
 ## Handoff
 
 - Current artifacts：Task8.8 v3 `d3081a8`/`86a180e` closure remains historical/non-authorizing；invalid Task9 patches are diagnostic only。
-- Current authority：Transport contract docs fix2/rereview only；Task8.7R-T runtime、final Task8.8、Task9/10+及external/model/live actions blocked/0。
+- Current authority：Task8.7R-T local TDD；final Task8.8、Task9/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成exact-five fix2 gates并提交；fresh no-context Spec/Plan `0/0/0`后立即启动Task8.7R-T local TDD。
+- Next transition：RED→minimal GREEN→fixed gates→fresh implementation review；随后只重建一次final Task8.8。

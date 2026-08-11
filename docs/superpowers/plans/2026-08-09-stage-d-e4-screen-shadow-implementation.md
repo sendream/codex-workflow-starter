@@ -36,10 +36,11 @@ selector compatibility. Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8
 `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
 remain truthful provenance but are now `superseded/non-authorizing-for-future-Task9` because the fresh full-suite
 Transport Canary probe and context-isolated architecture review found the sealed e4/v3 runner absent. Exact commit
-`f2c5008` review closed caller digests、adapter mark ordering、7+4 and exact-five, but returned
-Critical/High/Medium=`0/1/1` for one stale Receipt-v3 field list and current-gate wording. Current authority is
-docs-only: apply this minimal exact-five fix2 and receive one fresh Spec/Plan `0/0/0` review. Until then
-runtime/tests、Task8.8 rebuild、Task9/10+ and every external/model action remain blocked/0；`LIVE=e3`。
+`f2c5008` review closed caller digests、adapter mark ordering、7+4 and exact-five; fix2 commit `d9c58e6` then received
+focused fresh review Critical/High/Medium=`0/0/1`, whose sole Medium is postcommit status wording and does not alter
+any interface、scope、safety or test oracle. Per the user's explicit policy, that non-load-bearing wording is fixed
+mechanically and does not block the now-authorized Task8.7R-T local TDD. Task8.8 rebuild、Task9/10+ and every
+external/model action remain blocked/0；`LIVE=e3`。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -1462,7 +1463,8 @@ implementation and review.
 
 **Exact TDD and review order**
 
-1. This fix commit receives fresh context-isolated Spec/Plan `0/0/0`; otherwise no runtime.
+1. This docs chain receives a fresh context-isolated review with zero Critical/High；a sole non-load-bearing status
+   Medium may be explicitly deferred by the user. The reviewed `d9c58e6` boundary meets that rule (`0/0/1`).
 2. RED historical-`LIVE` independence for all six exact historical symbols and the v2 readiness paths.
 3. RED callable-signature/schema matrix, public-alias poisoning and future-selector simulation across all confirmed
    non-paired callers.

@@ -8,10 +8,10 @@ historical/current selector compatibility. Historical Task8.8 v3 `d3081a823f92cf
 tree `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
 remain truthful but are superseded/non-authorizing for future Task9. A fresh Task9 full-discovery probe exposed a
 missing real e4/v3 Transport Canary production runner (`1 failure + 44 errors`). Exact commit `f2c5008` review
-closed caller digests、adapter mark ordering、7+4 and exact-five, but returned Critical/High/Medium=`0/1/1` for one
-stale Receipt-v3 field list and current-gate wording. Current gate is this minimal exact-five fix2 plus fresh
-exact-commit review `0/0/0`; runtime/tests unauthorized、`LIVE=e3`, and final Task8.8/Task9/Task10+/external
-execution/model calls remain blocked/0.
+closed caller digests、adapter mark ordering、7+4 and exact-five. Fix2 commit `d9c58e6` focused fresh review returned
+Critical/High/Medium=`0/0/1`; its sole Medium is postcommit status wording, not an interface、scope、safety or oracle
+gap. Per the user's explicit policy, that non-load-bearing wording is fixed mechanically and Task8.7R-T local TDD is
+now authorized. `LIVE=e3`; final Task8.8/Task9/Task10+/external execution/model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -1519,17 +1519,18 @@ starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 Task8.7/old Task8.7R/Task8.8 的历史成功证据不重写；first reopened plan candidate `b4c0f9b`/`2bd6417`
 independent review is Spec/Plan FAIL、Critical/High/Medium=`0/3/0`。All older concrete identities are truthful
 historical/non-authorizing；future Task8.7R/Task8.8/Task9 authority uses only future independently reviewed identity
-parameters。当前只准备 cumulative exact-five tracked-doc finding fix并等待 fresh exact-commit Spec/Plan
-`0/0/0` review；runtime/tests、new Task8.8、new Task9 scope、Task9 runtime、Task10+ 与所有 push、host/Home、
-Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
+parameters。Cumulative exact-five docs chain已到`d9c58e6`并取得fresh C/H/M=`0/0/1`；唯一状态措辞Medium按用户
+明确政策后置并已机械闭合，Task8.7R-T local TDD现已授权。new Task8.8、new Task9 scope、Task9 runtime、Task10+
+与所有push、host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen external actions仍blocked/0，
+`LIVE=e3`。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
 结论是没有未定义placeholder；issue event只推进audit tail而不推进execution head；first-reservation
 intent只用prepare前head-free fields，core→prepare→candidate→commit→proof单向；首次commit在Authority serialized
 lock内重验issue event/permit与window；已commit过期恢复只走fixed historical op。Active plan/spec/root three
-可按本轮 docs-only 授权修订，runtime/tests保持read-only。该自审只说明written spec内部闭合，不能代替
-fresh plan review或未来独立implementation review。
+已按docs-only授权修订；在fresh plan review无Critical/High且用户后置唯一状态Medium后，runtime/tests只允许
+Task8.7R-T bounded TDD scope。该自审不能代替未来独立implementation review。
 
 ## 12. 用户/运维唯一不可代理材料
 
@@ -1581,7 +1582,7 @@ fresh plan review或未来独立implementation review。
   current public validator双代dispatch，signature/schema matrix、alias poisoning、complete non-paired caller matrix、
   all-symbol future selector simulation、focused23/full/security47/compile/diff/scope/side-effects=0 或 independent
   implementation review `0/0/0` 任一未通过；
-- Task8.7R-T 未先取得fresh docs `0/0/0`就改runtime，超出bounded lower scope且无named failing RED，改变
+- Task8.7R-T 未先取得fresh docs zero-Critical/High（非承重Medium仅可由用户明确后置）就改runtime，超出bounded lower scope且无named failing RED，改变
   `LIVE=e3`或Task9 selector，historical transport runner读取mutable LIVE/current alias或不保持e3/v2 report-v2/
   transport-receipt-v1/egress-receipt-v2，e4 runner接受caller generation/ordinal/permit/ledger/receipt digest或
   binding，未从exact permit+reservation+evidence root内部派生V3 binding，使用caller-supplied fake result，未走
