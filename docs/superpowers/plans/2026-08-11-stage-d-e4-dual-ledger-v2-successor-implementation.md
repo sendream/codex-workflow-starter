@@ -1015,7 +1015,9 @@ Task12P source, or start an external action.
 Capture the raw unfiltered output in the explicit ignored Task12P workspace path below. Print its absolute path, the
 captured discovery exit and its SHA-256 before parsing; retain that file whether the parser accepts or rejects it, at
 least through the resulting review. The parser is fail-closed: a parser rejection exits this whole block before the
-security or compile gates begin.
+security or compile gates begin. The high-level named-test FQNs remain authoritative below; unittest discovery emits
+short module IDs in raw headers, so the executable parser names those values `*_DISCOVERY_ID` and never treats them as
+the test FQNs.
 
 ```bash
 set -euo pipefail
@@ -1039,11 +1041,11 @@ import tempfile
 from pathlib import Path
 
 ERROR_NAME = 'test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate'
-ERROR_FQN = 'tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.' + ERROR_NAME
+ERROR_DISCOVERY_ID = 'test_task9_freeze.Task9FreezeTests.' + ERROR_NAME
 FAIL_NAME = 'test_independent_raw_git_and_artifact_recompute'
-FAIL_FQN = 'tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.' + FAIL_NAME
-ERROR_HEADER = f'ERROR: {ERROR_NAME} ({ERROR_FQN})'
-FAIL_HEADER = f'FAIL: {FAIL_NAME} ({FAIL_FQN})'
+FAIL_DISCOVERY_ID = 'test_task9_freeze.Task9FreezeTests.' + FAIL_NAME
+ERROR_HEADER = f'ERROR: {ERROR_NAME} ({ERROR_DISCOVERY_ID})'
+FAIL_HEADER = f'FAIL: {FAIL_NAME} ({FAIL_DISCOVERY_ID})'
 HEADER = re.compile(r'^(ERROR|FAIL): ([A-Za-z_][A-Za-z0-9_]*) \(([^)]+)\)$', re.MULTILINE)
 
 def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
@@ -1056,9 +1058,9 @@ def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
     assert re.findall(r'^ERROR: .+$', log, re.MULTILINE) == [ERROR_HEADER], 'unexpected or missing ERROR sentinel'
     assert re.findall(r'^FAIL: .+$', log, re.MULTILINE) == [FAIL_HEADER], 'unexpected or missing FAIL sentinel'
     assert HEADER.findall(log) == [
-        ('ERROR', ERROR_NAME, ERROR_FQN),
-        ('FAIL', FAIL_NAME, FAIL_FQN),
-    ], 'unittest header/name/FQN drift'
+        ('ERROR', ERROR_NAME, ERROR_DISCOVERY_ID),
+        ('FAIL', FAIL_NAME, FAIL_DISCOVERY_ID),
+    ], 'unittest header/name/discovery-id drift'
     assert re.search(
         re.escape(ERROR_HEADER)
         + r'.*?test_task9_freeze\.py", line 333, in '
@@ -1154,8 +1156,8 @@ parse_pre_refreeze_full_gate(POSITIVE, 1)
 assert_rejected('third failure', POSITIVE.replace(FAIL_HEADER, FAIL_HEADER + '\nFAIL: third failure (x.y.Z.test)'))
 assert_rejected('wrong fingerprint', POSITIVE.replace('Stage-D protocol immutable owner drifted', 'different drift'))
 assert_rejected('wrong status', POSITIVE.replace(ERROR_HEADER, ERROR_HEADER.replace('ERROR:', 'FAIL:')))
-assert_rejected('wrong header shape', POSITIVE.replace(ERROR_HEADER, f'ERROR: ({ERROR_FQN})'))
-assert_rejected('wrong header FQN', POSITIVE.replace(ERROR_FQN, 'wrong.module.Class.test_generator'))
+assert_rejected('wrong header shape', POSITIVE.replace(ERROR_HEADER, f'ERROR: ({ERROR_DISCOVERY_ID})'))
+assert_rejected('wrong discovery ID', POSITIVE.replace(ERROR_DISCOVERY_ID, 'wrong.module.Class.test_generator'))
 assert_rejected('missing sentinel', POSITIVE.replace(FAIL_HEADER, 'FAIL: wrong_test (x.y.Z.test)'))
 assert_rejected('skip drift', POSITIVE.replace('skipped=2', 'skipped=3'))
 assert_rejected('test count drift', POSITIVE.replace('Ran 871 tests', 'Ran 872 tests'))
@@ -1326,6 +1328,7 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 | Task5 pre-refreeze full-gate repair | `871`, exit `1`, exactly one ERROR plus one FAIL freeze sentinel, `skipped=2`; post-refreeze requires unfiltered exit `0` | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze full-gate fix round2 | retained ignored raw log with printed path/SHA; real unittest headers; parser failure short-circuits security and compile | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze parser fix round1 | count and terminal summary lines are exact singletons; duplicate or contradictory `Ran`/`OK`/`FAILED` lines reject | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 pre-refreeze parser fix round2 | empirical raw discovery headers bind to short `test_task9_freeze...` discovery IDs; high-level test FQNs remain distinct | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 
