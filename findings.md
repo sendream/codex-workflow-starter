@@ -5,7 +5,7 @@
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - 当前状态：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source paused
-- Authority：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
+- Authority：`plan-only` / write `none`；existing source diff count `4+5`, read-only within exact8/10 ceiling；Task8.8/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 

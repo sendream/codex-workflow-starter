@@ -7,7 +7,7 @@
 - Current phase：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source implementation paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
+- Authorization：`plan-only` / write `none`；existing source diff count `4+5`, read-only within exact8/10 ceiling；Task8.8/external blocked=0
 - Protected non-doc path changes：zero
 - Provider/model calls：0
 - Next Action：fresh independent oracle fix1 review；PASS `0/0/0`后完成final scope/root gates和source commit
