@@ -2,13 +2,12 @@
 
 **Date:** 2026-08-09
 
-**Status:** Task8.7R implementation `9e552f68d8bf192b6200a5ac181b6b2c79894a0d` / tree
-`c8138802fb7a9c82eb8befee6bd461d0c507c6b5` and replacement Task8.8
-`bc6689c44095b16e76aa6f7f06a693df21728698` / tree `dcd81defbb610558aacb0fdeafd4befff87f88d4`
-have each completed fresh independent review `0/0/0`. The replacement closure digest is exact
-`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`. Current gate is preparation of a new
-exact-six tracked-doc Task9 scope-base candidate awaiting fresh exact-commit review `0/0/0`；Task9 runtime is
-unauthorized、`LIVE=e3`，and Task10+/external execution/model calls remain blocked/0.
+**Status:** Fresh Task9 public-selector conflict review against clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` /
+tree `7ab3b9147b7751f5c64f933774a26758c05c95f2` is Spec/Plan FAIL、Critical/High/Medium=`1/2/0`。Earlier
+Task8.7R、replacement Task8.8 `bc6689c`/`dcd81def` and Task9 scope base remain truthful historical provenance but
+are superseded/non-authorizing for future Task9. Current gate is exact-seven docs-only reopened Task8.7R
+compatibility planning and fresh exact-commit review `0/0/0`；runtime/tests unauthorized、`LIVE=e3`，and new
+Task8.8/new Task9 scope/Task9 runtime/Task10+/external execution/model calls remain blocked/0.
 
 **Generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
@@ -131,8 +130,9 @@ TDD 建立 authority-backed active-state / external monotonic anchor 协议，�
 部署路径发布 active state、不得对真实 generation 执行 release。Task 8.7 曾在
 `LIVE_SOL_HIGH_GENERATION` 仍为 e3 时完成 e4 production-candidate packet/manifest/boundary/coordinator、
 Route/Readiness v3、Execution Ledger v1、Egress Receipt v3、Transport Canary v3 与 persisted receipt v2 的
-下游路径，但后续 Task9 rejected candidate 证明 historical/current public Auth Route call graph 仍未闭合。
-Task8.7R 必须保持 `LIVE=e3` 并在原 exact 18-production/23-test envelope 内先恢复该分流；Task8.8 再从
+下游路径，但 fresh Task9 selector review `1/2/0` 证明 signatures/schemas 与 mutable-public caller graph 仍未闭合。
+Reopened Task8.7R 必须保持 `LIVE=e3`，在原 exact 18-production/23-test maximum envelope 内建立不读取
+mutable/current aliases 的 exact historical compatibility APIs，并迁移全部非Task9 callers；Task8.8 再从
 recovery 后 exact reviewed commit tree 重新冻结并独立 review 11-owner closure。Task9 才在
 一个提交内完成唯一一次 source eligibility switch：冻结唯一 Screen schedule，并以最后一次 runtime/test 编辑
 把 public live aliases/selectors 切到 e4；global authority lock 继续同时拒绝 e3/e4。
@@ -142,8 +142,8 @@ closure 外生成派生摘要、运行验证和提交，不能再改 runtime/tes
 通过独立 review，Task 9 停止。Task 8.5 fix round 5 的最终 review 仍有两个 High：反射式 code fingerprint
 不能闭合 nested global constants，且 Python package 解析前仍可由 `sitecustomize` 预载 ambient `tools`。
 因此该 reflection/bootstrap 不再是 Task 9 权威 gate。Task 8.6 的实现/review 证明了 commit-tree closure 机制，
-但其 `e8356e56` baseline 早于下游迁移，现为 `superseded-for-Task9 / historical-retained`。Task8.7R docs review、
-Task8.7R implementation review 与 replacement Task8.8 baseline review 依次达到
+但其 `e8356e56` baseline 早于下游迁移，现为 `superseded-for-Task9 / historical-retained`。Reopened Task8.7R
+docs review、implementation review、new Task8.8 baseline review 与 new Task9 scope review 依次达到
 Critical/High/Medium=`0/0/0` 前，Task9 保持 blocked。
 
 lock record 类型固定为 `stage_d_external_execution_lock_v1`，authority-owned state 至少包含
@@ -607,25 +607,49 @@ Canary v3/receipt v2且调用production fresh verifier；permit、Adapter/Guard/
 candidate seam 绕过。每个 Task 8.7 子提交必须 focused + full Stage-D GREEN，最后 independent max review
 Critical/High/Medium=`0/0/0`，否则 Task 8.8 不得开始。
 
-上述 Task8.7 验证结果保持 historical truthful，但 Task9 exact-nine `180 / 2F+23E` 与 fresh runtime-scope
-review `FAIL 1/2/1` 重新打开 historical/current split。Task8.7R 在任何 implementation authorization 前先取得
-fresh context-isolated docs review `0/0/0`；本 docs-only gate 不授权 runtime/tests。
+上述历史结果保持 truthful，但 fresh Task9 diagnostic direct-rebinding probe 与独立 verdict `FAIL 1/2/0`
+再次重开 Task8.7R：historical authorization、route readiness/readiness-manifest v2 仍读取 mutable `LIVE`，四个
+public validators/runners缺显式 historical symbols，且 e3/e4 callable signatures/schemas 不兼容。任何 runtime
+前必须先让本 exact-seven docs repair 取得 fresh context-isolated Spec/Plan `0/0/0` review。
 
-Task8.7R implementation 复用原 Task8.7 exact 18 production/23 tests envelope，且保持 `LIVE=e3`；
-`generation_contract.py`、`frozen_inputs.py`、`test_frozen_inputs.py`、starter-pack、benchmark 与 Task9 selector
-switch 禁止修改。Confirmed production lower bound 是 `auth_route.py`、`adapter.py`、`egress_guard.py`、
-`egress_receipt.py`、`transport_canary.py`、`route_readiness.py`、`readiness_manifest.py`、`network_policy.py`、
-`materials.py`；`codex_bridge.py`、`manifest.py`、`config.example.json` 是 exposure points，是否 byte-change 只由
-RED public call-graph evidence 裁决。任何 changed production/test path 仍必须位于原 exact envelope。
+Reopened Task8.7R 保持 `LIVE=e3`，复用原 Task8.7 exact 18 production/23 tests maximum envelope；每个 byte
+change 必须由 named failing RED 证明。Confirmed production lower bound exact 11 是 `auth_route.py`、
+`authorization.py`、`manifest.py`、`live_boundary.py`、`coordinator.py`、`codex_bridge.py`、`egress_guard.py`、
+`materials.py`、`network_policy.py`、`route_readiness.py`、`readiness_manifest.py`。Test lower bound exact includes
+core paired `test_auth_route.py,test_authorization_packet.py,test_manifest.py,test_live_boundary.py,
+test_coordinator.py` and non-paired callers `test_adapter.py,test_codex_bridge.py,
+test_e4_phase_security_mutations.py,test_egress_guard.py,test_external_execution_lock.py,test_formal_hard_deny.py,
+test_materials.py,test_readiness_manifest.py,test_route_readiness.py`; other paths under the ceiling need a named
+failing call-graph test. `generation_contract.py`、`frozen_inputs.py`、`test_frozen_inputs.py`、starter、benchmark and
+Task9 on-disk selector switch remain forbidden.
 
-Task8.7R TDD 顺序固定为：先让 explicit historical e3 v1/v2 独立于 mutable/current LIVE aliases 接受 e3、
-拒绝 e4；再让 e4 active/candidate chain 只接受 Auth Route v2、Binding/Receipt v3、readiness/manifest v3，并以
-spy 证明 legacy v1/v2 validator/builder 调用 exact 0；再建立 public Auth Route current-vs-historical call-graph
-matrix 和 selector-simulation gate；然后在 `LIVE=e3` 且不切 Task9 selector 的前提下做最小 production
-decoupling。最终必须依次通过 original focused 23、full discovery、security47、compile/diff/scope、side effects
-exact 0 与 fresh independent implementation review `0/0/0`。
+Reopened Task8.7R adds these exact public historical interfaces:
 
-Task 8.8 不再迁移 runtime。它从 exact reviewed Task 8.7R implementation tree 重建 11 owners，并创建 runtime
+```text
+build_historical_e3_auth_route_contract_v1(*, provider_id: str, endpoint_contract_digest: str, auth_metadata: Mapping[str, object], provider_home_digest: str) -> dict[str, object]
+validate_historical_e3_auth_route_contract_v1(value: object) -> dict[str, object]
+validate_historical_e3_authorization_packet_v1(value: object) -> dict[str, object]
+validate_historical_e3_manifest_v1(value: object) -> dict[str, object]
+validate_historical_e3_live_boundary_v1(*, manifest: Mapping[str, object], authorization_packet: Mapping[str, object] | None, adapter_argv: Sequence[str]) -> dict[str, object]
+run_historical_e3_screen_locked_v1(*, manifest: Mapping[str, object], adapter: _Adapter, output_root: Path, projection_factory: _ProjectionFactory | None = None, evaluation_factory: _EvaluationFactory | None = None, live_permit: LiveRunPermit | None = None, source_root: Path | None = None, transport_canary_report: object = None) -> Mapping[str, object]
+```
+
+These preserve parsing/locked behavior only and cannot make e3 live-eligible；global and Formal locks remain hard
+deny. Historical implementations bind literal `E3_SOL_HIGH_GENERATION` and applicable explicit v1/v2 schemas, never
+`LIVE` or a mutable public alias. E4 paths call only explicit e4/v2/v3 functions. Current public names stay on
+historical implementations until Task9. All historical production/test callers outside final Task9 paired alias
+tests migrate to the exact historical symbols；e4 callers use explicit candidates. No current public dual dispatcher
+may accept both generations.
+
+Behavioral TDD poisons/rebinds every public alias and `LIVE`, rather than grepping source: historical fixtures pass
+only historical APIs、e4 fixtures only e4 APIs、opposite generations reject；historical callers hit neither public nor
+e4 spies，e4 callers hit no historical spy. A signature/schema matrix covers each incompatible callable. Future
+selector simulation rebinds all public symbols to the exact Task9 targets in memory and runs the complete focused
+caller matrix without editing selectors on disk. Exact order is docs review→historical-LIVE/readiness RED→matrix,
+poisoning and selector-simulation RED→minimal historical functions/caller migration GREEN→focused23/full/security47/
+compile/diff/exact-scope/side-effect-zero→fresh implementation review `0/0/0`.
+
+New Task 8.8 不再迁移 runtime。它从 reopened Task8.7R exact reviewed implementation tree 重建 11 owners，并创建 runtime
 closure 外、无 commit/tree identity 的 closed baseline artifact：top-level exact
 `record_type,schema_version,protocol_closure_record,protocol_closure_digest,immutable_owner_paths,selector_owner_paths`；
 type `stage_d_e4_downstream_protocol_baseline_v1`、version `1`，两组 path 分别是上节 exact 8 和 3。
@@ -637,14 +661,19 @@ fails after the artifact is generated may add `frozen_inputs.py` as conditional 
 whitespace-only、format-only or metadata-only production edits are forbidden。The eventual Task8.8 commit must have
 the fresh-reviewed docs-only scope base as its exact direct parent；the artifact evidence identity remains the exact
 Task8.7R reviewed commit/tree. 旧 `d6194a0d516d7261587b88bd7a5550657daceb87` /
-`32cdbb6978ecb600d5e84bec548a1c381e7ed679` 明确为 `superseded-for-future-Task9 / historical-retained`，因为
+`32cdbb6978ecb600d5e84bec548a1c381e7ed679` 以及 replacement `bc6689c`/`dcd81def` 均明确为
+`superseded-for-future-Task9 / historical-retained`；fresh conflict does not rewrite their historical PASS，因为
 需要修复的 `adapter.py`、`transport_canary.py` 都是其八个 immutable owners；旧
 `e8356e56`/`4ef908bf`/`sha256:0f8c…9572` 继续仅作 Task8.6 historical mechanism evidence。
 
-Task 9 的 final runtime selectors exact 仍为 `generation_contract.py`、`auth_route.py`、`authorization.py`、
-`manifest.py`、`live_boundary.py`、`coordinator.py`：只把 `LIVE_SOL_HIGH_GENERATION` 与 current public route/
-authorization/manifest/boundary/coordinator aliases 从显式 e3 implementation 指向 Task8.7R 已审查的 e4
-production-candidate implementation，不再迁移任何深层逻辑。paired alias RED 与独立 freeze gate 必须先写；
+Task 9 的 final runtime selector-owner files 仍 exact 为 `generation_contract.py`、`auth_route.py`、
+`authorization.py`、`manifest.py`、`live_boundary.py`、`coordinator.py`，但 final mapping 不再含糊：
+`LIVE_SOL_HIGH_GENERATION=E4_SOL_HIGH_GENERATION`；auth-route public three constants plus
+`build_auth_route_contract`/`validate_auth_route_contract` point to exact e4/v2 targets；
+`validate_authorization_packet=validate_e4_authorization_packet_v2`；
+`validate_manifest=validate_e4_manifest_v2`；`validate_live_boundary=validate_e4_boundary_candidate_v2`；
+`run_screen=run_e4_downstream_candidate_v3`。该 mapping 故意改变 public signatures；此前所有 historical/non-current
+callers必须已迁移到 exact historical symbols，e4 callers必须提供 e4 contract。禁止 dual dispatcher。paired alias RED 与独立 freeze gate 必须先写；
 freeze gate 可在 `test_frozen_inputs.py` 增加，或新建单一 `test_task9_freeze.py`，二选一。最终 selector edit
 之后禁止任何 runtime/test byte change；full suite、closure/evidence 只读重算、root/evidence 更新不算 runtime edit。
 Task9 只可在 replacement Task8.8 `0/0/0` review 后创建并 review 新 docs-only scope-base，然后从 scratch
@@ -1399,10 +1428,10 @@ Task 8.5 建立 local-only authority-backed active-state/monotonic-anchor 协议
 不向部署路径发布 active state，不对真实 generation 执行 release。Task 8.6 仅在 Task 8.5 fix-loop breaker
 之后替换失效的权威摘要 gate：先完成本 docs-only design/plan 并取得独立 `0/0/0` review，之后才可另行实施
 固定 commit-tree protocol closure evidence，删除旧 reflection/API-digest bootstrap，再取得 implementation
-`0/0/0` review。该 Task 8.6 baseline 现在只作历史 mechanism evidence。Task8.7 历史证据保留，但 Task8.7R
-必须在 `LIVE=e3` 下按原 exact envelope 修复 historical/current split 并取得独立 review；Task8.8 从 recovery tree
-建立 replacement 11-owner reviewed baseline。Task9 冻结 schedule，并记录已 review 的 replacement Task8.8 baseline commit/tree/closure
-record/digest，再以最后一次 runtime/test 编辑只切换六个 public aliases/selectors 到 e4；8 个 immutable owners
+`0/0/0` review。该 Task 8.6 baseline 现在只作历史 mechanism evidence。Task8.7 历史证据保留，但 reopened Task8.7R
+必须在 `LIVE=e3` 下按原 exact envelope 修复 historical/current compatibility并取得独立 review；new Task8.8 从 recovery tree
+建立 11-owner reviewed baseline。Task9 冻结 schedule，并记录该 new reviewed Task8.8 baseline commit/tree/closure
+record/digest，再以最后一次 runtime/test 编辑应用 exact public mapping到 e4；8 个 immutable owners
 必须 raw-blob zero diff，3 个 selector owners 只允许 exact reviewed canonical change record，authority lock 仍拒绝。
 source switch 后必须从 staged 与 post-commit tree 重新计算 11-path post-switch closure record/digest 和
 source/runtime/materials/readiness/manifest/Test Receipt 等全部派生摘要，摘要 fixture/record 位于 runtime closure
@@ -1422,14 +1451,12 @@ Task 0 只允许本设计、配套 implementation plan、根三文件、非当�
 `docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md` 与 ignored SDD report；不允许修改 runtime、
 starter、benchmark 或 evidence JSON，也不允许任何外部动作。
 
-Task8.7/旧Task8.8 的历史成功证据不重写；Task8.7R implementation exact `9e552f6`/`c813880` 已完成 fresh
-independent review `0/0/0`。Replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698` /
-`dcd81defbb610558aacb0fdeafd4befff87f88d4`、closure
-`sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f` 已完成 fresh independent
-Spec/Quality PASS、Critical/High/Medium=`0/0/0`；旧 `d6194a0`/`32cdbb6` 只保留 historical/superseded provenance。
-当前只准备 active plan/spec、Task8.8 review summary 与 root three 的 exact-six tracked-doc Task9 scope-base
-candidate，并等待其 fresh exact-commit `0/0/0` review；Task9 runtime/tests/artifacts、Task10+ 与所有 push、
-host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
+Task8.7/old Task8.7R/Task8.8 的历史成功证据不重写；fresh Task9 selector conflict review at
+`83bedc4`/`7ab3b914` is Spec/Plan FAIL、Critical/High/Medium=`1/2/0`。`9e552f6`/`c813880`、
+`bc6689c`/`dcd81def` and `83bedc4`/`7ab3b914` are truthful historical but non-authorizing for future Task9。
+当前只准备 exact-seven tracked-doc reopened Task8.7R compatibility plan并等待 fresh exact-commit Spec/Plan
+`0/0/0` review；runtime/tests、new Task8.8、new Task9 scope、Task9 runtime、Task10+ 与所有 push、host/Home、
+Authority/socket、permit、Provider/API/model、Canary、Screen external actions 仍 blocked/0，`LIVE=e3`。
 
 本轮spec自审逐项检查placeholder、`H0/H1/H2`与`C1/C2`顺序、first/bound transition alias、audit/execution head混用、schema field/order/type、
 caller-injectable history/head/time/verifier、digest fixed point、commit-time UTC boundary、pre/postcommit分支、Canary parity与write scope。
@@ -1483,9 +1510,11 @@ fresh plan review或未来独立implementation review。
   full suite 非 GREEN，或 Task 8.7 independent review 非 `0/0/0`；
 - Task8.7R docs-only commit 未经 fresh context-isolated `0/0/0` review即授权 implementation，或 implementation
   超出原 exact 18/23 envelope、改变 `LIVE=e3`、修改 `generation_contract.py`/`frozen_inputs.py`/
-  `test_frozen_inputs.py`/starter/benchmark、切换 Task9 selector；historical e3 v1/v2 依赖 mutable/current LIVE，
-  e4 chain 接受 Auth Route v1、Binding/Receipt v1/v2、readiness/manifest v2，legacy builder/validator spy非0，
-  call-graph matrix/selector simulation、focused23/full/security47/compile/diff/scope/side-effects=0 或 independent
+  `test_frozen_inputs.py`/starter/benchmark、切换 Task9 selector，或任一 changed path 无 named failing RED；六个
+  exact historical symbols缺失/改名/改签名，historical e3 v1/v2 依赖 mutable/current LIVE/public aliases，
+  e4 chain调用historical symbol或接受错误schema，任何非Task9 historical caller仍使用mutable public name，
+  current public validator双代dispatch，signature/schema matrix、alias poisoning、complete non-paired caller matrix、
+  all-symbol future selector simulation、focused23/full/security47/compile/diff/scope/side-effects=0 或 independent
   implementation review `0/0/0` 任一未通过；
 - active orphan recovery 未逐ordinal使用 exact `recover_orphan_attempt` Authority transaction、重复计数、接受活worker、
   recovery core/candidate不可byte-identical replay；Canary与Screen共用一个active ledger/state、缺

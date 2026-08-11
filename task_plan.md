@@ -7,19 +7,19 @@
 | Risk Tier | high |
 | Impact Scope | external-system |
 | Template scale | compact |
-| Structural Index | not-needed; current work is bounded Task9 docs-only scope-base preparation |
+| Structural Index | not-needed; current work is bounded reopened Task8.7R docs-only compatibility planning |
 
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.7R与replacement Task8.8 complete-reviewed；当前准备Task9 docs-only scope-base candidate，fresh exact-commit review pending
-- Authorization：`task8.7r-complete-reviewed=true / task8.8-replacement-complete-reviewed=true / task9-scope-base-preparation-authorized=true / task9-scope-base-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：fresh Task9 selector conflict review `FAIL 1/2/0`；reopened Task8.7R docs-only compatibility plan，fresh exact-commit Spec/Plan review pending
+- Authorization：`task8.7r-docs-repair-authorized=true / task8.7r-docs-review-pending=true / task8.7r-runtime-authorized=false / new-task8.8-authorized=false / new-task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task9 runtime/tests/artifacts与Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
-- Next transition：以replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698`为sole parent提交exact-six docs-only scope base；只有该exact commit/tree fresh Critical/High/Medium=`0/0/0`后才可另行授权Task9 runtime
+- Blocked：Task8.7R runtime/tests、new Task8.8、new Task9 scope、Task9 runtime/tests/artifacts与Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
+- Next transition：提交exact-seven docs-only selector-compatibility plan；只有该exact commit/tree fresh context-isolated Spec/Plan与Critical/High/Medium=`0/0/0`后才可另行授权reopened Task8.7R local TDD
 
 ## Current design decisions
 
@@ -75,18 +75,18 @@
 - 正常locked earliest path先拒绝且Authority/downstream spies=0；synthetic reviewed-release control及每个active
   open/reserve/start/commit/recover/close/handoff seam都调用fixed production fresh verifier核对Authority/lock/selected
   ledger exact同一head。Task13/15 runtime/source为none，只执行Task8.7R完成、replacement Task8.8/Task9冻结的接口。
-- Task8.7R 复用原 exact 18 production/23 tests envelope并保持`LIVE=e3`；先RED historical e3 v1/v2独立于
-  mutable/current aliases，再RED e4只接受Auth Route v2、Binding/Receipt v3、readiness/manifest v3且legacy
-  builder/validator调用0，再RED public call-graph matrix+selector simulation，最后minimal GREEN。禁止改
-  `generation_contract.py`、`frozen_inputs.py`、`test_frozen_inputs.py`、starter、benchmark或切Task9 selector。
-- Task8.7R confirmed production lower bound为`auth_route.py`、`adapter.py`、`egress_guard.py`、`egress_receipt.py`、
-  `transport_canary.py`、`route_readiness.py`、`readiness_manifest.py`、`network_policy.py`、`materials.py`；
-  `codex_bridge.py`、`manifest.py`、`config.example.json`是否byte-change只由RED call graph裁决。
-- Task8.7R exact focused23、full discovery、security47、compile/diff/scope、side-effects=0及independent implementation
-  review`0/0/0`已完成；其 exact `9e552f6`/`c813880` 只作为Task8.8 artifact raw Git-object source，不是
-  changed-path base/direct parent。旧Task8.8 `d6194a0`/`32cdbb6`
-  为`superseded-for-future-Task9 / historical-retained`，因为待修复的`adapter.py`与`transport_canary.py`属于
-  其八个immutable owners。
+- Reopened Task8.7R 复用原 exact 18 production/23 tests maximum envelope并保持`LIVE=e3`；每个 changed path
+  必须由named failing RED证明。Exact historical symbols为 route builder/validator、authorization validator、manifest
+  validator、boundary validator与locked coordinator runner六个v1 APIs；均literal-bind `E3_SOL_HIGH_GENERATION`与
+  explicit v1/v2 schemas且不读mutable public/LIVE。Current public names直到Task9仍指historical implementations。
+- Confirmed production lower bound exact 11为`auth_route.py,authorization.py,manifest.py,live_boundary.py,
+  coordinator.py,codex_bridge.py,egress_guard.py,materials.py,network_policy.py,route_readiness.py,
+  readiness_manifest.py`。Test lower bound为five paired core加`test_adapter.py,test_codex_bridge.py,
+  test_e4_phase_security_mutations.py,test_egress_guard.py,test_external_execution_lock.py,test_formal_hard_deny.py,
+  test_materials.py,test_readiness_manifest.py,test_route_readiness.py`；其他ceiling path须named failing call-graph RED。
+- TDD用signature/schema matrix、all-public-alias+`LIVE` poisoning与future selector simulation行为化证明全部
+  historical/non-current callers显式迁移，e4 callers只用explicit candidates；禁止current dual dispatcher。
+  `9e552f6`/`c813880`、`bc6689c`/`dcd81def`与`83bedc4`/`7ab3b914`均truthful historical但对future Task9 non-authorizing。
 - Task8.8 closure array严格使用`_STAGE_D_PROTOCOL_OWNER_PATHS` literal顺序；只有Task9的3-selector change array
   按path lexicographic `authorization,coordinator,live_boundary`排序，任一owner-order drift均拒绝。
 - Task8.8 implementation以fresh-reviewed docs-only `27542932`/`35836fb`为clean HEAD与exact direct parent；
@@ -106,9 +106,9 @@
   `41b2f37bd843d6979d7c9a31718bea1ab6f1df2a0d6abd22a8f77503c0eebd6d`；actual
   `9e552f6→4a8c3b0→a28d7eb→29aed14→27542932` 逐提交gate与protected zero-diff已通过；scope-base
   `27542932` / `35836fb` fresh Spec/Quality PASS、C/H/M=`0/0/0`，只授权本Task8.8 exact-five implementation。
-- Replacement Task8.8 review后先创建/review新docs-only Task9 scope-base；Task9从scratch开始，generator与all
+- Reopened Task8.7R implementation/review后重建/review new Task8.8，再创建/review new docs-only Task9 scope-base；Task9从scratch开始，generator与all
   paired/freeze tests（含corrected lexicographic `SOURCE_FIELDS`）先写，六个public selectors/aliases是最后runtime/test
-  bytes；旧artifacts/report/invalid patch不可复用。8 immutable owner raw blobs zero diff，
+  bytes；旧artifacts/report/diagnostic patches不可复用为input/seed/authority。8 immutable owner raw blobs zero diff，
   `authorization.py`/`live_boundary.py`/`coordinator.py` 使用 exact closed canonical before/after JSON。tracked freeze
   保存 exact reviewed Task8.8 baseline commit/tree 加 baseline/post-switch closure 与 selector-change records/digests，
   合计 exact eight fields；不保存 Task9 自身 staged/tree/commit identity；
@@ -120,6 +120,10 @@
   `tools/ghb_phase1b`、Task8.8 artifact与11 owners零差异。Task10 direct-parent semantics不变但使用future identities。
 - Task9另冻结fresh Task4 rebuild得到的unique40 Screen schedule与exact Canary/Screen header wrappers；headers绑定
   exact phase IDs、caps/prior counts与all-null permit fields，Task12只消费/重算这些reviewed tracked artifacts。
+- Future Task9 exact mapping：`LIVE_SOL_HIGH_GENERATION=E4_SOL_HIGH_GENERATION`；auth-route three public constants
+  plus builder/validator→exact e4/v2；authorization→`validate_e4_authorization_packet_v2`；manifest→
+  `validate_e4_manifest_v2`；boundary→`validate_e4_boundary_candidate_v2`；coordinator→
+  `run_e4_downstream_candidate_v3`。Signatures intentionally change；mapping是最后runtime/test edit，禁止dual dispatcher。
 - First-reservation precommit marker/candidate/final state/ledger绝不含commit event/time；commit event单向绑定
   candidate/intent/core/heads，只有postcommit journal/history proof/receipt绑定event digest/time。Issue event的
   authorization binding是exact nine-field closed object，写入沿用Authority descriptor-bound canonical append/fsync，
@@ -150,9 +154,9 @@
 
 ## Current Scope
 
-- In scope：exact six tracked docs：Task8.8 independent-review summary、active plan、active spec、`task_plan.md`、`findings.md`、`progress.md`；ignored Task9 brief/ledger/scope-base report只作handoff。
-- Read-only inputs：reviewed replacement Task8.8 `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`；closure `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；review package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
-- Selected scope：docs-only Task9 scope-base preparation；fresh exact-commit review pending，`task9-runtime-authorized=false`。
+- In scope：exact seven tracked docs：new selector-conflict review、Task8.8 review summary、active plan/spec、root three；ignored regenerated Task8.7R/8.8/9 briefs、ledger与implementer report只作handoff。
+- Read-only inputs：clean `83bedc4`/`7ab3b914`；fresh diagnostic patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；historical Task8.8 `bc6689c`/`dcd81def`与closure `sha256:7b44e963…916f`。
+- Selected scope：docs-only reopened Task8.7R compatibility planning；fresh exact-commit review pending，`task8.7r-runtime-authorized=false`。
 - Out of scope：all runtime/tests/Task8.8 artifact/Task9 artifacts、starter-pack、benchmark、其他evidence、push、host/Home、Authority/socket、permit、Provider/API/model、Canary、Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
@@ -173,7 +177,7 @@
 | S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | old Task8.8 `d6194a0` review was `0/0/0` | inspect authority for future Task9 after runtime-scope failure | evidence remains historical truthful but old baseline is `superseded-for-future-Task9` | permission-deny | no source switch/external action | e4-authority-source-closure | integration | old Git-object review plus Task9 failure evidence | historical-non-authorizing |
-| S-e4-downstream-preparation | local maintainer | exact Task8.7R raw source and reviewed Task8.8 scope base exist | replay RED, freeze six-field closure and run local gates | literal 11-owner closure and 8+3 projection bind Task8.7R while `LIVE=e3`；default-five candidate awaits commit/review | permission-deny | Task9/10+/external/model remain blocked | e4-downstream-preparation | integration | raw-object oracle + artifact + implementation gates | implementation-candidate-review-pending |
+| S-e4-downstream-preparation | local maintainer | fresh selector conflict verdict is `1/2/0` | review exact compatibility plan | six historical APIs、caller migration、poisoning/simulation与future mapping are closed while `LIVE=e3` | permission-deny | runtime/Task8.8/9/10+/external/model remain blocked | e4-downstream-preparation | integration | exact docs diff + fresh plan review | docs-review-pending |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -195,19 +199,18 @@
 | e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17 | validators plus final plan review PASS | none | none | block | design/plan reviewed；execution authority remains task-scoped |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | Task8.7R raw closure；LIVE=e3；side-effects=0；Task8.8 exact-five/linear ancestry/scope gates | independent raw Git-object oracle plus reviewed scope base `27542932`；implementation commit/review pending | none | none | block | implementation candidate；Task9 remains blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | command | exact six historical signatures；11/14 lower bounds；named RED；alias/LIVE poisoning；selector simulation；LIVE=e3 | fresh context-isolated exact-commit Spec/Plan `0/0/0` | none | none | block | docs-only repair；runtime and Task8.8/9 remain blocked |
 | e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
 
-- Task8.6与旧Task8.7/Task8.8成功证据保持历史真实，但均不授权future Task9；旧Task8.8
-  `d6194a0`/`32cdbb6`已`superseded-for-future-Task9`。Task8.8 reviewed scope base `27542932`只授权当前
-  default exact-five freeze；implementation commit/review非`0/0/0`时停止，Task9不得开始。
+- Task8.6与旧Task8.7/Task8.7R/Task8.8成功证据保持历史真实，但均不授权future Task9；`d6194a0`/`32cdbb6`、
+  `9e552f6`/`c813880`、`bc6689c`/`dcd81def`和`83bedc4`/`7ab3b914`均historical/non-authorizing。
 - root snapshot 非 `complete`、任一根文件 `>=36000` bytes、17/17/17 不一致：停止。
 - global lock 未在三个 earliest entry 同时拒绝 e3/e4，或拒绝晚于任何 side effect：停止。
 - attempt/call 混算、无法证明 replacement 未启动、per-slot/Screen/Generation cap 不闭合：停止。
-- Task8.7R超出原exact18/23、改变LIVE=e3、修改forbidden files、未按historical RED→e4 RED→call-graph RED→minimal GREEN顺序，或docs/implementation review任一非`0/0/0`：停止。
+- Reopened Task8.7R超出原exact18/23、任一路径无named failing RED、改变LIVE=e3、修改forbidden files、缺任一exact historical symbol/签名、historical实现读mutable LIVE/public alias、caller未迁移、dual dispatcher、poison/simulation未闭合，或docs/implementation review任一非`0/0/0`：停止。
 - Task8.5/8.7R/8.8 接触真实 Authority/release，Task9改authority lock、复用旧candidate/artifacts，或Task9 source switch后任何runtime/test编辑：停止；后者新建successor。
 - Task 8.5 生产 API 可注入 Authority/head、production 接受 `test_only`、事务未绑定 before/after state 或 crash/
   rollback/replay 不闭合，或独立 review Critical/High/Medium 非 `0/0/0`：停止，不进入 Task 9。
@@ -230,8 +233,8 @@
   generation/phase/schedule/header/host/Authority/expiry/replay/nonce/signature并派生digest，private primitive可在无
   identity capability时调用，coordinator解包或预consume，steady reservation重复consume/仍接受permit/
   digest，或null recovery journal missing/foreign/incomplete/drifted/ambiguous/head不闭合，均停止。
-- Task8.7R final evidence不满足LIVE=e3、original exact41 scope、focused23/full/security47/compile/diff/scope、
-  global lock/Formal deny/side-effects=0：停止；Task8.8未从exact reviewed Task8.7R tree重建exact11 owners/review
+- Reopened Task8.7R final evidence不满足LIVE=e3、original exact41 ceiling与named-RED exact changed scope、focused23/full/security47/compile/diff/scope、
+  global lock/Formal deny/side-effects=0：停止；new Task8.8未从exact reviewed reopened Task8.7R tree重建exact11 owners/review
   非`0/0/0`，或复用e8356/`d6194a0` baseline进入future Task9：停止。
   exact 11 owners 的order/schema/`100644 blob` 漂移，8 immutable + 3 canonical selector record 不闭合，tracked Task9 freeze artifact
   非 exact eight fields、baseline commit 不是 reviewed Task8.8 target、baseline commit/tree 或 closure/tree mismatch、

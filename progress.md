@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.7R与replacement Task8.8 complete-reviewed；Task9 docs-only scope-base candidate/review pending
+- Current phase：fresh Task9 selector conflict `FAIL 1/2/0`；reopened Task8.7R docs-only compatibility plan/review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`task8.7r-complete-reviewed=true / task8.8-replacement-complete-reviewed=true / task9-scope-base-preparation-authorized=true / task9-scope-base-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/spec/starter/benchmark changes：runtime/tests/Task8.8 artifact/starter/benchmark none；current tracked scope exact-six docs only
+- Authorization：`task8.7r-docs-repair-authorized=true / task8.7r-docs-review-pending=true / task8.7r-runtime-authorized=false / new-task8.8-authorized=false / new-task9-scope-authorized=false / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
+- Runtime/spec/starter/benchmark changes：runtime/tests/Task8.8 artifact/starter/benchmark none；current tracked scope exact-seven docs only
 - Provider/model calls：0
-- Next Action：以`bc6689c44095b16e76aa6f7f06a693df21728698`为sole parent提交exact-six docs-only scope base，等待该exact commit/tree fresh `0/0/0` review；Task9 runtime/Task10+/external/model保持blocked/0
+- Next Action：提交fixed clean input sole-parent的exact-seven docs-only plan，等待该exact commit/tree fresh context-isolated Spec/Plan `0/0/0` review；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+/external/model保持blocked/0
 
 ## Round 2 fix state
 
@@ -19,6 +19,9 @@
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 仅切 source eligibility，Task 12 才改变 deployed authority state。
 - H3：F164 two-test-only diagnosis已由F168取代；Task8.7R先恢复historical/current public Auth Route call graph，Task9后续从scratch且all paired/freeze tests与generator先于最后六selector edits。
 - H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
+- H5：fresh Task9 direct-rebinding evidence是`183/3F+112E`，independent selector conflict review为`1/2/0`；
+  exact historical symbols、callable signature/schema matrix、all-public-alias+LIVE poisoning、non-paired caller
+  migration和future-selector simulation已成为reopened Task8.7R load-bearing gates。
 - Task 9 前置冲突已按方案 A 修订：Task 8.5 local-only anchor protocol，Task 9 source eligibility，Task 12
   Authority state release，Task 13/15 per-seam fixed verification/per-ledger-transition external commit。
 - Docs round1 closes independent review Critical/High/Medium=`2/1/2`：production API 无 caller Authority/head，
@@ -117,13 +120,16 @@
   commits没有runtime change+revert，也不能拒绝merge/side branch。Fix round1 `29aed14`增加逐commit线性ancestry gate并保留endpoint gates；fresh reviewer Spec/Plan PASS、C/H/M=`0/0/0`。Package SHA-256 `41b2f37bd843d6979d7c9a31718bea1ab6f1df2a0d6abd22a8f77503c0eebd6d`；actual `9e552→4a8c→a28d→29aed` 逐提交PASS；controller full self-check exit0且以`Workflow source self-check passed`结束。
 - Mechanical scope base `27542932`/`35836fb` fresh Spec/Quality PASS、C/H/M=`0/0/0`后，saved patch `f3df…2730`以apply_patch重放；fresh RED 32 tests/2 failures/skip1 only old artifact。Artifact更新为`sha256:7b44…916f`后named independent 1/1 PASS，无production RED，故default exact-five且`frozen_inputs.py` zero diff。
 - Replacement Task8.8 exact `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4` completed fresh independent Spec/Quality PASS、C/H/M=`0/0/0` with findings none；closure digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`，review package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
+- Fresh Task9 runtime-v2 pre-switch diagnostic at clean `83bedc4`/`7ab3b914` preserved patch SHA-256
+  `d23a8d3c…906f` and report SHA-256 `0560081e…d2f2`；exact-nine RED `190/8F+11E`、in-memory direct mapping
+  `183/3F+112E`。Independent verdict `FAIL 1/2/0` reopened Task8.7R；production/artifacts/external actions stayed zero。
 
 ## Current gate state
 
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
-- e4：历史证据保留；Task8.7R与replacement Task8.8 complete-reviewed；Task9 docs-only scope-base review pending。
-- Task8.7R：`9e552f6`/`c813880`只作raw artifact source；replacement Task8.8 `bc6689c`/`dcd81def`是future Task9 evidence baseline；Task9 runtime与Task10–15继续顺序阻塞。
+- e4：历史证据保留；reopened Task8.7R docs review pending，runtime unauthorized。
+- Task8.7R：`9e552f6`/`c813880`、replacement Task8.8 `bc6689c`/`dcd81def`与scope base `83bedc4`/`7ab3b914`均truthful historical/non-authorizing；new Task8.8/new Task9 scope/Task9 runtime与Task10–15顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -133,24 +139,24 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task9 docs-only exact-six scope-base preparation candidate |
+| Current operation | reopened Task8.7R docs-only exact-seven selector-compatibility plan repair |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | explicit controller task plus replacement Task8.8 `bc6689c`/`dcd81def` fresh Spec/Quality PASS and Critical/High/Medium=`0/0/0` |
-| Allowed write scope | exact-six tracked docs：Task8.8 review summary、active plan/spec、root three；ignored Task9 brief/ledger/report handoff |
+| Authorization source | explicit controller task plus fresh Task9 selector-conflict verdict `1/2/0` at clean `83bedc4`/`7ab3b914` |
+| Allowed write scope | exact-seven tracked docs：new conflict review、Task8.8 review summary、active plan/spec、root three；ignored regenerated briefs/ledger/report handoff |
 | Prohibited actions | runtime/tests/Task8.8 artifact/Task9 artifacts、starter、benchmark、external-write、push、authority、model-call |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only scope base职责分离；本候选不授权Task9 runtime/Task10+或任何外部动作。
+本候选只闭合compatibility plan；不授权Task8.7R runtime、new Task8.8、Task9、Task10+或任何外部动作。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | exact Task9 docs-only scope-base commit requires fresh review before runtime authorization |
-| Run ID | `20260811-stage-d-task9-scope-base-review-pending` |
+| Authority source | exact reopened Task8.7R docs-only plan commit requires fresh review before local TDD authorization |
+| Run ID | `20260811-stage-d-task8-7r-selector-plan-review-pending` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -163,9 +169,9 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 |---|---|
 | Required assessment | yes |
 | Trigger decision | preferred |
-| Reason | exact-six docs-only candidate must receive fresh exact-commit Spec/Quality and C/H/M review before Task9 runtime |
+| Reason | exact-seven docs-only candidate must receive fresh exact-commit Spec/Plan and C/H/M review before Task8.7R runtime |
 | Authorization scope | task |
-| Authorization source | reviewed replacement Task8.8 plus explicit docs-only scope-base preparation task |
+| Authorization source | fresh selector conflict verdict plus explicit docs-only repair task |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -174,7 +180,7 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | exact-six tracked-doc diff plus read-only authority inputs；hard-turn-limit one verdict |
+| Runtime-enforced budget | exact-seven tracked-doc diff plus read-only authority inputs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
@@ -182,7 +188,7 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `bc6689c`；exact-six docs；Task8.8 artifact/runtime/11-owner zero diff；Task9 runtime/Task10+/external/model blocked/0 |
+| Review focus | exact parent `83bedc4`；exact-seven docs；six historical signatures、11/14 lower bounds、poison/simulation、future mapping；all runtime/artifact/starter/benchmark zero diff；later/external/model blocked/0 |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
@@ -192,7 +198,7 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Replacement Task8.8 implementation reviewer | assessment-only | exact `bc6689c` / `dcd81def`；package `b8e9814e…ac4ff` | default-five、raw closure、protected zero diff、root gates | Spec/Quality PASS；C/H/M=`0/0/0`；findings none | accepted | only Task9 docs-only scope-base preparation authorized；runtime blocked |
+| Fresh Task9 selector conflict reviewer | assessment-only | clean `83bedc4`/`7ab3b914`；patch/report hashes bound | signatures/schemas、LIVE independence、non-paired caller graph | Spec/Plan FAIL；C/H/M=`1/2/0` | accepted | main Codex accepted findings and reopened docs only；no runtime until new exact plan review `0/0/0` |
 
 ## Historical review summary
 
@@ -272,9 +278,9 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | HISTORICAL REVIEW PASS | old `d6194a0` chain was effective C/H/M=`0/0/0` | PASS | tracked artifact + historical reports | `superseded-for-future-Task9`；truthful but non-authorizing |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | COMPLETE-REVIEWED / TASK9 SCOPE REVIEW PENDING | replacement `bc6689c`/`dcd81def` reviewed `0/0/0`；exact-six docs-only scope-base candidate | PASS | replacement review summary + protected zero-diff gates | Task9 runtime remains unauthorized pending fresh scope-base review |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | RECOVERY CHAIN BLOCKED | Task8.7R→replacement Task8.8→new Task9 scope-base→Task9 scratch | BLOCKED | active plan/root diff | runtime/freeze/external not run |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | HISTORICAL REVIEW PASS / SUPERSEDED | old and replacement Task8.8 reviews remain truthful | BLOCKED | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | all existing baselines non-authorizing for future Task9 |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | REOPENED DOCS REVIEW PENDING | fresh selector conflict `1/2/0`；exact-seven compatibility plan candidate | BLOCKED | conflict review + active plan/root diff | Task8.7R runtime awaits exact plan review `0/0/0` |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | RECOVERY CHAIN BLOCKED | reopened Task8.7R→new Task8.8→new Task9 scope-base→Task9 scratch | BLOCKED | active plan/root diff | runtime/freeze/external not run |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
@@ -292,12 +298,13 @@ Task8.7R raw source、replacement Task8.8 evidence identity与当前docs-only sc
 - Post-artifact named independent 1/1 PASS，无production RED；closure digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`。
 - Replacement Task8.8 final local gates：exact-env frozen32(skip1)、named independent1、focused6、full809(skip2)、security47、literal11 raw `100644 blob`、8+3、historical rejection、nested mutation、recursive identity、LIVE=e3、production/forbidden diff0、traceability17/17/17、focused root validators、root-state与`--all` self-check全部PASS；side effects/actions=0。
 - Replacement Task8.8 independent review：exact `bc6689c44095b16e76aa6f7f06a693df21728698` / `dcd81defbb610558aacb0fdeafd4befff87f88d4`，Spec/Quality PASS、C/H/M=`0/0/0`、findings none；package SHA-256 `b8e9814e78174dbff06ef0cce0e45a25aa0edb49ab65b2a8f012549b3f7ac4ff`。
+- Fresh Task9 selector conflict review：clean `83bedc4625d12db67f2b5321ecb6d11ca316350f` / `7ab3b9147b7751f5c64f933774a26758c05c95f2`；patch/report SHA-256 `d23a8d3c…906f` / `0560081e…d2f2`；Spec/Plan FAIL、C/H/M=`1/2/0`；production/artifacts/external actions=0。只授权本docs repair。
 - Validation and Task 1 review prove only the local dormant execution-state boundary。它不建立 external 或 production PASS。
 
 ## Handoff
 
-- Current artifacts：Task8.6、Task8.7与旧Task8.8 `d6194a0`/`32cdbb6` historical evidence；preserved Task9 patch仅ignored diagnostic evidence。
-- Current authority：Task8.7R与replacement Task8.8 complete-reviewed；当前仅Task9 docs-only scope-base preparation authorized，fresh exact-commit review pending；Task9 runtime/Task10+及external/model/live actions blocked/0。
+- Current artifacts：Task8.6、Task8.7、old Task8.7R/Task8.8/scope-base historical evidence；fresh Task9 patch/report仅ignored diagnostic evidence，不是input/seed/authority。
+- Current authority：仅reopened Task8.7R exact-seven docs repair authorized，fresh exact-commit Spec/Plan review pending；Task8.7R runtime/new Task8.8/new Task9 scope/Task9 runtime/Task10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：以exact sole parent=`bc6689c44095b16e76aa6f7f06a693df21728698`提交exact-six docs-only scope base；postcommit仅在ignored report记录commit/tree，fresh exact-commit `0/0/0`前不开始Task9 runtime；tracked Task8.8 artifact identity保持不变。
+- Next transition：以exact sole parent=`83bedc4625d12db67f2b5321ecb6d11ca316350f`提交exact-seven docs-only plan；postcommit仅在ignored report记录commit/tree，fresh exact-commit Spec/Plan `0/0/0`前不开始Task8.7R runtime。

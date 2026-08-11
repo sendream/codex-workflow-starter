@@ -11,3 +11,4 @@
 - Artifact/object verification：exact six fields、literal 11 raw `100644 blob` owners、8+3 projection、historical-baseline rejection、nested mutation、recursive own-identity rejection与protected zero diff均PASS。
 - Boundary：`LIVE=e3`；external/Authority/socket/host/Home/Provider/API/model/Canary/Screen/push actions=`0`；Task9 runtime remains unauthorized pending a fresh docs-only scope-base exact-commit review `0/0/0`。
 - Historical provenance：`d6194a0d516d7261587b88bd7a5550657daceb87` / `32cdbb6978ecb600d5e84bec548a1c381e7ed679` remains truthful but is `superseded-for-future-Task9` and is not Task9 authority。
+- Supersession after fresh Task9 selector review：以上 PASS 仍是其 exact commit/tree 的 truthful historical result，但 fresh public-selector conflict verdict `1/2/0` 证明该 baseline 与后继 `83bedc4`/`7ab3b914` scope base 均不足以授权 future Task9。必须先重开 Task8.7R、review 新 implementation，再重建/review Task8.8 与 new Task9 docs-only scope base；本摘要不再是 future Task9 runtime authority。
