@@ -1930,6 +1930,65 @@ def _e4_dual_continuation_transaction(
     journal_state_order = {
         state: index for index, state in enumerate(journal_states)
     }
+    marker_journal_states = {
+        "permit-marker-planned",
+        "permit-marker-temp-created",
+        "permit-marker-bytes-fsynced",
+        "permit-marker-linked",
+        "marker-directory-fsynced",
+        "permit-consumed",
+    }
+    legal_candidate_states = {
+        "candidate-persisted",
+        "authority-committed",
+        "lock-published",
+        "canary-published",
+        "screen-verified-or-published",
+        "active-state-published",
+        "finalized",
+    }
+    if is_first:
+        legal_candidate_states.update(marker_journal_states)
+    bitmap_keys = {
+        "lock",
+        "canary_header",
+        "canary_history",
+        "canary_snapshot",
+        "canary_head",
+        "screen_header",
+        "screen_history",
+        "screen_snapshot",
+        "screen_head",
+        "permit_marker",
+        "active_state",
+    }
+
+    def expected_journal_bitmap(state: str) -> dict[str, bool]:
+        expected = {key: False for key in bitmap_keys}
+        expected["permit_marker"] = not is_first
+        if (
+            is_first
+            and journal_state_order[state]
+            >= journal_state_order["permit-consumed"]
+        ):
+            expected["permit_marker"] = True
+        if journal_state_order[state] >= journal_state_order["lock-published"]:
+            expected["lock"] = True
+        if journal_state_order[state] >= journal_state_order["canary-published"]:
+            for bit in ("header", "history", "snapshot", "head"):
+                expected[f"canary_{bit}"] = True
+        if (
+            journal_state_order[state]
+            >= journal_state_order["screen-verified-or-published"]
+        ):
+            for bit in ("header", "history", "snapshot", "head"):
+                expected[f"screen_{bit}"] = True
+        if (
+            journal_state_order[state]
+            >= journal_state_order["active-state-published"]
+        ):
+            expected["active_state"] = True
+        return expected
 
     mutex_fd = -1
     try:
@@ -1998,6 +2057,86 @@ def _e4_dual_continuation_transaction(
             ):
                 raise AuthorityDeploymentError("e4 continuation journal is invalid")
             status = candidate_status
+        if status is not None:
+            candidate_state = status.get("journal_state")
+            bitmap = status.get("publication_bitmap")
+            candidate_exists = (journal / "final-candidate.json").exists()
+            if (
+                type(candidate_state) is not str
+                or candidate_state not in journal_state_order
+                or (not is_first and candidate_state in marker_journal_states)
+                or type(bitmap) is not dict
+                or set(bitmap) != bitmap_keys
+                or any(type(value) is not bool for value in bitmap.values())
+                or bitmap != expected_journal_bitmap(candidate_state)
+            ):
+                raise AuthorityDeploymentError(
+                    "e4 continuation journal state is invalid"
+                )
+            authority_fields = (
+                "authority_expected_previous_head",
+                "authority_prepare_record_digest",
+                "authority_prepare_token_digest",
+                "authority_reserved_next_head",
+            )
+            authority_values = tuple(status[field] for field in authority_fields)
+            core_digest = status.get("core_digest")
+            candidate_digest = status.get("candidate_digest")
+            early_states = {"journal-created", "ledgers-created"}
+            if candidate_state in early_states:
+                metadata_valid = (
+                    status.get("prepare_attempted") is False
+                    and core_digest is None
+                    and all(value is None for value in authority_values)
+                )
+            elif candidate_state == "before-persisted":
+                metadata_valid = (
+                    status.get("prepare_attempted") is False
+                    and type(core_digest) is str
+                    and _DIGEST.fullmatch(core_digest) is not None
+                    and all(value is None for value in authority_values)
+                )
+            elif candidate_state == "prepare-attempted":
+                metadata_valid = (
+                    status.get("prepare_attempted") is True
+                    and type(core_digest) is str
+                    and _DIGEST.fullmatch(core_digest) is not None
+                    and all(value is None for value in authority_values)
+                )
+            else:
+                metadata_valid = (
+                    status.get("prepare_attempted") is True
+                    and type(core_digest) is str
+                    and _DIGEST.fullmatch(core_digest) is not None
+                    and all(
+                        type(value) is str and _DIGEST.fullmatch(value) is not None
+                        for value in authority_values
+                    )
+                )
+            pre_candidate_states = {
+                "journal-created",
+                "ledgers-created",
+                "before-persisted",
+                "prepare-attempted",
+                "authority-prepared",
+            }
+            if not candidate_exists:
+                presence_valid = (
+                    candidate_state in pre_candidate_states
+                    and candidate_digest is None
+                )
+            elif candidate_state == "authority-prepared":
+                presence_valid = candidate_digest is None
+            else:
+                presence_valid = (
+                    candidate_state in legal_candidate_states
+                    and type(candidate_digest) is str
+                    and _DIGEST.fullmatch(candidate_digest) is not None
+                )
+            if not metadata_valid or not presence_valid:
+                raise AuthorityDeploymentError(
+                    "e4 continuation journal stage is invalid"
+                )
         if status is not None and status.get("journal_state") == "finalized":
             _verify_current_e4_external_execution_anchor(
                 fixed_root=fixed_root, context=context, authority=authority
@@ -2394,84 +2533,6 @@ def _e4_dual_continuation_transaction(
                     "e4 continuation saved candidate drifted"
                 )
             candidate_state = status.get("journal_state")
-            marker_states = {
-                "permit-marker-planned",
-                "permit-marker-temp-created",
-                "permit-marker-bytes-fsynced",
-                "permit-marker-linked",
-                "marker-directory-fsynced",
-                "permit-consumed",
-            }
-            legal_candidate_states = {
-                "candidate-persisted",
-                "authority-committed",
-                "lock-published",
-                "canary-published",
-                "screen-verified-or-published",
-                "active-state-published",
-            }
-            if is_first:
-                legal_candidate_states.update(marker_states)
-            bitmap_keys = {
-                "lock",
-                "canary_header",
-                "canary_history",
-                "canary_snapshot",
-                "canary_head",
-                "screen_header",
-                "screen_history",
-                "screen_snapshot",
-                "screen_head",
-                "permit_marker",
-                "active_state",
-            }
-            bitmap = status.get("publication_bitmap")
-            if (
-                type(bitmap) is not dict
-                or set(bitmap) != bitmap_keys
-                or any(type(value) is not bool for value in bitmap.values())
-            ):
-                raise AuthorityDeploymentError(
-                    "e4 continuation candidate bitmap is invalid"
-                )
-            expected_bitmap = {key: False for key in bitmap_keys}
-            expected_bitmap["permit_marker"] = not is_first
-            if (
-                type(candidate_state) is str
-                and candidate_state in journal_state_order
-            ):
-                if (
-                    is_first
-                    and journal_state_order[candidate_state]
-                    >= journal_state_order["permit-consumed"]
-                ):
-                    expected_bitmap["permit_marker"] = True
-                if (
-                    journal_state_order[candidate_state]
-                    >= journal_state_order["lock-published"]
-                ):
-                    expected_bitmap["lock"] = True
-                if (
-                    journal_state_order[candidate_state]
-                    >= journal_state_order["canary-published"]
-                ):
-                    for bit in ("header", "history", "snapshot", "head"):
-                        expected_bitmap[f"canary_{bit}"] = True
-                if (
-                    journal_state_order[candidate_state]
-                    >= journal_state_order["screen-verified-or-published"]
-                ):
-                    for bit in ("header", "history", "snapshot", "head"):
-                        expected_bitmap[f"screen_{bit}"] = True
-                if (
-                    journal_state_order[candidate_state]
-                    >= journal_state_order["active-state-published"]
-                ):
-                    expected_bitmap["active_state"] = True
-            if bitmap != expected_bitmap:
-                raise AuthorityDeploymentError(
-                    "e4 continuation candidate bitmap drifted"
-                )
             if (
                 candidate_state == "authority-prepared"
                 and status.get("candidate_digest") is None
