@@ -1012,29 +1012,39 @@ green**, not current freeze validity or full all-green. A third failure/error, e
 fingerprint drift, a changed test/skip count, or a non-`1` exit is a stop; do not write a freeze artifact, revert the
 Task12P source, or start an external action.
 
+Capture the raw unfiltered output in the explicit ignored Task12P workspace path below. Print its absolute path, the
+captured discovery exit and its SHA-256 before parsing; retain that file whether the parser accepts or rejects it, at
+least through the resulting review. The parser is fail-closed: a parser rejection exits this whole block before the
+security or compile gates begin.
+
 ```bash
-full_log=$(mktemp)
-trap 'rm -f "$full_log"' EXIT
+set -euo pipefail
+report_dir="$(git rev-parse --show-toplevel)/.superpowers/sdd/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation"
+mkdir -p "$report_dir"
+full_log="$report_dir/task-5-prefreeze-full-gate-unittest.log"
+printf 'Task12P pre-refreeze full log: %s\n' "$full_log"
 if PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghb_phase1b/tests -p 'test_*.py' >"$full_log" 2>&1; then
   full_exit=0
 else
   full_exit=$?
 fi
+printf 'Task12P pre-refreeze full exit: %s\n' "$full_exit"
+sha256sum "$full_log"
 TASK12P_FULL_LOG="$full_log" TASK12P_FULL_EXIT="$full_exit" PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import hashlib
 import os
 import re
+import subprocess
+import tempfile
 from pathlib import Path
 
-ERROR_HEADER = (
-    'ERROR: test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate '
-    '(tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.'
-    'test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate)'
-)
-FAIL_HEADER = (
-    'FAIL: test_independent_raw_git_and_artifact_recompute '
-    '(tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.'
-    'test_independent_raw_git_and_artifact_recompute)'
-)
+ERROR_NAME = 'test_generator_rebuild_matches_tracked_artifacts_and_accepts_no_candidate'
+ERROR_FQN = 'tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.' + ERROR_NAME
+FAIL_NAME = 'test_independent_raw_git_and_artifact_recompute'
+FAIL_FQN = 'tools.ghb_phase1b.tests.test_task9_freeze.Task9FreezeTests.' + FAIL_NAME
+ERROR_HEADER = f'ERROR: {ERROR_NAME} ({ERROR_FQN})'
+FAIL_HEADER = f'FAIL: {FAIL_NAME} ({FAIL_FQN})'
+HEADER = re.compile(r'^(ERROR|FAIL): ([A-Za-z_][A-Za-z0-9_]*) \(([^)]+)\)$', re.MULTILINE)
 
 def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
     assert exit_code == 1, exit_code
@@ -1042,6 +1052,10 @@ def parse_pre_refreeze_full_gate(log: str, exit_code: int) -> None:
     assert re.search(r'^FAILED \(failures=1, errors=1, skipped=2\)$', log, re.MULTILINE), 'summary/skip drift'
     assert re.findall(r'^ERROR: .+$', log, re.MULTILINE) == [ERROR_HEADER], 'unexpected or missing ERROR sentinel'
     assert re.findall(r'^FAIL: .+$', log, re.MULTILINE) == [FAIL_HEADER], 'unexpected or missing FAIL sentinel'
+    assert HEADER.findall(log) == [
+        ('ERROR', ERROR_NAME, ERROR_FQN),
+        ('FAIL', FAIL_NAME, FAIL_FQN),
+    ], 'unittest header/name/FQN drift'
     assert re.search(
         re.escape(ERROR_HEADER)
         + r'.*?test_task9_freeze\.py", line 333, in '
@@ -1068,16 +1082,86 @@ def assert_rejected(label: str, candidate: str) -> None:
         return
     raise AssertionError(f'{label} unexpectedly accepted')
 
+def assert_exit_rejected(label: str, exit_code: int) -> None:
+    try:
+        parse_pre_refreeze_full_gate(POSITIVE, exit_code)
+    except AssertionError:
+        return
+    raise AssertionError(f'{label} unexpectedly accepted')
+
+def assert_bad_parser_stops_before_security() -> None:
+    with tempfile.TemporaryDirectory(prefix='task12p-prefreeze-parser-') as directory:
+        root = Path(directory)
+        failure_log = root / 'full-unittest.log'
+        security_marker = root / 'security-ran'
+        failure_log.write_text(POSITIVE, encoding='utf-8')
+        expected_sha = hashlib.sha256(failure_log.read_bytes()).hexdigest()
+        command = '\n'.join((
+            'set -euo pipefail',
+            'full_log="$1"',
+            'security_marker="$2"',
+            'printf "Task12P pre-refreeze full log: %s\\n" "$full_log"',
+            'sha256sum "$full_log"',
+            "python3 -c 'raise SystemExit(1)'",
+            'printf "security ran\\n" > "$security_marker"',
+        ))
+        result = subprocess.run(
+            ['bash', '-c', command, 'task12p-parser-negative', str(failure_log), str(security_marker)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0, result.returncode
+        assert failure_log.is_file(), 'failure log removed'
+        assert str(failure_log) in result.stdout, 'failure-log path was not printed'
+        assert expected_sha in result.stdout, 'failure-log SHA was not printed'
+        assert not security_marker.exists(), 'security gate ran after parser failure'
+
+def assert_good_parser_retains_log() -> None:
+    with tempfile.TemporaryDirectory(prefix='task12p-prefreeze-parser-') as directory:
+        root = Path(directory)
+        success_log = root / 'full-unittest.log'
+        security_marker = root / 'security-ran'
+        success_log.write_text(POSITIVE, encoding='utf-8')
+        expected_sha = hashlib.sha256(success_log.read_bytes()).hexdigest()
+        command = '\n'.join((
+            'set -euo pipefail',
+            'full_log="$1"',
+            'security_marker="$2"',
+            'printf "Task12P pre-refreeze full log: %s\\n" "$full_log"',
+            'sha256sum "$full_log"',
+            "python3 -c 'raise SystemExit(0)'",
+            'printf "security ran\\n" > "$security_marker"',
+        ))
+        result = subprocess.run(
+            ['bash', '-c', command, 'task12p-parser-positive', str(success_log), str(security_marker)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.returncode
+        assert success_log.is_file(), 'success log removed before review'
+        assert str(success_log) in result.stdout, 'success-log path was not printed'
+        assert expected_sha in result.stdout, 'success-log SHA was not printed'
+        assert security_marker.is_file(), 'security gate did not run after parser success'
+
 parse_pre_refreeze_full_gate(Path(os.environ['TASK12P_FULL_LOG']).read_text(encoding='utf-8'),
                              int(os.environ['TASK12P_FULL_EXIT']))
 parse_pre_refreeze_full_gate(POSITIVE, 1)
 assert_rejected('third failure', POSITIVE.replace(FAIL_HEADER, FAIL_HEADER + '\nFAIL: third failure (x.y.Z.test)'))
 assert_rejected('wrong fingerprint', POSITIVE.replace('Stage-D protocol immutable owner drifted', 'different drift'))
 assert_rejected('wrong status', POSITIVE.replace(ERROR_HEADER, ERROR_HEADER.replace('ERROR:', 'FAIL:')))
+assert_rejected('wrong header shape', POSITIVE.replace(ERROR_HEADER, f'ERROR: ({ERROR_FQN})'))
+assert_rejected('wrong header FQN', POSITIVE.replace(ERROR_FQN, 'wrong.module.Class.test_generator'))
 assert_rejected('missing sentinel', POSITIVE.replace(FAIL_HEADER, 'FAIL: wrong_test (x.y.Z.test)'))
 assert_rejected('skip drift', POSITIVE.replace('skipped=2', 'skipped=3'))
+assert_rejected('test count drift', POSITIVE.replace('Ran 871 tests', 'Ran 872 tests'))
+assert_exit_rejected('exit drift', 2)
+assert_bad_parser_stops_before_security()
+assert_good_parser_retains_log()
 print('Task12P pre-refreeze full-sentinel parser PASS')
 PY
+printf 'Task12P pre-refreeze parser accepted; security gate begins\n'
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
   tools.ghb_phase1b.tests.test_stage_d_security_regressions \
   tools.ghb_phase1b.tests.test_e4_phase_security_mutations
@@ -1232,6 +1316,7 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 | Task5 P01–P08 provenance disposition | contemporaneous chronology `unproven / unrecoverable / deferred-to-next-phase provenance debt`; closed retrospective regression-kill substitute | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 provenance disposition fix round1 | `git archive HEAD` isolated current named GREEN → regression-kill → restored GREEN and exact fingerprints | review-pending | read-only; does not authorize Task5 execution | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 | Task5 pre-refreeze full-gate repair | `871`, exit `1`, exactly one ERROR plus one FAIL freeze sentinel, `skipped=2`; post-refreeze requires unfiltered exit `0` | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
+| Task5 pre-refreeze full-gate fix round2 | retained ignored raw log with printed path/SHA; real unittest headers; parser failure short-circuits security and compile | review-pending | read-only; no refreeze or external action | fresh no-context Spec/Plan PASS and C/H/M `0/0/0` required |
 
 ## Final Self-Review Checklist
 

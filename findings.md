@@ -161,7 +161,7 @@
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
-| D91/f1 | docs review 0/0/0→Task5 local resume/commit→fresh current-source review 0/0/0 (2 sentinels disclosed)→Task8.8→Task9/10→Task11→fresh unfiltered full exit 0→external | 871/1F+1E/skip2; Task5 read-only |
+| D91/f2 | parser FAIL/docs repair; docs0/0/0→Task5 resume/commit→source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | 871/1F+1E/s2; Task5 read-only |
 
 ## Current Blockers
 

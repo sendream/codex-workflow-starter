@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 pre-refreeze full `871/1F+1E/skip2` sentinel repair pending fresh review
+- Current phase：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 full envelope `871/1F+1E/skip2` PASS but parser failed; docs repair pending fresh review
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`exact4 tracked docs/root paths + ignored disposition report only；Task5 execution read-only / external actions=0`
@@ -162,7 +162,8 @@
 
 Evidence audit FAIL: P01–P08 test-first chronology remains unrecoverable non-behavioral provenance debt. Fresh pre-refreeze
 full discovery is `871` / `1 failure + 1 error` / `skipped=2` / exit `1`: only the two exact stale-freeze sentinels are
-allowlisted. 本候选只等待fresh no-context review；PASS `0/0/0`前Task5保持read-only，全部external动作blocked/0。
+allowlisted, but the parser rejected the real ERROR header, deleted its `mktemp` log and did not short-circuit security/
+compile. Docs repair is pending; before fresh no-context PASS `0/0/0`, Task5 remains read-only and all external actions stay blocked/0.
 
 ## Reviewer Start Authority
 

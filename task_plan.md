@@ -13,7 +13,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 pre-refreeze `871/1F+1E/skip2` sentinel repair awaiting fresh review
+- Current gate：Task4 final `97a7237` fresh PASS `0/0/0`；Task5 pre-refreeze `871/1F+1E/skip2` parser failed and docs repair awaits fresh review
 - Authorization：`docs-only pre-refreeze full gate exact4 tracked paths + ignored report；Task5 read-only / all external actions blocked=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
