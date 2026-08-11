@@ -13,20 +13,20 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current gate：Task12 readiness FAIL `2/2/0` 已转入successor dual-ledger/v2设计；exact design review pending
+- Current gate：Task12P fix2 `7784d500` fresh review FAIL `0/1/0`；marker durability fix3 exact review pending
 - Authorization：`successor-design-only / runtime-and-task12–15-unauthorized / all-host-authority-model-actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task12–15及全部host/Authority/model/live actions blocked/0；successor runtime须在exact design+plan独立review后才可TDD
-- Next transition：review `2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`，随后plan→local TDD→一次性refreeze/rebuild/repush
+- Next transition：fresh review marker-only fix3；`0/0/0`后立即plan→local TDD→一次性refreeze/rebuild/repush
 
 ## Current design decisions
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
-  Task8.8–11 chain. Candidate `3a83eb0` FAIL `2/3/1` and fix1 `5fb67d69` fresh FAIL `1/2/0` are historical/non-authorizing；
-  fix2 adds Screen count、Authority committed after-image、precommit marker and non-circular fixed-root packet sidecar.
+  Task8.8–11 chain. Candidate `3a83eb0` FAIL `2/3/1`, fix1 `5fb67d69` FAIL `1/2/0` and fix2 `7784d500` FAIL
+  `0/1/0` are historical/non-authorizing；fix3 makes directory fsync the sole marker durability point.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -171,9 +171,9 @@
 
 ## Current Scope
 
-- In scope：successor design、active design/plan、root three的exact docs-only fix round1。
+- In scope：successor design、active design/plan、root three的exact docs-only fix3。
 - Read-only inputs：current Authority/ledger/CLI/caller graph、Task12 readiness/reused-thread design review。
-- Selected work：fix2闭合Screen count/cap、Authority跨事务after-image、marker precommit与packet sidecar时序；固定提交后fresh review。
+- Selected work：仅消除link与dir-fsync重叠语义；保持fix2已关闭的Screen count、after-image与packet sidecar合同。
 - Out of scope：runtime/tests/evidence、starter、benchmark、push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios

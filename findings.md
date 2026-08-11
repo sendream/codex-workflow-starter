@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12 readiness FAIL `2/2/0`；successor `3a83eb0` FAIL `2/3/1`、fix1 `5fb67d69` fresh FAIL `1/2/0`；docs fix2 pending
+- 当前状态：Task12 readiness FAIL `2/2/0`；fix2 `7784d500` fresh FAIL `0/1/0`；marker-only docs fix3 pending review
 - Authority：design-only；runtime、Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -80,7 +80,7 @@
 | F177 | Task9 Transport real V3链缺sealed packet、pre-mark receipt/commit与exact ordinal闭合 | S0/S1 | closed / `923efcc` review PASS `0/0/0` | deep-freeze permit、early zero-receipt false/false commit、ordinal=1及fresh full837闭合 |
 | F178 | Task9 paired generation oracle漂移；首审又发现generator import修改`sys.path` | S2 | closed by two pre-switch restarts | 加隔离导入负测并延迟project imports；最终RED `269/10F+4E`，GREEN269、full845(skip2)、security50 |
 | F179 | Frozen Task12 initial-release仅single-ledger/v1且无operator；v2 schema不绑定dual ledger，host packet缺失 | S0/S1 | deferred next phase / review FAIL `2/2/0` | successor实现atomic dual-ledger/v2+CLI后重新review/refreeze/Task9/10/11；当前external mutations=0 |
-| F180 | successor reviews暴露schema/continuity、Screen count、marker顺序与tracked packet时序缺口 | S0/S1/S2 | docs fix2 / latest fresh FAIL `1/2/0` | full46+Authority after-image、precommit marker、fixed-root sidecar；fresh `0/0/0`前runtime blocked |
+| F180 | successor的link与dir-fsync状态曾重叠，crash linearization不唯一 | S1 | fix3 pending；fix2 fresh FAIL `0/1/0` | linked只证link+bytes；dir-fsynced才置bitmap，其后consumed/Authority commit；`0/0/0`前runtime blocked |
 
 ## Current Decisions
 
@@ -171,10 +171,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task12P successor design fix2；exact review pending。
+- Current phase：Task12P marker-only design fix3；exact review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
 - Current authority：`docs-fix-only / runtime-and-Task12–15-unauthorized / all-external-actions-0`。
-- Next safe action：fresh review fixed successor design；PASS后才写TDD plan。
+- Next safe action：fresh review fix3；PASS后立即写TDD plan。
 
 ## Historical provenance
 

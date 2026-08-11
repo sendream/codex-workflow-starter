@@ -36,9 +36,9 @@ Fresh no-context Task12 readiness review is `FAIL`, Critical/High/Medium=`2/2/0`
 surface is single-ledger/v1, has no non-injectable Task12 operator entry, and cannot atomically publish the required
 same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
 no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
-`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor design candidate `3a83eb0` review
-failed `2/3/1`; fix1 `5fb67d69` fresh/no-context review failed `1/2/0`; fix2 is docs-only and runtime remains
-unauthorized. Once its exact fixed commit receives
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor candidate `3a83eb0` failed `2/3/1`,
+fix1 `5fb67d69` failed `1/2/0`, and fix2 `7784d500` fresh/no-context review failed `0/1/0` solely on marker
+directory-durability ambiguity. Fix3 is docs-only and runtime remains unauthorized. Once its exact commit receives
 independent `0/0/0`, Task12P below becomes the sole route back to local TDD and one rebuilt freeze/evidence/push chain.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
@@ -2195,7 +2195,9 @@ identities remain historical/non-authorizing after this task changes any protoco
 - the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,
   close, handoff and open;
 - exact earliest verifier calls in authorization, live boundary and coordinator;
-- first-reservation marker durable/fsynced as `consumed-before-authority-commit` under the same candidate;
+- first-reservation marker states are exact and adjacent: `permit-marker-linked` proves only link+bytes while bitmap
+  stays false; `marker-directory-fsynced` is the sole durability point; only then bitmap becomes true and state advances
+  to `permit-consumed`; Authority commit accepts only that exact state under the same candidate;
 - historical v1 publisher/verifier production hard deny and no pseudo-v2 fallback.
 
 The implementation plan must enumerate every modified production/test path and named RED. Only a named failing

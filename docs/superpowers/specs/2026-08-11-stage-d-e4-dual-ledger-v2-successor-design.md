@@ -1,9 +1,9 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
-**Status:** fix round 2 candidate. Commit `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread
-Spec/Plan `FAIL` `2/3/1`; fix1 commit `5fb67d69d27e7777c2d9cad31349e028030eb4b9` received fresh/no-context
-Spec/Plan `FAIL` `1/2/0`. Both are historical/non-authorizing. Runtime implementation and every external action remain
-unauthorized until a fixed exact design commit receives an independent review with Critical/High/Medium=`0/0/0`.
+**Status:** fix round 3 candidate. Historical candidate `3a83eb0` failed `2/3/1`, fix1 `5fb67d69` failed `1/2/0`, and
+fix2 `7784d500df74d044907a2043c8ba0affb4c17d03` received fresh/no-context Spec/Plan `FAIL` `0/1/0`: its sole remaining
+finding was an ambiguous marker directory-durability boundary. All are non-authorizing. Runtime implementation and
+every external action remain unauthorized until a fixed exact design commit receives independent `0/0/0` review.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
@@ -520,10 +520,12 @@ finalized
 
 First reservation reuses the active design's exact `stage_d_e4_phase_permit_consume_marker_v1` schema and fixed
 `status=consumed-before-authority-commit`; its permit/issue-event/intent/core/previous/reserved bindings are identical
-to the dual core/candidate. `permit-marker-linked` means the final filename exists, bytes match
-`final_permit_consume_marker_bytes_digest`, and the containing directory has been fsynced. Authority commit rejects a
-first-reservation candidate without the exact marker digest binding; the local transaction owner is the sole caller
-and cannot invoke that commit until the descriptor-relative journal/marker proof is present and exact.
+to the dual core/candidate. `permit-marker-linked` means only that the final hard link exists and its bytes exactly
+match `final_permit_consume_marker_bytes_digest`; it makes no directory-durability claim and leaves
+`publication_bitmap.permit_marker=false`. `marker-directory-fsynced` is the sole marker-durability linearization point:
+the containing-directory fsync has succeeded, after which the owner sets `permit_marker=true` and advances exactly to
+`permit-consumed`. Authority commit rejects a first-reservation candidate without the exact marker digest binding and
+cannot be called from any state other than exact `permit-consumed`; the local transaction owner is the sole caller.
 
 Exact allowed siblings are `journal.json`, `core.json`, `prepare-record.json`, `final-candidate.json`,
 `fixed-root-binding.json`, `task12-packet.bin`, `lock-before.bin`, `lock-after.bin`, `active-state-before.bin`,

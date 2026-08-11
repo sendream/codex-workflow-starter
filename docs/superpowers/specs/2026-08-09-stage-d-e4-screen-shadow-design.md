@@ -7,8 +7,9 @@
 remain truthful historical reviewed evidence. Fresh Task12 readiness review is Spec/Quality FAIL,
 Critical/High/Medium=`2/2/0`: frozen source publishes single-ledger/v1 state and lacks the exact operator surface.
 Task12–15 and every host/Authority/model/live action remain blocked/0. Successor candidate `3a83eb0` received
-reused-thread design review FAIL `2/3/1`; fix1 `5fb67d69d27e7777c2d9cad31349e028030eb4b9` received fresh/no-context
-review FAIL `1/2/0`. Fix2 remains docs-only/non-authorizing.
+reused-thread design review FAIL `2/3/1`; fix1 `5fb67d69` received fresh/no-context review FAIL `1/2/0`; fix2
+`7784d500df74d044907a2043c8ba0affb4c17d03` failed `0/1/0` only because it conflated marker link with directory
+durability. Fix3 remains docs-only/non-authorizing pending fresh exact review.
 
 **Normative successor rule:** for Task12–15 only,
 `docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md` supersedes the old single-ledger
@@ -1309,8 +1310,9 @@ active-state v2、ledger snapshot/history/head 所证明的 v1 state 与 ordinal
 Marker publish 不复用旧 `consume_live_permit()` 的“`O_EXCL` leaf 存在即 consumed”语义。Owner 先把 exact final
 marker bytes/digests 写进 fsynced journal，再在同目录以 transaction-bound temp name、`0600 O_NOFOLLOW|
 O_CLOEXEC|O_CREAT|O_EXCL` 建立仅作为 staging 的 regular file，执行 checked full-write、fd fsync、size/mode/
-inode/nlink复验；随后用 same-filesystem hard-link-to-final 原子 no-replace，dir fsync，journal推进
-`permit-consumed`，删除 temp 再 dir fsync。Temp 的存在、`O_EXCL` 成功/失败或 partial bytes 永远不构成
+inode/nlink复验；随后用 same-filesystem hard-link-to-final 原子 no-replace。`marker-linked`只证明final link与
+exact bytes，不证明目录持久化；dir fsync是唯一durability线性化点，完成后才置bitmap true、推进
+`permit-consumed`，且Authority commit只能从该exact状态调用。删除 temp 再 dir fsync。Temp 的存在、`O_EXCL` 成功/失败或 partial bytes 永远不构成
 consumption evidence；只有 fixed final marker 的 exact bytes+self digest、fsynced directory 与同 transaction
 journal state 共同构成 evidence。每个 prefix（temp create、任一 short/partial write、file fsync、link、first
 dir fsync、journal advance、temp unlink、second dir fsync）都有独立 crash injection。
