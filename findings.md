@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task11 remote `bab4d8f` review PASS
-- Authority：Task11 complete-reviewed；Task12仅read-only preflight；Task12 mutation/Task13–15/model blocked/0；`LIVE=e4`、authority execution locked
+- 当前状态：Task11 remote `bab4d8f` review PASS；Task12 readiness FAIL `2/2/0`
+- Authority：Task12–15 deferred next phase；host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -68,9 +68,6 @@
 | F162 | nested mutation只走production emitter | S1 | fix round1 GREEN | 两个temp commit/tree均由独立raw `cat-file` oracle重算record/digest；production仅附加比对 |
 | F163 | artifact gate以宽松equality比较closure且从expected算digest | S1 | fix round1 GREEN | nested bool/float RED；actual record exact types、canonical bytes及从actual复算digest |
 | F164 | Task9 exact scope漏列两条LIVE=e3 oracle，切换后必然破坏full discovery与security47 | S1 | superseded by F168 | 两条oracle确属症状，但`180 / 2F+23E`与runtime-scope `FAIL 1/2/1`证明two-test-only修复不足，不能授权Task9 |
-| F165 | active spec status与Task9 ignored report名仍停在旧plan round1 | S2 | docs-only plan fix / exact review pending | status/§11同步至Task8.8 complete与Task9 paused；报告名统一为`task-9-report.md`；不改变设计合同 |
-| F166 | `7eef999` root review-only boundary含implementation token，started reviewer又缺valid packet/main disposition | S1 | historical / superseded by recovery | 旧scope-base reviewer-contract问题保留事实；Task9 scope-base本身已被F168 recovery chain取代，不再修补为runtime authority |
-| F167 | ignored prerequisite report错误宣称full self-check PASS | S2 | corrected | 保留真实通过的scope/object/Task8.8 gates；明确full wrapper因F166 exit1并取代旧PASS claim |
 | F168 | Task9公开Auth Route current/historical调用图未分流，错误传播远超两条LIVE oracle | S0 | historical closure superseded by F173 | old implementation/review remains truthful but non-authorizing for recovery/future Task9 |
 | F169 | exact-six gate强迫已满足invariant的`frozen_inputs.py`产生无意义diff，且混用artifact/changed-path base | S1 | closed in reviewed scope plan | emitter==raw oracle，digest `sha256:7b44e963d63e9d132cd659476ece5e80ae5d57b274947957a3d039e6523b916f`；default exact5，仅post-artifact named production RED才conditional exact6 |
 | F170 | `a28d7eb` endpoint gate无法拒绝中间runtime change+revert或merge/side branch | S1 | closed / fix1 fresh PASS `0/0/0` | `29aed14`增加ancestor、non-empty linear ancestry、exact parent/previous、per-commit nonempty docs subset及final equality；actual `9e552→4a8c→a28d→29aed` PASS |
@@ -82,6 +79,7 @@
 | F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
 | F177 | Task9 Transport real V3链缺sealed packet、pre-mark receipt/commit与exact ordinal闭合 | S0/S1 | closed / `923efcc` review PASS `0/0/0` | deep-freeze permit、early zero-receipt false/false commit、ordinal=1及fresh full837闭合 |
 | F178 | Task9 paired generation oracle漂移；首审又发现generator import修改`sys.path` | S2 | closed by two pre-switch restarts | 加隔离导入负测并延迟project imports；最终RED `269/10F+4E`，GREEN269、full845(skip2)、security50 |
+| F179 | Frozen Task12 initial-release仅single-ledger/v1且无operator；v2 schema不绑定dual ledger，host packet缺失 | S0/S1 | deferred next phase / review FAIL `2/2/0` | successor实现atomic dual-ledger/v2+CLI后重新review/refreeze/Task9/10/11；当前external mutations=0 |
 
 ## Current Decisions
 
@@ -161,21 +159,21 @@
 | D86 | 接受Task8.7R-T final `923efcc`/`3170af6` fresh Spec/Quality PASS `0/0/0` | 作为final Task8.8唯一raw Git-object source；旧`f67e6ef`与failed-review `99dd1f2`均必须拒绝 |
 | D87 | 接受scope base `1d1c850`/`9cf6172` fresh Spec/Plan PASS `0/0/0` | 只授权final Task8.8 exact-six local freeze；Task9仍等待artifact exact-commit review |
 | D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
-| D89 | 接受Task10 `c92f701`及Task11 remote `bab4d8f` fresh reviews `0/0` | receipt845/842/3；216 commits/1972 objects exact fast-forward；Task12仍需exact host/root/Authority gate |
+| D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 exact push/remote review complete；Task12 mutation等待exact host/root/Authority packet与独立review。
+- Task11 complete；Task12–15因F179后置successor generation。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task11 remote source complete-reviewed / Task12 read-only preflight。
+- Current phase：Task12 readiness blocked/deferred；Task11 remote source retained。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`Task11-remote-reviewed / Task12-preflight-only / Task12-mutation+Task13–15 blocked / model-calls-0`。
-- Next safe action：只读核定Task12 exact host/root/Authority与frozen interface；未闭合则记录后置。
+- Current authority：`Task11-remote-reviewed / Task12–15-deferred / all-external-actions-0`。
+- Next safe action：下一期successor dual-ledger/v2 pre-freeze closure；当前STOP。
 
 ## Historical provenance
 

@@ -30,19 +30,13 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** Final Task8.7R-T `923efccdc5623838a4e4b6862e6db9d51e493c37` / tree
-`3170af610685e2b9a4495e8783991ce99abe927e` and final Task8.8 `a403161c9a8275b8202a2bbca39edc70711b1736` /
-tree `dee41ecd3896bd82226e2d969b1f9fe2fddc1eb3` completed fresh Spec/Quality review `0/0/0`；the final closure digest is
-`sha256:870ab86a17d816d4a211a9141d34913670e89558114d6212f3d5299f348cc63b` with exact 7+4 partition。Only the
-Task9 docs-only scope-base preparation is now authorized；Task9 runtime/tests/artifacts remain blocked until that
-exact scope base receives fresh `0/0/0` review。Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` / tree
-`86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
-remain truthful provenance but are now `superseded/non-authorizing-for-future-Task9` because the fresh full-suite
-Transport Canary probe and context-isolated architecture review found the sealed e4/v3 runner absent. Exact commit
-`f2c5008` review closed caller digests、adapter mark ordering、7+4 and exact-five; fix2 commit `d9c58e6` then received
-focused fresh review Critical/High/Medium=`0/0/1`, whose sole Medium is postcommit status wording and does not alter
-any interface、scope、safety or test oracle. All earlier recovery identities remain historical/non-authorizing；
-Task10+ and every external/model action remain blocked/0；`LIVE=e3`。
+**Current execution status (2026-08-11):** Task9 freeze `25d0b3d`、Task10 evidence `c92f701` / local review `bab4d8f`
+and Task11 exact non-force remote source review are complete；remote `refs/heads/main` is the reviewed `bab4d8f`.
+Fresh no-context Task12 readiness review is `FAIL`, Critical/High/Medium=`2/2/0`: the frozen production initial-release
+surface is single-ledger/v1, has no non-injectable Task12 operator entry, and cannot atomically publish the required
+same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
+no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -2178,6 +2172,10 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 无授权、remote/ref/OID 不同、需 force、远端多余对象或 review 未通过。
 
 ## Task 12：exact pushed host 上发布 same-root dual-ledger initial release
+
+**Current disposition:** `DEFERRED / NOT AUTHORIZED`. The reviewed frozen source does not implement this Task's
+dual-ledger/v2 atomic publication contract. Do not execute any command in this Task until the successor sequence in
+`docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json` is implemented, refrozen, repushed and freshly reviewed.
 
 **Authorization and files**
 

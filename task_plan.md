@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`in_progress`
-- Current gate：Task11 exact non-force push完成；remote-derived clone fresh Spec/Quality PASS，Critical/Important=`0/0`；review record收口中
-- Authorization：`task11-complete-reviewed / remote-tip=bab4d8f / task12-readonly-preflight-only / task12-external-mutation-not-yet-authorized / model-calls=0`
+- Lifecycle state：`deferred`
+- Current gate：Task12 readiness fresh Spec/Quality FAIL，Critical/High/Medium=`2/2/0`；single-ledger/v1不能满足dual-ledger/v2 initial release
+- Authorization：`task11-complete-reviewed / remote-tip=bab4d8f / task12–15-deferred-next-phase / all-host-authority-model-actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task12 exact host/root/Authority packet与独立review前host mutation；Task13–15、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0
-- Next transition：提交Task11 remote review record；随后只读核定Task12 exact host/root/Authority facts与冻结接口可执行性
+- Blocked：Task12缺dual-ledger/v2 atomic publisher、non-injectable operator与exact host packet；Task12–15及全部host/Authority/model/live actions blocked/0
+- Next transition：下一期建立successor pre-freeze initial-release closure，再依次review→refreeze→Task9/10→repush→Task12 packet review
 
 ## Current design decisions
 
@@ -167,10 +167,10 @@
 
 ## Current Scope
 
-- In scope：Task11 canonical remote review JSON、root three和ignored report；remote source tip固定`bab4d8f`。
-- Read-only inputs：Task9 freeze、Task10 evidence/local review、remote-derived full clone与exact1972-object manifest。
-- Selected implementation：物化remote reviewer `0/0` record→root validators→docs-only commit→Task12 read-only preflight。
-- Out of scope：runtime/tests、starter、benchmark、再次push、Task12 mutation、host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
+- In scope：Task12 readiness blocker evidence、active plan disposition、root three与ignored report。
+- Read-only inputs：remote `bab4d8f`、Task11 review、frozen production API/CLI与Task12 contract。
+- Selected implementation：固化fresh `FAIL 2/2/0`→明确Task12–15 successor sequence→validators→docs-only commit→STOP。
+- Out of scope：runtime/tests、starter、benchmark、再次push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
 
@@ -213,7 +213,7 @@
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；clean receipt845/842/3；LIVE=e4 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task11 remote tip/review PASS；Task12 mutation blocked |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；post-switch closure；Authority release；per-transition external-head commit；separate permits | independent source/host/risk/Canary/Screen reviews | none | explicit operator actions | block | not produced |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | future artifact | dual counters；40 slots；dual-ledger/v2 initial release；separate permits | successor source + independent host/risk/Canary/Screen reviews | none | explicit operator actions | block | Task12 readiness FAIL 2/2/0；deferred |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | artifact | Formal/M1/M2/DEP/probation/production hard blocked | phase state | none | none | block | current design/root state |
 
 ## Risks and stop conditions
