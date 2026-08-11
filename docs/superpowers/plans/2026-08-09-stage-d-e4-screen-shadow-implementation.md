@@ -30,17 +30,19 @@ child evidence commit 才正式绑定 parent freeze commit/tree/closure；author
 release，Task 13/15 在每个 earliest seam 固定验证 current anchor，并为每个 ledger transition 提交和推进
 Authority external head。
 
-**Current plan-review status:** Historical Task8.7R final `f67e6effc18b186466cff02e279a14bed09aeaa8` /
-tree `29bd75868f30f361584d9e186d8f30e3a5518ffe` completed fresh Spec/Quality review `0/0/0` for historical/current
-selector compatibility. Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` / tree
+**Current plan-review status:** Final Task8.7R-T `923efccdc5623838a4e4b6862e6db9d51e493c37` / tree
+`3170af610685e2b9a4495e8783991ce99abe927e` and final Task8.8 `a403161c9a8275b8202a2bbca39edc70711b1736` /
+tree `dee41ecd3896bd82226e2d969b1f9fe2fddc1eb3` completed fresh Spec/Quality review `0/0/0`；the final closure digest is
+`sha256:870ab86a17d816d4a211a9141d34913670e89558114d6212f3d5299f348cc63b` with exact 7+4 partition。Only the
+Task9 docs-only scope-base preparation is now authorized；Task9 runtime/tests/artifacts remain blocked until that
+exact scope base receives fresh `0/0/0` review。Historical Task8.8 v3 `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` / tree
 `86a180ed65ee2e97b25620126c5587935a835cdb` and Task9 scope base `50cde356e15b6545ecca09f60c6b350dfcdeea3e`
 remain truthful provenance but are now `superseded/non-authorizing-for-future-Task9` because the fresh full-suite
 Transport Canary probe and context-isolated architecture review found the sealed e4/v3 runner absent. Exact commit
 `f2c5008` review closed caller digests、adapter mark ordering、7+4 and exact-five; fix2 commit `d9c58e6` then received
 focused fresh review Critical/High/Medium=`0/0/1`, whose sole Medium is postcommit status wording and does not alter
-any interface、scope、safety or test oracle. Per the user's explicit policy, that non-load-bearing wording is fixed
-mechanically and does not block the now-authorized Task8.7R-T local TDD. Task8.8 rebuild、Task9/10+ and every
-external/model action remain blocked/0；`LIVE=e3`。
+any interface、scope、safety or test oracle. All earlier recovery identities remain historical/non-authorizing；
+Task10+ and every external/model action remain blocked/0；`LIVE=e3`。
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
 
@@ -1761,11 +1763,11 @@ lexicographically by `path`: `authorization.py, coordinator.py, live_boundary.py
 
 ## Task 9：最终只切七个 public selectors/aliases，并冻结 exact-eight binding
 
-**Current authorization boundary:** blocked behind reopened Task8.7R docs review、implementation review、new
-Task8.8 review and new Task9 docs-only scope-base review, each exact and `0/0/0`. Historical replacement Task8.8
-`bc6689c`/`dcd81def` and scope base `83bedc4`/`7ab3b914` are truthful but non-authorizing. Task9
-runtime/tests/artifacts remain unauthorized，`LIVE=e3`. Old Task9 artifacts/reports/patches may prove history only and
-must not be input、seed or authority.
+**Current authorization boundary:** final Task8.7R-T `923efcc` and final Task8.8 `a403161` each passed fresh exact
+review `0/0/0`. Only a single docs-only Task9 scope-base commit changing this active plan and root three is now
+authorized. Task9 runtime/tests/artifacts remain unauthorized until that exact scope base passes fresh review
+`0/0/0`；`LIVE=e3`. Historical Task8.8/scope-base identities and old Task9 artifacts/reports/patches may prove history
+only and must not be input、seed or authority.
 
 **Exact final public mapping — last Task9 runtime/test edit**
 

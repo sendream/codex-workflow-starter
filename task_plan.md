@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.7R-T exact `923efcc` fresh Spec/Quality PASS、C/H/M=`0/0/0`；scope base `1d1c850` fresh Spec/Plan PASS `0/0/0`；final Task8.8 exact-six closure freeze in progress
-- Authorization：`task8.8-artifact-local-only / task9-task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
+- Current gate：final Task8.8 exact `a403161`/`dee41ec` fresh Spec/Quality PASS、C/H/M=`0/0/0`；Task9 docs-only scope-base preparation authorized
+- Authorization：`task9-scope-base-docs-only / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.8 exact commit fresh review前Task9；随后Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
-- Next transition：完成并fresh review final Task8.8 exact11/raw 7+4 closure；PASS后直接进入Task9七selector exact-ten
+- Blocked：scope-base fresh review前Task9 runtime；Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
+- Next transition：仅active plan+root three创建Task9 scope base并fresh review；PASS后立即执行七selector exact-ten
 
 ## Current design decisions
 

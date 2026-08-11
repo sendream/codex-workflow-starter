@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R-T exact `923efcc`与scope base `1d1c850`均fresh PASS `0/0/0`
-- Authority：final Task8.8 exact-six local artifact freeze；Task9/10+/external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；final Task8.8 exact `a403161`/`dee41ec` fresh PASS `0/0/0`
+- Authority：Task9 docs-only scope-base preparation；Task9 runtime/Task10+/external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -159,11 +159,12 @@
 | D85 | explicit e3/v2 runner + sealed e4/v3 runner；public alias Task9前e3、第七selector切e4 | e4内部验证packet→permit、绑定reserved ledger digest；adapter final-pre-Popen mark；report/transport绑定committed digest；禁二次reserve/caller digest/dispatcher/fake result |
 | D86 | 接受Task8.7R-T final `923efcc`/`3170af6` fresh Spec/Quality PASS `0/0/0` | 作为final Task8.8唯一raw Git-object source；旧`f67e6ef`与failed-review `99dd1f2`均必须拒绝 |
 | D87 | 接受scope base `1d1c850`/`9cf6172` fresh Spec/Plan PASS `0/0/0` | 只授权final Task8.8 exact-six local freeze；Task9仍等待artifact exact-commit review |
+| D88 | 接受final Task8.8 `a403161`/`dee41ec` fresh Spec/Quality PASS `0/0/0` | closure `sha256:870ab8…cc63b`、7+4；只授权Task9 exact-four docs scope-base准备，runtime仍blocked |
 
 ## Current Blockers
 
 - Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
-- Task8.7R-T累计7 production/8 tests及review fix已fresh PASS；final 7+4 Task8.8正在重建，完成一次review后直接Task9 exact-ten。
+- Task8.7R-T与final 7+4 Task8.8均fresh PASS；正在创建Task9 exact-four docs scope base，review后直接Task9 exact-ten。
 - Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -173,10 +174,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：final Task8.8 exact11/raw 7+4 closure freeze in progress。
+- Current phase：Task9 docs-only scope-base preparation。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.8-artifact-local-only / Task9/10+-external blocked / model-calls-0`。
-- Next safe action：完成exact-six commit与fresh review，PASS后直接Task9七selector。
+- Current authority：`Task9-scope-base-docs-only / Task9-runtime+Task10+-external blocked / model-calls-0`。
+- Next safe action：exact active-plan+root3 scope-base commit与fresh review，PASS后执行Task9七selector。
 
 ## Historical provenance
 
