@@ -36,6 +36,20 @@ class AuthorityDeploymentError(ValueError):
     """Deployment contract or evidence is malformed."""
 
 
+def _freeze_phase_permit_json(value: object) -> object:
+    if type(value) is dict:
+        if any(type(key) is not str for key in value):
+            raise TypeError("E4PhasePermit snapshot is not exact JSON")
+        return MappingProxyType(
+            {key: _freeze_phase_permit_json(item) for key, item in value.items()}
+        )
+    if type(value) is list:
+        return tuple(_freeze_phase_permit_json(item) for item in value)
+    if value is None or type(value) in {str, int, bool}:
+        return value
+    raise TypeError("E4PhasePermit snapshot is not exact JSON")
+
+
 def _build_e4_phase_permit_type():
     construction_capability = object()
 
@@ -62,10 +76,16 @@ def _build_e4_phase_permit_type():
                 raise TypeError("E4PhasePermit construction is sealed")
             object.__setattr__(self, "_canonical_envelope_bytes", canonical_envelope_bytes)
             object.__setattr__(self, "_permit_digest", permit_digest)
-            object.__setattr__(self, "_snapshot", MappingProxyType({
-                "response": MappingProxyType(snapshot["response"].copy()),
-                "envelope": MappingProxyType(snapshot["envelope"].copy()),
-            }))
+            object.__setattr__(
+                self,
+                "_snapshot",
+                MappingProxyType(
+                    {
+                        "response": _freeze_phase_permit_json(snapshot["response"]),
+                        "envelope": _freeze_phase_permit_json(snapshot["envelope"]),
+                    }
+                ),
+            )
 
         def __setattr__(self, _name: str, _value: object) -> None:
             raise FrozenInstanceError("E4PhasePermit is frozen")

@@ -771,13 +771,23 @@ class CommandAdapter:
         ):
             raise AdapterError("e4 adapter execution context is invalid")
         snapshot = phase_permit._snapshot
-        body = snapshot.get("envelope", {}).get("signed_body")
+        proxy_type = type(snapshot)
+        envelope = snapshot.get("envelope")
+        body_value = (
+            envelope.get("signed_body")
+            if type(envelope) is proxy_type
+            else None
+        )
+        body = dict(body_value) if type(body_value) is proxy_type else None
         if (
             type(body) is not dict
             or body.get("experiment_generation")
             != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
             or body.get("authorization_phase") != "canary"
             or type(body.get("schedule_digest")) is not str
+            or phase_permit._permit_digest
+            != "sha256:"
+            + hashlib.sha256(phase_permit._canonical_envelope_bytes).hexdigest()
         ):
             raise AdapterError("e4 adapter phase permit is invalid")
         ledger = load_execution_ledger(
@@ -977,7 +987,71 @@ class CommandAdapter:
                         egress_receipt_path=None,
                     )
             if guard is None:
-                return persist_result(result)
+                if e4_context is None:
+                    return persist_result(result)
+                try:
+                    if type(expected_attempt_binding) is not EgressAttemptBindingV3:
+                        raise EgressGuardError(
+                            "e4 pre-mark attempt binding is unavailable"
+                        )
+                    receipt = build_e4_guard_receipt_v3(
+                        auth_route_contract=e4_context.auth_route_contract,
+                        attempt_binding=expected_attempt_binding,
+                    )
+                    policy = dormant_e4_egress_guard_record(
+                        auth_route_contract=e4_context.auth_route_contract
+                    )
+                    host_socket = policy["host_socket"]
+                    if type(host_socket) is not dict:
+                        raise EgressGuardError(
+                            "e4 pre-mark egress limits are unavailable"
+                        )
+                    validate_e4_egress_receipt_v3(
+                        value=receipt,
+                        expected_binding=expected_attempt_binding,
+                        expected_policy_digest=str(policy["self_digest"]),
+                        expected_limits={
+                            field: host_socket[field]
+                            for field in RECEIPT_LIMIT_FIELDS
+                        },
+                    )
+                    if not self._valid_live_evidence_root(evidence_root):
+                        raise EgressReceiptError("receipt persistence failed")
+                    receipt_path, _receipt_digest = persist_egress_receipt_v3(
+                        evidence_root, receipt
+                    )
+                except (EgressGuardError, EgressReceiptError, OSError):
+                    detail_bytes = b"receipt persistence failed"
+                    (
+                        failure_stage,
+                        _failure_code,
+                        failure_summary,
+                        failure_retryable,
+                    ) = _failure_fields(
+                        stderr=detail_bytes,
+                        return_code=result.return_code,
+                        launch_error=True,
+                    )
+                    return persist_result(
+                        replace(
+                            result,
+                            stderr=detail_bytes,
+                            failure_domain="infra",
+                            failure_stage=failure_stage,
+                            failure_code="receipt_persistence_failed",
+                            failure_summary_digest=failure_summary,
+                            failure_retryable=failure_retryable,
+                            egress_receipt=None,
+                            egress_receipt_path=None,
+                        )
+                    )
+                return persist_result(
+                    replace(
+                        result,
+                        egress_receipt=None,
+                        egress_receipt_path=receipt_path,
+                    )
+                )
             if result.invocation_started is not True and e4_context is None:
                 try:
                     guard.close()

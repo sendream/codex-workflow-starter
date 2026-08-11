@@ -1107,7 +1107,10 @@ def validate_dormant_e4_transport_canary_report(
             "report_digest",
         ),
     )
-    if type(report["ledger_attempt_ordinal"]) is not int or report["ledger_attempt_ordinal"] < 1:
+    if (
+        type(report["ledger_attempt_ordinal"]) is not int
+        or report["ledger_attempt_ordinal"] != 1
+    ):
         raise ValueError("transport canary v3 ledger ordinal is invalid")
     if type(report["model_call_count"]) is not int or report["model_call_count"] not in {0, 1}:
         raise ValueError("transport canary v3 model call count is invalid")
@@ -1183,7 +1186,10 @@ def validate_dormant_e4_transport_canary_receipt(
             "receipt_digest",
         ),
     )
-    if type(receipt["ledger_attempt_ordinal"]) is not int or receipt["ledger_attempt_ordinal"] < 1:
+    if (
+        type(receipt["ledger_attempt_ordinal"]) is not int
+        or receipt["ledger_attempt_ordinal"] != 1
+    ):
         raise ValueError("transport canary receipt v2 ledger ordinal is invalid")
     if type(receipt["passed"]) is not bool:
         raise ValueError("transport canary receipt v2 passed flag is invalid")
@@ -2517,8 +2523,12 @@ def run_e4_transport_canary_v3(
         verification_time_utc=verification_time,
     )
     snapshot = phase_permit._snapshot
+    proxy_type = type(snapshot)
     envelope = snapshot.get("envelope")
-    body = envelope.get("signed_body") if isinstance(envelope, Mapping) else None
+    body_value = (
+        envelope.get("signed_body") if type(envelope) is proxy_type else None
+    )
+    body = dict(body_value) if type(body_value) is proxy_type else None
     ledger_header = context.get("ledger_header")
     route = context.get("route_contract")
     if (
@@ -2530,6 +2540,7 @@ def run_e4_transport_canary_v3(
         or body.get("authorization_record_digest") != _digest(canonical_packet)
         or body.get("schedule_digest") != ledger_header.get("schedule_digest")
         or body.get("ledger_header_digest") != ledger_header.get("self_digest")
+        or phase_permit._permit_digest != _digest(phase_permit._canonical_envelope_bytes)
         or packet.get("authorization_phase") != "canary"
         or packet.get("experiment_generation") != _E4_SOL_HIGH_GENERATION
         or packet.get("manifest_digest") != context.get("manifest", {}).get("self_digest")

@@ -27,6 +27,7 @@ from tools.ghb_phase1b.adapter import (
     _persist_outer_stderr_artifact,
 )
 from tools.ghb_phase1b import authority_deployment, completion_authority_service
+from tools.ghb_phase1b import adapter as adapter_module
 from tools.ghb_phase1b import generation_contract
 from tools.ghb_phase1b import execution_ledger
 from tools.ghb_phase1b.authorization import (
@@ -861,45 +862,27 @@ class TransportCanaryTests(unittest.TestCase):
             )
             reserved_digest = str(ledger["self_digest"])
             adapter = CommandAdapter(
-                ("/usr/bin/true",),
+                (
+                    sys.executable,
+                    str(Path.cwd() / "tools" / "ghb_phase1b" / "codex_bridge.py"),
+                ),
                 allowed_environment=frozenset(),
                 max_stdout_bytes=1024,
                 max_stderr_bytes=1024,
                 sandboxed=True,
             )
 
-            def reject_before_mark(_adapter, request, **_values):
-                binding = request.attempt_binding
-                self.assertIsInstance(binding, EgressAttemptBindingV3)
-                receipt = build_e4_guard_receipt_v3(
-                    auth_route_contract=context["route_contract"],
-                    attempt_binding=binding,
-                )
-                receipt_path, _digest_value = persist_egress_receipt_v3(
-                    evidence_root.root, receipt
-                )
-                return AgentRun(
-                    None,
-                    False,
-                    b"",
-                    b"sandbox preflight failed",
-                    0,
-                    None,
-                    "infra",
-                    "launch",
-                    "process_launch_failed",
-                    "sha256:" + "9" * 64,
-                    False,
-                    invocation_started=False,
-                    egress_receipt_path=receipt_path,
-                )
-
             with mock.patch.object(
-                CommandAdapter,
-                "_run_e4_authorized",
-                autospec=True,
-                side_effect=reject_before_mark,
-            ) as invoked, mock.patch.object(
+                adapter_module,
+                "validate_live_bridge_argv",
+                side_effect=adapter_module.BridgeError("bridge invalid"),
+            ) as validated, mock.patch.object(
+                adapter_module,
+                "mark_invocation_started",
+            ) as marked, mock.patch.object(
+                adapter_module.subprocess,
+                "Popen",
+            ) as spawned, mock.patch.object(
                 transport_canary_module,
                 "commit_attempt",
                 wraps=execution_ledger.commit_attempt,
@@ -938,7 +921,9 @@ class TransportCanaryTests(unittest.TestCase):
             self.assertNotEqual(
                 result.generation_phase_ledger_digest, reserved_digest
             )
-            self.assertEqual(invoked.call_count, 1)
+            self.assertEqual(validated.call_count, 1)
+            self.assertEqual(marked.call_count, 0)
+            self.assertEqual(spawned.call_count, 0)
             self.assertEqual(committed.call_count, 1)
             self.assertEqual(reserved.call_count, 0)
             self.assertIs(attempt["invocation_started"], False)
@@ -1211,6 +1196,14 @@ class TransportCanaryTests(unittest.TestCase):
             with self.subTest(validator=validator.__name__, mutation="digest"):
                 candidate = dict(baseline)
                 candidate[digest_field] = "sha256:" + "0" * 64
+                with self.assertRaises(ValueError):
+                    validator(candidate)
+            with self.subTest(validator=validator.__name__, mutation="ordinal"):
+                candidate = dict(baseline)
+                candidate["ledger_attempt_ordinal"] = 2
+                candidate[digest_field] = _json_digest(
+                    {key: item for key, item in candidate.items() if key != digest_field}
+                )
                 with self.assertRaises(ValueError):
                     validator(candidate)
 

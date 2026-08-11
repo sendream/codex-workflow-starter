@@ -179,6 +179,15 @@ class AuthorityDeploymentContractTests(unittest.TestCase):
                     allow_test_seam=True,
                 )
             self.assertEqual(verified._permit_digest, permit._permit_digest)
+            signed_body = permit._snapshot["envelope"]["signed_body"]
+            with self.assertRaises(TypeError):
+                signed_body["authorization_record_digest"] = "sha256:" + "0" * 64
+            self.assertEqual(
+                permit._snapshot["envelope"]["signed_body"][
+                    "authorization_record_digest"
+                ],
+                "sha256:" + "2" * 64,
+            )
 
     def test_dual_handoff_recovers_every_durable_prefix_byte_identically(self) -> None:
         from tools.ghb_phase1b import authority_deployment, execution_ledger

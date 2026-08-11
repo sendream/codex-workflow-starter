@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R-T real e4/v3 candidate gates PASS、fresh review pending
+- 当前状态：e2 terminal；e3 historical-only/locked；`99dd1f2` review `1/1/1`三项fix local gates PASS、fresh rereview pending
 - Authority：Task8.7R-T implementation review pending；final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -80,7 +80,7 @@
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
 | F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3 | S1 | closed historical `50cde356` | exact-four linear docs oracle已reviewed；后被F177证明其runtime authority失效 |
-| F177 | Task9 Transport real V3链缺sealed packet digest、adapter final-pre-Popen mark与reserved/committed ledger区分 | S0/S1 | implementation-authorized | `d9c58e6`复审无C/H；状态措辞M按用户后置并已机械更新；现TDD real runner，再7+4 Task8.8与七-selector Task9 |
+| F177 | Task9 Transport real V3链缺sealed packet、pre-mark receipt/commit与exact ordinal闭合 | S0/S1 | fix candidate / rereview pending | `99dd1f2` review `1/1/1`；deep-freeze permit、early zero-receipt false/false commit、ordinal=1 RED→GREEN |
 
 ## Current Decisions
 
@@ -161,7 +161,7 @@
 ## Current Blockers
 
 - Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
-- Task8.7R-T candidate完成5 production/7 tests（coordinator pair由named RED扩入）；fresh review PASS后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
+- Task8.7R-T累计7 production/8 tests；review三项finding已最小fix；fresh rereview PASS后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
 - Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。

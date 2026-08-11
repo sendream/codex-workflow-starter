@@ -1476,7 +1476,8 @@ def _reserve_first_e4_attempt(
         raise ExecutionLedgerError("sealed e4 phase permit snapshot is invalid")
     envelope = dict(snapshot["envelope"])
     response = dict(snapshot["response"])
-    body = envelope.get("signed_body")
+    body_value = envelope.get("signed_body")
+    body = dict(body_value) if type(body_value) is proxy_type else None
     if (
         type(body) is not dict
         or body.get("experiment_generation") != E4_GENERATION

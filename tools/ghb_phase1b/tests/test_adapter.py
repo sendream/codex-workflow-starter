@@ -1896,6 +1896,137 @@ class AdapterTests(unittest.TestCase):
             )
             self.assertTrue(all(value == 0 for value in receipt["counters"].values()))
 
+    def test_real_e4_adapter_early_premark_failures_persist_zero_receipt(self) -> None:
+        route = _dormant_e4_route_contract()
+        for label in ("bridge-validation", "guard-construction"):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                schedule_digest = "sha256:" + "4" * 64
+                reserved_digest = "sha256:" + "5" * 64
+                permit = _e4_test_permit(
+                    root,
+                    authorization_record_digest="sha256:" + "6" * 64,
+                    schedule_digest=schedule_digest,
+                )
+                evidence_parent = root / "evidence"
+                evidence_parent.mkdir(mode=0o700)
+                sealed = allocate_trial_evidence_root(
+                    generation_root=evidence_parent,
+                    authorization_phase="canary",
+                    run_id=f"early-{label}",
+                    call_index=1,
+                    trial_id="stage-d-transport-canary",
+                )
+                workspace = sealed.root / "workspace"
+                workspace.mkdir(mode=0o700)
+                binding = EgressAttemptBindingV3(
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_id="e4-canary",
+                    authorization_scope_digest="sha256:" + "7" * 64,
+                    single_use_nonce_digest="sha256:" + "8" * 64,
+                    boundary_digest="sha256:" + "9" * 64,
+                    auth_route_contract_digest=str(route["self_digest"]),
+                    authorization_phase="canary",
+                    trial_id_digest=sealed.trial_id_digest,
+                    call_index=1,
+                    schedule_digest=schedule_digest,
+                    ledger_attempt_ordinal=1,
+                    evidence_root_digest=sealed.root_digest,
+                    reserved_generation_phase_ledger_digest=reserved_digest,
+                )
+                request = AgentRequest(
+                    "stage-d-transport-canary",
+                    workspace,
+                    b"prompt",
+                    1,
+                    {},
+                    attempt_binding=binding,
+                    evidence_root=sealed.root,
+                )
+                adapter = CommandAdapter(
+                    _live_bridge_command(
+                        Path("/repo/tools/ghb_phase1b/codex_bridge.py"),
+                        Path("/opt/codex"),
+                        Path("/opt/codex-home"),
+                    ),
+                    allowed_environment=frozenset(),
+                    max_stdout_bytes=1024,
+                    max_stderr_bytes=1024,
+                    sandboxed=True,
+                )
+                ledger = {
+                    "self_digest": reserved_digest,
+                    "permit_digest": permit._permit_digest,
+                    "schedule_digest": schedule_digest,
+                    "attempts": [{
+                        "attempt_ordinal": 1,
+                        "state": "reserved",
+                        "evidence_root_digest": sealed.root_digest,
+                    }],
+                }
+
+                class Runtime:
+                    @staticmethod
+                    def auth_route_contract():
+                        return route
+
+                def validate_bridge(*_args, **_kwargs):
+                    if label == "bridge-validation":
+                        raise adapter_module.BridgeError("bridge invalid")
+                    return Runtime()
+
+                def construct_guard(*_args, **_kwargs):
+                    raise EgressGuardError("guard unavailable")
+
+                with (
+                    mock.patch.object(
+                        adapter_module,
+                        "load_execution_ledger",
+                        return_value=ledger,
+                    ),
+                    mock.patch.object(
+                        adapter_module,
+                        "validate_live_bridge_argv",
+                        side_effect=validate_bridge,
+                    ),
+                    mock.patch.object(
+                        adapter_module,
+                        "E4HostEgressGuard",
+                        side_effect=construct_guard,
+                    ) as guard,
+                    mock.patch.object(adapter_module, "build_sandbox_argv") as sandbox,
+                    mock.patch.object(
+                        adapter_module, "mark_invocation_started"
+                    ) as marked,
+                    mock.patch.object(adapter_module.subprocess, "Popen") as spawned,
+                ):
+                    result = adapter._run_e4_authorized(
+                        request,
+                        phase_permit=permit,
+                        ledger_root=root,
+                        auth_route_contract=route,
+                    )
+
+                marked.assert_not_called()
+                spawned.assert_not_called()
+                sandbox.assert_not_called()
+                self.assertEqual(guard.call_count, label == "guard-construction")
+                self.assertFalse(result.invocation_started)
+                self.assertEqual(
+                    result.egress_receipt_path,
+                    sealed.root / "egress" / "guard-receipt-v3.json",
+                )
+                receipt = json.loads(
+                    result.egress_receipt_path.read_text(encoding="utf-8")
+                )
+                self.assertTrue(
+                    all(value == 0 for value in receipt["counters"].values())
+                )
+                self.assertEqual(
+                    receipt["reserved_generation_phase_ledger_digest"],
+                    reserved_digest,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.7R-T real e4/v3 Transport candidate已完成本地验证；fresh no-context implementation review pending
+- Current phase：`99dd1f2` review `1/1/1`；fix round1本地203/focused613/full837/security50 PASS，fresh rereview pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`task8.7r-t-local-tdd=true / historical-task8.8-scope-non-authorizing / task9-task10-runtime=false / external-actions-gate-blocked`
@@ -140,7 +140,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：Task8.7R-T candidate local gates PASS（exact170、focused611、full835 skip2、security50）；fresh review前后续阻塞。
+- Current：Task8.7R-T fix local gates PASS（affected203、focused613、full837 skip2、security50）；fresh fix review前后续阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。

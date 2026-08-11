@@ -13,7 +13,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.7R-T real e4/v3 Transport candidate已完成RED→GREEN及local fixed gates；等待唯一一次fresh implementation review
+- Current gate：`99dd1f2` fresh review FAIL `1/1/1`；三项已RED→GREEN，fix child local gates PASS、fresh fix review pending
 - Authorization：`task8.7r-t-implementation-review-pending / historical-task8.8-task9-scope-non-authorizing / task9-task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
@@ -167,7 +167,7 @@
 
 ## Current Scope
 
-- In scope：Task8.7R-T candidate为5个production+7个tests；lower-bound 4+6之外仅`coordinator.py/test_coordinator.py`由focused named call-graph RED扩入，仍在18/23 ceiling；root three与ignored report同步。
+- In scope：Task8.7R-T累计7 production+8 tests；review RED扩入`authority_deployment.py/execution_ledger.py/test_authority_deployment.py`，仍在18/23 ceiling；root three与ignored report同步。
 - Read-only inputs：clean `d9c58e6`/`b25f679`；invalid Task9 patches仅作diagnostic；reviewed exact interfaces/TDD oracle为唯一需求源。
 - Selected implementation：tests-first RED→minimal real historical e3/v2 + sealed e4/v3 path→focused/full/security/static→one fresh implementation review。
 - Out of scope：其余runtime/tests（除named failing RED在18/23 ceiling内扩张）、final Task8.8/Task9/10+、starter、benchmark、push、host/Home、Authority/socket、permit issuance、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
