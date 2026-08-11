@@ -4,7 +4,7 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`plan-only`
-- Current phase：successor design fix1 candidate ready after exact `3a83eb0` review FAIL `2/3/1`；exact-commit review pending
+- Current phase：successor design fix2 after exact fix1 `5fb67d69` fresh/no-context review FAIL `1/2/0`；new exact review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`design-only / runtime-and-task12–15-unauthorized / host-authority-model-live-actions=0`
@@ -153,7 +153,7 @@
 | Current operation | successor dual-ledger/v2 design fix and exact-commit review preparation |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | exact candidate review FAIL `2/3/1`; implementation authorization remains withheld |
+| Authorization source | exact fix1 review FAIL `1/2/0`; implementation authorization remains withheld |
 | Allowed write scope | not-needed |
 | Prohibited actions | runtime/tests、evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
@@ -209,7 +209,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 successor design reviewer | task-authorized | exact `3a83eb0` | fixed object/spec/callgraph/root review；main Codex accepts findings only | fail | accepted | `2C/3H/1M` addressed in fix1 candidate; new review pending |
+| Task12 successor design reviewer | task-authorized | exact `5fb67d69` fresh/no-context | fixed object/spec/callgraph/root review；main Codex accepts findings only | fail | accepted | `1C/2H/0M` addressed in fix2 candidate; new review pending |
 
 ## Historical review summary
 
@@ -300,12 +300,14 @@
   protocol-owner byte change; exact identities remain in Git history and the tracked evidence records.
 - Task12 readiness is `FAIL 2/2/0`. Successor candidate `3a83eb0` is exact four-doc scope with protected zero-diff and
   root state PASS, but reused-thread Spec/Plan review is `FAIL 2/3/1`.
-- Fix round1 is docs-only: packet/root/core/candidate/journal/result/prepared/event records, Authority packet pin,
-  eight-operation matrix, three earliest seams and normative precedence are current candidate claims. No PASS is
-  claimed before exact independent review.
-- Fix1 focused validators、root-state and one full `verify-workflow-self-check.sh --all` completed with exit `0`;
+- Fix2 is docs-only: full 46-field v2 with Screen count, Authority-persisted committed candidate/after-state,
+  precommit permit marker and fixed-root packet sidecar are current candidate claims. No PASS is claimed before exact
+  independent review.
+- Fix1 focused validators、root-state and full `verify-workflow-self-check.sh --all` completed with exit `0`;
   exact schema field lists are duplicate-free/canonical-order and root files remain below 36KB. This proves workflow
-  consistency only, not design approval.
+  consistency only; fresh design review then returned FAIL `1/2/0`.
+- Fix2 exact-six/protected-zero、12-schema/9-transition static oracle、focused four validators and root-state completed
+  with exit `0`; fresh exact-commit design review remains the only authorization gate.
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 
 ## Handoff
@@ -314,4 +316,4 @@
 - Current authority：docs-fix-only；runtime and Task12–15 unauthorized；all external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：exact successor design review→TDD plan→local closure→single refreeze/rebuild/repush→Task12 packet review。
+- Next transition：exact fix2 design review→TDD plan→local closure→single refreeze/rebuild/repush→out-of-tree Task12 packet review。

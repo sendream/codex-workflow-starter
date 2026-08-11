@@ -1,9 +1,9 @@
 # Stage-D E4 Dual-Ledger V2 Successor Design
 
-**Status:** fix round 1 candidate. Commit `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread
-Spec/Plan `FAIL`, Critical/High/Medium=`2/3/1`; it is historical/non-authorizing. Runtime implementation and every
-external action remain unauthorized until a fixed exact design commit receives an independent review with
-Critical/High/Medium=`0/0/0`.
+**Status:** fix round 2 candidate. Commit `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread
+Spec/Plan `FAIL` `2/3/1`; fix1 commit `5fb67d69d27e7777c2d9cad31349e028030eb4b9` received fresh/no-context
+Spec/Plan `FAIL` `1/2/0`. Both are historical/non-authorizing. Runtime implementation and every external action remain
+unauthorized until a fixed exact design commit receives an independent review with Critical/High/Medium=`0/0/0`.
 
 **Goal:** close the frozen Task12 readiness findings without creating another authority path, then preserve the same
 dual-ledger active-state v2 contract through Tasks 13–15 so the repository needs only one new pre-freeze source cycle.
@@ -79,11 +79,13 @@ docs/superpowers/evidence/stage-d-e4-task9-canary-ledger-header.json
 docs/superpowers/evidence/stage-d-e4-task9-screen-ledger-header.json
 ```
 
-The Task12 packet is also loaded only from fixed repo-relative tracked path
-`docs/evidence/stage-d-e4-task12-release-packet.json`; it is not a caller argument. The caller cannot substitute any
-of these paths. The wrapper reopens them descriptor-relatively, rejects symlinks and
-non-regular files, validates their exact closed schemas, and recomputes each canonical file digest. The reviewed
-packet binds those digests but is not trusted as their source. A different-UID Completion Authority configuration
+The Task12 packet is loaded only from exact descriptor-relative sidecar
+`<fixed_root>/task12-release-packet.json`; it is not tracked in the reviewed runtime tree and is not a caller argument.
+The caller cannot substitute this name or any Task9 path. The wrapper opens the root then the sidecar with no symlink
+following, requires a regular single-link file owned by the packet `repository_uid/repository_gid` with mode `0600`,
+validates its exact closed schema, and recomputes its canonical digest. It likewise reopens the four tracked Task9
+artifacts from the exact pushed Git tree rather than trusting packet copies. The reviewed packet binds those digests
+but is not trusted as their source. A different-UID Completion Authority configuration
 pins the exact approved packet `self_digest`; `execution_anchor_prepare` rejects every e4 core whose
 `task12_packet_digest` differs from that independently installed pin. A self-consistent replacement packet therefore
 cannot authorize itself.
@@ -91,7 +93,7 @@ cannot authorize itself.
 The current `publish_authority_execution_state(...)` and `verify_current_external_execution_anchor(...)` symbols are
 removed from `__all__` and become effect-free historical hard-deny stubs. Private historical v1 builders/validators
 remain available to historical tests only. `build_e4_authority_execution_state_v2(...)` and
-`validate_e4_authority_execution_state_v2(...)` keep their names but are replaced by the full 45-field v2 contract in
+`validate_e4_authority_execution_state_v2(...)` keep their names but are replaced by the full 46-field v2 contract in
 section 4; no ten-field pseudo-v2 is accepted by a production e4 caller.
 
 ### 3.2 Exact operator CLI
@@ -154,10 +156,19 @@ Authority configuration contains exact `approved_task12_packet_digest` and rejec
 reserves a head. The packet's `approved_fixed_root` must equal the sole public `fixed_root` argument byte-for-byte after
 normalization. Any mismatch is rejected before an Authority or downstream call.
 
+Packet lifecycle is non-circular: after the exact Task11 remote source/review exists, a local read-only builder emits
+canonical packet bytes into an owner-controlled staging directory outside the Git checkout. A fresh independent packet
+review fixes those bytes and `self_digest`. The later, separately authorized Task12 host action atomically installs only
+those reviewed bytes at `<approved_fixed_root>/task12-release-packet.json` and independently installs the same digest in
+the different-UID Authority configuration before invoking the fixed CLI. The deployed source checkout stays at
+`pushed_commit_oid/pushed_tree_oid`; installing the sidecar does not create a source commit or alter Git identity.
+Any tracked post-action receipt is output evidence only and is never an admission input.
+
 The packet relationships are closed rather than merely well-typed: each commit resolves to its paired tree;
 `pushed_commit_oid/pushed_tree_oid` identify the exact independently reviewed remote source; the freeze pair is its
 reviewed clean-source ancestor; the four Task9 file digests equal canonical bytes at the pushed tree; `source_digest`
-and `runtime_digest/runtime_commit` equal the values independently recomputed from those artifacts and Git objects;
+and `runtime_digest` equal the values independently recomputed from those artifacts and Git objects; the v2
+`runtime_commit` is not a packet field and must equal exact `pushed_commit_oid`;
 `task10_binding_digest` and `task11_review_digest` equal the tracked reviewed evidence records; and repository/peer/root
 facts equal fresh kernel facts. A field that is internally self-consistent but not equal to one of these independent
 facts is rejected.
@@ -249,6 +260,7 @@ record_type
 runtime_commit
 runtime_digest
 schema_version
+screen_conservative_model_call_count
 screen_ledger_head_self_digest
 screen_ledger_header_digest
 screen_ledger_revision
@@ -269,7 +281,7 @@ For initial release:
 
 - `selected_phase=canary`, `transition_kind=initial-release`, `publication_status=committed`, `test_only=false`;
 - Canary is `open`, not finalized, phase count `0`, cap `1`;
-- Screen is dormant/unopened with byte-identical header/snapshot/history/head, phase count `0`, cap `40`;
+- Screen is dormant/unopened with byte-identical header/snapshot/history/head, conservative count `0`, cap `40`;
 - generation count before phase is `0`, generation cap is `41`;
 - attempt ordinal, permit, issue event, first-reservation intent, consume marker, evidence root and receipt are all null;
 - Authority UID and previous/current heads come only from the fixed concrete Authority;
@@ -280,7 +292,8 @@ Both header digests bind the Task9 files. Both ledger self digests bind canonica
 canonical ledger-head files, whose history-file digests bind history bytes. `transition_core_digest` binds the exact
 Task12 packet digest, fixed-root binding, source/runtime identity, both headers and all raw before-byte digests.
 
-Exact scalar rules apply to every v2 state: `authority_uid`, revisions, counts, caps and `state_revision` are built-in
+Exact scalar rules apply to every v2 state: `authority_uid`, revisions, both conservative counts, caps and
+`state_revision` are built-in
 non-negative integers (revisions/state revision are positive after initial release); `attempt_ordinal` is null or a
 positive built-in integer; `canary_finalized` and `test_only` are exact built-in booleans; `runtime_commit` is lowercase
 40-hex; `experiment_generation` is the exact reviewed e4 generation; `selected_phase` is `canary|screen`;
@@ -304,10 +317,12 @@ host/root facts, existing lock and both null/empty/count-zero ledger states. It 
 7. derives final lock, active/open Canary, byte-identical Screen, full active-state v2 and final candidate from saved
    inputs plus the reserved head;
 8. fsyncs every final sibling and the candidate;
-9. calls `execution_anchor_commit(token, candidate)` exactly once logically;
-10. after commit, publishes saved bytes in fixed order: lock, Canary history/snapshot/head, Screen equality checks,
+9. for first reservation only, writes/fsyncs/links the saved final permit marker, fsyncs its directory and records exact
+   `permit-consumed` before Authority commit; non-first transitions initialize the marker bitmap as skipped/true;
+10. calls `execution_anchor_commit(token, candidate)` exactly once logically;
+11. after commit, publishes saved bytes in fixed order: lock, Canary history/snapshot/head, Screen equality checks,
     both header equality checks, active-state v2, finalized journal;
-11. rechecks Authority current/history, candidate digest, root identity and every local byte before returning a
+12. rechecks Authority current/history, candidate digest, root identity and every local byte before returning a
     non-secret result.
 
 The candidate binds all lock/Canary/Screen/header before and final byte digests, their self digests, active-state bytes
@@ -370,6 +385,7 @@ permit_digest
 receipt_digest
 runtime_commit
 runtime_digest
+screen_conservative_model_call_count
 screen_ledger_header_digest
 screen_ledger_revision
 screen_model_call_cap
@@ -400,21 +416,29 @@ canary_snapshot_before_bytes_digest
 candidate_digest
 core_digest
 expected_previous_head
+final_active_state
 final_active_state_bytes_digest
 final_active_state_self_digest
+final_canary_head
 final_canary_head_bytes_digest
 final_canary_head_self_digest
+final_canary_header
 final_canary_header_bytes_digest
 final_canary_history_bytes_digest
+final_canary_snapshot
 final_canary_snapshot_bytes_digest
 final_canary_snapshot_self_digest
+final_lock
 final_lock_bytes_digest
 final_lock_self_digest
 final_permit_consume_marker_bytes_digest
+final_screen_head
 final_screen_head_bytes_digest
 final_screen_head_self_digest
+final_screen_header
 final_screen_header_bytes_digest
 final_screen_history_bytes_digest
+final_screen_snapshot
 final_screen_snapshot_bytes_digest
 final_screen_snapshot_self_digest
 first_reservation_intent_bytes_digest
@@ -434,7 +458,12 @@ test_only
 transition_kind
 ```
 
-The marker/intent/envelope fields are null outside first reservation. Candidate before digests exactly equal the core;
+`final_active_state` is the exact section 4 built-in dict; `final_lock` is the existing exact external-lock dict;
+each `final_*_header`, `final_*_snapshot` and `final_*_head` is the existing closed Task9 header, execution-ledger state
+and ledger-head dict. The Authority validates their schemas and recomputes every canonical bytes/self digest. Each
+phase history artifact is exactly the same canonical bytes as that revision's snapshot, so its history bytes digest is
+also independently recomputed rather than trusted. The active-state ledger/count/head fields must equal these nested
+objects. The marker/intent/envelope fields are null outside first reservation. Candidate before digests exactly equal the core;
 final Screen byte digests equal their before digests during initial release. `expected_previous_head`,
 `reserved_next_head`, prepare-token digest and prepare-record digest are allowed only here and in the saved prepare
 record, never in core/business input.
@@ -461,8 +490,12 @@ transition_kind
 
 The four Authority/candidate values are null until their corresponding durable stage. `publication_bitmap` has exact
 boolean keys `lock`, `canary_header`, `canary_history`, `canary_snapshot`, `canary_head`, `screen_header`,
-`screen_history`, `screen_snapshot`, `screen_head`, `permit_marker`, `active_state`. It can only change false→true in
-that order; `permit_marker` is skipped-as-true for all non-first transitions. `journal_state` advances only through:
+`screen_history`, `screen_snapshot`, `screen_head`, `permit_marker`, `active_state`. For first reservation,
+`permit_marker` alone changes false→true after `marker-directory-fsynced` and before Authority commit, then the remaining keys change false→true in exact
+`lock`, Canary header/history/snapshot/head, Screen header/history/snapshot/head, active-state order. For all non-first
+transitions `permit_marker` is initialized skipped/true and never changes. `journal_state` advances only through the
+following sequence; the six `permit-marker-*`/`permit-consumed` states occur only for first reservation and are skipped
+as one edge for every other transition:
 
 ```text
 journal-created
@@ -471,14 +504,26 @@ before-persisted
 prepare-attempted
 authority-prepared
 candidate-persisted
+permit-marker-planned
+permit-marker-temp-created
+permit-marker-bytes-fsynced
+permit-marker-linked
+marker-directory-fsynced
+permit-consumed
 authority-committed
 lock-published
 canary-published
 screen-verified-or-published
-permit-marker-published
 active-state-published
 finalized
 ```
+
+First reservation reuses the active design's exact `stage_d_e4_phase_permit_consume_marker_v1` schema and fixed
+`status=consumed-before-authority-commit`; its permit/issue-event/intent/core/previous/reserved bindings are identical
+to the dual core/candidate. `permit-marker-linked` means the final filename exists, bytes match
+`final_permit_consume_marker_bytes_digest`, and the containing directory has been fsynced. Authority commit rejects a
+first-reservation candidate without the exact marker digest binding; the local transaction owner is the sole caller
+and cannot invoke that commit until the descriptor-relative journal/marker proof is present and exact.
 
 Exact allowed siblings are `journal.json`, `core.json`, `prepare-record.json`, `final-candidate.json`,
 `fixed-root-binding.json`, `task12-packet.bin`, `lock-before.bin`, `lock-after.bin`, `active-state-before.bin`,
@@ -496,6 +541,7 @@ The public result is exact `record_type=stage_d_e4_initial_release_result_v1`, `
 ```text
 active_state_self_digest
 authority_uid
+canary_conservative_model_call_count
 canary_ledger_head_self_digest
 canary_ledger_self_digest
 candidate_digest
@@ -505,6 +551,7 @@ previous_external_monotonic_head
 publication_status
 record_type
 schema_version
+screen_conservative_model_call_count
 screen_ledger_head_self_digest
 screen_ledger_self_digest
 self_digest
@@ -519,6 +566,7 @@ The verifier returns exact `record_type=stage_d_e4_current_anchor_verification_v
 ```text
 active_state_self_digest
 authority_uid
+canary_conservative_model_call_count
 canary_ledger_head_self_digest
 canary_ledger_self_digest
 current_external_monotonic_head
@@ -526,6 +574,7 @@ fixed_root_binding_digest
 publication_status
 record_type
 schema_version
+screen_conservative_model_call_count
 screen_ledger_head_self_digest
 screen_ledger_self_digest
 selected_phase
@@ -555,6 +604,7 @@ issue_event_digest
 lock_before_bytes_digest
 permit_digest
 prepare_token_digest
+previous_committed_candidate_digest
 previous_digest
 record_digest
 record_type
@@ -580,6 +630,7 @@ That private state is exact `record_type=stage_d_e4_dual_ledger_prepared_state_v
 authority_prepare_record_digest
 canary_ledger_before_aggregate_digest
 candidate_digest
+committed_candidate
 core_digest
 expected_previous_head
 first_reservation_intent_digest
@@ -588,6 +639,7 @@ issue_event_digest
 lock_before_bytes_digest
 permit_digest
 prepare_token_digest
+previous_committed_candidate_digest
 record_type
 reserved_next_head
 schema_version
@@ -598,8 +650,10 @@ transition_kind
 ```
 
 The three first-reservation binding digests are non-null together only for `reserve_first_e4_attempt`; for every other
-transition they are null. `state=prepared|committed`; `candidate_digest` is null only while prepared and becomes the one committed candidate
-digest when state advances to committed; every other field remains unchanged. Its append-chain `record_digest` is
+transition they are null. `previous_committed_candidate_digest` is null only for initial release and otherwise equals
+the candidate at the Authority's current head. `state=prepared|committed`; `candidate_digest` and
+`committed_candidate` are null only while prepared and become the one committed candidate digest/exact canonical dict
+when state advances to committed; every other field remains unchanged. Its append-chain `record_digest` is
 returned as `authority_prepare_record_digest`; the raw token never appears
 in an event or this private state. The exact client prepare response fields are `authority_prepare_record_digest`,
 `core_digest`, `prepare_token`, `prepare_token_digest`, `reserved_next_head`; only the descriptor-private transaction
@@ -613,6 +667,7 @@ authority_prepare_record_digest
 canary_ledger_before_aggregate_digest
 candidate_digest
 committed_at_utc
+committed_candidate
 core_digest
 event
 expected_previous_head
@@ -621,6 +676,7 @@ fixed_root_binding_digest
 issue_event_digest
 permit_digest
 prepare_token_digest
+previous_committed_candidate_digest
 previous_digest
 record_digest
 record_type
@@ -636,6 +692,15 @@ candidate or packet digest for the same previous/token is rejected. Only commit 
 `committed_at_utc` is an Authority-generated whole-second UTC `YYYY-MM-DDTHH:MM:SSZ` value and is identical on replay.
 The exact client commit response fields are `authority_uid`, `candidate_digest`, `current_external_monotonic_head`,
 `previous_external_monotonic_head`, `publication_status`; it contains neither raw token nor caller-selectable state.
+
+For every non-initial prepare, the Authority resolves `expected_previous_head` to the prior dual commit event, validates
+its exact nested `committed_candidate` and `final_active_state`, and requires the new core's lock, active-state,
+Canary and Screen before-byte digests to equal that candidate's final bindings. It derives the allowed section 6
+business delta from the prior full v2 object itself, including both conservative counts, caps, immutable capability
+bindings and selected/non-selected ledger rules; caller-supplied proposed values cannot replace this derivation. At
+commit it requires every final candidate binding and nested v2 object to equal that prepared delta. The commit event
+persists the full canonical candidate, so service restart/replay retains enough after-image evidence for the next
+transaction; a digest-only self-consistent fork is rejected.
 
 ## 6. V2 continuity through Tasks 13–15
 
@@ -655,19 +720,22 @@ available only through explicit historical validators; no e4 public caller may s
 Every row below uses the section 5 dual-ledger core/candidate/journal, binds both ledgers, advances the Authority head
 once, increments lock revision and v2 `state_revision` once, sets v2 previous/current heads to the prepare/committed
 heads, and sets `transition_core_digest` to the current core digest. “Unchanged” means exact raw header/snapshot/history/
-head bytes and every corresponding v2 digest remain equal.
+head bytes and every corresponding v2 digest remain equal. Both conservative count fields always equal their ledger
+snapshots, their sum never exceeds `generation_model_call_cap=41`, and the non-selected count never changes. A phase's
+capability bindings are immutable from its first reservation through close; handoff clears only the selected-phase
+projection while the closed Canary ledger/history/digests continue to bind its capability history.
 
 | transition | selected ledger after | non-selected ledger after | full-v2 field delta | Authority validity branch |
 |---|---|---|---|---|
-| `initial-release` | Canary dormant/unopened→active/open, revision +1, external head=reserved, null/empty/count0 | Screen remains byte-identical dormant/unopened with null external head | create v2; selected=Canary; all permit/intent/marker/attempt/evidence/receipt null; `canary_finalized=false` | generic dual prepare/commit; service requires pinned Task12 packet digest; one fresh previous head |
-| `reserve_first_e4_attempt` | selected open/null/empty→same phase with exact permit+issue-event+intent+marker and ordinal1 reserved, revision +1, head=reserved | unchanged | four capability digests become non-null together; attempt=1; evidence root non-null; receipt null; all remain immutable later | specialized validation branch inside generic dual `execution_anchor_prepare/commit`; reconstruct exact envelope from durable issue event, revalidate digest/single-use nonce/Authority UTC window under serialized Authority lock, append the dual commit event with first-reservation bindings and retain fixed history proof |
-| `reserve_attempt` | selected open/already-bound→append one ordinal>1 or permitted replacement, revision +1, head=reserved | unchanged | capability digests unchanged; attempt/evidence select appended attempt; receipt null | generic dual prepare/commit; reject ordinal1 and any capability rebinding |
-| `mark_invocation_started` | selected reserved attempt marks invocation started and conservatively increments phase/generation count, revision +1, head=reserved | unchanged | capability and attempt/evidence bindings unchanged; counts mirror ledgers; receipt null | generic dual prepare/commit; reject duplicate/start-after-terminal/cap overflow |
-| `commit_attempt` | selected attempt becomes committed with exact outcome/proof and optional exact receipt, revision +1, head=reserved | unchanged | attempt/evidence unchanged; receipt equals ledger attempt receipt or null only when contract permits no receipt | generic dual prepare/commit; candidate binds final receipt-bearing ledger bytes |
-| `recover_orphan_attempt` | selected orphan becomes committed failure and count is conserved, revision +1, head=reserved | unchanged | attempt/evidence unchanged; receipt remains null; capability bindings immutable | generic dual prepare/commit; fixed recovery proof only, no caller mode/head/history |
-| `close_execution_phase` | selected open→closed after all attempts terminal, revision +1, head=reserved | unchanged | current attempt/evidence/receipt become null; capability bindings stay non-null once bound; closing Canary sets `canary_finalized=true` only at exact one conservative call | generic dual prepare/commit; reject unfinished workers/attempts or bad counts |
-| `handoff_canary_to_screen` | Screen dormant/unopened→active/unopened, revision +1, head=reserved | Canary remains byte-identical closed/finalized at exact one conservative call | selected=Screen; both capability pairs null for Screen; Canary identity/count immutable; generation-before-phase=1 | generic dual prepare/commit with both ledger after images; no separate wire operation or hard-coded runtime identity |
-| `open_execution_phase` | selected Screen active/unopened→open, revision +1, head=reserved | Canary unchanged | selected remains Screen; all Screen capability/attempt/evidence/receipt fields remain null | generic dual prepare/commit; only Screen and only once after reviewed handoff |
+| `initial-release` | Canary dormant/unopened→active/open, revision +1, external head=reserved, null/empty/count0 | Screen remains byte-identical dormant/unopened with null external head/count0 | create v2; selected=Canary; Canary/Screen counts `0/0`; all permit/intent/marker/attempt/evidence/receipt null; `canary_finalized=false` | generic dual prepare/commit; service requires pinned Task12 packet digest; one fresh previous head |
+| `reserve_first_e4_attempt` | selected open/null/empty→same phase with exact permit+issue-event+intent+marker and ordinal1 reserved, revision +1, head=reserved | unchanged | four capability digests become non-null together; attempt=1; evidence root non-null; receipt null; Canary/Screen counts unchanged | specialized validation branch inside generic dual `execution_anchor_prepare/commit`; reconstruct exact envelope from durable issue event, revalidate digest/single-use nonce/Authority UTC window under serialized Authority lock, require precommit marker, append the dual commit event with first-reservation bindings and retain fixed history proof |
+| `reserve_attempt` | selected open/already-bound→append one ordinal>1 or permitted replacement, revision +1, head=reserved | unchanged | capability digests unchanged; attempt/evidence select appended attempt; receipt null; both counts unchanged | generic dual prepare/commit; reject ordinal1 and any capability rebinding |
+| `mark_invocation_started` | selected reserved attempt marks invocation started and increments its exact conservative count, revision +1, head=reserved | unchanged | Canary start changes counts `c/s→c+1/s`; Screen start changes `c/s→c/s+1`; capability and attempt/evidence bindings unchanged; receipt null | generic dual prepare/commit; reject duplicate/start-after-terminal, phase cap (`c<=1`,`s<=40`) or generation cap (`c+s<=41`) overflow |
+| `commit_attempt` | selected attempt becomes committed with exact outcome/proof and optional exact receipt, revision +1, head=reserved | unchanged | both counts unchanged; attempt/evidence unchanged; receipt equals ledger attempt receipt or null only when contract permits no receipt | generic dual prepare/commit; candidate binds final receipt-bearing ledger bytes |
+| `recover_orphan_attempt` | selected orphan becomes committed failure and count is conserved, revision +1, head=reserved | unchanged | both counts unchanged; attempt/evidence unchanged; receipt remains null; capability bindings immutable | generic dual prepare/commit; fixed recovery proof only, no caller mode/head/history |
+| `close_execution_phase` | selected open→closed after all attempts terminal, revision +1, head=reserved | unchanged | counts unchanged and exact (`Canary=1`; `Screen=40` at final Screen close); current attempt/evidence/receipt become null; capability bindings remain in the closed ledger; closing Canary sets `canary_finalized=true` | generic dual prepare/commit; reject unfinished workers/attempts or any ledger/v2 count mismatch |
+| `handoff_canary_to_screen` | Screen dormant/unopened→active/unopened, revision +1, head=reserved | Canary remains byte-identical closed/finalized with count1 | selected=Screen; current selected-phase capability/attempt/evidence/receipt projection becomes null; Canary count remains1, Screen count remains0; generation-before-phase=1 | generic dual prepare/commit with both ledger after images; no separate wire operation or hard-coded runtime identity |
+| `open_execution_phase` | selected Screen active/unopened→open, revision +1, head=reserved | Canary unchanged | selected remains Screen; counts stay `1/0`; all Screen capability/attempt/evidence/receipt fields remain null | generic dual prepare/commit; only Screen and only once after reviewed handoff |
 
 The first-reservation branch is not split into “Authority commit then local bind/reserve”. Its existing issue-event,
 permit window, commit event and history proof remain specialized checks, but the only committed candidate includes final
@@ -699,7 +767,10 @@ permit continuation, ledger continuation, Adapter, process, provider, network an
 - After `prepare_attempted=true` but before a saved response, recovery replays the same previous/core tuple and must
   receive the same token/reserved head.
 - After prepare, missing final siblings are rebuilt only from saved before/core/prepare bytes.
-- After candidate fsync, recovery may submit only the saved candidate.
+- After candidate fsync but before first-reservation marker link, recovery may create only the saved marker bytes.
+- After a first-reservation marker is linked/fsynced as `consumed-before-authority-commit`, recovery may only replay
+  the same prepare/candidate and must never remove/replace the marker, issue another permit or reserve another head.
+- For non-first transitions, after candidate fsync recovery may submit only the saved candidate.
 - After Authority commit, local recovery proves the same committed candidate/reserved head from Authority history and
   publishes only saved final bytes.
 - After partial local publication, already published bytes must equal the saved bytes; recovery publishes only the
@@ -752,6 +823,8 @@ Required RED groups:
    unchanged;
 5. every crash prefix recovers to one candidate/head or fails closed on mutation;
 6. every e4 continuation transition preserves the non-selected ledger and full v2 schema;
+   cross-transaction tampering of prior committed candidate/state, either conservative count/cap, capability binding,
+   non-selected ledger bytes or v1/pseudo-v2 history is independently rejected by the Authority;
 7. keeping the historical v1 transaction or short pseudo-v2 in any e4 caller is killed by a named test;
 8. the three earliest verifier seams call exact-once/in-order on released control, while stale/unavailable/head/ledger
    drift is rejected with all downstream spies zero;
@@ -770,8 +843,12 @@ owner-controlled roots.
 4. Rebuild Task8.8 from the reviewed successor tree, including every changed protocol owner.
 5. Rebuild Task9 freezes/selectors and Task10 clean-source evidence from the new baseline.
 6. Push the newly reviewed source exactly once under a fresh Task11 authorization and remote review.
-7. Build a non-secret exact Task12 packet from the reviewed remote source and host facts; require fresh packet review.
-8. Only then may Task12 perform the exact external initial release. Tasks 13–15 retain separate action/review gates.
+7. Build a non-secret exact Task12 packet outside the Git checkout from the reviewed remote source and read-only host
+   facts; require fresh packet review and fix its bytes/digest.
+8. Under a separate Task12 external-action authorization, install those exact bytes at the fixed-root sidecar and the
+   same digest in different-UID Authority configuration, verify both without changing the reviewed source tree, then
+   invoke the exact initial release.
+9. Tasks 13–15 retain separate action/review gates.
 
 Nonessential findings that do not affect admission, atomicity, replay, evidence integrity, secret boundaries or effect
 counts are recorded for a later phase. They do not expand this successor scope.

@@ -6,8 +6,9 @@
 `c92f7012a2138713792d68dd18203c52512a3f84` and Task11 remote source `bab4d8f389d289805210ea74ca32c20e5afdf7a5`
 remain truthful historical reviewed evidence. Fresh Task12 readiness review is Spec/Quality FAIL,
 Critical/High/Medium=`2/2/0`: frozen source publishes single-ledger/v1 state and lacks the exact operator surface.
-Task12–15 and every host/Authority/model/live action remain blocked/0. A successor design is being repaired after exact
-candidate `3a83eb0543d2010ccc46b73933d3f557e2b13923` received reused-thread design review FAIL `2/3/1`.
+Task12–15 and every host/Authority/model/live action remain blocked/0. Successor candidate `3a83eb0` received
+reused-thread design review FAIL `2/3/1`; fix1 `5fb67d69d27e7777c2d9cad31349e028030eb4b9` received fresh/no-context
+review FAIL `1/2/0`. Fix2 remains docs-only/non-authorizing.
 
 **Normative successor rule:** for Task12–15 only,
 `docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md` supersedes the old single-ledger
@@ -169,7 +170,8 @@ unopened/dormant。该 publication 原子发布
 
 生产边界必须机械不可自证。Successor 公开的 `publish_e4_initial_release(*, fixed_root)` 与
 `verify_current_e4_external_execution_anchor(*, fixed_root)` 不接受 packet/artifact path、Authority
-object/Protocol、UID、head、transport、callback或 verifier 参数；它们只能内部读取fixed tracked packet/artifacts，
+object/Protocol、UID、head、transport、callback或 verifier 参数；它们只能内部读取fixed-root exact reviewed
+packet sidecar和pushed-tree tracked Task9 artifacts，
 调用 `get_completion_authority()` 取得固定 concrete
 `ExternalCompletionAuthority`，连接 pinned socket，并以 kernel socket peer UID 和 Authority service 的 current
 execution head 为准。Authority-derived fields 必须由 wrapper 内部填入，service配置另行固定精确reviewed
@@ -456,6 +458,7 @@ record_type
 runtime_commit
 runtime_digest
 schema_version
+screen_conservative_model_call_count
 screen_ledger_head_self_digest
 screen_ledger_header_digest
 screen_ledger_revision
@@ -472,7 +475,7 @@ transition_core_digest
 transition_kind
 ```
 
-Task12 initial publication and every Task8.7R active transition publish v2 only. Initial publication has
+Task12 initial publication and every successor active transition publish v2 only. Initial publication has
 `selected_phase=canary`、Canary `open`、Screen `unopened/dormant`、`canary_finalized=false` and permit/issue-event digests null；
 after handoff it has `selected_phase=screen`、Canary `closed/finalized`、Screen `unopened` and both digests null。
 `previous_external_monotonic_head` /
@@ -483,7 +486,15 @@ pre-reservation Screen open的attempt/permit/evidence/receipt、`issue_event_dig
 `first_reservation_intent_digest` 与 `permit_consume_marker_self_digest` fields均为null。Permit issue只产生
 Authority audit event/envelope，不发布active state；first reserve才把issue-event、permit、intent与marker四个
 non-null bindings原子写入state。它们在start/commit/recover/close继续immutable；close仅允许attempt/evidence/
-receipt为null，不能把任一 binding 清回null。
+receipt为null，不能把任一 binding 清回null。Handoff切到Screen时只清空current selected-phase projection；
+closed Canary ledger/history/self-digests仍永久绑定其既有capability history，不能重写。
+
+Successor full v2 adds exact `screen_conservative_model_call_count`; initial/handoff/open Screen count is `0`, each
+Screen `mark_invocation_started` alone increments it, it is capped at `40`, and the sum with
+`canary_conservative_model_call_count` is capped at `41`. Authority commit history persists the exact full candidate
+and nested v2 after-image, so every next prepare independently validates both counts, capabilities and both ledgers'
+before bytes. Task12 packet is a reviewed fixed-root `0600` sidecar installed after Task11 review; state
+`runtime_commit` is derived exactly from packet `pushed_commit_oid`, not an absent packet field.
 
 `record_type=stage_d_canary_screen_handoff_record_v1` / `schema_version=1`（exact integer）fields：
 

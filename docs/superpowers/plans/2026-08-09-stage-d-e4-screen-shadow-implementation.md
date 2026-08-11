@@ -37,7 +37,8 @@ surface is single-ledger/v1, has no non-injectable Task12 operator entry, and ca
 same-root dual-ledger + active-state v2 contract. Task12–15 are therefore deferred to a successor-generation phase；
 no host、Authority、socket、sudo、Provider/model、Canary or Screen mutation occurred. Binding evidence:
 `docs/evidence/20260811-ghb-stage-d-e4-task12-readiness-review.json`. Successor design candidate `3a83eb0` review
-failed `2/3/1`; fix round1 is docs-only and runtime remains unauthorized. Once its exact fixed commit receives
+failed `2/3/1`; fix1 `5fb67d69` fresh/no-context review failed `1/2/0`; fix2 is docs-only and runtime remains
+unauthorized. Once its exact fixed commit receives
 independent `0/0/0`, Task12P below becomes the sole route back to local TDD and one rebuilt freeze/evidence/push chain.
 
 **Tech Stack:** Python standard library、`unittest`、Git object database、canonical JSON/SHA-256、POSIX lock/fsync/atomic rename。
@@ -2188,11 +2189,13 @@ identities remain historical/non-authorizing after this task changes any protoco
 
 - exact non-injectable `publish_e4_initial_release(*, fixed_root)` and
   `verify_current_e4_external_execution_anchor(*, fixed_root)`;
-- fixed-path, Authority-pinned Task12 packet; exact packet/core/candidate/journal/result schemas;
-- one dual-ledger Authority prepare/commit grammar and full active-state v2;
+- fixed-root `0600` sidecar, Authority-pinned Task12 packet; exact packet/root/core/candidate/journal/result schemas;
+- one dual-ledger Authority prepare/commit grammar, persisted committed after-image and full 46-field active-state v2
+  with independent Canary/Screen conservative counts;
 - the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,
   close, handoff and open;
 - exact earliest verifier calls in authorization, live boundary and coordinator;
+- first-reservation marker durable/fsynced as `consumed-before-authority-commit` under the same candidate;
 - historical v1 publisher/verifier production hard deny and no pseudo-v2 fallback.
 
 The implementation plan must enumerate every modified production/test path and named RED. Only a named failing
@@ -2207,7 +2210,8 @@ owner-controlled roots; real socket/Authority/host/provider/model actions remain
 4. one new Task8.8 protocol closure from that reviewed tree;
 5. one rebuilt Task9 freeze and Task10 detached clean-source evidence;
 6. one newly authorized Task11 push/remote review;
-7. fresh fixed Task12 packet and readiness review.
+7. fresh out-of-tree fixed Task12 packet review, then a separate Task12 action installs the exact fixed-root sidecar
+   and different-UID Authority digest pin without changing the reviewed source tree.
 
 Any schema ambiguity, v1 downgrade, alternate packet/artifact path, caller Authority/head/token/digest, missing earliest
 verifier, real external action, or nonzero Critical/High/Medium review finding stops Task12P. Non-load-bearing findings
@@ -2234,6 +2238,10 @@ host identity、same fixed root、pinned different-UID Authority contract、Task
 reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
 `stage-d-e4-task9-canary-ledger-header.json`、`stage-d-e4-task9-screen-ledger-header.json`。Task12只消费并独立
 重算这三份artifact；禁止从Task4/worktree重新build、接受替代path或另造schedule/header。
+Task12 packet在Task11 remote review后由read-only builder输出到Git checkout之外并完成fresh review；Task12 action
+只把该exact canonical bytes安装到`<fixed_root>/task12-release-packet.json`（regular、single-link、owner/group exact、
+`0600`）并让different-UID Authority配置pin同一self digest。该sidecar不进入source commit；v2
+`runtime_commit`必须等于packet `pushed_commit_oid`。
 
 **Produces**
 
@@ -2241,7 +2249,8 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
   `first_reservation_intent_digest=null`、attempt/reservation/call count均0；
 - same-root Screen ledger：dormant/unopened，所有permit/first-reservation fields为null，counts为0；
 - active-state v2选择Canary，并绑定两份ledger header/snapshot/history/head及fixed root；
-- exact initial-release Authority transition与host evidence。无permit、issue event、intent、journal、marker、
+- exact initial-release Authority transition、finalized dual-ledger transaction journal与host evidence。无permit、
+  issue event、first-reservation intent/journal/marker、
   Adapter/Popen/provider/network/model effect。
 
 - [ ] Verify Task10 source evidence and Task11 remote/host review are exact, worktree/code immutable, user
@@ -2251,6 +2260,8 @@ reviewed tracked artifacts：`stage-d-e4-task9-screen-schedule-freeze.json`、
       permit field, pre-opened Screen or any existing attempt/sibling.
 - [ ] Run the frozen Task12P focused ledger/Authority tests against temporary local fixtures; expected PASS. A
       failing preflight is a STOP, not permission to patch source.
+- [ ] Atomically install only the independently reviewed packet bytes at the fixed-root sidecar and the same digest in
+      different-UID Authority configuration; reverify source HEAD/tree unchanged, file/root identity and both digests.
 - [ ] On the approved host call only frozen `publish_e4_initial_release(*, fixed_root)`; it loads the fixed packet and
       Task9 artifacts, creates/verifies both unopened/null ledgers and uses the pinned Authority. No packet/artifact
       path, head, token, candidate, Authority or digest is a CLI/public argument.

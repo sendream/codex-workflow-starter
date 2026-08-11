@@ -25,7 +25,8 @@
 
 - Task12P is the next source task; it is not another Task8.x loop. It must close exact packet/core/candidate/journal/
   result schemas, full-v2 continuity for all eight transitions and the three earliest verifier seams before one rebuilt
-  Task8.8–11 chain. Candidate `3a83eb0` review FAIL `2/3/1` is historical/non-authorizing.
+  Task8.8–11 chain. Candidate `3a83eb0` FAIL `2/3/1` and fix1 `5fb67d69` fresh FAIL `1/2/0` are historical/non-authorizing；
+  fix2 adds Screen count、Authority committed after-image、precommit marker and non-circular fixed-root packet sidecar.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -172,7 +173,7 @@
 
 - In scope：successor design、active design/plan、root three的exact docs-only fix round1。
 - Read-only inputs：current Authority/ledger/CLI/caller graph、Task12 readiness/reused-thread design review。
-- Selected work：fix1已闭合exact records、八操作matrix、packet Authority pin、earliest verifier scope与规范优先级；固定提交后fresh review。
+- Selected work：fix2闭合Screen count/cap、Authority跨事务after-image、marker precommit与packet sidecar时序；固定提交后fresh review。
 - Out of scope：runtime/tests/evidence、starter、benchmark、push、host/Home/Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios
