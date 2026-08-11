@@ -13,18 +13,18 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：`d0d0b4f` review FAIL `1/1/0`；`ed8169c` fix1 FAIL `0/1/1`；fix2 complete/review-pending
-- Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
+- Current gate：fix2 `849db2c` independent Spec/Plan/Quality PASS C/H/M `0/0/0`
+- Authorization：`implementation-authorized` / write `task` / final-fix exact8 production+9 tests；root3 only after GREEN
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent fix2 Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then concentrated source TDD
+- Blocked：Task8.8及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
+- Next transition：execute the final-fix brief concentrated local TDD wave；then fresh source review
 
 ## Current design decisions
 
-- Task12P Tasks 1–5 produced final source `ff379c3`, but fresh review remained Spec/Quality FAIL `4/2/0`; that verdict is
-  non-authorizing. The follow-up design amendment closes only three missing interfaces while retaining exact8/9.
+- Task12P provenance docs through fix2 `849db2c` received independent PASS `0/0/0`; only the final-fix brief exact8/9
+  local TDD wave is authorized. Task8.8 and external actions remain blocked/0.
 - Task10 reads three pushed-tree leaves；Task11 sole-parent child replaces its stale record with exact-one status `M`。
   Both `100644` blobs differ in bytes/OID/digest；拒绝A/D/R/C、type/mode/unchanged/extra/parent admission。Pushed pair
   executable，review pair evidence-only，later root3 non-provenance；schemas/canonical/cross-relations closed。
@@ -177,10 +177,9 @@
 
 ## Current Scope
 
-- In scope：cumulative exact7 docs-only provenance amendment plus ignored amendment/final-fix briefs and reports。
-- Read-only inputs：`ff379c3` source/tree/review、pushed-tree Task9/10 blobs、Task11 review-tree blob。
-- Selected work：fix2 replacement semantics + synchronized Task6/current authority；fresh docs review pending。
-- Out of scope：runtime/tests/evidence/artifacts/starter/benchmark、Task8.8、push、host/Home/real Authority/socket、Provider/API/model/Canary/Screen and every external action。
+- In scope：final-fix brief exact8 production + exact9 tests；root3 only after named GREEN。
+- Read-only authority：`849db2c`/`6e79a7a` PASS `0/0/0`、package `sha256:25d0…c930`。
+- Out of scope：其他runtime/tests、evidence/artifacts/starter/benchmark、Task8.8及全部external action。
 
 ## Behavior Scenarios
 

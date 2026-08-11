@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：`d0d0b4f` FAIL `1/1/0`；`ed8169c` fix1 FAIL `0/1/1`；fix2 complete/review-pending
-- Authority：`plan-only` / write authorization `none`；source fix、Task8.8、external blocked=0
+- 当前状态：fix2 `849db2c` independent Spec/Plan/Quality PASS C/H/M `0/0/0`
+- Authority：`implementation-authorized` / write `task`；final-fix exact8/9 + root3-after-GREEN；Task8.8/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -74,9 +74,9 @@
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
 | F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | closed-reviewed `97a7237` / `0/0/0` | preprepare journal；candidate-last；状态/bitmap单调且pre-candidate drift fail closed；core null projection+exact v1 marker；累计exact8/9不变 |
-| F184 | final source provenance/host interfaces不闭合 | S0/S1 | `d0d0b4f` FAIL `1/1/0`; `ed8169c` fix1 FAIL `0/1/1`; fix2 review-pending | design 3.3.1–3.3.3 + Task6；cumulative exact7；fresh fix2 `0/0/0`前source fix/Task8.8/external blocked |
-| F185 | pushed tree已有historical Task11 record，fix1误要求child新增该path | S1 | fixed in docs fix2/review-pending | sole-parent child只允许exact-one status `M`；both `100644` blobs且bytes/OID/digest不同；拒绝A/D/R/C/type/mode/unchanged/extra/parent admission |
-| F186 | current authority仍称fix1 review-pending/exact5，未记录`ed8169c`失败 | S2 | fixed in docs fix2/review-pending | parent/successor/root3统一`d0 1/1/0→ed 0/1/1→fix2 review-pending`、cumulative exact7、plan-only/none |
+| F184 | final source provenance/host interfaces不闭合 | S0/S1 | docs fix2 `849db2c` independent PASS `0/0/0` | design 3.3.1–3.3.3 + Task6；only final-fix exact8/9 local TDD authorized；Task8.8/external blocked |
+| F185 | pushed tree已有historical Task11 record，fix1误要求child新增该path | S1 | fixed-reviewed `849db2c` / `0/0/0` | sole-parent child只允许exact-one status M；both blobs/digests differ；拒绝A/D/R/C/type/mode/unchanged/extra/parent admission |
+| F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 
 ## Current Decisions
 
@@ -165,16 +165,16 @@
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task12P `d0d0b4f` FAIL `1/1/0`、`ed8169c` fix1 FAIL `0/1/1`；fix2 review-pending；source fix/Task8.8未授权。
+- Task12P fix2 PASS `0/0/0`；final-fix exact8/9 local TDD authorized；Task8.8仍未授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：provenance amendment fix2 complete/review-pending。
+- Current phase：final source fix implementation authorized。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`plan-only` / write authorization `none` / external=0。
-- Next safe action：fresh independent fix2 review；Spec/Plan/Quality PASS且C/H/M=`0/0/0`后才可执行concentrated source fix。
+- Current authority：`implementation-authorized` / write `task` / exact8+9+root3-after-GREEN / external=0。
+- Next safe action：execute final-fix brief local TDD；STOP after commit for fresh source review。
 
 ## Historical provenance
 
