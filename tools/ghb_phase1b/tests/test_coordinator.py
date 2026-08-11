@@ -1075,6 +1075,71 @@ class DormantE4LockedVerticalTests(unittest.TestCase):
                         expected_started,
                     )
 
+    def test_internal_canary_binds_the_post_reservation_ledger_digest(self) -> None:
+        from tools.ghb_phase1b import adapter as adapter_module
+        from tools.ghb_phase1b import coordinator as coordinator_module
+        from tools.ghb_phase1b import execution_ledger as execution_ledger_module
+
+        packet, context, expected_scope = _dormant_packet_case("canary")
+        slot = context["ledger_header"]["schedule_slots"][0]
+        observed: list[str] = []
+        loaded_snapshots: list[dict[str, object]] = []
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ledger_root = root / "ledger"
+            evidence_root = root / "evidence"
+            ledger_root.mkdir(mode=0o700)
+            evidence_root.mkdir(mode=0o700)
+
+            def observe_load(**values):
+                state = execution_ledger_module.load_execution_ledger(**values)
+                loaded_snapshots.append(state)
+                return state
+
+            def inspect_reserved_binding(request, *, result, auth_route_contract):
+                binding = request.attempt_binding
+                self.assertIsNotNone(binding)
+                self.assertEqual(len(loaded_snapshots), 1)
+                self.assertEqual(
+                    binding.reserved_generation_phase_ledger_digest,
+                    loaded_snapshots[0]["self_digest"],
+                )
+                observed.append(binding.reserved_generation_phase_ledger_digest)
+                return adapter_module._run_dormant_e4_locked_adapter(
+                    request,
+                    result=result,
+                    auth_route_contract=auth_route_contract,
+                )
+
+            with (
+                mock.patch.object(
+                    coordinator_module,
+                    "load_execution_ledger",
+                    side_effect=observe_load,
+                ),
+                mock.patch.object(
+                    coordinator_module,
+                    "_run_dormant_e4_locked_adapter",
+                    side_effect=inspect_reserved_binding,
+                ),
+            ):
+                _run_dormant_e4_locked_phase(
+                    authorization_packet=packet,
+                    validation_context=context,
+                    expected_authorization_scope_digest=expected_scope,
+                    verification_time_utc=datetime(
+                        2026, 8, 9, 0, 8, tzinfo=timezone.utc
+                    ),
+                    ledger_root=ledger_root,
+                    generation_evidence_root=evidence_root,
+                    run_id="reserved-digest",
+                    attempts=(
+                        _DormantE4LockedAttempt(slot, self._started_result()),
+                    ),
+                )
+
+        self.assertEqual(len(observed), 1)
+
     def test_internal_harness_rejects_ledger_ordinal_drift_before_mark(self) -> None:
         from tools.ghb_phase1b import coordinator as coordinator_module
 

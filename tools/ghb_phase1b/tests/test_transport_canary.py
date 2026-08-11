@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import inspect
 import os
 import shutil
 import stat
@@ -25,6 +26,14 @@ from tools.ghb_phase1b.adapter import (
     CommandAdapter,
     _persist_outer_stderr_artifact,
 )
+from tools.ghb_phase1b import authority_deployment, completion_authority_service
+from tools.ghb_phase1b import generation_contract
+from tools.ghb_phase1b import execution_ledger
+from tools.ghb_phase1b.authorization import (
+    dormant_e4_authorization_scope_digest,
+    dormant_e4_packet_canonical_bytes,
+    dormant_e4_packet_self_digest,
+)
 from tools.ghb_phase1b.codex_bridge import digest_codex_binary
 from tools.ghb_phase1b.diagnostic_envelope import (
     build_bridge_failure_envelope,
@@ -45,8 +54,16 @@ from tools.ghb_phase1b.egress_guard import (
 )
 from tools.ghb_phase1b.egress_receipt import (
     EgressAttemptBinding,
+    EgressAttemptBindingV3,
+    persist_egress_receipt_v3,
     persist_egress_receipt_v2,
 )
+from tools.ghb_phase1b.egress_guard import build_e4_guard_receipt_v3
+from tools.ghb_phase1b.tests.test_authorization_packet import (
+    DORMANT_E4_VERIFICATION_TIME,
+    _dormant_packet_case,
+)
+from tools.ghb_phase1b.trial_evidence import allocate_trial_evidence_root
 from tools.ghb_phase1b.generation_termination import (
     GenerationTerminatedError,
     assert_generation_open,
@@ -73,6 +90,7 @@ import tools.ghb_phase1b.transport_canary as transport_canary_module
 
 
 GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
+E4_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
 
 
 class _BehaviorMapping(Mapping[object, object]):
@@ -444,7 +462,686 @@ def _adapter(permit: LiveRunPermit) -> AuthorizedCommandAdapter:
     )
 
 
+def _e4_test_permit(
+    root: Path,
+    *,
+    authorization_record_digest: str,
+    ledger_header_digest: str,
+    schedule_digest: str,
+):
+    authority_root = root / "authority"
+    authority_root.mkdir(mode=0o700)
+    authority = authority_deployment._TestCompletionAuthority(authority_root)
+    head = authority.execution_anchor_current()["current_external_monotonic_head"]
+    with mock.patch.object(
+        completion_authority_service,
+        "_utc_now",
+        return_value=datetime(2026, 8, 11, 0, 0, tzinfo=timezone.utc),
+    ):
+        return authority_deployment._issue_e4_phase_permit_for_test(
+            authority_contract_digest="sha256:" + "1" * 64,
+            authority_current_head=head,
+            authorization_phase="canary",
+            authorization_record_digest=authorization_record_digest,
+            expires_at_utc="2026-08-11T00:15:00Z",
+            experiment_generation=E4_GENERATION,
+            host_binding_digest="sha256:" + "2" * 64,
+            ledger_header_digest=ledger_header_digest,
+            schedule_digest=schedule_digest,
+            authority=authority,
+            allow_test_seam=True,
+        )
+
+
+def _e4_packet_and_permit(root: Path):
+    packet, context, scope_digest = _dormant_packet_case("canary")
+    canonical = dormant_e4_packet_canonical_bytes(
+        packet,
+        validation_context=context,
+        expected_authorization_scope_digest=scope_digest,
+        verification_time_utc=DORMANT_E4_VERIFICATION_TIME,
+    )
+    ledger_header = context["ledger_header"]
+    assert type(ledger_header) is dict
+    schedule_digest = str(ledger_header["schedule_digest"])
+    permit = _e4_test_permit(
+        root,
+        authorization_record_digest=(
+            "sha256:" + hashlib.sha256(canonical).hexdigest()
+        ),
+        ledger_header_digest=str(ledger_header["self_digest"]),
+        schedule_digest=schedule_digest,
+    )
+    evidence_parent = root / "evidence"
+    evidence_parent.mkdir(mode=0o700)
+    evidence_root = allocate_trial_evidence_root(
+        generation_root=evidence_parent,
+        authorization_phase="canary",
+        run_id="transport-e4",
+        call_index=1,
+        trial_id="stage-d-transport-canary",
+    )
+    return packet, context, scope_digest, schedule_digest, permit, evidence_root
+
+
+def _reserve_e4_test_ledger(
+    root: Path, *, permit, schedule_digest: str, evidence_root
+) -> dict[str, object]:
+    execution_ledger.create_execution_ledger(
+        root=root,
+        experiment_generation=E4_GENERATION,
+        authorization_phase="canary",
+        schedule_slots=(f"{E4_GENERATION}/canary/1",),
+        schedule_digest=schedule_digest,
+        permit_digest=None,
+        generation_call_count_before_phase=0,
+    )
+    execution_ledger.open_execution_phase(
+        root=root,
+        experiment_generation=E4_GENERATION,
+        authorization_phase="canary",
+    )
+    execution_ledger._reserve_attempt_for_test(
+        root=root,
+        experiment_generation=E4_GENERATION,
+        authorization_phase="canary",
+        slot_id=f"{E4_GENERATION}/canary/1",
+        permit_digest=permit._permit_digest,
+        evidence_root_digest=evidence_root.root_digest,
+        allow_test_seam=True,
+    )
+    return execution_ledger.load_execution_ledger(
+        root=root,
+        experiment_generation=E4_GENERATION,
+        authorization_phase="canary",
+    )
+
+
 class TransportCanaryTests(unittest.TestCase):
+    @mock.patch.object(AuthorizedCommandAdapter, "run")
+    def test_explicit_historical_runner_ignores_mutable_live_selector_and_emits_v2(
+        self, run: mock.Mock
+    ) -> None:
+        run.side_effect = _successful_run
+        permit = _permit()
+        with tempfile.TemporaryDirectory() as raw, mock.patch.object(
+            generation_contract,
+            "LIVE_SOL_HIGH_GENERATION",
+            E4_GENERATION,
+        ):
+            root = Path(raw) / "historical"
+            result = transport_canary_module.run_historical_e3_transport_canary_v2(
+                adapter=_adapter(permit),
+                permit=permit,
+                root=root,
+                experiment_generation=GENERATION,
+                source_root=Path.cwd(),
+            )
+            report = json.loads(
+                (root / "canary-report.json").read_text(encoding="utf-8")
+            )
+            receipt = json.loads(
+                (root / "canary-receipt.json").read_text(encoding="utf-8")
+            )
+        self.assertTrue(result.passed)
+        self.assertEqual(report["record_type"], "stage-d-transport-canary-v2")
+        self.assertEqual(
+            receipt["record_type"], "stage-d-transport-canary-receipt-v1"
+        )
+        self.assertEqual(report["experiment_generation"], GENERATION)
+
+    def test_transport_runners_have_exact_generation_specific_interfaces(self) -> None:
+        self.assertTrue(
+            hasattr(transport_canary_module, "run_historical_e3_transport_canary_v2"),
+            "explicit historical e3/v2 runner is missing",
+        )
+        self.assertTrue(
+            hasattr(transport_canary_module, "run_e4_transport_canary_v3"),
+            "real e4/v3 runner is missing",
+        )
+        historical = transport_canary_module.run_historical_e3_transport_canary_v2
+        current = transport_canary_module.run_transport_canary
+        e4 = transport_canary_module.run_e4_transport_canary_v3
+
+        self.assertIs(current, historical)
+        self.assertEqual(
+            tuple(inspect.signature(historical).parameters),
+            ("adapter", "permit", "root", "experiment_generation", "source_root"),
+        )
+        self.assertEqual(
+            tuple(inspect.signature(e4).parameters),
+            (
+                "adapter",
+                "phase_permit",
+                "authorization_packet",
+                "validation_context",
+                "verification_time_utc",
+                "lock_root",
+                "ledger_root",
+                "evidence_root",
+                "source_root",
+            ),
+        )
+        forbidden = {
+            "experiment_generation",
+            "attempt_ordinal",
+            "authorization_scope_digest",
+            "authorization_record_digest",
+            "generation_phase_ledger_digest",
+            "attempt_binding",
+            "egress_receipt",
+        }
+        self.assertFalse(forbidden & set(inspect.signature(e4).parameters))
+
+    def test_e4_runner_rejects_self_consistent_alternate_packet_before_effects(self) -> None:
+        self.assertTrue(
+            hasattr(transport_canary_module, "run_e4_transport_canary_v3"),
+            "real e4/v3 runner is missing",
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (
+                packet,
+                context,
+                _scope_digest,
+                _schedule_digest,
+                permit,
+                evidence_root,
+            ) = _e4_packet_and_permit(root)
+            alternate = dict(packet)
+            alternate["authorization_id"] = "self-consistent-but-unsealed"
+            alternate["authorization_scope_digest"] = (
+                dormant_e4_authorization_scope_digest(alternate)
+            )
+            alternate["self_digest"] = dormant_e4_packet_self_digest(alternate)
+            adapter = CommandAdapter(
+                ("/usr/bin/true",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=1024,
+                max_stderr_bytes=1024,
+                sandboxed=True,
+            )
+            with mock.patch.object(
+                transport_canary_module, "load_execution_ledger", create=True
+            ) as loaded, mock.patch.object(
+                CommandAdapter, "_run_e4_authorized", autospec=True
+            ) as invoked, mock.patch.object(
+                transport_canary_module, "commit_attempt", create=True
+            ) as committed, mock.patch.object(
+                transport_canary_module, "persist_egress_receipt_v3", create=True
+            ) as persisted:
+                with self.assertRaises(ValueError):
+                    transport_canary_module.run_e4_transport_canary_v3(
+                        adapter=adapter,
+                        phase_permit=permit,
+                        authorization_packet=alternate,
+                        validation_context=context,
+                        verification_time_utc="2026-08-09T00:08:00Z",
+                        lock_root=root,
+                        ledger_root=root,
+                        evidence_root=evidence_root,
+                        source_root=Path.cwd(),
+                    )
+            self.assertEqual(loaded.call_count, 0)
+            self.assertEqual(invoked.call_count, 0)
+            self.assertEqual(committed.call_count, 0)
+            self.assertEqual(persisted.call_count, 0)
+
+    def test_e4_runner_commits_reserved_ordinal_once_and_persists_three_records(self) -> None:
+        self.assertTrue(
+            hasattr(transport_canary_module, "run_e4_transport_canary_v3"),
+            "real e4/v3 runner is missing",
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (
+                packet,
+                context,
+                _scope_digest,
+                schedule_digest,
+                permit,
+                evidence_root,
+            ) = _e4_packet_and_permit(root)
+            ledger = _reserve_e4_test_ledger(
+                root,
+                permit=permit,
+                schedule_digest=schedule_digest,
+                evidence_root=evidence_root,
+            )
+            reserved_digest = str(ledger["self_digest"])
+            adapter = CommandAdapter(
+                ("/usr/bin/true",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=1024,
+                max_stderr_bytes=1024,
+                sandboxed=True,
+            )
+
+            def execute(_adapter, request, **values):
+                binding = request.attempt_binding
+                self.assertIsInstance(binding, EgressAttemptBindingV3)
+                self.assertEqual(
+                    binding.reserved_generation_phase_ledger_digest,
+                    reserved_digest,
+                )
+                self.assertIs(values["phase_permit"], permit)
+                execution_ledger.mark_invocation_started(
+                    root=root,
+                    experiment_generation=E4_GENERATION,
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                )
+                receipt = build_e4_guard_receipt_v3(
+                    auth_route_contract=context["route_contract"],
+                    attempt_binding=binding,
+                )
+                counters = dict(receipt["counters"])
+                counters.update(
+                    {
+                        "connections_admitted": 1,
+                        "connections_completed": 1,
+                        "peak_active_connections": 1,
+                        "tunnels_established": 1,
+                        "bytes_client_to_upstream": 1,
+                        "bytes_upstream_to_client": 1,
+                        "bytes_total": 2,
+                        "max_connection_bytes": 2,
+                    }
+                )
+                receipt["counters"] = counters
+                receipt["self_digest"] = egress_guard_receipt_digest(receipt)
+                receipt_path, _artifact_digest = persist_egress_receipt_v3(
+                    evidence_root.root, receipt
+                )
+                return AgentRun(
+                    0,
+                    False,
+                    b"ok",
+                    b"",
+                    1,
+                    1,
+                    None,
+                    invocation_started=True,
+                    egress_receipt_path=receipt_path,
+                )
+
+            with mock.patch.object(
+                CommandAdapter,
+                "_run_e4_authorized",
+                autospec=True,
+                side_effect=execute,
+            ) as invoked, mock.patch.object(
+                transport_canary_module,
+                "commit_attempt",
+                wraps=execution_ledger.commit_attempt,
+            ) as committed, mock.patch.object(
+                transport_canary_module,
+                "reserve_first_e4_attempt",
+                create=True,
+            ) as reserved, mock.patch.object(
+                transport_canary_module,
+                "_utc_now",
+                side_effect=[
+                    "2026-08-11T00:00:00Z",
+                    "2026-08-11T00:00:01Z",
+                ],
+            ):
+                result = transport_canary_module.run_e4_transport_canary_v3(
+                    adapter=adapter,
+                    phase_permit=permit,
+                    authorization_packet=packet,
+                    validation_context=context,
+                    verification_time_utc="2026-08-09T00:08:00Z",
+                    lock_root=root,
+                    ledger_root=root,
+                    evidence_root=evidence_root,
+                    source_root=Path.cwd(),
+                )
+
+            committed_ledger = execution_ledger.load_execution_ledger(
+                root=root,
+                experiment_generation=E4_GENERATION,
+                authorization_phase="canary",
+            )
+            committed_digest = str(committed_ledger["self_digest"])
+            self.assertTrue(result.passed)
+            self.assertEqual(invoked.call_count, 1)
+            self.assertEqual(committed.call_count, 1)
+            self.assertEqual(reserved.call_count, 0)
+            commit_values = committed.call_args.kwargs
+            self.assertEqual(commit_values["attempt_ordinal"], 1)
+            self.assertIs(commit_values["invocation_started"], True)
+            self.assertIs(commit_values["popen_attempted"], True)
+            self.assertEqual(committed_ledger["attempts"][0]["state"], "committed")
+            self.assertEqual(
+                committed_ledger["attempts"][0]["receipt_digest"],
+                commit_values["receipt_digest"],
+            )
+            report_path = evidence_root.root / "canary-report-v3.json"
+            receipt_path = evidence_root.root / "canary-receipt-v2.json"
+            egress_path = evidence_root.root / "egress" / "guard-receipt-v3.json"
+            report = validate_e4_transport_canary_report_v3(
+                json.loads(report_path.read_text(encoding="utf-8"))
+            )
+            receipt = validate_e4_transport_canary_receipt_v3(
+                json.loads(receipt_path.read_text(encoding="utf-8"))
+            )
+            egress = json.loads(egress_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                egress["reserved_generation_phase_ledger_digest"],
+                reserved_digest,
+            )
+            self.assertEqual(
+                report["generation_phase_ledger_digest"], committed_digest
+            )
+            self.assertEqual(
+                receipt["generation_phase_ledger_digest"], committed_digest
+            )
+            self.assertEqual(
+                report["egress_receipt_digest"],
+                "sha256:" + hashlib.sha256(egress_path.read_bytes()).hexdigest(),
+            )
+
+    def test_e4_runner_commits_preflight_failure_without_count_or_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (
+                packet,
+                context,
+                _scope_digest,
+                schedule_digest,
+                permit,
+                evidence_root,
+            ) = _e4_packet_and_permit(root)
+            ledger = _reserve_e4_test_ledger(
+                root,
+                permit=permit,
+                schedule_digest=schedule_digest,
+                evidence_root=evidence_root,
+            )
+            reserved_digest = str(ledger["self_digest"])
+            adapter = CommandAdapter(
+                ("/usr/bin/true",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=1024,
+                max_stderr_bytes=1024,
+                sandboxed=True,
+            )
+
+            def reject_before_mark(_adapter, request, **_values):
+                binding = request.attempt_binding
+                self.assertIsInstance(binding, EgressAttemptBindingV3)
+                receipt = build_e4_guard_receipt_v3(
+                    auth_route_contract=context["route_contract"],
+                    attempt_binding=binding,
+                )
+                receipt_path, _digest_value = persist_egress_receipt_v3(
+                    evidence_root.root, receipt
+                )
+                return AgentRun(
+                    None,
+                    False,
+                    b"",
+                    b"sandbox preflight failed",
+                    0,
+                    None,
+                    "infra",
+                    "launch",
+                    "process_launch_failed",
+                    "sha256:" + "9" * 64,
+                    False,
+                    invocation_started=False,
+                    egress_receipt_path=receipt_path,
+                )
+
+            with mock.patch.object(
+                CommandAdapter,
+                "_run_e4_authorized",
+                autospec=True,
+                side_effect=reject_before_mark,
+            ) as invoked, mock.patch.object(
+                transport_canary_module,
+                "commit_attempt",
+                wraps=execution_ledger.commit_attempt,
+            ) as committed, mock.patch.object(
+                transport_canary_module,
+                "reserve_first_e4_attempt",
+                create=True,
+            ) as reserved, mock.patch.object(
+                transport_canary_module,
+                "_utc_now",
+                side_effect=[
+                    "2026-08-11T00:00:00Z",
+                    "2026-08-11T00:00:01Z",
+                ],
+            ):
+                result = transport_canary_module.run_e4_transport_canary_v3(
+                    adapter=adapter,
+                    phase_permit=permit,
+                    authorization_packet=packet,
+                    validation_context=context,
+                    verification_time_utc="2026-08-09T00:08:00Z",
+                    lock_root=root,
+                    ledger_root=root,
+                    evidence_root=evidence_root,
+                    source_root=Path.cwd(),
+                )
+
+            committed_ledger = execution_ledger.load_execution_ledger(
+                root=root,
+                experiment_generation=E4_GENERATION,
+                authorization_phase="canary",
+            )
+            attempt = committed_ledger["attempts"][0]
+            self.assertFalse(result.passed)
+            self.assertEqual(result.model_call_count, 0)
+            self.assertNotEqual(
+                result.generation_phase_ledger_digest, reserved_digest
+            )
+            self.assertEqual(invoked.call_count, 1)
+            self.assertEqual(committed.call_count, 1)
+            self.assertEqual(reserved.call_count, 0)
+            self.assertIs(attempt["invocation_started"], False)
+            self.assertIs(attempt["popen_attempted"], False)
+            self.assertEqual(attempt["outcome"], "infrastructure_failure")
+            self.assertEqual(attempt["failure_stage"], "pre-popen")
+            self.assertIsNone(attempt["receipt_digest"])
+            report = validate_e4_transport_canary_report_v3(
+                json.loads(result.report_path.read_text(encoding="utf-8"))
+            )
+            receipt = validate_e4_transport_canary_receipt_v3(
+                json.loads(result.receipt_path.read_text(encoding="utf-8"))
+            )
+            self.assertIs(report["passed"], False)
+            self.assertEqual(report["model_call_count"], 0)
+            self.assertIs(receipt["passed"], False)
+            self.assertTrue(result.egress_receipt_path.is_file())
+
+    def test_e4_runner_rejects_reserved_slot_binding_drift_before_workspace(self) -> None:
+        mutations = (
+            ("ordinal", lambda value: value["attempts"][0].update(attempt_ordinal=2)),
+            (
+                "slot",
+                lambda value: value["attempts"][0].update(
+                    slot_id=f"{E4_GENERATION}/screen/1"
+                ),
+            ),
+            (
+                "evidence",
+                lambda value: value["attempts"][0].update(
+                    evidence_root_digest="sha256:" + "6" * 64
+                ),
+            ),
+            (
+                "permit",
+                lambda value: value.update(permit_digest="sha256:" + "7" * 64),
+            ),
+            (
+                "schedule",
+                lambda value: value.update(schedule_digest="sha256:" + "8" * 64),
+            ),
+            (
+                "already-started",
+                lambda value: value["attempts"][0].update(invocation_started=True),
+            ),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                (
+                    packet,
+                    context,
+                    _scope_digest,
+                    schedule_digest,
+                    permit,
+                    evidence_root,
+                ) = _e4_packet_and_permit(root)
+                ledger = _reserve_e4_test_ledger(
+                    root,
+                    permit=permit,
+                    schedule_digest=schedule_digest,
+                    evidence_root=evidence_root,
+                )
+                candidate = json.loads(json.dumps(ledger))
+                mutate(candidate)
+                adapter = CommandAdapter(
+                    ("/usr/bin/true",),
+                    allowed_environment=frozenset(),
+                    max_stdout_bytes=1024,
+                    max_stderr_bytes=1024,
+                    sandboxed=True,
+                )
+                with mock.patch.object(
+                    transport_canary_module,
+                    "load_execution_ledger",
+                    return_value=candidate,
+                ), mock.patch.object(
+                    CommandAdapter, "_run_e4_authorized", autospec=True
+                ) as invoked, mock.patch.object(
+                    transport_canary_module, "commit_attempt"
+                ) as committed:
+                    with self.assertRaises(ValueError):
+                        transport_canary_module.run_e4_transport_canary_v3(
+                            adapter=adapter,
+                            phase_permit=permit,
+                            authorization_packet=packet,
+                            validation_context=context,
+                            verification_time_utc="2026-08-09T00:08:00Z",
+                            lock_root=root,
+                            ledger_root=root,
+                            evidence_root=evidence_root,
+                            source_root=Path.cwd(),
+                        )
+                self.assertEqual(invoked.call_count, 0)
+                self.assertEqual(committed.call_count, 0)
+                self.assertFalse((evidence_root.root / "workspace").exists())
+
+    def test_e4_runner_counts_started_failure_and_commits_without_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (
+                packet,
+                context,
+                _scope_digest,
+                schedule_digest,
+                permit,
+                evidence_root,
+            ) = _e4_packet_and_permit(root)
+            _reserve_e4_test_ledger(
+                root,
+                permit=permit,
+                schedule_digest=schedule_digest,
+                evidence_root=evidence_root,
+            )
+            adapter = CommandAdapter(
+                ("/usr/bin/true",),
+                allowed_environment=frozenset(),
+                max_stdout_bytes=1024,
+                max_stderr_bytes=1024,
+                sandboxed=True,
+            )
+
+            def fail_after_mark(_adapter, request, **_values):
+                binding = request.attempt_binding
+                execution_ledger.mark_invocation_started(
+                    root=root,
+                    experiment_generation=E4_GENERATION,
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                )
+                receipt = build_e4_guard_receipt_v3(
+                    auth_route_contract=context["route_contract"],
+                    attempt_binding=binding,
+                )
+                receipt_path, _artifact_digest = persist_egress_receipt_v3(
+                    evidence_root.root, receipt
+                )
+                return AgentRun(
+                    None,
+                    False,
+                    b"",
+                    b"popen failed",
+                    0,
+                    None,
+                    "infra",
+                    "launch",
+                    "process_launch_failed",
+                    "sha256:" + "9" * 64,
+                    False,
+                    invocation_started=True,
+                    egress_receipt_path=receipt_path,
+                )
+
+            with mock.patch.object(
+                CommandAdapter,
+                "_run_e4_authorized",
+                autospec=True,
+                side_effect=fail_after_mark,
+            ) as invoked, mock.patch.object(
+                transport_canary_module,
+                "commit_attempt",
+                wraps=execution_ledger.commit_attempt,
+            ) as committed, mock.patch.object(
+                transport_canary_module,
+                "reserve_first_e4_attempt",
+                create=True,
+            ) as reserved, mock.patch.object(
+                transport_canary_module,
+                "_utc_now",
+                side_effect=[
+                    "2026-08-11T00:00:00Z",
+                    "2026-08-11T00:00:01Z",
+                ],
+            ):
+                result = transport_canary_module.run_e4_transport_canary_v3(
+                    adapter=adapter,
+                    phase_permit=permit,
+                    authorization_packet=packet,
+                    validation_context=context,
+                    verification_time_utc="2026-08-09T00:08:00Z",
+                    lock_root=root,
+                    ledger_root=root,
+                    evidence_root=evidence_root,
+                    source_root=Path.cwd(),
+                )
+
+            final = execution_ledger.load_execution_ledger(
+                root=root,
+                experiment_generation=E4_GENERATION,
+                authorization_phase="canary",
+            )
+            attempt = final["attempts"][0]
+            self.assertFalse(result.passed)
+            self.assertEqual(result.model_call_count, 1)
+            self.assertEqual(invoked.call_count, 1)
+            self.assertEqual(committed.call_count, 1)
+            self.assertEqual(reserved.call_count, 0)
+            self.assertIs(attempt["invocation_started"], True)
+            self.assertIs(attempt["popen_attempted"], True)
+            self.assertEqual(attempt["outcome"], "infrastructure_failure")
+            self.assertEqual(final["conservative_model_call_count"], 1)
+            self.assertIsNotNone(attempt["receipt_digest"])
+
     def test_e4_transport_validators_never_construct_historical_v2_binding(self) -> None:
         report = _dormant_e4_canary_report()
         receipt = _dormant_e4_canary_receipt()

@@ -79,6 +79,7 @@ class EgressReceiptV3Tests(unittest.TestCase):
             schedule_digest="sha256:" + "f" * 64,
             ledger_attempt_ordinal=7,
             evidence_root_digest="sha256:" + "1" * 64,
+            reserved_generation_phase_ledger_digest="sha256:" + "7" * 64,
         )
 
     def _receipt(self, module, binding) -> dict[str, object]:
@@ -99,6 +100,9 @@ class EgressReceiptV3Tests(unittest.TestCase):
             "schedule_digest": binding.schedule_digest,
             "ledger_attempt_ordinal": binding.ledger_attempt_ordinal,
             "evidence_root_digest": binding.evidence_root_digest,
+            "reserved_generation_phase_ledger_digest": (
+                binding.reserved_generation_phase_ledger_digest
+            ),
             "policy_digest": "sha256:" + "3" * 64,
             "state": "closed",
             "limits": _limits(),
@@ -126,6 +130,10 @@ class EgressReceiptV3Tests(unittest.TestCase):
             ("schedule_digest", "sha256:" + "5" * 64),
             ("ledger_attempt_ordinal", 8),
             ("evidence_root_digest", "sha256:" + "6" * 64),
+            (
+                "reserved_generation_phase_ledger_digest",
+                "sha256:" + "8" * 64,
+            ),
         ):
             mutated = json.loads(json.dumps(receipt))
             mutated[field] = replacement

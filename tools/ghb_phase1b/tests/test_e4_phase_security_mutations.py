@@ -115,6 +115,7 @@ def _receipt_binding() -> EgressAttemptBindingV3:
         schedule_digest="sha256:" + "f" * 64,
         ledger_attempt_ordinal=7,
         evidence_root_digest="sha256:" + "1" * 64,
+        reserved_generation_phase_ledger_digest="sha256:" + "7" * 64,
     )
 
 
@@ -136,6 +137,9 @@ def _receipt(binding: EgressAttemptBindingV3) -> dict[str, object]:
         "schedule_digest": binding.schedule_digest,
         "ledger_attempt_ordinal": binding.ledger_attempt_ordinal,
         "evidence_root_digest": binding.evidence_root_digest,
+        "reserved_generation_phase_ledger_digest": (
+            binding.reserved_generation_phase_ledger_digest
+        ),
         "policy_digest": "sha256:" + "3" * 64,
         "state": "closed",
         "limits": receipt_limits(),
@@ -250,6 +254,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             "trial_id_digest",
             "schedule_digest",
             "evidence_root_digest",
+            "reserved_generation_phase_ledger_digest",
             "state",
         ):
             candidate = copy.deepcopy(receipt)
@@ -283,6 +288,7 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
                 "schedule_digest": "sha256:" + "f" * 64,
                 "ledger_attempt_ordinal": 1,
                 "evidence_root_digest": "sha256:" + "1" * 64,
+                "reserved_generation_phase_ledger_digest": "sha256:" + "7" * 64,
             }
             kwargs[field] = hostile
             with self.subTest(field=field), self.assertRaises(EgressReceiptError):
@@ -299,6 +305,11 @@ class E4PhaseSecurityMutationTests(unittest.TestCase):
             ("schedule_digest", "sha256:" + "5" * 64, "Receipt v3 schedule digest drifted"),
             ("ledger_attempt_ordinal", 8, "Receipt v3 ledger attempt ordinal drifted"),
             ("evidence_root_digest", "sha256:" + "6" * 64, "Receipt v3 evidence root digest drifted"),
+            (
+                "reserved_generation_phase_ledger_digest",
+                "sha256:" + "8" * 64,
+                "Receipt v3 reserved generation phase ledger digest drifted",
+            ),
         )
         for field, replacement, message in mutations:
             candidate = copy.deepcopy(receipt)

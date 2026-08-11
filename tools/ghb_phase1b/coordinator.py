@@ -249,6 +249,18 @@ def _run_dormant_e4_locked_phase(
                 or sealed_root.call_index != call_index
             ):
                 raise CoordinatorError("dormant e4 ledger provenance drifted")
+            reserved_ledger = load_execution_ledger(
+                root=ledger_root,
+                experiment_generation=str(packet["experiment_generation"]),
+                authorization_phase=str(phase),
+            )
+            reserved_ledger_digest = reserved_ledger.get("self_digest")
+            if (
+                type(reserved_ledger_digest) is not str
+                or reserved_ledger.get("attempts") is None
+                or reserved_ledger["attempts"][-1] != reserved
+            ):
+                raise CoordinatorError("dormant e4 reserved ledger drifted")
             binding = EgressAttemptBindingV3(
                 experiment_generation=str(packet["experiment_generation"]),
                 authorization_id=str(packet["authorization_id"]),
@@ -262,6 +274,7 @@ def _run_dormant_e4_locked_phase(
                 schedule_digest=str(schedule_digest),
                 ledger_attempt_ordinal=ordinal,
                 evidence_root_digest=sealed_root.root_digest,
+                reserved_generation_phase_ledger_digest=reserved_ledger_digest,
             )
             workspace = sealed_root.root / "workspace"
             workspace.mkdir(mode=0o700)

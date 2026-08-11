@@ -68,6 +68,7 @@ _FIELDS_V3 = _FIELDS | frozenset(
         "schedule_digest",
         "ledger_attempt_ordinal",
         "evidence_root_digest",
+        "reserved_generation_phase_ledger_digest",
     }
 )
 RECEIPT_LIMIT_FIELDS = frozenset(
@@ -187,6 +188,7 @@ class EgressAttemptBindingV3:
     schedule_digest: str
     ledger_attempt_ordinal: int
     evidence_root_digest: str
+    reserved_generation_phase_ledger_digest: str
 
     def __post_init__(self) -> None:
         if (
@@ -213,6 +215,7 @@ class EgressAttemptBindingV3:
             "trial_id_digest",
             "schedule_digest",
             "evidence_root_digest",
+            "reserved_generation_phase_ledger_digest",
         ):
             if not _is_digest(getattr(self, name)):
                 raise EgressReceiptError(f"Receipt v3 {name.replace('_', ' ')} is invalid")
@@ -842,6 +845,11 @@ def validate_egress_receipt_v3(
         ("schedule_digest", expected_binding.schedule_digest, True),
         ("ledger_attempt_ordinal", expected_binding.ledger_attempt_ordinal, False),
         ("evidence_root_digest", expected_binding.evidence_root_digest, True),
+        (
+            "reserved_generation_phase_ledger_digest",
+            expected_binding.reserved_generation_phase_ledger_digest,
+            True,
+        ),
     )
     for field, expected, digest_required in binding_checks:
         candidate = snapshot[field]

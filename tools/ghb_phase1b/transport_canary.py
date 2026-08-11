@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import stat
 import threading
 from dataclasses import dataclass
@@ -18,7 +19,13 @@ from .adapter import (
     AgentRun,
     AdapterError,
     AuthorizedCommandAdapter,
+    CommandAdapter,
     _persist_outer_stderr_artifact,
+)
+from .authority_deployment import E4PhasePermit
+from .authorization import (
+    dormant_e4_authorization_scope_digest,
+    dormant_e4_packet_canonical_bytes,
 )
 from .case_contract import CaseContractError, parse_candidate_trial_output
 from .codex_bridge import BridgeError, validate_live_bridge_argv
@@ -30,7 +37,7 @@ from .diagnostic_envelope import (
     validate_inner_diagnostic,
     validate_outer_process_fact,
 )
-from .failure_taxonomy import validate_failure_tuple
+from .failure_taxonomy import classify_process_failure, validate_failure_tuple
 from .generation_termination import (
     abort_completion_authority,
     complete_generation_lease,
@@ -42,22 +49,28 @@ from .generation_termination import (
     validate_generation_completion_record,
     validate_generation_termination_record,
 )
-from .generation_contract import validate_generation_name, validate_live_generation_name
+from .generation_contract import validate_generation_name
 from .live_boundary import LiveRunPermit
 from .egress_guard import (
     EGRESS_GUARD_ID,
     EgressGuardError,
+    dormant_e4_egress_guard_record,
     egress_guard_record,
 )
 from .egress_receipt import (
     EGRESS_RECEIPT_RECORD_TYPE,
     EgressAttemptBinding,
+    EgressAttemptBindingV3,
     EgressReceiptError,
     EgressReceiptValidation,
     RECEIPT_LIMIT_FIELDS,
     open_safe_directory,
+    persist_egress_receipt_v3,
+    validate_e4_egress_receipt_v3,
     validate_egress_receipt_v2,
 )
+from .execution_ledger import commit_attempt, load_execution_ledger
+from .trial_evidence import TrialEvidenceRoot, seal_trial_evidence_root
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
@@ -215,6 +228,32 @@ class TransportCanaryResult:
     egress_receipt_status: str = "missing"
     egress_receipt_self_digest: str | None = None
     egress_artifact_file_digest: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class E4TransportCanaryResult:
+    experiment_generation: str
+    authorization_id: str
+    authorization_phase: str
+    model: str
+    reasoning_effort: str
+    manifest_digest: str
+    boundary_digest: str
+    auth_route_contract_digest: str
+    generation_phase_ledger_digest: str
+    ledger_attempt_ordinal: int
+    egress_receipt_digest: str
+    passed: bool
+    attempt_count: int
+    model_call_count: int
+    report_digest: str
+    receipt_digest: str
+    failure_stage: str | None
+    failure_code: str | None
+    failure_retryable: bool | None
+    report_path: Path
+    receipt_path: Path
+    egress_receipt_path: Path
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}
@@ -1797,7 +1836,7 @@ def _write_report(
     )
 
 
-def run_transport_canary(
+def run_historical_e3_transport_canary_v2(
     *,
     adapter: AuthorizedCommandAdapter,
     permit: LiveRunPermit,
@@ -1816,7 +1855,9 @@ def run_transport_canary(
     root = Path(root)
     if not root.is_absolute() or root.name in {"", ".", ".."}:
         raise ValueError("transport canary root is unsafe")
-    validate_live_generation_name(experiment_generation)
+    validate_generation_name(experiment_generation)
+    if experiment_generation != _E3_SOL_HIGH_GENERATION:
+        raise ValueError("historical transport canary requires e3")
     permit._validate()
     boundary = permit.boundary
     if boundary.get("experiment_generation") != experiment_generation:
@@ -2227,7 +2268,567 @@ def run_transport_canary(
     return result
 
 
+def _closed_e4_transport_object(
+    pairs: list[tuple[str, object]],
+) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if type(key) is not str or key in result:
+            raise ValueError("e4 transport artifact object is invalid")
+        result[key] = value
+    return result
+
+
+def _read_e4_transport_artifact(
+    path: Path, *, maximum: int = 1_048_576
+) -> tuple[dict[str, object], bytes]:
+    if type(path) is not type(Path()) or type(maximum) is not int or maximum < 1:
+        raise ValueError("e4 transport artifact path is invalid")
+    directory_fd = file_fd = -1
+    try:
+        directory_fd, _identity = open_safe_directory(path.parent)
+        file_fd = os.open(
+            path.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=directory_fd,
+        )
+        before = os.fstat(file_fd)
+        named = os.stat(path.name, dir_fd=directory_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or stat.S_IMODE(before.st_mode) != 0o600
+            or before.st_nlink != 1
+            or before.st_size > maximum
+            or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(file_fd, 65_536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > maximum:
+                raise OSError
+            chunks.append(chunk)
+        after = os.fstat(file_fd)
+        rebound = os.stat(path.name, dir_fd=directory_fd, follow_symlinks=False)
+        identity = (before.st_dev, before.st_ino, before.st_mode, before.st_size)
+        if identity != (
+            after.st_dev,
+            after.st_ino,
+            after.st_mode,
+            after.st_size,
+        ) or identity != (
+            rebound.st_dev,
+            rebound.st_ino,
+            rebound.st_mode,
+            rebound.st_size,
+        ):
+            raise OSError
+        payload = b"".join(chunks)
+        decoded = json.loads(
+            payload.decode("utf-8"),
+            object_pairs_hook=_closed_e4_transport_object,
+            parse_constant=lambda _value: (_ for _ in ()).throw(ValueError()),
+        )
+        if type(decoded) is not dict or _canonical_json_bytes(decoded) != payload:
+            raise ValueError
+        return decoded, payload
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+        raise ValueError("e4 transport artifact is unavailable or invalid") from None
+    finally:
+        if file_fd >= 0:
+            os.close(file_fd)
+        if directory_fd >= 0:
+            os.close(directory_fd)
+
+
+def _persist_e4_transport_artifact(
+    root: Path, *, name: str, value: Mapping[str, object]
+) -> tuple[Path, str]:
+    if (
+        type(root) is not type(Path())
+        or name not in {"canary-report-v3.json", "canary-receipt-v2.json"}
+        or type(value) is not dict
+    ):
+        raise ValueError("e4 transport artifact input is invalid")
+    payload = _canonical_json_bytes(value)
+    root_fd = file_fd = -1
+    temp_name: str | None = None
+    published_inode: tuple[int, int] | None = None
+    try:
+        root_fd, _identity = open_safe_directory(root)
+        root_stat = os.fstat(root_fd)
+        if root_stat.st_uid != os.getuid() or stat.S_IMODE(root_stat.st_mode) != 0o700:
+            raise OSError
+        try:
+            os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+        token = secrets.token_hex(16)
+        if type(token) is not str or re.fullmatch(r"[0-9a-f]{32}", token) is None:
+            raise OSError
+        temp_name = f".{name}.{token}.tmp"
+        file_fd = os.open(
+            temp_name,
+            os.O_WRONLY
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
+            0o600,
+            dir_fd=root_fd,
+        )
+        view = memoryview(payload)
+        offset = 0
+        while offset < len(view):
+            try:
+                written = os.write(file_fd, view[offset:])
+            except InterruptedError:
+                continue
+            if type(written) is not int or written < 1:
+                raise OSError
+            offset += written
+        os.fsync(file_fd)
+        staged = os.fstat(file_fd)
+        if (
+            not stat.S_ISREG(staged.st_mode)
+            or staged.st_uid != os.getuid()
+            or stat.S_IMODE(staged.st_mode) != 0o600
+            or staged.st_nlink != 1
+            or staged.st_size != len(payload)
+        ):
+            raise OSError
+        os.link(
+            temp_name,
+            name,
+            src_dir_fd=root_fd,
+            dst_dir_fd=root_fd,
+            follow_symlinks=False,
+        )
+        published_inode = (staged.st_dev, staged.st_ino)
+        os.unlink(temp_name, dir_fd=root_fd)
+        temp_name = None
+        os.fsync(root_fd)
+        final = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(final.st_mode)
+            or final.st_nlink != 1
+            or (final.st_dev, final.st_ino) != published_inode
+        ):
+            raise OSError
+        path = root / name
+        reread, reread_bytes = _read_e4_transport_artifact(path)
+        if reread != value or reread_bytes != payload:
+            raise OSError
+        published_inode = None
+        return path, _digest(payload)
+    except Exception:
+        if published_inode is not None and root_fd >= 0:
+            try:
+                current = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) == published_inode:
+                    os.unlink(name, dir_fd=root_fd)
+            except OSError:
+                pass
+        if temp_name is not None and root_fd >= 0:
+            try:
+                os.unlink(temp_name, dir_fd=root_fd)
+            except OSError:
+                pass
+        raise ValueError("e4 transport artifact persistence failed") from None
+    finally:
+        if file_fd >= 0:
+            os.close(file_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
+
+
+def _validate_e4_transport_roots(
+    *, lock_root: Path, ledger_root: Path, evidence_root: TrialEvidenceRoot,
+    source_root: Path,
+) -> TrialEvidenceRoot:
+    path_type = type(Path())
+    if (
+        type(lock_root) is not path_type
+        or type(ledger_root) is not path_type
+        or type(source_root) is not path_type
+        or type(evidence_root) is not TrialEvidenceRoot
+        or not lock_root.is_absolute()
+        or not ledger_root.is_absolute()
+        or not source_root.is_absolute()
+        or source_root.is_symlink()
+        or not source_root.is_dir()
+    ):
+        raise ValueError("e4 transport roots are invalid")
+    lock_fd = ledger_fd = -1
+    try:
+        lock_fd, lock_identity = open_safe_directory(lock_root)
+        ledger_fd, ledger_identity = open_safe_directory(ledger_root)
+        if lock_identity != ledger_identity:
+            raise ValueError("e4 transport lock and ledger roots diverged")
+    finally:
+        if ledger_fd >= 0:
+            os.close(ledger_fd)
+        if lock_fd >= 0:
+            os.close(lock_fd)
+    try:
+        sealed = seal_trial_evidence_root(evidence_root.root)
+    except Exception:
+        raise ValueError("e4 transport evidence root is invalid") from None
+    if sealed != evidence_root or sealed.call_index != 1:
+        raise ValueError("e4 transport evidence root drifted")
+    return sealed
+
+
+def run_e4_transport_canary_v3(
+    *,
+    adapter: CommandAdapter,
+    phase_permit: E4PhasePermit,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    verification_time_utc: str,
+    lock_root: Path,
+    ledger_root: Path,
+    evidence_root: TrialEvidenceRoot,
+    source_root: Path,
+) -> E4TransportCanaryResult:
+    """Consume one already-reserved e4 Canary ordinal through the real V3 path."""
+
+    if type(adapter) is not CommandAdapter or type(phase_permit) is not E4PhasePermit:
+        raise ValueError("e4 transport requires exact sealed runtime inputs")
+    _require_exact_json_tree(authorization_packet)
+    _require_exact_json_tree(validation_context)
+    if type(authorization_packet) is not dict or type(validation_context) is not dict:
+        raise ValueError("e4 transport authorization input is invalid")
+    packet = json.loads(_canonical_json_bytes(authorization_packet))
+    context = json.loads(_canonical_json_bytes(validation_context))
+    verification_time = _parse_utc(verification_time_utc)
+    scope_digest = dormant_e4_authorization_scope_digest(packet)
+    canonical_packet = dormant_e4_packet_canonical_bytes(
+        packet,
+        validation_context=context,
+        expected_authorization_scope_digest=scope_digest,
+        verification_time_utc=verification_time,
+    )
+    snapshot = phase_permit._snapshot
+    envelope = snapshot.get("envelope")
+    body = envelope.get("signed_body") if isinstance(envelope, Mapping) else None
+    ledger_header = context.get("ledger_header")
+    route = context.get("route_contract")
+    if (
+        type(body) is not dict
+        or type(ledger_header) is not dict
+        or type(route) is not dict
+        or body.get("experiment_generation") != _E4_SOL_HIGH_GENERATION
+        or body.get("authorization_phase") != "canary"
+        or body.get("authorization_record_digest") != _digest(canonical_packet)
+        or body.get("schedule_digest") != ledger_header.get("schedule_digest")
+        or body.get("ledger_header_digest") != ledger_header.get("self_digest")
+        or packet.get("authorization_phase") != "canary"
+        or packet.get("experiment_generation") != _E4_SOL_HIGH_GENERATION
+        or packet.get("manifest_digest") != context.get("manifest", {}).get("self_digest")
+        or packet.get("authorization_scope_digest") != scope_digest
+        or route.get("self_digest")
+        != context.get("manifest", {}).get("auth_route_contract_digest")
+    ):
+        raise ValueError("e4 transport sealed authorization binding drifted")
+    sealed = _validate_e4_transport_roots(
+        lock_root=lock_root,
+        ledger_root=ledger_root,
+        evidence_root=evidence_root,
+        source_root=source_root,
+    )
+    ledger = load_execution_ledger(
+        root=ledger_root,
+        experiment_generation=_E4_SOL_HIGH_GENERATION,
+        authorization_phase="canary",
+    )
+    attempts = ledger.get("attempts") if type(ledger) is dict else None
+    attempt = attempts[0] if type(attempts) is list and len(attempts) == 1 else None
+    reserved_digest = ledger.get("self_digest") if type(ledger) is dict else None
+    schedule_digest = body.get("schedule_digest")
+    if (
+        type(attempt) is not dict
+        or attempt.get("attempt_ordinal") != 1
+        or attempt.get("slot_id") != f"{_E4_SOL_HIGH_GENERATION}/canary/1"
+        or attempt.get("state") != "reserved"
+        or attempt.get("invocation_started") is not None
+        or attempt.get("popen_attempted") is not None
+        or attempt.get("evidence_root_digest") != sealed.root_digest
+        or ledger.get("permit_digest") != phase_permit._permit_digest
+        or ledger.get("schedule_digest") != schedule_digest
+        or type(reserved_digest) is not str
+        or _SHA256.fullmatch(reserved_digest) is None
+        or type(schedule_digest) is not str
+        or _SHA256.fullmatch(schedule_digest) is None
+    ):
+        raise ValueError("e4 transport reserved ordinal binding drifted")
+    nonce = body.get("single_use_nonce")
+    if type(nonce) is not str or not nonce:
+        raise ValueError("e4 transport sealed nonce is invalid")
+    binding = EgressAttemptBindingV3(
+        experiment_generation=_E4_SOL_HIGH_GENERATION,
+        authorization_id=str(packet["authorization_id"]),
+        authorization_scope_digest=scope_digest,
+        single_use_nonce_digest=_digest(nonce.encode("utf-8")),
+        boundary_digest=phase_permit._permit_digest,
+        auth_route_contract_digest=str(route["self_digest"]),
+        authorization_phase="canary",
+        trial_id_digest=sealed.trial_id_digest,
+        call_index=1,
+        schedule_digest=schedule_digest,
+        ledger_attempt_ordinal=1,
+        evidence_root_digest=sealed.root_digest,
+        reserved_generation_phase_ledger_digest=reserved_digest,
+    )
+    started_at_utc = _utc_now()
+    root_fd = -1
+    try:
+        root_fd, identity = open_safe_directory(sealed.root)
+        if identity != (sealed.root_dev, sealed.root_ino):
+            raise OSError
+        os.mkdir("workspace", 0o700, dir_fd=root_fd)
+        os.fsync(root_fd)
+    except OSError:
+        raise ValueError("e4 transport workspace creation failed") from None
+    finally:
+        if root_fd >= 0:
+            os.close(root_fd)
+    request = AgentRequest(
+        "stage-d-transport-canary",
+        sealed.root / "workspace",
+        build_transport_canary_prompt(generation=_E4_SOL_HIGH_GENERATION),
+        120,
+        {},
+        attempt_binding=binding,
+        evidence_root=sealed.root,
+    )
+    try:
+        run = adapter._run_e4_authorized(
+            request,
+            phase_permit=phase_permit,
+            ledger_root=ledger_root,
+            auth_route_contract=route,
+        )
+    except AdapterError as error:
+        failure = classify_process_failure(
+            stderr=str(error).encode("utf-8"),
+            return_code=None,
+            timed_out=False,
+            launch_error=True,
+        )
+        run = AgentRun(
+            None,
+            False,
+            b"",
+            str(error).encode("utf-8"),
+            0,
+            None,
+            "infra",
+            failure.stage,
+            failure.code,
+            _digest(str(error).encode("utf-8")),
+            failure.retryable,
+            invocation_started=False,
+        )
+    if type(run) is not AgentRun:
+        raise ValueError("e4 transport adapter result is invalid")
+    expected_egress_path = sealed.root / "egress" / "guard-receipt-v3.json"
+    if run.egress_receipt_path != expected_egress_path:
+        raise ValueError("e4 transport egress receipt is unavailable")
+    egress_receipt, egress_bytes = _read_e4_transport_artifact(
+        expected_egress_path
+    )
+    policy = dormant_e4_egress_guard_record(auth_route_contract=route)
+    host_socket = policy.get("host_socket")
+    if type(host_socket) is not dict:
+        raise ValueError("e4 transport egress policy is invalid")
+    try:
+        egress_validation = validate_e4_egress_receipt_v3(
+            value=egress_receipt,
+            expected_binding=binding,
+            expected_policy_digest=str(policy["self_digest"]),
+            expected_limits={
+                field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
+            },
+            artifact_bytes=egress_bytes,
+        )
+    except EgressReceiptError:
+        raise ValueError("e4 transport egress receipt is invalid") from None
+    egress_artifact_digest = _digest(egress_bytes)
+    passed = (
+        run.return_code == 0
+        and run.timed_out is False
+        and run.invocation_started is True
+        and egress_validation.status == "positive"
+    )
+    failure_stage: str | None = None
+    failure_code: str | None = None
+    failure_retryable: bool | None = None
+    if not passed:
+        if (
+            type(run.failure_stage) is str
+            and type(run.failure_code) is str
+            and type(run.failure_retryable) is bool
+        ):
+            validate_failure_tuple(
+                run.failure_stage, run.failure_code, run.failure_retryable
+            )
+            failure_stage = run.failure_stage
+            failure_code = run.failure_code
+            failure_retryable = run.failure_retryable
+        else:
+            failure_stage = "launch"
+            failure_code = "receipt_persistence_failed"
+            failure_retryable = False
+    diagnostic_digest = (
+        run.failure_summary_digest
+        if type(run.failure_summary_digest) is str
+        and _SHA256.fullmatch(run.failure_summary_digest) is not None
+        else _digest(run.stderr if run.stderr else b"transport-canary-outcome")
+    )
+    committed = commit_attempt(
+        root=ledger_root,
+        experiment_generation=_E4_SOL_HIGH_GENERATION,
+        authorization_phase="canary",
+        attempt_ordinal=1,
+        outcome=(
+            "success"
+            if passed
+            else (
+                "provider_failure"
+                if failure_stage in {"model_route", "authentication", "provider"}
+                else "infrastructure_failure"
+            )
+        ),
+        invocation_started=run.invocation_started,
+        popen_attempted=run.invocation_started,
+        failure_stage=(
+            None
+            if passed
+            else (failure_stage if run.invocation_started else "pre-popen")
+        ),
+        proof_digest=(
+            None if run.invocation_started else diagnostic_digest
+        ),
+        receipt_digest=(
+            egress_artifact_digest if run.invocation_started else None
+        ),
+        diagnostic_digest=diagnostic_digest,
+    )
+    committed_digest = committed.get("self_digest") if type(committed) is dict else None
+    if (
+        type(committed_digest) is not str
+        or _SHA256.fullmatch(committed_digest) is None
+        or committed_digest == reserved_digest
+    ):
+        raise ValueError("e4 transport committed ledger is invalid")
+    finished_at_utc = _utc_now()
+    report: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-v3",
+        "schema_version": 3,
+        "experiment_generation": _E4_SOL_HIGH_GENERATION,
+        "authorization_id": packet["authorization_id"],
+        "authorization_phase": "canary",
+        "authorization_scope_digest": scope_digest,
+        "single_use_nonce_digest": binding.single_use_nonce_digest,
+        "model": packet["model"],
+        "reasoning_effort": packet["reasoning_effort"],
+        "manifest_digest": packet["manifest_digest"],
+        "boundary_digest": binding.boundary_digest,
+        "auth_route_contract_digest": binding.auth_route_contract_digest,
+        "generation_phase_ledger_digest": committed_digest,
+        "ledger_attempt_ordinal": 1,
+        "egress_receipt_digest": egress_artifact_digest,
+        "started_at_utc": started_at_utc,
+        "finished_at_utc": finished_at_utc,
+        "passed": passed,
+        "attempt_count": 1,
+        "model_call_count": 1 if run.invocation_started else 0,
+        "failure_stage": failure_stage,
+        "failure_code": failure_code,
+        "failure_retryable": failure_retryable,
+        "report_digest": "",
+    }
+    report["report_digest"] = _json_digest(
+        {key: value for key, value in report.items() if key != "report_digest"}
+    )
+    validate_e4_transport_canary_report_v3(report)
+    report_path, report_bytes_digest = _persist_e4_transport_artifact(
+        sealed.root, name="canary-report-v3.json", value=report
+    )
+    persisted_report, persisted_report_bytes = _read_e4_transport_artifact(
+        report_path
+    )
+    validate_e4_transport_canary_report_v3(persisted_report)
+    if _digest(persisted_report_bytes) != report_bytes_digest:
+        raise ValueError("e4 transport report bytes drifted")
+    receipt: dict[str, object] = {
+        "record_type": "stage-d-transport-canary-receipt-v2",
+        "schema_version": 2,
+        "experiment_generation": _E4_SOL_HIGH_GENERATION,
+        "authorization_id": packet["authorization_id"],
+        "authorization_phase": "canary",
+        "manifest_digest": packet["manifest_digest"],
+        "boundary_digest": binding.boundary_digest,
+        "auth_route_contract_digest": binding.auth_route_contract_digest,
+        "generation_phase_ledger_digest": committed_digest,
+        "ledger_attempt_ordinal": 1,
+        "egress_receipt_digest": egress_artifact_digest,
+        "report_digest": report["report_digest"],
+        "report_bytes_digest": report_bytes_digest,
+        "passed": passed,
+        "attempt_count": 1,
+        "model_call_count": 1 if run.invocation_started else 0,
+        "receipt_digest": "",
+    }
+    receipt["receipt_digest"] = _json_digest(
+        {key: value for key, value in receipt.items() if key != "receipt_digest"}
+    )
+    validate_e4_transport_canary_receipt_v3(receipt)
+    receipt_path, _receipt_bytes_digest = _persist_e4_transport_artifact(
+        sealed.root, name="canary-receipt-v2.json", value=receipt
+    )
+    persisted_receipt, _receipt_bytes = _read_e4_transport_artifact(receipt_path)
+    validate_e4_transport_canary_receipt_v3(persisted_receipt)
+    return E4TransportCanaryResult(
+        experiment_generation=_E4_SOL_HIGH_GENERATION,
+        authorization_id=str(packet["authorization_id"]),
+        authorization_phase="canary",
+        model=str(packet["model"]),
+        reasoning_effort=str(packet["reasoning_effort"]),
+        manifest_digest=str(packet["manifest_digest"]),
+        boundary_digest=binding.boundary_digest,
+        auth_route_contract_digest=binding.auth_route_contract_digest,
+        generation_phase_ledger_digest=committed_digest,
+        ledger_attempt_ordinal=1,
+        egress_receipt_digest=egress_artifact_digest,
+        passed=passed,
+        attempt_count=1,
+        model_call_count=1 if run.invocation_started else 0,
+        report_digest=str(report["report_digest"]),
+        receipt_digest=str(receipt["receipt_digest"]),
+        failure_stage=failure_stage,
+        failure_code=failure_code,
+        failure_retryable=failure_retryable,
+        report_path=report_path,
+        receipt_path=receipt_path,
+        egress_receipt_path=expected_egress_path,
+    )
+
+
+# Current public selector remains historical until Task9.
+run_transport_canary = run_historical_e3_transport_canary_v2
+
+
 __all__ = [
+    "E4TransportCanaryResult",
     "TransportCanaryResult",
     "build_transport_canary_prompt",
     "consume_transport_canary_receipt",
@@ -2236,6 +2837,8 @@ __all__ = [
     "parse_historical_transport_canary_receipt",
     "parse_historical_transport_canary_report",
     "persist_transport_canary_receipt",
+    "run_e4_transport_canary_v3",
+    "run_historical_e3_transport_canary_v2",
     "run_transport_canary",
     "validate_historical_persisted_transport_canary_report",
     "validate_dormant_e4_transport_canary_receipt",

@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；`d9c58e6` review无C/H、仅状态措辞M=`0/0/1`
-- Authority：用户后置非承重Medium；Task8.7R-T local TDD已授权；final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.7R-T real e4/v3 candidate gates PASS、fresh review pending
+- Authority：Task8.7R-T implementation review pending；final Task8.8、Task9/10+、external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -161,7 +161,7 @@
 ## Current Blockers
 
 - Historical `d3081a8`/`86a180e`、`50cde356`证据真实但因F177 non-authorizing；current docs exact-five only。
-- Task8.7R-T bounded local TDD已授权；其fresh implementation review无Critical/High后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
+- Task8.7R-T candidate完成5 production/7 tests（coordinator pair由named RED扩入）；fresh review PASS后只重建一次7+4 Task8.8，再直接Task9 exact-ten。
 - Invalid Task9 patches/reports只作diagnostic，never input/seed/authority；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -171,9 +171,9 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.7R-T local TDD authorized；fix2 `d9c58e6` fresh review C/H/M=`0/0/1`，唯一非承重状态措辞已机械闭合。
+- Current phase：Task8.7R-T implementation candidate validated locally；fresh no-context review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
-- Current authority：`Task8.7R-T-local-TDD / final-Task8.8+Task9/10+-external blocked / model-calls-0`。
+- Current authority：`Task8.7R-T-review-pending / final-Task8.8+Task9/10+-external blocked / model-calls-0`。
 - Next safe action：tests-first RED并minimal GREEN real e4/v3 Transport runner。
 
 ## Historical provenance

@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping
 
+from .authority_deployment import E4PhasePermit
 from .live_boundary import LiveRunPermit, assert_live_permit_active
 from .codex_bridge import BridgeError, digest_codex_binary, validate_live_bridge_argv
 from .frozen_inputs import assert_benchmark_tree_unchanged, stage_d_source_digest
@@ -26,6 +27,7 @@ from .sandbox_runtime import SandboxError, build_sandbox_argv
 from .egress_guard import (
     EGRESS_GUARD_PROXY_PORT,
     EgressGuardError,
+    E4HostEgressGuard,
     HostEgressGuard,
     egress_guard_record,
     build_e4_guard_receipt_v3,
@@ -43,6 +45,7 @@ from .egress_receipt import (
     validate_egress_receipt_v2,
 )
 from .failure_taxonomy import classify_process_failure, summary_digest
+from .execution_ledger import load_execution_ledger, mark_invocation_started
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +89,14 @@ class AgentRun:
             self.egress_receipt_path
         ) is not type(Path()):
             raise AdapterError("agent run egress receipt path is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class _E4ExecutionContext:
+    phase_permit: E4PhasePermit
+    ledger_root: Path
+    auth_route_contract: Mapping[str, object]
+    attempt_binding: EgressAttemptBindingV3
 
 
 class AdapterError(ValueError):
@@ -727,6 +738,100 @@ class CommandAdapter:
             return self._evidence_root_failure()
         return self._run_core(request, permit=permit)
 
+    def _run_e4_authorized(
+        self,
+        request: AgentRequest,
+        *,
+        phase_permit: E4PhasePermit,
+        ledger_root: Path,
+        auth_route_contract: Mapping[str, object],
+    ) -> AgentRun:
+        """Run the sealed e4/V3 path against an already-reserved attempt."""
+
+        (
+            trial_id,
+            workspace,
+            _prompt,
+            _timeout_seconds,
+            environment,
+            binding,
+            evidence_root,
+        ) = _snapshot_agent_request(request)
+        if (
+            type(phase_permit) is not E4PhasePermit
+            or type(ledger_root) is not _PATH_TYPE
+            or not ledger_root.is_absolute()
+            or type(auth_route_contract) is not dict
+            or type(binding) is not EgressAttemptBindingV3
+            or type(evidence_root) is not _PATH_TYPE
+            or environment
+            or workspace.parent != evidence_root
+            or self.sandboxed is not True
+            or self.allowed_environment
+        ):
+            raise AdapterError("e4 adapter execution context is invalid")
+        snapshot = phase_permit._snapshot
+        body = snapshot.get("envelope", {}).get("signed_body")
+        if (
+            type(body) is not dict
+            or body.get("experiment_generation")
+            != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+            or body.get("authorization_phase") != "canary"
+            or type(body.get("schedule_digest")) is not str
+        ):
+            raise AdapterError("e4 adapter phase permit is invalid")
+        ledger = load_execution_ledger(
+            root=ledger_root,
+            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+            authorization_phase="canary",
+        )
+        attempts = ledger.get("attempts")
+        attempt = attempts[0] if type(attempts) is list and attempts else None
+        if (
+            type(attempt) is not dict
+            or attempt.get("attempt_ordinal") != 1
+            or attempt.get("state") != "reserved"
+            or attempt.get("evidence_root_digest") != binding.evidence_root_digest
+            or ledger.get("permit_digest") != phase_permit._permit_digest
+            or ledger.get("schedule_digest") != body["schedule_digest"]
+            or ledger.get("self_digest")
+            != binding.reserved_generation_phase_ledger_digest
+            or binding.experiment_generation
+            != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
+            or binding.authorization_phase != "canary"
+            or binding.ledger_attempt_ordinal != 1
+            or binding.schedule_digest != body["schedule_digest"]
+            or binding.call_index != 1
+            or binding.auth_route_contract_digest
+            != auth_route_contract.get("self_digest")
+            or not self._valid_live_evidence_root(evidence_root)
+        ):
+            raise AdapterError("e4 adapter reserved attempt binding drifted")
+        try:
+            from .trial_evidence import seal_trial_evidence_root
+
+            sealed = seal_trial_evidence_root(evidence_root)
+        except Exception:
+            raise AdapterError("e4 adapter evidence root is invalid") from None
+        if (
+            sealed.root_digest != binding.evidence_root_digest
+            or sealed.trial_id_digest != binding.trial_id_digest
+            or sealed.call_index != binding.call_index
+            or "sha256:" + hashlib.sha256(trial_id.encode("utf-8")).hexdigest()
+            != binding.trial_id_digest
+        ):
+            raise AdapterError("e4 adapter evidence provenance drifted")
+        return self._run_core(
+            request,
+            permit=None,
+            e4_context=_E4ExecutionContext(
+                phase_permit=phase_permit,
+                ledger_root=ledger_root,
+                auth_route_contract=auth_route_contract.copy(),
+                attempt_binding=binding,
+            ),
+        )
+
     @staticmethod
     def _valid_live_evidence_root(root: Path | None) -> bool:
         fd = -1
@@ -809,14 +914,18 @@ class CommandAdapter:
         request: AgentRequest,
         *,
         permit: LiveRunPermit | None,
+        e4_context: _E4ExecutionContext | None = None,
     ) -> AgentRun:
         command = self.argv
         live_bridge = _is_live_bridge_argv(command)
-        if live_bridge and permit is None:
+        if permit is not None and e4_context is not None:
+            raise AdapterError("adapter generation context is ambiguous")
+        active_live = permit is not None or e4_context is not None
+        if live_bridge and not active_live:
             return self._live_permit_failure()
         snapshot = (
             _snapshot_non_live_request(request)
-            if permit is None
+            if not active_live
             else _snapshot_agent_request(request)
         )
         (
@@ -828,7 +937,7 @@ class CommandAdapter:
             declared_attempt_binding,
             evidence_root,
         ) = snapshot
-        expected_attempt_binding: EgressAttemptBinding | None = None
+        expected_attempt_binding: EgressAttemptBinding | EgressAttemptBindingV3 | None = None
         if not workspace.is_dir():
             raise AdapterError("workspace must be a directory")
         environment = {
@@ -842,7 +951,7 @@ class CommandAdapter:
 
         def finish(result: AgentRun) -> AgentRun:
             def persist_result(value: AgentRun) -> AgentRun:
-                if permit is None:
+                if not active_live:
                     return value
                 try:
                     if type(evidence_root) is not _PATH_TYPE:
@@ -869,7 +978,7 @@ class CommandAdapter:
                     )
             if guard is None:
                 return persist_result(result)
-            if result.invocation_started is not True:
+            if result.invocation_started is not True and e4_context is None:
                 try:
                     guard.close()
                 except EgressGuardError:
@@ -890,20 +999,31 @@ class CommandAdapter:
                     raise EgressGuardError("egress guard receipt is unavailable")
                 if guard_route is None:  # pragma: no cover - construction invariant
                     raise EgressGuardError("egress guard Auth Route is unavailable")
-                if type(expected_attempt_binding) is not EgressAttemptBinding:
-                    raise EgressGuardError("egress attempt binding is unavailable")
-                policy = egress_guard_record(auth_route_contract=guard_route)
+                if e4_context is None:
+                    if type(expected_attempt_binding) is not EgressAttemptBinding:
+                        raise EgressGuardError("egress attempt binding is unavailable")
+                    policy = egress_guard_record(auth_route_contract=guard_route)
+                else:
+                    if type(expected_attempt_binding) is not EgressAttemptBindingV3:
+                        raise EgressGuardError("e4 egress attempt binding is unavailable")
+                    policy = dormant_e4_egress_guard_record(
+                        auth_route_contract=guard_route
+                    )
                 host_socket = policy["host_socket"]
                 if type(host_socket) is not dict:  # pragma: no cover - record invariant
                     raise EgressGuardError("egress guard limits are unavailable")
-                validate_egress_receipt_v2(
-                    receipt,
-                    expected_binding=expected_attempt_binding,
-                    expected_policy_digest=str(policy["self_digest"]),
-                    expected_limits={
+                validation_values = {
+                    "value": receipt,
+                    "expected_binding": expected_attempt_binding,
+                    "expected_policy_digest": str(policy["self_digest"]),
+                    "expected_limits": {
                         field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS
                     },
-                )
+                }
+                if e4_context is None:
+                    validate_egress_receipt_v2(**validation_values)
+                else:
+                    validate_e4_egress_receipt_v3(**validation_values)
             except (EgressGuardError, EgressReceiptError) as error:
                 receipt_error = EgressGuardError(str(error))
             try:
@@ -911,9 +1031,14 @@ class CommandAdapter:
                     raise EgressReceiptError("receipt persistence failed")
                 if type(receipt) is not dict:
                     raise EgressReceiptError("receipt persistence failed")
-                receipt_path, _receipt_digest = persist_egress_receipt_v2(
-                    evidence_root, receipt
-                )
+                if e4_context is None:
+                    receipt_path, _receipt_digest = persist_egress_receipt_v2(
+                        evidence_root, receipt
+                    )
+                else:
+                    receipt_path, _receipt_digest = persist_egress_receipt_v3(
+                        evidence_root, receipt
+                    )
             except Exception:
                 detail_bytes = b"receipt persistence failed"
                 (
@@ -974,10 +1099,13 @@ class CommandAdapter:
                     raise AdapterError(
                         "authorized live adapter requires the OS-level sandbox"
                     )
-                expected_attempt_binding = _validated_active_attempt_binding(permit)
-                approved = permit.boundary.get("approved_argv")
-                if type(approved) is not tuple or tuple(command) != approved:
-                    raise AdapterError("adapter argv is not bound to the live permit")
+                if e4_context is None:
+                    expected_attempt_binding = _validated_active_attempt_binding(permit)
+                    approved = permit.boundary.get("approved_argv")
+                    if type(approved) is not tuple or tuple(command) != approved:
+                        raise AdapterError("adapter argv is not bound to the live permit")
+                else:
+                    expected_attempt_binding = e4_context.attempt_binding
             if self.sandboxed:
                 try:
                     if live_bridge:
@@ -987,18 +1115,37 @@ class CommandAdapter:
                             expected_entrypoint=Path(command[1]),
                         )
                         guard_route = runtime.auth_route_contract()
-                        if (
-                            type(declared_attempt_binding) is not EgressAttemptBinding
-                            or declared_attempt_binding != expected_attempt_binding
-                            or expected_attempt_binding.auth_route_contract_digest
-                            != guard_route["self_digest"]
-                        ):
+                        if declared_attempt_binding != expected_attempt_binding:
                             return self._attempt_binding_failure()
-                        guard = HostEgressGuard(
-                            Path(tempfile.mkdtemp(prefix="ghb-egress-")) / "guard.sock",
-                            auth_route_contract=guard_route,
-                            attempt_binding=expected_attempt_binding,
-                        )
+                        if e4_context is None:
+                            if (
+                                type(expected_attempt_binding)
+                                is not EgressAttemptBinding
+                                or expected_attempt_binding.auth_route_contract_digest
+                                != guard_route["self_digest"]
+                            ):
+                                return self._attempt_binding_failure()
+                            guard = HostEgressGuard(
+                                Path(tempfile.mkdtemp(prefix="ghb-egress-"))
+                                / "guard.sock",
+                                auth_route_contract=guard_route,
+                                attempt_binding=expected_attempt_binding,
+                            )
+                        else:
+                            if (
+                                type(expected_attempt_binding)
+                                is not EgressAttemptBindingV3
+                                or guard_route != e4_context.auth_route_contract
+                                or expected_attempt_binding.auth_route_contract_digest
+                                != guard_route["self_digest"]
+                            ):
+                                return self._attempt_binding_failure()
+                            guard = E4HostEgressGuard(
+                                Path(tempfile.mkdtemp(prefix="ghb-egress-e4-"))
+                                / "guard.sock",
+                                auth_route_contract=guard_route,
+                                attempt_binding=expected_attempt_binding,
+                            )
                         guard.start()
                     command = build_sandbox_argv(
                         command,
@@ -1017,6 +1164,13 @@ class CommandAdapter:
                         launch_error=True,
                     )
                     return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
+            if e4_context is not None:
+                mark_invocation_started(
+                    root=e4_context.ledger_root,
+                    experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
+                    authorization_phase="canary",
+                    attempt_ordinal=1,
+                )
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),
                 cwd=workspace,
@@ -1035,7 +1189,19 @@ class CommandAdapter:
                 return_code=None,
                 launch_error=True,
             )
-            return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
+            return finish(
+                AgentRun(
+                    None,
+                    False,
+                    b"",
+                    stderr,
+                    0,
+                    None,
+                    "infra",
+                    *fields,
+                    invocation_started=e4_context is not None,
+                )
+            )
         timed_out = False
         overflow = False
         buffers = {"stdout": bytearray(), "stderr": bytearray()}

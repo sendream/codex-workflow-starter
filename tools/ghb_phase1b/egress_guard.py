@@ -253,6 +253,9 @@ def build_dormant_e4_guard_receipt_v3(
         "schedule_digest": attempt_binding.schedule_digest,
         "ledger_attempt_ordinal": attempt_binding.ledger_attempt_ordinal,
         "evidence_root_digest": attempt_binding.evidence_root_digest,
+        "reserved_generation_phase_ledger_digest": (
+            attempt_binding.reserved_generation_phase_ledger_digest
+        ),
         "state": "closed",
         "limits": {field: host_socket[field] for field in RECEIPT_LIMIT_FIELDS},
         "counters": counters,
@@ -1037,6 +1040,110 @@ class HostEgressGuard:
         }
 
 
+class E4HostEgressGuard(HostEgressGuard):
+    """Generation-specific host guard using the exact e4/V3 attempt binding."""
+
+    def __init__(
+        self,
+        socket_path: Path,
+        *,
+        auth_route_contract: Mapping[str, object],
+        attempt_binding: EgressAttemptBindingV3,
+        connector: Callable[[str, int], socket.socket] | None = None,
+    ) -> None:
+        if not __package__:
+            raise EgressGuardError("host guard requires package context")
+        if not socket_path.is_absolute():
+            raise EgressGuardError("guard socket path must be absolute")
+        self.socket_path = socket_path
+        self._auth_route_contract = _validated_dormant_e4_route(
+            auth_route_contract
+        )
+        if type(attempt_binding) is not EgressAttemptBindingV3:
+            raise EgressGuardError("e4 egress attempt binding is invalid")
+        if (
+            attempt_binding.auth_route_contract_digest
+            != self._auth_route_contract["self_digest"]
+        ):
+            raise EgressGuardError("e4 egress attempt binding Auth Route drifted")
+        self._attempt_binding = attempt_binding
+        instance_token = secrets.token_bytes(16)
+        if type(instance_token) is not bytes or len(instance_token) != 16:
+            raise EgressGuardError("egress guard instance token is invalid")
+        self._guard_instance_id = (
+            "sha256:" + hashlib.sha256(instance_token).hexdigest()
+        )
+        self._expected_sni = self._auth_route_contract["sni_host"]
+        self._connector = connector or self._default_connector
+        self._server = None
+        self._stop = threading.Event()
+        self._thread = None
+        self._deadline_thread = None
+        self._deadline_changed = threading.Event()
+        self._workers = set()
+        self._quota_lock = threading.Lock()
+        self._max_connections = EGRESS_GUARD_MAX_CONNECTIONS
+        self._max_concurrent_connections = EGRESS_GUARD_MAX_CONCURRENT_CONNECTIONS
+        self._max_bytes_per_connection = EGRESS_GUARD_MAX_BYTES_PER_CONNECTION
+        self._max_total_bytes = EGRESS_GUARD_MAX_TOTAL_BYTES
+        self._max_connection_seconds = EGRESS_GUARD_MAX_CONNECTION_SECONDS
+        self._shutdown_grace_seconds = EGRESS_GUARD_SHUTDOWN_GRACE_SECONDS
+        self._policy_digest = dormant_e4_egress_guard_record(
+            auth_route_contract=self._auth_route_contract
+        )["self_digest"]
+        self._connections_admitted = 0
+        self._connections_completed = 0
+        self._active_connections = 0
+        self._peak_active_connections = 0
+        self._connections = set()
+        self._bytes_client_to_upstream = 0
+        self._bytes_upstream_to_client = 0
+        self._max_connection_bytes = 0
+        self._rejections = {
+            "total_connections": 0,
+            "concurrency": 0,
+            "total_bytes": 0,
+            "shutdown": 0,
+        }
+        self._terminations = {
+            "per_connection_bytes": 0,
+            "total_bytes": 0,
+            "connection_duration": 0,
+            "shutdown": 0,
+        }
+        self._requests_denied = 0
+        self._tunnels_established = 0
+        self._upstream_failures = 0
+        self._close_lock = threading.Lock()
+        self._closed = False
+        self._close_incomplete = False
+        self._started = False
+
+    def receipt(self) -> dict[str, object]:
+        base = super().receipt()
+        binding = self._attempt_binding
+        if type(binding) is not EgressAttemptBindingV3:  # pragma: no cover
+            raise EgressGuardError("e4 egress attempt binding is unavailable")
+        receipt = dict(base)
+        receipt.update(
+            {
+                "record_type": EGRESS_RECEIPT_V3_RECORD_TYPE,
+                "schema_version": 3,
+                "authorization_phase": binding.authorization_phase,
+                "trial_id_digest": binding.trial_id_digest,
+                "call_index": binding.call_index,
+                "schedule_digest": binding.schedule_digest,
+                "ledger_attempt_ordinal": binding.ledger_attempt_ordinal,
+                "evidence_root_digest": binding.evidence_root_digest,
+                "reserved_generation_phase_ledger_digest": (
+                    binding.reserved_generation_phase_ledger_digest
+                ),
+            }
+        )
+        receipt["self_digest"] = egress_receipt_self_digest(receipt)
+        return receipt
+
+
 def _relay_unix_and_tcp(client: socket.socket, guard_socket: str) -> None:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as upstream:
         upstream.connect(guard_socket)
@@ -1218,6 +1325,7 @@ __all__ = [
     "PROXY_MAX_CONCURRENT_CONNECTIONS",
     "PROXY_SHUTDOWN_GRACE_SECONDS",
     "EgressGuardError",
+    "E4HostEgressGuard",
     "build_e4_guard_receipt_v3",
     "e4_egress_guard_record_v3",
     "HostEgressGuard",

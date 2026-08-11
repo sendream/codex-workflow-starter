@@ -126,6 +126,7 @@ class EgressGuardTests(unittest.TestCase):
             schedule_digest=digest,
             ledger_attempt_ordinal=3,
             evidence_root_digest=digest,
+            reserved_generation_phase_ledger_digest="sha256:" + "7" * 64,
         )
         from tools.ghb_phase1b import auth_route as auth_route_module
 
@@ -200,6 +201,7 @@ class EgressGuardTests(unittest.TestCase):
             schedule_digest=digest,
             ledger_attempt_ordinal=3,
             evidence_root_digest=digest,
+            reserved_generation_phase_ledger_digest="sha256:" + "7" * 64,
         )
         receipt = build_e4_guard_receipt_v3(
             auth_route_contract=route, attempt_binding=binding

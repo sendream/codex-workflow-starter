@@ -7,6 +7,7 @@ import tempfile
 import threading
 import textwrap
 import unittest
+import inspect
 from pathlib import Path
 
 from tools.ghb_phase1b.egress_guard import (
@@ -16,6 +17,7 @@ from tools.ghb_phase1b.egress_guard import (
 )
 from tools.ghb_phase1b.egress_receipt import EgressAttemptBinding
 from tools.ghb_phase1b.sandbox_runtime import build_sandbox_argv
+import tools.ghb_phase1b.transport_canary as transport_canary_module
 
 
 def _valid_auth_route() -> dict[str, object]:
@@ -77,6 +79,34 @@ def _live_command(bridge: Path, executable: Path, home: Path) -> tuple[str, ...]
 
 
 class ZeroModelEgressIntegrationTests(unittest.TestCase):
+    def test_e4_transport_runner_is_explicit_but_not_the_live_selector_yet(self) -> None:
+        self.assertIs(
+            transport_canary_module.run_transport_canary,
+            transport_canary_module.run_historical_e3_transport_canary_v2,
+        )
+        self.assertIsNot(
+            transport_canary_module.run_transport_canary,
+            transport_canary_module.run_e4_transport_canary_v3,
+        )
+        self.assertEqual(
+            tuple(
+                inspect.signature(
+                    transport_canary_module.run_e4_transport_canary_v3
+                ).parameters
+            ),
+            (
+                "adapter",
+                "phase_permit",
+                "authorization_packet",
+                "validation_context",
+                "verification_time_utc",
+                "lock_root",
+                "ledger_root",
+                "evidence_root",
+                "source_root",
+            ),
+        )
+
     def test_live_integration_generation_remains_e3_while_e4_is_candidate_only(self) -> None:
         from tools.ghb_phase1b.generation_contract import (
             E3_SOL_HIGH_GENERATION,
