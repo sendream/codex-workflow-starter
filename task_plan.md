@@ -7,19 +7,19 @@
 | Risk Tier | high |
 | Impact Scope | external-system |
 | Template scale | compact |
-| Structural Index | not-needed; current work is bounded Task9 docs-only scope-base preparation |
+| Structural Index | not-needed; current work is bounded Task9 scope-oracle docs repair |
 
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current gate：Task8.8 exact `d3081a823f92cf6adaf8458178f10ccd8ea8cb54` / tree `86a180ed65ee2e97b25620126c5587935a835cdb` fresh Spec/Quality PASS、Critical/High/Medium=`0/0/0`；Task9 docs-only scope-base candidate review pending
+- Current gate：Task8.8 exact `d3081a8`/`86a180e` reviewed `0/0/0`；Task9 root3-only candidate `3645e2b` review FAIL `0/1/0`，exact-four cumulative scope-oracle fix candidate review pending
 - Authorization：`task8.8-complete-reviewed=true / task9-scope-base-candidate=true / task9-scope-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked / model-calls=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：当前提交只准备Task9 scope base；fresh scope review `0/0/0`前Task9 runtime、Task10+、push、host/Home、真实Authority/socket、Provider/API/model、Canary、Screen、Formal、M1/M2/DEP/probation/production继续blocked/0；`LIVE=e3`
-- Next transition：以exact parent `d3081a823f92cf6adaf8458178f10ccd8ea8cb54`和subject `docs(stage-d): prepare reviewed task9 scope base`提交root-three-only candidate并强制停止；fresh no-context scope review `0/0/0`后直接启动Task9 local TDD
+- Next transition：以exact parent `3645e2b3885f839f815a4750086aca6c08687d17`和subject `docs(stage-d): close task9 scope oracle`提交fix；fresh exact-commit scope review `0/0/0`后直接启动Task9 local TDD
 
 ## Current design decisions
 
@@ -165,9 +165,9 @@
 
 ## Current Scope
 
-- In scope：tracked exact three：`task_plan.md`、`findings.md`、`progress.md`；仅迁移Task8.8 complete-reviewed与Task9 scope-base review-pending状态。
+- In scope：fix commit exact active plan + root three；累计`d3081a8..fixed-scope-base` exact four，逐提交single-parent/nonempty/allowlist。
 - Read-only inputs：Task8.8 exact `d3081a8` / `86a180e`；closure `sha256:35d4…4571`；fixed review report/package SHA-256 `0ab499b4…32b8` / `d6ec6946…35a1`；Spec/Quality PASS、C/H/M=`0/0/0`。
-- Selected implementation：docs-only direct successor；Task8.8 artifact、11 owners、全部runtime/tests、active plan/spec、starter-pack与benchmark byte-zero-diff。
+- Selected implementation：docs-only direct successor；Task8.8 artifact、11 owners、全部runtime/tests、active spec/review evidence、starter-pack与benchmark byte-zero-diff。
 - Out of scope：Task9 runtime/tests/generator/freeze artifacts、Task10+、push、host/Home、Authority/socket、permit、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios

@@ -1784,7 +1784,8 @@ from an unreviewed worktree candidate or trust artifact claims without recomputa
 The evidence baseline is the exact independently reviewed Task8.8 commit/tree and six-field artifact. A later
 docs-only prerequisite/scope-baseline commit MUST NOT replace that Task8.8 identity in the tracked artifact. Before
 Task9 starts, independently review exact `TASK9_SCOPE_BASE_COMMIT` / `TASK9_SCOPE_BASE_TREE`: it must descend from the
-reviewed Task8.8 commit, change only the explicitly authorized plan/root/review documents, leave the Task8.8 tracked
+reviewed Task8.8 commit through a linear single-parent chain whose every non-empty step changes only the active plan
+and root three. The cumulative diff must contain exactly those four documents. It must leave the Task8.8 tracked
 artifact and all `tools/ghb_phase1b` bytes unchanged, and reproduce all 11 owner raw blobs from Task8.8. It remains the
 exact `HEAD` throughout the uncommitted Task9 implementation and becomes the Task9 freeze commit's direct parent. The
 Task9 tracked artifact
@@ -1908,12 +1909,29 @@ task9_selector_change_record
       test "$(git rev-parse "$TASK9_SCOPE_BASE_COMMIT^{tree}")" = "$TASK9_SCOPE_BASE_TREE"
       test "$(git rev-parse HEAD)" = "$TASK9_SCOPE_BASE_COMMIT"
       git merge-base --is-ancestor "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT"
+      printf '%s\n' \
+        docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md \
+        findings.md progress.md task_plan.md | sort > /tmp/task9.scope-base.allowed
+      previous="$TASK8_8_REVIEWED_COMMIT"
+      commits="$(git rev-list --reverse --ancestry-path \
+        "$TASK8_8_REVIEWED_COMMIT..$TASK9_SCOPE_BASE_COMMIT")"
+      test -n "$commits"
+      for commit in $commits; do
+        test "$(git rev-list --parents -n 1 "$commit" | wc -w)" -eq 2
+        test "$(git rev-parse "$commit^")" = "$previous"
+        git diff-tree --no-commit-id --name-only -r "$commit" | sort \
+          > /tmp/task9.scope-base.step
+        test -s /tmp/task9.scope-base.step
+        comm -23 /tmp/task9.scope-base.step /tmp/task9.scope-base.allowed \
+          > /tmp/task9.scope-base.unexpected
+        test ! -s /tmp/task9.scope-base.unexpected
+        previous="$commit"
+      done
+      test "$previous" = "$TASK9_SCOPE_BASE_COMMIT"
       git diff --name-only "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT" -- | sort \
         > /tmp/task9.scope-base.actual
       printf '%s\n' \
-        docs/superpowers/evidence/stage-d-e4-task8-8-independent-review.md \
         docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md \
-        docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md \
         findings.md progress.md task_plan.md | sort > /tmp/task9.scope-base.expected
       diff -u /tmp/task9.scope-base.expected /tmp/task9.scope-base.actual
       git diff --exit-code "$TASK8_8_REVIEWED_COMMIT" "$TASK9_SCOPE_BASE_COMMIT" -- \

@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`in_progress`
-- Current phase：Task8.8 exact `d3081a8`/`86a180e` fresh Spec/Quality PASS `0/0/0`；Task9 docs-only scope-base candidate review pending
+- Current phase：Task8.8 exact `d3081a8`/`86a180e` reviewed `0/0/0`；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four scope-oracle fix candidate review pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`task8.8-complete-reviewed=true / task9-scope-base-candidate=true / task9-scope-review-pending=true / task9-runtime-authorized=false / task10-runtime-authorized=false / external-actions-gate-blocked`
-- Runtime/spec/starter/benchmark changes：zero；current tracked changes exact root three
+- Runtime/spec/starter/benchmark changes：zero；fix tracked changes exact active plan + root three
 - Provider/model calls：0
-- Next Action：提交root-three-only Task9 scope base并强制停止；fresh no-context scope review `0/0/0`后直接启动Task9 local TDD
+- Next Action：提交scope-oracle fix并强制停止；fresh exact-commit scope review `0/0/0`后直接启动Task9 local TDD
 
 ## Round 2 fix state
 
@@ -138,7 +138,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；Task8.8 exact-five `d3081a8`/`86a180e` fresh reviewed PASS `0/0/0`。
-- Task8.8：closure `sha256:35d4…4571`与literal11 raw objects已独立复算；older Task8.7R/8.8/9-scope identities historical/non-authorizing；new Task9 scope review pending，runtime与Task10–15顺序阻塞。
+- Task8.8：closure `sha256:35d4…4571`与literal11 raw objects已独立复算；Task9 first scope review `0/1/0`只发现旧exact-six oracle，exact-four fix review pending；runtime与Task10–15顺序阻塞。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -148,24 +148,24 @@
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
-| Current operation | Task9 docs-only scope-base preparation；scope review pending |
+| Current operation | Task9 scope-oracle docs fix；scope rereview pending |
 | External execution boundary | external-live-blocked |
 | Write authorization | task |
-| Authorization source | Task8.8 exact `d3081a8`/`86a180e` fresh review PASS `0/0/0`; fixed report/package `0ab4…32b8` / `d6ec…35a1` |
-| Allowed write scope | exact root three；postcommit identity only in ignored `task-9-scope-base-v3-report.md` |
-| Prohibited actions | Task8.8 artifact/owners、active plan/spec/review evidence、Task9 runtime/tests/artifacts、Task10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
+| Authorization source | fresh Task9 scope review FAIL `0/1/0` + `task-9-scope-base-v3-fix1-brief.md` |
+| Allowed write scope | exact active plan + root three；postcommit identity only in ignored scope-base report |
+| Prohibited actions | Task8.8 artifact/owners、active spec/review evidence、Task9 runtime/tests/artifacts、Task10+、starter、benchmark、external-write、push、Host/Home/Authority/socket、Provider/API/model、Canary/Screen/Formal |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-本边界只授权Task9 docs-only scope-base与gates；不扩展到Task9 runtime、Task10+或external/model action。
+本边界只授权Task9 exact-four cumulative docs fix与gates；不扩展到Task9 runtime、Task10+或external/model action。
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task9 scope-base v3 brief requires one fresh no-context exact-commit scope review after candidate commit |
-| Run ID | `20260811-stage-d-task9-scope-base-v3-review` |
+| Authority source | Task9 scope-base fix1 brief requires fresh exact-commit rereview after fix |
+| Run ID | `20260811-stage-d-task9-scope-base-v3-fix1-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
@@ -189,7 +189,7 @@
 | Model policy | inherited |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit root-three-only diff plus fixed read-only inputs；hard-turn-limit one verdict |
+| Runtime-enforced budget | hard-file-limit fix exact4/cumulative exact4 plus fixed read-only inputs；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
@@ -197,7 +197,7 @@
 | Packet validator artifact | not-needed |
 | Packet retention | not-needed |
 | Durable review summary | not-needed |
-| Review focus | exact parent `d3081a8`；root-three-only scope；Task8.8 artifact/11 owners/runtime/tests/plan/spec zero diff；Task9 runtime/later/external/model blocked/0 |
+| Review focus | exact parent `3645e2b`；cumulative exact4 linear chain；Task8.8 artifact/11 owners/runtime/tests/spec/review evidence zero diff；Task9 runtime/later blocked/0 |
 | Secret handling | metadata-only |
 | Verdict | not-run |
 | Disposition | deferred |
@@ -207,7 +207,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Fresh Task8.8 v3 implementation reviewer | assessment-only | fixed report/package `0ab499b4…32b8` / `d6ec6946…35a1` for exact `d3081a8`/`86a180e` | exact-five closure、raw literal11、TDD与blocked boundaries | Spec/Quality PASS；C/H/M=`0/0/0` | accepted | Task9 scope review pending；runtime/later/external/model blocked/0 |
+| Fresh Task9 scope-base v3 reviewer | assessment-only | exact `3645e2b`/`b0483c5` and sole brief/report | root3 scope、raw closure、active Task9 executable oracle | Spec/Plan FAIL；C/H/M=`0/1/0` | accepted | exact-six oracle mismatch；fix review pending；runtime/later blocked/0 |
 
 ## Historical review summary
 
@@ -315,7 +315,7 @@
 ## Handoff
 
 - Current artifacts：Task8.8 v3 exact-six closure candidate from reviewed raw Git objects；older Task8.8/Task9 artifacts are historical/non-authorizing。
-- Current authority：Task8.8 complete-reviewed；Task9 scope-base candidate / review pending；Task9 runtime/10+及external/model/live actions blocked/0。
+- Current authority：Task8.8 complete-reviewed；Task9 scope-oracle fix candidate / review pending；Task9 runtime/10+及external/model/live actions blocked/0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：完成root docs gates，以exact subject提交，在ignored scope-base report记录commit/tree后强制停止；fresh exact-commit `0/0/0`后直接启动Task9 local TDD。
+- Next transition：完成exact-four docs gates，以exact subject提交，在ignored scope-base report记录commit/tree后强制停止；fresh exact-commit `0/0/0`后直接启动Task9 local TDD。

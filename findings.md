@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 exact `d3081a8`/`86a180e` fresh Spec/Quality PASS `0/0/0`；Task9 docs-only scope-base candidate review pending
+- 当前状态：e2 terminal；e3 historical-only/locked；Task8.8 reviewed `0/0/0`；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four fix review pending
 - Authority：Task8.8 complete-reviewed；Task9 scope-base candidate不授权runtime，Task10+/external/model blocked/0；`LIVE=e3`
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -79,6 +79,7 @@
 | F173 | Public e3/e4 signatures/schema及mutable callers不兼容；first reopened plan又依赖旧identity、Auth Route映射含糊且scope oracle仍误用exact41 equality | S0/S1 | closed-reviewed `f67e6ef` / `29bd758` | fresh no-context Spec/Quality PASS `0/0/0`；exact six signatures/Auth Route exact five and 11/18、15/23 named-RED implementation evidence reviewed；`LIVE=e3` |
 | F174 | Task8.8 rebuild需要一个不替代raw evidence identity的exact direct-parent docs scope base | S1 | closed-reviewed `2b627061` / `9fcb07f` | exact parent `f67e6ef`、root3 only；fresh Spec/Plan PASS `0/0/0`显式授权default5/conditional6 local rebuild |
 | F175 | 旧artifact冻结`9e552f6`且不能证明current reviewed `f67e6ef` owner bytes | S1 | closed in current candidate / review pending | RED 32/2F/skip1 only old artifact；independent raw oracle与emitter相等；new digest `sha256:35d4…4571`；named PASS故default5、production zero diff |
+| F176 | Task9旧scope oracle要求exact-six，但v3 scope base仅root3，runtime preflight必失败 | S1 | fix candidate / review pending | 累计diff改为active plan+root3 exact4；每步single-parent、nonempty且四文档allowlist；artifact/runtime/spec/review evidence零差异 |
 
 ## Current Decisions
 
@@ -153,11 +154,12 @@
 | D81 | 接受exact `f67e6effc18b186466cff02e279a14bed09aeaa8` / `29bd75868f30f361584d9e186d8f30e3a5518ffe` Task8.7R implementation为complete-reviewed `0/0/0` | 该identity是唯一future Task8.8 raw Git-object source；旧Task8.7R/Task8.8/Task9-scope identities继续historical/non-authorizing |
 | D82 | 接受exact `2b627061`/`9fcb07f` scope base fresh Spec/Plan PASS `0/0/0` | 只授权Task8.8 default5/conditional6 local rebuild，不替代raw evidence identity |
 | D83 | Task8.8 default exact-five `d3081a8`/`86a180e` fresh review PASS `0/0/0` | closure `sha256:35d4…4571`；`frozen_inputs.py` byte-identical；它是唯一Task9 evidence baseline，但不授权runtime |
+| D84 | Task9 scope base采用linear docs chain与累计exact4 | `d3081a8→3645e2b→fix`逐步只允许active plan+root3，最终四文件必须全出现；fresh review前runtime仍未授权 |
 
 ## Current Blockers
 
 - Task8.8 exact `d3081a8`/`86a180e`、closure `sha256:35d4…4571`已独立reviewed；固定review report/package hashes `0ab4…32b8` / `d6ec…35a1`。
-- Current candidate tracked scope must equal root three；Task8.8 artifact/11 owners/runtime/tests/plan/spec/starter/benchmark zero diff；fresh Task9 scope review `0/0/0`前runtime停止。
+- Current fix commit scope exact active plan+root3；累计scope exact4且线性逐步受限；Task8.8 artifact/11 owners/runtime/tests/spec/review evidence/starter/benchmark zero diff；fresh review `0/0/0`前runtime停止。
 - Task9 starts from scratch；diagnostic patch/report are history only, never input/seed/authority。Task10 direct-parent semantics use future identities；Task10–15 remain blocked。
 - push、host/Home、Authority、Canary、Screen admission/permit、Screen40 均未授权、未执行。
 - Provider backend/epoch unavailable；只能设计 short-lived operator risk acceptance，不支持 freshness/identity claim。
@@ -167,10 +169,10 @@
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task8.8 complete-reviewed；Task9 docs-only scope-base candidate review pending；artifact digest `sha256:35d4eccc1553aa9ee59fdd339bb4ea4e7a0bd10512aedb1efd005d9488a74571`。
+- Current phase：Task8.8 complete-reviewed；Task9 `3645e2b` scope review FAIL `0/1/0`，exact-four scope-oracle fix candidate review pending；artifact digest `sha256:35d4…4571`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，仅书面 candidate。
 - Current authority：`Task8.8-complete-reviewed / Task9-scope-base-candidate / scope-review-pending / Task9-runtime+Task10+-external-blocked / model-calls-0`。
-- Next safe action：提交root-three-only scope base并强制停止；fresh exact-commit review `0/0/0`后直接启动Task9 local TDD。
+- Next safe action：提交exact-four cumulative scope fix并强制停止；fresh exact-commit review `0/0/0`后直接启动Task9 local TDD。
 
 ## Historical provenance
 
