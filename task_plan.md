@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-only`
-- Current gate：Tasks 1–3 complete-reviewed；Task 4 RED证明transaction owner路径漏出exact10，docs-only scope amendment review pending
-- Authorization：`Task4 runtime paused / only successor-plan+root3 scope repair / all external actions=0`
+- Lifecycle state：`implementation`
+- Current gate：Tasks 1–3 complete-reviewed；Task4 exact11 scope fix `9a6a3e3` fresh PASS `0/0/0`
+- Authorization：`Task4 local-only TDD resumed / external Task12–15 and all host-authority-model actions=0`
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：review exact-four docs scope repair；`0/0/0`后恢复已保存Task4 candidate并继续RED→GREEN
+- Next transition：精确恢复saved Task4 candidate，复核diff hash后继续8-transition/marker GREEN与三seam behavior tests
 
 ## Current design decisions
 
@@ -176,9 +176,9 @@
 
 ## Current Scope
 
-- In scope：successor plan + root3 exact-four Task4 scope repair；saved candidate remains paused and recoverable。
+- In scope：reviewed Task4 exact11 local TDD + ignored report；saved candidate may be restored exactly once。
 - Read-only inputs：reviewed successor `8322174f`、reviewed executable plan through `e5c9e13`、current Git/Authority/ledger/CLI caller graph。
-- Selected work：add existing Task3 owner `authority_deployment.py` to Task4 exact scope/commit command；keep cumulative exact8/9 unchanged。
+- Selected work：extend sole owner for seven continuation kinds/marker，complete3 seam behavior，run5 named+six modules+fresh review。
 - Out of scope：plan未列出的runtime/tests、tracked evidence、starter、benchmark、push、host/Home/real Authority/socket、sudo、Provider/API/model、Canary/Screen/Formal、M1/M2、DEP、probation、真实业务项目与production。
 
 ## Behavior Scenarios

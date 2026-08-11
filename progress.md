@@ -3,14 +3,14 @@
 ## Current Status
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`plan-only`
-- Current phase：Tasks 1–3 complete-reviewed；Task4 sole-owner path scope repair/review，runtime paused
+- Lifecycle state：`implementation`
+- Current phase：Tasks 1–3 complete-reviewed；Task4 scope fix `9a6a3e3` fresh PASS `0/0/0`，local TDD resumed
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`docs-repair-only / Task4-runtime-paused / all-external-actions=0`
+- Authorization：`reviewed Task4 exact11 local-source-only / all-external-actions=0`
 - Runtime/starter/benchmark changes：Task10 zero diff；evidence/root-state only
 - Provider/model calls：0
-- Next Action：commit/review exact-four Task4 scope repair；PASS后恢复saved candidate
+- Next Action：精确恢复saved candidate/hash复核→8-transition/marker/seam GREEN
 
 ## Round 2 fix state
 
@@ -150,17 +150,17 @@
 
 | item | value |
 |---|---|
-| Mode | plan-only |
-| Current operation | close Task4 exact-scope omission and independently rereview |
+| Mode | implementation-authorized |
+| Current operation | execute reviewed Task4 exact11 local TDD |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | Tasks 1–3 reviewed + Task4 valid RED exposing owner path omission；docs fix only |
-| Allowed write scope | not-needed |
+| Write authorization | task |
+| Authorization source | Task4 scope fix `9a6a3e3` fresh Spec/Plan PASS `0/0/0` |
+| Allowed write scope | reviewed Task4 exact11 production/tests + ignored SDD report |
 | Prohibited actions | paths outside reviewed ceiling、tracked evidence、starter、benchmark、Task9 artifacts、external-write、push、Host/Home/real Authority/socket、Provider/API/model、Canary/Screen/Formal |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
-当前仅授权docs scope repair；Task4 runtime与全部external动作暂停。
+当前仅授权Task4 reviewed local source；全部external动作保持blocked/0。
 
 ## Reviewer Start Authority
 
@@ -173,7 +173,7 @@
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after exact Task4 scope repair disposition |
+| Expires | consumed after Task4 scope repair disposition |
 
 ## Isolated Reviewer
 
@@ -181,7 +181,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task4 valid RED proved the sole transaction owner path was omitted from its exact scope |
+| Reason | Task4 valid RED required an independently reviewed exact-scope repair |
 | Authorization scope | task |
 | Authorization source | user umbrella + Task11 exact push authorization PASS `0/0` |
 | Start required | no |
@@ -202,15 +202,15 @@
 | Durable review summary | not-created |
 | Review focus | dual-ledger initial release、full v2 schema、Task13–15 v2 continuity、operator non-injection、crash/replay |
 | Secret handling | metadata-only |
-| Verdict | incomplete |
-| Disposition | deferred |
-| Fallback | keep saved candidate paused until exact docs review |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | none |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12 Task4 scope reviewer | task-authorized | exact docs repair pending | sole-owner path/exact11/cumulative8+9；main Codex disposition pending | incomplete | deferred | F182；runtime paused |
+| Task12 Task4 scope reviewer | task-authorized | exact `9a6a3e3` fresh/no-context | sole-owner path/exact11/cumulative8+9；main Codex accepts PASS and resumes local TDD | pass `0/0/0` | accepted | none；external blocked |
 
 ## Historical review summary
 

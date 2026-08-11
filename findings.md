@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P Tasks 1–3 complete-reviewed；Task4 exact-scope High docs repair/review中，runtime paused
-- Authority：仅successor plan+root3 docs repair；external Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
+- 当前状态：Task12P Tasks 1–3 complete-reviewed；Task4 scope fix `9a6a3e3` fresh PASS `0/0/0`，local TDD resumed
+- Authority：仅reviewed Task4 exact11 local source；external Task12–15、host/Authority/socket/sudo/model/Canary/Screen actions=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 
@@ -78,7 +78,7 @@
 | F179 | Frozen Task12 initial-release仅single-ledger/v1且无operator；v2 schema不绑定dual ledger，host packet缺失 | S0/S1 | deferred next phase / review FAIL `2/2/0` | successor实现atomic dual-ledger/v2+CLI后重新review/refreeze/Task9/10/11；当前external mutations=0 |
 | F180 | successor的link与dir-fsync状态曾重叠，crash linearization不唯一 | S1 | closed-reviewed `8322174f` / `0/0/0` | linked只证link+bytes；dir-fsynced是唯一durability点，其后consumed/Authority commit |
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
-| F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | docs scope repair / runtime paused | 5 named RED中8 transition均命中owner initial-release-only gate；Task4改为exact11并保持累计exact8 production/9 tests不变，fresh review后才恢复candidate |
+| F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
 
 ## Current Decisions
 
@@ -163,16 +163,16 @@
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task11 complete；Task12P Tasks 1–3 complete-reviewed；Task4 candidate已精确stash，等待scope repair review。
+- Task11 complete；Task12P Tasks 1–3 complete-reviewed；Task4 candidate授权精确恢复并继续local TDD。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：Task4 scope repair review；valid RED已证明sole owner路径缺失。
+- Current phase：Task4 exact11 local TDD；scope fix `9a6a3e3` fresh review `0/0/0`。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`docs-repair-only / Task4-runtime-paused / all-external-actions-0`。
-- Next safe action：review exact-four scope repair；PASS后恢复stash并继续Task4。
+- Current authority：`reviewed Task4 exact11 local-source-only / all-external-actions-0`。
+- Next safe action：精确恢复stash、复核hash、继续GREEN与task review。
 
 ## Historical provenance
 
