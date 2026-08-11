@@ -13,24 +13,26 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：Task12P final source `ff379c3` review FAIL `4/2/0`；three-interface docs amendment complete/review-pending
+- Current gate：three-interface amendment `d0d0b4f` review FAIL `1/1/0`；provenance amendment fix1 complete/review-pending
 - Authorization：`plan-only` / write authorization `none` / source fix、Task8.8、external actions blocked=0
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent amendment Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then one concentrated final-review TDD source fix wave
+- Next transition：fresh independent fix1 Spec/Plan/Quality PASS and C/H/M `0/0/0`；only then one concentrated final-review TDD source fix wave
 
 ## Current design decisions
 
 - Task12P Tasks 1–5 produced final source `ff379c3`, but fresh review remained Spec/Quality FAIL `4/2/0`; that verdict is
   non-authorizing. The follow-up design amendment closes only three missing interfaces while retaining exact8/9.
-- Task10/11 admission has four literal pushed-tree leaves with exact closed schemas, raw canonical bytes/digests,
-  PASS/zero-action values and commit/tree/parent/ancestry/cross-record relations; no worktree or manifest substitute.
+- Task10 admission has three literal pushed-tree leaves; Task11 has one literal review-tree leaf in a sole-parent
+  exact-one-record evidence child. The packet carries the executable pushed pair plus evidence-only review pair; later
+  root3 bookkeeping is separate/non-provenance. Exact schemas, canonical bytes/digests and cross-relations remain closed.
 - Source digest is the exact historical raw-Git-object algorithm; runtime digest is an independent literal 11-owner
   reconstruction plus exact eight-field Task9 and Task10 equality, never a trusted artifact copy.
-- Host binding is the exact fixed 23-field kernel-fact record. Client/service independently load the fixed approved
-  packet digest; service-side equality precedes any head mutation, with no caller/default/self-authorization path.
+- Host binding is the exact fixed 21-field stable record: socket path/mode/owner/group/peer pins enter its digest, while
+  freshly observed socket device/inode are per-request evidence only. Client/service independently load the fixed
+  approved packet digest; restart with stable pins needs no repacket and service-side equality precedes head mutation.
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -176,7 +178,8 @@
 ## Current Scope
 
 - In scope：exact5 docs-only provenance-interface amendment plus ignored amendment/final-fix briefs and report。
-- Read-only inputs：`ff379c3` source/tree、its fixed review verdict/package and pushed-tree Task9/10/11 schema blobs。
+- Read-only inputs：`ff379c3` source/tree、its fixed review verdict/package、pushed-tree Task9/10 schema blobs and the
+  separately committed Task11 review-tree schema blob。
 - Selected work：freeze the three interfaces and one mechanical Task 6 helper/order/RED-GREEN contract；fresh docs review pending。
 - Out of scope：runtime/tests/evidence/artifacts/starter/benchmark、Task8.8、push、host/Home/real Authority/socket、Provider/API/model/Canary/Screen and every external action。
 
@@ -267,10 +270,12 @@
   非 exact eight fields、baseline commit 不是 reviewed Task8.8 target、baseline commit/tree 或 closure/tree mismatch、
   含Task9自身 staged/tree/commit identity，Task10 未以第二实现重算/复验 baseline 并由 child evidence commit 绑定
   parent freeze commit/tree/closure，或 API/CLI/launcher/reflection 仍有 admission authority：停止。
-- Task12 packet 未从 pushed tree literal Task9/10/11 blobs 与 raw Git objects独立闭合source/runtime，或任一
-  schema/canonical/digest/PASS/zero-action/commit-tree-parent-ancestry/cross-record关系不成立：停止。
-- fixed host-binding 23-field pin不等于held-fd/socket kernel重建，repository/fixed-root/socket identity变化未拒绝，
-  或client/service approved packet pin缺失、漂移、fallback/self-authorize、未在head mutation前比较：停止。
+- Task12 packet 非 exact27、Task9/10未从pushed tree而Task11未从review tree读取、review commit非pushed的
+  sole-parent exact-one-record child、record tips不等pushed pair、把review/root3 child当runtime source，或任一
+  schema/canonical/digest/PASS/zero-action/commit-tree/ancestry/cross-record关系不成立：停止。
+- fixed host-binding非exact21或stable path/mode/owner/group/peer pin不闭合，socket device/inode进入pin/packet、
+  fresh per-request socket type/metadata/peer/replacement检查缺失，repository/fixed-root identity变化未拒绝，或
+  client/service approved packet pin缺失、漂移、fallback/self-authorize、未在head mutation前比较：停止。
 - Task 13/15 任一 earliest seam 未用固定 production verifier，或 ledger open/reserve/start/commit/recover/close/
   handoff 未提交 frozen
   external transaction 并推进 current Authority head：停止。

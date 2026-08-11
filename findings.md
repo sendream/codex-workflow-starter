@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：Task12P final source `ff379c3` review FAIL `4/2/0`；three-interface amendment complete/review-pending
+- 当前状态：three-interface amendment `d0d0b4f` review FAIL `1/1/0`；provenance fix1 complete/review-pending
 - Authority：`plan-only` / write authorization `none`；source fix、Task8.8、external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -74,7 +74,9 @@
 | F181 | first executable plan无fixed-root真实三seam、合法fake publish路径，且P05可直接GREEN/事后补RED | S1 | closed in plan fix2 `e5c9e13` / fresh review `0/0/0` | pinned provider+authorize→issue→sealed return→reserve caller stack；private capability wrappers；P05 exact response RED且禁止post-hoc替代 |
 | F182 | Task4要求扩展Task3 sole dual-ledger owner，却从exact10漏掉其定义路径`authority_deployment.py` | S1 | closed in scope fix `9a6a3e3` / fresh review `0/0/0` | Task4 exact11含owner且累计exact8 production/9 tests不变；saved candidate只在机械hash复核后恢复 |
 | F183 | Task4 continuation journal在commit后才创建；simplified marker掩盖prepare core要求真实post-prepare marker digest的循环 | S1 | closed-reviewed `97a7237` / `0/0/0` | preprepare journal；candidate-last；状态/bitmap单调且pre-candidate drift fail closed；core null projection+exact v1 marker；累计exact8/9不变 |
-| F184 | final source review证明packet provenance仍缺Task10/11 exact leaves、raw source/runtime重建和fresh host/service pin唯一接口 | S0/S1 | design amendment complete/review-pending | design 3.3.1–3.3.3 + plan Task6；`ff379c3` verdict `4/2/0` non-authorizing；fresh docs `0/0/0`前source fix/Task8.8/external blocked |
+| F184 | final source review证明packet provenance仍缺Task10/11 exact leaves、raw source/runtime重建和fresh host/service pin唯一接口 | S0/S1 | initial amendment `d0d0b4f` reviewed FAIL `1/1/0`; fix1 complete/review-pending | design 3.3.1–3.3.3 + plan Task6；`ff379c3` verdict `4/2/0` non-authorizing；fresh fix1 docs `0/0/0`前source fix/Task8.8/external blocked |
+| F185 | Task11 review record被要求存在于其所review的pushed tree，形成Git self-reference | S0 | fixed in docs fix1/review-pending | packet新增review commit/tree；record只从sole-parent exact-one-record evidence child读取；record tips仍为pushed pair；root3 child separate/non-provenance |
+| F186 | host digest绑定live socket device/inode，而安装packet pin需restart并替换inode，形成repacket/restart cycle | S1 | fixed in docs fix1/review-pending | host exact21只pin stable path/mode/owner/group/peer；device/inode仅fresh per-request evidence；within-request replacement reject，stable restart无需repacket |
 
 ## Current Decisions
 
@@ -157,21 +159,22 @@
 | D89 | 接受Task11 remote `bab4d8f` PASS并采纳Task12 readiness FAIL `2/2/0` | Task12–15后置successor；禁止在frozen source上调用single-ledger/v1 Authority路径 |
 | D90 | 接受F183 docs `a3f0ac3` fresh Spec/Plan PASS `0/0/0` | 仅授权恢复saved RED并在Task4 exact13完成local TDD；external仍blocked/0 |
 | D91/f2 | Task5 closure complete/review-pending; source0/0/0(2 sentinels)→8.8→9/10→11→full0→external | pre-refreeze 871/1F+1E/s2 parser accepted; Task12–15/external blocked |
-| D92 | 三接口采用literal pushed-tree leaves + raw Git rebuild + fixed host/pin，active plan固定helper/order/现有method RED-GREEN | 移除worktree、artifact-copy、caller/default/self-authorize歧义；不扩exact8/9 |
+| D92 | 三接口采用literal Git-tree leaves + raw Git rebuild + fixed host/pin，active plan固定helper/order/现有method RED-GREEN | Task10来自pushed tree；D93进一步纠正Task11与socket生命周期；不扩exact8/9 |
+| D93 | Task11 record使用sole-parent exact-one-path evidence child；host exact21只pin stable socket facts | 消除Git fixed point与restart/inode cycle；pushed pair继续唯一runtime source，review pair仅证据，root3另行bookkeeping |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task12P final source review FAIL `4/2/0`；interface amendment review-pending；source fix/Task8.8均未授权。
+- Task12P interface amendment review FAIL `1/1/0`；fix1 complete/review-pending；source fix/Task8.8均未授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260809-stage-d-e4-screen-shadow`
-- Current phase：three-interface docs amendment complete/review-pending。
+- Current phase：provenance amendment fix1 complete/review-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
 - Current authority：`plan-only` / write authorization `none` / external=0。
-- Next safe action：fresh independent amendment review；Spec/Plan/Quality PASS且C/H/M=`0/0/0`后才可执行concentrated source fix。
+- Next safe action：fresh independent fix1 review；Spec/Plan/Quality PASS且C/H/M=`0/0/0`后才可执行concentrated source fix。
 
 ## Historical provenance
 

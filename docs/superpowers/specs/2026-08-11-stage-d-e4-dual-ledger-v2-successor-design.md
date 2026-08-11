@@ -161,7 +161,9 @@ schema_version
 self_digest
 source_digest
 task10_binding_digest
+task11_review_commit_oid
 task11_review_digest
+task11_review_tree_oid
 task9_canary_header_file_digest
 task9_screen_header_file_digest
 task9_screen_schedule_file_digest
@@ -170,8 +172,9 @@ task9_source_freeze_file_digest
 
 Exact identity is `record_type=stage_d_e4_task12_release_packet_v1`, `schema_version=1`. `repository_uid`,
 `repository_gid`, `expected_authority_peer_uid`, `expected_authority_peer_gid` and `lock_before_revision` are exact
-non-negative integers; the two commit/tree pairs are lowercase 40-hex Git OIDs; `approved_fixed_root` and
-`authority_socket_path` are normalized absolute UTF-8 paths without `..`; every `*_digest` is exact
+non-negative integers; `approved_fixed_root` and
+`authority_socket_path` are normalized absolute UTF-8 paths without `..`; all three commit/tree pairs are lowercase
+40-hex Git OIDs; every `*_digest` is exact
 `sha256:` plus 64 lowercase hex. Unknown/missing fields, bool-as-int, float, subclass, non-NFC string and noncanonical
 JSON are rejected. `self_digest` equals SHA-256 of canonical JSON after removing only `self_digest`.
 
@@ -182,14 +185,17 @@ expected facts only. Production independently validates the Git/evidence leaves 
 host/pin facts in section 3.3.3 before any Authority or downstream call. The packet's `approved_fixed_root` must equal
 the sole public `fixed_root` argument byte-for-byte after normalization.
 
-Packet lifecycle is non-circular: after the exact Task11 remote source/review exists, a local read-only builder emits
-canonical packet bytes into an owner-controlled staging directory outside the Git checkout. A fresh independent packet
-review fixes those bytes and `self_digest`. The later, separately authorized Task12 host action atomically installs only
-those reviewed bytes at `<approved_fixed_root>/task12-release-packet.json`, independently installs the same digest in
-the different-UID Authority configuration, and installs the same normalized `approved_fixed_root` at the fixed root pin
-before invoking the fixed CLI. The deployed source checkout stays at
-`pushed_commit_oid/pushed_tree_oid`; installing the sidecar does not create a source commit or alter Git identity.
-Any tracked post-action receipt is output evidence only and is never an admission input.
+Packet lifecycle is non-circular: build/review/push the exact source pair; independently review that remote source; then
+commit exactly the one tracked Task11 remote-review record as a sole-parent evidence child of the pushed commit. Optional
+root3 bookkeeping is a separate later docs-only child and is never packet provenance. Only after that separation may a
+local read-only builder emit canonical packet bytes containing both the executable pushed pair and evidence-only Task11
+review pair into an owner-controlled staging directory outside the Git checkout. A fresh independent packet review fixes
+those bytes and `self_digest`. The later, separately authorized Task12 host action atomically installs only those reviewed
+bytes at `<approved_fixed_root>/task12-release-packet.json`, independently installs the same digest in the different-UID
+Authority configuration, and installs the same normalized `approved_fixed_root` at the fixed root pin before invoking
+the fixed CLI. The deployed source checkout stays at `pushed_commit_oid/pushed_tree_oid`; the review pair and any later
+bookkeeping commit are not executed. Installing the sidecar does not create a source commit or alter Git identity. Any
+tracked post-action receipt is output evidence only and is never an admission input.
 
 The packet relationships are closed rather than merely well-typed. A field that is internally self-consistent but not
 equal to an independently reconstructed fact below is rejected.
@@ -246,8 +252,13 @@ verdict`. Its raw blob is canonical and `digest` is canonical SHA-256 after remo
 `external_actions_performed=false`. Its freeze/baseline/selector/post-switch/binding/Test Receipt values equal the
 binding and clean-source evidence; `source_manifest_digest` equals the clean-source evidence `digest`.
 
-`task11_review_digest` has one source, raw pushed-tree blob
-`docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json:digest`. The exact
+`task11_review_digest` has one source, the raw blob
+`docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json:digest` read only from
+`task11_review_tree_oid`, never from `pushed_tree_oid` or the worktree. Production first requires
+`task11_review_commit_oid^{tree}=task11_review_tree_oid`, exactly one review-commit parent equal to
+`pushed_commit_oid`, and `pushed_commit_oid^{tree}=pushed_tree_oid`. The parent-to-review diff must contain exactly that
+one added record path and no other changed path; source, runtime, prior evidence, artifacts, root3, starter-pack and
+benchmark drift all reject. The exact
 `stage_d_e4_remote_source_review_v1`, version 1, has only:
 
 ```text
@@ -289,11 +300,12 @@ verdict
 The raw record is canonical and `digest` is canonical SHA-256 after removing only `digest`. It requires `verdict=PASS`,
 `unresolved=[]`, critical/important `0/0`, `fast_forward=true`, `force_push=false`, `remote_clone_verified=true`, and
 `push_performed=true`; authority/Canary/host/model/provider/Screen actions are all zero. `remote_tip_oid/tree` and
-`local_review_commit_oid/tree` equal the packet pushed pair. Its evidence pair equals the Task10 clean-source review
+`local_review_commit_oid/tree` equal the packet pushed pair, never the Task11 review pair. Its evidence pair equals the Task10 clean-source review
 pair, and its freeze pair equals the Task10 binding/review and packet freeze pair. Task8.8/selector/post-switch closure
 relations are validated from the Task10 records and section 3.3.2 runtime gate, not inferred as absent Task11 fields.
 The evidence commit has exactly one parent, the freeze commit; the evidence commit is an ancestor of the pushed commit;
-and every named commit resolves to its named tree. `allowed_object_manifest_digest` remains integrity-bound by this
+and every named commit resolves to its named tree. The Task11 review pair is evidence-only; runtime state
+`runtime_commit` remains exactly `pushed_commit_oid`. `allowed_object_manifest_digest` remains integrity-bound by this
 reviewed Task11 record but is not a separately recomputed packet-admission leaf; section 3.3.2 raw reconstruction is the
 independent admission evidence.
 
@@ -357,9 +369,7 @@ at most 16 KiB, has no BOM or trailing LF, has matching open-time `lstat`/`fstat
 equal canonical JSON. Identity is `record_type=stage_d_e4_task12_host_binding_v1`, `schema_version=1`, with only:
 
 ```text
-authority_socket_device_id
 authority_socket_group_id
-authority_socket_inode
 authority_socket_mode
 authority_socket_owner_id
 authority_socket_path
@@ -382,22 +392,26 @@ schema_version
 self_digest
 ```
 
-Every numeric field is an exact built-in non-negative integer; device/inode values are positive; paths are absolute,
+Every numeric field is an exact built-in non-negative integer; repository/fixed-root device/inode values are positive; paths are absolute,
 normalized NFC UTF-8 without `..`; modes are `stat.S_IMODE(st_mode)`. Repository/fixed-root are real non-symlink
 directories, the repository rejects group/world write, fixed-root mode is exact `448` (`0700`), and the Authority path
 is a real non-symlink Unix socket with exact mode `432` (`0660`). Unknown/missing fields, bool-as-int, float, subclass,
 or noncanonical JSON reject. `self_digest` is canonical SHA-256 after removing only `self_digest`.
 
-Before any Authority operation, production safely opens and holds no-follow repository and fixed-root directory fds,
-freshly obtains the socket path's `lstat`, and reconstructs the host record from those kernel facts. Repository path is
+Before any Authority operation, production safely opens and holds no-follow repository and fixed-root directory fds and
+reconstructs the exact 21-field host record from their kernel facts plus the stable socket path/mode/owner/group and peer
+pins. Repository path is
 the code-derived repository root and owner/group equal packet repository UID/GID. Fixed-root path equals packet
 `approved_fixed_root` and `configured_e4_fixed_root()`, with the same owner/group pair. Socket path equals packet and
 rebuilt Authority-contract paths; socket owner/group equal fixed service-UID/socket-access-GID pins. Expected peer
 UID/GID equal packet, host record, service pins and rebuilt contract. Packet `host_binding_digest`, pinned
 `self_digest`, and reconstructed-record digest are identical. Re-`fstat` repository/fixed-root after Git validation and
 immediately before the first Authority call; retain the same fixed-root fd and recheck it at every transaction boundary.
-Recheck socket metadata before every request, and require actual Unix `SO_PEERCRED` in `ExternalCompletionAuthority` on
-every connection. Checkout replacement or socket restart invalidates the packet and requires a new packet review.
+Freshly `lstat` the socket before every request and require exact Unix-socket type/path/mode/owner/group; record its
+device/inode only in runtime/output evidence, never in the host digest or packet admission. Recheck that same request's
+metadata for replacement drift and require actual Unix `SO_PEERCRED` in `ExternalCompletionAuthority` on every
+connection. Checkout or fixed-root replacement invalidates the packet. Within-request socket replacement rejects, while
+an ordinary service restart with unchanged stable pins does not require a new host binding or packet review.
 
 The approved packet digest has one fixed path,
 `/etc/ghb-stage-d/completion-authority.task12-packet-digest`, under the same immutable-pin rules. Its bytes are exactly
@@ -1131,9 +1145,10 @@ owner-controlled roots.
 3. Implement the successor locally; require fresh implementation review `0/0/0`.
 4. Rebuild Task8.8 from the reviewed successor tree, including every changed protocol owner.
 5. Rebuild Task9 freezes/selectors and Task10 clean-source evidence from the new baseline.
-6. Push the newly reviewed source exactly once under a fresh Task11 authorization and remote review.
-7. Build a non-secret exact Task12 packet outside the Git checkout from the reviewed remote source and read-only host
-   facts; require fresh packet review and fix its bytes/digest.
+6. Push the newly reviewed source exactly once under a fresh Task11 authorization and remote review; commit exactly the
+   one remote-review record as its sole-parent evidence child. Any root3 bookkeeping is a separate later child.
+7. Build a non-secret exact Task12 packet outside the Git checkout from the executable pushed pair, evidence-child review
+   pair and stable read-only host facts; require fresh packet review and fix its bytes/digest.
 8. Under a separate Task12 external-action authorization, install those exact bytes at the fixed-root sidecar and the
    same digest in different-UID Authority configuration, verify both without changing the reviewed source tree, then
    invoke the exact initial release.

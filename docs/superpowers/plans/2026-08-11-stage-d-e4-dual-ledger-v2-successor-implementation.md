@@ -31,7 +31,8 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
   `verify_current_e4_external_execution_anchor(*, fixed_root: Path) -> dict[str, object]`; neither accepts a packet,
   artifact path, Authority, UID/GID, head, token, digest, callback, verifier, mode, recovery hint or `test_only`.
 - The Task12 packet exists only at descriptor-relative `<fixed_root>/task12-release-packet.json`, mode `0600`, regular
-  single-link, expected repository owner/group. Its exact 25 fields, including reviewed `authority_contract_digest`, and all canonical/type/cross-binding rules are
+  single-link, expected repository owner/group. Its exact 27 fields, including reviewed `authority_contract_digest` and
+  the evidence-only Task11 review commit/tree pair, and all canonical/type/cross-binding rules are
   section 3.3 of the design; `runtime_commit` is absent and runtime v2 must equal packet `pushed_commit_oid`.
 - Exact `configured_e4_fixed_root() -> Path` accepts no arguments and reads only the safely pinned
   `/etc/ghb-stage-d/e4-fixed-root`; environment, cwd, packet, permit and ordinary caller values cannot select it. The
@@ -39,8 +40,9 @@ descriptor-relative files, `flock`, full-write/fsync/hard-link/rename recovery, 
   `_TestCompletionAuthority`, `_configured_e4_fixed_root_for_test(...)`, exact UTC where needed and literal
   `allow_test_seam is True`; none is exported.
 - The four Task9 inputs are the exact tracked paths in design section 3.1. No caller or packet may replace those paths.
-- Packet provenance uses only the pushed-tree Task9/10/11 blobs, raw Git objects and fixed host pins in design sections
-  3.3.1–3.3.3. Worktree bytes, caller paths/digests, implicit defaults and self-authorizing packet fallbacks are forbidden.
+- Packet provenance uses the pushed-tree Task9/10 blobs, the evidence-child review-tree Task11 blob, raw Git objects and
+  fixed stable host pins in design sections 3.3.1–3.3.3. Worktree bytes, caller paths/digests, optional later root3
+  bookkeeping, implicit defaults and self-authorizing packet fallbacks are forbidden.
 - `/etc/ghb-stage-d/e4-task12-host-binding.json` and
   `/etc/ghb-stage-d/completion-authority.task12-packet-digest` are the only production configuration paths for their
   records. Private tests carry canonical host-binding bytes and the approved packet digest only through exact
@@ -1355,13 +1357,17 @@ blocked.
   These helpers use only the local object database with replacement/lazy-fetch/config influence disabled, parse
   NUL-delimited object metadata, validate exact object type/mode/path, and never read the worktree.
 - Add `_validate_task10_evidence(*, pushed_tree_oid: str) -> dict[str, object]` and
-  `_validate_task11_review(*, pushed_tree_oid: str, task10: Mapping[str, object], pushed_commit_oid: str) -> dict[str, object]`.
-  They read only the four literal design-section 3.3.1 paths, enforce their exact closed schemas/raw canonical bytes/
-  top-level digests and all actual commit/tree/parent/ancestry/cross-record relations, and return only validated values
+  `_validate_task11_review(*, task11_review_commit_oid: str, task11_review_tree_oid: str,
+  pushed_commit_oid: str, pushed_tree_oid: str, task10: Mapping[str, object]) -> dict[str, object]`.
+  Task10 reads only its three literal pushed-tree paths. Task11 reads its one literal record only from the review tree;
+  it resolves both packet pairs, requires the review commit's sole parent to be the pushed commit, and requires the
+  parent-to-review changed-path set to be exactly that one added record. They enforce the exact closed schemas/raw
+  canonical bytes/top-level digests and all actual ancestry/cross-record relations, returning only validated values
   needed downstream. Task10 clean checkout is exact detached/status-clean true and local-branch/remote counts zero;
-  Task11 requires `push_performed=true`, binds only its actual freeze/evidence/pushed fields, and does not invent
-  Task8.8/selector/post-switch fields. They do not treat `allowed_object_manifest_digest` as a separately recomputed
-  admission leaf.
+  Task11 requires `push_performed=true`, requires its remote/local record tips to equal the pushed pair, binds only its
+  actual freeze/evidence/pushed fields, and does not invent Task8.8/selector/post-switch fields. The review pair is
+  evidence-only, never a source/runtime identity; optional later root3 bookkeeping is not provenance. They do not treat
+  `allowed_object_manifest_digest` as a separately recomputed admission leaf.
 - Add `_task12_source_digest_from_tree(*, pushed_tree_oid: str) -> str` implementing the exact segment exclusion,
   mode/type/path ordering and `path\0blob-sha256\0` algorithm in design section 3.3.2, and
   `_task12_runtime_digest_from_tree(*, pushed_tree_oid: str, task10: Mapping[str, object]) -> str` rebuilding the literal
@@ -1371,8 +1377,12 @@ blocked.
   `_validate_task12_host_binding(*, canonical_bytes: bytes) -> dict[str, object]`, and
   `_rebuild_task12_host_binding(*, repository_fd: int, fixed_root_fd: int, socket_path: Path,
   pins: Mapping[str, object]) -> dict[str, object]`. Production loads only the fixed 16 KiB host-binding path; the private
-  `_TestCompletionAuthority` carries canonical in-memory bytes. The rebuilt record uses fresh fd/socket kernel facts and
-  must be byte/digest/cross-field equal to the pin and packet before any Authority call.
+  `_TestCompletionAuthority` carries canonical in-memory bytes. The rebuilt exact 21-field record uses held-fd kernel
+  facts plus stable socket path/mode/owner/group and peer pins; it contains no socket device/inode and must be byte/digest/
+  cross-field equal to the pin and packet before any Authority call. Add
+  `_validate_authority_socket_for_request(*, socket_path: Path, pins: Mapping[str, object]) -> dict[str, int]`; every
+  request freshly verifies type/path/mode/owner/group, returns device/inode only as runtime evidence, rechecks that same
+  identity for within-request replacement and then validates the connected peer with real `SO_PEERCRED`.
 - In `generation_termination.py`, add fixed `_DEFAULT_AUTHORITY_TASK12_PACKET_DIGEST` and exact
   `_read_approved_task12_packet_digest() -> str`. `get_completion_authority()` reads it independently and constructs
   `ExternalCompletionAuthority(..., approved_task12_packet_digest=...)`; every `_request` revalidates socket metadata and
@@ -1390,13 +1400,15 @@ Within the existing four named methods, build one complete valid baseline from r
 canonical Task9/10/11 blobs, canonical host-binding bytes/kernel facts and one explicit private approved packet digest.
 Then add subtests that mutate exactly one leaf for:
 
-1. each Task10/Task11 unknown/missing/type/canonical/digest/verdict/action/identity/parent/ancestry/cross-record relation;
+1. each Task10/Task11 unknown/missing/extra/type/canonical/digest/verdict/action/identity/ancestry/cross-record relation,
+   including review tree, sole parent, exact-one changed path and remote/local record-tip mutations;
 2. source tree path encoding, exact-segment exclusion, duplicate/illegal path, mode/type, blob payload and empty closure;
 3. Task9 eight-field schema, literal owner order, owner mode/size/hash, four file relations, Task8.8/selector relations,
    rebuilt closure and Task10/packet runtime-digest equality;
-4. host pin path/owner/group/mode/link/BOM/LF/size/schema/type/self-digest and every path/UID/GID/device/inode/mode/kernel
-   cross-equality, including repository replacement, fixed-root replacement and socket restart;
-5. missing/different/restarted service/client packet pins, and e4 current/prepare/commit/reservation/append attempts whose
+4. exact 21-field host pin path/owner/group/mode/link/BOM/LF/size/schema/type/self-digest and every stable
+   path/UID/GID/mode/kernel cross-equality, including missing/extra/type cases, repository/fixed-root replacement, an
+   ordinary service restart with unchanged stable pins, and within-request socket replacement/device/inode drift;
+5. missing/different service/client packet pins, restart retention, and e4 current/prepare/commit/reservation/append attempts whose
    core digest differs from the service-side pin.
 
 Every rejection asserts the exact admission phase/message and real private fake counters: Authority current/prepare/
@@ -1425,10 +1437,13 @@ Implement the helpers above and make `_validate_task12_release_inputs` the sole 
 
 1. retain the safely opened repository/fixed-root descriptors and validate the canonical packet/sidecar;
 2. load and validate fixed host-binding bytes plus the independently configured client approved-packet digest;
-3. resolve every named commit/tree and exact ancestry/parent relation;
-4. read/validate Task9/10/11 only from `pushed_tree_oid` and close all evidence cross-relations;
+3. resolve every named commit/tree, require the review commit's sole parent/exact-one record-path diff from the pushed
+   commit, and reject any optional bookkeeping commit as provenance;
+4. read/validate Task9/10 only from `pushed_tree_oid`, Task11 only from `task11_review_tree_oid`, and close all evidence
+   cross-relations including pushed record tips;
 5. independently rebuild `source_digest` and the 11-owner `runtime_digest` from raw objects;
-6. rebuild `AuthorityDeploymentContract` from real fixed pins and reconstruct the host record from held-fd/socket facts;
+6. rebuild `AuthorityDeploymentContract` from real fixed pins and reconstruct the 21-field host record from held-fd and
+   stable socket facts; keep fresh socket device/inode only as per-request runtime evidence;
 7. compare every packet digest/path/UID/GID/tree/evidence/host/contract field, re-`fstat` repository/fixed-root, then and
    only then obtain the concrete Authority;
 8. before every request recheck socket metadata/peer credentials and fixed-root identity; the service independently
@@ -1479,7 +1494,7 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
 ## Final Self-Review Checklist
 
 - [ ] Every design section 3–7 requirement maps to Tasks 1–4 and a named test.
-- [ ] Packet has exact 25 fields; v2/core/business/candidate/journal/result/verification counts are
+- [ ] Packet has exact 27 fields; v2/core/business/candidate/journal/result/verification counts are
   `46/19/30/49/15/17/18`; Authority prepare/prepared/commit counts are `19/20/22`.
 - [ ] All nine transition rows are tested, including initial release plus eight continuation operations.
 - [ ] Marker link, directory fsync, consumed and Authority commit are four distinct ordered states.

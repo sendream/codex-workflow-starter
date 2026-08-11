@@ -2155,13 +2155,17 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 **GREEN**
 
-仅在用户明确授权后 push exact reviewed commits；远端 reviewer 校验对象可达、diff scope 和 digest，记录
-非机密结果。不得顺便部署。
+仅在用户明确授权后 push exact reviewed commits；远端 reviewer 校验对象可达、diff scope 和 digest。随后以
+pushed commit 为 sole parent 提交 exact one tracked
+`docs/evidence/20260811-ghb-stage-d-e4-remote-source-review.json`，且 parent-to-child changed paths 必须只含该新增
+record。record 的 remote/local tips 仍等于 pushed commit/tree，不得写 review child 自身 identity。任何 root3
+bookkeeping 必须是另一个更晚的 docs-only child，且不得进入 packet provenance。不得顺便部署。
 
 **Commands**
 
 授权前只运行 read-only remote/ref/status checks；授权后使用 explicit remote/ref 的 non-force push，随后
-验证远端 exact OID 和 review record。命令必须在执行前写入 operator packet。
+验证远端 exact OID；远端 review PASS 后创建上述 exact-one evidence child，并机械验证 child tree、sole parent、
+exact-one record path 和 record tips。命令必须在执行前写入 operator packet。
 
 **Commit**
 
@@ -2169,7 +2173,8 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 **Review gate**
 
-远端源码 review PASS 且 exact pushed OID 与 freeze/evidence 绑定；否则不进入 host。
+远端源码 review PASS，exact pushed OID 与 freeze/evidence 绑定，且 sole-parent exact-one record child 闭合；
+否则不进入 packet。后续 root3 child 仅作 bookkeeping。
 
 **Allowed external actions**
 
@@ -2177,7 +2182,8 @@ evidence commit、allowed objects，并拒绝其他提交或 force push。
 
 **Stop conditions**
 
-无授权、remote/ref/OID 不同、需 force、远端多余对象或 review 未通过。
+无授权、remote/ref/OID 不同、需 force、远端多余对象、review 未通过、review child 非 sole-parent/exact-one
+record path、record tips 指向 child、或把 root3 bookkeeping 当 packet provenance。
 
 ## Task 12P：successor dual-ledger/v2 pre-freeze closure
 
@@ -2191,8 +2197,9 @@ identities remain historical/non-authorizing after this task changes any protoco
 - exact non-injectable `publish_e4_initial_release(*, fixed_root)` and
   `verify_current_e4_external_execution_anchor(*, fixed_root)`;
 - fixed-root `0600` sidecar, Authority-pinned Task12 packet; exact packet/root/core/candidate/journal/result schemas;
-- exact no-argument `/etc/ghb-stage-d/e4-fixed-root` provider, 25-field packet including reviewed Authority-contract
-  digest, and capability-guarded private publish/verify/seam wrappers without process-global Authority installation;
+- exact no-argument `/etc/ghb-stage-d/e4-fixed-root` provider, 27-field packet including reviewed Authority-contract
+  digest plus evidence-only Task11 review pair, exact 21-field stable host binding, and capability-guarded private
+  publish/verify/seam wrappers without process-global Authority installation;
 - one dual-ledger Authority prepare/commit grammar, persisted committed after-image and full 46-field active-state v2
   with independent Canary/Screen conservative counts;
 - the eight-operation transition matrix preserving full v2 through first/bound reserve, start, commit, recover,

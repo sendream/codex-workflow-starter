@@ -18,7 +18,10 @@ publisher/verifier names, pseudo-v2 and frozen-interface wording in this documen
 independent `0/0/0` review. Until then the stricter STOP interpretation applies and neither document authorizes runtime
 or external action. Earlier source/evidence identities are historical/non-authorizing for the rebuilt chain.
 
-The successor amendment is load-bearing: Task12 packet has exact 25 fields including `authority_contract_digest`;
+The successor amendment is load-bearing: Task12 packet has exact 27 fields including `authority_contract_digest` and
+the evidence-only Task11 review commit/tree pair; Task11 reads its record only from that sole-parent exact-one-path
+evidence child, never from the pushed source tree or a later root3 bookkeeping child. Its exact 21-field host binding
+pins stable socket path/mode/owner/group/peer identities, while fresh socket device/inode remain per-request evidence;
 production runtime obtains the sole fixed root from safely pinned `/etc/ghb-stage-d/e4-fixed-root`, never from packet,
 permit, environment or ordinary caller; the real first-reservation caller stack is
 `authorize_e4_first_reservation` → `issue_e4_first_reservation_permit` → return the exact sealed permit →
