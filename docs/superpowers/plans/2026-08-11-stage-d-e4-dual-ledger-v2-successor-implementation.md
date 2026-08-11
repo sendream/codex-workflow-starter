@@ -104,11 +104,11 @@ tools/ghb_phase1b/tests/test_egress_guard.py
 
 `test_task12_initial_release.py` and `test_authorization.py` are created; the other eight modules are existing tests.
 `test_egress_guard.py` is scope-added only for existing
-`test_host_guard_enforces_total_bytes_across_connections`; no other method in it and no new `test_*` method is allowed. The final
-tracked docs step may modify only `task_plan.md`, `findings.md` and `progress.md`. From
-`TASK12P_PLAN_BASE_COMMIT`, the reviewed F183 successor implementation plan and successor design amendment are the only
-permitted protected-path delta. From `TASK12P_SCOPE_BASE_COMMIT` through the Task5 final source, every plan, spec,
-evidence, starter-pack and benchmark path must be byte-identical.
+`test_host_guard_enforces_total_bytes_across_connections`; no other method in it and no new `test_*` method is allowed.
+From `TASK12P_PLAN_BASE_COMMIT`, the permitted cumulative protocol-doc delta is exact four reviewed parent/successor
+plan/spec paths. Every commit from fixed historical `TASK12P_SCOPE_BASE_COMMIT` through the reviewed
+`TASK12P_SOURCE_RESUME_BASE_COMMIT` is audited as a contiguous nonempty exact8/10/root3/four-doc subset. Only from the
+source-resume base through the final source must all plan/spec/evidence/starter/benchmark paths be byte-identical.
 
 ## Historical Intended P01–P08 Mapping
 
@@ -1242,6 +1242,8 @@ source_resume_tree = os.environ['TASK12P_SOURCE_RESUME_BASE_TREE']
 final_source = rev_parse(os.environ['TASK12P_FINAL_SOURCE_COMMIT'])
 assert plan_base == '80de1da468fd0015f689ef9d045c8e0a012ed98f'
 assert rev_parse(f'{plan_base}^{{tree}}') == '1af2e8a6cc7d27b70534ab3298ac6d3470f91517'
+assert scope_base == '5617a5d8504203c8fe8c7ddc01a3e91b86076a60'
+assert scope_tree == 'ee6d188c4f36e6ae65a635577cf265a1e23c8763'
 assert rev_parse(f'{scope_base}^{{tree}}') == scope_tree
 assert rev_parse(f'{source_resume_base}^{{tree}}') == source_resume_tree
 subprocess.run(['git', 'merge-base', '--is-ancestor', plan_base, scope_base], check=True)
@@ -1297,6 +1299,7 @@ for commit in commits:
     previous = commit
 assert previous == source_resume_base
 assert output('git', 'show', '-s', '--format=%P', final_source).split() == [source_resume_base]
+assert output('git', 'show', '-s', '--format=%s', final_source) == 'fix(stage-d): close Task12P final review findings'
 final_paths = set(output('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', final_source).splitlines())
 assert final_paths and final_paths <= production | tests | root, sorted(final_paths - (production | tests | root))
 for prefix in protected_prefixes:
@@ -1356,9 +1359,9 @@ Task9/10 and Task11 must then each rebuild/review before the required unfiltered
 This task is the one concentrated source/test fix wave governed by the ignored
 `task-5-final-review-fix-brief.md`. The final current-source review of `ff379c37904f7013bf7b6eafdc38147fcece42e7`
 remains Spec/Quality FAIL with C/H/M `4/2/0`; initial amendment `d0d0b4f` failed `1/1/0` and fix1 `ed8169c` failed
-`0/1/1`; fix2 `849db2c` then passed `0/0/0`. The retained full gate exposed audited scheduling race `B/0-0-1`, so source
-implementation is paused. Resume only after the egress-stabilization scope amendment receives fresh Spec/Plan/Quality
-PASS `0/0/0`. Task8.8 and every external action remain blocked.
+`0/1/1`; fix2 `849db2c` then passed `0/0/0`. Egress scope fix1 `f1c47ae` passed `0/0/0` and the remedial full restored
+the exact two-sentinel envelope. Source remains paused until the fixed-target source-resume ancestry oracle review is
+fresh Spec/Plan/Quality PASS `0/0/0`. Task8.8 and every external action remain blocked.
 
 **Files:**
 

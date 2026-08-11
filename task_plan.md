@@ -13,13 +13,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current gate：remedial full accepted exact `871 / 1F+1E / skip2`；source-resume ancestry oracle review-pending
+- Current gate：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending
 - Authorization：`plan-only` / write `none`；final-source diff read-only；source commit not yet authorized
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.8及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent source-resume oracle review；PASS `0/0/0` then final scope/root gates and source commit
+- Next transition：fresh independent source-resume fix1 review；PASS `0/0/0` then final scope/root gates and source commit
 
 ## Current design decisions
 

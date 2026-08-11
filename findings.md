@@ -4,7 +4,7 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260809-stage-d-e4-screen-shadow`
-- 当前状态：egress gate complete；source-resume ancestry oracle fix review-pending；source implementation paused
+- 当前状态：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source paused
 - Authority：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -78,7 +78,7 @@
 | F185 | pushed tree已有historical Task11 record，fix1误要求child新增该path | S1 | fixed-reviewed `849db2c` / `0/0/0` | sole-parent child只允许exact-one status M；both blobs/digests differ；拒绝A/D/R/C/type/mode/unchanged/extra/parent admission |
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 | F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
-| F188 | old oracle把`5617a5d`固定为final直父/zero-diff base，但reviewed链已延伸 | S1 | resume-oracle fix review-pending | 审计`5617a5d..SOURCE_RESUME_BASE`仅8/10/root3/four docs；final是其sole child且protected-zero |
+| F188 | old oracle的base/subject/global authority未完全闭合 | S1 | fix1 review-pending after `0/5/0` | 固定5617 commit/tree；审计到SOURCE_RESUME_BASE；final sole child+exact subject+protected-zero；current authority只认本review |
 
 ## Current Decisions
 

@@ -4,13 +4,13 @@
 
 - Active task id：`20260809-stage-d-e4-screen-shadow`
 - Lifecycle state：`implementation`
-- Current phase：remedial full accepted；source-resume ancestry oracle fix review-pending；source implementation paused
+- Current phase：source-resume oracle round0 FAIL `0/5/0`；fix1 review-pending；source implementation paused
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
 - Authorization：`plan-only` / write `none`；existing exact8/9 source diff read-only；Task8.8/external blocked=0
 - Protected non-doc path changes：zero
 - Provider/model calls：0
-- Next Action：fresh independent oracle review；PASS `0/0/0`后完成final scope/root gates和source commit
+- Next Action：fresh independent oracle fix1 review；PASS `0/0/0`后完成final scope/root gates和source commit
 
 ## Round 2 fix state
 
@@ -160,9 +160,9 @@
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Fix2 `849db2c` independently passed `0/0/0`, but the rejected full exposed an audited test-only scheduling race. The
-existing source diff remains read-only until this exact8/10 amendment receives fresh docs PASS `0/0/0`; Task8.8 and
-external actions remain blocked/0.
+Egress scope fix1 `f1c47ae` passed `0/0/0` and the remedial full restored exact `871 / 1F+1E / skip2`. The existing
+source diff remains read-only until this source-resume oracle fix receives fresh docs PASS `0/0/0`; Task8.8 and external
+actions remain blocked/0.
 
 ## Reviewer Start Authority
 
@@ -202,7 +202,7 @@ external actions remain blocked/0.
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | f1c direct parent、linear 5617..f1c audit、final exact8/10/root3、protected-zero from f1c |
+| Review focus | fixed 5617 base、linear audit to reviewed SOURCE_RESUME_BASE、final sole child/exact subject/8-10-root3/protected-zero |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
