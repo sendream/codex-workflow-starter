@@ -261,7 +261,7 @@ class CoordinatorTests(unittest.TestCase):
 
         self.assertIs(
             coordinator_module.run_screen,
-            coordinator_module.run_e4_downstream_candidate_v3,
+            coordinator_module.run_historical_e3_screen_locked_v1,
         )
 
     def test_historical_screen_runner_rejects_non_e3_before_any_effect(self) -> None:

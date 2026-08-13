@@ -194,7 +194,7 @@ class AuthorizationPacketTests(unittest.TestCase):
 
         self.assertIs(
             authorization.validate_authorization_packet,
-            authorization.validate_e4_authorization_packet_v2,
+            authorization.validate_historical_e3_authorization_packet_v1,
         )
 
     def test_historical_packet_validator_ignores_live_and_public_route_aliases(self) -> None:

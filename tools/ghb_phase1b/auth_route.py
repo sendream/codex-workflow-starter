@@ -18,9 +18,9 @@ from .generation_contract import E3_SOL_HIGH_GENERATION
 _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v2"
 _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID = "stage-d-chatgpt-route-v2"
 _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
-AUTH_ROUTE_RECORD_TYPE = _DORMANT_E4_AUTH_ROUTE_RECORD_TYPE
-AUTH_ROUTE_CONTRACT_ID = _DORMANT_E4_AUTH_ROUTE_CONTRACT_ID
-AUTH_ROUTE_EXPERIMENT_GENERATION = _DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION
+AUTH_ROUTE_RECORD_TYPE = "stage_d_auth_egress_route_contract_v1"
+AUTH_ROUTE_CONTRACT_ID = "stage-d-chatgpt-route-v1"
+AUTH_ROUTE_EXPERIMENT_GENERATION = "ghb-stage-d-g10-gpt-5p6-sol-high-e3"
 
 _ERROR_MESSAGE = "Stage D auth route contract is invalid"
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -243,8 +243,8 @@ def build_e4_auth_route_contract_v2(
 
 # Task9 moves only these public selectors. Historical callers bind the exact
 # symbols above and therefore remain e3/v1 generation-closed.
-build_auth_route_contract = build_e4_auth_route_contract_v2
-validate_auth_route_contract = validate_e4_auth_route_contract_v2
+build_auth_route_contract = build_historical_e3_auth_route_contract_v1
+validate_auth_route_contract = validate_historical_e3_auth_route_contract_v1
 
 
 __all__ = [

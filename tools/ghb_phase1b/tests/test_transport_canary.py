@@ -604,8 +604,8 @@ class TransportCanaryTests(unittest.TestCase):
         current = transport_canary_module.run_transport_canary
         e4 = transport_canary_module.run_e4_transport_canary_v3
 
-        self.assertIs(current, e4)
-        self.assertIsNot(current, historical)
+        self.assertIs(current, historical)
+        self.assertIsNot(current, e4)
         self.assertEqual(
             tuple(inspect.signature(historical).parameters),
             ("adapter", "permit", "root", "experiment_generation", "source_root"),

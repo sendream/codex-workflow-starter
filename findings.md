@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260813-stage-d-e4-preswitch-restoration`
-- 当前状态：written spec reviewed `0/0/0`；plan first review FAIL `0/3/2`；fix round1 complete/review-pending
-- Authority：`plan-only` / write `none`；implementation/Task8.8/external blocked=0
+- 当前状态：spec/plan reviewed `0/0/0`；Task1 final-review-fix1 candidate complete；fresh final scoped rereview-pending
+- Authority：read-only Task1 final rereview / write `none`；Task1 implementation/exact19 commit authority consumed；Task8.8/Task9/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
@@ -79,9 +79,9 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 | F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
 | F188 | old oracle的base/subject/global authority未完全闭合 | S1 | closed-reviewed `9c09a5d` / `0/0/0` | 固定5617；线性审计；final sole child+exact subject+protected-zero；正例与3反例PASS |
-| F189 | current e4 tree若直接refreeze为Task8.8，Task9 exact four selector changes会`before==after`；历史whole-blob恢复又会删除Task12P后增安全代码和6个tests | S0/S1 | spec closed-reviewed `fe430dc` `0/0/0`；executable plan/amendment complete/review-pending | current-source选择性反转exact11；exact7+9+root3=19；267 FQN hash固定；禁止historical blob/tree与old artifact seed |
-| F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | plan contract closed；combined review-pending；implementation blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
-| F191 | `12c2fa2` plan review FAIL `0/3/2`：Task8.8 multiline bytes、Task10 zero-LF canonical、future identity传递、Task9 independent RED与GREEN wrapper不闭合 | S1/S2 | fix round1 complete/review-pending | H1 pretty+final-LF multiline patch；H2 Task10 zero-LF；H3 six explicit identities；M1 four attributable controls；M2 fresh plain GREEN |
+| F189 | current e4 tree若直接refreeze为Task8.8，Task9 exact four selector changes会`before==after`；历史whole-blob恢复又会删除Task12P后增安全代码和6个tests | S0/S1 | spec/plan closed-reviewed `0/0/0`；Task1 candidate complete/final-rereview-pending | current-source选择性反转exact11；exact7+9+root3=19；267 FQN hash固定；禁止historical blob/tree与old artifact seed |
+| F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | plan reviewed；Task1 restoration closure complete；Task9 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
+| F191 | historical `12c2fa2` plan review FAIL `0/3/2`：Task8.8 multiline bytes、Task10 zero-LF canonical、future identity传递、Task9 independent RED与GREEN wrapper不闭合 | S1/S2 | closed-reviewed `0/0/0` before Task1 | H1 pretty+final-LF multiline patch；H2 Task10 zero-LF；H3 six explicit identities；M1 four attributable controls；M2 fresh plain GREEN |
 
 ## Current Decisions
 
@@ -169,20 +169,21 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | D94 | 将既有egress test调度竞态作为test-only gate stabilization，不扩第三sentinel | production exact8不变；test ceiling exact10仅多一个existing method；fresh docs review后才可修改和唯一补救full |
 | D95 | final source repair以本docs fix的fresh-reviewed commit/tree参数作唯一direct parent，历史scope-base到该点逐commit审计 | 避免tracked self-reference；final commit不再需要exception或修改protected docs |
 | D96 | 采用fresh-reviewed A-double-prime；first combined plan review的五项可执行缺陷仅在fix1原位闭合，设计与8-task边界不变 | 分离restoration raw source、Task8.8 docs parent与Task9 docs parent；amended plan→restoration→8.8 scope/refreeze→9 scope/rebuild→10→11→full0无循环 |
+| D97 | Task1只改existing E4 method第三条public-live oracle；Task5须exact inverse | 保留267 FQN、exact11与phase symmetry |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Fix-round1 pre-switch plan/amendment等待fresh scoped Spec/Plan/Quality rereview `0/0/0`；implementation、Task8.8仍blocked。
+- Task1 final-review-fix1 candidate complete；fresh final scoped rereview `0/0/0`前Task8.8/Task9仍blocked。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260813-stage-d-e4-preswitch-restoration`
-- Current phase：plan first review FAIL `0/3/2`；fix round1 complete/review-pending；written spec `fe430dc` reviewed `0/0/0`。
+- Current phase：spec/plan reviewed `0/0/0`；Task1 candidate complete且sentinel review PASS；fresh final fix rereview-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：`plan-only` / write `none` / existing source diff read-only / external=0。
-- Next safe action：fresh scoped H1/H2/H3/M1/M2 fix review；PASS `0/0/0`后amended commit/tree才成为restoration scope base。
+- Current authority：read-only final Task1 rereview / write `none`；implementation/exact19 commit authority consumed；Task8.8/Task9/external=blocked/0。
+- Next safe action：fresh read-only final fix rereview；PASS `0/0/0`后该candidate才成为reviewed restoration identity。
 
 ## Historical provenance
 

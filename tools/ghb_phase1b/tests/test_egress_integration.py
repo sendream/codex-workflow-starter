@@ -82,25 +82,15 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
     def test_e4_transport_runner_is_the_exact_live_selector(self) -> None:
         self.assertIs(
             transport_canary_module.run_transport_canary,
-            transport_canary_module.run_e4_transport_canary_v3,
+            transport_canary_module.run_historical_e3_transport_canary_v2,
         )
         self.assertEqual(
             tuple(
                 inspect.signature(
-                    transport_canary_module.run_e4_transport_canary_v3
+                    transport_canary_module.run_historical_e3_transport_canary_v2
                 ).parameters
             ),
-            (
-                "adapter",
-                "phase_permit",
-                "authorization_packet",
-                "validation_context",
-                "verification_time_utc",
-                "lock_root",
-                "ledger_root",
-                "evidence_root",
-                "source_root",
-            ),
+            ("adapter", "permit", "root", "experiment_generation", "source_root"),
         )
 
     def test_live_integration_generation_is_exact_e4(self) -> None:
@@ -109,8 +99,8 @@ class ZeroModelEgressIntegrationTests(unittest.TestCase):
             E4_SOL_HIGH_GENERATION,
             LIVE_SOL_HIGH_GENERATION,
         )
-        self.assertEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
-        self.assertNotEqual(LIVE_SOL_HIGH_GENERATION, E3_SOL_HIGH_GENERATION)
+        self.assertEqual(LIVE_SOL_HIGH_GENERATION, E3_SOL_HIGH_GENERATION)
+        self.assertNotEqual(LIVE_SOL_HIGH_GENERATION, E4_SOL_HIGH_GENERATION)
 
     @staticmethod
     def _upstream_worker(listener: socket.socket, received: list[bytes]) -> None:

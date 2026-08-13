@@ -107,7 +107,7 @@ class ManifestTests(unittest.TestCase):
 
         self.assertIs(
             manifest_module.validate_manifest,
-            manifest_module.validate_e4_manifest_v2,
+            manifest_module.validate_historical_e3_manifest_v1,
         )
 
     def test_historical_manifest_validator_ignores_live_and_public_route_aliases(self) -> None:

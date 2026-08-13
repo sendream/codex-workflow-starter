@@ -103,11 +103,11 @@ class StageDSecurityRegressionTests(unittest.TestCase):
 
         self.assertEqual(
             generation_contract.LIVE_SOL_HIGH_GENERATION,
-            generation_contract.E4_SOL_HIGH_GENERATION,
+            generation_contract.E3_SOL_HIGH_GENERATION,
         )
         self.assertNotEqual(
             generation_contract.LIVE_SOL_HIGH_GENERATION,
-            generation_contract.E3_SOL_HIGH_GENERATION,
+            generation_contract.E4_SOL_HIGH_GENERATION,
         )
 
     def test_single_layer_mutations_fail_at_real_runtime_admission_with_closed_codes(self) -> None:

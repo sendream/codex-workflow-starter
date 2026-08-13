@@ -811,7 +811,7 @@ class LiveBoundaryTests(unittest.TestCase):
 
         self.assertIs(
             boundary_module.validate_live_boundary,
-            boundary_module.validate_e4_boundary_candidate_v2,
+            boundary_module.validate_historical_e3_live_boundary_v1,
         )
 
     def test_historical_boundary_ignores_all_public_aliases_and_rejects_e4_schema(self) -> None:

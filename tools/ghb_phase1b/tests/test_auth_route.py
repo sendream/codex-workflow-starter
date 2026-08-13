@@ -135,38 +135,38 @@ class AuthRouteTests(unittest.TestCase):
                 route_module.AUTH_ROUTE_EXPERIMENT_GENERATION,
             ),
             (
-                route_module._DORMANT_E4_AUTH_ROUTE_RECORD_TYPE,
-                route_module._DORMANT_E4_AUTH_ROUTE_CONTRACT_ID,
-                route_module._DORMANT_E4_AUTH_ROUTE_EXPERIMENT_GENERATION,
+                "stage_d_auth_egress_route_contract_v1",
+                "stage-d-chatgpt-route-v1",
+                generation_module.E3_SOL_HIGH_GENERATION,
             ),
         )
         self.assertIs(
             route_module.build_auth_route_contract,
-            route_module.build_e4_auth_route_contract_v2,
+            route_module.build_historical_e3_auth_route_contract_v1,
         )
         self.assertIs(
             route_module.validate_auth_route_contract,
-            route_module.validate_e4_auth_route_contract_v2,
+            route_module.validate_historical_e3_auth_route_contract_v1,
         )
         self.assertIs(
             authorization_module.validate_authorization_packet,
-            authorization_module.validate_e4_authorization_packet_v2,
+            authorization_module.validate_historical_e3_authorization_packet_v1,
         )
         self.assertIs(
             manifest_module.validate_manifest,
-            manifest_module.validate_e4_manifest_v2,
+            manifest_module.validate_historical_e3_manifest_v1,
         )
         self.assertIs(
             boundary_module.validate_live_boundary,
-            boundary_module.validate_e4_boundary_candidate_v2,
+            boundary_module.validate_historical_e3_live_boundary_v1,
         )
         self.assertIs(
             coordinator_module.run_screen,
-            coordinator_module.run_e4_downstream_candidate_v3,
+            coordinator_module.run_historical_e3_screen_locked_v1,
         )
         self.assertIs(
             transport_module.run_transport_canary,
-            transport_module.run_e4_transport_canary_v3,
+            transport_module.run_historical_e3_transport_canary_v2,
         )
 
         symbols = (
