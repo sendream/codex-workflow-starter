@@ -3,10 +3,10 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260814-stage-d-e4-operator-qualification-narrowing-design`
-- 当前状态：C0 R2 rejected/exhausted；C0N/CO architecture expert-approved；written spec review-pending
-- Authority：delegated expert approved exact design/root3 only；current executable write none；CS/CO/C1+/external blocked=0
-- Written design：new CO narrowing spec candidate；parent Screen design=`39f8ff8`；rejected C0=`20bfcc5`
+- Active task id：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
+- 当前状态：C0N plan R1 FAIL `0/3/0`已接受；final Fix2 exact-four candidate；R2-rereview-pending
+- Authority：plan authoring authority consumed；current tracked/executable write none；CS/CO/C1+/external blocked=0
+- Written plan：new exact14 operator-qualified convergence candidate；parent Screen design=`39f8ff8`；rejected C0=`20bfcc5`
 - Architecture/Security/Convergence gate：`APPROVE`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
@@ -16,6 +16,8 @@
 ## Current Findings
 
 Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Git，不构成本restoration的current authority。
+
+- C0N R1 kept H-02/H-03/H-04 open at `0/3/0`; final Fix2 repairs them with field/context null matrices plus parse-once local/cross validation and `slot_cap`, a review-bound stdin frame/bootstrap that hashes and compiles retained installer bytes across literal sudo, and an acyclic close terminal wrapper whose row-three future digest is null. H-01/M-01–M-05 remain closed. R2 reviewer has not started; Task 1 remains blocked.
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
@@ -71,10 +73,10 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | behavior plan retained；C3 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
 | F192 | `cfd9ada` Task3 amendment把含exact-two stale Task9 checks的42-test envelope置于plain `set -e` GREEN，affected/security无exact `38/140` assertion，sentinel只验class prefix而非exact FQN set | S1 | review FAIL `0/1/0`；option B design accepted | C1分离4-method RED/GREEN、42-test phase envelope和871 sentinel；固定exit/count/skip/FAIL/ERROR exact sets |
 | F193 | old unexecuted tail had multiple active plans and prose-only external gates | S1 | C0 rejected；reopened under C0N | one new sole plan must mechanically define C0N→CS→CO→C1–C11 |
-| F194 | no reviewed single operational plan identity | S1 | open after architecture PASS | new design review then new plan review `0/0/0`；old C0 never authority |
+| F194 | no reviewed single operational plan identity | S1 | final Fix2 candidate / R2-rereview-pending | R1 FAIL `0/3/0` repaired；only fresh final R2 plan review `0/0/0` closes finding；old C0 never authority |
 | F195 | C0 R0/R1/R2 failed and exhausted；R2 operator hashes did not bind consumed values/STOP/exact40 review/datetime | S1 | narrowed to CO design | tracked fixed operator before C1；four capabilities；exact UTC；selected-slot aggregate；separate external gates |
 | F196 | no real non-injectable e4 Screen runner | S1 | closed by approved CS design | CS remains before CO；both reviewed before C1；implementation still blocked |
-| F197 | exact external operator was guessed inside ignored C0 packet | S1 | architecture approved；spec review-pending | CO tracked/fake-tested；CLI owner stays exact-eleven；helper/source blobs bind through C1/C3/push/replay |
+| F197 | exact external operator was guessed inside ignored C0 packet | S1 | closed in committed plan contract / implementation blocked | CO tracked/fake-tested；CLI owner stays exact-eleven；helper/source blobs bind through C1/C3/push/replay |
 
 ## Current Decisions
 
@@ -165,21 +167,21 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | D97 | Task1只改existing E4 method第三条public-live oracle；Task5须exact inverse | 保留267 FQN、exact11与phase symmetry |
 | D98 | 用户确认option B：single convergence continuation plan、C0–C11有限里程碑、本地闭环后再external | 每milestone R0+最多R1/R2；packet先冻结；R2失败只可narrow或BLOCKED |
 | F196 | 当前唯一真实e4 V3路径硬编码Canary ordinal 1；historical Screen允许caller注入projection/evaluation，dormant candidate不执行 | S0 | closed in approved CS design；old C0 rejected | C1前local-only CS固定无回调Screen candidate；reviewed CO再成为C1 raw source |
-| D99 | 用户批准方案A，且授权专项专家PASS视同后续批准；架构专家以`0/0/0`批准新C0N→CS→CO→C1链 | design candidate/review-pending | parent `39f8ff8` + ignored architecture report | exact-eleven不变；CO tracked/fake-only；每项external仍需exact专家gate |
+| D99 | 用户批准方案A，且授权专项专家PASS视同后续批准；架构与spec Fix1专家以`0/0/0`批准新C0N→CS→CO→C1链 | C0N plan final Fix2 R2-rereview-pending | parent `39f8ff8` + final amended exact14 plan | exact-eleven不变；CO tracked/fake-only；每项external仍需exact专家gate |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Rejected Task3/C0 candidates只作历史；C0 R0/R1/R2已耗尽；new design review、new sole plan、CS、CO、C1依次未完成。
+- Rejected Task3/C0 candidates只作历史；旧C0 R0/R1/R2已耗尽；new sole plan R1已FAIL，final Fix2待R2 rereview；CS、CO、C1依次未授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
-- Active task：`20260814-stage-d-e4-operator-qualification-narrowing-design`
-- Current phase：C0N/CO architecture approved `0/0/0`；written spec review-pending。
+- Active task：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
+- Current phase：final Fix2 amended sole plan；R2-rereview-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：exact design/root3 only；executable write none；CS/CO/C1+/external blocked/0。
-- Next safe action：commit and obtain fresh expert spec review；PASS only permits authoring one new sole C0N plan。
+- Current authority：read-only expert plan review only；tracked/executable write none；CS/CO/C1+/external blocked/0。
+- Next safe action：perform the final R2 review of the committed exact-four plan；clean Spec/Plan/Quality PASS `0/0/0` only permits Task 1 CS。
 
 ## Historical provenance
 
