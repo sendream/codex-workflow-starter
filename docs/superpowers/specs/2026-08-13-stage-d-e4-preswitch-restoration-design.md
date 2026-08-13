@@ -1,10 +1,14 @@
 # Stage-D e4 Pre-switch Restoration Design
 
-**Status:** design specification complete / independent review pending
+**Status:** design specification complete / fresh no-context Design/Quality PASS，Critical/High/Medium=`0/0/0`
 
 **Mode:** `plan-only` / write authorization `none`
 
-**Current boundary:** implementation、Task8.8、Task9/10/11 与全部 external actions blocked
+**Review disposition:** exact commit `fe430dc3ffa93172a7b064cb91f75ac7189d101a` / tree
+`951ff049763a3b0fa671d8223d2440c1aab9b88c` approved；implementation plan/amendment complete/review-pending
+
+**Current boundary:** implementation、Task8.8、Task9/10/11 与全部 external actions blocked；the reviewed
+plan/amendment commit may become `TASK9_RESTORATION_SCOPE_BASE_COMMIT/TREE` only after fresh `0/0/0`
 
 ## 1. 结论、目的与非目标
 

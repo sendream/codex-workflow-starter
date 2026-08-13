@@ -1218,10 +1218,15 @@ with `FrozenInputError: Stage-D protocol immutable owner drifted` through `test_
 three selectors), so the historical Task8.8/Task9 artifacts remain truthful but non-current until refreeze.
 
 The final current-source no-context implementation review may return Spec/Quality PASS and C/H/M `0/0/0` only if this
-exact sentinel exception is disclosed. After that review, the only permitted order is: rebuild/review Task8.8;
-rebuild/review Task9/10; rebuild/review Task11; then run fresh unfiltered discovery with exit `0`, all `871` tests (or a
-reviewed updated count), both named tests PASS and no sentinel exception. Only that post-refreeze all-green gate permits
-packet or external work to advance.
+exact sentinel exception is disclosed. That review is now historical-complete at exact source
+`83dc88c289184683b61981b6b3313d9cb9ef605f`; the approved authoritative successor order is: fresh combined
+pre-switch plan/amendment review; exact-19 selective e4→e3 restoration and actual phase-sentinel review; one reviewed
+docs-only Task8.8 scope base; exact-nine hardened Task8.8 refreeze and newly observed phase-sentinel review; one reviewed
+docs-only Task9 scope base; real staged e3→e4 Task9 rebuild/review; Task10 detached clean-clone evidence/review; Task11
+exact non-force push/remote review; then fresh unfiltered discovery with exact `871` tests, `skipped=2`, exit `0`, both
+named tests PASS and no sentinel exception. The exact contracts and commands are in
+`docs/superpowers/plans/2026-08-13-stage-d-e4-preswitch-restoration-implementation.md`. Only that post-refreeze all-green
+gate permits packet or external work to advance; the Task12P implementation and its historical review remain unchanged.
 
 - [ ] **Step 4: Run the dual-base exact scope and protected-zero oracle**
 
@@ -1545,7 +1550,8 @@ implementation steps until its own fresh docs review is PASS `0/0/0`.
 - [ ] Changed paths stay within exact 8 production and 10 test ceiling; egress scope changes only its named existing method.
 - [ ] Every action names exact files, interfaces, commands, failure evidence and expected result; no unresolved marker remains.
 - [ ] Function names, signatures, record types and field counts agree with design commit `8322174`.
-- [ ] Pre-refreeze discovery has exactly `871` tests, exit `1`, the two named freeze sentinels and `skipped=2`; it proves
-  only all non-freeze-sentinel discovery behavior green. After reviewed Task8.8→Task9/10→Task11 refreezes, unfiltered
-  full discovery exits `0` with all `871` tests (or reviewed updated count) and both named tests PASS without exception.
+- [ ] Pre-refreeze discovery at the reviewed Task12P source had exactly `871` tests, exit `1`, the two named freeze
+  sentinels and `skipped=2`; it proved only all non-freeze-sentinel behavior green. Follow the authoritative reviewed
+  pre-switch chain—restoration→Task8.8 scope/refreeze→Task9 scope/rebuild→Task10→Task11—then require fresh unfiltered
+  discovery exact `871`, `skipped=2`, exit `0`, with both named tests PASS and no sentinel exception.
 - [ ] Task12–15, packet install, push, host, Authority, socket, provider/model and live actions remain blocked/zero.

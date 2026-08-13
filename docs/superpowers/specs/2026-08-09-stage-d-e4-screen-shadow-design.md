@@ -18,6 +18,36 @@ publisher/verifier names, pseudo-v2 and frozen-interface wording in this documen
 independent `0/0/0` review. Until then the stricter STOP interpretation applies and neither document authorizes runtime
 or external action. Earlier source/evidence identities are historical/non-authorizing for the rebuilt chain.
 
+### Authoritative pre-switch restoration amendment (2026-08-13)
+
+The approved
+`docs/superpowers/specs/2026-08-13-stage-d-e4-preswitch-restoration-design.md` and its executable
+`docs/superpowers/plans/2026-08-13-stage-d-e4-preswitch-restoration-implementation.md` supersede only this document's
+old direct-to-Task8.8 ordering and future Task8.8/Task9 identity contract. Historical PASS/FAIL evidence and the
+Task12–15 successor contracts remain truthful and unchanged. The mandatory linear order is now: fresh combined
+plan/amendment review `0/0/0` → exact-19 selective e4→e3 restoration and actual phase-sentinel review `0/0/0` → one
+reviewed docs-only Task8.8 scope base → exact-nine hardened Task8.8 refreeze and a newly observed phase-sentinel review
+`0/0/0` → one reviewed docs-only Task9 scope base → real staged e3→e4 Task9 rebuild/review → Task10 detached clean-clone
+second implementation/evidence/review → Task11 exact non-force push/remote review → fresh unfiltered exact
+`871/skipped=2/exit=0` → the existing Task12–15 gates.
+
+The reviewed amendment is `TASK9_RESTORATION_SCOPE_BASE_COMMIT/TREE` and restoration direct parent. The separately
+reviewed restoration is `TASK8_8_RESTORATION_REVIEWED_COMMIT/TREE`, used only as Task8.8 raw Git-object source; a later
+reviewed docs-only `TASK8_8_SCOPE_BASE_COMMIT/TREE` is Task8.8's direct parent. The reviewed Task8.8 identity remains
+Task9's evidence baseline, while a distinct reviewed `TASK9_SCOPE_BASE_COMMIT/TREE` is Task9's direct parent. No future
+OID is guessed or embedded into a tracked artifact.
+
+Task8.8's authoritative scope is the five hardening files (`frozen_inputs.py`, `test_frozen_inputs.py`,
+`test_task9_freeze.py`, the Task10 verifier and its test), the six-field closure artifact and root3: exact nine paths.
+All four selector owners—`authorization.py`, `coordinator.py`, `live_boundary.py`, `transport_canary.py`—must each have
+different before/after raw bytes; the seven immutable owners remain byte-identical. Until rebuilt Task9, each phase
+sentinel runs exact `871/skipped=2` and permits nonzero results only from observed stale Task9-freeze binding FQNs.
+Task9 must first install tests/generator and capture RED, make the exact 11 assignment switch the last runtime/test edit,
+stage the real 18 inputs, generate exact four artifacts once in a fresh empty directory, validate them independently
+without calling the generator, mechanically replace exact four tracked artifacts, then run GREEN and review. Any old
+wording below that names Task8.7R-T as the future raw source, an exact-five/exact-six Task8.8 scope, or direct Task8.8
+after Task12P is retained only as historical context and is non-authorizing.
+
 The successor amendment is load-bearing: Task12 packet has exact 27 fields including `authority_contract_digest` and
 the evidence-only Task11 review commit/tree pair; Task11 reads its record only from that sole-parent exact-one-path
 evidence child, never from the pushed source tree or a later root3 bookkeeping child. Its exact 21-field host binding

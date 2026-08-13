@@ -50,6 +50,26 @@ runtime remains unauthorized until that amended exact plan review is `0/0/0`.
 `docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`. It supersedes old frozen
 single-ledger publisher/pseudo-v2 wording only after exact independent `0/0/0`; before that, stricter STOP applies.
 
+**Authoritative pre-switch execution amendment (2026-08-13):** The old direct Task8.8/Task9 instructions below are
+historical/non-authorizing wherever they conflict with
+`docs/superpowers/plans/2026-08-13-stage-d-e4-preswitch-restoration-implementation.md`. The only permitted sequence is
+its eight independently reviewed tasks: (1) exact-19 selective current-source e4→e3 restoration with TDD, commit and
+actual `871/skipped=2` phase-sentinel review; (2) one exact-three docs-only Task8.8 scope base and combined review;
+(3) exact-nine Task8.8 hardening/refreeze from `TASK8_8_RESTORATION_REVIEWED_COMMIT/TREE`, with a distinct
+`TASK8_8_SCOPE_BASE_COMMIT/TREE` direct parent and a newly observed phase sentinel; (4) one exact-four docs-only Task9
+scope base and combined review; (5) tests/generator RED, exact 11 e4 assignments as the last runtime/test edit, real
+18-input staging, one fresh-empty-directory four-artifact build, independent validation, exact-four replacement,
+GREEN/commit/review; (6) Task10 detached clean-clone second implementation/evidence/review; (7) Task11's already
+authorized exact non-force push and remote source review; (8) fresh unfiltered exact `871/skipped=2/exit=0` plus
+security/compile/side-effect/workflow gates, then handoff to the unchanged Task12–15 contracts.
+
+The combined plan/amendment commit becomes `TASK9_RESTORATION_SCOPE_BASE_COMMIT/TREE` only after fresh no-context
+Spec/Plan/Quality PASS `0/0/0`; until then implementation, Task8.8 and all external actions remain blocked. Old
+Task8.7R-T raw-source names, exact-five/exact-six Task8.8 scopes and direct-Task8.8 ordering remain historical evidence,
+not executable authority. The authoritative Task8.8 scope is five hardening files + one closure artifact + root3
+(exact nine), and every one of the four selector owners must change raw bytes. Existing Task12–15 steps and their
+separate authorization/security/external gates are not rewritten or relaxed.
+
 **Target generation:** `ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 
 **Round endpoint:** 1 Canary + 40 Screen shadow + independent Screen review, then STOP
