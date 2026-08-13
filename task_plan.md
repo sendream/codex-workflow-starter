@@ -12,14 +12,14 @@
 ## Current phase
 
 - Active task id：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
-- Lifecycle state：`planned`
-- Current gate：C0N plan R1 FAIL `0/3/0` accepted；final Fix2 exact-four candidate；R2-rereview-pending
-- Authorization：plan authoring authority consumed；current executable write none；CS/CO/C1+/external blocked
+- Lifecycle state：`in_progress`
+- Current gate：C0N R2 reviewed `0/0/0`；Task 1 CS exact-eight local candidate；independent CS review pending
+- Authorization：C0N authority consumed；Task 1 CS local source/status write consumed by this candidate；CO/C1+/external blocked
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：CS/CO implementation、Task8.8 H1、Task9–11及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live blocked/0
-- Next transition：read-only expert C0N R2 rereview of the final amended sole plan；only clean Spec/Plan/Quality `0/0/0` authorizes Task 1 CS
+- Blocked：CO implementation、Task8.8 H1、Task9–11及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live blocked/0
+- Next transition：commit Task 1 exact-eight and freeze high-risk CS packet；only independent CS Spec/Quality `0/0/0` authorizes Task 2 CO
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -156,9 +156,9 @@
 
 ## Current Scope
 
-- In scope：read-only expert R2 review of the committed operator-qualified convergence plan。
-- Write authority：final plan Fix2 authoring authority is consumed by the exact-four amend；current executable/oracle/artifact and tracked-doc write authorization is `none`。
-- Out of scope：production/oracles/artifacts/generators/verifiers/starter-pack/benchmark、CS/CO/C1 implementation、Task9/10/11、
+- In scope：Task 1 CS fixed G10 values、phase-neutral V3 validation、one local fake-only Screen attempt and non-invoking recovery。
+- Write authority：C0N R2 `0/0/0` authorized only Task 1 exact-eight；that implementation authority is consumed by this candidate and now awaits independent review。
+- Out of scope：other production/oracles/artifacts/generators/verifiers/starter-pack/benchmark、CO/C1 implementation、Task9/10/11、
   external/host/Authority/provider/model/live actions。
 
 ## Behavior Scenarios
@@ -176,10 +176,10 @@
 | S-e3-auth-route | route reviewer | e3 route contract exists | inspect cross-layer binding | contract is historical-only | boundary | no live admission | e3-auth-route-contract | design-review | historical review | historical-pass |
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
-| S-e4-plan | user and delegated expert | C0 rejected；C0N R1 FAIL 0/3/0 accepted；final Fix2 candidate | perform read-only exact-four C0N R2 rereview | only clean Spec/Plan/Quality 0/0/0 permits Task 1 CS | permission-deny | no executable/external authority | e4-plan-contract | plan-review | final amended plan + new R2 packet | R2-rereview-pending |
+| S-e4-plan | user and delegated expert | C0 rejected；C0N final Fix2 | complete exact-four C0N R2 rereview | clean Spec/Plan/Quality 0/0/0 permits Task 1 CS only | permission-deny | no external authority | e4-plan-contract | plan-review | reviewed handoff `59c75e…196e` | reviewed-pass |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source reviewer | Task1 restoration final rereview PASS `0/0/0` | perform Task2 docs-only scope-base combined rereview | Task8.8 scope-base review may complete; implementation stays blocked | permission-deny | Task8.8 implementation/Task9/external blocked | e4-authority-source-closure | integration | exact19 + final review evidence | reviewed-pass |
-| S-e4-downstream-preparation | local maintainer | reviewed restoration, Task8.8 and Task9 scope identities exist | perform real staged exact11 switch and four-artifact rebuild | exact-ten/full/security pass；`LIVE=e4` while authority execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | independent raw oracle + clean evidence | blocked-plan-review |
+| S-e4-downstream-preparation | local maintainer | reviewed C0N and fresh CS R1 baseline exist | implement fixed local Screen execution closure | exact10/affected/security/full stale-only pass；external execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | Task 1 R1 raw evidence + pending review packet | candidate-review-pending |
 | S-e4-screen-shadow | external evaluator | exact source-qualified e4, Authority release and one-time permits exist | run separately authorized Canary/Screen | at most 1+40 counted calls then independent review/STOP | boundary | no adaptive retry or production claim | e4-screen-shadow | future external-system | anchor/ledger/receipts/reviews | blocked-not-run |
 | S-e4-post-screen-deny | release boundary | no business path/Formal/M2/DEP evidence exists | infer later eligibility | all later phases remain blocked | permission-deny | pure validator is not authority | post-screen-deny | contract | hard deny and root state | blocked |
 
@@ -278,7 +278,7 @@
 - Task12P reviewed source plan：`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`（complete/history）
 - Task12–15 normative behavior：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`（operational commands pending convergence plan）
 - Rejected operational plan：`docs/superpowers/plans/2026-08-13-stage-d-e4-convergence-continuation-implementation.md`（C0 R0/R1/R2 exhausted；history-only）
-- Sole operational plan：`docs/superpowers/plans/2026-08-14-stage-d-e4-operator-qualified-convergence-implementation.md`（final Fix2 amend；R2-rereview-pending；not executable）
+- Sole operational plan：`docs/superpowers/plans/2026-08-14-stage-d-e4-operator-qualified-convergence-implementation.md`（C0N R2 reviewed `0/0/0`；Task 1 only executed；later tasks blocked）
 - Historical root-state archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Archive base：`4cdefb915d263e2d072b6a87d653253da8c167d4`；historical-only/non-authorizing
 - GHB R1–R6 and F1–F109 are retained byte-for-byte in the archive payload and base Git blobs.

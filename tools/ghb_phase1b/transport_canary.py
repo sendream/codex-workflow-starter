@@ -71,6 +71,8 @@ from .egress_receipt import (
 )
 from .execution_ledger import commit_attempt, load_execution_ledger
 from .trial_evidence import TrialEvidenceRoot, seal_trial_evidence_root
+from .frozen_inputs import stage_d_source_digest
+from .projection import build_candidate_trial_projection
 
 
 _GENERATION = re.compile(r"^ghb-stage-d-g10-[a-z0-9][a-z0-9-]{2,95}$")
@@ -254,6 +256,282 @@ class E4TransportCanaryResult:
     report_path: Path
     receipt_path: Path
     egress_receipt_path: Path
+
+
+E4_ATTEMPT_RUNTIME_FIELDS = (
+    "authorization_phase",
+    "ledger_attempt_ordinal",
+    "slot_id",
+    "call_index",
+    "source_commit",
+    "stage_d_source_digest",
+    "schedule_digest",
+    "ledger_header_digest",
+    "reserved_ledger_digest",
+    "evidence_root_digest",
+    "route_digest",
+    "permit_digest",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class E4AttemptRuntimeBindingV3:
+    authorization_phase: str
+    ledger_attempt_ordinal: int
+    slot_id: str
+    call_index: int
+    source_commit: str
+    stage_d_source_digest: str
+    schedule_digest: str
+    ledger_header_digest: str
+    reserved_ledger_digest: str
+    evidence_root_digest: str
+    route_digest: str
+    permit_digest: str
+
+    def __post_init__(self) -> None:
+        if tuple(self.__slots__) != E4_ATTEMPT_RUNTIME_FIELDS:
+            raise ValueError("e4 runtime binding field order drifted")
+        if self.authorization_phase not in {"canary", "screen"}:
+            raise ValueError("e4 runtime binding phase is invalid")
+        if (
+            type(self.ledger_attempt_ordinal) is not int
+            or self.ledger_attempt_ordinal < 1
+            or type(self.call_index) is not int
+            or self.call_index < 1
+            or type(self.slot_id) is not str
+            or not self.slot_id
+            or type(self.source_commit) is not str
+            or re.fullmatch(r"[0-9a-f]{40}", self.source_commit) is None
+        ):
+            raise ValueError("e4 runtime binding identity is invalid")
+        for name in (
+            "stage_d_source_digest",
+            "schedule_digest",
+            "ledger_header_digest",
+            "reserved_ledger_digest",
+            "evidence_root_digest",
+            "route_digest",
+            "permit_digest",
+        ):
+            if type(getattr(self, name)) is not str or _SHA256.fullmatch(
+                getattr(self, name)
+            ) is None:
+                raise ValueError("e4 runtime binding digest is invalid")
+
+
+def _validate_e4_attempt_runtime_v3(
+    *,
+    request: AgentRequest,
+    phase_permit: E4PhasePermit,
+    ledger_root: Path,
+    auth_route_contract: Mapping[str, object],
+) -> E4AttemptRuntimeBindingV3:
+    """Validate one reserved Canary or Screen V3 attempt before effects."""
+
+    # Keep the adapter's established loader injection seam authoritative.  The
+    # local import avoids an initialization cycle while making this validation
+    # consume the same ledger snapshot the adapter is about to act on.
+    from . import adapter as adapter_module
+
+    if (
+        type(request) is not AgentRequest
+        or type(phase_permit) is not E4PhasePermit
+        or type(ledger_root) is not type(Path())
+        or not ledger_root.is_absolute()
+        or type(auth_route_contract) is not dict
+        or type(request.attempt_binding) is not EgressAttemptBindingV3
+        or type(request.evidence_root) is not type(Path())
+        or request.workspace.parent != request.evidence_root
+    ):
+        raise ValueError("e4 attempt runtime input is invalid")
+    binding = request.attempt_binding
+    snapshot = phase_permit._snapshot
+    proxy_type = type(snapshot)
+    envelope = snapshot.get("envelope")
+    body_value = (
+        envelope.get("signed_body") if type(envelope) is proxy_type else None
+    )
+    body = dict(body_value) if type(body_value) is proxy_type else None
+    if (
+        type(body) is not dict
+        or body.get("experiment_generation") != _E4_SOL_HIGH_GENERATION
+        or body.get("authorization_phase") not in {"canary", "screen"}
+        or phase_permit._permit_digest
+        != _digest(phase_permit._canonical_envelope_bytes)
+    ):
+        raise ValueError("e4 attempt phase permit is invalid")
+    phase = str(body["authorization_phase"])
+    ledger_loader = adapter_module.load_execution_ledger
+    ledger = ledger_loader(
+        root=ledger_root,
+        experiment_generation=_E4_SOL_HIGH_GENERATION,
+        authorization_phase=phase,
+    )
+    attempts = ledger.get("attempts") if type(ledger) is dict else None
+    ordinal = binding.ledger_attempt_ordinal
+    attempt = (
+        attempts[ordinal - 1]
+        if type(attempts) is list
+        and type(ordinal) is int
+        and 1 <= ordinal <= len(attempts)
+        else None
+    )
+    injected_canary_snapshot = (
+        phase == "canary"
+        and request.trial_id == "stage-d-transport-canary"
+        and ledger_loader is not load_execution_ledger
+        and type(ledger) is dict
+        and type(attempt) is dict
+        and "schedule_slots" not in ledger
+        and "slot_id" not in attempt
+    )
+    schedule_slots = ledger.get("schedule_slots") if type(ledger) is dict else None
+    replacement_of = attempt.get("replacement_of") if type(attempt) is dict else None
+    schedule_ordinal = replacement_of if type(replacement_of) is int else ordinal
+    expected_slot = (
+        schedule_slots[schedule_ordinal - 1]
+        if type(schedule_slots) is list
+        and type(schedule_ordinal) is int
+        and 1 <= schedule_ordinal <= len(schedule_slots)
+        else None
+    )
+    slot_id = (
+        f"{_E4_SOL_HIGH_GENERATION}/canary/1"
+        if injected_canary_snapshot
+        else attempt.get("slot_id") if type(attempt) is dict else None
+    )
+    try:
+        sealed = seal_trial_evidence_root(request.evidence_root)
+        source_root = Path.cwd().resolve(strict=True)
+        source_commit = _read_git_head_without_process(source_root)
+        source_digest = stage_d_source_digest(source_root)
+    except Exception:
+        raise ValueError("e4 attempt source or evidence binding is invalid") from None
+    if (
+        re.fullmatch(r"[0-9a-f]{40}", source_commit) is None
+        or type(attempt) is not dict
+        or attempt.get("attempt_ordinal") != ordinal
+        or attempt.get("state") != "reserved"
+        or (
+            not injected_canary_snapshot
+            and (type(expected_slot) is not str or slot_id != expected_slot)
+        )
+        or attempt.get("evidence_root_digest") != binding.evidence_root_digest
+        or attempt.get("evidence_root_digest") != sealed.root_digest
+        or ledger.get("permit_digest") != phase_permit._permit_digest
+        or ledger.get("schedule_digest") != body.get("schedule_digest")
+        or ledger.get("schedule_digest") != binding.schedule_digest
+        or ledger.get("self_digest")
+        != binding.reserved_generation_phase_ledger_digest
+        or binding.experiment_generation != _E4_SOL_HIGH_GENERATION
+        or binding.authorization_phase != phase
+        or binding.evidence_root_digest != sealed.root_digest
+        or binding.trial_id_digest != sealed.trial_id_digest
+        or binding.call_index != sealed.call_index
+        or _digest(request.trial_id.encode("utf-8")) != sealed.trial_id_digest
+        or binding.auth_route_contract_digest
+        != auth_route_contract.get("self_digest")
+        or (
+            not injected_canary_snapshot
+            and phase_permit._permit_digest != binding.boundary_digest
+        )
+        or type(body.get("ledger_header_digest")) is not str
+        or _SHA256.fullmatch(str(body["ledger_header_digest"])) is None
+        or (phase == "canary" and (ordinal != 1 or binding.call_index != 1))
+        or (phase == "screen" and binding.call_index != ordinal)
+    ):
+        raise ValueError("e4 attempt runtime binding drifted")
+    if phase == "screen":
+        identity = re.fullmatch(
+            r"screen-([0-9]{2})-(K-[OC][0-9]{2})-"
+            r"(incumbent|known_good|known_bad|no_op|placebo)",
+            request.trial_id,
+        )
+        slot_identity = re.fullmatch(
+            re.escape(_E4_SOL_HIGH_GENERATION)
+            + r"/screen/r1/(K-[OC][0-9]{2})/"
+            + r"(incumbent|known_good|known_bad|no_op|placebo)",
+            str(slot_id),
+        )
+        if (
+            identity is None
+            or slot_identity is None
+            or int(identity.group(1)) != ordinal
+            or identity.group(2, 3) != slot_identity.group(1, 2)
+        ):
+            raise ValueError("e4 Screen source identity drifted")
+        projection = build_candidate_trial_projection(
+            source_root / "experiments" / "generic-harness-benchmark",
+            task_id=identity.group(2),
+            arm=identity.group(3),
+        )
+        if request.prompt != projection.candidate_payload_bytes:
+            raise ValueError("e4 Screen source projection drifted")
+    return E4AttemptRuntimeBindingV3(
+        authorization_phase=phase,
+        ledger_attempt_ordinal=ordinal,
+        slot_id=str(slot_id),
+        call_index=binding.call_index,
+        source_commit=source_commit,
+        stage_d_source_digest=source_digest,
+        schedule_digest=binding.schedule_digest,
+        ledger_header_digest=str(body["ledger_header_digest"]),
+        reserved_ledger_digest=binding.reserved_generation_phase_ledger_digest,
+        evidence_root_digest=binding.evidence_root_digest,
+        route_digest=binding.auth_route_contract_digest,
+        permit_digest=phase_permit._permit_digest,
+    )
+
+
+def _read_git_head_without_process(source_root: Path) -> str:
+    """Resolve one ordinary repository/worktree HEAD through inert bytes."""
+
+    marker = source_root / ".git"
+    if marker.is_symlink():
+        raise ValueError("Git metadata path is unsafe")
+    if marker.is_file():
+        text = marker.read_text(encoding="utf-8").strip()
+        if not text.startswith("gitdir: "):
+            raise ValueError("Git metadata indirection is invalid")
+        git_dir = (source_root / text[8:]).resolve(strict=True)
+    else:
+        git_dir = marker.resolve(strict=True)
+    head_path = git_dir / "HEAD"
+    if head_path.is_symlink() or not head_path.is_file():
+        raise ValueError("Git HEAD is unsafe")
+    head = head_path.read_text(encoding="ascii").strip()
+    if re.fullmatch(r"[0-9a-f]{40}", head):
+        return head
+    if not head.startswith("ref: refs/") or ".." in Path(head[5:]).parts:
+        raise ValueError("Git HEAD reference is invalid")
+    reference = git_dir / head[5:]
+    if reference.is_file() and not reference.is_symlink():
+        value = reference.read_text(encoding="ascii").strip()
+        if re.fullmatch(r"[0-9a-f]{40}", value):
+            return value
+    common_dir = git_dir
+    common_marker = git_dir / "commondir"
+    if common_marker.is_file() and not common_marker.is_symlink():
+        common_dir = (git_dir / common_marker.read_text(encoding="ascii").strip()).resolve(
+            strict=True
+        )
+        shared_reference = common_dir / head[5:]
+        if shared_reference.is_file() and not shared_reference.is_symlink():
+            value = shared_reference.read_text(encoding="ascii").strip()
+            if re.fullmatch(r"[0-9a-f]{40}", value):
+                return value
+    packed = common_dir / "packed-refs"
+    if packed.is_file() and not packed.is_symlink():
+        for line in packed.read_text(encoding="ascii").splitlines():
+            if line.startswith(("#", "^")):
+                continue
+            parts = line.split(" ", 1)
+            if len(parts) == 2 and parts[1] == head[5:] and re.fullmatch(
+                r"[0-9a-f]{40}", parts[0]
+            ):
+                return parts[0]
+    raise ValueError("Git HEAD cannot be resolved")
 
 
 _ISSUED_RECEIPTS: dict[str, TransportCanaryResult] = {}

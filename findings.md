@@ -4,8 +4,8 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
-- 当前状态：C0N plan R1 FAIL `0/3/0`已接受；final Fix2 exact-four candidate；R2-rereview-pending
-- Authority：plan authoring authority consumed；current tracked/executable write none；CS/CO/C1+/external blocked=0
+- 当前状态：C0N R2 reviewed `0/0/0`；Task 1 CS exact-eight candidate complete；independent CS review pending
+- Authority：C0N consumed；Task 1 local implementation consumed；CO/C1+/external blocked=0
 - Written plan：new exact14 operator-qualified convergence candidate；parent Screen design=`39f8ff8`；rejected C0=`20bfcc5`
 - Architecture/Security/Convergence gate：`APPROVE`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -17,7 +17,7 @@
 
 Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Git，不构成本restoration的current authority。
 
-- C0N R1 kept H-02/H-03/H-04 open at `0/3/0`; final Fix2 repairs them with field/context null matrices plus parse-once local/cross validation and `slot_cap`, a review-bound stdin frame/bootstrap that hashes and compiles retained installer bytes across literal sudo, and an acyclic close terminal wrapper whose row-three future digest is null. H-01/M-01–M-05 remain closed. R2 reviewer has not started; Task 1 remains blocked.
+- C0N final R2 passed Spec/Plan/Quality `0/0/0`. Task 1 R1 established a fresh 871-test baseline with only the exact two stale Task9 witnesses, then closed fixed source-bound G10 values, shared Canary/Screen V3 runtime validation, one-attempt Screen artifacts/ledger commit, and non-invoking recovery. Candidate review remains mandatory.
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
@@ -166,22 +166,22 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | D96 | A-double-prime已完成Task1/2；unexecuted Task3–8 tail不再直接执行 | `cfd9ada` review证明plain GREEN、prefix sentinel与多plan authority仍不可机械闭合 |
 | D97 | Task1只改existing E4 method第三条public-live oracle；Task5须exact inverse | 保留267 FQN、exact11与phase symmetry |
 | D98 | 用户确认option B：single convergence continuation plan、C0–C11有限里程碑、本地闭环后再external | 每milestone R0+最多R1/R2；packet先冻结；R2失败只可narrow或BLOCKED |
-| F196 | 当前唯一真实e4 V3路径硬编码Canary ordinal 1；historical Screen允许caller注入projection/evaluation，dormant candidate不执行 | S0 | closed in approved CS design；old C0 rejected | C1前local-only CS固定无回调Screen candidate；reviewed CO再成为C1 raw source |
-| D99 | 用户批准方案A，且授权专项专家PASS视同后续批准；架构与spec Fix1专家以`0/0/0`批准新C0N→CS→CO→C1链 | C0N plan final Fix2 R2-rereview-pending | parent `39f8ff8` + final amended exact14 plan | exact-eleven不变；CO tracked/fake-only；每项external仍需exact专家gate |
+| F196 | 真实e4 V3路径曾硬编码Canary ordinal 1，且historical Screen允许caller注入projection/evaluation | S0 | Task 1 CS candidate closed；review pending | shared phase-neutral binding、fixed G10 values、single-attempt candidate与recovery；reviewed CO仍是C1前置 |
+| D99 | 用户批准方案A并授权专项专家`0/0/0`作为后续批准 | C0N R2 PASS；Task 1 candidate-review-pending | reviewed handoff + fresh R1 raw evidence | CO tracked/fake-only；每项external仍需exact专家gate |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Rejected Task3/C0 candidates只作历史；旧C0 R0/R1/R2已耗尽；new sole plan R1已FAIL，final Fix2待R2 rereview；CS、CO、C1依次未授权。
+- Rejected Task3/C0 candidates只作历史；C0N final R2已PASS；Task 1仅为未评审candidate，CO、C1依次未授权。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
-- Current phase：final Fix2 amended sole plan；R2-rereview-pending。
+- Current phase：Task 1 CS exact-eight candidate；independent review pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：read-only expert plan review only；tracked/executable write none；CS/CO/C1+/external blocked/0。
-- Next safe action：perform the final R2 review of the committed exact-four plan；clean Spec/Plan/Quality PASS `0/0/0` only permits Task 1 CS。
+- Current authority：Task 1 implementation authority consumed；CO/C1+/external blocked/0。
+- Next safe action：commit exact-eight, freeze/validate CS packet, then obtain independent Spec/Quality `0/0/0`；only reviewed CS permits Task 2 CO。
 
 ## Historical provenance
 

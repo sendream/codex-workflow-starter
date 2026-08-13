@@ -3,15 +3,15 @@
 ## Current Status
 
 - Active task id：`20260814-stage-d-e4-operator-qualified-convergence-implementation`
-- Lifecycle state：`planned`
-- Current phase：C0N plan R1 FAIL `0/3/0` accepted；final Fix2 exact-four candidate；R2-rereview-pending
+- Lifecycle state：`in_progress`
+- Current phase：C0N R2 reviewed `0/0/0`；Task 1 CS exact-eight candidate；independent review pending
 - Latest architecture gate：`APPROVE`（Architecture/Security/Convergence PASS；Critical 0 / High 0 / Medium 0）
 - Parent Screen closure=`39f8ff8`；rejected C0=`20bfcc5` history-only/non-authorizing
 - Risk/impact：`high / external-system`
-- Authorization：plan authoring authority consumed；current tracked/executable write none；CS/CO/C1+/external blocked=0
+- Authorization：C0N and Task 1 implementation authorities consumed；CO/C1+/external blocked=0
 - Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：read-only expert C0N plan R2 rereview；only clean Spec/Plan/Quality `0/0/0` permits Task 1 CS
+- Next Action：commit Task 1 exact-eight, freeze/validate CS high-risk packet, then mandatory STOP for independent review
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -28,7 +28,7 @@
   final runtime/test edit→stage真实e4 blobs→fresh temp build→independent validate→exact-four replacement。
 - Historical plan的Task1/2 authority已消费；其Task3–8 tail冻结为reference-only。旧C0 R0/R1/R2已耗尽；
   new C0N/CO spec Fix1 gate PASS `0/0/0`。New exact14 plan R1 review FAIL `0/3/0`；H-02/H-03/H-04 accepted and
-  repaired in final Fix2；R2 rereview pending；CS/CO/Task8.8/Task9/external仍blocked/0。
+  repaired in final Fix2；C0N R2 PASS `0/0/0`。Task 1 candidate complete；CO/Task8.8/Task9/external仍blocked/0。
 
 ## Round 3 source / round 4 evidence state
 
@@ -160,7 +160,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：C0 rejected；C0N plan R1 FAIL `0/3/0` accepted；final Fix2 candidate R2-rereview-pending；CS/CO/C1+/external=0。
+- Current：C0 rejected/history；C0N R2 PASS `0/0/0`；Task 1 CS candidate-review-pending；CO/C1+/external=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -169,18 +169,18 @@
 
 | item | value |
 |---|---|
-| Mode | review-only |
-| Current operation | read-only expert C0N plan R2 rereview |
+| Mode | implementation-authorized |
+| Current operation | Task 1 CS exact-eight local candidate closeout |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | final plan Fix2 brief consumed by exact-four amend；R2 review packet is read-only |
-| Allowed write scope | none |
-| Prohibited actions | protected executable/oracle/artifact write、CS/CO/C1+ execution、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Write authorization | task |
+| Authorization source | reviewed C0N handoff `sha256:59c75e…196e` authorizes Task 1 exact-eight only |
+| Allowed write scope | adapter/coordinator/g10_wiring/transport_canary/new Screen test/root3 exact eight |
+| Prohibited actions | every other production/test/artifact/generator/starter-pack/benchmark、CO/C1+、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
-Rejected Task3 and C0 are history only. The committed new plan defines tracked operator qualification after CS, but
-does not authorize implementation；all tracked/executable and downstream/external actions remain blocked/0.
+Rejected Task3 and C0 are history only. C0N R2 authorized this exact Task 1 local candidate; that authority does not
+authorize CO or any external effect. Independent CS review is mandatory before the next implementation.
 
 ## Workflow Trace
 
@@ -189,8 +189,8 @@ does not authorize implementation；all tracked/executable and downstream/extern
 | option_a_architecture | complete | user approved option A and written Screen closure design `39f8ff8` |
 | c0_rejected_history | complete | C0 R0/R1/R2 rejected；`20bfcc5` non-authorizing；no Fix3 |
 | c0n_co_design | complete | architecture and spec Fix1 expert PASS `0/0/0` |
-| c0n_sole_plan | R2-rereview-pending | R1 FAIL `0/3/0` accepted；final exact-four Fix2 candidate and high-risk packet；reviewer not started |
-| cs_local_implementation | blocked | requires reviewed new sole plan and separate task gate |
+| c0n_sole_plan | complete | final R2 Spec/Plan/Quality PASS `0/0/0`；canonical reviewed handoff frozen |
+| cs_local_implementation | candidate-review-pending | exact-eight local candidate；GREEN10/affected174/security140/full881 stale-only |
 | co_local_qualification | blocked | requires reviewed CS；fake-only local TDD；no external effects |
 | isolated_reviewer | assessment-complete | user standing delegation permits one fresh expert verdict per approval gate |
 | release_artifact_source_gate | blocked | no release artifact source may be selected before reviewed C6 handoff and separate external authorization |
@@ -201,12 +201,12 @@ does not authorize implementation；all tracked/executable and downstream/extern
 |---|---|
 | Authority mode | task-authorized |
 | Authority source | user standing delegation：specialist subagent PASS is accepted as approval |
-| Run ID | `20260814-stage-d-e4-operator-qualified-convergence-plan-fix2-rereview` |
+| Run ID | `20260814-stage-d-e4-task01-cs-r0` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after one exact committed-plan disposition |
+| Expires | consumed after one exact committed-CS disposition |
 
 ## Isolated Reviewer
 
@@ -214,9 +214,9 @@ does not authorize implementation；all tracked/executable and downstream/extern
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | exact final Fix2 R2 packet is prepared and validated；the Fix2 brief explicitly requires that this author not start the reviewer |
+| Reason | Task 1 requires one fresh independent Spec/Quality reviewer after exact-eight commit；the implementer must not start it |
 | Authorization scope | task |
-| Authorization source | user/controller final Fix2 task and accepted H-02/H-03/H-04；R2 review start deferred to parent controller |
+| Authorization source | user standing delegation plus reviewed C0N Task 1 plan；review start deferred to parent controller |
 | Start required | no |
 | Runtime policy status | allowed-local-only |
 | Start result | not-needed |
@@ -226,24 +226,24 @@ does not authorize implementation；all tracked/executable and downstream/extern
 | Reasoning effort | ultra |
 | Timeout policy | review-incomplete on controller timeout |
 | Runtime-enforced budget | not-needed while reviewer is not started |
-| Input package | `.agent-state/runs/20260814-stage-d-e4-operator-qualified-convergence-plan-fix2-rereview/role-review/plan-consistency` |
-| Packet validator status | pass |
-| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260814-stage-d-e4-operator-qualified-convergence-plan-fix2-rereview/role-review/plan-consistency --risk-tier high --format json` |
-| Packet validator exit code | 0 |
-| Packet validator artifact | `.agent-state/runs/20260814-stage-d-e4-operator-qualified-convergence-plan-fix2-rereview/role-review/plan-consistency/review-packet.md` |
+| Input package | `.agent-state/runs/20260814-stage-d-e4-task01-cs-r0/role-review/qa` |
+| Packet validator status | pending exact-eight commit/freeze |
+| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260814-stage-d-e4-task01-cs-r0/role-review/qa --risk-tier high --format json` |
+| Packet validator exit code | pending |
+| Packet validator artifact | packet-local `review-packet.md` after freeze |
 | Packet retention | retained-local-until-verdict |
-| Durable review summary | `.superpowers/sdd/2026-08-14-stage-d-e4-operator-qualified-convergence-implementation/plan-authoring-report.md` |
-| Review focus | final H-02/H-03/H-04 closures, H-01/M-01–M-05 regression, sections 1–15/Task 1–14 consistency |
+| Durable review summary | `.superpowers/sdd/2026-08-14-stage-d-e4-operator-qualified-convergence-implementation/task-01-cs/R1/task-1-report.md` |
+| Review focus | fixed G10 values, phase-neutral V3 binding, single Screen attempt, closed artifacts/recovery, exact evidence/scope |
 | Secret handling | metadata-only |
 | Verdict | not-started |
 | Disposition | deferred |
-| Fallback | parent controller may start the validated packet after authoring handoff；until then Task 1 remains blocked |
+| Fallback | parent controller may start only the validated packet after implementer STOP；until PASS, CO remains blocked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| plan-consistency expert | task-authorized | `.agent-state/runs/20260814-stage-d-e4-operator-qualified-convergence-plan-fix2-rereview/role-review/plan-consistency` | final exact-four Fix2/three-closure/regression/spec/root consistency | not-started | deferred | awaiting independent R2 verdict |
+| Task 1 CS QA | task-authorized | `.agent-state/runs/20260814-stage-d-e4-task01-cs-r0/role-review/qa` | Task 1 exact-eight Spec/Quality/security | not-started | deferred | packet freeze pending |
 
 ## Historical review summary
 
@@ -326,11 +326,11 @@ does not authorize implementation；all tracked/executable and downstream/extern
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
-| e4-plan-contract | S-e4-plan | permission-deny | C0N R2 REREVIEW-PENDING | R1 FAIL `0/3/0` accepted；three final closures in exact-four Fix2 | BLOCKED | final amended sole plan + validated R2 packet | CS/CO executable authority none until clean R2 PASS |
+| e4-plan-contract | S-e4-plan | permission-deny | C0N R2 REVIEWED | Spec/Plan/Quality PASS `0/0/0`；handoff `59c75e…196e` | PASS | final amended sole plan + validated result/handoff | authorizes Task 1 only；external none |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | RESTORATION REVIEWED | exact19；RED11F/0E；GREEN267；sentinel871；final review `0/0/0` | PASS | Task1 fresh raw evidence | historical restoration remains truthful/non-authorizing and cannot permit Task8.8 or bypass C0N/CS/CO |
-| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | HISTORICAL TASK9 REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | BLOCKED | historical Task9/10/11 evidence | non-current；C1-C6 are blocked by the new spec/sole-plan/CS/CO sequence |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | C0N R2 REREVIEW-PENDING | exact14 Fix2 closes typed package/sudo retained bytes/acyclic close | BLOCKED | final amended sole plan awaiting R2 review | every external action blocked |
+| e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK 1 CANDIDATE | exact10 GREEN；affected174；security140；full881 exact stale-only；skip2 unchanged | BLOCKED | Task 1 R1 raw evidence + pending packet | only independent CS review may authorize CO |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | LOCAL CS CANDIDATE ONLY | fixed Screen execution is fake-tested；no live authorization | BLOCKED | Task 1 candidate awaiting review | every external action blocked |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
@@ -350,7 +350,7 @@ does not authorize implementation；all tracked/executable and downstream/extern
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
   source/seed/authority。
-- Current authority：plan authoring consumed by exact-four commit；current tracked/executable write none；CS/CO/C1+/Task12–15 unauthorized；external actions=0。
+- Current authority：Task 1 local implementation consumed；candidate unreviewed；CO/C1+/Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh expert final R2 verdict on the validated Fix2 packet；only Spec/Plan/Quality `0/0/0` permits Task 1 CS；any other verdict exhausts C0N。
+- Next transition：exact-eight Task 1 commit and validated CS packet，then independent Spec/Quality verdict；only `0/0/0` permits Task 2 CO。

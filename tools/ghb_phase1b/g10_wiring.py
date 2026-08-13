@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,10 @@ from .coordinator import TrialEvaluation
 from .evaluator import evaluate_host_observation
 from .executors import execute_fresh_case
 from .egress_receipt import EgressReceiptError, open_safe_directory
+from .frozen_inputs import (
+    FrozenInputError,
+    assert_benchmark_tree_unchanged,
+)
 from .projection import (
     CandidateTrialProjection,
     build_candidate_trial_projection,
@@ -164,6 +169,62 @@ def build_g10_projection_factory(
     return project
 
 
+def _bind_screen_source(
+    *, source_root: Path, source_commit: str
+) -> _RunnerSourceBinding:
+    if (
+        type(source_root) is not type(Path())
+        or not source_root.is_absolute()
+        or type(source_commit) is not str
+        or len(source_commit) != 40
+        or any(character not in "0123456789abcdef" for character in source_commit)
+    ):
+        raise G10WiringError("Screen source binding is invalid")
+    source_fd = -1
+    try:
+        source_fd, _identity = open_safe_directory(source_root)
+        head = subprocess.run(
+            [
+                "git",
+                "-c",
+                f"safe.directory={source_root}",
+                "-C",
+                str(source_root),
+                "rev-parse",
+                "HEAD",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if head.returncode != 0 or head.stdout.strip() != source_commit:
+            raise G10WiringError("Screen source commit drifted")
+        assert_benchmark_tree_unchanged(source_root, source_commit)
+        benchmark_root = (
+            source_root / "experiments" / "generic-harness-benchmark"
+        )
+        binding = _bind_runner_import_root(benchmark_root)
+        binding.validate()
+        return binding
+    except (EgressReceiptError, FrozenInputError, OSError):
+        raise G10WiringError("Screen source binding drifted") from None
+    finally:
+        if source_fd >= 0:
+            os.close(source_fd)
+
+
+def project_e4_screen_trial_from_source(
+    *, source_root: Path, source_commit: str, task_id: str, arm: str
+) -> CandidateTrialProjection:
+    """Return one fixed source-bound Screen projection value."""
+
+    binding = _bind_screen_source(
+        source_root=source_root, source_commit=source_commit
+    )
+    root = binding.validate()
+    return build_candidate_trial_projection(root, task_id=task_id, arm=arm)
+
+
 def _failed(
     task_id: str,
     *,
@@ -210,6 +271,120 @@ def _passed(
     )
 
 
+def _evaluate_g10_value(
+    *,
+    binding: _RunnerSourceBinding,
+    task_id: str,
+    arm: str,
+    request: AgentRequest,
+    result: AgentRun,
+    trial_root: Path,
+) -> TrialEvaluation:
+    root = binding.validate()
+    try:
+        workspace_snapshot = snapshot_workspace(request.workspace)
+        write_workspace_snapshot(
+            trial_root / "workspace-snapshot.json",
+            workspace_snapshot,
+        )
+    except Exception:
+        return _failed(task_id, inconclusive=True)
+    if workspace_snapshot["disposition"] != "complete":
+        return _failed(
+            task_id,
+            inconclusive=True,
+            workspace_snapshot=workspace_snapshot,
+        )
+    if result.failure_domain is not None:
+        return _failed(
+            task_id,
+            inconclusive=result.failure_domain != "candidate",
+            workspace_snapshot=workspace_snapshot,
+        )
+    if result.timed_out or result.return_code != 0:
+        return _failed(task_id, workspace_snapshot=workspace_snapshot)
+    try:
+        projection: CandidateTrialProjection = build_candidate_trial_projection(
+            root,
+            task_id=task_id,
+            arm=arm,
+        )
+        channel_mode = projection.case_projections[0].channel_mode
+        candidate_output = parse_candidate_trial_output(
+            result.stdout,
+            channel_mode=channel_mode,
+        )
+        cases_root = trial_root / "cases"
+        cases_root.mkdir()
+        host_cases = execute_case_bundle(
+            projection,
+            candidate_output.cases,
+            output_root=cases_root,
+            executor=lambda case, candidate, case_root: execute_fresh_case(
+                case,
+                candidate,
+                case_root,
+                stdout=result.stdout,
+                stderr=result.stderr,
+            ),
+        )
+        evaluations = tuple(
+            evaluate_host_observation(
+                root,
+                task_id=task_id,
+                case_id=host_case.case_id,
+                observation=host_case.facts["observation"],
+            )
+            for host_case in host_cases
+        )
+    except Exception:
+        return _failed(
+            task_id,
+            inconclusive=True,
+            workspace_snapshot=workspace_snapshot,
+        )
+    return (
+        _passed(task_id, workspace_snapshot=workspace_snapshot)
+        if all(item.oracle_pass for item in evaluations)
+        else _failed(task_id, workspace_snapshot=workspace_snapshot)
+    )
+
+
+def evaluate_e4_screen_trial_from_source(
+    *,
+    source_root: Path,
+    source_commit: str,
+    task_id: str,
+    arm: str,
+    request: AgentRequest,
+    result: AgentRun,
+    trial_root: Path,
+) -> TrialEvaluation:
+    """Return one fixed source-bound Host/Oracle evaluation value."""
+
+    binding = _bind_screen_source(
+        source_root=source_root, source_commit=source_commit
+    )
+    root = binding.validate()
+    # Validate the frozen task/arm pair outside the evaluator's conservative
+    # outcome handling: a caller identity drift is not an inconclusive trial.
+    projection = build_candidate_trial_projection(root, task_id=task_id, arm=arm)
+    if (
+        type(request) is not AgentRequest
+        or type(request.prompt) is not bytes
+        or request.prompt != projection.candidate_payload_bytes
+    ):
+        raise G10WiringError("Screen request projection drifted")
+    return _evaluate_g10_value(
+        binding=binding,
+        task_id=task_id,
+        arm=arm,
+        request=request,
+        result=result,
+        trial_root=trial_root,
+    )
+
+
 def build_g10_evaluation_factory(
     benchmark_root: Path,
 ) -> Callable[[object, AgentRequest, AgentRun, Path], TrialEvaluation]:
@@ -223,81 +398,17 @@ def build_g10_evaluation_factory(
         result: AgentRun,
         trial_root: Path,
     ) -> TrialEvaluation:
-        root = binding.validate()
         task_id = getattr(trial, "task_id", None)
         arm = getattr(trial, "arm", None)
         if not isinstance(task_id, str) or not isinstance(arm, str):
             raise G10WiringError("Trial identity is unavailable")
-        try:
-            workspace_snapshot = snapshot_workspace(request.workspace)
-            write_workspace_snapshot(
-                trial_root / "workspace-snapshot.json",
-                workspace_snapshot,
-            )
-        except Exception:
-            return _failed(task_id, inconclusive=True)
-        if workspace_snapshot["disposition"] != "complete":
-            return _failed(
-                task_id,
-                inconclusive=True,
-                workspace_snapshot=workspace_snapshot,
-            )
-        if result.failure_domain is not None:
-            # A failure domain is an execution fact, not a hint to ignore the
-            # Host/Oracle result.  Candidate-owned failures remain negative
-            # outcomes; Runner/Host/Provider/unknown domains are inconclusive
-            # until the frozen Crosswalk classifies them independently.
-            return _failed(
-                task_id,
-                inconclusive=result.failure_domain != "candidate",
-                workspace_snapshot=workspace_snapshot,
-            )
-        if result.timed_out or result.return_code != 0:
-            return _failed(task_id, workspace_snapshot=workspace_snapshot)
-        try:
-            projection: CandidateTrialProjection = build_candidate_trial_projection(
-                root,
-                task_id=task_id,
-                arm=arm,
-            )
-            channel_mode = projection.case_projections[0].channel_mode
-            candidate_output = parse_candidate_trial_output(
-                result.stdout,
-                channel_mode=channel_mode,
-            )
-            cases_root = trial_root / "cases"
-            cases_root.mkdir()
-            host_cases = execute_case_bundle(
-                projection,
-                candidate_output.cases,
-                output_root=cases_root,
-                executor=lambda case, candidate, case_root: execute_fresh_case(
-                    case,
-                    candidate,
-                    case_root,
-                    stdout=result.stdout,
-                    stderr=result.stderr,
-                ),
-            )
-            evaluations = tuple(
-                evaluate_host_observation(
-                    root,
-                    task_id=task_id,
-                    case_id=host_case.case_id,
-                    observation=host_case.facts["observation"],
-                )
-                for host_case in host_cases
-            )
-        except Exception:
-            return _failed(
-                task_id,
-                inconclusive=True,
-                workspace_snapshot=workspace_snapshot,
-            )
-        return (
-            _passed(task_id, workspace_snapshot=workspace_snapshot)
-            if all(item.oracle_pass for item in evaluations)
-            else _failed(task_id, workspace_snapshot=workspace_snapshot)
+        return _evaluate_g10_value(
+            binding=binding,
+            task_id=task_id,
+            arm=arm,
+            request=request,
+            result=result,
+            trial_root=trial_root,
         )
 
     return evaluate
@@ -307,4 +418,6 @@ __all__ = [
     "G10WiringError",
     "build_g10_evaluation_factory",
     "build_g10_projection_factory",
+    "evaluate_e4_screen_trial_from_source",
+    "project_e4_screen_trial_from_source",
 ]

@@ -97,6 +97,7 @@ class _E4ExecutionContext:
     ledger_root: Path
     auth_route_contract: Mapping[str, object]
     attempt_binding: EgressAttemptBindingV3
+    runtime_binding: object
 
 
 class AdapterError(ValueError):
@@ -770,67 +771,28 @@ class CommandAdapter:
             or self.allowed_environment
         ):
             raise AdapterError("e4 adapter execution context is invalid")
-        snapshot = phase_permit._snapshot
-        proxy_type = type(snapshot)
-        envelope = snapshot.get("envelope")
-        body_value = (
-            envelope.get("signed_body")
-            if type(envelope) is proxy_type
-            else None
-        )
-        body = dict(body_value) if type(body_value) is proxy_type else None
+        try:
+            from .transport_canary import (
+                E4AttemptRuntimeBindingV3,
+                _validate_e4_attempt_runtime_v3,
+            )
+
+            runtime_binding = _validate_e4_attempt_runtime_v3(
+                request=request,
+                phase_permit=phase_permit,
+                ledger_root=ledger_root,
+                auth_route_contract=auth_route_contract,
+            )
+        except Exception:
+            raise AdapterError("e4 adapter reserved attempt binding drifted") from None
         if (
-            type(body) is not dict
-            or body.get("experiment_generation")
-            != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
-            or body.get("authorization_phase") != "canary"
-            or type(body.get("schedule_digest")) is not str
-            or phase_permit._permit_digest
-            != "sha256:"
-            + hashlib.sha256(phase_permit._canonical_envelope_bytes).hexdigest()
-        ):
-            raise AdapterError("e4 adapter phase permit is invalid")
-        ledger = load_execution_ledger(
-            root=ledger_root,
-            experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-            authorization_phase="canary",
-        )
-        attempts = ledger.get("attempts")
-        attempt = attempts[0] if type(attempts) is list and attempts else None
-        if (
-            type(attempt) is not dict
-            or attempt.get("attempt_ordinal") != 1
-            or attempt.get("state") != "reserved"
-            or attempt.get("evidence_root_digest") != binding.evidence_root_digest
-            or ledger.get("permit_digest") != phase_permit._permit_digest
-            or ledger.get("schedule_digest") != body["schedule_digest"]
-            or ledger.get("self_digest")
-            != binding.reserved_generation_phase_ledger_digest
-            or binding.experiment_generation
-            != "ghb-stage-d-g10-gpt-5p6-sol-high-e4"
-            or binding.authorization_phase != "canary"
-            or binding.ledger_attempt_ordinal != 1
-            or binding.schedule_digest != body["schedule_digest"]
-            or binding.call_index != 1
-            or binding.auth_route_contract_digest
-            != auth_route_contract.get("self_digest")
+            type(runtime_binding) is not E4AttemptRuntimeBindingV3
+            or runtime_binding.authorization_phase != binding.authorization_phase
+            or runtime_binding.ledger_attempt_ordinal
+            != binding.ledger_attempt_ordinal
             or not self._valid_live_evidence_root(evidence_root)
         ):
-            raise AdapterError("e4 adapter reserved attempt binding drifted")
-        try:
-            from .trial_evidence import seal_trial_evidence_root
-
-            sealed = seal_trial_evidence_root(evidence_root)
-        except Exception:
-            raise AdapterError("e4 adapter evidence root is invalid") from None
-        if (
-            sealed.root_digest != binding.evidence_root_digest
-            or sealed.trial_id_digest != binding.trial_id_digest
-            or sealed.call_index != binding.call_index
-            or "sha256:" + hashlib.sha256(trial_id.encode("utf-8")).hexdigest()
-            != binding.trial_id_digest
-        ):
-            raise AdapterError("e4 adapter evidence provenance drifted")
+            raise AdapterError("e4 adapter runtime binding drifted")
         return self._run_core(
             request,
             permit=None,
@@ -839,6 +801,7 @@ class CommandAdapter:
                 ledger_root=ledger_root,
                 auth_route_contract=auth_route_contract.copy(),
                 attempt_binding=binding,
+                runtime_binding=runtime_binding,
             ),
         )
 
@@ -1239,11 +1202,16 @@ class CommandAdapter:
                     )
                     return finish(AgentRun(None, False, b"", stderr, 0, None, "infra", *fields, invocation_started=False))
             if e4_context is not None:
+                runtime = e4_context.runtime_binding
+                phase = getattr(runtime, "authorization_phase", None)
+                ordinal = getattr(runtime, "ledger_attempt_ordinal", None)
+                if phase not in {"canary", "screen"} or type(ordinal) is not int:
+                    raise AdapterError("e4 runtime binding is unavailable")
                 mark_invocation_started(
                     root=e4_context.ledger_root,
                     experiment_generation="ghb-stage-d-g10-gpt-5p6-sol-high-e4",
-                    authorization_phase="canary",
-                    attempt_ordinal=1,
+                    authorization_phase=phase,
+                    attempt_ordinal=ordinal,
                 )
             process = subprocess.Popen(
                 (sys.executable, str(supervisor), "--", *command),

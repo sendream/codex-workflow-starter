@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 import hashlib
+import dataclasses
+import os
 import re
+import stat
+import subprocess
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Protocol
 
@@ -23,7 +27,10 @@ from .adapter import (
 )
 from .egress_receipt import (
     EgressAttemptBindingV3,
+    EgressReceiptError,
     RECEIPT_LIMIT_FIELDS,
+    open_safe_directory,
+    validate_e4_egress_receipt_v3,
     validate_egress_receipt_v3,
 )
 from .egress_guard import dormant_e4_egress_guard_record
@@ -40,9 +47,11 @@ from .execution_ledger import (
     reserve_first_e4_attempt,
 )
 from .trial_evidence import (
+    TrialEvidenceRoot,
     TrialEvidenceError,
     allocate_trial_evidence_root,
     read_trial_evidence_file,
+    seal_trial_evidence_root,
 )
 from .live_boundary import validate_dormant_e4_boundary, validate_e4_first_reservation_permit
 from .evidence import append_record, write_report
@@ -79,6 +88,7 @@ from .external_execution_lock import (
     assert_generation_execution_allowed,
     callback_free_generation,
 )
+from .authorization import dormant_e4_packet_canonical_bytes
 
 
 class CoordinatorError(ValueError):
@@ -170,6 +180,166 @@ def _reserve_e4_first_attempt_for_test(
 
 
 FORMAL_EXECUTION_DENIAL = "formal-disabled-this-round"
+
+SCREEN_RESULT_FIELDS = (
+    "experiment_generation",
+    "authorization_id",
+    "authorization_phase",
+    "manifest_digest",
+    "source_commit",
+    "stage_d_source_digest",
+    "schedule_digest",
+    "decision_contract_digest",
+    "slot_id",
+    "task_id",
+    "arm",
+    "repeat",
+    "call_index",
+    "ledger_attempt_ordinal",
+    "replacement_of",
+    "prompt_digest",
+    "egress_receipt_digest",
+    "reserved_ledger_digest",
+    "committed_ledger_digest",
+    "episode_judgment",
+    "eligible",
+    "invocation_started",
+    "model_call_count",
+    "failure_stage",
+    "failure_code",
+    "failure_retryable",
+    "core_receipt_digest",
+    "report_digest",
+    "receipt_digest",
+    "core_receipt_path",
+    "report_path",
+    "receipt_path",
+)
+
+SCREEN_CORE_FIELDS = (
+    "record_type",
+    "schema_version",
+    "experiment_generation",
+    "authorization_id",
+    "authorization_phase",
+    "manifest_digest",
+    "source_commit",
+    "stage_d_source_digest",
+    "schedule_digest",
+    "decision_contract_digest",
+    "slot_id",
+    "task_id",
+    "arm",
+    "repeat",
+    "call_index",
+    "ledger_attempt_ordinal",
+    "replacement_of",
+    "trial_id",
+    "request_digest",
+    "prompt_digest",
+    "invocation_started",
+    "model_call_count",
+    "return_code",
+    "timed_out",
+    "failure_domain",
+    "stdout_raw_sha256",
+    "stderr_raw_sha256",
+    "egress_receipt_digest",
+    "pre_popen_proof_digest",
+    "episode_judgment",
+    "eligible",
+    "failure_stage",
+    "failure_code",
+    "failure_retryable",
+    "reserved_ledger_digest",
+    "self_digest",
+)
+
+SCREEN_REPORT_FIELDS = (
+    "record_type",
+    "schema_version",
+    "core_receipt_digest",
+    "source_commit",
+    "stage_d_source_digest",
+    "schedule_digest",
+    "decision_contract_digest",
+    "slot_id",
+    "ledger_attempt_ordinal",
+    "replacement_of",
+    "call_index",
+    "prompt_digest",
+    "egress_receipt_digest",
+    "committed_ledger_digest",
+    "episode_judgment",
+    "eligible",
+    "invocation_started",
+    "model_call_count",
+    "failure_stage",
+    "failure_code",
+    "failure_retryable",
+    "self_digest",
+)
+
+SCREEN_RECEIPT_FIELDS = (
+    "record_type",
+    "schema_version",
+    "report_digest",
+    "report_raw_sha256",
+    "core_receipt_digest",
+    "egress_receipt_digest",
+    "pre_popen_proof_digest",
+    "committed_ledger_digest",
+    "episode_judgment",
+    "eligible",
+    "invocation_started",
+    "model_call_count",
+    "failure_stage",
+    "failure_code",
+    "failure_retryable",
+    "self_digest",
+)
+
+_SCREEN_ARTIFACT_LIMIT = 1_048_576
+
+
+@dataclass(frozen=True, slots=True)
+class E4ScreenAttemptResult:
+    experiment_generation: str
+    authorization_id: str
+    authorization_phase: str
+    manifest_digest: str
+    source_commit: str
+    stage_d_source_digest: str
+    schedule_digest: str
+    decision_contract_digest: str
+    slot_id: str
+    task_id: str
+    arm: str
+    repeat: int
+    call_index: int
+    ledger_attempt_ordinal: int
+    replacement_of: int | None
+    prompt_digest: str
+    egress_receipt_digest: str | None
+    reserved_ledger_digest: str
+    committed_ledger_digest: str
+    episode_judgment: str
+    eligible: bool
+    invocation_started: bool
+    model_call_count: int
+    failure_stage: str | None
+    failure_code: str | None
+    failure_retryable: bool | None
+    core_receipt_digest: str
+    report_digest: str
+    receipt_digest: str
+    core_receipt_path: Path
+    report_path: Path
+    receipt_path: Path
+
+    def __post_init__(self) -> None:
+        if tuple(self.__slots__) != SCREEN_RESULT_FIELDS:
+            raise CoordinatorError("Screen result field order drifted")
 
 
 @dataclass(frozen=True, slots=True)
@@ -586,6 +756,1268 @@ def _recover_dormant_e4_locked_phase(
         raise
     except (ExecutionLedgerError, OSError, ValueError) as error:
         raise CoordinatorError("dormant e4 recovery failed closed") from error
+
+
+def _require_exact_json_tree(value: object) -> None:
+    if type(value) is dict:
+        if any(type(key) is not str for key in value):
+            raise CoordinatorError("Screen JSON key type is invalid")
+        for item in value.values():
+            _require_exact_json_tree(item)
+        return
+    if type(value) is list:
+        for item in value:
+            _require_exact_json_tree(item)
+        return
+    if value is None or type(value) in {str, int, bool}:
+        return
+    raise CoordinatorError("Screen JSON value type is invalid")
+
+
+def _canonical_json(value: object) -> bytes:
+    _require_exact_json_tree(value)
+    try:
+        return json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError):
+        raise CoordinatorError("Screen JSON is not canonical") from None
+
+
+def _screen_self_digest(value: Mapping[str, object]) -> str:
+    if type(value) is not dict or type(value.get("self_digest")) is not str:
+        raise CoordinatorError("Screen artifact self digest is unavailable")
+    body = value.copy()
+    body.pop("self_digest")
+    return _digest(_canonical_json(body))
+
+
+def _is_screen_digest(value: object) -> bool:
+    return type(value) is str and re.fullmatch(r"sha256:[0-9a-f]{64}", value) is not None
+
+
+def _validate_screen_core_semantics(value: Mapping[str, object]) -> None:
+    required_digests = (
+        "manifest_digest",
+        "stage_d_source_digest",
+        "schedule_digest",
+        "decision_contract_digest",
+        "request_digest",
+        "prompt_digest",
+        "stdout_raw_sha256",
+        "stderr_raw_sha256",
+        "reserved_ledger_digest",
+        "self_digest",
+    )
+    task_id = value.get("task_id")
+    arm = value.get("arm")
+    ordinal = value.get("ledger_attempt_ordinal")
+    repeat = value.get("repeat")
+    call_index = value.get("call_index")
+    replacement = value.get("replacement_of")
+    invocation_started = value.get("invocation_started")
+    judgment = value.get("episode_judgment")
+    failure_domain = value.get("failure_domain")
+    if (
+        value.get("experiment_generation") != E4_SOL_HIGH_GENERATION
+        or value.get("authorization_phase") != "screen"
+        or type(value.get("authorization_id")) is not str
+        or not value["authorization_id"]
+        or type(value.get("source_commit")) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", value["source_commit"]) is None
+        or any(not _is_screen_digest(value.get(name)) for name in required_digests)
+        or type(task_id) is not str
+        or re.fullmatch(r"K-[OC][0-9]{2}", task_id) is None
+        or arm not in {"incumbent", "known_good", "known_bad", "no_op", "placebo"}
+        or type(repeat) is not int
+        or repeat < 1
+        or type(ordinal) is not int
+        or ordinal < 1
+        or type(call_index) is not int
+        or call_index != ordinal
+        or (
+            replacement is not None
+            and (type(replacement) is not int or not 1 <= replacement < ordinal)
+        )
+        or value.get("slot_id")
+        != f"{E4_SOL_HIGH_GENERATION}/screen/r{repeat}/{task_id}/{arm}"
+        or value.get("trial_id") != f"screen-{ordinal:02d}-{task_id}-{arm}"
+        or type(invocation_started) is not bool
+        or type(value.get("model_call_count")) is not int
+        or value.get("model_call_count") != (1 if invocation_started else 0)
+        or (
+            value.get("return_code") is not None
+            and type(value.get("return_code")) is not int
+        )
+        or type(value.get("timed_out")) is not bool
+        or judgment not in {"pass", "fail", "inconclusive"}
+        or type(value.get("eligible")) is not bool
+        or value.get("eligible") is not (judgment == "pass")
+    ):
+        raise CoordinatorError("Screen core semantics are invalid")
+    if invocation_started:
+        valid = (
+            _is_screen_digest(value.get("egress_receipt_digest"))
+            and value.get("pre_popen_proof_digest") is None
+            and failure_domain in {None, "candidate", "provider", "infra"}
+            and (
+                (
+                    failure_domain is None
+                    and value.get("return_code") == 0
+                    and value.get("timed_out") is False
+                    and value.get("failure_stage") is None
+                    and value.get("failure_code") is None
+                    and value.get("failure_retryable") is None
+                )
+                or (
+                    failure_domain is not None
+                    and type(value.get("failure_stage")) is str
+                    and type(value.get("failure_code")) is str
+                    and type(value.get("failure_retryable")) is bool
+                )
+            )
+        )
+    else:
+        valid = (
+            value.get("return_code") is None
+            and value.get("timed_out") is False
+            and failure_domain == "infra"
+            and value.get("egress_receipt_digest") is None
+            and _is_screen_digest(value.get("pre_popen_proof_digest"))
+            and value.get("failure_stage") == "pre-popen"
+            and type(value.get("failure_code")) is str
+            and type(value.get("failure_retryable")) is bool
+        )
+    if not valid:
+        raise CoordinatorError("Screen core execution semantics are invalid")
+
+
+def _validate_screen_artifact(
+    value: object, *, fields: tuple[str, ...], record_type: str
+) -> dict[str, object]:
+    _require_exact_json_tree(value)
+    if (
+        type(value) is not dict
+        or set(value) != set(fields)
+        or value.get("record_type") != record_type
+        or value.get("schema_version") != 1
+        or value.get("self_digest") != _screen_self_digest(value)
+    ):
+        raise CoordinatorError("Screen artifact is invalid")
+    result = value.copy()
+    if record_type == "stage_d_e4_screen_attempt_core_receipt_v1":
+        _validate_screen_core_semantics(result)
+    return result
+
+
+def _read_e4_screen_json(
+    path: Path, *, fields: tuple[str, ...], record_type: str
+) -> tuple[dict[str, object], bytes]:
+    if type(path) is not type(Path()) or not path.is_absolute():
+        raise CoordinatorError("Screen artifact path is invalid")
+    try:
+        raw = _read_e4_screen_bytes(path.parent, name=path.name)
+        value = json.loads(raw)
+    except (UnicodeError, json.JSONDecodeError):
+        raise CoordinatorError("Screen artifact is unreadable") from None
+    if raw != _canonical_json(value):
+        raise CoordinatorError("Screen artifact bytes are not canonical")
+    return _validate_screen_artifact(
+        value, fields=fields, record_type=record_type
+    ), raw
+
+
+def _read_e4_screen_bytes(
+    root: Path, *, name: str, max_bytes: int = _SCREEN_ARTIFACT_LIMIT
+) -> bytes:
+    if (
+        type(root) is not type(Path())
+        or not root.is_absolute()
+        or type(name) is not str
+        or not name
+        or name in {".", ".."}
+        or Path(name).name != name
+        or type(max_bytes) is not int
+        or not 0 <= max_bytes <= _SCREEN_ARTIFACT_LIMIT
+    ):
+        raise CoordinatorError("Screen artifact read input is invalid")
+    root_fd = file_fd = -1
+    try:
+        root_fd, _identity = open_safe_directory(root)
+        if stat.S_IMODE(os.fstat(root_fd).st_mode) != 0o700:
+            raise OSError
+        file_fd = os.open(
+            name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            dir_fd=root_fd,
+        )
+        held = os.fstat(file_fd)
+        named = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(held.st_mode)
+            or held.st_uid != os.getuid()
+            or stat.S_IMODE(held.st_mode) != 0o600
+            or held.st_nlink != 1
+            or held.st_size > max_bytes
+            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)
+        ):
+            raise OSError
+        chunks: list[bytes] = []
+        total = 0
+        while total < held.st_size:
+            try:
+                chunk = os.read(file_fd, min(65536, held.st_size - total))
+            except InterruptedError:
+                continue
+            if not chunk:
+                raise OSError
+            chunks.append(chunk)
+            total += len(chunk)
+        after = os.fstat(file_fd)
+        if (
+            total != held.st_size
+            or (held.st_dev, held.st_ino, held.st_size)
+            != (after.st_dev, after.st_ino, after.st_size)
+        ):
+            raise OSError
+        return b"".join(chunks)
+    except OSError:
+        raise CoordinatorError("Screen artifact read failed") from None
+    finally:
+        if file_fd >= 0:
+            os.close(file_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
+
+
+def _persist_e4_screen_bytes(root: Path, *, name: str, payload: bytes) -> Path:
+    if (
+        type(root) is not type(Path())
+        or not root.is_absolute()
+        or type(name) is not str
+        or not name
+        or name in {".", ".."}
+        or Path(name).name != name
+        or type(payload) is not bytes
+        or len(payload) > _SCREEN_ARTIFACT_LIMIT
+    ):
+        raise CoordinatorError("Screen artifact persistence input is invalid")
+    root_fd = file_fd = -1
+    published_inode: tuple[int, int] | None = None
+    try:
+        root_fd, _identity = open_safe_directory(root)
+        if stat.S_IMODE(os.fstat(root_fd).st_mode) != 0o700:
+            raise OSError
+        file_fd = os.open(
+            name,
+            os.O_RDWR
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
+            0o600,
+            dir_fd=root_fd,
+        )
+        opened = os.fstat(file_fd)
+        published_inode = (opened.st_dev, opened.st_ino)
+        offset = 0
+        while offset < len(payload):
+            try:
+                written = os.write(file_fd, payload[offset:])
+            except InterruptedError:
+                continue
+            if type(written) is not int or written < 1:
+                raise OSError
+            offset += written
+        os.fsync(file_fd)
+        staged = os.fstat(file_fd)
+        if (
+            not stat.S_ISREG(staged.st_mode)
+            or stat.S_IMODE(staged.st_mode) != 0o600
+            or staged.st_nlink != 1
+            or staged.st_size != len(payload)
+            or (staged.st_dev, staged.st_ino) != published_inode
+        ):
+            raise OSError
+        os.fsync(root_fd)
+        named = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        if (named.st_dev, named.st_ino) != published_inode:
+            raise OSError
+        os.lseek(file_fd, 0, os.SEEK_SET)
+        chunks: list[bytes] = []
+        total = 0
+        while total < staged.st_size:
+            try:
+                chunk = os.read(file_fd, min(65536, staged.st_size - total))
+            except InterruptedError:
+                continue
+            if not chunk:
+                raise OSError
+            chunks.append(chunk)
+            total += len(chunk)
+        after = os.fstat(file_fd)
+        if (
+            b"".join(chunks) != payload
+            or (staged.st_dev, staged.st_ino, staged.st_size)
+            != (after.st_dev, after.st_ino, after.st_size)
+        ):
+            raise OSError
+        path = root / name
+        published_inode = None
+        return path
+    except OSError:
+        if published_inode is not None and root_fd >= 0:
+            try:
+                named = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+                if (named.st_dev, named.st_ino) == published_inode:
+                    os.unlink(name, dir_fd=root_fd)
+                    os.fsync(root_fd)
+            except OSError:
+                pass
+        raise CoordinatorError("Screen artifact persistence failed") from None
+    finally:
+        if file_fd >= 0:
+            os.close(file_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
+
+
+def _persist_e4_screen_json(
+    root: Path,
+    *,
+    name: str,
+    value: Mapping[str, object],
+    fields: tuple[str, ...],
+    record_type: str,
+) -> tuple[Path, bytes]:
+    validated = _validate_screen_artifact(
+        value, fields=fields, record_type=record_type
+    )
+    payload = _canonical_json(validated)
+    path = _persist_e4_screen_bytes(root, name=name, payload=payload)
+    reread, reread_bytes = _read_e4_screen_json(
+        path, fields=fields, record_type=record_type
+    )
+    if reread != validated or reread_bytes != payload:
+        raise CoordinatorError("Screen artifact reread drifted")
+    return path, payload
+
+
+def _source_commit(source_root: Path) -> str:
+    if (
+        type(source_root) is not type(Path())
+        or not source_root.is_absolute()
+        or source_root.is_symlink()
+    ):
+        raise CoordinatorError("Screen source root is invalid")
+    try:
+        head = subprocess.run(
+            [
+                "git",
+                "-c",
+                f"safe.directory={source_root}",
+                "-C",
+                str(source_root),
+                "rev-parse",
+                "HEAD",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        raise CoordinatorError("Screen source commit is unavailable") from None
+    value = head.stdout.strip()
+    if head.returncode != 0 or re.fullmatch(r"[0-9a-f]{40}", value) is None:
+        raise CoordinatorError("Screen source commit is invalid")
+    return value
+
+
+def _load_screen_schedule(source_root: Path) -> dict[str, object]:
+    path = (
+        source_root
+        / "docs"
+        / "superpowers"
+        / "evidence"
+        / "stage-d-e4-task9-screen-schedule-freeze.json"
+    )
+    try:
+        raw = path.read_bytes()
+        value = json.loads(raw)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        raise CoordinatorError("tracked Screen schedule is unavailable") from None
+    if raw != _canonical_json(value) or type(value) is not dict:
+        raise CoordinatorError("tracked Screen schedule is noncanonical")
+    body = value.copy()
+    claimed = body.pop("self_digest", None)
+    schedule = value.get("candidate_schedule")
+    if (
+        value.get("record_type") != "stage_d_e4_task9_screen_schedule_freeze_v1"
+        or value.get("schema_version") != 1
+        or value.get("experiment_generation") != E4_SOL_HIGH_GENERATION
+        or value.get("authorization_phase") != "screen"
+        or value.get("slot_count") != 40
+        or claimed != _digest(_canonical_json(body))
+        or type(schedule) is not dict
+        or type(schedule.get("slots")) is not list
+        or len(schedule["slots"]) != 40
+        or schedule.get("schedule_digest") != value.get("schedule_digest")
+    ):
+        raise CoordinatorError("tracked Screen schedule binding drifted")
+    return schedule.copy()
+
+
+def _screen_permit_body(phase_permit: E4PhasePermit) -> dict[str, object]:
+    snapshot = phase_permit._snapshot
+    proxy_type = type(snapshot)
+    envelope = snapshot.get("envelope")
+    body_value = (
+        envelope.get("signed_body") if type(envelope) is proxy_type else None
+    )
+    body = dict(body_value) if type(body_value) is proxy_type else None
+    if (
+        type(body) is not dict
+        or body.get("experiment_generation") != E4_SOL_HIGH_GENERATION
+        or body.get("authorization_phase") != "screen"
+        or phase_permit._permit_digest
+        != _digest(phase_permit._canonical_envelope_bytes)
+    ):
+        raise CoordinatorError("Screen permit is invalid")
+    return body
+
+
+def _screen_preflight(
+    *,
+    adapter: CommandAdapter,
+    phase_permit: E4PhasePermit,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    verification_time_utc: str,
+    lock_root: Path,
+    ledger_root: Path,
+    evidence_root: TrialEvidenceRoot,
+    source_root: Path,
+) -> dict[str, object]:
+    if (
+        type(adapter) is not CommandAdapter
+        or type(phase_permit) is not E4PhasePermit
+        or type(lock_root) is not type(Path())
+        or type(ledger_root) is not type(Path())
+        or type(evidence_root) is not TrialEvidenceRoot
+        or type(source_root) is not type(Path())
+        or type(verification_time_utc) is not str
+        or not lock_root.is_absolute()
+        or not ledger_root.is_absolute()
+        or not source_root.is_absolute()
+        or source_root.is_symlink()
+        or type(authorization_packet) is not dict
+        or type(validation_context) is not dict
+    ):
+        raise CoordinatorError("Screen runtime input is invalid")
+    _require_exact_json_tree(authorization_packet)
+    _require_exact_json_tree(validation_context)
+    packet = json.loads(_canonical_json(authorization_packet))
+    context = json.loads(_canonical_json(validation_context))
+    try:
+        parsed_time = datetime.strptime(
+            verification_time_utc, "%Y-%m-%dT%H:%M:%SZ"
+        ).replace(tzinfo=timezone.utc)
+        canonical_packet = dormant_e4_packet_canonical_bytes(
+            packet,
+            validation_context=context,
+            expected_authorization_scope_digest=packet[
+                "authorization_scope_digest"
+            ],
+            verification_time_utc=parsed_time,
+        )
+        lock_fd, lock_identity = open_safe_directory(lock_root)
+        try:
+            ledger_fd, ledger_identity = open_safe_directory(ledger_root)
+            os.close(ledger_fd)
+        finally:
+            os.close(lock_fd)
+        sealed = seal_trial_evidence_root(evidence_root.root)
+        source_commit = _source_commit(source_root)
+        source_digest = stage_d_source_digest(source_root)
+    except Exception as error:
+        raise CoordinatorError("Screen runtime binding is invalid") from error
+    if lock_identity != ledger_identity or sealed != evidence_root:
+        raise CoordinatorError("Screen root identity drifted")
+    body = _screen_permit_body(phase_permit)
+    header = context.get("ledger_header")
+    route = context.get("route_contract")
+    manifest = context.get("manifest")
+    schedule_context = context.get("schedule")
+    tracked_schedule = _load_screen_schedule(source_root)
+    ledger = load_execution_ledger(
+        root=ledger_root,
+        experiment_generation=E4_SOL_HIGH_GENERATION,
+        authorization_phase="screen",
+    )
+    attempts = ledger.get("attempts") if type(ledger) is dict else None
+    owned = [
+        item
+        for item in attempts or ()
+        if type(item) is dict
+        and item.get("state") == "reserved"
+        and item.get("evidence_root_digest") == sealed.root_digest
+    ]
+    attempt = owned[0] if len(owned) == 1 else None
+    slot = None
+    if type(attempt) is dict:
+        matches = [
+            item
+            for item in tracked_schedule["slots"]
+            if type(item) is dict and item.get("slot_id") == attempt.get("slot_id")
+        ]
+        slot = matches[0] if len(matches) == 1 else None
+    if (
+        type(header) is not dict
+        or type(route) is not dict
+        or type(manifest) is not dict
+        or type(schedule_context) is not dict
+        or schedule_context != tracked_schedule
+        or type(attempt) is not dict
+        or type(slot) is not dict
+        or body.get("authorization_record_digest") != _digest(canonical_packet)
+        or body.get("schedule_digest") != header.get("schedule_digest")
+        or body.get("schedule_digest") != tracked_schedule.get("schedule_digest")
+        or body.get("ledger_header_digest") != header.get("self_digest")
+        or packet.get("authorization_phase") != "screen"
+        or packet.get("manifest_digest") != manifest.get("self_digest")
+        or manifest.get("source_digest") != source_digest
+        or packet.get("schedule_digest") != tracked_schedule.get("schedule_digest")
+        or packet.get("decision_contracts_digest")
+        != _json_digest(
+            [item["decision_contract"] for item in tracked_schedule["slots"]]
+        )
+        or route.get("self_digest") != manifest.get("auth_route_contract_digest")
+        or ledger.get("permit_digest") != phase_permit._permit_digest
+        or ledger.get("schedule_digest") != body.get("schedule_digest")
+        or attempt.get("attempt_ordinal") != sealed.call_index
+        or attempt.get("invocation_started") is not None
+        or attempt.get("popen_attempted") is not None
+        or attempt.get("permit_digest") != phase_permit._permit_digest
+    ):
+        raise CoordinatorError("Screen authorization or reservation drifted")
+    ordinal = int(attempt["attempt_ordinal"])
+    replacement = attempt.get("replacement_of")
+    schedule_ordinal = replacement if type(replacement) is int else ordinal
+    ledger_slots = ledger.get("schedule_slots")
+    task_id, arm, repeat = slot.get("task_id"), slot.get("arm"), slot.get("repeat")
+    trial_id = f"screen-{ordinal:02d}-{task_id}-{arm}"
+    if (
+        type(task_id) is not str
+        or type(arm) is not str
+        or type(repeat) is not int
+        or not 1 <= schedule_ordinal <= len(tracked_schedule["slots"])
+        or tracked_schedule["slots"][schedule_ordinal - 1] != slot
+        or attempts[ordinal - 1] != attempt
+        or type(ledger_slots) is not list
+        or not 1 <= schedule_ordinal <= len(ledger_slots)
+        or ledger_slots[schedule_ordinal - 1] != attempt.get("slot_id")
+        or sealed.trial_id_digest != _digest(trial_id.encode("utf-8"))
+    ):
+        raise CoordinatorError("Screen trial identity drifted")
+    return {
+        "adapter": adapter,
+        "arm": arm,
+        "attempt": attempt,
+        "authorization_packet": packet,
+        "body": body,
+        "evidence_root": sealed,
+        "ledger": ledger,
+        "manifest": manifest,
+        "route": route,
+        "slot": slot,
+        "source_commit": source_commit,
+        "source_digest": source_digest,
+        "task_id": task_id,
+        "trial_id": trial_id,
+    }
+
+
+def _screen_binding(state: Mapping[str, object]) -> EgressAttemptBindingV3:
+    body = state["body"]
+    packet = state["authorization_packet"]
+    route = state["route"]
+    attempt = state["attempt"]
+    sealed = state["evidence_root"]
+    ledger = state["ledger"]
+    if any(
+        type(item) is not dict
+        for item in (body, packet, route, attempt, ledger)
+    ) or type(sealed) is not TrialEvidenceRoot:
+        raise CoordinatorError("Screen binding state is invalid")
+    return EgressAttemptBindingV3(
+        experiment_generation=E4_SOL_HIGH_GENERATION,
+        authorization_id=str(packet["authorization_id"]),
+        authorization_scope_digest=str(packet["authorization_scope_digest"]),
+        single_use_nonce_digest=_digest(
+            str(body["single_use_nonce"]).encode("utf-8")
+        ),
+        boundary_digest=str(attempt["permit_digest"]),
+        auth_route_contract_digest=str(route["self_digest"]),
+        authorization_phase="screen",
+        trial_id_digest=sealed.trial_id_digest,
+        call_index=sealed.call_index,
+        schedule_digest=str(ledger["schedule_digest"]),
+        ledger_attempt_ordinal=int(attempt["attempt_ordinal"]),
+        evidence_root_digest=sealed.root_digest,
+        reserved_generation_phase_ledger_digest=str(ledger["self_digest"]),
+    )
+
+
+def _screen_result(
+    *,
+    core: Mapping[str, object],
+    report: Mapping[str, object],
+    receipt: Mapping[str, object],
+    core_path: Path,
+    report_path: Path,
+    receipt_path: Path,
+) -> E4ScreenAttemptResult:
+    return E4ScreenAttemptResult(
+        experiment_generation=str(core["experiment_generation"]),
+        authorization_id=str(core["authorization_id"]),
+        authorization_phase=str(core["authorization_phase"]),
+        manifest_digest=str(core["manifest_digest"]),
+        source_commit=str(core["source_commit"]),
+        stage_d_source_digest=str(core["stage_d_source_digest"]),
+        schedule_digest=str(core["schedule_digest"]),
+        decision_contract_digest=str(core["decision_contract_digest"]),
+        slot_id=str(core["slot_id"]),
+        task_id=str(core["task_id"]),
+        arm=str(core["arm"]),
+        repeat=int(core["repeat"]),
+        call_index=int(core["call_index"]),
+        ledger_attempt_ordinal=int(core["ledger_attempt_ordinal"]),
+        replacement_of=core["replacement_of"],
+        prompt_digest=str(core["prompt_digest"]),
+        egress_receipt_digest=core["egress_receipt_digest"],
+        reserved_ledger_digest=str(core["reserved_ledger_digest"]),
+        committed_ledger_digest=str(report["committed_ledger_digest"]),
+        episode_judgment=str(core["episode_judgment"]),
+        eligible=bool(core["eligible"]),
+        invocation_started=bool(core["invocation_started"]),
+        model_call_count=int(core["model_call_count"]),
+        failure_stage=core["failure_stage"],
+        failure_code=core["failure_code"],
+        failure_retryable=core["failure_retryable"],
+        core_receipt_digest=str(report["core_receipt_digest"]),
+        report_digest=str(receipt["report_digest"]),
+        receipt_digest=str(receipt["self_digest"]),
+        core_receipt_path=core_path,
+        report_path=report_path,
+        receipt_path=receipt_path,
+    )
+
+
+def _build_screen_report_and_receipt(
+    *,
+    root: Path,
+    core: Mapping[str, object],
+    core_path: Path,
+    core_bytes: bytes,
+    committed: Mapping[str, object],
+    accept_identical: bool,
+) -> E4ScreenAttemptResult:
+    committed_digest = committed.get("self_digest")
+    ordinal = int(core["ledger_attempt_ordinal"])
+    attempts = committed.get("attempts")
+    attempt = (
+        attempts[ordinal - 1]
+        if type(attempts) is list and 1 <= ordinal <= len(attempts)
+        else None
+    )
+    core_digest = _digest(core_bytes)
+    if core["invocation_started"] is False:
+        committed_outcome = "infrastructure_failure"
+    elif core["failure_domain"] == "provider":
+        committed_outcome = "provider_failure"
+    elif core["failure_domain"] == "infra":
+        committed_outcome = "infrastructure_failure"
+    elif core["failure_domain"] is not None:
+        committed_outcome = "validation_failure"
+    else:
+        committed_outcome = "success"
+    diagnostic_digest = _json_digest(
+        {
+            "attempt_ordinal": ordinal,
+            "core_receipt_digest": core_digest,
+            "episode_judgment": core["episode_judgment"],
+            "failure_code": core["failure_code"],
+            "failure_stage": core["failure_stage"],
+            "outcome": committed_outcome,
+        }
+    )
+    if (
+        type(committed_digest) is not str
+        or type(attempt) is not dict
+        or attempt.get("state") != "committed"
+        or attempt.get("attempt_ordinal") != ordinal
+        or attempt.get("slot_id") != core["slot_id"]
+        or attempt.get("invocation_started") != core["invocation_started"]
+        or attempt.get("popen_attempted") != core["invocation_started"]
+        or attempt.get("outcome") != committed_outcome
+        or attempt.get("failure_stage") != core["failure_stage"]
+        or attempt.get("diagnostic_digest") != diagnostic_digest
+        or attempt.get("receipt_digest")
+        != (core_digest if core["invocation_started"] else None)
+        or attempt.get("proof_digest")
+        != (core["pre_popen_proof_digest"] if not core["invocation_started"] else None)
+    ):
+        raise CoordinatorError("Screen committed ledger does not bind core")
+    report: dict[str, object] = {
+        "record_type": "stage_d_e4_screen_attempt_report_v1",
+        "schema_version": 1,
+        "core_receipt_digest": core_digest,
+        "source_commit": core["source_commit"],
+        "stage_d_source_digest": core["stage_d_source_digest"],
+        "schedule_digest": core["schedule_digest"],
+        "decision_contract_digest": core["decision_contract_digest"],
+        "slot_id": core["slot_id"],
+        "ledger_attempt_ordinal": ordinal,
+        "replacement_of": core["replacement_of"],
+        "call_index": core["call_index"],
+        "prompt_digest": core["prompt_digest"],
+        "egress_receipt_digest": core["egress_receipt_digest"],
+        "committed_ledger_digest": committed_digest,
+        "episode_judgment": core["episode_judgment"],
+        "eligible": core["eligible"],
+        "invocation_started": core["invocation_started"],
+        "model_call_count": core["model_call_count"],
+        "failure_stage": core["failure_stage"],
+        "failure_code": core["failure_code"],
+        "failure_retryable": core["failure_retryable"],
+        "self_digest": "",
+    }
+    report["self_digest"] = _screen_self_digest(report)
+    report_bytes = _canonical_json(report)
+    report_path = root / "screen-attempt-report-v1.json"
+    if accept_identical and report_path.exists():
+        existing_report, existing_bytes = _read_e4_screen_json(
+            report_path,
+            fields=SCREEN_REPORT_FIELDS,
+            record_type="stage_d_e4_screen_attempt_report_v1",
+        )
+        if existing_report != report or existing_bytes != report_bytes:
+            raise CoordinatorError("existing Screen report conflicts")
+    else:
+        report_path, report_bytes = _persist_e4_screen_json(
+            root,
+            name="screen-attempt-report-v1.json",
+            value=report,
+            fields=SCREEN_REPORT_FIELDS,
+            record_type="stage_d_e4_screen_attempt_report_v1",
+        )
+    receipt: dict[str, object] = {
+        "record_type": "stage_d_e4_screen_attempt_receipt_v1",
+        "schema_version": 1,
+        "report_digest": report["self_digest"],
+        "report_raw_sha256": _digest(report_bytes),
+        "core_receipt_digest": core_digest,
+        "egress_receipt_digest": core["egress_receipt_digest"],
+        "pre_popen_proof_digest": core["pre_popen_proof_digest"],
+        "committed_ledger_digest": committed_digest,
+        "episode_judgment": core["episode_judgment"],
+        "eligible": core["eligible"],
+        "invocation_started": core["invocation_started"],
+        "model_call_count": core["model_call_count"],
+        "failure_stage": core["failure_stage"],
+        "failure_code": core["failure_code"],
+        "failure_retryable": core["failure_retryable"],
+        "self_digest": "",
+    }
+    receipt["self_digest"] = _screen_self_digest(receipt)
+    receipt_bytes = _canonical_json(receipt)
+    receipt_path = root / "screen-attempt-receipt-v1.json"
+    if accept_identical and receipt_path.exists():
+        existing_receipt, existing_bytes = _read_e4_screen_json(
+            receipt_path,
+            fields=SCREEN_RECEIPT_FIELDS,
+            record_type="stage_d_e4_screen_attempt_receipt_v1",
+        )
+        if existing_receipt != receipt or existing_bytes != receipt_bytes:
+            raise CoordinatorError("existing Screen receipt conflicts")
+    else:
+        receipt_path, _receipt_bytes = _persist_e4_screen_json(
+            root,
+            name="screen-attempt-receipt-v1.json",
+            value=receipt,
+            fields=SCREEN_RECEIPT_FIELDS,
+            record_type="stage_d_e4_screen_attempt_receipt_v1",
+        )
+    return _screen_result(
+        core=core,
+        report=report,
+        receipt=receipt,
+        core_path=core_path,
+        report_path=report_path,
+        receipt_path=receipt_path,
+    )
+
+
+def _screen_outcome(
+    *, run: AgentRun, evaluation: "TrialEvaluation"
+) -> tuple[str, str | None, str | None, bool | None]:
+    if run.invocation_started is False:
+        return (
+            "infrastructure_failure",
+            "pre-popen",
+            run.failure_code or "process_launch_failed",
+            run.failure_retryable if type(run.failure_retryable) is bool else False,
+        )
+    if run.failure_domain == "provider":
+        outcome = "provider_failure"
+    elif run.failure_domain == "infra":
+        outcome = "infrastructure_failure"
+    elif run.failure_domain is not None:
+        outcome = "validation_failure"
+    else:
+        outcome = "success"
+    if outcome == "success":
+        return outcome, None, None, None
+    return (
+        outcome,
+        run.failure_stage or "post-popen",
+        run.failure_code or (
+            "invalid_output"
+            if outcome == "validation_failure"
+            else "provider_failure"
+            if outcome == "provider_failure"
+            else "runtime_failure"
+        ),
+        run.failure_retryable if type(run.failure_retryable) is bool else False,
+    )
+
+
+def _snapshot_screen_agent_run(value: object) -> AgentRun:
+    """Project one exact, bounded adapter fact set without behavior callbacks."""
+
+    if type(value) is not AgentRun:
+        raise CoordinatorError("Screen adapter result is invalid")
+    run = value
+    if (
+        (run.return_code is not None and type(run.return_code) is not int)
+        or type(run.timed_out) is not bool
+        or type(run.stdout) is not bytes
+        or len(run.stdout) > _SCREEN_ARTIFACT_LIMIT
+        or type(run.stderr) is not bytes
+        or len(run.stderr) > _SCREEN_ARTIFACT_LIMIT
+        or type(run.wall_ms) is not int
+        or run.wall_ms < 0
+        or (run.token_usage is not None and type(run.token_usage) is not int)
+        or (type(run.token_usage) is int and run.token_usage < 0)
+        or any(
+            item is not None and type(item) is not str
+            for item in (
+                run.failure_domain,
+                run.failure_stage,
+                run.failure_code,
+                run.failure_summary_digest,
+            )
+        )
+        or (
+            run.failure_summary_digest is not None
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", run.failure_summary_digest)
+            is None
+        )
+        or (
+            run.failure_retryable is not None
+            and type(run.failure_retryable) is not bool
+        )
+        or type(run.invocation_started) is not bool
+        or type(run.stderr_overflow) is not bool
+        or run.egress_receipt is not None
+        or (
+            run.egress_receipt_path is not None
+            and type(run.egress_receipt_path) is not type(Path())
+        )
+    ):
+        raise CoordinatorError("Screen adapter result fields are invalid")
+    if run.invocation_started is False:
+        valid = (
+            run.return_code is None
+            and run.timed_out is False
+            and run.stdout == b""
+            and run.wall_ms == 0
+            and run.token_usage is None
+            and run.failure_domain == "infra"
+            and run.failure_stage == "pre-popen"
+            and type(run.failure_code) is str
+            and type(run.failure_summary_digest) is str
+            and type(run.failure_retryable) is bool
+            and run.stderr_overflow is False
+        )
+    elif run.failure_domain is None:
+        valid = (
+            run.return_code == 0
+            and run.timed_out is False
+            and run.failure_stage is None
+            and run.failure_code is None
+            and run.failure_summary_digest is None
+            and run.failure_retryable is None
+            and run.stderr_overflow is False
+            and type(run.egress_receipt_path) is type(Path())
+        )
+    else:
+        valid = (
+            run.failure_domain in {"candidate", "provider", "infra"}
+            and type(run.failure_stage) is str
+            and type(run.failure_code) is str
+            and type(run.failure_summary_digest) is str
+            and type(run.failure_retryable) is bool
+            and type(run.egress_receipt_path) is type(Path())
+            and (
+                (run.timed_out and run.return_code is None)
+                or (
+                    not run.timed_out
+                    and (
+                        run.return_code is None
+                        or type(run.return_code) is int
+                    )
+                )
+            )
+        )
+    if not valid:
+        raise CoordinatorError("Screen adapter result semantics are invalid")
+    return AgentRun(
+        return_code=run.return_code,
+        timed_out=run.timed_out,
+        stdout=run.stdout,
+        stderr=run.stderr,
+        wall_ms=run.wall_ms,
+        token_usage=run.token_usage,
+        failure_domain=run.failure_domain,
+        failure_stage=run.failure_stage,
+        failure_code=run.failure_code,
+        failure_summary_digest=run.failure_summary_digest,
+        failure_retryable=run.failure_retryable,
+        egress_receipt=None,
+        invocation_started=run.invocation_started,
+        stderr_overflow=run.stderr_overflow,
+        egress_receipt_path=run.egress_receipt_path,
+    )
+
+
+def run_e4_screen_attempt_candidate_v1(
+    *,
+    adapter: CommandAdapter,
+    phase_permit: E4PhasePermit,
+    authorization_packet: Mapping[str, object],
+    validation_context: Mapping[str, object],
+    verification_time_utc: str,
+    lock_root: Path,
+    ledger_root: Path,
+    evidence_root: TrialEvidenceRoot,
+    source_root: Path,
+) -> E4ScreenAttemptResult:
+    """Execute and commit exactly one already-reserved Screen attempt."""
+
+    state = _screen_preflight(
+        adapter=adapter,
+        phase_permit=phase_permit,
+        authorization_packet=authorization_packet,
+        validation_context=validation_context,
+        verification_time_utc=verification_time_utc,
+        lock_root=lock_root,
+        ledger_root=ledger_root,
+        evidence_root=evidence_root,
+        source_root=source_root,
+    )
+    sealed = state["evidence_root"]
+    slot = state["slot"]
+    attempt = state["attempt"]
+    packet = state["authorization_packet"]
+    manifest = state["manifest"]
+    route = state["route"]
+    if (
+        type(sealed) is not TrialEvidenceRoot
+        or type(slot) is not dict
+        or type(attempt) is not dict
+        or type(packet) is not dict
+        or type(manifest) is not dict
+        or type(route) is not dict
+    ):
+        raise CoordinatorError("Screen candidate state is invalid")
+    binding = _screen_binding(state)
+    from .g10_wiring import (
+        evaluate_e4_screen_trial_from_source,
+        project_e4_screen_trial_from_source,
+    )
+
+    projection = project_e4_screen_trial_from_source(
+        source_root=source_root,
+        source_commit=str(state["source_commit"]),
+        task_id=str(state["task_id"]),
+        arm=str(state["arm"]),
+    )
+    workspace = sealed.root / "workspace"
+    root_fd = -1
+    try:
+        root_fd, identity = open_safe_directory(sealed.root)
+        if identity != (sealed.root_dev, sealed.root_ino):
+            raise OSError
+        os.mkdir("workspace", 0o700, dir_fd=root_fd)
+        os.fsync(root_fd)
+    except OSError:
+        raise CoordinatorError("Screen workspace creation failed") from None
+    finally:
+        if root_fd >= 0:
+            os.close(root_fd)
+    request = AgentRequest(
+        trial_id=str(state["trial_id"]),
+        workspace=workspace,
+        prompt=projection.candidate_payload_bytes,
+        timeout_seconds=900,
+        environment={},
+        attempt_binding=binding,
+        evidence_root=sealed.root,
+    )
+    try:
+        run = adapter._run_e4_authorized(
+            request,
+            phase_permit=phase_permit,
+            ledger_root=ledger_root,
+            auth_route_contract=route,
+        )
+    except AdapterError as error:
+        detail = str(error).encode("utf-8")
+        run = AgentRun(
+            None,
+            False,
+            b"",
+            detail,
+            0,
+            None,
+            "infra",
+            "pre-popen",
+            "sandbox_setup_failed",
+            _digest(detail),
+            True,
+            invocation_started=False,
+        )
+    run = _snapshot_screen_agent_run(run)
+    evaluation = evaluate_e4_screen_trial_from_source(
+        source_root=source_root,
+        source_commit=str(state["source_commit"]),
+        task_id=str(state["task_id"]),
+        arm=str(state["arm"]),
+        request=request,
+        result=run,
+        trial_root=sealed.root,
+    )
+    if type(evaluation) is not TrialEvaluation:
+        raise CoordinatorError("Screen evaluation result is invalid")
+    egress_digest: str | None = None
+    pre_popen_proof: str | None = None
+    if run.invocation_started:
+        expected_path = sealed.root / "egress" / "guard-receipt-v3.json"
+        if run.egress_receipt_path != expected_path:
+            raise CoordinatorError("Screen egress receipt is unavailable")
+        try:
+            egress_bytes = read_trial_evidence_file(
+                sealed, "egress/guard-receipt-v3.json"
+            )
+            egress = json.loads(egress_bytes)
+            policy = dormant_e4_egress_guard_record(
+                auth_route_contract=route
+            )
+            limits = policy["host_socket"]
+            validate_e4_egress_receipt_v3(
+                value=egress,
+                expected_binding=binding,
+                expected_policy_digest=str(policy["self_digest"]),
+                expected_limits={
+                    field: limits[field] for field in RECEIPT_LIMIT_FIELDS
+                },
+                artifact_bytes=egress_bytes,
+            )
+            egress_digest = _digest(egress_bytes)
+        except (
+            OSError,
+            json.JSONDecodeError,
+            EgressReceiptError,
+            TrialEvidenceError,
+            KeyError,
+        ):
+            raise CoordinatorError("Screen egress receipt is invalid") from None
+    else:
+        expected_path = sealed.root / "egress" / "guard-receipt-v3.json"
+        if run.egress_receipt_path not in {None, expected_path}:
+            raise CoordinatorError("Screen pre-Popen receipt path drifted")
+        pre_popen_proof = (
+            run.failure_summary_digest
+            if type(run.failure_summary_digest) is str
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", run.failure_summary_digest)
+            else _digest(run.stderr or b"screen-pre-popen-failure")
+        )
+    outcome, failure_stage, failure_code, failure_retryable = _screen_outcome(
+        run=run, evaluation=evaluation
+    )
+    stdout_path = _persist_e4_screen_bytes(
+        sealed.root, name="candidate-stdout.bin", payload=run.stdout
+    )
+    stderr_path = _persist_e4_screen_bytes(
+        sealed.root, name="candidate-stderr.bin", payload=run.stderr
+    )
+    if (
+        _read_e4_screen_bytes(sealed.root, name=stdout_path.name) != run.stdout
+        or _read_e4_screen_bytes(sealed.root, name=stderr_path.name) != run.stderr
+    ):
+        raise CoordinatorError("Screen raw output reread drifted")
+    core: dict[str, object] = {
+        "record_type": "stage_d_e4_screen_attempt_core_receipt_v1",
+        "schema_version": 1,
+        "experiment_generation": E4_SOL_HIGH_GENERATION,
+        "authorization_id": packet["authorization_id"],
+        "authorization_phase": "screen",
+        "manifest_digest": manifest["self_digest"],
+        "source_commit": state["source_commit"],
+        "stage_d_source_digest": state["source_digest"],
+        "schedule_digest": packet["schedule_digest"],
+        "decision_contract_digest": slot["decision_contract"]["self_digest"],
+        "slot_id": attempt["slot_id"],
+        "task_id": state["task_id"],
+        "arm": state["arm"],
+        "repeat": slot["repeat"],
+        "call_index": sealed.call_index,
+        "ledger_attempt_ordinal": attempt["attempt_ordinal"],
+        "replacement_of": attempt["replacement_of"],
+        "trial_id": state["trial_id"],
+        "request_digest": _json_digest(
+            {
+                "trial_id": request.trial_id,
+                "prompt_digest": _digest(request.prompt),
+                "timeout_seconds": request.timeout_seconds,
+                "binding": dataclasses.asdict(binding),
+            }
+        ),
+        "prompt_digest": _digest(request.prompt),
+        "invocation_started": run.invocation_started,
+        "model_call_count": 1 if run.invocation_started else 0,
+        "return_code": run.return_code,
+        "timed_out": run.timed_out,
+        "failure_domain": run.failure_domain,
+        "stdout_raw_sha256": _digest(run.stdout),
+        "stderr_raw_sha256": _digest(run.stderr),
+        "egress_receipt_digest": egress_digest,
+        "pre_popen_proof_digest": pre_popen_proof,
+        "episode_judgment": evaluation.episode_judgment,
+        "eligible": evaluation.eligible,
+        "failure_stage": failure_stage,
+        "failure_code": failure_code,
+        "failure_retryable": failure_retryable,
+        "reserved_ledger_digest": binding.reserved_generation_phase_ledger_digest,
+        "self_digest": "",
+    }
+    core["self_digest"] = _screen_self_digest(core)
+    core_path, core_bytes = _persist_e4_screen_json(
+        sealed.root,
+        name="screen-attempt-core-receipt-v1.json",
+        value=core,
+        fields=SCREEN_CORE_FIELDS,
+        record_type="stage_d_e4_screen_attempt_core_receipt_v1",
+    )
+    core_digest = _digest(core_bytes)
+    committed = commit_attempt(
+        root=ledger_root,
+        experiment_generation=E4_SOL_HIGH_GENERATION,
+        authorization_phase="screen",
+        attempt_ordinal=int(attempt["attempt_ordinal"]),
+        outcome=outcome,
+        invocation_started=run.invocation_started,
+        popen_attempted=run.invocation_started,
+        failure_stage=failure_stage,
+        proof_digest=pre_popen_proof,
+        receipt_digest=core_digest if run.invocation_started else None,
+        diagnostic_digest=_json_digest(
+            {
+                "attempt_ordinal": attempt["attempt_ordinal"],
+                "core_receipt_digest": core_digest,
+                "episode_judgment": evaluation.episode_judgment,
+                "failure_code": failure_code,
+                "failure_stage": failure_stage,
+                "outcome": outcome,
+            }
+        ),
+    )
+    return _build_screen_report_and_receipt(
+        root=sealed.root,
+        core=core,
+        core_path=core_path,
+        core_bytes=core_bytes,
+        committed=committed,
+        accept_identical=False,
+    )
+
+
+def recover_e4_screen_attempt_evidence_v1(
+    *,
+    ledger_root: Path,
+    evidence_root: TrialEvidenceRoot,
+    source_root: Path,
+) -> E4ScreenAttemptResult:
+    """Rebuild only missing final records for one committed Screen attempt."""
+
+    if (
+        type(ledger_root) is not type(Path())
+        or type(evidence_root) is not TrialEvidenceRoot
+        or type(source_root) is not type(Path())
+    ):
+        raise CoordinatorError("Screen recovery input is invalid")
+    sealed = seal_trial_evidence_root(evidence_root.root)
+    if sealed != evidence_root:
+        raise CoordinatorError("Screen recovery evidence root drifted")
+    core_path = sealed.root / "screen-attempt-core-receipt-v1.json"
+    core, core_bytes = _read_e4_screen_json(
+        core_path,
+        fields=SCREEN_CORE_FIELDS,
+        record_type="stage_d_e4_screen_attempt_core_receipt_v1",
+    )
+    if (
+        core["source_commit"] != _source_commit(source_root)
+        or core["stage_d_source_digest"] != stage_d_source_digest(source_root)
+        or core["call_index"] != sealed.call_index
+        or _digest(str(core["trial_id"]).encode("utf-8"))
+        != sealed.trial_id_digest
+    ):
+        raise CoordinatorError("Screen recovery source drifted")
+    if core["stdout_raw_sha256"] != _digest(
+        _read_e4_screen_bytes(sealed.root, name="candidate-stdout.bin")
+    ):
+        raise CoordinatorError("Screen recovery stdout drifted")
+    if core["stderr_raw_sha256"] != _digest(
+        _read_e4_screen_bytes(sealed.root, name="candidate-stderr.bin")
+    ):
+        raise CoordinatorError("Screen recovery stderr drifted")
+    if core["invocation_started"] is True:
+        try:
+            egress_bytes = read_trial_evidence_file(
+                sealed, "egress/guard-receipt-v3.json"
+            )
+        except TrialEvidenceError:
+            raise CoordinatorError("Screen recovery egress receipt is unavailable") from None
+        if core["egress_receipt_digest"] != _digest(egress_bytes):
+            raise CoordinatorError("Screen recovery egress receipt drifted")
+    committed = load_execution_ledger(
+        root=ledger_root,
+        experiment_generation=E4_SOL_HIGH_GENERATION,
+        authorization_phase="screen",
+    )
+    return _build_screen_report_and_receipt(
+        root=sealed.root,
+        core=core,
+        core_path=core_path,
+        core_bytes=core_bytes,
+        committed=committed,
+        accept_identical=True,
+    )
 
 
 @dataclass(frozen=True, slots=True)
