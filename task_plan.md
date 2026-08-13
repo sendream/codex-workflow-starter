@@ -11,15 +11,15 @@
 
 ## Current phase
 
-- Active task id：`20260813-stage-d-e4-task8-8-raw-hardening-amendment`
+- Active task id：`20260813-stage-d-e4-convergence-continuation-design`
 - Lifecycle state：`design`
-- Current gate：rejected Task3 retained as history；H1 raw-payload gate open；docs-only amendment candidate / fresh review-pending
-- Authorization：amendment docs commit authority consumed；runtime/test/artifact write `none`；Task9/external blocked
+- Current gate：option B approved；convergence continuation written design candidate / user review-pending
+- Authorization：written-design docs authority consumed；executable/oracle/artifact write `none`；Task8.8+/external blocked
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.8 H1 implementation及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live blocked/0
-- Next transition：fresh amendment review；only PASS `0/0/0` authorizes a new Task3 TDD replay
+- Blocked：Task8.8 H1 implementation、Task9–11及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live blocked/0
+- Next transition：user reviews the committed convergence design；approval only authorizes `writing-plans`, not executable bytes
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -29,13 +29,16 @@
 - Task12P prerequisite `83dc88c`/`2bc32d6` 已获 fresh Spec/Quality PASS `0/0/0`。当前 e4 public mappings
   不能直接作为新Task8.8 pre-switch baseline，否则Task9的四selector会`before==after`；必须先建立受审
   pre-switch restoration。
-- A-double-prime spec/plan/amendments已fresh reviewed `0/0/0`。Task1 final restoration rereview PASS `0/0/0`；candidate完成selective
+- A-double-prime spec/plan的Task1/2已reviewed并完成。Task1 final restoration rereview PASS `0/0/0`；candidate完成selective
   restoration：formal RED exact `11F/0E`、identical GREEN `267/267`、sentinel exact `871/1F+1E/skip2`且fresh raw
   review PASS `0/0/0`。Restoration只反转exact11 assignments，
   exact7 production+9 existing tests+root3=19；九模块267 FQN hash=`fc45d205…d1eb`。旧blob/artifact不得作
   source/seed；Task8.8强化exact four各自byte drift；Task9按stage真实e4 blobs→fresh temp build→独立验证→
-  exact-four replacement顺序执行。Task1 implementation与exact19 commit authority已消费；当前为Task2 exact-three
-  docs scope-base candidate/fresh combined rereview；Task8.8 implementation、Task9与external仍不授权。
+  exact-four replacement顺序执行。Task2 `ee693c7`已reviewed；Task3 `618b8c5` rejected/history-only；H1 amendment
+  `cfd9ada` review FAIL `0/1/0` because GREEN/sentinel envelopes were not exact。用户已批准option B：先建立唯一
+  convergence plan，再从其reviewed docs scope base执行fresh C1 R0；旧rejected review仅作根因证据且不占新packet预算；
+  Task8.8 executable bytes、Task9与external仍不授权。Written design precommit review的两项High已按exact scope闭合，
+  scoped rereview Spec/Design/Quality PASS `0/0/0`；这不替代用户书面设计批准。
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -140,9 +143,9 @@
 
 ## Current Scope
 
-- In scope：exact-four docs-only raw-hardening amendment candidate and fresh review。
-- Write authority：consumed by this plan/root3 amendment；current runtime/test/artifact write authorization is `none`。
-- Out of scope：production/tests/artifacts/generators/verifiers/starter-pack/benchmark、Task8.8 H1 implementation、Task9/10/11、
+- In scope：convergence continuation written design、root3 current authority and user review handoff。
+- Write authority：consumed by this design/root3 edit；current executable/oracle/artifact write authorization is `none`。
+- Out of scope：production/oracles/artifacts/generators/verifiers/starter-pack/benchmark、Task8.8 H1 implementation、Task9/10/11、
   external/host/Authority/provider/model/live actions。
 
 ## Behavior Scenarios
@@ -160,7 +163,7 @@
 | S-e3-auth-route | route reviewer | e3 route contract exists | inspect cross-layer binding | contract is historical-only | boundary | no live admission | e3-auth-route-contract | design-review | historical review | historical-pass |
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
-| S-e4-plan | plan/amendment reviewer | exact-eight docs candidate complete | review exact scope/order | `0/0/0` establishes restoration scope base | permission-deny | no external authority | e4-plan-contract | design-review | reviewed spec + plan | reviewed-pass |
+| S-e4-plan | user and plan reviewer | option B architecture approved in chat；written design committed | review design, then author/review one sole operational plan | only user-approved design plus plan `0/0/0` establishes C0 scope base | permission-deny | no executable/external authority | e4-plan-contract | design-review | convergence design + future plan | blocked-user-review |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source reviewer | Task1 restoration final rereview PASS `0/0/0` | perform Task2 docs-only scope-base combined rereview | Task8.8 scope-base review may complete; implementation stays blocked | permission-deny | Task8.8 implementation/Task9/external blocked | e4-authority-source-closure | integration | exact19 + final review evidence | reviewed-pass |
 | S-e4-downstream-preparation | local maintainer | reviewed restoration, Task8.8 and Task9 scope identities exist | perform real staged exact11 switch and four-artifact rebuild | exact-ten/full/security pass；`LIVE=e4` while authority execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | independent raw oracle + clean evidence | blocked-plan-review |
@@ -182,7 +185,7 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | e3 permanently locked | live mutation tests | none | none | block | planned Task 1/8 tests |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
-| e4-plan-contract | S-e4-plan | permission-deny | command | snapshot complete/design；root3 `<36000`；17/17/17；exact-eight scope | validators plus fresh combined plan/amendment review | none | none | block | spec/plan reviewed `0/0/0`；Task1 authority consumed |
+| e4-plan-contract | S-e4-plan | permission-deny | command | single authority；C0–C11；packet/envelope/review-budget closure；snapshot complete/design；root3 `<36000`；17/17/17 | user written-design review then fresh combined plan review | none | none | block | design user-review pending；plan not written；Task1/2 complete |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | exact19 restored source and fresh at-time evidence | fresh final read-only review | none | none | block | restoration reviewed `0/0/0`；Task8.8 implementation blocked |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | future artifact | restored e3 baseline；exact-nine Task8.8；real staged exact11 Task9；fresh receipt871/869/2 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task8.8/Task9 blocked；historical Task9/11 evidence non-authorizing |
@@ -257,10 +260,11 @@
 
 - Design：`docs/superpowers/specs/2026-08-09-stage-d-e4-screen-shadow-design.md`
 - Pre-switch restoration design：`docs/superpowers/specs/2026-08-13-stage-d-e4-preswitch-restoration-design.md`
-- Active pre-switch plan：`docs/superpowers/plans/2026-08-13-stage-d-e4-preswitch-restoration-implementation.md`
-- Task12–15 normative successor：`docs/superpowers/specs/2026-08-11-stage-d-e4-dual-ledger-v2-successor-design.md`
-- Active Task12P plan：`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`
-- Parent implementation plan：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`
+- Convergence continuation design：`docs/superpowers/specs/2026-08-13-stage-d-e4-convergence-continuation-design.md`
+- Frozen pre-switch plan：`docs/superpowers/plans/2026-08-13-stage-d-e4-preswitch-restoration-implementation.md`（Tasks1–2 complete；Task3–8 reference-only）
+- Task12P reviewed source plan：`docs/superpowers/plans/2026-08-11-stage-d-e4-dual-ledger-v2-successor-implementation.md`（complete/history）
+- Task12–15 normative behavior：`docs/superpowers/plans/2026-08-09-stage-d-e4-screen-shadow-implementation.md`（operational commands pending convergence plan）
+- Future sole operational plan：`docs/superpowers/plans/2026-08-13-stage-d-e4-convergence-continuation-implementation.md`（not written；requires design approval）
 - Historical root-state archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Archive base：`4cdefb915d263e2d072b6a87d653253da8c167d4`；historical-only/non-authorizing
 - GHB R1–R6 and F1–F109 are retained byte-for-byte in the archive payload and base Git blobs.

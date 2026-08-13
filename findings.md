@@ -3,9 +3,10 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260813-stage-d-e4-task8-8-raw-hardening-amendment`
-- 当前状态：Task3 candidate rejected/history-only；H1 raw-payload gate open；docs-only amendment fresh review-pending
-- Authority：amendment docs authority consumed；runtime/test/artifact write none；Task9/external blocked=0
+- Active task id：`20260813-stage-d-e4-convergence-continuation-design`
+- 当前状态：option B approved；written convergence design candidate / user review-pending
+- Authority：written-design docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked=0
+- Written design precommit scoped rereview：Spec/Design/Quality `PASS`（Critical 0 / High 0 / Medium 0）；仍须用户批准
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
@@ -18,20 +19,7 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 
 | id | finding | severity | disposition | evidence / required closure |
 |---|---|---|---|---|
-| F121 | direct Python bootstrap 可被 `sitecustomize`/ambient `tools` 预载 | S1 | closed / Task8.6 final review PASS `0/0/0` | 删除所有 project digest API/CLI/launcher authority；commit-tree evidence 不 import/execute project package |
-| F122 | round0 project-import-before-digest gap | S0 | superseded by D33 | 不再存在 project digest execution path；commit-tree raw blobs 由 Git 读取 |
-| F123 | round0 13-path zero-diff 与 Task9 selectors 冲突 | S1 | superseded by D34 | exact 11 owners 拆为 8 immutable + 3 canonical changes |
-| F124 | round0 launcher cross-exec identity gap | S1 | superseded by D33 | launcher 整体删除，不再尝试以 in-repo exec 建立 trust |
-| F125 | round0 blocking leaf/FIFO gap | S2 | superseded by D33 | 不读 worktree special files；只读 Git tree `100644 blob` objects |
-| F126 | round1 launcher 在清环境前已经过 shell/dynamic-loader，`LD_*` 与 host executable chain 仍在未闭合 TCB | S0 | superseded by controller round2 | 删除 in-repo launcher；Git/OS/filesystem/clean-review 显式列为 TCB |
-| F127 | launcher/CLI 实际 executed bytes 与后续读取进入 closure 的 bytes 仍有身份/时序间隙 | S1 | superseded by controller round2 | 只从 immutable Git commit tree raw blobs 生成 evidence，不执行 owner/launcher |
-| F128 | direct/module form 与 launcher form 共存使 trust claim 与 API surface 仍模糊 | S2 | superseded by controller round2 | 删除/禁用 API/CLI forms，launcher 不存在，emitter 只是 candidate evidence |
-| F129 | `git diff --binary` 的 presentation bytes 受 Git 格式/配置影响，不是 closed selector-change schema | S2 | closed in docs fix round2 | exact 3-element canonical JSON before/after size+SHA-256 array，按 path lexicographic order |
-| F130 | Task9 tracked freeze artifact 若写入其自身 staged/tree/commit OID，artifact bytes 会改变目标 tree，形成无 fixed point 的 Git 自引用 | S0 | closed in docs fix round3 | Task9 exact eight fields只增加既有reviewed baseline commit/tree；仍拒绝Task9 own identity；postcommit ignored report仅handoff；Task10 child绑定parent freeze |
-| F131 | 根 stop clauses 仍保留已撤销的 launcher/CPython/FIFO/10+3 合同，造成 current authority stale | S2 | closed in docs fix round3 | 改为 exact 11 `100644 blob` owners、8+3 canonical、non-self-referential freeze、Task10 second implementation 与 API/CLI/launcher absent |
-| F132 | round3 payload 只有 closure/selector records+digests，无法证明 baseline closure 来自 exact reviewed Task8.6 implementation commit tree | S1 | closed / docs independent max review PASS `0/0/0` at `797a420` | Task9 exact eight fields新增 baseline commit/tree；验证 review target、`commit^{tree}`与closure/tree；Task10再次提取并复验 |
-| F133 | 首次Task9尝试只切public selectors，但downstream仍是e3/legacy | S0 | closed `8a125c1` | Task8.7在LIVE=e3下完成exact41 downstream candidate；Task8.8先refreeze再允许Task9 |
-| F134 | 旧8 immutable集合包含Task8.7需迁移的owners | S1 | closed `8a125c1` | Task8.8从迁移后tree重新裁决8+3，不复用旧e8356 equality |
+| HIST-F121–F134 | launcher/bootstrap、closure provenance、self-reference和first Task9 downstream findings | historical closed/superseded | retained in Git and root-state archive | current authority starts at F179/F189/F192/F193；these rows cannot authorize current work |
 | F135 | historical parsers通过LIVE解释generation会破坏e3 binding | S1 | reopened / Task8.7R | Task9 exact-nine `180 / 2F+23E` 证明public Auth Route consumers仍把historical e3 fixture送入current e4 validator；必须让explicit e3 v1/v2独立于mutable/current aliases |
 | F136 | 旧Task9禁止修改`test_frozen_inputs.py`却调用尚不存在的freeze test methods，无法形成真实RED gate | S1 | plan fix in progress | Task9在final selector edit前可选择修改该module或新增独立freeze module，exact one choice，并先证明RED |
 | F137 | 失败Task9 attempt仅有uncommitted tree；focused 145 green但full suite为44 failures+158 errors，不能形成freeze baseline | S0 | reverted / no accepted implementation | apply_patch已回退，未提交；e4可按Task8.7/8.8重新stage，无需虚构e5 |
@@ -79,9 +67,10 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 | F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
 | F188 | old oracle的base/subject/global authority未完全闭合 | S1 | closed-reviewed `9c09a5d` / `0/0/0` | 固定5617；线性审计；final sole child+exact subject+protected-zero；正例与3反例PASS |
-| F189 | Task8.8 rejected candidate只比较derived closure，未独立直比4 selector及7 immutable raw payload | S1 | H1 open；docs amendment review-pending | existing-method forged-summary RED；11-owner `_protocol_blob_at_tree` raw gate；pair inequality保留；old candidate仅历史 |
-| F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | plan reviewed；Task1 restoration closure complete；Task9 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
-| F191 | historical `12c2fa2` plan review FAIL `0/3/2`：Task8.8 multiline bytes、Task10 zero-LF canonical、future identity传递、Task9 independent RED与GREEN wrapper不闭合 | S1/S2 | closed-reviewed `0/0/0` before Task1 | H1 pretty+final-LF multiline patch；H2 Task10 zero-LF；H3 six explicit identities；M1 four attributable controls；M2 fresh plain GREEN |
+| F189 | Task8.8 rejected candidate只比较derived closure，未独立直比4 selector及7 immutable raw payload | S1 | H1 open；C1 starts with fresh R0 | exact-three test-only forged-summary RED；11-owner `_protocol_blob_at_tree` raw gate；pair inequality保留；old candidate非祖先/无完整packet，仅作历史根因证据且不占C1预算 |
+| F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | behavior plan retained；C3 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
+| F192 | `cfd9ada` Task3 amendment把含exact-two stale Task9 checks的42-test envelope置于plain `set -e` GREEN，affected/security无exact `38/140` assertion，sentinel只验class prefix而非exact FQN set | S1 | review FAIL `0/1/0`；option B design accepted | C1分离4-method RED/GREEN、42-test phase envelope和871 sentinel；固定exit/count/skip/FAIL/ERROR exact sets |
+| F193 | unexecuted Task4–8分散指向多份active plan；Task5 exact25/full871与Task12–15 commands主要停留在prose | S1 | open in convergence plan gate C0 | one sole operational plan；C3 exact25/parser；C7–C11 immutable packet + separate external gates |
 
 ## Current Decisions
 
@@ -168,22 +157,23 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | D93 | Task11使用sole-parent exact-one status-`M` replacement child；host exact21只pin stable socket facts | pushed historical record非authority；只验fresh child；pushed pair仍为runtime source，review pair仅证据，root3另行bookkeeping |
 | D94 | 将既有egress test调度竞态作为test-only gate stabilization，不扩第三sentinel | production exact8不变；test ceiling exact10仅多一个existing method；fresh docs review后才可修改和唯一补救full |
 | D95 | final source repair以本docs fix的fresh-reviewed commit/tree参数作唯一direct parent，历史scope-base到该点逐commit审计 | 避免tracked self-reference；final commit不再需要exception或修改protected docs |
-| D96 | 采用fresh-reviewed A-double-prime；first combined plan review的五项可执行缺陷仅在fix1原位闭合，设计与8-task边界不变 | 分离restoration raw source、Task8.8 docs parent与Task9 docs parent；amended plan→restoration→8.8 scope/refreeze→9 scope/rebuild→10→11→full0无循环 |
+| D96 | A-double-prime已完成Task1/2；unexecuted Task3–8 tail不再直接执行 | `cfd9ada` review证明plain GREEN、prefix sentinel与多plan authority仍不可机械闭合 |
 | D97 | Task1只改existing E4 method第三条public-live oracle；Task5须exact inverse | 保留267 FQN、exact11与phase symmetry |
+| D98 | 用户确认option B：single convergence continuation plan、C0–C11有限里程碑、本地闭环后再external | 每milestone R0+最多R1/R2；packet先冻结；R2失败只可narrow或BLOCKED |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Rejected Task3 candidate只作历史；H1 open；docs-only amendment review-pending；Task8.8 runtime/Task9 blocked。
+- Rejected Task3 candidate只作历史；H1 open；`cfd9ada` plan review FAIL `0/1/0`；C0 written design user review-pending。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
-- Active task：`20260813-stage-d-e4-task8-8-raw-hardening-amendment`
-- Current phase：Task3 rejected/history-only；H1 open；docs-only amendment candidate / fresh review-pending。
+- Active task：`20260813-stage-d-e4-convergence-continuation-design`
+- Current phase：option B written design candidate / user review-pending；Task3 rejected/history-only；H1 open。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：amendment docs authority consumed；runtime/test/artifact write none；Task9/external blocked/0。
-- Next safe action：fresh amendment review；PASS `0/0/0`后才可从新docs base重做Task3 TDD。
+- Current authority：written-design docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked/0。
+- Next safe action：user reviews committed convergence design；approval only permits plan authoring，not C1 execution。
 
 ## Historical provenance
 
