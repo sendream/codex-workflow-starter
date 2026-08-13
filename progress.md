@@ -2,16 +2,16 @@
 
 ## Current Status
 
-- Active task id：`20260813-stage-d-e4-convergence-continuation-implementation`
+- Active task id：`20260814-stage-d-e4-operator-qualification-narrowing-design`
 - Lifecycle state：`design`
-- Current phase：Screen execution-closure design approved；C0 Fix1 exact-four plan candidate / R1 review-pending
-- Latest Task3 amendment review：`FAIL`（Critical 0 / High 1 / Medium 0）
-- Parent convergence design and Screen closure design commit `39f8ff8` / tree `d4c7019` approved
+- Current phase：C0 R2 rejected/exhausted；C0N/CO architecture expert-approved；written spec review-pending
+- Latest architecture gate：`APPROVE`（Architecture/Security/Convergence PASS；Critical 0 / High 0 / Medium 0）
+- Parent Screen closure=`39f8ff8`；rejected C0=`20bfcc5` history-only/non-authorizing
 - Risk/impact：`high / external-system`
-- Authorization：user-approved plan rewrite consumed；current write none；CS/Task8.8+/external blocked=0
+- Authorization：delegated expert approved exact design/root3 only；current executable write none；CS/CO/C1+/external blocked=0
 - Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：commit and obtain fresh no-context C0 R1 plan review；only `0/0/0` permits a later CS implementation decision
+- Next Action：commit and obtain fresh delegated-expert written-spec review；only `0/0/0` permits authoring the new sole C0N plan
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -26,8 +26,8 @@
   scope base，reviewed restoration只作Task8.8 raw source，独立docs-only Task8.8 base才作direct parent。
 - Task8.8 exact five hardening files要求四selector各自`before!=after`；Task9顺序为tests/freeze/generator RED→
   final runtime/test edit→stage真实e4 blobs→fresh temp build→independent validate→exact-four replacement。
-- Historical plan的Task1/2 authority已消费；其Task3–8 tail冻结为reference-only。用户已批准written design与
-  本次修订；C0 Fix1 candidate加入CS并机械闭合R0七项。CS/Task8.8/Task9/external仍blocked/0。
+- Historical plan的Task1/2 authority已消费；其Task3–8 tail冻结为reference-only。旧C0 R0/R1/R2已耗尽；
+  new C0N/CO architecture gate PASS `0/0/0`。New plan尚未author；CS/CO/Task8.8/Task9/external仍blocked/0。
 
 ## Round 3 source / round 4 evidence state
 
@@ -159,7 +159,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：C0 R0 FAIL `0/5/2`；Fix1 exact-four candidate闭合七项并纳入approved CS；R1/CS/C1+/external=0。
+- Current：C0 R0/R1/R2 all rejected and exhausted；new C0N/CO architecture PASS `0/0/0`；spec review/plan/CS/CO/C1+/external=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -169,26 +169,29 @@
 | item | value |
 |---|---|
 | Mode | review-only |
-| Current operation | C0 Fix1 exact-four combined review |
+| Current operation | C0N/CO written-spec review |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | user-approved design and plan rewrite consumed；C0 R1 pending |
+| Authorization source | delegated architecture expert APPROVE `0/0/0`；spec candidate committed for review only |
 | Allowed write scope | none |
-| Prohibited actions | protected executable/oracle/artifact write、Task8.8+ execution、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
+| Prohibited actions | protected executable/oracle/artifact write、CS/CO/C1+ execution、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Rejected Task3 is history only and H1 remains open. Approved option A and this plan define the missing Screen runner,
-but do not authorize implementation；protected executable/oracle/artifact writes and downstream/external actions remain blocked/0.
+Rejected Task3 and C0 are history only. The new design defines tracked operator qualification after CS, but does not
+authorize implementation；protected executable/oracle/artifact writes and downstream/external actions remain blocked/0.
 
 ## Workflow Trace
 
 | step | status | evidence |
 |---|---|---|
 | option_a_architecture | complete | user approved option A and written Screen closure design `39f8ff8` |
-| c0_plan_rewrite | complete | exact-four Fix1 candidate；fresh R1 disposition pending |
-| cs_local_implementation | blocked | requires reviewed mechanical C0 plan and separate local implementation authority |
-| isolated_reviewer | assessment-complete | high/external assessment recorded below；no reviewer auto-started |
+| c0_rejected_history | complete | C0 R0/R1/R2 rejected；`20bfcc5` non-authorizing；no Fix3 |
+| c0n_co_design | review-pending | architecture expert APPROVE `0/0/0`；new tracked design candidate |
+| c0n_sole_plan | blocked | requires fresh written-spec expert PASS `0/0/0` |
+| cs_local_implementation | blocked | requires reviewed new sole plan and separate task gate |
+| co_local_qualification | blocked | requires reviewed CS；fake-only local TDD；no external effects |
+| isolated_reviewer | assessment-complete | user standing delegation permits one fresh expert verdict per approval gate |
 | release_artifact_source_gate | blocked | no release artifact source may be selected before reviewed C6 handoff and separate external authorization |
 
 ## Reviewer Start Authority
@@ -196,13 +199,13 @@ but do not authorize implementation；protected executable/oracle/artifact write
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | exact-four R1 review is the next gate；isolated start still requires explicit delegation |
-| Run ID | `20260813-stage-d-e4-convergence-plan-r1-review` |
+| Authority source | user standing delegation：specialist subagent PASS is accepted as approval |
+| Run ID | `20260814-stage-d-e4-co-narrowing-spec-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after one exact Fix1 plan disposition |
+| Expires | consumed after one exact written-spec disposition |
 
 ## Isolated Reviewer
 
@@ -210,36 +213,36 @@ but do not authorize implementation；protected executable/oracle/artifact write
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | C1 cannot start until C0 Fix1 receives R1 no-context review |
+| Reason | a new sole plan cannot be authored until the committed narrowing spec receives a fresh expert verdict |
 | Authorization scope | task |
-| Authorization source | user-approved convergence design and C0 R0 `0/5/2` verdict |
-| Start required | no |
-| Runtime policy status | explicit-delegation-required |
-| Start result | explicit-delegation-required |
-| Reviewer tool | fresh isolated Codex reviewer required after plan commit |
+| Authorization source | user standing delegation plus architecture expert APPROVE `0/0/0` |
+| Start required | yes |
+| Runtime policy status | allowed-local-only |
+| Start result | task-authorized-started |
+| Reviewer tool | fresh isolated Codex subagent |
 | Review mode | direct-local-isolated |
-| Model policy | inherit-main-model |
-| Reasoning effort | inherited |
+| Model policy | explicit most-capable architecture reviewer |
+| Reasoning effort | ultra |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | hard-file-limit exact-four Fix1；hard-turn-limit one verdict；manual-fallback BLOCKED |
-| Input package | not-created |
-| Packet validator status | not-run |
-| Packet validator command | not-needed |
-| Packet validator exit code | not-needed |
-| Packet validator artifact | not-created |
-| Packet retention | not-needed |
-| Durable review summary | not-created |
-| Review focus | exact-seven R0 closure；mechanical commands；linear handoff；host-binding；permit/close branches |
+| Runtime-enforced budget | hard-file-limit exact-four candidate plus binding authority；hard-turn-limit one verdict；manual-fallback REJECT |
+| Input package | `.agent-state/runs/20260814-stage-d-e4-co-narrowing-spec-review/role-review/architecture` |
+| Packet validator status | pass |
+| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260814-stage-d-e4-co-narrowing-spec-review/role-review/architecture --risk-tier high --format json` |
+| Packet validator exit code | 0 |
+| Packet validator artifact | `.agent-state/runs/20260814-stage-d-e4-co-narrowing-spec-review/role-review/architecture/review-packet.md` |
+| Packet retention | retained-local-until-verdict |
+| Durable review summary | `.superpowers/sdd/2026-08-13-stage-d-e4-convergence-continuation-implementation/c0n-co-spec-review.md` |
+| Review focus | design fidelity；four capability split；byte binding/STOP/UTC/exact40；root order；finite authority |
 | Secret handling | metadata-only |
-| Verdict | blocked-before-start |
+| Verdict | review-in-progress |
 | Disposition | deferred |
-| Fallback | user approves or rejects local Screen-runner predecessor design |
+| Fallback | any non-`0/0/0` result rejects the spec and keeps plan authoring blocked |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Convergence plan R0 reviewer | read-only-one-verdict | `80369f2` + immutable packet | full C0–C11 | FAIL `0/5/2` | accepted | F196 defers R1；C1 blocked |
+| CO written-spec expert | task-authorized | `.agent-state/runs/20260814-stage-d-e4-co-narrowing-spec-review/role-review/architecture` | exact design/root3 | review-in-progress | deferred | verdict pending |
 
 ## Historical review summary
 
@@ -322,7 +325,7 @@ but do not authorize implementation；protected executable/oracle/artifact write
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
-| e4-plan-contract | S-e4-plan | permission-deny | C0 FIX1 REVIEW-PENDING | R0 `80369f2` FAIL `0/5/2`；approved CS + seven closures | BLOCKED | immutable R0 packet + exact-four Fix1 | CS executable authority none |
+| e4-plan-contract | S-e4-plan | permission-deny | C0N/CO DESIGN REVIEW-PENDING | C0 R0/R1/R2 exhausted；new architecture PASS `0/0/0` | BLOCKED | new narrowing design + fresh expert brief | CS/CO executable authority none |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | RESTORATION REVIEWED | exact19；RED11F/0E；GREEN267；sentinel871；final review `0/0/0` | PASS | Task1 fresh raw evidence | only Task8.8 docs scope review may proceed |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | HISTORICAL TASK9 REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | BLOCKED | historical Task9/10/11 evidence | non-current；C1–C6 pending C0 plan review |
@@ -337,9 +340,8 @@ but do not authorize implementation；protected executable/oracle/artifact write
   immutable replay纠正旧10F摘要为exact `5/11F/0E`，retains all verbose stacks；current named `5/5` GREEN。
   All source bytes/full raw `sha256:2049cf20…abe0d4` exact `871/1F+1E/skip2`均不变；candidate read-only。
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
-- Convergence plan maps the current chain to C0→CS→C1–C11, freezes CS 10/174/140/881 and C1
-  38/140/267/42/881 envelopes, and makes old unexecuted tails historical/non-authorizing；R1 FAIL 0/3/2，
-  Fix2/R2 pending。
+- Old C0 plan and its fixed `881/879/267` counts are rejected/non-authorizing. The new design maps the current chain
+  to C0N→CS→CO→C1–C11 and requires fresh post-CO FQN/count enumeration plus explicit CLI/helper blob binding。
 - Task1 final-review-fix1：RED `267/11F/0E`；GREEN `267`；focused `250`；security `56`；sentinel
   `871/1F+1E/skip2` raw SHA `b689ee06…1067`，fresh raw review PASS `0/0/0`。
 
@@ -347,7 +349,7 @@ but do not authorize implementation；protected executable/oracle/artifact write
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
   source/seed/authority。
-- Current authority：approved plan rewrite consumed by C0 Fix2；current write none；CS/C1+/Task12–15 unauthorized；external actions=0。
+- Current authority：delegated architecture approval consumed by exact design/root3；current executable write none；CS/CO/C1+/Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：amend and review the C0 Fix2 plan；after R2 0/0/0, request/confirm CS implementation before C1。
+- Next transition：fresh expert written-spec verdict；only `0/0/0` permits authoring and reviewing one new sole C0N plan。
