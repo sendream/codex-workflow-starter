@@ -11,15 +11,15 @@
 
 ## Current phase
 
-- Active task id：`20260813-stage-d-e4-task8-8-scope-base`
+- Active task id：`20260813-stage-d-e4-task8-8-raw-hardening-amendment`
 - Lifecycle state：`design`
-- Current gate：Task1 final scoped rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate complete / fresh combined review-pending
-- Authorization：only Task2 root3 docs-only scope-base write/commit consumed；Task8.8 implementation、Task9/external blocked
+- Current gate：rejected Task3 retained as history；H1 raw-payload gate open；docs-only amendment candidate / fresh review-pending
+- Authorization：amendment docs commit authority consumed；runtime/test/artifact write `none`；Task9/external blocked
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
-- Blocked：Task8.8 implementation及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh no-context combined scope review；only PASS `0/0/0` establishes the Task8.8 scope-base identity
+- Blocked：Task8.8 H1 implementation及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live blocked/0
+- Next transition：fresh amendment review；only PASS `0/0/0` authorizes a new Task3 TDD replay
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -140,10 +140,9 @@
 
 ## Current Scope
 
-- In scope：one nonempty direct-successor root3-only Task8.8 scope-base candidate and its fresh combined review。
-- Write authority：Task2 brief；only `task_plan.md`、`findings.md`、`progress.md` docs transition/commit; it does not
-  authorize Task8.8 implementation。
-- Out of scope：production/tests/artifacts/generators/verifiers/starter-pack/benchmark、Task8.8 implementation、Task9/10/11、
+- In scope：exact-four docs-only raw-hardening amendment candidate and fresh review。
+- Write authority：consumed by this plan/root3 amendment；current runtime/test/artifact write authorization is `none`。
+- Out of scope：production/tests/artifacts/generators/verifiers/starter-pack/benchmark、Task8.8 H1 implementation、Task9/10/11、
   external/host/Authority/provider/model/live actions。
 
 ## Behavior Scenarios

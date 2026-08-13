@@ -2,23 +2,23 @@
 
 ## Current Status
 
-- Active task id：`20260813-stage-d-e4-task8-8-scope-base`
+- Active task id：`20260813-stage-d-e4-task8-8-raw-hardening-amendment`
 - Lifecycle state：`design`
-- Current phase：restoration final scoped rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate complete / fresh combined review-pending
+- Current phase：Task3 rejected/history-only；H1 raw-payload gate open；docs-only amendment fresh review-pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/external blocked=0
+- Authorization：amendment docs authority consumed；protected runtime/oracle/artifact bytes write none；Task9/external blocked=0
 - Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：fresh no-context combined scope review；only `0/0/0` establishes reviewed Task8.8 scope base
+- Next Action：fresh amendment review；only `0/0/0` authorizes a complete new Task3 TDD replay
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
 
 ## Pre-switch restoration plan state
 
-- Written spec/plan/amendments已fresh reviewed `0/0/0`。Task1 final rereview PASS `0/0/0`；Task2 only creates
-  the docs-only Task8.8 direct-parent scope base and awaits combined review。
+- Rejected Task3 `618b8c5`保留为history/evidence；H1确认production helper缺独立raw reread/compare。
+  当前只生成exact-four docs amendment candidate；old code/artifact/log不能作新TDD seed或PASS substitute。
 - 禁止historical whole-blob/tree restore、synthetic tree和old artifact seed；reviewed amendment才成为restoration
   scope base，reviewed restoration只作Task8.8 raw source，独立docs-only Task8.8 base才作direct parent。
 - Task8.8 exact five hardening files要求四selector各自`before!=after`；Task9顺序为tests/freeze/generator RED→
@@ -156,8 +156,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：restoration final rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate review-pending；
-  implementation/Task9/external blocked=0。
+- Current：Task3 rejected/history-only；H1 open；docs-only amendment review-pending；runtime/Task9/external blocked=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -166,31 +165,31 @@
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Current operation | Task2 exact-three docs-only Task8.8 direct-parent scope-base candidate |
+| Mode | review-only |
+| Current operation | fresh read-only Task3 raw-hardening amendment review |
 | External execution boundary | external-live-blocked |
-| Write authorization | task |
-| Authorization source | Task2 brief after reviewed restoration `79dc7f3…` / `85c8b74…` |
-| Allowed write scope | exact `task_plan.md`、`findings.md`、`progress.md` docs-only scope transition and one local commit |
-| Prohibited actions | production/tests/artifacts/generator/verifier/starter-pack/benchmark、Task8.8 implementation/Task9、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Write authorization | none |
+| Authorization source | Task3 fix1 amendment brief；exact-four docs commit authority consumed |
+| Allowed write scope | none；protected runtime/oracle/artifact bytes amendment authority requires fresh review `0/0/0` |
+| Prohibited actions | any write/implementation/commit、production/tests/artifacts/generator/verifier/starter-pack/benchmark、Task4/Task9、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
 
-The restoration final review is PASS `0/0/0`. The only current write was this exact-three docs-only scope-base
-candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
+Rejected Task3 is history only and H1 remains open. The current operation is one fresh read-only amendment review；
+runtime/test/artifact writes, Task9 and external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task2 brief after reviewed restoration |
-| Run ID | `20260813-stage-d-e4-task8-8-scope-base-review` |
+| Authority source | Task3 fix1 amendment brief after rejected candidate recovery |
+| Run ID | `20260813-stage-d-e4-task8-8-raw-hardening-amendment-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after one exact Task8.8 scope-base review disposition |
+| Expires | consumed after one exact amendment review disposition |
 
 ## Isolated Reviewer
 
@@ -198,9 +197,9 @@ candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | docs-only direct-parent scope transition requires one fresh no-context combined review before Task8.8 implementation |
+| Reason | rejected Task3 H1 requires reviewed zero-context raw-hardening amendment before implementation |
 | Authorization scope | task |
-| Authorization source | Task2 brief after reviewed restoration and exact-three candidate |
+| Authorization source | Task3 fix1 amendment brief and exact-four docs candidate |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -209,7 +208,7 @@ candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | exact-three docs candidate；read-only；hard-turn-limit one verdict |
+| Runtime-enforced budget | exact-four docs candidate；read-only；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -217,7 +216,7 @@ candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | direct parent/restoration raw-source separation；exact-three docs-only scope；Task8.8 implementation/Task9/external blocks |
+| Review focus | forged-summary RED；11 raw blob gate；fresh replay/no-seed；runtime/Task9/external blocks |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -227,7 +226,7 @@ candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task8.8 scope-base reviewer | read-only-one-verdict | exact-three docs candidate + reviewed restoration evidence | scope/direct-parent and blocked-state closure | REVIEW-PENDING | accepted | Task8.8 implementation/Task9/external blocked |
+| Task3 amendment reviewer | read-only-one-verdict | exact-four docs candidate + rejected history | H1 executable closure and blocked state | REVIEW-PENDING | accepted | runtime/Task9/external blocked |
 
 ## Historical review summary
 
@@ -329,8 +328,8 @@ candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
   source/seed/authority。
-- Current authority：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/Task12–15
+- Current authority：amendment docs authority consumed；protected runtime/oracle/artifact bytes write none；Task9/Task12–15
   unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh combined scope review `0/0/0`→reviewed Task8.8 scope-base identity；Task8.8 implementation/Task9/external remain blocked。
+- Next transition：fresh amendment review `0/0/0`→new Task3 TDD authority；Task9/external remain blocked。

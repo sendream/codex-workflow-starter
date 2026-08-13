@@ -745,6 +745,14 @@ uses only another reviewed exact-three docs fix; it never permits a runtime or a
 - Produces: reviewed `TASK8_8_REVIEWED_COMMIT/TREE` after
   `fix(stage-d): harden restored protocol refreeze`.
 
+**Fix round 1 amendment gate:** candidate `618b8c5b334c8691ace912bd26bda08554ee94e3` is rejected history only. It
+proved size/SHA-256 relation checks and the independent Task9/Task10 paths, but did not prove that the production
+constructor independently rereads and directly compares raw Git blob payloads. This amended Task3 must start from a
+fresh-reviewed docs-only scope base and replay the complete TDD cycle below. Old candidate code, artifacts, patches,
+reports and raw logs are evidence/history only: they are not seeds and cannot substitute for any RED, artifact rebuild,
+GREEN, inventory, security or sentinel gate. Any missing adversarial raw-payload RED, exact-nine drift, third sentinel
+header or scoped H1 rereview finding blocks Task9.
+
 - [ ] **Step 1: Verify the two distinct bases and write the hardening RED in existing methods**
 
 Require both identity pairs, clean `HEAD == TASK8_8_SCOPE_BASE_COMMIT`, exact parent chain, and zero diff from the
@@ -754,6 +762,7 @@ Without adding or renaming a test method, extend
 `test_selector_record_requires_seven_immutable_owners_and_exact_four_changes` with four one-unchanged-selector cases:
 
 ```python
+real_closure_record = frozen_inputs.stage_d_protocol_closure_record_at_tree
 for unchanged in _SELECTOR_PATHS:
     unchanged_root = Path(raw) / ("unchanged-" + Path(unchanged).stem)
     _, unchanged_before = _protocol_repository(unchanged_root)
@@ -772,10 +781,80 @@ for unchanged in _SELECTOR_PATHS:
     unchanged_after = _git(
         unchanged_root, "rev-parse", "HEAD^{tree}"
     ).stdout.strip()
-    with self.subTest(unchanged=unchanged), self.assertRaisesRegex(
-        FrozenInputError, "did not change"
-    ):
+    def forge_changed_summary(
+        source_root: Path,
+        tree_oid: str,
+        *,
+        after_tree: str = unchanged_after,
+        unchanged_path: str = unchanged,
+    ) -> dict[str, object]:
+        value = real_closure_record(source_root, tree_oid)
+        if tree_oid == after_tree:
+            value = copy.deepcopy(value)
+            entry = next(
+                item for item in value["files"]
+                if item["path"] == unchanged_path
+            )
+            entry["sha256"] = (
+                "sha256:" + "f" * 64
+                if entry["sha256"] != "sha256:" + "f" * 64
+                else "sha256:" + "e" * 64
+            )
+        return value
+
+    with self.subTest(unchanged=unchanged), mock.patch.object(
+        frozen_inputs,
+        "stage_d_protocol_closure_record_at_tree",
+        side_effect=forge_changed_summary,
+    ), self.assertRaisesRegex(FrozenInputError, "did not change"):
         selector_record(unchanged_root, unchanged_before, unchanged_after)
+```
+
+The four cases retain actual raw equality for the named selector while forging its after-closure SHA-256 to a
+different valid lowercase digest. Therefore the current derived-record comparison accepts the input and the RED proves
+that the constructor itself must reread the raw Git blobs. In the same existing method, independently hide one real
+immutable raw drift from the derived closure records and still require `immutable`:
+
+```python
+hidden_root = Path(raw) / "hidden-immutable-drift"
+_, hidden_before = _protocol_repository(hidden_root)
+for index, relative in enumerate(_SELECTOR_PATHS):
+    (hidden_root / relative).write_bytes(
+        f"selector-after-{index}\n".encode("utf-8")
+    )
+hidden_immutable = _IMMUTABLE_PATHS[0]
+(hidden_root / hidden_immutable).write_bytes(b"hidden-immutable-drift\n")
+_git(hidden_root, "add", *_SELECTOR_PATHS, hidden_immutable)
+_git(hidden_root, "commit", "-qm", "hidden immutable drift")
+hidden_after = _git(
+    hidden_root, "rev-parse", "HEAD^{tree}"
+).stdout.strip()
+hidden_before_record = real_closure_record(hidden_root, hidden_before)
+hidden_before_files = {
+    item["path"]: item for item in hidden_before_record["files"]
+}
+
+def hide_immutable_summary(
+    source_root: Path, tree_oid: str
+) -> dict[str, object]:
+    value = real_closure_record(source_root, tree_oid)
+    if tree_oid == hidden_after:
+        value = copy.deepcopy(value)
+        index = next(
+            position for position, item in enumerate(value["files"])
+            if item["path"] == hidden_immutable
+        )
+        value["files"][index] = copy.deepcopy(
+            hidden_before_files[hidden_immutable]
+        )
+    return value
+
+with mock.patch.object(
+    frozen_inputs,
+    "stage_d_protocol_closure_record_at_tree",
+    side_effect=hide_immutable_summary,
+), self.assertRaisesRegex(FrozenInputError, "immutable"):
+    selector_record(hidden_root, hidden_before, hidden_after)
 ```
 
 In the same existing module, add an unchanged before/after tuple mutation to
@@ -854,14 +933,38 @@ if (
     raise FrozenInputError("Stage-D protocol selector did not change")
 ```
 
-and, before appending each entry in `stage_d_protocol_selector_change_record`:
+In `stage_d_protocol_selector_change_record`, resolve both supplied identities first, independently reread every
+literal owner through `_protocol_blob_at_tree`, and directly compare raw bytes before building or trusting either
+closure summary:
 
 ```python
-if before_files[relative] == after_files[relative]:
-    raise FrozenInputError(
-        f"Stage-D protocol selector did not change: {relative}"
-    )
+before_tree = _protocol_tree_oid(source_root, before_tree_oid)
+after_tree = _protocol_tree_oid(source_root, after_tree_oid)
+before_payloads = {
+    relative: _protocol_blob_at_tree(source_root, before_tree, relative)
+    for relative in _STAGE_D_PROTOCOL_OWNER_PATHS
+}
+after_payloads = {
+    relative: _protocol_blob_at_tree(source_root, after_tree, relative)
+    for relative in _STAGE_D_PROTOCOL_OWNER_PATHS
+}
+for relative in _STAGE_D_PROTOCOL_IMMUTABLE_PATHS:
+    if before_payloads[relative] != after_payloads[relative]:
+        raise FrozenInputError(
+            f"Stage-D protocol immutable owner drifted: {relative}"
+        )
+for relative in _STAGE_D_PROTOCOL_SELECTOR_PATHS:
+    if before_payloads[relative] == after_payloads[relative]:
+        raise FrozenInputError(
+            f"Stage-D protocol selector did not change: {relative}"
+        )
+before = stage_d_protocol_closure_record_at_tree(source_root, before_tree)
+after = stage_d_protocol_closure_record_at_tree(source_root, after_tree)
 ```
+
+Only after these eleven raw comparisons may the helper emit the existing four size/SHA-256 entries. Keep the
+independent `_validate_protocol_selector_record` pair inequality above; raw equality checks supplement and never
+replace the canonical `(size,sha256)` relation gate.
 
 In the independent Task10 verifier's `_selector_record` compare raw `before` and `after` bytes and raise
 `VerificationError(f"selector did not change: {path}")` on equality. Its `_validate_selector_record` independently
