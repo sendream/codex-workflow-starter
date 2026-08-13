@@ -4,9 +4,9 @@
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
 - Active task id：`20260813-stage-d-e4-convergence-continuation-implementation`
-- 当前状态：option A architecture approved；live Screen execution-closure written design complete / review-pending
-- Authority：Screen closure design-authoring authority consumed；current write none；plan rewrite/CS/Task8.8+/external blocked=0
-- Written design precommit scoped rereview：Spec/Design/Quality `PASS`（Critical 0 / High 0 / Medium 0）；仍须用户批准
+- 当前状态：Screen closure written design approved；C0 Fix1 exact-four plan candidate / R1 review-pending
+- Authority：user-approved plan rewrite consumed；current write none；CS/Task8.8+/external blocked=0
+- Written design：commit `39f8ff8` / tree `d4c7019`，用户已批准；只授权本次C0 plan rewrite
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
@@ -70,9 +70,9 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F189 | Task8.8 rejected candidate只比较derived closure，未独立直比4 selector及7 immutable raw payload | S1 | H1 open；C1 starts with fresh R0 | exact-three test-only forged-summary RED；11-owner `_protocol_blob_at_tree` raw gate；pair inequality保留；old candidate非祖先/无完整packet，仅作历史根因证据且不占C1预算 |
 | F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | behavior plan retained；C3 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
 | F192 | `cfd9ada` Task3 amendment把含exact-two stale Task9 checks的42-test envelope置于plain `set -e` GREEN，affected/security无exact `38/140` assertion，sentinel只验class prefix而非exact FQN set | S1 | review FAIL `0/1/0`；option B design accepted | C1分离4-method RED/GREEN、42-test phase envelope和871 sentinel；固定exit/count/skip/FAIL/ERROR exact sets |
-| F193 | unexecuted Task4–8分散指向多份active plan；Task5 exact25/full871与Task12–15 commands主要停留在prose | S1 | open in convergence plan gate C0 | one sole operational plan；C3 exact25/parser；C7–C11 immutable packet + separate external gates |
-| F194 | 方案B written design已获用户确认，但尚无reviewed single operational plan identity | S1 | C0 plan authoring/review-pending | exact plan+root3 commit；完整C0–C11命令包；fresh no-context review `0/0/0`后才授权C1 R0 |
-| F195 | C0 R0 plan `80369f2` review FAIL `0/5/2`：关键门仍prose、C6→C7未绑定、C8漏exact21 host-binding、C9提前绑定future permit、C11失败仍close，另有root stale与packet argv缺口 | S1 | C0 Fix1 exact-four/R1 pending | 一次闭合七项；旧R0 packet immutable；R1 `0/0/0`前C1 blocked |
+| F193 | unexecuted Task4–8分散指向多份active plan；Task5 exact25/full871与Task12–15 commands主要停留在prose | S1 | closed in C0 Fix1 candidate / R1 pending | sole plan C0→CS→C1–C11；C3 exact25/parser；C7–C11 immutable packet + separate external gates |
+| F194 | 方案B written design已获用户确认，但尚无reviewed single operational plan identity | S1 | C0 Fix1 candidate/R1 pending | exact plan+root3 commit；完整C0–CS–C11命令包；fresh no-context review `0/0/0`后才可决定CS R0 |
+| F195 | C0 R0 plan `80369f2` review FAIL `0/5/2`：关键门仍prose、C6→C7未绑定、C8漏exact21 host-binding、C9提前绑定future permit、C11失败仍close，另有root stale与packet argv缺口 | S1 | closed in C0 Fix1 candidate / R1 pending | 机械命令、reviewed handoff、exact21 install、null prepacket、conditional close、root/argv已一次闭合；R1前CS blocked |
 | F196 | C11无真实e4 Screen runner：future `run_screen`目标仅dormant fake/locked，authorized Screen仍e3，唯一live e4 runner硬编码Canary/call1 | S1 | architecture decision required；external=0 | 不可伪用Canary runner；须先授权local-only Screen runner design/TDD milestone并置于freeze/push前 |
 
 ## Current Decisions
@@ -163,22 +163,22 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | D96 | A-double-prime已完成Task1/2；unexecuted Task3–8 tail不再直接执行 | `cfd9ada` review证明plain GREEN、prefix sentinel与多plan authority仍不可机械闭合 |
 | D97 | Task1只改existing E4 method第三条public-live oracle；Task5须exact inverse | 保留267 FQN、exact11与phase symmetry |
 | D98 | 用户确认option B：single convergence continuation plan、C0–C11有限里程碑、本地闭环后再external | 每milestone R0+最多R1/R2；packet先冻结；R2失败只可narrow或BLOCKED |
-| F196 | 当前唯一真实e4 V3路径硬编码Canary ordinal 1；historical Screen允许caller注入projection/evaluation，dormant candidate不执行 | S0 | option A design authoring | C1前加入local-only CS：无回调Screen candidate、phase-neutral sealed V3 adapter、固定source-bound G10 evaluator、fake-only TDD与独立`0/0/0`；随后重建Task8.8 baseline |
-| D99 | 用户批准方案A：先关闭真实Screen execution closure，再freeze/push/external | architecture approved | written-spec review-pending | 不新增protocol owner；复用adapter/coordinator/transport_canary/g10_wiring；不授权implementation或external |
+| F196 | 当前唯一真实e4 V3路径硬编码Canary ordinal 1；historical Screen允许caller注入projection/evaluation，dormant candidate不执行 | S0 | closed in approved design / C0 Fix1 candidate | C1前local-only CS固定无回调Screen candidate、phase-neutral sealed V3 adapter、source-bound G10 value functions、fake-only TDD与独立`0/0/0`；随后重建Task8.8 baseline |
+| D99 | 用户批准方案A及其修订：先关闭真实Screen execution closure，再freeze/push/external | design approved / plan R1 pending | commit `39f8ff8` + exact-four C0 candidate | 不新增protocol owner；复用adapter/coordinator/transport_canary/g10_wiring；不授权implementation或external |
 
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Rejected Task3 candidate只作历史；H1 open；C0 R0 `80369f2` review FAIL `0/5/2`；F196方案A written design pending。
+- Rejected Task3 candidate只作历史；H1 open；C0 R0/R1 immutable FAIL分别为0/5/2和0/3/2；Fix2 exact-four candidate待R2。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
 - Active task：`20260813-stage-d-e4-convergence-continuation-implementation`
-- Current phase：option A architecture approved；live Screen closure written design complete / review-pending；H1 open。
+- Current phase：Screen closure design approved；C0 Fix2 plan candidate / R2 review-pending；H1 open。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：F196 design authoring consumed；current write none；plan rewrite/CS/C1+/external blocked/0。
-- Next safe action：commit and obtain user review of the written Screen closure design；approval only permits plan rewrite。
+- Current authority：plan rewrite consumed；current write none；CS/C1+/external blocked/0。
+- Next safe action：amend and obtain fresh no-context C0 R2 plan review；PASS only permits a later CS implementation decision。
 
 ## Historical provenance
 
