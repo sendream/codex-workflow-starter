@@ -3,9 +3,9 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260813-stage-d-e4-preswitch-restoration`
-- 当前状态：spec/plan reviewed `0/0/0`；Task1 final-review-fix1 candidate complete；fresh final scoped rereview-pending
-- Authority：read-only Task1 final rereview / write `none`；Task1 implementation/exact19 commit authority consumed；Task8.8/Task9/external blocked=0
+- Active task id：`20260813-stage-d-e4-task8-8-scope-base`
+- 当前状态：restoration final rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate complete / fresh review-pending
+- Authority：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/external blocked=0
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
@@ -79,7 +79,7 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F186 | current authority曾称fix1 review-pending/exact5 | S2 | fixed-reviewed `849db2c` / `0/0/0` | parent/successor/root3统一cumulative exact7；reviewer main disposition accepted |
 | F187 | pre-refreeze full偶发`egress_guard` BrokenPipe | S2 | fixed-reviewed；remedial gate PASS | production不变；现有测试直接读429；唯一补救full恢复exact 1F+1E/skip2 |
 | F188 | old oracle的base/subject/global authority未完全闭合 | S1 | closed-reviewed `9c09a5d` / `0/0/0` | 固定5617；线性审计；final sole child+exact subject+protected-zero；正例与3反例PASS |
-| F189 | current e4 tree若直接refreeze为Task8.8，Task9 exact four selector changes会`before==after`；历史whole-blob恢复又会删除Task12P后增安全代码和6个tests | S0/S1 | spec/plan closed-reviewed `0/0/0`；Task1 candidate complete/final-rereview-pending | current-source选择性反转exact11；exact7+9+root3=19；267 FQN hash固定；禁止historical blob/tree与old artifact seed |
+| F189 | current e4 tree若直接refreeze为Task8.8，Task9 exact four selector changes会`before==after`；历史whole-blob恢复又会删除Task12P后增安全代码和6个tests | S0/S1 | restoration final rereview PASS `0/0/0`；Task8.8 scope-base review-pending | current-source选择性反转exact11；exact7+9+root3=19；267 FQN hash固定；禁止historical blob/tree与old artifact seed |
 | F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | plan reviewed；Task1 restoration closure complete；Task9 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
 | F191 | historical `12c2fa2` plan review FAIL `0/3/2`：Task8.8 multiline bytes、Task10 zero-LF canonical、future identity传递、Task9 independent RED与GREEN wrapper不闭合 | S1/S2 | closed-reviewed `0/0/0` before Task1 | H1 pretty+final-LF multiline patch；H2 Task10 zero-LF；H3 six explicit identities；M1 four attributable controls；M2 fresh plain GREEN |
 
@@ -174,16 +174,16 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Task1 final-review-fix1 candidate complete；fresh final scoped rereview `0/0/0`前Task8.8/Task9仍blocked。
+- Restoration final scoped rereview PASS `0/0/0`；Task2 docs-only scope base is candidate/review-pending；Task8.8 implementation/Task9仍blocked。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
-- Active task：`20260813-stage-d-e4-preswitch-restoration`
-- Current phase：spec/plan reviewed `0/0/0`；Task1 candidate complete且sentinel review PASS；fresh final fix rereview-pending。
+- Active task：`20260813-stage-d-e4-task8-8-scope-base`
+- Current phase：restoration final rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate complete / fresh review-pending。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：read-only final Task1 rereview / write `none`；implementation/exact19 commit authority consumed；Task8.8/Task9/external=blocked/0。
-- Next safe action：fresh read-only final fix rereview；PASS `0/0/0`后该candidate才成为reviewed restoration identity。
+- Current authority：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/external=blocked/0。
+- Next safe action：fresh no-context combined scope review；PASS `0/0/0`后该candidate才成为reviewed Task8.8 scope base。
 
 ## Historical provenance
 

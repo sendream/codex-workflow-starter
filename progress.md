@@ -2,23 +2,23 @@
 
 ## Current Status
 
-- Active task id：`20260813-stage-d-e4-preswitch-restoration`
+- Active task id：`20260813-stage-d-e4-task8-8-scope-base`
 - Lifecycle state：`design`
-- Current phase：Task1 final-review-fix1 candidate complete；sentinel/evidence review PASS `0/0/0`；fresh final scoped rereview-pending
+- Current phase：restoration final scoped rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate complete / fresh combined review-pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：read-only final Task1 rereview / write `none`；Task1 implementation/exact19 commit authority consumed；Task8.8/Task9/external blocked=0
+- Authorization：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/external blocked=0
 - Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：fresh read-only final fix rereview；only `0/0/0` establishes reviewed restoration identity
+- Next Action：fresh no-context combined scope review；only `0/0/0` establishes reviewed Task8.8 scope base
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
 
 ## Pre-switch restoration plan state
 
-- Written spec/plan/amendments已fresh reviewed `0/0/0`。Task1 final-review-fix1完成exact9 tests/exact7
-  production/exact11 assignments，fresh final scoped Spec/Quality rereview pending。
+- Written spec/plan/amendments已fresh reviewed `0/0/0`。Task1 final rereview PASS `0/0/0`；Task2 only creates
+  the docs-only Task8.8 direct-parent scope base and awaits combined review。
 - 禁止historical whole-blob/tree restore、synthetic tree和old artifact seed；reviewed amendment才成为restoration
   scope base，reviewed restoration只作Task8.8 raw source，独立docs-only Task8.8 base才作direct parent。
 - Task8.8 exact five hardening files要求四selector各自`before!=after`；Task9顺序为tests/freeze/generator RED→
@@ -156,8 +156,8 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：spec/plan reviewed `0/0/0`；Task1 candidate complete且sentinel raw review PASS `0/0/0`；
-  implementation/exact19 commit authority consumed；Task8.8/Task9/external blocked=0。
+- Current：restoration final rereview PASS `0/0/0`；Task8.8 docs-only scope-base candidate review-pending；
+  implementation/Task9/external blocked=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -166,31 +166,31 @@
 
 | item | value |
 |---|---|
-| Mode | review-only |
-| Current operation | fresh read-only Task1 final-review-fix1 scoped rereview |
+| Mode | implementation-authorized |
+| Current operation | Task2 exact-three docs-only Task8.8 direct-parent scope-base candidate |
 | External execution boundary | external-live-blocked |
-| Write authorization | none |
-| Authorization source | reviewed spec/plan `0/0/0` + completed Task1 evidence + sentinel review PASS `0/0/0` |
-| Allowed write scope | none；Task1 implementation and exact19 commit authority consumed |
-| Prohibited actions | any write/implementation/commit、production/tests/artifacts/generator/verifier/starter-pack/benchmark、Task8.8/Task9、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
-| Finding disposition policy | accepted-as-finding-only |
-| Transition decision | stay-readonly |
+| Write authorization | task |
+| Authorization source | Task2 brief after reviewed restoration `79dc7f3…` / `85c8b74…` |
+| Allowed write scope | exact `task_plan.md`、`findings.md`、`progress.md` docs-only scope transition and one local commit |
+| Prohibited actions | production/tests/artifacts/generator/verifier/starter-pack/benchmark、Task8.8 implementation/Task9、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
-The Task12P source and spec/plan are complete-reviewed. Task1 implementation and exact19 commit authority are
-consumed. The only current operation is one fresh read-only final fix rereview；Task8.8/Task9/external remain blocked/0.
+The restoration final review is PASS `0/0/0`. The only current write was this exact-three docs-only scope-base
+candidate; Task8.8 implementation, Task9 and external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | Task1 final-review-fix1 brief after completed exact19 candidate and sentinel review PASS `0/0/0` |
-| Run ID | `20260813-stage-d-e4-preswitch-restoration-final-fix1-rereview` |
+| Authority source | Task2 brief after reviewed restoration |
+| Run ID | `20260813-stage-d-e4-task8-8-scope-base-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after one exact final fix rereview disposition |
+| Expires | consumed after one exact Task8.8 scope-base review disposition |
 
 ## Isolated Reviewer
 
@@ -198,9 +198,9 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | exact19 restoration, at-time provenance and actual sentinel require one final scoped rereview |
+| Reason | docs-only direct-parent scope transition requires one fresh no-context combined review before Task8.8 implementation |
 | Authorization scope | task |
-| Authorization source | Task1 final-review-fix1 brief + completed candidate + sentinel review PASS `0/0/0` |
+| Authorization source | Task2 brief after reviewed restoration and exact-three candidate |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -209,7 +209,7 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | exact19 restoration candidate；read-only；hard-turn-limit one verdict |
+| Runtime-enforced budget | exact-three docs candidate；read-only；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -217,7 +217,7 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | H1/H2 closure；exact19/exact11；267；fresh RED/GREEN/focused/security/raw sentinel；protected/external zero |
+| Review focus | direct parent/restoration raw-source separation；exact-three docs-only scope；Task8.8 implementation/Task9/external blocks |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -227,7 +227,7 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task1 final fix rereviewer | read-only-one-verdict | exact19 candidate + immutable/raw evidence | final-review H1/H2 closure and direct regressions | REVIEW-PENDING | accepted | Task8.8/Task9/external blocked |
+| Task8.8 scope-base reviewer | read-only-one-verdict | exact-three docs candidate + reviewed restoration evidence | scope/direct-parent and blocked-state closure | REVIEW-PENDING | accepted | Task8.8 implementation/Task9/external blocked |
 
 ## Historical review summary
 
@@ -307,9 +307,9 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
 | e4-plan-contract | S-e4-plan | permission-deny | PRESWITCH PLAN REVIEWED | spec/plan fresh `0/0/0` | PASS | reviewed pre-switch spec/plan | Task1 implementation authority consumed |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
-| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | RESTORATION REVIEW-PENDING | exact19；RED11F/0E；GREEN267；sentinel871 reviewed `0/0/0` | BLOCKED | Task1 fresh raw evidence | final fix rereview required before Task8.8 |
+| e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | RESTORATION REVIEWED | exact19；RED11F/0E；GREEN267；sentinel871；final review `0/0/0` | PASS | Task1 fresh raw evidence | only Task8.8 docs scope review may proceed |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | HISTORICAL TASK9 REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | BLOCKED | historical Task9/10/11 evidence | non-current；new eight-task chain pending review |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | RESTORATION REVIEW-PENDING | Task12P + reviewed plan + Task1 candidate complete | BLOCKED | restoration candidate/root3 | Task8.8/Task9/external unauthorized |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | SCOPE-BASE REVIEW-PENDING | reviewed restoration + exact-three docs candidate | BLOCKED | scope-base candidate/root3 | Task8.8 implementation/Task9/external unauthorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
@@ -329,8 +329,8 @@ consumed. The only current operation is one fresh read-only final fix rereview�
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
   source/seed/authority。
-- Current authority：read-only final Task1 rereview / write `none`；Task1 implementation/exact19 commit authority
-  consumed；Task8.8/Task9/Task12–15 unauthorized；external actions=0。
+- Current authority：Task2 root3-only docs scope write/commit consumed；Task8.8 implementation/Task9/Task12–15
+  unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh final fix rereview `0/0/0`→reviewed restoration identity；Task8.8/Task9/external remain blocked。
+- Next transition：fresh combined scope review `0/0/0`→reviewed Task8.8 scope-base identity；Task8.8 implementation/Task9/external remain blocked。
