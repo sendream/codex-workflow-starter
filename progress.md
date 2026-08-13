@@ -2,15 +2,29 @@
 
 ## Current Status
 
-- Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current phase：Task12P final source fix round4 evidence/root-state complete/review-pending
+- Active task id：`20260813-stage-d-e4-preswitch-restoration`
+- Lifecycle state：`design`
+- Current phase：pre-switch restoration design spec complete/review-pending
 - Task 8 independent max review：`PASS`（Critical 0 / High 0 / Medium 0）
 - Risk/impact：`high / external-system`
-- Authorization：`plan-only` / write `none`；source diff `4+6`, read-only within exact8/10；Task8.8/external blocked=0
-- Candidate source diff：cumulative exact `4+6` within exact8/10；read-only pending review
+- Authorization：`plan-only` / write `none`；implementation/Task8.8/external blocked=0
+- Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：fresh independent current-source review；only `0/0/0` may start Task8.8 refreeze
+- Next Action：fresh independent design-spec review；only `0/0/0` may enter writing-plans
+- Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
+  duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
+  security/external/data/sudo-deletion child-review硬门禁不降级。
+
+## Pre-switch restoration design state
+
+- A-double-prime fresh no-context Design/Quality PASS `0/0/0`；written spec固定exact11 public assignments、
+  exact7 production+9 existing tests+root3=19与九模块267 FQN hash `fc45d205…d1eb`。
+- 禁止historical whole-blob/tree restore、synthetic tree和old artifact seed；reviewed amendment才成为restoration
+  scope base，reviewed restoration只作Task8.8 raw source，独立docs-only Task8.8 base才作direct parent。
+- Task8.8 exact five hardening files要求四selector各自`before!=after`；Task9顺序为tests/freeze/generator RED→
+  final runtime/test edit→stage真实e4 blobs→fresh temp build→independent validate→exact-four replacement。
+- 本提交只创建design spec并同步root3。existing Stage-D plans/design、production/tests/artifacts未修改；
+  implementation、Task8.8和全部external actions仍blocked/0。
 
 ## Round 3 source / round 4 evidence state
 
@@ -18,7 +32,7 @@
   2 attempts/1 replacement，Screen counted calls<=40，Generation counted calls<=41。
 - H2：Task 1 先建立 global external-execution lock，在三个 earliest entry 同时拒绝 e3/e4；Task 9 仅切 source eligibility，Task 12 才改变 deployed authority state。
 - H3：F164/F168 historical selector问题已由reviewed Task8.7R关闭；F177证明Task9还需先闭合Transport real V3 runner，随后all paired/freeze tests与generator先于最后七selector edits。
-- H4：旧根状态按 base commit 原文归档；当前根三仅保留 current authority，目标各<36KB 且 snapshot complete。
+- H4：旧根状态按 base commit 原文归档；本轮以根三各<36KB及snapshot `complete`作为amend硬门禁。
 - H5：fresh Task9 direct-rebinding evidence是`183/3F+112E`，independent selector conflict review为`1/2/0`；
   exact historical symbols、callable signature/schema matrix、all-public-alias+LIVE poisoning、non-paired caller
   migration和future-selector simulation已成为reopened Task8.7R load-bearing gates。
@@ -141,7 +155,8 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：round3 source closed；`6e469df` review FAIL0/0/2；round4 replay exact11F/0E + root-state fix complete/review-pending；external=0。
+- Current：Task12P `83dc88c` complete-reviewed `0/0/0`；pre-switch written design complete/review-pending；
+  implementation/Task8.8/external blocked=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -151,30 +166,30 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | Task12P round4 final source review handoff |
+| Current operation | pre-switch restoration written-spec review handoff |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | source-resume fix2 `9c09a5d` PASS `0/0/0` + local candidate evidence |
-| Allowed write scope | read-only round3 source + round4 evidence/root-state package |
-| Prohibited actions | every other path、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
+| Authorization source | Task12P `83dc88c` PASS `0/0/0` + A-double-prime design PASS `0/0/0` |
+| Allowed write scope | one new design spec + root3 only；review read-only after commit |
+| Prohibited actions | writing-plans、existing plan/design edits、production/tests/artifacts、Task8.8、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-The final source candidate is locally complete and fixed to the reviewed source-resume parent. It remains read-only
-until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain blocked/0.
+The Task12P source is complete-reviewed and remains read-only. The written restoration spec must receive fresh
+Design/Quality PASS `0/0/0` before writing-plans；Task8.8 and external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
 | Authority mode | task-authorized |
-| Authority source | round4 brief requires one fresh independent current-source review after amendment |
-| Run ID | `20260813-stage-d-e4-task12p-final-source-round4-review` |
+| Authority source | brainstorming user-substitute approval requires fresh written-spec review before writing-plans |
+| Run ID | `20260813-stage-d-e4-preswitch-restoration-spec-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | consumed after exact round4 amendment review disposition |
+| Expires | consumed after exact written-spec review disposition |
 
 ## Isolated Reviewer
 
@@ -182,9 +197,9 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | `6e469df` FAIL `0/0/2`; round3 source plus round4 replay/root-state closure must be reconstructed |
+| Reason | architectural pre-switch ordering and exact restoration boundaries require independent written-spec review |
 | Authorization scope | task |
-| Authorization source | Task12P final current-source round4 brief/report |
+| Authorization source | A-double-prime Design/Quality PASS `0/0/0` + written spec review gate |
 | Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
@@ -193,7 +208,7 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | fixed docs package + read-only retained log/source diff；hard-turn-limit one verdict |
+| Runtime-enforced budget | exact new spec + root3 commit；read-only；hard-turn-limit one verdict |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -201,7 +216,7 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | round3 source closure、exact11 verbose RED/provenance、current root authority、exact4+6、two sentinels、external0 |
+| Review focus | exact identities/11/7+9+19/267、restoration TDD/sentinels、Task8.8 each-before!=after、Task9 order、protected/external zero |
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | not-needed |
@@ -211,7 +226,7 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Task12P final source reviewer | task-authorized | round4 package pending | round3 source + round4 replay/root-state/scope | PENDING | deferred | Task8.8/external blocked |
+| Pre-switch restoration spec reviewer | task-authorized | exact spec+root3 commit | A-double-prime completeness/consistency/scope | PENDING | deferred | writing-plans/implementation/Task8.8/external blocked |
 
 ## Historical review summary
 
@@ -289,11 +304,11 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
-| e4-plan-contract | S-e4-plan | permission-deny | REVIEW PASS | independent rereview Critical/High/Medium=`0/0/0` | PASS | current e4 design/plan/root state plus review verdict | Task 0 only；no implementation authority |
+| e4-plan-contract | S-e4-plan | permission-deny | PRESWITCH SPEC REVIEW-PENDING | current snapshot与17/17/17须先通过，随后fresh review须为`0/0/0` | BLOCKED | pre-switch design spec plus root3 | no writing-plans/implementation/Task8.8/external authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | FINAL 7+4 REVIEWED | exact `a403161`/`dee41ec`；digest `sha256:870ab8…cc63b` | PASS | `docs/superpowers/evidence/stage-d-e4-task8-8-source-closure.json` | sole Task9 evidence baseline；scope-base identity remains separate |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | TASK9 COMPLETE-REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | PASS | Task9 exact-eight/four freezes + independent review | source eligibility only |
-| e4-screen-shadow | S-e4-screen-shadow | boundary | TASK12P FIX ROUND4 REVIEW-PENDING | replay `5/11F/0E`; GREEN5；full `871/1F+1E/s2`; exact4+6 | BLOCKED | active plan + ignored report | Task8.8/external unauthorized |
+| e4-screen-shadow | S-e4-screen-shadow | boundary | PRESWITCH DESIGN REVIEW-PENDING | Task12P `83dc88c` PASS；A-double-prime written spec complete | BLOCKED | new restoration design + root3 | writing-plans/implementation/Task8.8/external unauthorized |
 | post-screen-deny | S-e4-post-screen-deny | permission-deny | DENY BY DESIGN | later phases out of round | BLOCKED | current e4 design/root state | no later-phase inference |
 
 ## Validation
@@ -304,11 +319,16 @@ until fresh Spec/Quality PASS `0/0/0`; Task8.8 and external actions remain block
   immutable replay纠正旧10F摘要为exact `5/11F/0E`，retains all verbose stacks；current named `5/5` GREEN。
   All source bytes/full raw `sha256:2049cf20…abe0d4` exact `871/1F+1E/skip2`均不变；candidate read-only。
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
+- Pre-switch spec self-review validates exact identities、11 assignments、7+9+root3=19、267-FQN hash、five-file
+  Task8.8 hardening、Task9 staged-before-generation order and no implementation writes；fresh spec verdict pending。
 
 ## Handoff
 
-- Current artifacts：existing Task8.8/Task9/10/11 records are read-only schema/provenance inputs, not current authorization。
-- Current authority：`plan-only` / write `none`；existing source diff read-only；source commit、Task8.8、Task12–15 unauthorized；external actions=0。
+- Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
+  source/seed/authority。
+- Current authority：`plan-only` / write `none`；Task12P source read-only；writing-plans/implementation/Task8.8、
+  Task12–15 unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：fresh current-source review `0/0/0`→Task8.8 refreeze；Task8.8/external remain blocked until that verdict。
+- Next transition：fresh written-spec review `0/0/0`→writing-plans amendment；implementation/Task8.8/external
+  remain blocked until their later exact gates。

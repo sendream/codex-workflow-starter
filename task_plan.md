@@ -11,29 +11,28 @@
 
 ## Current phase
 
-- Active task id：`20260809-stage-d-e4-screen-shadow`
-- Lifecycle state：`implementation`
-- Current gate：Task12P final source fix round4 evidence/root-state complete/review-pending
-- Authorization：`plan-only` / write `none`；fixed source candidate read-only；Task8.8/external blocked
+- Active task id：`20260813-stage-d-e4-preswitch-restoration`
+- Lifecycle state：`design`
+- Current gate：pre-switch restoration design spec complete/review-pending
+- Authorization：`plan-only` / write `none`；implementation/Task8.8/external blocked
 - Target Generation：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`
 - e3 disposition：`superseded-before-live / historical-parse-only / permanently-execution-locked`
 - Round endpoint：future 1 Canary + 40 Screen shadow + independent review，then mandatory STOP
 - Blocked：Task8.8及全部external Task12–15、host/Authority/socket/provider/model/Canary/Screen/live actions blocked/0
-- Next transition：fresh independent current-source review；only PASS `0/0/0` may start Task8.8 refreeze
+- Next transition：fresh independent design-spec review；only PASS `0/0/0` may enter writing-plans
+- Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
+  duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
+  security/external/data/sudo-deletion child-review硬门禁不降级。
 
 ## Current design decisions
 
-- `7b6c66f` FAIL `2/3/0`；round3 source closes C1/C2/H5/H6 and preserves C3/C4、initial `1→2`、raw Git/external0。
-- `6e469df` review FAIL `0/0/2`只剩RED retention/root authority；round4 immutable replay纠正旧摘要为 exact
-  `5/11F/0E`，current `5/5` GREEN。Cumulative exact4+6/full `871/1F+1E/skip2` unchanged/review-pending。
-- Task10 reads three pushed-tree leaves；Task11 sole-parent child replaces its stale record with exact-one status `M`。
-  Both `100644` blobs differ in bytes/OID/digest；拒绝A/D/R/C、type/mode/unchanged/extra/parent admission。Pushed pair
-  executable，review pair evidence-only，later root3 non-provenance；schemas/canonical/cross-relations closed。
-- Source digest is the exact historical raw-Git-object algorithm; runtime digest is an independent literal 11-owner
-  reconstruction plus exact eight-field Task9 and Task10 equality, never a trusted artifact copy.
-- Host binding is the exact fixed 21-field stable record: socket path/mode/owner/group/peer pins enter its digest, while
-  freshly observed socket device/inode are per-request evidence only. Client/service independently load the fixed
-  approved packet digest; restart with stable pins needs no repacket and service-side equality precedes head mutation.
+- Task12P prerequisite `83dc88c`/`2bc32d6` 已获 fresh Spec/Quality PASS `0/0/0`。当前 e4 public mappings
+  不能直接作为新Task8.8 pre-switch baseline，否则Task9的四selector会`before==after`；必须先建立受审
+  pre-switch restoration。
+- A-double-prime已获fresh Design/Quality PASS `0/0/0`并写入独立spec：只选择性反转exact11 assignments，
+  exact7 production+9 existing tests+root3=19；九模块267 FQN hash=`fc45d205…d1eb`。旧blob/artifact不得作
+  source/seed；Task8.8强化exact four各自byte drift；Task9按stage真实e4 blobs→fresh temp build→独立验证→
+  exact-four replacement顺序执行。当前只等written spec review，不授权implementation。
 - Task 1 先在 packet issuer、public coordinator、live boundary 建立 authority-owned global
   external-execution lock；Task 1–8 同时拒绝 e3/e4，且拒绝早于 permit、ledger、Adapter 与 `Popen`。
 - execution ledger 分离 `attempt_record_count` 与 `conservative_model_call_count`。Screen 仍固定 40 slots；
@@ -178,9 +177,11 @@
 
 ## Current Scope
 
-- In scope：round3 source + round4 evidence/root-state read-only review package；cumulative exact4+6 within exact8/10。
-- Read-only authority：source-resume fix2 `9c09a5d` PASS `0/0/0` + local GREEN/report/scope evidence。
-- Out of scope：all writes、Task8.8、artifacts/refreeze、external/host/Authority/provider/model/live actions。
+- In scope：new pre-switch restoration design spec、root3 status与fresh read-only spec review package。
+- Read-only authority：Task12P exact `83dc88c`/`2bc32d6` fresh PASS `0/0/0` + A-double-prime design PASS
+  `0/0/0`；仅允许本design-spec提交。
+- Out of scope：writing-plans、existing plan/design/successor edits、implementation、production/tests/artifacts、
+  Task8.8/9/10/11、external/host/Authority/provider/model/live actions。
 
 ## Behavior Scenarios
 
@@ -197,7 +198,7 @@
 | S-e3-auth-route | route reviewer | e3 route contract exists | inspect cross-layer binding | contract is historical-only | boundary | no live admission | e3-auth-route-contract | design-review | historical review | historical-pass |
 | S-e3-plan-checkpoint | workflow reviewer | e3 plan was completed | inspect old checkpoint | later implementation required separate authority | permission-deny | checkpoint grants no current rights | e3-plan-checkpoint | contract | archived state and plan | historical-pass |
 | S-e3-local-implementation | local maintainer | e3 source-only work completed | replay local source evidence | local PASS does not imply push/live | contract | external gates remain absent | e3-local-implementation | integration | historical source review | historical-pass |
-| S-e4-plan | workflow coordinator | round 2 fixes and independent rereview exist | record the bounded verdict | Task 0 is design-plan-reviewed without implementation authority | permission-deny | runtime and external writes remain absent | e4-plan-contract | design-review | docs gates plus independent rereview | reviewed-pass |
+| S-e4-plan | written-spec reviewer | pre-switch design spec is complete and review-pending | run fresh Spec/Quality review | only `0/0/0` may authorize writing-plans | permission-deny | implementation、Task8.8与external remain blocked | e4-plan-contract | design-review | design spec plus root3 snapshot | review-pending |
 | S-e4-authority-anchor | local security reviewer | Task 8 dormant state and fixed production Authority boundary | run Task 8.5 candidate/transaction/recovery matrix | production APIs cannot accept caller Authority/head and every state transition advances the external head or fails before effects | permission-deny | no real Authority/release；`test_only` rejected in production | e4-authority-anchor-protocol | integration | focused TDD plus independent max review | implemented-digest-gate-blocked |
 | S-e4-authority-source-closure | local source/security reviewer | old Task8.8 `d6194a0` review was `0/0/0` | inspect authority for future Task9 after runtime-scope failure | evidence remains historical truthful but old baseline is `superseded-for-future-Task9` | permission-deny | no source switch/external action | e4-authority-source-closure | integration | old Git-object review plus Task9 failure evidence | historical-non-authorizing |
 | S-e4-downstream-preparation | local maintainer | reviewed Task8.7R-T and final Task8.8 | switch exact seven public selectors and freeze source/schedule/headers | exact-ten/full/security pass；`LIVE=e4` while authority execution stays locked | permission-deny | no external/Authority/model action | e4-downstream-preparation | integration | independent raw oracle + clean evidence | clean-evidence-reviewed-local |
@@ -219,7 +220,7 @@
 | e3-auth-route-contract | S-e3-auth-route | boundary | artifact | e3 permanently locked | live mutation tests | none | none | block | planned Task 1/8 tests |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | artifact | archived plan remains non-authorizing | archive digest reconstruction | none | none | block | historical plan |
 | e3-local-implementation | S-e3-local-implementation | contract | artifact | source-only claim remains bounded | historical independent review | none | none | block | e3 source review |
-| e4-plan-contract | S-e4-plan | permission-deny | command | plan review evidence complete；current snapshot complete/high/external-system/in_progress；17/17/17 | validators plus final plan review PASS | none | none | block | design/plan reviewed；execution authority remains task-scoped |
+| e4-plan-contract | S-e4-plan | permission-deny | command | current snapshot complete/high/external-system/design/spec-review-pending；17/17/17 | validators plus fresh written-spec review | none | none | block | pre-switch design spec and root3；no writing-plans/implementation authority |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | command | fixed pinned Authority；raw-before siblings + digest-only recursively no-head/no-raw core + separate previous-head arg→durable tuple/reserved head→pre-commit final candidate；raw-embed/digest-drift/nested-head-smuggling/tuple/rollback/five-window matrix；downstream zero | independent max reviewer reconstructs current head | none | none | block | Task 8.5 fix5 exists but authority-digest review has 2 High；Task 9 cannot use it |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | artifact | preserve old baseline evidence while rejecting it as future Task9 authority | Task9 exact-nine failure plus independent runtime-scope review | none | none | block | `d6194a0` historical；replacement Task8.8 required |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | artifact | exact-eight source freeze；7 immutable+4 selector；clean receipt845/842/3；LIVE=e4 | independent raw Git parser + detached/no-remote evidence | none | none | block | Task11 remote tip/review PASS；Task12 mutation blocked |
