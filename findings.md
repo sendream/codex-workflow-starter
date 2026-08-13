@@ -3,9 +3,9 @@
 ## Context
 
 - 项目/模块：`codex-workflow` / Harness Assurance Stage-D
-- Active task id：`20260813-stage-d-e4-convergence-continuation-design`
-- 当前状态：option B approved；written convergence design candidate / user review-pending
-- Authority：written-design docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked=0
+- Active task id：`20260813-stage-d-e4-convergence-continuation-implementation`
+- 当前状态：option B written design user-approved；single convergence plan candidate / fresh review-pending
+- Authority：plan-authoring docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked=0
 - Written design precommit scoped rereview：Spec/Design/Quality `PASS`（Critical 0 / High 0 / Medium 0）；仍须用户批准
 - Task 0 independent rereview round 2：`PASS`（Critical 0 / High 0 / Medium 0）
 - 当前权威事实仅来自根三文件；历史归档不是 current authority。
@@ -71,6 +71,7 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 | F190 | old Task9 artifact发布顺序无法在production switch前生成真实after closure，且no-overwrite publisher不能直接覆盖stale tracked artifacts | S1 | behavior plan retained；C3 blocked | tests/freeze/generator RED→exact11 last runtime/test edit→stage real18→fresh build→independent validate→exact-four replacement→GREEN/review |
 | F192 | `cfd9ada` Task3 amendment把含exact-two stale Task9 checks的42-test envelope置于plain `set -e` GREEN，affected/security无exact `38/140` assertion，sentinel只验class prefix而非exact FQN set | S1 | review FAIL `0/1/0`；option B design accepted | C1分离4-method RED/GREEN、42-test phase envelope和871 sentinel；固定exit/count/skip/FAIL/ERROR exact sets |
 | F193 | unexecuted Task4–8分散指向多份active plan；Task5 exact25/full871与Task12–15 commands主要停留在prose | S1 | open in convergence plan gate C0 | one sole operational plan；C3 exact25/parser；C7–C11 immutable packet + separate external gates |
+| F194 | 方案B written design已获用户确认，但尚无reviewed single operational plan identity | S1 | C0 plan authoring/review-pending | exact plan+root3 commit；完整C0–C11命令包；fresh no-context review `0/0/0`后才授权C1 R0 |
 
 ## Current Decisions
 
@@ -164,16 +165,16 @@ Task8.5 transaction历史F116–F120已由后续评审关闭，细节保留于Gi
 ## Current Blockers
 
 - Historical Task8.8/Task9 identities与invalid patches只作diagnostic，never input/seed/authority。
-- Rejected Task3 candidate只作历史；H1 open；`cfd9ada` plan review FAIL `0/1/0`；C0 written design user review-pending。
+- Rejected Task3 candidate只作历史；H1 open；`cfd9ada` plan review FAIL `0/1/0`；C0 complete plan fresh review-pending。
 - push、host/Home、Authority、Canary/Screen、Provider/API/model、Formal、M1/M2、DEP、probation/production与真实业务项目验证均blocked/0。
 
 ## Reboot Facts
 
-- Active task：`20260813-stage-d-e4-convergence-continuation-design`
-- Current phase：option B written design candidate / user review-pending；Task3 rejected/history-only；H1 open。
+- Active task：`20260813-stage-d-e4-convergence-continuation-implementation`
+- Current phase：option B written design user-approved；complete single plan candidate / fresh review-pending；H1 open。
 - Current candidate：`ghb-stage-d-g10-gpt-5p6-sol-high-e4`，source-qualified candidate，authority execution locked。
-- Current authority：written-design docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked/0。
-- Next safe action：user reviews committed convergence design；approval only permits plan authoring，not C1 execution。
+- Current authority：plan-authoring docs authority consumed；executable/oracle/artifact write none；Task8.8+/external blocked/0。
+- Next safe action：commit and fresh-review the complete plan；only `0/0/0` permits C1 R0。
 
 ## Historical provenance
 

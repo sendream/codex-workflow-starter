@@ -2,16 +2,16 @@
 
 ## Current Status
 
-- Active task id：`20260813-stage-d-e4-convergence-continuation-design`
+- Active task id：`20260813-stage-d-e4-convergence-continuation-implementation`
 - Lifecycle state：`design`
-- Current phase：option B approved；written convergence design candidate / user review-pending
+- Current phase：option B written design user-approved；single convergence implementation plan candidate / fresh review-pending
 - Latest Task3 amendment review：`FAIL`（Critical 0 / High 1 / Medium 0）
-- Written design precommit scoped rereview：Spec/Design/Quality `PASS`（Critical 0 / High 0 / Medium 0）；user review仍pending
+- Written design precommit scoped rereview `0/0/0` and direct user approval complete；plan candidate review remains pending
 - Risk/impact：`high / external-system`
-- Authorization：written-design docs authority consumed；protected executable/oracle/artifact bytes write none；Task8.8+/external blocked=0
+- Authorization：plan-authoring docs authority consumed；protected executable/oracle/artifact bytes write none；Task8.8+/external blocked=0
 - Candidate source：Task12P exact `83dc88c`/`2bc32d6` complete-reviewed `0/0/0`；runtime read-only
 - Provider/model calls：0
-- Next Action：user reviews committed convergence design；approval only authorizes `writing-plans`
+- Next Action：commit and fresh-review the complete single convergence plan；PASS only authorizes C1 R0
 - Convergence：每milestone `1 initial + <=2 fix rereviews`；finding限approved spec或明确security/correctness，
   duplicate只验closure；第3次仍FAIL则缩scope或报blocker。docs gates合并，non-blocking措辞记债；
   security/external/data/sudo-deletion child-review硬门禁不降级。
@@ -159,7 +159,7 @@
 - e1/e2：历史 terminal failure，不重试、不复用。
 - e3：`superseded-before-live / historical-parse-only / permanently-execution-locked`。
 - e4：历史证据保留；`d3081a8`/`86a180e` review PASS仍真实但因F177 non-authorizing。
-- Current：C0 written design user review-pending；Task3 rejected/history-only；H1 open；Task8.8+/external blocked=0。
+- Current：C0 complete single plan candidate / fresh review-pending；Task3 rejected/history-only；H1 open；Task8.8+/external blocked=0。
 - Formal：pure validators only；execution hard deny。
 - M1/M2/DEP/probation/production：全部 blocked。
 - 本轮最远未来终点：1 Canary + 40 Screen shadow + independent review 后 STOP；不是生产试点。
@@ -169,30 +169,30 @@
 | item | value |
 |---|---|
 | Mode | plan-only |
-| Current operation | written convergence design user review |
+| Current operation | single convergence implementation plan authoring and review |
 | External execution boundary | external-live-blocked |
 | Write authorization | none |
-| Authorization source | user-confirmed option B；written-design docs authority consumed |
-| Allowed write scope | none；plan authoring requires user approval of the committed design |
+| Authorization source | user-approved option B written design；plan-authoring docs authority consumed |
+| Allowed write scope | none；C1 requires complete plan commit plus fresh `0/0/0` |
 | Prohibited actions | protected executable/oracle/artifact write、Task8.8+ execution、external-write/push/Host/Home/real Authority/socket/Provider/API/model/Canary/Screen/Formal |
 | Finding disposition policy | accepted-as-finding-only |
 | Transition decision | stay-readonly |
 
-Rejected Task3 is history only and H1 remains open. The current operation is user review of one written convergence
-design；protected executable/oracle/artifact writes and all downstream/external actions remain blocked/0.
+Rejected Task3 is history only and H1 remains open. The current operation is one complete plan candidate and its fresh
+review；protected executable/oracle/artifact writes and all downstream/external actions remain blocked/0.
 
 ## Reviewer Start Authority
 
 | item | value |
 |---|---|
-| Authority mode | not-needed |
-| Authority source | not-needed |
-| Run ID | not-needed |
+| Authority mode | task-authorized |
+| Authority source | convergence design section 15 and Task 0 require one fresh plan review |
+| Run ID | `20260813-stage-d-e4-convergence-plan-review` |
 | Repo path | `/home/lsy/code/codex-workflow` |
-| Scope | not-needed |
+| Scope | read-only reviewer |
 | External model allowed | no |
 | Max reviewers | 1 |
-| Expires | not-needed |
+| Expires | consumed after one exact plan commit disposition |
 
 ## Isolated Reviewer
 
@@ -200,18 +200,18 @@ design；protected executable/oracle/artifact writes and all downstream/external
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | current gate is direct user review of the written design；no isolated reviewer is started |
-| Authorization scope | none |
-| Authorization source | not-needed |
+| Reason | C1 cannot start until the sole C0 plan receives one fresh no-context review |
+| Authorization scope | task |
+| Authorization source | user-approved convergence design and Task 0 exact-four candidate |
 | Start required | no |
-| Runtime policy status | not-needed |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
-| Review mode | direct-user-review |
+| Runtime policy status | explicit-delegation-required |
+| Start result | explicit-delegation-required |
+| Reviewer tool | fresh isolated Codex reviewer required after plan commit |
+| Review mode | direct-local-isolated |
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete on controller timeout |
-| Runtime-enforced budget | not-needed |
+| Runtime-enforced budget | hard-file-limit exact-four plan candidate；hard-turn-limit one verdict；manual-fallback BLOCKED |
 | Input package | not-created |
 | Packet validator status | not-run |
 | Packet validator command | not-needed |
@@ -219,17 +219,17 @@ design；protected executable/oracle/artifact writes and all downstream/external
 | Packet validator artifact | not-created |
 | Packet retention | not-needed |
 | Durable review summary | not-created |
-| Review focus | single authority；C0–C11 boundaries；exact envelopes；review budget；local/external separation |
+| Review focus | full design coverage；C0–C11 commands；exact C1/C3 envelopes；review budget；external stops |
 | Secret handling | metadata-only |
-| Verdict | not-needed |
-| Disposition | not-needed |
-| Fallback | none |
+| Verdict | incomplete |
+| Disposition | deferred |
+| Fallback | commit exact candidate, then start one fresh reviewer |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| Written-design user reviewer | direct-user-review | convergence design commit | option B architecture and authority boundary | REVIEW-PENDING | deferred | plan authoring blocked |
+| Convergence plan reviewer | read-only-one-verdict | exact-four plan candidate | full design coverage and executable envelopes | REVIEW-PENDING | deferred | C1 R0 blocked |
 
 ## Historical review summary
 
@@ -312,7 +312,7 @@ design；protected executable/oracle/artifact writes and all downstream/external
 | e3-auth-route-contract | S-e3-auth-route | boundary | HISTORICAL REVIEW PASS | route contract review | PASS | `docs/evidence/20260807-ghb-stage-d-e3-design-authority-review.md` | e3 permanently locked |
 | e3-plan-checkpoint | S-e3-plan-checkpoint | permission-deny | HISTORICAL PASS | validated written plan | PASS | `docs/superpowers/plans/2026-08-07-stage-d-e3-chatgpt-canary-remediation-implementation.md` | no current authority |
 | e3-local-implementation | S-e3-local-implementation | contract | LOCAL SOURCE PASS | source-only evidence review | PASS | `docs/evidence/20260808-ghb-stage-d-e3-source-review.json` | no push/live qualification |
-| e4-plan-contract | S-e4-plan | permission-deny | CONVERGENCE DESIGN USER-REVIEW-PENDING | option B approved；written design candidate | BLOCKED | convergence design + root3 | plan not written；executable authority none |
+| e4-plan-contract | S-e4-plan | permission-deny | CONVERGENCE PLAN REVIEW-PENDING | written design user-approved；complete plan candidate | BLOCKED | convergence design + plan + root3 | C1 executable authority none |
 | e4-authority-anchor-protocol | S-e4-authority-anchor | permission-deny | IMPLEMENTED THROUGH FIX5 | transaction suites/reports exist；authority digest gate final review has 2 High | BLOCKED | `afa9f3b` and ignored Task 8.5 report | local protocol history retained；old reflection/bootstrap cannot authorize Task 9 |
 | e4-authority-source-closure | S-e4-authority-source-closure | permission-deny | RESTORATION REVIEWED | exact19；RED11F/0E；GREEN267；sentinel871；final review `0/0/0` | PASS | Task1 fresh raw evidence | only Task8.8 docs scope review may proceed |
 | e4-downstream-preparation | S-e4-downstream-preparation | permission-deny | HISTORICAL TASK9 REVIEWED | exact `25d0b3d`/`e6e5011`；post closure `sha256:caa109…31f46` | BLOCKED | historical Task9/10/11 evidence | non-current；C1–C6 pending C0 plan review |
@@ -328,7 +328,7 @@ design；protected executable/oracle/artifact writes and all downstream/external
   All source bytes/full raw `sha256:2049cf20…abe0d4` exact `871/1F+1E/skip2`均不变；candidate read-only。
 - Host, Authority, socket, sudo, provider, model, Canary, Screen and every external mutation remain `0`.
 - Convergence design maps the remaining chain to C0–C11, separates hardening RED/GREEN/phase sentinel, freezes exact
-  `38/140/267/42/871` C1 envelopes and makes old unexecuted plan tails reference-only；written user review pending。
+  `38/140/267/42/871` C1 envelopes and makes old unexecuted plan tails reference-only；user approval complete。
 - Task1 final-review-fix1：RED `267/11F/0E`；GREEN `267`；focused `250`；security `56`；sentinel
   `871/1F+1E/skip2` raw SHA `b689ee06…1067`，fresh raw review PASS `0/0/0`。
 
@@ -336,8 +336,8 @@ design；protected executable/oracle/artifact writes and all downstream/external
 
 - Current artifacts：existing Task8.8/Task9/10/11 records are stale/read-only historical evidence, never restoration
   source/seed/authority。
-- Current authority：written-design docs authority consumed；protected executable/oracle/artifact bytes write none；Task8.8+/Task12–15
+- Current authority：plan-authoring docs authority consumed；protected executable/oracle/artifact bytes write none；Task8.8+/Task12–15
   unauthorized；external actions=0。
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
-- Next transition：user approves committed design→`writing-plans` only；future plan review `0/0/0` is required before fresh C1 R0。
+- Next transition：commit and fresh-review the complete plan；plan review `0/0/0` is required before fresh C1 R0。
