@@ -11,6 +11,11 @@
 `docs/superpowers/specs/2026-08-13-stage-d-e4-preswitch-restoration-design.md` and the reviewed Task12P / Screen
 Shadow specifications remain unchanged. This design changes execution governance, not protocol behavior.
 
+**Approved architecture amendment:**
+`docs/superpowers/specs/2026-08-13-stage-d-e4-live-screen-execution-closure-design.md` supersedes only the claim that
+no Screen behavior needs redesign, inserts local-only milestone `CS` between C0 and C1, and requires the replacement
+Task8.8 baseline to be built from the reviewed CS implementation. All external gates remain unchanged.
+
 ## 1. Conclusion
 
 The remaining Stage-D e4 work will use one compact convergence continuation plan instead of incrementally repairing
