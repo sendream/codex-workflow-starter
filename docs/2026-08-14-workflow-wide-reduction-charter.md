@@ -10,6 +10,10 @@
 > - `docs/2026-08-14-deletion-first-minimal-harness-assessment.md`
 > - `docs/2026-08-14-brainstorming-capability-separation-assessment.md`
 
+> R0 修订说明：本文第七节的 `M01–M20` 一级机制边界及第十节的执行顺序，已由
+> `docs/2026-08-14-r0-failure-mode-inventory-revision.md` 修订替代。本文其余关于
+> workflow-wide reduction、成本分层和 Brainstorming capability 边界的结论继续有效。
+
 ## 一、结论
 
 接受第三方专家这轮的主要修正，但本轮不再围绕 Brainstorming 单点展开。

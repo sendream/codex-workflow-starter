@@ -1,0 +1,470 @@
+# R0 Failure-mode Inventory 修订与双基线方案
+
+> 日期：2026-08-14  
+> 状态：discussion-draft / R0-v2 candidate  
+> 性质：对第三方最新评审的本地核验、线上调研与 Main Codex 修订意见  
+> 授权边界：只更新讨论文档，不授权修改 Starter Pack、GHB、Codex Home 或真实业务项目  
+> GHB 边界：全部冻结，未读取、迁移或修改任何 GHB 活跃内容  
+> 替代范围：修订替代 `2026-08-14-workflow-wide-reduction-charter.md` 第七节 `M01–M20` 和第十节执行顺序
+
+## 一、结论
+
+第三方这轮评审大体成立。当前 `M01–M20` 的主要问题不是数量不够漂亮，而是若干条目把不同 failure mode 绑在同一个消融单元里。直接冻结会污染后续归因，也会让真正窄的安全边界替一整套治理 machinery 获得豁免。
+
+本轮建议正式采用：
+
+```text
+R0-v2
+├── 26 个临时 failure-mode mechanism
+├── 2 个 source/distribution assurance cluster
+├── safety-invariant 只保护窄 S0/S1 边界
+├── 新增 quality-invariant，保护正确性承诺而非流程实现
+└── R1 拆成 R1-A / R1-B，并建立 A0 / A0' 双基线
+```
+
+这 26 个对象只服务实验归因，不进入业务 Runtime，不要求产品最终保留 26 个概念。最终目标仍是把产品面压缩到少数 invariant、一个按需任务载体、业务验证和少量可选能力。
+
+本轮有一个重要保留意见：
+
+> `verify-workflow-smoke.sh` 虽然体积大、维护税高，但当前同时承担 source self-check、package contract、full profile 和大量路径/字符串合同。它不能因为看起来像源码 CI 就在 R1-A 被直接移出或删除；应先拆清 ownership，再在 R5 随产品语义退役，或先分成窄 package preflight 与 source-only oracle。
+
+## 二、对第三方 Finding 的 disposition
+
+| 第三方建议 | Disposition | 修订结果 |
+|---|---|---|
+| M07 合并回 M01 | ACCEPT | Review finding 不授权 write 是 User/action authority 的一个具体情形，不再单列一级机制 |
+| M03 拆 Route / Scope | ACCEPT | 分成 M03 Task Routing 与 M04 Scope Discipline |
+| M05 拆 Requirement/Acceptance 与 Behavior | ACCEPT | 分成 M06 与 M07；分别消融，避免 Behavior 表格借 Requirement 必要性续命 |
+| M06 拆 Verification 与 Claim Integrity | ACCEPT | 分成 M08 与 M09；验证执行和完成声明不是同一 failure mode |
+| M08 拆 Code Review / Role Reviewer | ACCEPT | 分成 M10 与 M11；普通质量检查不与高风险 reviewer orchestration 绑包 |
+| M10 拆 Delivery Hygiene / Closeout | ACCEPT | 分成 M13 与 M14；只让 secrets/runtime/user-owned-state 泄漏获得 safety 保护 |
+| M14 拆 Untrusted Content / Capability Intake | ACCEPT | 分成 M19 与 M20；内容不能授权 action 是安全边界，catalog/provider 管理不是 |
+| M17 拆 Package/Installer / Active Migration | ACCEPT | 分成 M23、M24、M25；安装写安全与三文件兼容迁移分开 |
+| M18/M19 改为 cluster | ACCEPT | 改成 C01 Source evolution/research 与 C02 Assurance toolchain，不伪装成单一 failure mode |
+| M20 并入 Reviewer extension | ACCEPT | Dynamic campaign 降为 M11 的 orchestration 子项；若 reviewer 退役则同步退役 |
+| 增加 Package/Distribution Composition | ACCEPT | 新增 M23，作为 R1-A 的 owner，不进入业务 task runtime |
+| Archive 与 Durable Knowledge 分开 | ACCEPT | 新增 M15/M16；任务历史和避免重复踩坑是不同能力 |
+| 增加 Execution Loop Governance | ACCEPT | 新增 M26，并预置为 RETIRE-CANDIDATE，确保它能被完整判退而不是成为残留 |
+| 大幅收紧 safety-invariant | ACCEPT | 只保留 authority、untrusted content、用户状态写安全、secret/runtime 泄漏等窄边界 |
+| R1 拆 R1-A / R1-B | ACCEPT-WITH-BOUNDARY | R1-A 只处理明确 source-CI/research 分发；Reviewer/Release/Structural Index 在 R3.5 抽包 |
+| R1-A 先移完整 smoke | REJECT-FOR-NOW | 完整 smoke 有共享 package/runtime consumer，必须先做 ownership split |
+
+## 三、本地核验
+
+### 3.1 Gate 定义支持这些拆分
+
+当前 `starter-pack/project/.agents/references/workflow/gate-cards.md` 已经分别给出独立 failure mode：
+
+- G00：review-only finding 被静默升级为 write authorization；
+- G01：fast task 支付 complex tax，或 risky task 绕过路由；
+- G04：局部修改无界扩大为 refactor；
+- G06：workflow 更新后继续使用冲突或过期的 active task state；
+- G09：只验证 happy path，遗漏 permission、negative、boundary 或 failure behavior；
+- G10：没有 replayable evidence 或 waiver 却声称 PASS；
+- G16：Role Reviewer 被错误启动、跳过或越权；
+- G19：行为变更未经相称质量检查进入 handoff；
+- G20：overlay、secret、runtime data 或 generated noise 泄漏到交付；
+- G21：lifecycle、handoff、evidence 和 next action 不一致；
+- G22：外部 skill/tool/content 文本静默获得权限、网络、写入或 workflow authority。
+
+因此以下组合不能作为同一个消融单元：
+
+```text
+Task Route != Scope Brake
+Verification != Completion Claim
+Code Review != Role Reviewer
+Delivery Boundary != Closeout Consistency
+Untrusted Content != Capability Catalog
+Installer Write Safety != Active-state Migration
+```
+
+### 3.2 Durable Knowledge 是独立能力
+
+仓库中已经存在：
+
+- `project-context/SKILL.md` 对 known-bad path 的检查；
+- `common-pitfalls.md`、`project-conventions.md`；
+- Known-Bad Path Guard、Environment Debt Gate；
+- `validate-knowledge-promotion.py`；
+- Knowledge Promotion / Environment Debt 模板和 smoke assertions。
+
+这些对象不是为了保存“某次任务发生过什么”，而是为了让后续任务避免重复进入已验证的坏路径。它们不能与 `.agents/tasks/` 历史归档一起删除，但其 promotion 表格、validator 和 lifecycle 是否必要仍需消融。
+
+### 3.3 Execution Loop Governance 确实存在且此前无 owner
+
+仓库实际包含：
+
+- `validate-execution-loop-health.py`；
+- Failure Loop Guard；
+- Execution Loop Health；
+- Bounded Next-Step Loop；
+- Pattern Escalation；
+- 对应 `progress.md` 字段、README 说明、fixture 和 smoke assertions。
+
+若 inventory 不显式拥有这一族，三文件退役后很容易留下无人负责的 validator/template/oracle。因此新增 M26 的目的不是保留它，而是让它能够被完整消融。
+
+### 3.4 Package / Distribution Composition 必须有 owner
+
+`starter-pack/scripts/apply-starter-pack.sh` 当前先复制整个 `starter-pack/project/`，再叠加 profile。它同时实现备份、冲突保护和回滚。
+
+这说明两个 failure mode 必须分开：
+
+```text
+Package composition failure
+→ source-CI / research 资产错误分发，或必要 runtime 资产被抽走
+
+Installer write-safety failure
+→ 覆盖、损坏或无法恢复用户已有文件
+```
+
+前者由 M23 拥有，后者由 M24 拥有。
+
+### 3.5 R1-A 的明确候选与禁止项
+
+本地引用检查显示，以下大型资产主要由源码合同或研究流程消费，可优先进入 R1-A ownership graph：
+
+```text
+.agents/evals/*
+run_behavior_evals.py
+run_harness_modularization_evals.py
+harness-benchmark-report.py
+held-out-manifest-report.py
+live-eval-profile-report.py
+skill-curator-report.py
+validate-harness-experiment.py
+validate-skill-curator-report.py
+workflow-value-report.py
+```
+
+这是一份候选清单，不是立即删除授权。移动前仍要确认没有被安装后 Runtime、skill descriptor 或默认 instruction 引用。
+
+当前禁止在 R1-A 顺手抽离：
+
+```text
+Role Reviewer
+Release Provenance
+Structural Index / Graphify / CodeGraph
+browser/document optional capabilities
+完整 verify-workflow-smoke.sh
+仍被 Base AGENTS / Skill / runtime script 直接引用的资产
+```
+
+原因是 Base `AGENTS.md` 仍硬编码 G14、G16、G18 等路由。现在抽包只能产生 dangling reference、增加 capability detection/fallback，或被迫同步修改语义，都会污染 D1 归因。
+
+完整 smoke 也不是“明显 source-only”：它被 source self-check、full profile README 和 package-contract 路径消费，并含大量路径/字符串合同。R1-A 可以先记录它的 ownership；实际拆分或删除放到 R5。
+
+## 四、线上调研结论
+
+### 4.1 逐组删除和双基线比一次性重构更可归因
+
+OpenAI 最新模型指导建议用代表任务做 benchmark，一次删除一组 instructions/examples/tools，再运行同一组 eval，并同时看质量、token、延迟和成本。它也明确指出 lean prompts 可能改善质量与成本，但必须在自己的 workload 上验证。
+
+来源：
+
+- [OpenAI Model guidance — benchmark and favor leaner prompts](https://developers.openai.com/api/docs/guides/latest-model)
+
+OpenAI 的 evaluation best practices 进一步建议：数据集应反映真实分布；先定义 objective、dataset 和 metrics，再 run/compare；workflow 中的模型交互可以隔离评估，并持续结合人工反馈。
+
+来源：
+
+- [OpenAI — Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
+
+Anthropic 对长任务 Harness 的复盘提供了直接反例：完整 Harness 变得 bulky、slow、expensive；但一次大幅简化又无法知道哪个组件 load-bearing，因此最终改成一次移除一个 component 并重新评估。
+
+来源：
+
+- [Anthropic — Harness design for long-running application development](https://www.anthropic.com/engineering/harness-design-long-running-apps)
+
+这些资料支持：
+
+```text
+A0  原始分发基线
+ ↓  只做 R1-A source/distribution split
+A0' distribution-clean baseline
+ ↓  单独做 D1
+A0' + D1
+```
+
+而不支持把 R1-A、D1、optional capability 抽包和 Gate 重写混成一个“大版本优化”。
+
+### 4.2 磁盘体积仍不能替代真实 context/execution 测量
+
+Anthropic 的 context engineering 指南强调保留最小高信号 context，并使用 just-in-time retrieval / progressive disclosure。它支持减少重复和无关上下文，但不支持仅凭仓库文件体积推断每轮 token 成本。
+
+来源：
+
+- [Anthropic — Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)
+
+R1-A 主要优化 distribution、upgrade、repo-noise 和 maintenance tax。若没有记录实际读取与工具调用，不能把它宣传成 token 改善。
+
+## 五、`retention_basis` 修订
+
+原 Charter 的六类继续保留：
+
+```text
+user-required
+safety-invariant
+unique-capability
+measured-benefit
+compatibility-only
+unproven
+```
+
+本轮建议增加一个只用于 inventory 的类别：
+
+```text
+quality-invariant
+```
+
+### 5.1 为什么需要 `quality-invariant`
+
+如果不增加这一类，会出现两个坏选择：
+
+```text
+“没有新鲜证据不得声称 PASS”
+→ 被错误标成 safety-invariant
+
+或
+
+→ 被标成 unproven，仿佛连这个产品承诺本身都尚未决定
+```
+
+`quality-invariant` 只保护直接面向正确性和诚实完成声明的最小规则，例如：
+
+```text
+行为改变应做相称验证。
+没有新鲜证据不得声称已经通过。
+```
+
+它不保护以下实现：
+
+```text
+Final Evidence Ledger
+Workflow Trace
+waiver table
+traceability matrix
+固定 validator bundle
+closeout schema
+```
+
+要使用该标签，必须同时满足：
+
+1. 规则直接约束交付正确性或完成声明，而不是约束流程形式；
+2. 最小形式可以用一两句话表达；
+3. 只在相关任务触发，no-trigger 成本接近零；
+4. 当前 machinery 仍可被替换、消融或删除。
+
+这避免 `safety-invariant` 膨胀，也避免把正确性承诺和某套 Markdown/Validator 实现绑定。
+
+## 六、R0-v2 一级机制清单
+
+这是实验 inventory，不是 Starter Pack schema，也不是新的 Runtime 状态。
+
+| ID | Mechanism | 当前激活/分发 | retention_basis | 初始 disposition | 最小保护对象 / 实验方向 |
+|---|---|---|---|---|---|
+| M01 | User / action authority | always-injected / base | safety-invariant | SIMPLIFY | 合并旧 M07；只保留 review-only、external write、deploy、destructive action 等授权边界，不把普通 scope drift 塞进 safety |
+| M02 | Intent alignment / Brainstorming capability | triggered / external capability | user-required + unique-capability | KEEP-INVARIANT | 保留理解、澄清、方案比较、设计形成和 human approval；provider/lifecycle 不受保护 |
+| M03 | Task routing | always-injected + routed / base | unproven | ABLATE | 测 fast/complex 路由是否真实改善质量/成本；不再借 safety 留存 |
+| M04 | Scope discipline | routed / base | unproven | ABLATE | 测不静默扩大普通 scope 的价值；权限/外部写/不可逆扩大由 M01 接管 |
+| M05 | Active task state / cross-session recovery | complex / base | unique-capability + unproven | ABLATE | D1：三文件与短 `TASK.md` 对照；不先换 JSON/Kernel |
+| M06 | Requirement / acceptance alignment | routed / base | unique-capability | SIMPLIFY | 保留 Goal、Non-goals、关键 acceptance 和 human decision；P1 只 shadow |
+| M07 | Behavior contract | behavior-change / base | unique-capability + unproven | ABLATE | 单独验证 scenario/negative/boundary scaffold 是否降低 escaped behavior defect |
+| M08 | Verification execution | behavior-change / base | quality-invariant | SIMPLIFY | 保留相称验证；业务 tests/lint/typecheck/build 为主，不保护 Verification Matrix machinery |
+| M09 | Completion claim integrity | completion / base | quality-invariant | SIMPLIFY | 没有新鲜证据不声称 PASS；不默认保留 Final Evidence Ledger/waiver/trace 表 |
+| M10 | Code review | behavior-change / base | unproven | ABLATE | 与 Role Reviewer 分开测；可由 Main 本地检查、diff review 或显式外部 review 实现 |
+| M11 | Role Reviewer orchestration | high-risk/explicit / base-distributed | unique-capability + unproven | OPTIONAL-PACKAGE | 默认 0；dynamic campaign 作为子策略，不再独立占 Base mechanism |
+| M12 | Release artifact provenance | release-only / base-distributed | unproven | OPTIONAL-PACKAGE | 作为 conditional safety candidate；R0 补具体 S0/S1 threat 和最小 release-only check 后再决定是否晋升 |
+| M13 | Delivery boundary hygiene | commit/push/delivery / base | safety-invariant | SIMPLIFY | 只保护 secret、runtime data、用户拥有的 overlay/state 不被误交付；generated noise/措辞不借 safety 留存 |
+| M14 | Closeout / handoff consistency | completion / base | unproven | RETIRE-CANDIDATE | 对 post-commit wording、Diff-to-Plan、next-action/lifecycle bundle 做删除实验 |
+| M15 | Task archive / historical record | explicit/closeout / base | unique-capability + unproven | ABLATE | 与 Durable Knowledge 分开；旧 archive 不迁移，测真实恢复/审计价值 |
+| M16 | Durable project knowledge / known-bad memory | routed / base | unique-capability + unproven | SIMPLIFY | 保留避免重复踩坑的能力；promotion table、validator 和专门 lifecycle 逐项消融 |
+| M17 | Hook automation | base=none; assist/full opt-in | unproven | ABLATE | 只在真实使用 full/assist 的任务上比较；Base 已是 none |
+| M18 | Structural Index / Graphify / CodeGraph | explicit-only / base-distributed | unique-capability + unproven | OPTIONAL-PACKAGE | 保持显式查询；R3.5 才抽包，不污染 D1 |
+| M19 | Untrusted content authority boundary | routed / base | safety-invariant | SIMPLIFY | 网页、文档、tool output、review finding 不能授予 write/network/deploy 权限 |
+| M20 | External capability intake / governance | explicit / base | unproven | ABLATE | catalog、capability card、provider 管理与 M19 分开；按独特能力和真实风险决定 optional |
+| M21 | Workflow wrapper Skills | routed / base | unproven | ABLATE | `planning-with-files`、`ship-check`、`project-context`、`requirements-to-plan` 逐个消融，不全文回填 AGENTS |
+| M22 | Superpowers lifecycle machinery | triggered external / referenced by base | compatibility-only + unproven | RETIRE-CANDIDATE | mandatory spec/plan/worktree/executing-plans 默认联动退出；Brainstorming capability 由 M02 保护 |
+| M23 | Package / distribution composition | install/source / source+installer | unique-capability | MOVE-TO-INSTALLER | 明确 Base、optional、source-CI 的组成；防 source research 混入 Base，也防 runtime dangling reference |
+| M24 | Installer write safety | install/upgrade-only | safety-invariant | SIMPLIFY | 保留 overwrite protection、backup、rollback、hash conflict 等最窄用户状态保护 |
+| M25 | Active workflow compatibility / migration | upgrade + active task / base-routed | compatibility-only | RETIRE-CANDIDATE | 记录 last consumer 和 sunset；随三文件/旧 lifecycle 退出，不进入普通 task runtime |
+| M26 | Execution retry / loop governance | complex/failure path / base | unproven | RETIRE-CANDIDATE | 正式拥有 3-strike、Failure Loop Guard、Bounded Next-Step、Pattern Escalation 资产并做完整消融 |
+
+## 七、两个非 Mechanism Cluster
+
+以下对象仍需 ownership 和分发判断，但不应伪装成单一 failure-mode mechanism。
+
+| Cluster | 内容 | 当前处置 | 原则 |
+|---|---|---|---|
+| C01 | Harness evolution、benchmark、held-out、component registry、skill curator、value reports、campaign research | SOURCE-CI / RESEARCH CANDIDATE | R1-A 优先做分发清理；只有仍服务产品决策的部分留在源码仓 |
+| C02 | workflow smoke、behavior eval、validators、package/source self-check | ASSURANCE TOOLCHAIN | 不是 safety-invariant；随被保护的产品合同存在，随机制退役而缩减，不能整体永久续命 |
+
+C02 的每个资产必须反向回答：
+
+```text
+它证明哪个仍存在的产品合同？
+最后一个 runtime/package consumer 是谁？
+如果合同退役，哪个 oracle/validator 同步删除？
+```
+
+## 八、旧 M01–M20 到 R0-v2 的映射
+
+| 旧 ID | R0-v2 归宿 |
+|---|---|
+| M01 Authority | M01；吸收旧 M07 |
+| M02 Brainstorming | M02 |
+| M03 Route / Scope | M03 + M04 |
+| M04 Active State | M05 |
+| M05 Requirement / Behavior / Acceptance | M06 + M07 |
+| M06 Verification / Evidence | M08 + M09 |
+| M07 Review→Write | 合并 M01 |
+| M08 Code Review / Role Reviewer | M10 + M11 |
+| M09 Release Provenance | M12 |
+| M10 Delivery / Closeout | M13 + M14 |
+| M11 Archive / Memory | M15 + M16 |
+| M12 Hooks | M17 |
+| M13 Structural Index | M18 |
+| M14 External Safety / Intake | M19 + M20 |
+| M15 Wrapper Skills | M21 |
+| M16 Superpowers Lifecycle | M22 |
+| M17 Upgrade / Migration / Overlay | M23 + M24 + M25 |
+| M18 Harness Evolution | C01 |
+| M19 Assurance Toolchain | C02 |
+| M20 Dynamic Campaign | M11 子项或随 Reviewer 退役 |
+
+## 九、修订后的执行顺序
+
+### R0：冻结 R0-v2 与原始 A0
+
+- 接受本文件边界后冻结，不再追求 20 这个编号；
+- 选 12–20 个代表任务，固定 model/reasoning/environment/tool capability；
+- 记录实际 instructions、repo reads、状态写入、validator/hook、token、耗时和质量；
+- 对 safety-invariant 补具体 S0/S1 threat、最小措施和 no-trigger cost；
+- 生成 Mechanism → Asset ownership graph，不修改 Starter Pack。
+
+### R1-A：Source-CI / Research Distribution Cleanup
+
+只处理已证明不属于安装后业务 Runtime 的资产：
+
+- behavior/harness eval cases 与 runner；
+- benchmark、held-out、experiment、curator、value report；
+- 仅服务 Harness source research 的 campaign 资产；
+- 对应源码仓 CI/文档引用。
+
+约束：
+
+- 不修改 Base 默认 instructions、Skill descriptor 或 Runtime capability；
+- 不抽 Reviewer、Release、Structural Index 等仍被 Base 路由硬编码的 optional capability；
+- 不直接删除完整 smoke；
+- 不宣传 token 改善，只记录 distribution/upgrade/repo-noise/maintenance 变化。
+
+### A0'：Distribution-clean Baseline
+
+R1-A 后重新运行与 A0 相同任务集，建立 A0'。R1-A 的判据不是新 Gate，而是实验等价条件：
+
+```text
+same task/model/reasoning/environment
+same model-visible default instructions
+same Skill descriptors
+same installed Runtime capabilities
+no systematic business-output or tool-call drift
+```
+
+如果移动资产改变模型搜索/读取行为，应记录为 R1-A 效应，而不能混入 D1。
+
+### R2：D1 Active State Ablation
+
+只在 A0' 上比较：
+
+```text
+A0'
+vs
+A0' + (task_plan + findings + progress → short TASK.md)
+```
+
+不同时改 Gate、Skill、optional package、Hook 或 Requirement Recovery。
+
+### R3：D2 + D3 + D6 Semantic Simplification
+
+- Gate 不再作为业务 Runtime 编号对象；
+- wrapper Skills 逐个消融；
+- Brainstorming capability 保留，Superpowers lifecycle 外壳退出；
+- `writing-plans`、mandatory spec/plan/worktree 默认联动退出；
+- 只保留最小 authority、quality 和 intent-alignment 规则。
+
+### R3.5：R1-B Optional Capability Extraction
+
+Base 路由不再硬编码旧 15 Gate 后，再抽离：
+
+```text
+Role Reviewer
+Release Provenance
+Structural Index / Graphify / CodeGraph
+browser/document ingestion
+其他低频 execution capability
+```
+
+能力不存在时不新增复杂 detection/fallback state，也不留下 dangling reference。
+
+### R4：Hook Ablation
+
+只在实际使用 full/assist 的任务上比较：
+
+```text
+full vs assist vs none
+```
+
+Base 已是 none，不重复宣称收益。
+
+### R5：Semantic Validator / Template / Eval / Smoke Retirement
+
+随着机制退役：
+
+- 删除其专属 validator、template、appendix、fixture 和 smoke oracle；
+- 将完整 smoke 拆成仍必要的 package/install preflight 与 source assurance，或随合同删除；
+- C02 只验证仍存在的产品合同；
+- 不建设统一 validator-engine。
+
+### R6：P1 Requirement Recovery Shadow
+
+继续保持无状态：不增加 Gate、Validator、Agent 或 Requirement Contract 字段，只比较 targeted recovery prompt 是否降低需求遗漏、错误 assumption 和无效询问。
+
+## 十、R1-A 等价条件不是新的治理对象
+
+为防止 governance recursion，本文件使用的：
+
+```text
+R0-v2 inventory
+A0 / A0'
+semantic-equivalence criterion
+asset ownership graph
+```
+
+都只存在于 Harness 收敛实验中。它们不进入 Starter Pack Runtime，不增加 task field，不增加 Gate，不要求业务项目维护。
+
+## 十一、下一步资产图顺序
+
+冻结 R0-v2 后，二级 asset ownership graph 按以下顺序生成：
+
+1. M23 + C01：识别明确 source/research 分发资产；
+2. C02：标记共享 smoke/validator 的最后 consumer，先不删除完整 smoke；
+3. M05：列出三文件所有 producer、consumer 和兼容依赖；
+4. M03/M04/M06/M07/M13/M14/M21/M22/M26：定位 Gate、状态、Skill、lifecycle 和 execution-loop 重复表达；
+5. M10/M11/M12/M17/M18/M20：为后续 optional package 抽离准备无悬空引用的边界；
+6. M15/M16：区分 task history 与真正 durable project knowledge。
+
+二级图完成前，不修改 Starter Pack。
+
+## 十二、主要风险与否证方式
+
+| 判断 | 风险 | 如何否证或修正 |
+|---|---|---|
+| failure mode 应进一步拆分 | inventory 变得比产品还复杂 | 仅作为 R0 实验资产；若两个条目始终共同触发、共同失败、共同恢复，可在 R5 合回 |
+| R1-A 可先减分发面 | 某“source-only”资产实际被 Runtime 间接消费 | 用引用图、安装后 preflight 和 A0/A0' 工具调用差异验证；有 drift 立即退回 |
+| 完整 smoke 暂不先移 | 可能推迟明显维护收益 | 先拆 ownership；若证明只服务 source CI，再在 R1-A 后半段移动 |
+| Durable Knowledge 独立于 Archive | 可能只是另一套 Markdown ceremony | 保留能力但消融 promotion/validator；若真实任务无减少重复失败，则降为 optional/retire |
+| quality-invariant 有必要 | 可能形成新的标签膨胀 | 只允许最小正确性/声明规则；若被用于保护表格、Gate 或 validator，立即取消该标签 |
+| Release provenance 是 conditional candidate | 低估真实发布风险 | R0 补 threat model；若最小 release-only source check 明确防 S0/S1，则晋升为窄 safety-invariant |
+
+## 十三、一句话方案
+
+> R0 不再为保持 `M01–M20` 整齐而合并不同 failure mode：修订为 26 个临时消融单元和两个 source/assurance cluster，收紧 safety 标签，并用 `quality-invariant` 保护“相称验证、证据后声明”而不保护其 Markdown/Validator 外壳；随后先做纯 source/research 的 R1-A 分发清理并建立 A0'，再单独消融三文件，语义收敛后才抽 Reviewer/Release/Structural Index，最后随机制退役删除 Validator、Template、Eval 和 Smoke；全程不新增 Kernel、Agent 或 Runtime 状态，也不触碰 GHB。
