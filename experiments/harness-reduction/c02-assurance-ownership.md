@@ -249,6 +249,27 @@ Google's Software Engineering at Google testing guidance distinguishes tests of 
 
 These sources do not prove which local mechanism to delete; they support the comparison method. Local consumer and A0 evidence remain authoritative for this repository.
 
+### Context-engineering input for M05
+
+The user-supplied article [*From Prompt to Harness: The Complete Evolution of Enterprise Agent Engineering*](https://mp.weixin.qq.com/s/xH4cyBJJJlG9cfcmSU5ztA) highlights four problems relevant to the next M05 pass: duplicated model-visible representations, model-mediated copying of exact data, goal dilution in long loops, and loss of material failed paths across compaction. Its enterprise Runtime solution is out of scope, but the diagnosis sharpens the ownership test.
+
+For M05, a consumer must now answer not only whether it reads task state, but what information form it actually needs:
+
+1. raw deterministic evidence;
+2. one bounded semantic conclusion;
+3. an exact artifact/path reference; or
+4. current-task handoff state needed for cross-session recovery.
+
+If the same fact is maintained as full output, summary, preview, trace row, ledger row, and closeout prose, those copies are not independent product contracts. They are duplication candidates unless a distinct active consumer can prove otherwise. Exact logs and test output should remain in source/Git/test artifacts or `.agent-state/runs/`; a short `TASK.md` should reference them instead of re-encoding them.
+
+Anthropic's context-engineering guidance likewise recommends the smallest high-signal token set and progressive disclosure, while OpenAI describes compaction as preserving high-value state and discarding extraneous history in long-running loops. These support the information-shape test, not a new local compaction service:
+
+- <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents>
+- <https://openai.com/index/equip-responses-api-computer-environment/>
+- <https://openai.com/index/unrolling-the-codex-agent-loop/>
+
+This is analysis-only guidance. It adds no ownership column, Runtime schema, parser, validator, DataBus, event ledger, or state source.
+
 ## 10. Closed-pass handoff
 
 1. Keep R0 frozen and keep A0's visible baseline (`fast 3`, `standard 3`, `high 1`) as severity-tagged outcomes, not a target of zero raw failures.
@@ -257,7 +278,7 @@ These sources do not prove which local mechanism to delete; they support the com
 4. Carry the C02 graph into R3/R5: when an Mxx retires, remove its prose case, dead smoke oracle, validator branch, template fields, and documentation together.
 5. Keep the uncalled 162,238-byte smoke body as a separate cleanup candidate. Its minimum proof is: repository-wide hidden reference and dynamic-dispatch search; `bash -n`; before/after package-contract exit/output equivalence; Base/full source self-check; and installed Base/full smoke. A standalone A0 run is required only if an A0 fixture or model-visible product surface actually consumes the changed asset.
 6. For every remaining HOLD, record either the active product contract or the unresolved edge. No asset may remain indefinitely as an unqualified HOLD.
-7. Start M05 ownership from the product capability—cross-session recovery—not from the three filenames. Enumerate producers, readers, parsers, validators, hooks, Skills, snapshot/archive/closeout/migration consumers, evals, and smoke assertions, then mark which survive a short `TASK.md`.
+7. Start M05 ownership from the product capability—cross-session recovery—not from the three filenames. Enumerate producers, readers, parsers, validators, hooks, Skills, snapshot/archive/closeout/migration consumers, evals, and smoke assertions, then mark which survive a short `TASK.md`. For each consumer, distinguish raw evidence, bounded conclusion, exact pointer, and handoff state; duplicated representations do not earn independent retention.
 
 The likely large reduction will not come from moving a few files during R1-A. It will come from retiring a mechanism and then collapsing its entire `Gate -> validator -> eval -> smoke -> documentation` assurance ring without losing the observable behavior that still matters.
 

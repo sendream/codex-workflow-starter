@@ -399,6 +399,60 @@ A0' + (task_plan + findings + progress → short TASK.md)
 
 不同时改 Gate、Skill、optional package、Hook 或 Requirement Recovery。
 
+#### M05/D1 的信息契约
+
+用户提供的[《从 Prompt 到 Harness：企业级 Agent 工程的完整演进之路》](https://mp.weixin.qq.com/s/xH4cyBJJJlG9cfcmSU5ztA)把上下文膨胀归因于重复表示、精确数据由模型反复搬运、目标在长链路中衰减，以及跨轮次状态丢失。这个问题诊断与 M05 当前现象一致，但文章面向企业业务 Agent Runtime；本项目只吸收能缩小本地工作流的信息组织原则，不照搬其 Runtime 架构。
+
+D1 的 `short TASK.md` 候选应遵守：
+
+1. **单一模型可见表示**：同一 Goal、Scope、Decision、Acceptance 或 Current State 不在多个活动文件、摘要和预览中重复维护；`TASK.md` 是当前任务 handoff 的唯一默认模型可见表示。
+2. **精确证据外置**：长测试输出、工具结果和运行产物留在 `.agent-state/runs/`、Git、源码或测试系统中；`TASK.md` 只记录一个有界结论和可精确解析的路径/标识，不复制原始日志。
+3. **目标和下一步固定**：跨会话恢复必须能直接回答“要完成什么、现在在哪里、下一步是什么”，而不要求重放 Workflow Trace。
+4. **失败路径按需保留**：只有能避免重复调查或重复失败的 abandoned path 才进入 `TASK.md`，并记录失败原因；普通过程历史不持久化。
+5. **渐进披露**：可选能力、长期资料和详细证据仅在任务触发时读取，不因其存在而进入默认上下文。
+
+候选最小内容为：
+
+```text
+Goal / original intent
+Scope / non-goals
+Key decisions / assumptions
+Current state / next action
+Acceptance / verification
+
+Optional when present:
+blockers
+material failed/abandoned paths
+evidence/artifact pointers
+```
+
+这不是新 schema。字段最终是否保留由 M05 ownership pass 与 D1 A/B 决定；不为它新增 parser、validator、状态枚举或第二份摘要。
+
+明确不吸收：
+
+- event-sourced execution ledger；
+- DB/KV ToolResultRefStore、SSE Runtime 或 checkpoint engine；
+- Prompt Compiler、Policy state machine 或用户之上的新 policy authority；
+- multi-agent hierarchy、shared blackboard 或 Self-Feedback Engine；
+- 新的 compaction Runtime、DataBus 或五层 Agent OS。
+
+这些机制服务于文章中的企业级委托执行场景，会重新引入本轮正在消除的 Kernel、Runtime 和治理递归。OpenAI 与 Anthropic 的公开工程实践支持“小而高信号的上下文、渐进披露、长链路压缩和代表性任务评估”，但并不要求项目自建上述 Runtime：
+
+- <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents>
+- <https://openai.com/index/equip-responses-api-computer-environment/>
+- <https://openai.com/index/unrolling-the-codex-agent-loop/>
+- <https://developers.openai.com/api/docs/guides/latest-model>
+
+D1 除既有质量、token、耗时指标外，增加以下**离线实验观测**，不新增 Runtime Gate：
+
+- 活动状态的模型可见 bytes 与读写次数；
+- 同一事实在活动状态中的重复表示数量；
+- 跨会话恢复是否正确命中 Goal、Current、Next 与 Acceptance；
+- 是否重复调查已有结论或重新走入已记录失败路径；
+- evidence/artifact pointer 是否可解析并指向真实证据。
+
+文章声称的 `60%+` token 改善属于作者自报结果，缺少与本项目同口径的方法和样本，不能作为 D1 的收益预测或保留阈值。
+
 ### R3：D2 + D3 + D6 Semantic Simplification
 
 - Gate 不再作为业务 Runtime 编号对象；
