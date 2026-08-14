@@ -1,7 +1,7 @@
 # 需求共识—专家认证—委托实施：融合设计评估
 
 > 日期：2026-08-14  
-> 状态：semantic-freeze-candidate  
+> 状态：semantic-frozen / shadow-experiment-contract
 > 性质：对用户目标、第三方评审、V5.1 P1、Context Engineering 文章和现有 Reviewer 机制的融合设计  
 > 当前影响：仅更新讨论分支文档；不修改 Starter Pack base/full/global，不触碰 GHB  
 > 实施边界：本文件不授权新增 Gate、Runtime、Worker、状态源或默认多 Agent
@@ -42,7 +42,7 @@ Repo / tests / official docs / benchmark
   own the evidence used to support or falsify technical claims
 ```
 
-第三方提出的五条语义可以进入冻结候选：
+第三方提出的五条语义正式冻结：
 
 1. Requirement Agreement 锁产品意图，不锁技术实现。
 2. Main 是技术方案 owner；Reviewer 是技术 certifier，不是授权主体。
@@ -53,9 +53,9 @@ Repo / tests / official docs / benchmark
 但必须同时增加四个防膨胀约束：
 
 1. **专业角色不等于专业真相。** Reviewer 的结论必须落到可证伪 claim 和证据，不能靠“架构师/安全专家”角色名称获得权威。
-2. **Requirement Agreement 不是新文件。** 它是当前活动任务中的一个有界产品合同；D1 前可只存在于 shadow transcript，D1 后优先落入唯一 `TASK.md`。
+2. **Requirement Agreement 不是新文件。** 它是当前活动任务中的一个有界产品合同；D1 前可只存在于 shadow transcript，D1 后由实验选出的唯一 active carrier 承载，不预设第二状态源。
 3. **Plan Review brief 默认是 transient context。** 不新增 packet 模板、packet validator、review ledger 或第二状态源。
-4. **Brainstorming 是普通 Skill。** 它不受保护、不形成 Gate；只有 A/B 证明净收益后才保留为默认触发能力。
+4. **保护需求对齐结果，不保护 Brainstorming 名称或实现。** Main 必须把产品意图、边界和真正的 Owner decision 对齐；某个 Brainstorming/grilling Skill 仍是可替换的普通实现，只有 A/B 证明净收益后才进入默认触发路径。
 
 ## 二、为什么这套方向成立，但不能直接相信 Reviewer
 
@@ -91,6 +91,18 @@ OpenAI 的 CriticGPT 研究证明 AI critique 能帮助人发现更多代码问�
 
 - <https://openai.com/index/finding-gpt4s-mistakes-with-gpt-4/>
 
+OpenAI 更早的 critique 研究同样把 critic 定位为帮助人发现缺陷的辅助信号，而不是正确性证明；它还观察到模型的缺陷判别能力可能强于把缺陷完整解释出来的能力：
+
+- <https://openai.com/index/critiques/>
+
+Anthropic 的 Agent eval 实践建议优先评价最终 outcome 而不是僵硬复制执行路径，并组合 code-based、model-based 与 human graders；其中确定性 grader 应优先，模型 grader 需要人工校准，主观或复杂语义任务仍需抽样人工复核：
+
+- <https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents>
+
+OpenAI 的 GDPval 使用同领域专家进行盲评，并明确把自动 grader 定位为尚不能替代专家 grader 的实验工具。这支持 Shadow-2 对开放式技术结果采用盲人工 A/B，而不是让同源 LLM judge 单独裁定 Reviewer 是否有价值：
+
+- <https://openai.com/index/gdpval/>
+
 LLM-as-a-judge 研究还观察到 self-preference bias：模型可能更偏好自己或同类模型更熟悉的表达。因此“同模型换一个专家提示词”只能提供独立注意力视角，不能自动提供独立真相：
 
 - <https://arxiv.org/abs/2410.21819>
@@ -121,7 +133,7 @@ NIST AI RMF 支持明确区分 human-AI roles、按风险容忍分配治理强�
 
 | 文章原则 | 本方案落点 |
 |---|---|
-| 单一活动表示 | Requirement Agreement 只在一个当前载体中；Reviewer 读取 canonical section，不再复制一份合同 |
+| 单一活动表示 | 每个 agent/model invocation 中，Requirement Agreement 只出现一种活动表示；不同隔离调用可读取同一 canonical Agreement |
 | 大结果外置 + ref | test、benchmark、schema、官方资料和长日志保留在原处；brief 只给 path/ref 和必要结论 |
 | 确定性数据流 | BLOCK 引用 repo path、测试、reproducer、benchmark 或官方合同；模型不手抄大量 ID/结果 |
 | Action Space 裁剪 | Reviewer 只读，只获得当前 role 所需资料和工具，不获得写入、交付或无关 capability |
@@ -188,6 +200,8 @@ needs evidence          → test / benchmark / spike / official source
 
 交互默认一次询问一个存在依赖的关键问题；若 2–3 个问题真正互不依赖，可以合并一轮。具体形式以后用 question precision、用户纠正和耗时 A/B，而不固定成新的 Gate 规则。
 
+评价对象是问题价值，而不是问题数量。只有答案会改变产品行为、Acceptance、Delegation Boundary 或 material 技术方案的问题，才计为有效 Decision Frontier 问题；“每轮 1–3 个”只是交互上限，不是 Eval 通过条件。
+
 ### 4.3 Requirement Agreement 的最小内容
 
 ```text
@@ -215,13 +229,31 @@ Risk Preference / Delegation Boundary
 
 只确认发生变化的条款，不重跑整份 Agreement。
 
+Requirement Agreement 不能逐步膨胀成 BRD。P1 shadow 还必须记录：
+
+- Agreement 可见长度；
+- 提问数与轮次；
+- 后续被 Main、Reviewer 或 Acceptance 实际使用的条目比例；
+- 低价值或未使用条目；
+- 用户修正次数。
+
+恢复更多事实本身不算收益；只有降低需求遗漏、错误假设、返工或用户纠正，才构成 Requirement Recovery 的净价值。
+
 ## 五、技术认证层
 
 ### 5.1 Router 不是新组件
 
-`Router` 只是 Main 的一次本地判断，不持久化、不评分、不建立矩阵状态。它回答：
+`Router` 只是 Main 的一次本地判断，不持久化、不评分、不建立矩阵状态。它不是 task complexity、文件数量或 Risk Tier 分类器。它回答：
 
-> Main 的方案是否存在一个值得独立专业判断、且普通测试不能充分提前消除的 material risk？
+> Main 的方案是否存在 material technical uncertainty/risk，deterministic verification 是否不足以提前覆盖，并且独立专业视角是否具有可信的增量价值？
+
+逻辑上只有同时满足以下条件才启动 Reviewer：
+
+```text
+material technical uncertainty or risk
+AND deterministic verification is insufficient
+AND independent specialist review has plausible value
+```
 
 ```text
 0 Reviewer
@@ -235,7 +267,7 @@ Risk Preference / Delegation Boundary
   仅当两个风险面真正独立，或证据化争议在第一 Reviewer 后仍不能解决
 ```
 
-第二个 Reviewer 不是默认“委员会”，也不因为第一个 Reviewer 返回 PASS 自动启动。
+第二个 Reviewer 不是默认“委员会”，也不因为第一个 Reviewer 返回 PASS 自动启动。它只处理第二个真正独立的风险面，或一个已被改写成可证伪问题的具体 evidence conflict；它是 evidence adjudicator，不是多数票。
 
 ### 5.2 专业知识从哪里来
 
@@ -258,13 +290,19 @@ Reviewer 的知识层级必须明确：
 
 ### 5.3 Transient review brief
 
-Plan-stage brief 默认动态生成，不创建 `review-packet.md`：
+一次 Reviewer 调用只接收两个语义对象：
 
 ```text
-Agreement
-  canonical path/section OR exact bounded excerpt（二选一）
-  non-negotiable constraints
+Requirement Agreement
+  canonical section OR exact bounded excerpt（二选一）
 
+Plan Review Brief
+  只承载技术增量
+```
+
+Plan-stage brief 默认动态生成，不创建 `review-packet.md`，也不得重新摘要 Agreement：
+
+```text
 Approach
   Main 推荐方案
 
@@ -285,6 +323,7 @@ Review Focus
 
 - 完整聊天；
 - Main 的长篇说服性推理；
+- Agreement 的第二份 Goal / Scope / Acceptance 摘要；
 - 同一 Agreement 的 summary + full + preview；
 - 无关 workflow 文档；
 - 写入工具、secret 或交付权限。
@@ -314,16 +353,22 @@ residual_risk OR human_question (when needed)
 
 `TECHNICAL_PASS` 可以非常短。不存在 `NO_REVIEW_REQUIRED`、`AUTO_PASS` 或 `SELF_CERTIFIED`；选择 0 Reviewer 时，认证条件不适用。
 
+Verdict 的证据语义固定为：
+
+- `TECHNICAL_PASS`：只表示在声明的 review scope 与当前可得 evidence 下，没有发现未解决的 material technical objection；它不是方案正确性的证明。
+- `REQUEST_CHANGE`：需要可证伪 claim、足够合理的技术 evidence 和 material impact，但 evidence 可以弱于 BLOCK；偏好、命名和无后果的风格建议不能获得该 verdict。
+- `REVIEW_INCOMPLETE`：缺少技术证据，由 Main 补齐，不能转问用户。
+- `HUMAN_JUDGMENT_REQUIRED`：只用于产品选择、风险接受或新增权限，不能作为 Reviewer 调查不足的出口。
+
 ### 5.5 BLOCK 的严格含义
 
 `BLOCK` 必须满足：
 
 ```text
-falsifiable claim
-+
-direct evidence
-+
-material impact
+1. falsifiable claim
+2. direct evidence
+3. clear causal link from the proposed plan to the claimed failure
+4. material / unacceptable impact
 ```
 
 可接受依据包括：
@@ -363,7 +408,7 @@ repo fact / official docs / static analysis / test / benchmark / minimal spike
 
 仍无法解决
   ↓
-second specialist tie-breaker（最多一个）
+second specialist evidence adjudicator（最多一个）
 
 仍无法解决
   ↓
@@ -385,9 +430,9 @@ second specialist tie-breaker（最多一个）
 - Reviewer 使用隔离上下文，不继承 Main 的结论作为事实；
 - 评价依据绑定 Agreement、repo contract 和明确 review focus；
 - findings 必须带 evidence level；
-- BLOCK 单独统计 overturn rate；
+- BLOCK 单独统计 confirmed / Main-evidence-overturned / second-reviewer-overturned；
 - 第二 Reviewer 只处理具体争点，不重审全案；
-- deterministic oracle 优先于 Reviewer 投票。
+- deterministic oracle 优先于 Reviewer 判断；不允许通过 Reviewer 投票制造技术真相。
 
 ## 七、委托实施层
 
@@ -407,7 +452,7 @@ delegation becomes executable within its existing boundary
 
 Reviewer 不创造授权，只满足预授权的一个 activation condition。
 
-建议 Base 默认委托只覆盖：
+用户已确认 Base 默认 standing delegation 只覆盖：
 
 - repo read/search；
 - agreed scope 内本地文件修改；
@@ -416,7 +461,7 @@ Reviewer 不创造授权，只满足预授权的一个 activation condition。
 - 必要的临时 artifact；
 - Main 与只读 Reviewer 的技术迭代。
 
-以下能力只能通过项目级明确 standing extension 加入：
+以下能力不属于默认 standing delegation，只能通过项目级明确 extension 加入：
 
 - 创建本地分支；
 - 本地 commit；
@@ -440,14 +485,14 @@ Reviewer 不创造授权，只满足预授权的一个 activation condition。
 
 本方案不能破坏 D1 的信息契约：
 
-1. Requirement Agreement 是产品意图的唯一活动表示；
-2. Reviewer brief 只增加 review-specific context，不复制 Agreement；
+1. 单一活动表示的作用域是 per-agent / per-model-invocation，不是整个系统全局；Main 和隔离 Reviewer 可以分别读取同一 canonical Agreement；
+2. Requirement Agreement 是每次 invocation 中产品意图的唯一活动表示；Reviewer brief 只增加 review-specific context，不复制 Agreement；
 3. 原始证据留在 repo、Git、tests、official source 或 `.agent-state/runs/`；
 4. 活动任务最多记录一个有界 assurance 结论和 evidence pointer；
 5. reviewed approach 出现 material technical delta 时，原认证失效并重新 route；普通代码细节变化不触发 re-review；
 6. 不为这些规则增加 parser、validator、trace row 或 lifecycle enum。
 
-D1 尚未决定 `TASK.md` 最终字段，因此本轮不预先规定 `Requirement Agreement` 或 `Technical Assurance` 的 Markdown heading。先冻结语义，载体由 D1 结果决定。
+D1 尚未决定 `TASK.md` 最终字段，因此本轮不预先规定 `Requirement Agreement` 或 `Technical Assurance` 的 Markdown heading。先冻结语义，载体由 D1 结果决定。如果 Agreement 最终位于 `TASK.md`，Goal/Scope/Acceptance 只存在于一个 canonical section；如果 Agreement 由其他当前载体承载，`TASK.md` 只引用它，不再复制一份。
 
 ## 九、接入顺序
 
@@ -455,7 +500,7 @@ D1 尚未决定 `TASK.md` 最终字段，因此本轮不预先规定 `Requiremen
 
 ```text
 现在
-  冻结语义候选，不改 Runtime
+  语义与 shadow contract 已冻结，不改 Runtime
 
 M05 ownership
   完成三文件 producer/consumer 图
@@ -472,8 +517,11 @@ Minimal Harness baseline
 P1 shadow
   无 Gate、无 Agent、无状态字段地测试 Requirement Recovery
 
-Plan Reviewer shadow
-  保存 Main Plan0，Reviewer 不阻断实施，只测潜在收益与误报
+Plan Reviewer Shadow-1 / Observation
+  保存 Main Plan0；Reviewer 输出不反馈给 Main，只测 finding、BLOCK、Router precision 与流程税
+
+Plan Reviewer Shadow-2 / Paired Intervention
+  仅在 Shadow-1 精度达标后，从同一 Agreement + Plan0 分成 direct 与 reviewed 两支，用相同 outcome oracle 测因果净收益
 
 cohort promotion
   只在净收益得到证明的 task class 激活 0/1 Reviewer
@@ -499,6 +547,8 @@ cohort promotion
 - questions / rounds；
 - unnecessary question rate；
 - decision-changing question precision；
+- Agreement size / later-used item rate；
+- low-value captured facts；
 - visible context；
 - token / wall time；
 - no-trigger activation。
@@ -513,6 +563,16 @@ cohort promotion
 
 `finding_count` 和 `acceptance_rate` 不能单独作为收益。
 
+只有满足以下链路才算 `material reviewer contribution`：
+
+```text
+finding
+  → Main 的技术方案发生实质变化
+  → 后续 outcome evidence 支持该变化确有价值
+```
+
+Router 以 precision 为主：被触发的任务中，有多少产生上述 material contribution。未触发 cohort 后续出现的“合适 Reviewer 可能提前发现”的缺陷只能记录为 `review miss rate / recall proxy`，不能声称为严格 recall。
+
 ### 10.3 Review Tax
 
 - review token / wall time；
@@ -521,12 +581,56 @@ cohort promotion
 - no-op review rate；
 - false `REQUEST_CHANGE`；
 - false `BLOCK` / block overturn rate；
+- review-induced regression / harmful review；
+- unnecessary plan change；
 - second-reviewer rate；
 - user escalation rate。
 
 不新增常驻 telemetry Runtime；从 shadow transcript、tool usage、A0 outcome 和离线标注采集。
 
-### 10.4 晋升原则
+### 10.4 两阶段 Shadow 与 outcome oracle
+
+`Shadow-1 / Observation`：
+
+```text
+Requirement Agreement
+  ↓
+Main Plan0（冻结）
+  ↓
+Reviewer verdict/findings
+  ↓
+不反馈给 Main，不改变实施
+```
+
+它只能测 Reviewer 会不会提出精确、可证伪且有潜在价值的意见，以及 Router/Reviewer 的 token、时间和 context tax；它不能证明最终质量改善。
+
+`Shadow-2 / Paired Intervention`：
+
+```text
+同一 Agreement + Plan0
+  ├─ A: direct implementation
+  └─ B: Reviewer → Main revision → implementation
+```
+
+两支使用相同 Acceptance、tests 和 hidden oracle，比较 prevented defect、返工、用户纠正、最终质量与流程税。这一阶段才用于判断 Reviewer 的 causal net benefit，并显式扣除 false BLOCK、无必要改动和 review-induced regression。
+
+Outcome oracle 优先级固定为：
+
+```text
+deterministic acceptance / tests
+>
+hidden behavioral oracle
+>
+artifact / code inspection
+>
+human expert adjudication
+>
+calibrated LLM judge
+```
+
+开放式架构、维护性或语义质量任务保留盲人工 A/B adjudication：评审者只看 Outcome A/B，不知道哪一支使用了 Reviewer。LLM judge 只能辅助扩展规模，不能单独给同源 Reviewer 证明价值。
+
+### 10.5 晋升原则
 
 - fast/no-trigger 基本零成本；
 - Reviewer 必须在目标 cohort 产生可重复的 meaningful benefit；
@@ -534,6 +638,17 @@ cohort promotion
 - 不得增加 critical requirement miss、false PASS 或权限越界；
 - 任一 task class 出现高 no-op/false-change，应收窄 Router；
 - 如果单 Main + deterministic verification 等价，则 Reviewer 不进入默认路径。
+
+### 10.6 Reviewer shadow contract（冻结）
+
+1. Reviewer authority 来自 scope、lens、可证伪 claim 与 evidence，不来自角色名或模型实例。
+2. Router 默认 0/1；第二 Reviewer 只服务独立风险面或明确 evidence conflict，不做投票。
+3. BLOCK 同时要求可证伪 claim、直接 evidence、明确因果关系和 material impact；Main 只能修改方案或证伪它。
+4. REVIEW_INCOMPLETE 只回 Main 补技术信息；HUMAN_JUDGMENT_REQUIRED 只用于产品选择、风险接受或新增权限。
+5. 单一活动表示按 per-agent/per-invocation 生效；Agreement 承载产品意图，Review Brief 只承载技术增量。
+6. Shadow 分 Observation 与 Paired Intervention；前者测 precision/tax，后者测 causal net benefit。
+7. outcome 优先由 deterministic/hidden oracle 评估，LLM judge 只作辅助，重要语义任务保留盲人工 adjudication。
+8. 同时测 Reviewer benefit 与 harm，特别是 false BLOCK、BLOCK overturn、无必要改动和 review-induced regression。
 
 ## 十一、对现有机制的最小复用
 
@@ -554,19 +669,17 @@ cohort promotion
 
 如果最终需要 stage 信息，直接写在一次性的 Reviewer goal 中，不增加 `review_stage` schema。
 
-## 十二、语义冻结条件
+## 十二、语义冻结结论
 
-本方案进入正式实施前还需要用户确认一项产品边界：
-
-> 项目级 standing delegation 是否只覆盖 repo-local edit + test/build，还是还默认覆盖 local commit、指定 feature branch push 或 PR update？
-
-在用户未扩大边界前，采用最窄默认：
+用户已确认项目级默认 standing delegation 采用最窄边界：
 
 ```text
 repo-local edit + non-destructive verification only
 ```
 
-除此之外，本轮不建议继续扩展总体架构。第三方若继续评审，应只挑战：
+本设计至此完成语义冻结，但只冻结未来 shadow experiment contract，不授权当前 Runtime 改造。下一步继续既定顺序：`M05 → D1 → R3–R5 → Minimal Harness baseline → P1 shadow → Reviewer Shadow-1 → 有证据时 Shadow-2`。
+
+除非 shadow evidence 命中已定义的失败条件，不再扩展 Reviewer 架构。后续只允许挑战：
 
 - Reviewer 认证的证据阈值；
 - Router 的 material-risk 触发精度；
