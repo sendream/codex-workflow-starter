@@ -42,13 +42,14 @@ Repo / tests / official docs / benchmark
   own the evidence used to support or falsify technical claims
 ```
 
-第三方提出的五条语义正式冻结：
+以下六条语义正式冻结：
 
 1. Requirement Agreement 锁产品意图，不锁技术实现。
 2. Main 是技术方案 owner；Reviewer 是技术 certifier，不是授权主体。
 3. Router 默认选择 0 或 1 个 Reviewer；第二个 Reviewer 只服务独立风险面或证据化争议。
 4. Evidence-backed `BLOCK` 不能被 Main 以意见覆盖，只能通过修改方案或证伪 evidence 解除。
 5. 技术分歧在 Main、Reviewer 和 evidence 之间解决；只有产品选择、风险接受和新增权限回到用户。
+6. Requirement Alignment Ready 由可区分的产品结果、可观察验收、已清空的 human Decision Frontier 和受控的 contract/assumption 决定，不由 Main 的主观信心决定。
 
 但必须同时增加四个防膨胀约束：
 
@@ -114,6 +115,16 @@ NIST AI RMF 支持明确区分 human-AI roles、按风险容忍分配治理强�
 这些证据共同支持：
 
 > Reviewer 可以增强技术判断，但认证强度必须来自上下文隔离、专业 lens、直接证据、清晰标准和可证伪性，而不是来自 Agent 数量或角色标题。
+
+需求工程资料也表明，“需求清楚”不能只等于写得详细。NASA 对 requirements validation 的定义同时要求 clear/unambiguous、complete against stakeholder needs、consistent、verifiable 和 traceable；其软件工程指南还强调 requirement 应描述要达到什么，而不是提前锁定如何实现。ISO/IEC/IEEE 29148 则规定了系统与软件需求工程过程、所需 information items 及其内容：
+
+- <https://nodis3.gsfc.nasa.gov/displayAll.cfm?Internal_ID=N_PR_7123_001C_&page_name=all>
+- <https://swehb.nasa.gov/spaces/SWEHBVD/pages/102695421/SWE-050%2B-%2BSoftware%2BRequirements>
+- <https://www.iso.org/standard/72089.html>
+
+结合 OpenAI 官方模型指导中对 domain context、hard constraints、approval boundaries、success criteria 和“重要歧义应触发提问”的要求，本方案需要把 Requirement Alignment 从主观判断改成一个可检查的停止条件，而不是让 Main 自证“我已经懂了”：
+
+- <https://developers.openai.com/api/docs/guides/latest-model>
 
 ## 三、从文章吸收什么
 
@@ -238,6 +249,82 @@ Requirement Agreement 不能逐步膨胀成 BRD。P1 shadow 还必须记录：
 - 用户修正次数。
 
 恢复更多事实本身不算收益；只有降低需求遗漏、错误假设、返工或用户纠正，才构成 Requirement Recovery 的净价值。
+
+### 4.4 什么叫 Requirement Alignment Ready
+
+“理解清楚”不表示：
+
+- Main 主观上很有信心；
+- 所有未知项都被消灭；
+- 用户批准了技术方案；
+- Agreement 写得足够长；
+- 所有未来 edge case 都已经枚举。
+
+它表示：
+
+> 对当前 agreed slice，Agreement 已经足以区分用户会接受与不会接受的产品结果；所有仍然存在的不确定性都已经被归类，且没有未解决项会改变用户目标、可观察验收、业务规则、Scope、风险接受或 Delegation Boundary。
+
+`Requirement Alignment Ready` 由以下六项共同成立：
+
+```text
+Shared Outcome
+  Main 能用结果语言复述用户要实现什么，而不是只复述功能名
+
+Observable Acceptance
+  能区分成功、关键失败和 material boundary；实施后可以判断是否做对
+
+Bounded Product Surface
+  当前 slice 的 Scope / Non-goals / Delegation Boundary 足够明确
+
+Human Decision Frontier Empty
+  不存在尚未解决、会改变产品行为/风险/权限的 Owner decision
+
+Contract & Assumption Control
+  relevant repo contract 冲突已暴露；material assumption 已确认；其余 assumption 安全、保守、可逆且不扩大权限或数据访问
+
+Consistency & Evidence Ownership
+  Agreement 内部无已知冲突；剩余 technical / discoverable / needs-evidence 项已有 Main、Reviewer、test、spike 或 official source 负责
+```
+
+#### 两种结果测试
+
+这是最重要的停止测试：
+
+> 如果存在两种 materially different、用户可感知的结果，它们都符合当前 Agreement，但用户可能接受其中一个、拒绝另一个，则需求仍未对齐。
+
+例如“重复手机号覆盖已有用户”和“拒绝错误行、继续其他记录”都可能满足一句模糊的“支持批量导入”。用户可能只接受其中一种，因此必须询问。
+
+反之，如果两种方案只在索引、模块拆分、事务实现或框架选择上不同，但产生相同的用户结果、风险边界和 Acceptance，则需求已经足够清楚；技术差异交给 Main/Reviewer，不再打扰用户。
+
+#### 对齐回放
+
+对 4.1 中需要显式 Agreement 的任务，Main 在实施前只做一次短回放：
+
+```text
+你要得到的结果
+关键业务规则 / Acceptance
+明确不做什么
+需要你确认的 material assumption / risk
+本次委托边界
+```
+
+用户确认这份回放，是 shared understanding 的关键证据，但不是充分条件。Main 仍负责恢复 repo contract、发现冲突和避免遗漏。fast/no-trigger 任务不增加强制回放；原请求足够明确且没有 decision-changing ambiguity 时可以直接工作。
+
+后续技术分析如果暴露新的产品 delta，只确认变化条款。技术未知、技术证据不足或 Reviewer 分歧不能反向证明“需求没理解清楚”，除非它们最终改变产品结果、风险接受、Scope 或权限。
+
+#### 不新增 Runtime 判定器
+
+以上是 P1 shadow 的实验 oracle，不新增 `alignment_status`、Gate、表格、validator 或第二状态源。Shadow 重点测：
+
+- `false-ready rate`：Main 声称对齐后仍遗漏 hidden material decision；
+- `two-world ambiguity catch rate`：是否发现能导向两个不同产品结果的歧义；
+- `post-alignment user correction`；
+- `post-plan product delta rate`；
+- `decision-changing question precision`；
+- Agreement 长度与 later-used item rate；
+- fast/no-trigger 的多余确认率。
+
+只有同时降低 false-ready、后置产品 delta 或用户纠正，并保持问题精度与 no-trigger 成本可接受，才说明某种 Requirement Recovery / Brainstorming / grilling 实现提高了“理解清楚”的能力。
 
 ## 五、技术认证层
 
@@ -441,7 +528,7 @@ second specialist evidence adjudicator（最多一个）
 ```text
 User asks to change/build/fix
   ↓
-Requirement Agreement is clear or confirmed
+Requirement Alignment Ready
   ↓
 User grants bounded implementation delegation
   ↓
@@ -538,7 +625,9 @@ cohort promotion
 - requirement omission；
 - invalid assumption/promotion；
 - human-decision miss；
-- user correction；
+- false-ready / two-world ambiguity miss；
+- post-alignment user correction；
+- post-plan product delta；
 - acceptance completeness；
 - post-implementation mismatch。
 
