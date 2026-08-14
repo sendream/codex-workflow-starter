@@ -276,7 +276,7 @@ Two measurement cautions apply:
 - `one fact, one active representation` concerns what is simultaneously model-visible. A canonical source plus a thin pointer is not duplication, and a file that merely exists on disk is maintenance/distribution evidence until a task actually loads it.
 - mechanism trigger rate is retirement evidence, not a sufficient decision rule. Existing transcripts, CI/validator output, static reachability, accepted findings/incidents, and no-trigger cost should be used before adding telemetry. A low-frequency, low-cost safety control may still be retained when its protected failure is severe and no narrower substitute exists.
 
-Accordingly, D1 records a vector of observable proxies—loaded workflow/state bytes, repo/workflow reads, bounded versus raw tool output, duplicate active representations, repeated reads, recovery quality, and exposed capability descriptors—rather than a synthetic `Context Efficiency Score` whose semantic numerator and complete platform prompt are not directly observable.
+Accordingly, D1 records eight observable proxies—`workflow_context_reads`, `workflow_visible_chars/tokens`, `business_repo_reads`, `state_writes`, `duplicate_active_fact_count`, `recovery_reads`, `recovery_corrections`, and `repeated_failed_path`—rather than a synthetic `Context Efficiency Score` whose semantic numerator and complete platform prompt are not directly observable. Raw/bounded tool-output ratio and exposed capability descriptors belong to broader context engineering and D3 unless the D1 variants unexpectedly change them.
 
 ## 10. Closed-pass handoff
 

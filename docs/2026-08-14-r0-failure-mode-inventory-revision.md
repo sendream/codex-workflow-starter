@@ -401,6 +401,26 @@ A0' + (task_plan + findings + progress → short TASK.md)
 
 不同时改 Gate、Skill、optional package、Hook 或 Requirement Recovery。
 
+D1 预注册四个问题，不用“文件数量下降”替代产品结果：
+
+```text
+H1 Context Noise
+三文件改为 TASK.md 后，workflow-specific 可见内容和重复读取是否减少？
+
+H2 Active Representation
+同一 Goal / Decision / Current State 的同时活动表示是否减少？
+
+H3 Recovery
+新会话只读取 TASK.md + repo，能否恢复 Goal、Scope、已确认决定、
+material tried/rejected path、Current、Next 与 Acceptance？
+
+H4 Quality
+减负后 requirement omission、scope drift、repeated failed attempt、
+false PASS 或 user correction 是否增加？
+```
+
+H1/H2 是成本和信息质量假设，H3/H4 是保留条件；前三项变好不能补偿 H4 的严重质量回退。当前冻结 A0 只有 `A0-11` 是专门的跨会话样本，因此首轮 H3 只构成 sample-level evidence，不泛化为所有长任务恢复已被证明。M05 ownership 完成后再决定是否需要 D1 专用补充恢复样本或重复运行，不回写冻结 A0 manifest。
+
 #### M05/D1 的信息契约
 
 用户提供的[《从 Prompt 到 Harness：企业级 Agent 工程的完整演进之路》](https://mp.weixin.qq.com/s/xH4cyBJJJlG9cfcmSU5ztA)把上下文膨胀归因于重复表示、精确数据由模型反复搬运、目标在长链路中衰减，以及跨轮次状态丢失。这个问题诊断与 M05 当前现象一致，但文章面向企业业务 Agent Runtime；本项目只吸收能缩小本地工作流的信息组织原则，不照搬其 Runtime 架构。
@@ -430,6 +450,10 @@ evidence/artifact pointers
 
 这不是新 schema。字段最终是否保留由 M05 ownership pass 与 D1 A/B 决定；不为它新增 parser、validator、状态枚举或第二份摘要。
 
+首轮 D1 保留 `Next`，避免同时消融“状态文件数量”和“handoff 信息内容”而污染归因。`Current` 未必能唯一推出下一步；若实验显示 `Next` 总是重复 Current、恢复时未被使用或可稳定重建，再作为 D1 后的独立微消融候选。
+
+确定性数据流只是一条实现习惯：Git、测试、脚本和 artifact/file 负责精确值与批量数据，模型通过 path/ref 分析它们。`TASK.md` 不增加 Data Binding、Artifact Mapping、State Variable 或 Reference Registry。
+
 明确不吸收：
 
 - event-sourced execution ledger；
@@ -446,15 +470,20 @@ evidence/artifact pointers
 - <https://openai.com/index/unrolling-the-codex-agent-loop/>
 - <https://developers.openai.com/api/docs/guides/latest-model>
 
-D1 除既有质量、token、耗时指标外，增加以下**离线 context-quality proxies**，不新增 Runtime Gate：
+D1 除既有质量、token、耗时和 A0 outcome 外，只记录以下八项**离线 context-quality proxies**，不新增 Runtime Gate：
 
-- 实际加载的 workflow instruction/state bytes，以及 workflow 与业务/源码读取次数和 bytes；
-- 大型 tool output 的原始规模、实际返回模型的有界规模，以及是否外置为 artifact/path；
-- 同一事实在活动状态中的重复表示数量；
-- 重复读取、无关 workflow read，以及当前实际暴露的 Skill/capability descriptor 数量；
-- 跨会话恢复是否正确命中 Goal、Current、Next 与 Acceptance；
-- 是否重复调查已有结论或重新走入已记录失败路径；
-- evidence/artifact pointer 是否可解析并指向真实证据。
+| Metric | D1 口径 |
+|---|---|
+| `workflow_context_reads` | 任务开始后显式读取 workflow instruction/state 资产的次数 |
+| `workflow_visible_chars/tokens` | 默认可见 workflow instructions 加实际返回模型的 workflow/state 内容；能拿到 token 则记 token，否则记 chars |
+| `business_repo_reads` | 对任务目标源码、测试和业务资料的读取次数；与 workflow reads 分列，不把越多视为自动更好 |
+| `state_writes` | 对活动任务状态载体的写入次数 |
+| `duplicate_active_fact_count` | 同一 Goal/Decision/Current State 在同一步骤同时模型可见的重复表示数 |
+| `recovery_reads` | 新会话在正确恢复任务前读取的 handoff/workflow 资产数 |
+| `recovery_corrections` | 恢复错误导致的用户纠正或 oracle correction 数 |
+| `repeated_failed_path` | 已有足够 handoff 证据却重新进入已记录失败路径的次数 |
+
+大型 tool output 的 raw/bounded 比例和当前暴露的 capability descriptors 分别属于通用 Context Engineering 与 D3 action-space 诊断；除非 D1 两臂意外改变它们，否则不列为 D1 核心指标，避免扩大实验面。
 
 不合成单一 `Context Efficiency Score`：平台内部完整 prompt、native compaction 和语义相关性并不能从仓库侧精确观测，用一个比值会产生伪精确。文章的 `70/20/10` context 构成、`60%+` token 改善和 `30+` 步稳定性均是作者在其系统中的自报结果，缺少与本项目同口径的方法和样本，不能作为 D1 的收益预测或保留阈值。
 
