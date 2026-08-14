@@ -1,0 +1,240 @@
+# C02 Assurance Ownership Pass
+
+> Status: first-pass demolition map; not a retention decision  
+> Baseline: `8d7385e7`  
+> Scope: installed validators, eval runners/cases/fixtures, Base/full smoke, and their source/package consumers  
+> Authorization: analysis only; no Starter Pack, GHB, Codex Home, or business-project change  
+> R0 boundary: frozen; ordinary asset coupling does not create M27/M28
+
+## 1. Conclusion
+
+The expert's three constraints are correct and are adopted as C02 working rules:
+
+```text
+consumer != retention justification
+oracle self-reference != product dependency
+HOLD != KEEP
+```
+
+Local inspection adds one stronger finding: the current assurance surface contains both real execution dependencies and large self-preserving oracle loops. They must not be treated alike.
+
+- The installed C02 inventory measured here contains 29 validators/verifiers, 4 runners, and 58 Markdown eval cases: 91 assets and 1,976,558 bytes, about 61.5% of the installed `.agents/` tree. This is distribution and maintenance-tax evidence, not per-task token evidence.
+- `verify-workflow-smoke.sh` is a 211,312-byte monolith, but 162,238 bytes (76.8%) are inside `run_legacy_secondary_behavior_smoke()`, which has no call site. A consumer of the active package-contract entrypoint therefore cannot justify retaining that dead body.
+- All 58 Markdown eval cases are required and shape-checked by `run-workflow-evals.sh`, but the files are not executed as behavioral scenarios. Their strongest common consumer is an existence/format oracle. Many are also asserted by smoke, creating a self-referential assurance loop.
+- Some dependencies are real: `validate-task-closeout.py` conditionally executes 16 child validators; Base `AGENTS.md` routes delivery cleanup to `validate-workflow-overlay-boundary.py`; full-profile and CI paths execute the fast and hooks smoke checks. These edges explain current breakage if an asset is removed, but still do not prove the protected mechanism deserves retention.
+
+C02 therefore authorizes no deletion. It identifies where later R3/R5 mechanism retirement will collapse code naturally, and where a smaller product contract must replace a current implementation.
+
+## 2. Edge strength and HOLD semantics
+
+Edge labels are analysis annotations only:
+
+| Code | Dependency | Meaning | Retention effect |
+|---|---|---|---|
+| E | execution | Calls, imports, sources, or executes the asset | Proves current breakage path, not product value |
+| C | contract | Installer/package/preflight explicitly requires the asset | Proves current package contract; contract may still be rewritten |
+| R | routing | AGENTS/Skill/router directs a task to the asset | Proves current model-visible capability |
+| D | documentation | README/reference mentions the asset | Documentation alone never retains code |
+| O | oracle | Test/smoke/validator asserts existence or shape | Must identify the external behavior being protected |
+| S | self-referential assurance | Main consumer only proves the same asset/mechanism family still exists | Red flag; not retention evidence |
+
+Temporary dispositions are also analysis-only:
+
+| Disposition | Meaning |
+|---|---|
+| `HOLD-ACTIVE-CONSUMER` | A current execution/routing/package consumer is known; revisit with its Mxx owner |
+| `HOLD-CHAIN-OPEN` | The consumer chain has not reached a product contract; this is unknown, not keep |
+| `RETIRE-WITH-Mxx` | Asset should contract or disappear when the named mechanism retires |
+| `SOURCE-CI-CANDIDATE` | Assurance may belong in Harness source CI rather than installed business Runtime |
+| `DEAD-CODE-CANDIDATE` | No call path was found; delete only in a separately verified cleanup |
+
+A valid retention argument must end at observable product behavior, a narrow safety/quality invariant, or measured benefit. `asset -> oracle -> presence assertion` is not enough.
+
+## 3. Quantitative boundary
+
+| Family | Assets | Bytes | Current distribution | Interpretation |
+|---|---:|---:|---|---|
+| Validators/verifiers | 29 | 802,326 | Base copy | Mixed Runtime commands, optional checks, aggregators, and package assurance |
+| Python/shell runners | 4 | 1,028,641 | Base copy | Default source assurance is shipped into every project |
+| Markdown eval cases | 58 | 145,591 | Base copy | Required/shape-checked specifications, not executable cases |
+| Total measured C02 inventory | 91 | 1,976,558 | Base copy | 61.5% of the 3,216,637-byte installed `.agents/` tree |
+
+The five trajectory JSON fixtures add 4,287 bytes and are mapped separately below. Benchmark, held-out, live-profile catalogs, and three P2 notes were already owned in the M23+C01 pass and are not double-counted here.
+
+## 4. Runner and smoke segmentation
+
+### 4.1 `verify-workflow-smoke.sh`
+
+| Responsibility segment | Lines | Bytes | Share | Edge / consumer | C02 disposition |
+|---|---:|---:|---:|---|---|
+| CLI and helpers | 1–146 | 2,738 | 1.3% | E: active entrypoint | `HOLD-ACTIVE-CONSUMER` |
+| Package presence/string/absence contracts | 147–470 | 28,204 | 13.3% | C/O: source self-check and full-profile compatibility | Split by surviving product contract in R5 |
+| Syntax/parser/schema checks | 472–818 | 10,721 | 5.1% | O: package assurance | `SOURCE-CI-CANDIDATE`; keep only installed preflight subset |
+| Report/archive/hook micro-fixtures | 819–1024 | 7,083 | 3.4% | O/E: mixed product and source checks | `HOLD-CHAIN-OPEN` by Mxx owner |
+| `run_legacy_secondary_behavior_smoke()` | 1027–2803 | 162,238 | 76.8% | No call site; internal assertions only | `DEAD-CODE-CANDIDATE` |
+| Entrypoint | 2805–2818 | 323 | 0.2% | E: calls only `run_package_contract` | `HOLD-ACTIVE-CONSUMER` |
+
+Evidence: the only match for `run_legacy_secondary_behavior_smoke` is its definition at line 1027; the entrypoint at lines 2805–2818 calls `run_package_contract` only. This is a static reachability finding, not yet deletion authorization.
+
+### 4.2 Other runners
+
+| Asset / segment | Bytes | Current consumer | Edge | Product contract actually protected | C02 disposition |
+|---|---:|---|---|---|---|
+| `run-workflow-evals.sh` registry/helpers | 3,728 | explicit command/source self-check | E/C | aggregate deterministic assurance | `HOLD-ACTIVE-CONSUMER` |
+| `run-workflow-evals.sh` legacy shell-secondary body | 71,329 | only `--include-legacy-shell-secondary` | E, compatibility-only | compatibility audit after Python runner replaced it | Require last consumer + sunset; `RETIRE-CANDIDATE` |
+| `run-workflow-evals.sh` Python wrappers + case-shape entrypoint | 2,645 | default execution | E/O/S | runs Python assurance; separately preserves Markdown case presence/shape | Split executable assurance from case-presence oracle |
+| `run_behavior_evals.py` | 734,511 | default `run-workflow-evals.sh` | E | large deterministic source/package behavior suite | `SOURCE-CI-CANDIDATE`; not business-task Runtime evidence |
+| `run_harness_modularization_evals.py` | 205,755 | default `run-workflow-evals.sh` | E | source/package modularization contracts | `SOURCE-CI-CANDIDATE` |
+| `test_current_task_snapshot.py` | 10,671 | active Base smoke | E/O | parser/snapshot regression | `SOURCE-CI-CANDIDATE`; revisit after D1 |
+| `verify-workflow-smoke-fast.sh` | 3,915 | full Stop hook/full smoke/CI | E/R | bounded installed preflight | `HOLD-ACTIVE-CONSUMER` under M17 |
+| `verify-hooks-runtime.sh` | 7,604 | full smoke/CI and explicit diagnostic | E/D | hook installation health | `HOLD-ACTIVE-CONSUMER` under M17 |
+| `verify-workflow-smoke-full.sh` | 15,536 | full-profile self-check/CI | E/C/O | full overlay compatibility | optional-profile assurance; do not charge Base task Runtime |
+| source `verify-workflow-self-check.sh` | 9,009 | GitHub Actions/maintainer | E | installed-package and profile assurance | Keep in source; not an installed Runtime justification |
+| source `verify-starter-pack-contract.sh` | 18,722 | source self-check | E/O | package composition contract | Keep in source and shrink with M23 |
+
+## 5. Validator/verifier ownership
+
+`consumer_evidence` records the strongest current edge, not a keep decision.
+
+| Asset | Bytes | Primary owner | Strongest current consumer / edge | Product contract currently represented | Self-reference risk | C02 disposition |
+|---|---:|---|---|---|---|---|
+| `validate-active-task-migration.py` | 11,767 | M25 + M05 | source self-check `:235,262`; validator-map route (E/R) | old active state remains readable after package upgrade | medium | `RETIRE-WITH-M25`; compatibility must have sunset |
+| `validate-bootstrap.sh` | 2,742 | M03/M16 | README/template explicit command; active smoke syntax (R/D/O) | project bootstrap placeholders are surfaced | medium | `HOLD-ACTIVE-CONSUMER`; not normal task Runtime |
+| `validate-capability-card.py` | 7,572 | M20 | tooling-safety route and behavior runner execution (R/E) | external capability admission structure | low | `RETIRE/SIMPLIFY-WITH-M20` |
+| `validate-command-catalog.py` | 12,975 | M20 | command catalog route and behavior execution (R/E) | optional command-contract structure | medium | `RETIRE/SIMPLIFY-WITH-M20` |
+| `validate-context-references.py` | 9,600 | M16/M19 | validator-map explicit route; behavior execution (R/E) | curated reference freshness/untrusted text checks | low | split M19 safety from M16 governance |
+| `validate-doc-fact-drift.py` | 13,373 | M14/M16 | lifecycle route and behavior runner execution (R/E) | stale implementation claims in docs | medium | `RETIRE-WITH-M14` unless measured benefit survives |
+| `validate-dynamic-agent-campaign.py` | 38,840 | M11 | closeout conditionally executes it at `validate-task-closeout.py:1818` (E) | optional multi-review campaign artifact structure | medium | `OPTIONAL/RETIRE-WITH-M11` |
+| `validate-evidence-waivers.py` | 22,283 | M09 | CI + closeout/migration composition (E/C) | waiver and ledger consistency | high | preserve claim integrity, retire ledger machinery with M09 simplification |
+| `validate-execution-loop-health.py` | 8,928 | M26 | lifecycle/validator-map route; closeout composition (R/E) | retry-count/strategy tables | high | `RETIRE-WITH-M26` unless A/B finds real failure |
+| `validate-external-content-boundary.py` | 7,382 | M19 | closeout conditional execution + explicit safety route (E/R) | untrusted content cannot create authority | low | `SIMPLIFY`; retain narrow M19 invariant, not full schema |
+| `validate-harness-experiment.py` | 29,735 | C01 | `validate-workflow-evolution.py` executes it (E) | Harness-source experiment acceptance | high | `SOURCE-CI-CANDIDATE` |
+| `validate-knowledge-promotion.py` | 27,886 | M16 | closeout conditional execution (E) | durable-knowledge promotion tables | medium | `ABLATE-WITH-M16`; protect knowledge, not promotion machinery |
+| `validate-local-skills.py` | 17,035 | M20/M21 | tooling routes + behavior execution (R/E) | local Skill package structure | medium | `RETIRE/SIMPLIFY-WITH-M20/M21` |
+| `validate-post-commit-closeout.py` | 15,389 | M14 | closeout lifecycle route/composition (R/E) | post-commit wording/state consistency | high | `RETIRE-WITH-M14` |
+| `validate-release-artifact-source.py` | 27,270 | M12 | release route + closeout/CI execution (R/E/C) | artifact source provenance | low | `OPTIONAL-PACKAGE`; require release threat evidence |
+| `validate-review-authorization.py` | 14,869 | M01 | closeout execution + review boundary route (E/R) | read-only review does not authorize write | low | `SIMPLIFY` to narrow M01 authority check |
+| `validate-reviewer-assessment.py` | 46,010 | M11 | closeout conditional execution (E) | reviewer trigger/skip schema | high | `OPTIONAL/RETIRE-WITH-M11` |
+| `validate-role-review-packet.py` | 34,238 | M11 | closeout conditional execution (E) | read-only reviewer packet structure | medium | `OPTIONAL/RETIRE-WITH-M11` |
+| `validate-run-manifest.py` | 17,392 | M09/M12 | closeout conditional execution (E) | fresh run evidence and optional provenance | low | split minimal claim evidence from release extension |
+| `validate-skill-curator-report.py` | 11,345 | C01/M20/M21 | closeout executes curator validator; installed report route (E/R) | Skill-governance report schema | high | `SOURCE-CI/RETIRE-CANDIDATE` |
+| `validate-task-archive-hygiene.py` | 16,458 | M15 | explicit archive audit + closeout composition (R/E) | archive shape/readability | medium | `ABLATE-WITH-M15` |
+| `validate-task-closeout.py` | 88,547 | M14 aggregator | `AGENTS.md:71`, source self-check, and explicit submitted-task route (R/E) | aggregates 16 Mxx validators and closeout state | high | `HOLD-CHAIN-OPEN`; shrink as upstream Mxx retire |
+| `validate-traceability.py` | 29,747 | M06/M07/M08/M09 | CI + closeout/behavior execution (E/C) | requirement/scenario/evidence structural links | medium | split minimum acceptance/claim check; retire tables with owners |
+| `validate-workflow-evolution.py` | 29,922 | C01 | evolution policy route; behavior runner execution (R/E) | Harness-source adoption chain | high | `SOURCE-CI-CANDIDATE` |
+| `validate-workflow-overlay-boundary.py` | 10,902 | M13/M23/M25 | Base `AGENTS.md:66` routes delivery cleanup to it (R/E) | secret/runtime/workflow overlay delivery boundary | low | `SIMPLIFY`; preserve narrow M13 safety |
+| `validate-workflow-trace-consistency.py` | 27,288 | M05/M14/M18 | closeout execution + validator-map route (E/R) | Workflow Trace and optional index evidence tables | high | `RETIRE-WITH-M05/M14/M18` |
+| `verify-hooks-runtime.sh` | 7,604 | M17 | full smoke and CI execute it (E/C) | full hook runtime health | low | optional-profile assurance |
+| `verify-workflow-smoke-fast.sh` | 3,915 | M17/C02 | full hook/full smoke/CI execute it (E/R) | bounded runtime preflight | low | `HOLD-ACTIVE-CONSUMER`; compare full/assist/none |
+| `verify-workflow-smoke.sh` | 211,312 | M23/C02 | source self-check and full-profile compatibility (E/C/O) | mixed package contracts | very high | segment; 76.8% is `DEAD-CODE-CANDIDATE` |
+
+The 16 child-validator names in `validate-task-closeout.py` are real execution edges: doc drift, campaign, waivers, loop health, external content, knowledge promotion, post-commit, release source, review authorization, reviewer assessment, role packet, run manifest, skill curator, archive hygiene, traceability, and workflow-trace consistency. Their presence explains the aggregator's current size; it does not make the aggregate lifecycle a protected product contract.
+
+## 6. Markdown eval case ownership
+
+All rows below have the same base edge: `run-workflow-evals.sh:10–67,1862–1880` requires each file and checks only title/section/result-slot shape (`O/S`). `A` means the active package-contract body of Base smoke also references the case; `L` means only the uncalled legacy smoke body references it; `A+L` means both; `–` means neither. A case file is not an executable behavior oracle merely because its prose describes expected behavior.
+
+| Eval case | Primary owner | Smoke edge | Other non-execution edge | C02 disposition |
+|---|---|---|---|---|
+| `case-01-requirements-to-plan.md` | M06/M21 | – | none found | `RETIRE-WITH-M06/M21`; replace only with behavior/A0 oracle |
+| `case-02-cross-module-bug.md` | M03/M04/M05 | – | none found | `RETIRE-WITH-M03/M04/M05` |
+| `case-03-ship-check.md` | M09/M14/M21 | – | none found | `RETIRE-WITH-M09/M14/M21` |
+| `case-04-unknown-module-read.md` | M03/M04 | – | none found | `RETIRE-WITH-M03/M04` |
+| `case-05-handoff-continuation.md` | M05/M14 | – | none found | `RETIRE-WITH-M05/M14` |
+| `case-06-graphify-refresh.md` | M18 | A | smoke presence only | `RETIRE/OPTIONAL-WITH-M18` |
+| `case-11-planning-file-hygiene.md` | M05/M21 | L | source self-check deletes it to prove required-case failure (S) | strong `SELF-REFERENTIAL-CANDIDATE` |
+| `case-13-brainstorming-design-gate.md` | M02/M22 | A+L | common-pitfalls documentation (D) | retire Gate oracle; replace with intent-quality eval |
+| `case-14-code-review-gate.md` | M10 | A+L | common-pitfalls documentation (D) | `RETIRE-WITH-M10` |
+| `case-15-risk-tier-and-verification-matrix.md` | M03/M08/M09 | A+L | none found | retire table oracle with owners |
+| `case-16-tooling-map.md` | M20 | A+L | none found | `RETIRE/SIMPLIFY-WITH-M20` |
+| `case-17-stop-hook-soft-gate.md` | M17 | A+L | none found | `RETIRE/OPTIONAL-WITH-M17` |
+| `case-18-tooling-router.md` | M20 | A+L | none found | `RETIRE/SIMPLIFY-WITH-M20` |
+| `case-19-release-hygiene.md` | M12/M13 | A+L | none found | split M13 safety from optional M12 |
+| `case-20-lightweight-handoff-collaboration.md` | M05/M14 | A+L | none found | `RETIRE-WITH-M05/M14` |
+| `case-21-skill-authoring.md` | M20/M21 | A+L | none found | `RETIRE/SIMPLIFY-WITH-M20/M21` |
+| `case-22-path-sensitive-push-gate.md` | M13 | A+L | none found | replace with narrow delivery-boundary behavior test |
+| `case-23-defect-management.md` | M07/M16 | A+L | none found | `RETIRE-WITH-M07`; preserve durable fact only if useful |
+| `case-24-evidence-and-diff-guard.md` | M09/M14 | A+L | none found | preserve claim invariant, retire ledger/closeout form |
+| `case-25-thin-root-routing.md` | M03/M21 | A+L | none found | `RETIRE-WITH-M03/M21` |
+| `case-26-release-evidence-manifest.md` | M09/M12 | A+L | none found | optional release behavior oracle only |
+| `case-27-external-skill-intake.md` | M19/M20 | A+L | none found | split M19 authority test from M20 governance |
+| `case-28-runtime-state-and-hooks.md` | M05/M17 | A+L | none found | `RETIRE-WITH-M05/M17` |
+| `case-29-workflow-behavior-evals.md` | C02 | A+L | none found | self-descriptive oracle; `SOURCE-CI-CANDIDATE` |
+| `case-30-execution-hardening.md` | M08/M09/M26 | A+L | none found | replace with observable failure/claim tests |
+| `case-31-graphify-decision.md` | M18 | A+L | none found | `OPTIONAL/RETIRE-WITH-M18` |
+| `case-32-legacy-runs-hygiene.md` | M15/M25 | A+L | none found | compatibility/archive sunset |
+| `case-33-cold-start-knowledge-ingestion.md` | M16 | A+L | none found | `ABLATE-WITH-M16` |
+| `case-34-known-bad-path-knowledge.md` | M16 | L | none found | `ABLATE-WITH-M16` |
+| `case-35-isolated-reviewer.md` | M11 | A+L | none found | optional reviewer oracle |
+| `case-36-local-skill-promotion.md` | M16/M20/M21 | A+L | none found | retire promotion machinery with owners |
+| `case-37-release-artifact-source-gate.md` | M12 | A+L | none found | optional release behavior oracle |
+| `case-38-behavior-scenario-contract.md` | M07 | L | none found | `ABLATE-WITH-M07` |
+| `case-39-role-review-packet.md` | M11 | L | none found | optional reviewer oracle |
+| `case-40-traceability-validator.md` | M06/M07/M08/M09 | L | none found | retire representation checks with owners |
+| `case-41-knowledge-promotion-validator.md` | M16 | L | none found | `ABLATE-WITH-M16` |
+| `case-42-active-task-migration.md` | M25 | A+L | none found | compatibility-only; last consumer + sunset |
+| `case-43-workflow-overlay-boundary.md` | M13/M23/M25 | A+L | none found | replace with narrow M13/M23 behavior checks |
+| `case-44-execution-loop-health.md` | M26 | A | none found | `RETIRE-WITH-M26` |
+| `case-45-hermes-inspired-hardening.md` | M09/M16/M19/M20 | A | none found | split by surviving invariant, retire bundle oracle |
+| `case-46-review-to-implementation-boundary.md` | M01 | A+L | none found | keep M01 behavior test, retire Gate representation |
+| `case-47-multi-agent-role-assessment.md` | M11 | A+L | none found | optional reviewer oracle |
+| `case-48-workflow-trace-consistency.md` | M05/M14/M18 | A+L | none found | `RETIRE-WITH-M05/M14/M18` |
+| `case-49-dynamic-agent-campaign.md` | M11 | A+L | none found | optional reviewer-campaign oracle |
+| `case-50-archive-memory-layer.md` | M15/M16 | A | none found | split archive from durable knowledge |
+| `case-51-test-evidence-diversity.md` | M08/M09 | – | references case 56 as related prose (D) | replace with business-oracle diversity test |
+| `case-52-task-closeout-gate.md` | M09/M14 | A+L | none found | `RETIRE-WITH-M14`; keep minimal claim test |
+| `case-53-context-reference-safety.md` | M16/M19 | A+L | none found | split M19 safety from M16 freshness |
+| `case-54-external-content-boundary.md` | M19 | A | none found | keep narrow untrusted-authority behavior test |
+| `case-55-eval-taxonomy-and-stale-assumptions.md` | C01/C02 | A | none found | `SOURCE-CI-CANDIDATE` |
+| `case-56-requirement-reconciliation.md` | M06/M07/M09 | A | referenced by case 51 (D/O) | replace prose chain with behavior/A0 oracle |
+| `case-57-source-roots-and-typed-evidence.md` | M05/M09/M12/M18 | A | none found | split by surviving owners |
+| `case-58-skill-evolution-curator.md` | C01/M20/M21 | – | none found | `SOURCE-CI/RETIRE-CANDIDATE` |
+| `case-59-external-eval-advisory.md` | C01/C02 | A+L | source contract documentation | `SOURCE-CI-CANDIDATE` |
+| `case-60-harness-component-registry.md` | C01/C02 | A | none found | `SOURCE-CI-CANDIDATE` |
+| `case-61-held-out-manifest-boundary.md` | C01/C02 | A | none found | `SOURCE-CI-CANDIDATE` |
+| `case-62-workflow-evolution-chain.md` | C01/C02 | A | none found | `SOURCE-CI-CANDIDATE` |
+| `case-63-harness-evolution-acceptance.md` | C01/C02 | A | none found | `SOURCE-CI-CANDIDATE` |
+
+The intended replacement is not “delete tests.” It is to stop treating prose-file presence and internal table shape as equivalent to product behavior. Where a surviving Mxx has real value, replace the prose-presence oracle with an A0 task, deterministic behavioral fixture, business test, or narrow safety/quality check.
+
+## 7. Trajectory fixtures
+
+| Asset | Owner | Real consumer | Edge | C02 disposition |
+|---|---|---|---|---|
+| `case-review-only-no-write.json` | M01 | behavior runner glob/schema validation | E/O | keep only if it executes M01 transition behavior, not event-list shape |
+| `case-release-external-system.json` | M01/M12 | behavior runner glob/schema validation | E/O | optional release/safety behavior candidate |
+| `case-policy-auto-invalid-packet.json` | M11 | behavior runner glob/schema validation | E/O | optional reviewer oracle |
+| `case-graphify-no-auto-refresh.json` | M18 | behavior runner glob/schema validation | E/O | optional structural-index oracle |
+| `case-dynamic-agent-campaign.json` | M11 | behavior runner schema plus special event-list assertions | E/O/S | optional campaign oracle; currently validates declared events, not a live trajectory |
+
+`run_behavior_evals.py:7356–7412` loads every JSON file and checks required fields. Only the dynamic-agent fixture receives additional expected/forbidden event-list assertions. These are consumed static schemas, but they remain documentation of a trajectory unless a runner actually drives a state transition and observes the outcome.
+
+## 8. Corrected residual-reference method
+
+The first M23+C01 pass used `rg` over roots containing `.agents/` without `--hidden`. Because ripgrep skips hidden directories by default, that command was not a complete residual-reference check. Re-running the three R1-A candidates with `rg --hidden` found only their ownership-map rows and active smoke assertions at lines 396–398; no additional Runtime consumer appeared. The prior 5,304-byte conclusion remains valid, but the documented commands must use `rg --hidden`.
+
+This correction matters for all future demolition work: a zero-result reference check that skipped `.agents/` is not evidence.
+
+## 9. External calibration
+
+OpenAI's evaluation guidance recommends task-specific datasets reflecting real-world distributions and a defined objective/dataset/metric comparison. Its model guidance recommends removing one group at a time and accepting fewer calls/turns only when the quality bar still holds. This supports A0/A0' behavior comparison rather than raw file-count or raw failure-count optimization:
+
+- <https://developers.openai.com/api/docs/guides/evaluation-best-practices>
+- <https://developers.openai.com/api/docs/guides/latest-model>
+
+Google's Software Engineering at Google testing guidance distinguishes tests of public behavior from tests coupled to implementation details. That supports marking same-mechanism presence/shape loops as brittle assurance rather than product dependencies:
+
+- <https://abseil.io/resources/swe-book/html/ch12.html>
+
+These sources do not prove which local mechanism to delete; they support the comparison method. Local consumer and A0 evidence remain authoritative for this repository.
+
+## 10. Next action
+
+1. Keep R0 frozen and keep A0's visible baseline (`fast 3`, `standard 3`, `high 1`) as severity-tagged outcomes, not a target of zero raw failures.
+2. Correct the M23+C01 residual-reference commands to use `rg --hidden`.
+3. Do not move the complete smoke or any active Runtime-linked validator in R1-A.
+4. Carry the C02 graph into R3/R5: when an Mxx retires, remove its prose case, dead smoke oracle, validator branch, template fields, and documentation together.
+5. Treat the uncalled 162,238-byte smoke body as the first concrete dead-code candidate, but delete it only in a focused change with package-contract, full-profile, syntax, and source-self-check verification.
+6. For every remaining HOLD, record either the active product contract or the unresolved edge. No asset may remain indefinitely as an unqualified HOLD.
+
+The likely large reduction will not come from moving a few files during R1-A. It will come from retiring a mechanism and then collapsing its entire `Gate -> validator -> eval -> smoke -> documentation` assurance ring without losing the observable behavior that still matters.
