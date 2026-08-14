@@ -270,7 +270,7 @@ closeout schema
 | ID | Mechanism | 当前激活/分发 | retention_basis | 初始 disposition | 最小保护对象 / 实验方向 |
 |---|---|---|---|---|---|
 | M01 | User / action authority | always-injected / base | safety-invariant | SIMPLIFY | 合并旧 M07；只保留 review-only、external write、deploy、destructive action 等授权边界，不把普通 scope drift 塞进 safety |
-| M02 | Intent alignment / Brainstorming capability | triggered / external capability | user-required + unique-capability | KEEP-INVARIANT | 保留理解、澄清、方案比较、设计形成和 human approval；provider/lifecycle 不受保护 |
+| M02 | Intent alignment / requirement understanding | triggered / Main native + optional capability | user-required + unique-capability | KEEP-INVARIANT | 保留需求理解、必要澄清和正确 owner decision；Brainstorming/grilling 只是 `unproven` 普通 Skill，是否默认使用由 A/B 决定 |
 | M03 | Task routing | always-injected + routed / base | unproven | ABLATE | 测 fast/complex 路由是否真实改善质量/成本；不再借 safety 留存 |
 | M04 | Scope discipline | routed / base | unproven | ABLATE | 测不静默扩大普通 scope 的价值；权限/外部写/不可逆扩大由 M01 接管 |
 | M05 | Active task state / cross-session recovery | complex / base | unique-capability + unproven | ABLATE | D1：三文件与短 `TASK.md` 对照；不先换 JSON/Kernel |
@@ -290,7 +290,7 @@ closeout schema
 | M19 | Untrusted content authority boundary | routed / base | safety-invariant | SIMPLIFY | 网页、文档、tool output、review finding 不能授予 write/network/deploy 权限 |
 | M20 | External capability intake / governance | explicit / base | unproven | ABLATE | catalog、capability card、provider 管理与 M19 分开；按独特能力和真实风险决定 optional |
 | M21 | Workflow wrapper Skills | routed / base | unproven | ABLATE | `planning-with-files`、`ship-check`、`project-context`、`requirements-to-plan` 逐个消融，不全文回填 AGENTS |
-| M22 | Superpowers lifecycle machinery | triggered external / referenced by base | compatibility-only + unproven | RETIRE-CANDIDATE | mandatory spec/plan/worktree/executing-plans 默认联动退出；Brainstorming capability 由 M02 保护 |
+| M22 | Superpowers lifecycle machinery | triggered external / referenced by base | compatibility-only + unproven | RETIRE-CANDIDATE | mandatory spec/plan/worktree/executing-plans 默认联动退出；M02 只保护 intent-alignment 结果，不保护 Brainstorming Skill |
 | M23 | Package / distribution composition | install/source / source+installer | unique-capability | MOVE-TO-INSTALLER | 明确 Base、optional、source-CI 的组成；防 source research 混入 Base，也防 runtime dangling reference |
 | M24 | Installer write safety | install/upgrade-only | safety-invariant | SIMPLIFY | 保留 overwrite protection、backup、rollback、hash conflict 等最窄用户状态保护 |
 | M25 | Active workflow compatibility / migration | upgrade + active task / base-routed | compatibility-only | RETIRE-CANDIDATE | 记录 last consumer 和 sunset；随三文件/旧 lifecycle 退出，不进入普通 task runtime |
@@ -491,7 +491,7 @@ D1 除既有质量、token、耗时和 A0 outcome 外，只记录以下八项**�
 
 - Gate 不再作为业务 Runtime 编号对象；
 - wrapper Skills 逐个消融；
-- Brainstorming capability 保留，Superpowers lifecycle 外壳退出；
+- intent-alignment 结果保留；Brainstorming/grilling 与其他普通 Skill 一样按净收益消融，Superpowers lifecycle 外壳退出；
 - `writing-plans`、mandatory spec/plan/worktree 默认联动退出；
 - 保留真正 capability Skill 的 progressive disclosure，删除 `Skill -> Gate -> workflow reference -> validator` 的纯 wrapper chain；
 - Base 只暴露默认任务所需的最小 action surface；先消融固定描述符和无效路由，不建设动态 Tool Router 或 Capability Runtime；

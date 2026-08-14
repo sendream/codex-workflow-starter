@@ -549,3 +549,15 @@ How to falsify
 > 请不要默认接受 Kernel 方案。希望你给出反例、可删除机制、至少两种替代路线、迁移风险和一个低成本验证方法。请区分 repo-confirmed、supplied-observation、expert-inference 和 unverified。你的结论只作为评审意见，不会直接授权实现。
 
 第三方反馈返回后，先由 Main Codex 做逐项 disposition，再决定是否更新本备忘录或进入正式设计。
+
+## 19. 后续设计候选：需求共识—专家认证—委托实施
+
+用户进一步明确了目标：只参与产品需求、产品选择和风险接受；技术方案由 Main 负责，并在 material risk 存在时交给只读专业 Reviewer 认证。Reviewer 不创造用户权限，只使一份已有边界的用户委托满足实施条件。
+
+融合设计、证据边界、Context Engineering 约束、shadow rollout 和评估指标见：
+
+- `docs/2026-08-14-intent-expert-assurance-delegation-assessment.md`
+
+该设计同时修正此前 Brainstorming 的定位：受保护的是需求理解结果，不是 Brainstorming Skill。具体 Skill 只有在 A/B 证明能降低需求偏离且不造成明显流程税时才进入默认路径。
+
+本节不改变当前执行顺序：先完成 M05 ownership、D1 与既定 R3–R5 收敛，冻结 Minimal Harness baseline 后再进行无状态 P1 shadow 和 Plan Reviewer shadow；不修改 Starter Pack，不重新打开 GHB。

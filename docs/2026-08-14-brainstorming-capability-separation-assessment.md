@@ -8,6 +8,8 @@
 > - `docs/2026-08-14-harness-internal-convergence-assessment.md`
 > - `docs/2026-08-14-deletion-first-minimal-harness-assessment.md`
 
+> 后续用户决定：本文关于 Brainstorming capability “受保护/不参加删除实验”的结论已被取代。用户要求的是 Main 把需求理解清楚；Brainstorming 只是一项普通 Skill，必须用净收益证明是否进入默认路径。本文关于拆除 Gate、Trace、mandatory spec/plan lifecycle 的分析继续有效。
+
 ## 一、结论
 
 接受以下核心区分：
@@ -18,9 +20,9 @@ Brainstorming capability
 Brainstorming workflow state
 ```
 
-Brainstorming 解决的是实现前的人类意图、产品行为和长期设计选择。它具有独立失败模式，应该从默认删除集中保护出来。
+需求理解解决的是实现前的人类意图、产品行为和长期设计选择。这个产品结果具有独立失败模式，但 Brainstorming 只是候选实现，不应从默认删除集中获得特殊保护。
 
-但“保护 Brainstorming”保护的是能力和结果，不是当前 Superpowers 的全部执行合同。我们不接受以下三项原样进入 Minimal Harness：
+我们不接受以下三项原样进入 Minimal Harness：
 
 1. 所有 bounded 本地修改都必须再次获得实现批准；
 2. Architectural 必须写 spec、review spec、再进入 `writing-plans`；
@@ -28,7 +30,7 @@ Brainstorming 解决的是实现前的人类意图、产品行为和长期设计
 
 正式建议：
 
-> Minimal Harness 保留一个按重要决策歧义触发的 Intent-to-Design capability；默认在聊天中完成澄清、方案比较、推荐和人类产品决策。它不产生强制文件，不成为 Gate，不重复索取已经由用户请求授予的本地实现权限。
+> Minimal Harness 保留“需求必须被正确理解”的结果要求；Main 可原生完成，也可按需调用普通 Skill。任何 Skill 都不产生强制文件、不成为 Gate、不重复索取已经由用户请求授予的本地实现权限。
 
 Upstream `superpowers:brainstorming` 保留为显式 deep mode 候选，但不能在不修改其 Skill 合同的情况下声称已经拆掉 spec/`writing-plans` lifecycle。
 
@@ -139,21 +141,21 @@ Anthropic 的 agent engineering 指南把“需要额外信息或 judgment 时�
 
 | 第三方建议 | Disposition | 说明 |
 |---|---|---|
-| Brainstorming 是独立认知能力 | ACCEPT | 能防止“正确实现错误需求” |
-| Brainstorming 从默认删除集中保护 | ACCEPT | 保护能力，不冻结当前实现 |
+| Brainstorming 是独立认知能力 | REFRAME | 独立失败面属于 intent alignment；具体 Skill 是否提供独特净收益待测 |
+| Brainstorming 从默认删除集中保护 | SUPERSEDED | 用户明确要求其作为普通 Skill 参加净收益评估 |
 | 删除 Brainstorming Gate | ACCEPT | 移除 tier/state/trace/template/closeout 耦合 |
 | 保留 upstream Brainstorming Skill | PARTIAL | 可作为 explicit deep mode；不能假装其 Architectural lifecycle 已被拆除 |
 | Bounded 的全局 approval hard gate 保留 | REJECT-AS-BASE | 用户明确 build/fix 已授权范围内本地实现；只对未决产品/架构选择再次确认 |
 | Architectural 不强制 spec/writing-plans | ACCEPT | ADR/Design Note 只在长期价值明确时产生 |
 | writing-plans 退出默认流程 | ACCEPT | 可继续作为用户显式外部能力 |
 | Brainstorming 比 reviewer 地位更高 | REFRAME | 二者处理正交失败面，不建立总排序 |
-| D3 排除 Brainstorming | ACCEPT-WITH-REFRAME | 排除的是受保护能力；具体 Skill 实现仍需 D6 对照 |
+| D3 排除 Brainstorming | SUPERSEDED | 可与其他 capability Skill 分开测，但不享有免删除地位 |
 | 增加 `unique_capability` | ACCEPT | 还需补 `portability/dependency` 和 `decision_owner` |
 | 新增 D6 | ACCEPT | 定义 capability 与 lifecycle 的边界 |
 
-## 五、Protected Capability Contract
+## 五、Intent Alignment Outcome Contract
 
-### 5.1 被保护的能力
+### 5.1 必须保留的产品结果
 
 ```text
 Understand intent
@@ -165,7 +167,7 @@ Understand intent
 → summarize the approved outcome
 ```
 
-这组能力不能在减法实验中被整体删除。
+减法实验不能接受“需求理解明显变差”作为代价；但可以删除或替换任何不能证明净收益的具体 Skill。
 
 ### 5.2 不被保护的实现形式
 
@@ -363,7 +365,7 @@ upstream superpowers:brainstorming
 
 ### 9.4 保留标准
 
-受保护的是能力，所以 D6 不允许选择“所有变体都删除且不保留任何意图对齐措施”。
+受保护的是 intent-alignment outcome。D6 可以删除所有 Brainstorming 变体，只要 Main 原生 Requirement Recovery 在代表任务上维持或改善该结果。
 
 具体实现则必须满足：
 
@@ -391,7 +393,7 @@ D4  full / assist / none Hooks
 
 D5  Validator 分 Business / Release-Safety / Harness-CI
 
-D6  Brainstorming capability 与 Superpowers lifecycle 分离
+D6  Brainstorming Skill 净收益与 Superpowers lifecycle 分离
 ```
 
 D6 可与 D3 设计同步，但实验结果应独立记录，避免把“删除包装 Skill”和“保留认知 Skill”混为一个结论。

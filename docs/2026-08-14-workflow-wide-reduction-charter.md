@@ -12,20 +12,25 @@
 
 > R0 修订说明：本文第七节的 `M01–M20` 一级机制边界及第十节的执行顺序，已由
 > `docs/2026-08-14-r0-failure-mode-inventory-revision.md` 修订替代。本文其余关于
-> workflow-wide reduction、成本分层和 Brainstorming capability 边界的结论继续有效。
+> workflow-wide reduction 和成本分层结论继续有效；本文关于 Brainstorming 被特殊保护的表述已被用户后续决定取代：受保护的是 intent-alignment 结果，不是 Brainstorming Skill。
 
 ## 一、结论
 
 接受第三方专家这轮的主要修正，但本轮不再围绕 Brainstorming 单点展开。
 
-Brainstorming capability 已经是用户明确要求，后续固定为：
+用户明确要求的是 Main 把需求理解清楚，而不是固定保留 Brainstorming。后续固定为：
 
 ```text
+object = intent-alignment outcome
 retention_basis = user-required + unique-capability
-disposition = KEEP
+disposition = KEEP-INVARIANT
+
+object = Brainstorming / grilling Skill
+retention_basis = unproven
+disposition = ABLATE / OPTIONAL
 ```
 
-这里固定的是“意图理解、关键澄清、方案比较、设计形成和人类决定”这一能力，不固定 Superpowers provider、Gate、Trace、spec 或 `writing-plans` lifecycle。能力周围的流程外壳仍然参加减法实验。
+固定的是“需求被正确理解、真正的 owner decision 得到确认”这一结果。Brainstorming 只是可能实现该结果的一种普通 Skill；如果不能在 A/B 中降低需求偏离且控制流程税，就不进入默认路径。Superpowers provider、Gate、Trace、spec 和 `writing-plans` lifecycle 均不受保护。
 
 下一阶段的主目标是整个工作流收敛：
 
@@ -45,10 +50,10 @@ disposition = KEEP
 
 | 第三方建议 | Disposition | 我们的边界 |
 |---|---|---|
-| Brainstorming 不参加“能力是否删除”实验 | ACCEPT | 能力固定保留；provider 和 lifecycle 仍可替换、缩减或退出默认路径 |
+| Brainstorming 不参加“能力是否删除”实验 | SUPERSEDED | 用户后续明确要求把 Brainstorming 当普通 Skill；只保护 intent-alignment outcome |
 | 增加 `retention_basis` | ACCEPT | 允许多值；必须与实际保护对象绑定，不能用来保护整个文件族 |
 | Brainstorming 只消融外壳 | ACCEPT | 已在 D6 文档中固定，本轮不再把它当核心讨论轴 |
-| Workflow Skill 分三类 | ACCEPT | Protected Cognitive / Workflow Wrapper / Optional Execution |
+| Workflow Skill 分三类 | REFRAME | Capability / Workflow Wrapper / Optional Execution；没有因名称自动受保护的 Skill |
 | Validator 分 Business / Release / Harness-CI | ACCEPT-WITH-CORRECTION | 还要增加 optional capability 和 installer/upgrade；失去机制所有权的 Validator 应删除，不应全部搬进 CI |
 | 先机制、后文件 | ACCEPT | 一级清单决定语义，二级资产图负责完整删除和残留检查 |
 | D5 高优先级 | ACCEPT-WITH-SPLIT | 先做低风险 distribution split，机制退役后再删对应 validator/eval |
@@ -74,18 +79,18 @@ unproven
 例如：
 
 ```text
-object = intent-alignment capability
+object = intent-alignment outcome
 retention_basis = user-required + unique-capability
 ```
 
-不能写成：
+不能把该标签扩展成：
 
 ```text
-object = all Superpowers assets
+object = Brainstorming Skill or all Superpowers assets
 retention_basis = user-required
 ```
 
-用户要求 Brainstorming，不等于要求 Gate、Workflow Trace、spec pipeline 或外部 plugin provider。
+用户要求需求对齐，不等于要求 Brainstorming、Gate、Workflow Trace、spec pipeline 或外部 plugin provider。
 
 ### 3.2 `safety-invariant` 不能成为免检标签
 
@@ -295,7 +300,7 @@ RETIRE-CANDIDATE
 | ID | Mechanism | 当前激活/分发 | retention_basis | 初始 disposition | 说明 |
 |---|---|---|---|---|---|
 | M01 | User authority / action boundary | always-injected / base | safety-invariant | SIMPLIFY | 保留 review-only、external write、destructive、scope expansion 边界；从多个 Gate/表格压成少量规则 |
-| M02 | Intent alignment / Brainstorming capability | routed / external capability | user-required + unique-capability | KEEP-INVARIANT | 能力固定保留；provider、Gate、Trace、spec、plan lifecycle 不受保护 |
+| M02 | Intent alignment / requirement understanding | routed / Main native + optional capability | user-required + unique-capability | KEEP-INVARIANT | 固定需求对齐结果；Brainstorming/grilling 为 `unproven` 普通 Skill，provider、Gate、Trace、spec、plan lifecycle 均不受保护 |
 | M03 | Task route / scope brake | always-injected + routed / base | safety-invariant + unproven | SIMPLIFY | 保留 fast/complex 和不静默扩 scope；删除 G01/G04 作为持久流程对象的必要性待实验 |
 | M04 | Active task state / cross-session recovery | complex / base | unique-capability + unproven | ABLATE | D1 比较三文件与短 `TASK.md`；不先换 JSON/Kernel |
 | M05 | Requirements / behavior / acceptance contract | routed / base | unique-capability | SIMPLIFY | 保留目标、验收和关键负向边界；删除大表格/trace 耦合；P1 仅 shadow |
@@ -436,7 +441,7 @@ task_plan + findings + progress
 
 - Gate 不再作为业务 Runtime 编号对象；
 - 四个 workflow wrapper Skill 逐个消融；
-- Brainstorming capability 保留，lifecycle 外壳退出；
+- intent-alignment 结果保留；Brainstorming/grilling 按净收益决定是否默认使用，lifecycle 外壳退出；
 - `writing-plans`、mandatory spec/plan 等退出默认链路；
 - 只保留最小 invariant 和独特能力。
 
@@ -539,4 +544,4 @@ no-trigger overhead              接近 0
 
 ## 十四、一句话方案
 
-> Brainstorming 作为用户要求的认知能力固定保留，但下一阶段的主题是整个工作流减重：先按机制而不是文件盘点，用 `retention_basis` 保护真实产品能力和安全 invariant；随后先把 Harness 自研 CI、release 和低频能力从业务 Base 分发面分离，再逐组消融三文件、Gate、wrapper Skill、Superpowers lifecycle、full Hooks 和其专属 Validator/Eval；失去机制所有权的资产直接退役，不建设 Kernel，不增加 Agent，不触碰 GHB。
+> 用户要求的是需求对齐结果，不是某个 Brainstorming Skill：下一阶段继续围绕整个工作流减重，用 `retention_basis` 保护真实产品结果和安全 invariant；Brainstorming/grilling 与其他 Skill 一样靠 A/B 证明净收益。随后再逐组消融三文件、Gate、wrapper Skill、Superpowers lifecycle、full Hooks 和其专属 Validator/Eval；失去机制所有权的资产直接退役，不建设 Kernel，不增加 Runtime，不触碰 GHB。
