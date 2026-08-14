@@ -90,4 +90,4 @@ These are explicit or routed installed capabilities today. They may later become
 
 ## Follow-on boundary
 
-The C02 pass is recorded in [`c02-assurance-ownership.md`](c02-assurance-ownership.md). It enumerates assurance assets one row per validator and eval case, separates execution/contract/routing/documentation/oracle/self-referential edges, and segments `verify-workflow-smoke.sh` by responsibility instead of treating the monolith as one retention unit. It authorizes no deletion; each oracle must still be traced to its last surviving product contract.
+The closed C02 first pass is recorded in [`c02-assurance-ownership.md`](c02-assurance-ownership.md). It enumerates assurance assets one row per validator and eval case, separates execution/contract/routing/documentation/oracle/self-referential edges, and segments `verify-workflow-smoke.sh` by responsibility instead of treating the monolith as one retention unit. It authorizes no deletion. R1-A may legitimately conclude `no material safe change`; each remaining oracle must still be traced to its last surviving product contract.

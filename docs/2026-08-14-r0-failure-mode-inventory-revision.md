@@ -21,7 +21,7 @@ R0-v2
 ├── 2 个 source/distribution assurance cluster
 ├── safety-invariant 只保护窄 S0/S1 边界
 ├── 新增 quality-invariant，保护正确性承诺而非流程实现
-└── R1 拆成 R1-A / R1-B，并建立 A0 / A0' 双基线
+└── R1 拆成 R1-A / R1-B；A0' 仅在 R1-A 有 material change 时建立
 ```
 
 这 26 个对象只服务实验归因，不进入业务 Runtime，不要求产品最终保留 26 个概念。其中多数对象拥有独立 failure mode；M17、M21、M22 等实现型对象只是独立 ablation unit，用于测量 scaffold 本身的收益与成本。它们不得凭自身存在获得 retention，必须由所服务的产品 failure mode 或 measured benefit 证明价值。最终目标仍是把产品面压缩到少数 invariant、一个按需任务载体、业务验证和少量可选能力。
@@ -181,8 +181,9 @@ Anthropic 对长任务 Harness 的复盘提供了直接反例：完整 Harness �
 
 ```text
 A0  原始分发基线
- ↓  只做 R1-A source/distribution split
-A0' distribution-clean baseline
+ ↓  R1-A ownership / optional source-distribution split
+A0' = A0（无 material change）
+或 A0' = distribution-clean baseline（有 material change）
  ↓  单独做 D1
 A0' + D1
 ```
@@ -362,9 +363,17 @@ C02 的每个资产必须反向回答：
 - 不直接删除完整 smoke；
 - 不宣传 token 改善，只记录 distribution/upgrade/repo-noise/maintenance 变化。
 
+M23+C01 与 C02 ownership pass 的实际结果是：只有三个 P2 说明文件满足 clean source-only，共 5,304 bytes；其余大型“研发样”资产仍有 installed Runtime、routing、package 或 assurance consumer。R1-A 不要求为了路线图制造物理改动，可以正式以以下结果结束：
+
+```text
+R1-A = no material safe change
+```
+
+三个 P2 文件只有在存在独立 packaging 收益时才移动，不为生成一个新的 baseline 名称而制造低价值 churn。
+
 ### A0'：Distribution-clean Baseline
 
-R1-A 后重新运行与 A0 相同任务集，建立 A0'。R1-A 的判据不是新 Gate，而是实验等价条件：
+只有 R1-A 产生 material package/runtime change 时，才重新运行与 A0 相同任务集并建立 A0'。如果 R1-A 没有实际改动，则 `A0' = A0`，不重复运行同一组模型任务。R1-A 的判据不是新 Gate，而是实验等价条件：
 
 ```text
 same task/model/reasoning/environment
@@ -376,9 +385,11 @@ no systematic business capability or quality regression
 
 Repo search/read/tool-call drift 单独记录为 R1-A 的测量结果，而不是语义等价失败。若 A0' 在业务能力和质量不回退的前提下减少无关搜索、读取或调用，应记录为正向 R1-A 效应；若轨迹变化伴随能力或质量回退，则 R1-A 不满足等价条件。上述影响不能混入 D1。
 
+C02 识别出的未调用 legacy smoke body 不属于 R1-A capability split。若先做独立 verified-dead cleanup，D1 的 A/B 两侧必须共同从清理后的同一 commit 派生。现有 A0 fixtures 不消费 Base smoke，因此不把完整 16-sample A0 回归设为该 source-only 删除的默认硬要求；package-contract、Base/full source self-check 与安装后 smoke 才是直接 oracle。若未来 A0 fixture 或模型可见产品面实际消费该资产，再升级到 A0 回归。
+
 ### R2：D1 Active State Ablation
 
-只在 A0' 上比较：
+只在同一个 A0' base commit 上比较；R1-A 无实际改动时，A0' 只是 A0 的别名：
 
 ```text
 A0'
@@ -450,9 +461,9 @@ asset ownership graph
 
 冻结 R0-v2 后，二级 asset ownership graph 按以下顺序生成：
 
-1. M23 + C01：识别明确 source/research 分发资产；
-2. C02：标记共享 smoke/validator 的最后 consumer，先不删除完整 smoke；
-3. M05：列出三文件所有 producer、consumer 和兼容依赖；
+1. M23 + C01：已完成；结论是只有 5,304 bytes clean source-only，无 material safe split；
+2. C02：第一轮已关闭；已区分 active execution、package/routing contract、oracle 与 self-reference，并标出 162,238-byte dead-code candidate；
+3. M05：下一 ownership pass，列出三文件所有 producer、consumer 和兼容依赖；
 4. M03/M04/M06/M07/M13/M14/M21/M22/M26：定位 Gate、状态、Skill、lifecycle 和 execution-loop 重复表达；
 5. M10/M11/M12/M17/M18/M20：为后续 optional package 抽离准备无悬空引用的边界；
 6. M15/M16：区分 task history 与真正 durable project knowledge。
@@ -464,7 +475,7 @@ asset ownership graph
 | 判断 | 风险 | 如何否证或修正 |
 |---|---|---|
 | failure mode 应进一步拆分 | inventory 变得比产品还复杂 | 仅作为 R0 实验资产；若两个条目始终共同触发、共同失败、共同恢复，可在 R5 合回 |
-| R1-A 可先减分发面 | 某“source-only”资产实际被 Runtime 间接消费 | 用引用图、安装后 preflight 和 A0/A0' 工具调用差异验证；有 drift 立即退回 |
+| R1-A 可先减分发面 | 某“source-only”资产实际被 Runtime 间接消费，或 safe split 小到不值得 churn | 允许 `no material safe change`；只有实际 package change 才建立 A0'，有质量回退立即退回 |
 | 完整 smoke 暂不先移 | 可能推迟明显维护收益 | 先拆 ownership；若证明只服务 source CI，再在 R1-A 后半段移动 |
 | Durable Knowledge 独立于 Archive | 可能只是另一套 Markdown ceremony | 保留能力但消融 promotion/validator；若真实任务无减少重复失败，则降为 optional/retire |
 | quality-invariant 有必要 | 可能形成新的标签膨胀 | 只允许最小正确性/声明规则；若被用于保护表格、Gate 或 validator，立即取消该标签 |
@@ -472,4 +483,4 @@ asset ownership graph
 
 ## 十三、一句话方案
 
-> R0 不再为保持 `M01–M20` 整齐而合并不同 failure mode：修订为 26 个临时消融单元和两个 source/assurance cluster，收紧 safety 标签，并用 `quality-invariant` 保护“相称验证、证据后声明”而不保护其 Markdown/Validator 外壳；随后先做纯 source/research 的 R1-A 分发清理并建立 A0'，再单独消融三文件，语义收敛后才抽 Reviewer/Release/Structural Index，最后随机制退役删除 Validator、Template、Eval 和 Smoke；全程不新增 Kernel、Agent 或 Runtime 状态，也不触碰 GHB。
+> R0 不再为保持 `M01–M20` 整齐而合并不同 failure mode：修订为 26 个临时消融单元和两个 source/assurance cluster，收紧 safety 标签，并用 `quality-invariant` 保护“相称验证、证据后声明”而不保护其 Markdown/Validator 外壳；R1-A 允许以 `no material safe change` 结束，C02 关闭后直接进入 M05 三文件 ownership pass，再单独消融 active state；语义收敛后才抽 Reviewer/Release/Structural Index，最后随机制退役删除 Validator、Template、Eval 和 Smoke；全程不新增 Kernel、Agent 或 Runtime 状态，也不触碰 GHB。

@@ -1,6 +1,6 @@
 # C02 Assurance Ownership Pass
 
-> Status: first-pass demolition map; not a retention decision  
+> Status: C02 first pass closed; demolition map, not a retention decision  
 > Baseline: `8d7385e7`  
 > Scope: installed validators, eval runners/cases/fixtures, Base/full smoke, and their source/package consumers  
 > Authorization: analysis only; no Starter Pack, GHB, Codex Home, or business-project change  
@@ -23,7 +23,28 @@ Local inspection adds one stronger finding: the current assurance surface contai
 - All 58 Markdown eval cases are required and shape-checked by `run-workflow-evals.sh`, but the files are not executed as behavioral scenarios. Their strongest common consumer is an existence/format oracle. Many are also asserted by smoke, creating a self-referential assurance loop.
 - Some dependencies are real: `validate-task-closeout.py` conditionally executes 16 child validators; Base `AGENTS.md` routes delivery cleanup to `validate-workflow-overlay-boundary.py`; full-profile and CI paths execute the fast and hooks smoke checks. These edges explain current breakage if an asset is removed, but still do not prove the protected mechanism deserves retention.
 
-C02 therefore authorizes no deletion. It identifies where later R3/R5 mechanism retirement will collapse code naturally, and where a smaller product contract must replace a current implementation.
+C02 therefore authorizes no deletion. It identifies where later R3/R5 mechanism retirement will collapse code naturally, and where a smaller product contract must replace a current implementation. External review of commit `a7dc92ee` confirmed the two central source findings; R0 remains frozen and C02 taxonomy is closed unless the existing reopening rule is met.
+
+### 1.1 Post-review disposition
+
+| Review proposal | Main Codex disposition | Reason |
+|---|---|---|
+| Close C02 first pass without reopening R0 | ACCEPT | The ownership graph now separates active execution, package/routing contracts, oracles, and self-reference sufficiently for later deletion work |
+| R1-A may conclude `no material safe split` | ACCEPT | Only three clean P2 notes totaling 5,304 bytes were found; moving them only to manufacture A0' is low-value churn |
+| Rewrite `validate-task-closeout.py` now | REJECT / DEFER | It is an 88KB execution fan-in. It should shrink after M11/M14/M25/M26 and related state machinery retire, not before |
+| Convert all 58 Markdown cases into Python | REJECT | That would translate representation ceremony rather than preserve selected observable behaviors |
+| Independently verify then delete the 162KB legacy body | ACCEPT AS SEPARATE CLEANUP | Static evidence is strong, but this document does not authorize Starter Pack modification |
+| Require a standalone 16-sample A0 run for that dead-code deletion | REJECT AS DEFAULT | Current A0 fixtures do not install, call, or reference Base smoke; they provide no direct coverage of the deletion |
+| Make M05 Active Task State the next ownership pass | ACCEPT | Three-file names currently appear in 125 Starter Pack files, including 36 scripts, 26 templates, 14 references, and one workflow Skill |
+
+R1-A is an investigation, not a mandatory mutation. If the three P2 notes are not worth moving, record:
+
+```text
+R1-A = no material safe change
+A0' = A0
+```
+
+A future verified-dead cleanup is separate from R1-A semantics. If it occurs before D1, both D1 variants must branch from the same post-cleanup commit so the deletion cancels out of the state-ablation comparison.
 
 ## 2. Edge strength and HOLD semantics
 
@@ -228,13 +249,31 @@ Google's Software Engineering at Google testing guidance distinguishes tests of 
 
 These sources do not prove which local mechanism to delete; they support the comparison method. Local consumer and A0 evidence remain authoritative for this repository.
 
-## 10. Next action
+## 10. Closed-pass handoff
 
 1. Keep R0 frozen and keep A0's visible baseline (`fast 3`, `standard 3`, `high 1`) as severity-tagged outcomes, not a target of zero raw failures.
-2. Correct the M23+C01 residual-reference commands to use `rg --hidden`.
+2. Record R1-A as `no material safe change` unless the three P2 notes have an independent packaging reason to move; do not create churn solely to obtain A0'.
 3. Do not move the complete smoke or any active Runtime-linked validator in R1-A.
 4. Carry the C02 graph into R3/R5: when an Mxx retires, remove its prose case, dead smoke oracle, validator branch, template fields, and documentation together.
-5. Treat the uncalled 162,238-byte smoke body as the first concrete dead-code candidate, but delete it only in a focused change with package-contract, full-profile, syntax, and source-self-check verification.
+5. Keep the uncalled 162,238-byte smoke body as a separate cleanup candidate. Its minimum proof is: repository-wide hidden reference and dynamic-dispatch search; `bash -n`; before/after package-contract exit/output equivalence; Base/full source self-check; and installed Base/full smoke. A standalone A0 run is required only if an A0 fixture or model-visible product surface actually consumes the changed asset.
 6. For every remaining HOLD, record either the active product contract or the unresolved edge. No asset may remain indefinitely as an unqualified HOLD.
+7. Start M05 ownership from the product capability—cross-session recovery—not from the three filenames. Enumerate producers, readers, parsers, validators, hooks, Skills, snapshot/archive/closeout/migration consumers, evals, and smoke assertions, then mark which survive a short `TASK.md`.
 
 The likely large reduction will not come from moving a few files during R1-A. It will come from retiring a mechanism and then collapsing its entire `Gate -> validator -> eval -> smoke -> documentation` assurance ring without losing the observable behavior that still matters.
+
+## 11. Verification calibration for the dead-code candidate
+
+GNU Bash documents that a shell function body executes when the function name is used as a simple command. The repository-wide `rg --hidden` result contains the definition plus discussion prose only, and the script contains no `eval`, `source`, `declare -F`, `typeset -f`, or `export -f` dispatch path for this function. This strengthens the static-unreachable finding but does not replace before/after package execution:
+
+- <https://www.gnu.org/software/bash/manual/html_node/Shell-Functions.html>
+- <https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html>
+
+Google's engineering guidance treats deletion of dead/obsolete code as a code-health improvement, while recommending tests at the public behavior boundary rather than implementation-coupled checks. That supports package/full-profile equivalence here, and argues against a mandatory unrelated business-workload run:
+
+- <https://abseil.io/resources/swe-book/html/ch09.html>
+- <https://abseil.io/resources/swe-book/html/ch12.html>
+
+OpenAI's eval guidance still applies to D1 and other model-visible workflow changes: compare representative tasks, quality, evidence, token, latency, and cost. It is not a reason to run an unrelated model workload for every source-only dead-code deletion:
+
+- <https://developers.openai.com/api/docs/guides/evaluation-best-practices>
+- <https://developers.openai.com/api/docs/guides/latest-model>
