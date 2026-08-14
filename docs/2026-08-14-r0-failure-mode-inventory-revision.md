@@ -92,6 +92,8 @@ Installer Write Safety != Active-state Migration
 
 这些对象不是为了保存“某次任务发生过什么”，而是为了让后续任务避免重复进入已验证的坏路径。它们不能与 `.agents/tasks/` 历史归档一起删除，但其 promotion 表格、validator 和 lifecycle 是否必要仍需消融。
 
+M16 保留的是结论型知识：稳定项目事实、可复现的 known-bad path、长期约束、已验证 workaround 与仍有效的架构决定。临时任务状态、原始代码 diff、整段执行历史和未经证据支持的猜测不得借 Durable Knowledge 跨任务存活；这一边界先作为消融判据，不新增 promotion schema。
+
 ### 3.3 Execution Loop Governance 确实存在且此前无 owner
 
 仓库实际包含：
@@ -405,7 +407,7 @@ A0' + (task_plan + findings + progress → short TASK.md)
 
 D1 的 `short TASK.md` 候选应遵守：
 
-1. **单一模型可见表示**：同一 Goal、Scope、Decision、Acceptance 或 Current State 不在多个活动文件、摘要和预览中重复维护；`TASK.md` 是当前任务 handoff 的唯一默认模型可见表示。
+1. **单一模型可见表示**：同一 Goal、Scope、Decision、Acceptance 或 Current State 不在同一步骤的多个活动文件、摘要和预览中重复维护；`TASK.md` 是当前任务 handoff 的唯一默认模型可见表示。源码、测试和长期文档作为不同事实来源可以继续存在，未被加载的磁盘副本属于 maintenance/distribution tax，不自动算作 context tax；活动上下文中的薄引用不算第二份事实表示。
 2. **精确证据外置**：长测试输出、工具结果和运行产物留在 `.agent-state/runs/`、Git、源码或测试系统中；`TASK.md` 只记录一个有界结论和可精确解析的路径/标识，不复制原始日志。
 3. **目标和下一步固定**：跨会话恢复必须能直接回答“要完成什么、现在在哪里、下一步是什么”，而不要求重放 Workflow Trace。
 4. **失败路径按需保留**：只有能避免重复调查或重复失败的 abandoned path 才进入 `TASK.md`，并记录失败原因；普通过程历史不持久化。
@@ -416,13 +418,13 @@ D1 的 `short TASK.md` 候选应遵守：
 ```text
 Goal / original intent
 Scope / non-goals
-Key decisions / assumptions
+Key decisions / task-relevant facts / assumptions
 Current state / next action
 Acceptance / verification
 
 Optional when present:
 blockers
-material failed/abandoned paths
+material tried/rejected paths + reason
 evidence/artifact pointers
 ```
 
@@ -439,19 +441,22 @@ evidence/artifact pointers
 这些机制服务于文章中的企业级委托执行场景，会重新引入本轮正在消除的 Kernel、Runtime 和治理递归。OpenAI 与 Anthropic 的公开工程实践支持“小而高信号的上下文、渐进披露、长链路压缩和代表性任务评估”，但并不要求项目自建上述 Runtime：
 
 - <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents>
+- <https://www.anthropic.com/engineering/writing-tools-for-agents>
 - <https://openai.com/index/equip-responses-api-computer-environment/>
 - <https://openai.com/index/unrolling-the-codex-agent-loop/>
 - <https://developers.openai.com/api/docs/guides/latest-model>
 
-D1 除既有质量、token、耗时指标外，增加以下**离线实验观测**，不新增 Runtime Gate：
+D1 除既有质量、token、耗时指标外，增加以下**离线 context-quality proxies**，不新增 Runtime Gate：
 
-- 活动状态的模型可见 bytes 与读写次数；
+- 实际加载的 workflow instruction/state bytes，以及 workflow 与业务/源码读取次数和 bytes；
+- 大型 tool output 的原始规模、实际返回模型的有界规模，以及是否外置为 artifact/path；
 - 同一事实在活动状态中的重复表示数量；
+- 重复读取、无关 workflow read，以及当前实际暴露的 Skill/capability descriptor 数量；
 - 跨会话恢复是否正确命中 Goal、Current、Next 与 Acceptance；
 - 是否重复调查已有结论或重新走入已记录失败路径；
 - evidence/artifact pointer 是否可解析并指向真实证据。
 
-文章声称的 `60%+` token 改善属于作者自报结果，缺少与本项目同口径的方法和样本，不能作为 D1 的收益预测或保留阈值。
+不合成单一 `Context Efficiency Score`：平台内部完整 prompt、native compaction 和语义相关性并不能从仓库侧精确观测，用一个比值会产生伪精确。文章的 `70/20/10` context 构成、`60%+` token 改善和 `30+` 步稳定性均是作者在其系统中的自报结果，缺少与本项目同口径的方法和样本，不能作为 D1 的收益预测或保留阈值。
 
 ### R3：D2 + D3 + D6 Semantic Simplification
 
@@ -459,6 +464,8 @@ D1 除既有质量、token、耗时指标外，增加以下**离线实验观测*
 - wrapper Skills 逐个消融；
 - Brainstorming capability 保留，Superpowers lifecycle 外壳退出；
 - `writing-plans`、mandatory spec/plan/worktree 默认联动退出；
+- 保留真正 capability Skill 的 progressive disclosure，删除 `Skill -> Gate -> workflow reference -> validator` 的纯 wrapper chain；
+- Base 只暴露默认任务所需的最小 action surface；先消融固定描述符和无效路由，不建设动态 Tool Router 或 Capability Runtime；
 - 只保留最小 authority、quality 和 intent-alignment 规则。
 
 ### R3.5：R1-B Optional Capability Extraction
@@ -491,12 +498,17 @@ Base 已是 none，不重复宣称收益。
 
 - 删除其专属 validator、template、appendix、fixture 和 smoke oracle；
 - 将完整 smoke 拆成仍必要的 package/install preflight 与 source assurance，或随合同删除；
+- 适合代码精确判断的事实继续交给最窄 deterministic producer/check（例如 test exit、Git diff/hash、文件存在性、secret/installer safety）；需求理解、架构取舍和代码质量等语义问题不伪装成确定性表格校验；
+- 机制半衰期使用现有 A0/A0' transcript、CI/validator 输出、静态可达性、真实 incident/finding 和 no-trigger cost 评估，不为统计 trigger rate 新增常驻遥测、数据库或 Runtime；
+- 低 trigger rate 只构成消融证据，不自动判死。窄 safety invariant 还必须同时看失败严重度、可替代措施和无触发成本；
 - C02 只验证仍存在的产品合同；
 - 不建设统一 validator-engine。
 
 ### R6：P1 Requirement Recovery Shadow
 
 继续保持无状态：不增加 Gate、Validator、Agent 或 Requirement Contract 字段，只比较 targeted recovery prompt 是否降低需求遗漏、错误 assumption 和无效询问。
+
+文章提出的“可逆性 × 影响面”只登记为未来 Approval/Critic 设计输入；当前不实现 ApprovalGateway、阈值审批、事后追认或新的授权状态机。
 
 ## 十、R1-A 等价条件不是新的治理对象
 

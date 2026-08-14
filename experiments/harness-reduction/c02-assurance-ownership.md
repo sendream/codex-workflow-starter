@@ -265,10 +265,18 @@ If the same fact is maintained as full output, summary, preview, trace row, ledg
 Anthropic's context-engineering guidance likewise recommends the smallest high-signal token set and progressive disclosure, while OpenAI describes compaction as preserving high-value state and discarding extraneous history in long-running loops. These support the information-shape test, not a new local compaction service:
 
 - <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents>
+- <https://www.anthropic.com/engineering/writing-tools-for-agents>
 - <https://openai.com/index/equip-responses-api-computer-environment/>
 - <https://openai.com/index/unrolling-the-codex-agent-loop/>
 
 This is analysis-only guidance. It adds no ownership column, Runtime schema, parser, validator, DataBus, event ledger, or state source.
+
+Two measurement cautions apply:
+
+- `one fact, one active representation` concerns what is simultaneously model-visible. A canonical source plus a thin pointer is not duplication, and a file that merely exists on disk is maintenance/distribution evidence until a task actually loads it.
+- mechanism trigger rate is retirement evidence, not a sufficient decision rule. Existing transcripts, CI/validator output, static reachability, accepted findings/incidents, and no-trigger cost should be used before adding telemetry. A low-frequency, low-cost safety control may still be retained when its protected failure is severe and no narrower substitute exists.
+
+Accordingly, D1 records a vector of observable proxies—loaded workflow/state bytes, repo/workflow reads, bounded versus raw tool output, duplicate active representations, repeated reads, recovery quality, and exposed capability descriptors—rather than a synthetic `Context Efficiency Score` whose semantic numerator and complete platform prompt are not directly observable.
 
 ## 10. Closed-pass handoff
 
