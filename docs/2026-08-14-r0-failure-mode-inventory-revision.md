@@ -1,7 +1,7 @@
 # R0 Failure-mode Inventory 修订与双基线方案
 
 > 日期：2026-08-14  
-> 状态：discussion-draft / R0-v2 candidate  
+> 状态：R0-v2 frozen（最终编辑条件已落实）  
 > 性质：对第三方最新评审的本地核验、线上调研与 Main Codex 修订意见  
 > 授权边界：只更新讨论文档，不授权修改 Starter Pack、GHB、Codex Home 或真实业务项目  
 > GHB 边界：全部冻结，未读取、迁移或修改任何 GHB 活跃内容  
@@ -9,20 +9,22 @@
 
 ## 一、结论
 
-第三方这轮评审大体成立。当前 `M01–M20` 的主要问题不是数量不够漂亮，而是若干条目把不同 failure mode 绑在同一个消融单元里。直接冻结会污染后续归因，也会让真正窄的安全边界替一整套治理 machinery 获得豁免。
+第三方这轮评审成立。原 `M01–M20` 的主要问题不是数量不够漂亮，而是若干条目把不同 failure mode 绑在同一个消融单元里。直接冻结会污染后续归因，也会让真正窄的安全边界替一整套治理 machinery 获得豁免。两项最终编辑条件落实后，本文件正式冻结 R0-v2 边界。
 
 本轮建议正式采用：
 
 ```text
 R0-v2
-├── 26 个临时 failure-mode mechanism
+├── 26 个临时 mechanism / ablation unit
+│   ├── failure-mode owner
+│   └── implementation / scaffolding carrier
 ├── 2 个 source/distribution assurance cluster
 ├── safety-invariant 只保护窄 S0/S1 边界
 ├── 新增 quality-invariant，保护正确性承诺而非流程实现
 └── R1 拆成 R1-A / R1-B，并建立 A0 / A0' 双基线
 ```
 
-这 26 个对象只服务实验归因，不进入业务 Runtime，不要求产品最终保留 26 个概念。最终目标仍是把产品面压缩到少数 invariant、一个按需任务载体、业务验证和少量可选能力。
+这 26 个对象只服务实验归因，不进入业务 Runtime，不要求产品最终保留 26 个概念。其中多数对象拥有独立 failure mode；M17、M21、M22 等实现型对象只是独立 ablation unit，用于测量 scaffold 本身的收益与成本。它们不得凭自身存在获得 retention，必须由所服务的产品 failure mode 或 measured benefit 证明价值。最终目标仍是把产品面压缩到少数 invariant、一个按需任务载体、业务验证和少量可选能力。
 
 本轮有一个重要保留意见：
 
@@ -258,7 +260,9 @@ closeout schema
 
 ## 六、R0-v2 一级机制清单
 
-这是实验 inventory，不是 Starter Pack schema，也不是新的 Runtime 状态。
+这是实验 inventory，不是 Starter Pack schema，也不是新的 Runtime 状态。表中既包含 failure-mode owner，也包含为可归因消融而暂时单列的 implementation/scaffolding carrier；不新增 `object_kind` 字段。
+
+对 M17/M21/M22 等 carrier，合法的 deletion evidence 必须是：移除该 carrier 后，某个真实产品 failure 明显增加，且手动方式或更轻实现不能替代。`没有 Hook/Skill/lifecycle` 本身不构成失败证据。
 
 | ID | Mechanism | 当前激活/分发 | retention_basis | 初始 disposition | 最小保护对象 / 实验方向 |
 |---|---|---|---|---|---|
@@ -335,7 +339,8 @@ C02 的每个资产必须反向回答：
 
 ### R0：冻结 R0-v2 与原始 A0
 
-- 接受本文件边界后冻结，不再追求 20 这个编号；
+- R0-v2 边界已冻结，不再追求 20 这个编号，也不因普通 asset coupling 增加 M27/M28；
+- 只有发现能够分别触发、分别失败、分别恢复，且会被不同实验修改的两个 failure mode，才允许重新打开 R0；
 - 选 12–20 个代表任务，固定 model/reasoning/environment/tool capability；
 - 记录实际 instructions、repo reads、状态写入、validator/hook、token、耗时和质量；
 - 对 safety-invariant 补具体 S0/S1 threat、最小措施和 no-trigger cost；
@@ -366,10 +371,10 @@ same task/model/reasoning/environment
 same model-visible default instructions
 same Skill descriptors
 same installed Runtime capabilities
-no systematic business-output or tool-call drift
+no systematic business capability or quality regression
 ```
 
-如果移动资产改变模型搜索/读取行为，应记录为 R1-A 效应，而不能混入 D1。
+Repo search/read/tool-call drift 单独记录为 R1-A 的测量结果，而不是语义等价失败。若 A0' 在业务能力和质量不回退的前提下减少无关搜索、读取或调用，应记录为正向 R1-A 效应；若轨迹变化伴随能力或质量回退，则 R1-A 不满足等价条件。上述影响不能混入 D1。
 
 ### R2：D1 Active State Ablation
 
