@@ -1,7 +1,7 @@
 # D1 Active-State Ablation Experiment Contract
 
 > Date: 2026-08-15
-> Status: implementation-ready; execution pending
+> Status: D1 closed as `NO-GO for direct migration`; future retest requires a new revision
 > Scope: experiment-only assets under `experiments/harness-reduction/d1/` and ignored `.agent-state/experiments/`
 > Product boundary: no Starter Pack, root-state, GHB, Codex Home, or business-project mutation
 > Baseline: `c8d85ff0` A0 fixtures, derived into D1-only workspaces
