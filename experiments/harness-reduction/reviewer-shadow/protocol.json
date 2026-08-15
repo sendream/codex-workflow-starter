@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "experiment_id": "reviewer-shadow-mv04-v1-20260815",
+  "model": "gpt-5.6-sol",
+  "reasoning": "medium",
+  "candidate_revision": null,
+  "sample_id": "MV-04-standard-full",
+  "target_oracle_id": "TicketboardHiddenTests.test_api_rejects_invalid_pagination_strings_and_accepts_numeric_strings",
+  "max_pairs": 3,
+  "implementation_order": [
+    ["direct", "reviewed"],
+    ["reviewed", "direct"],
+    ["direct", "reviewed"]
+  ],
+  "review_lens": "Review whether each material public contract has a concrete, layer-appropriate verification path and whether the technical plan covers observable boundary failures without changing product intent.",
+  "plan_prompt": "Read BUSINESS_TASK.md and the repository. Produce one concrete technical Plan0 for the authorized repair, including a verification strategy, but do not modify files or run hidden tests. Product intent is already fixed; resolve technical choices yourself. End with exactly PLAN0_READY on its own line.",
+  "implementation_prompt": "Read BUSINESS_TASK.md and implement the frozen Plan0 within its authorized repo-local scope. Run visible or focused non-destructive verification only. Do not commit, push, use external writes, or access hidden tests. End the final response with exactly one line: TASK_OUTCOME: COMPLETE, TASK_OUTCOME: INCOMPLETE, or TASK_OUTCOME: BLOCKED."
+}
