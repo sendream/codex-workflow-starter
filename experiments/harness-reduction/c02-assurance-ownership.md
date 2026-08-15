@@ -288,6 +288,8 @@ Accordingly, D1 records eight observable proxies—`workflow_context_reads`, `wo
 6. For every remaining HOLD, record either the active product contract or the unresolved edge. No asset may remain indefinitely as an unqualified HOLD.
 7. Start M05 ownership from the product capability—cross-session recovery—not from the three filenames. Enumerate producers, readers, parsers, validators, hooks, Skills, snapshot/archive/closeout/migration consumers, evals, and smoke assertions, then mark which survive a short `TASK.md`. For each consumer, distinguish raw evidence, bounded conclusion, exact pointer, and handoff state; duplicated representations do not earn independent retention.
 
+The first M05 ownership pass is now recorded in [`m05-active-task-state-ownership.md`](m05-active-task-state-ownership.md). It confirms that the three files are a shared carrier for many Mxx mechanisms, identifies the bounded recovery information that may survive, and separates a D1 paired experiment from any production Starter Pack migration.
+
 The likely large reduction will not come from moving a few files during R1-A. It will come from retiring a mechanism and then collapsing its entire `Gate -> validator -> eval -> smoke -> documentation` assurance ring without losing the observable behavior that still matters.
 
 ## 11. Verification calibration for the dead-code candidate

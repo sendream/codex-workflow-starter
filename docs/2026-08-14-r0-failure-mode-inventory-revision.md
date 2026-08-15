@@ -558,12 +558,14 @@ asset ownership graph
 
 1. M23 + C01：已完成；结论是只有 5,304 bytes clean source-only，无 material safe split；
 2. C02：第一轮已关闭；已区分 active execution、package/routing contract、oracle 与 self-reference，并标出 162,238-byte dead-code candidate；
-3. M05：下一 ownership pass，列出三文件所有 producer、consumer 和兼容依赖；
+3. M05：第一轮 ownership pass 已完成，见 `experiments/harness-reduction/m05-active-task-state-ownership.md`；三文件当前是多个机制的共享 carrier，不是单一不可拆产品合同；
 4. M03/M04/M06/M07/M13/M14/M21/M22/M26：定位 Gate、状态、Skill、lifecycle 和 execution-loop 重复表达；
 5. M10/M11/M12/M17/M18/M20：为后续 optional package 抽离准备无悬空引用的边界；
 6. M15/M16：区分 task history 与真正 durable project knowledge。
 
-二级图完成前，不修改 Starter Pack。
+M05 同时确认，冻结 A0 中的 fixture `TASK.md` 是不可修改的业务需求输入，不是 D1 活动状态载体；`A0-11` 也刻意保持表示无关。因此 D1 必须使用独立的实验 carrier overlay 与少量恢复补充样本，不修改冻结 A0 manifest，也不让旧三文件 validator 充当表示实验的 outcome oracle。
+
+二级图完成前，不修改 Starter Pack。M05 完成只授权进入 D1 paired experiment contract，不授权直接迁移产品 Runtime。
 
 ## 十二、主要风险与否证方式
 
