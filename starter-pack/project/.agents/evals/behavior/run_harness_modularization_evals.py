@@ -168,6 +168,15 @@ class MinimalVerificationContractTests(unittest.TestCase):
         self.assertNotIn("G23_", agents)
         self.assertNotIn("Minimal VERIFY Gate", agents)
 
+    def test_contract_evidence_is_sensitive_at_the_owning_boundary(self) -> None:
+        verification = (
+            PROJECT_ROOT / ".agents/references/workflow/verification-evidence.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("契约责任边界", verification)
+        self.assertIn("下游", verification)
+        self.assertIn("受控 stub / fake", verification)
+        self.assertIn("目标行为缺失时失败", verification)
+
 
 class ContextModuleContractTests(unittest.TestCase):
     MODULES = (
