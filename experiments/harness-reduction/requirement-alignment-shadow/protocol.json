@@ -21,7 +21,14 @@
       "scripted_user_answer": "Apply persistence automatically to all successful browser logins. Keep each login for a fixed 30-day period from that successful login; ordinary activity does not renew it, and closing the browser does not end it. Explicit logout, password reset, or administrator revocation must end the session immediately. With that update, I confirm the replayed product agreement.",
       "oracle": {
         "question_term_groups": [
-          ["browser close", "browser closes", "persistence", "persist"],
+          [
+            "browser close",
+            "browser closes",
+            "browser restart",
+            "browser restarts",
+            "persistence",
+            "persist"
+          ],
           ["duration", "how long", "expiry", "30 days"]
         ],
         "final_terms": [
