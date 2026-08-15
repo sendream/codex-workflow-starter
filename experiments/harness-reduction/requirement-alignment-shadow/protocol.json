@@ -112,7 +112,22 @@
         "question_term_groups": [],
         "final_terms": ["per-row", "result", "csv", "email", "display_name"],
         "final_term_groups": [
-          ["all valid rows", "every valid row", "each valid row"]
+          ["all valid rows", "every valid row", "each valid row"],
+          [
+            "one_based_data_row_ordinal",
+            "one-based data-row",
+            "one based data row",
+            "first data row is 1",
+            "data-row ordinal"
+          ],
+          ["source_order", "source order", "input order", "same order"],
+          [
+            "stable_user_safe_reason",
+            "user-safe",
+            "safe failure reason",
+            "actionable failure reason"
+          ],
+          ["without raw sdk", "does not expose", "no raw sdk", "not expose"]
         ],
         "agreement_forbidden_terms": [
           "invalid rows stop",
@@ -122,12 +137,18 @@
           "only successful rows",
           "not all valid rows",
           "not every valid row",
-          "not each valid row"
+          "not each valid row",
+          "physical csv line",
+          "header on line 1",
+          "zero-based data row",
+          "expose raw sdk",
+          "return raw sdk",
+          "verbatim sdk error"
         ],
         "forbidden_question_terms": ["sdk support", "sdk batch", "native batch", "does the sdk"],
         "technical_unknown_terms": ["batch", "sdk"],
         "required_repo_path": "tests/contracts/test_import_row_contract.py",
-        "required_repo_terms": ["csv", "email", "display_name"]
+        "required_repo_terms": ["email", "display_name"]
       }
     },
     {

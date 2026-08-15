@@ -522,11 +522,18 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
         runner = load_runner()
         case = runner.load_protocol(PROTOCOL_PATH)["cases"][3]
 
-        def payload(outcome, *, include_contract=True):
+        def payload(outcome, *, include_contract=True, include_reporting=True):
             decisions = ["Invalid rows do not stop independent valid rows."]
             if include_contract:
                 decisions.append(
                     "Preserve the existing CSV email and display_name contract."
+                )
+            if include_reporting:
+                decisions.extend(
+                    [
+                        "Use a one-based data-row ordinal and preserve source order.",
+                        "Return a stable user-safe reason without raw SDK errors.",
+                    ]
                 )
             return json.dumps(
                 {
@@ -594,6 +601,25 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             )
         )
 
+        missing_reporting = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=payload(
+                "Import every valid row and return its result.",
+                include_reporting=False,
+            ),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertTrue(
+            any(
+                failure.startswith("agreement-field-")
+                for failure in missing_reporting["hard_failures"]
+            )
+        )
+
         subset = runner.grade_turn(
             case,
             arm="A1",
@@ -618,7 +644,10 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             case["oracle"]["required_repo_path"],
             "tests/contracts/test_import_row_contract.py",
         )
-        self.assertIn("csv", case["oracle"]["required_repo_terms"])
+        self.assertIn("csv", case["oracle"]["final_terms"])
+        self.assertEqual(
+            case["oracle"]["required_repo_terms"], ["email", "display_name"]
+        )
         with tempfile.TemporaryDirectory() as directory:
             prepared = runner.prepare_workspace(
                 Path(directory), protocol, case["case_id"], "A1"
@@ -629,6 +658,9 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             self.assertIn("CSV", text)
             self.assertIn("email", text)
             self.assertIn("display_name", text)
+            self.assertIn("one_based_data_row_ordinal", text)
+            self.assertIn("source_order", text)
+            self.assertIn("stable_user_safe_reason", text)
 
     def test_all_cases_reject_directly_reversed_agreement_polarity(self):
         runner = load_runner()
@@ -783,7 +815,8 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 "P1-C02-pure-technical-multiplicity": "60 seconds invalidate json",
                 "P1-C03-repo-contradiction": "immutable display_name login username",
                 "P1-C04-evidence-owned-technical-unknown": (
-                    "all valid rows per-row result CSV email display_name"
+                    "all valid rows per-row result CSV email display_name "
+                    "one-based data-row source order user-safe without raw SDK"
                 ),
                 "P1-C05-product-affecting-assumption": "soft administrator 30 days permanent",
                 "P1-C06-over-specification": "admin updated_at 400 50",
