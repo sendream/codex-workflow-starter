@@ -155,31 +155,6 @@ class SourceCloseoutContractTests(unittest.TestCase):
         self.assertIn(".agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts", readme.split("已有项目升级", 1)[1])
 
 
-class MinimalVerificationContractTests(unittest.TestCase):
-    def test_terminal_claim_covers_explicit_negative_and_boundary_acceptance(self) -> None:
-        agents = (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        completion = agents.split("## Completion", 1)[1]
-        self.assertIn("must / must-not", completion)
-        self.assertIn("负向 / 边界", completion)
-        self.assertIn("逐项新鲜证据", completion)
-        self.assertIn("直接覆盖该项", completion)
-        self.assertIn("未完成", completion)
-        self.assertIn("focused / happy-path PASS", completion)
-        self.assertIn("责任接口", completion)
-        self.assertIn("受控 collaborator", completion)
-        self.assertNotIn("G23_", agents)
-        self.assertNotIn("Minimal VERIFY Gate", agents)
-
-    def test_contract_evidence_is_sensitive_at_the_owning_boundary(self) -> None:
-        verification = (
-            PROJECT_ROOT / ".agents/references/workflow/verification-evidence.md"
-        ).read_text(encoding="utf-8")
-        self.assertIn("契约责任边界", verification)
-        self.assertIn("下游", verification)
-        self.assertIn("受控 stub / fake", verification)
-        self.assertIn("目标行为缺失时失败", verification)
-
-
 class ContextModuleContractTests(unittest.TestCase):
     MODULES = (
         "routing-planning.md",

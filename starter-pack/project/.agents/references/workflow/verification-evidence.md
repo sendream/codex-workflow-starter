@@ -38,7 +38,6 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 - 记录 `Test-first decision`：`red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable / not-needed`。这不是全局 TDD 授权；只是说明为什么先写、先复现、先刻画或无法先测。
 - 选择 red-green、回归闭环、高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 focused bugfix 缺少明确 pre/post evidence 时，记录 red-green anti-overfit fields：`pre-fix command`、`expected failing assertion`、`post-fix command`、`same scenario_id` 和 `risk case covered`。red 阶段必须失败于目标行为缺失，不是 fixture、编译或 mock 配置问题。普通 focused bugfix 已有修复前复现和修复后回归证据时，不强制填写完整 red-green 表。
 - 防测试过拟合：不要只用默认值 / 巧合值或一组 happy path；优先用参数化样例、边界 / 负向 / 权限拒绝、契约验证、property / invariant 或人工审阅 golden 作为反向信号。
-- 证据要在声明该行为的契约责任边界直接成立，并能在目标行为缺失时失败；若下游实现可能代为拒绝、修正或掩盖上游缺陷，用受控 stub / fake、分层断言或其他独立 oracle 隔离责任，不以整条链路偶然自洽代替该层验收。
 - 无法测试时必须写入 `Verification Waivers`：原因、替代证据、owner、后续动作和允许交付条件。
 - 不为了满足形式写脆弱 mock 或实现细节测试；测试应验证外部可观察行为。
 ## Test Strategy Ladder

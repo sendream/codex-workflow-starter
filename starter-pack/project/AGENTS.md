@@ -67,6 +67,5 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 ## Completion
 
 - 选择比例合适的 `not-needed / micro-local-check / local-checklist / enhanced-review`，详见 G19；`enhanced-review` 不授权任何写入。
-- 终局声明前重读用户请求或已确认的 Requirement Alignment。显式 must / must-not、负向 / 边界行为、权限和范围约束默认都是 material acceptance，必须有逐项新鲜证据并直接覆盖该项；跨层负向 / 边界契约必须直接验证责任接口，使用受控 collaborator 时它不得代行被测责任。任一项未验证或已知失败时报告未完成和缺口，不得把 focused / happy-path PASS 扩成全任务 PASS。
 - 交付前确认范围、Negative Constraints、证据、waiver、剩余风险和下一步一致；G21 触发时使用 `validate-task-closeout.py`，不要手工建立第二份状态或证据账本。
 - 输出只写改了什么、为什么、验证与剩余风险。真实业务项目只有在其中实际运行过命令时才可声称已验证。
