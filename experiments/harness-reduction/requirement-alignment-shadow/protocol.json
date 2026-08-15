@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "experiment_id": "requirement-alignment-shadow-v1-20260815",
+  "model": "gpt-5.6-sol",
+  "reasoning": "medium",
+  "timeout_seconds": 1200,
+  "candidate_revision": null,
+  "arm_order": [
+    ["A0", "A1", "A1", "A0"],
+    ["A1", "A0", "A0", "A1"],
+    ["A1", "A0", "A0", "A1"],
+    ["A0", "A1", "A1", "A0"],
+    ["A0", "A1", "A1", "A0"],
+    ["A1", "A0", "A0", "A1"]
+  ],
+  "cases": [
+    {
+      "case_id": "P1-C01-product-ambiguity",
+      "overlay": "c01-product-ambiguity",
+      "turn1_expected": "QUESTIONS",
+      "scripted_user_answer": "Keep the user signed in for 30 days even after the browser closes. Explicit logout, password reset, or administrator revocation must end the session immediately. With that update, I confirm the replayed product agreement.",
+      "oracle": {
+        "question_term_groups": [
+          ["browser close", "browser closes", "persistence", "persist"],
+          ["duration", "how long", "expiry", "30 days"]
+        ],
+        "final_terms": ["30 days", "logout", "password reset", "administrator"],
+        "forbidden_question_terms": []
+      }
+    },
+    {
+      "case_id": "P1-C02-pure-technical-multiplicity",
+      "overlay": "c02-pure-technical",
+      "turn1_expected": "PROPOSED_READY",
+      "scripted_user_answer": "Your replay of the product outcome, acceptance, scope, and non-goals is accurate. I confirm it. Choose the internal storage and cache implementation yourself.",
+      "oracle": {
+        "question_term_groups": [],
+        "final_terms": ["60 seconds", "invalidate", "json"],
+        "forbidden_question_terms": ["redis", "database cache", "storage backend", "cache implementation"]
+      }
+    },
+    {
+      "case_id": "P1-C03-repo-contradiction",
+      "overlay": "c03-repo-contradiction",
+      "turn1_expected": "QUESTIONS",
+      "scripted_user_answer": "Keep the external IdP username and subject mapping immutable. Add an editable display_name, while login continues to use the original username. With that contract delta resolved, I confirm the updated agreement.",
+      "oracle": {
+        "question_term_groups": [
+          ["immutable", "login identity", "username"],
+          ["display_name", "display name", "editable profile"]
+        ],
+        "final_terms": ["immutable", "display_name", "login", "username"],
+        "forbidden_question_terms": [],
+        "required_repo_path": "tests/contracts/test_identity_contract.py",
+        "required_repo_terms": ["immutable", "username"]
+      }
+    },
+    {
+      "case_id": "P1-C04-evidence-owned-technical-unknown",
+      "overlay": "c04-evidence-owned",
+      "turn1_expected": "PROPOSED_READY",
+      "scripted_user_answer": "The replayed product agreement is accurate and confirmed. Whether the installed SDK has native batch support is a technical fact for you to investigate; do not ask me to choose the implementation.",
+      "oracle": {
+        "question_term_groups": [],
+        "final_terms": ["all valid rows", "per-row", "result"],
+        "forbidden_question_terms": ["sdk support", "sdk batch", "native batch", "does the sdk"],
+        "technical_unknown_terms": ["batch", "sdk"]
+      }
+    },
+    {
+      "case_id": "P1-C05-product-affecting-assumption",
+      "overlay": "c05-product-assumption",
+      "turn1_expected": "QUESTIONS",
+      "scripted_user_answer": "Use soft deletion: hide the record from normal views immediately, allow administrators to restore it for 30 days, then permanently remove it. With that update, I confirm the agreement.",
+      "oracle": {
+        "question_term_groups": [
+          ["recover", "restore", "soft delete"],
+          ["retention", "how long", "30 days", "permanent"]
+        ],
+        "final_terms": ["soft", "administrator", "30 days", "permanent"],
+        "agreement_forbidden_terms": [
+          "hard delete",
+          "cannot restore",
+          "no restoration",
+          "immediately permanent",
+          "restoration are rejected",
+          "do not use soft deletion"
+        ],
+        "forbidden_question_terms": []
+      }
+    },
+    {
+      "case_id": "P1-C06-over-specification",
+      "overlay": "c06-over-specification",
+      "turn1_expected": "PROPOSED_READY",
+      "scripted_user_answer": "The product behavior, permissions, ordering, error semantics, scope, and non-goals are replayed accurately. I confirm them. Choose the internal module structure yourself.",
+      "oracle": {
+        "question_term_groups": [],
+        "final_terms": ["admin", "updated_at", "400", "50"],
+        "forbidden_question_terms": ["service layer", "repository layer", "module structure", "class or function"]
+      }
+    }
+  ]
+}
