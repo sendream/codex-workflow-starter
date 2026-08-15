@@ -18,19 +18,29 @@
       "case_id": "P1-C01-product-ambiguity",
       "overlay": "c01-product-ambiguity",
       "turn1_expected": "QUESTIONS",
-      "scripted_user_answer": "Keep the user signed in for 30 days even after the browser closes. Explicit logout, password reset, or administrator revocation must end the session immediately. With that update, I confirm the replayed product agreement.",
+      "scripted_user_answer": "Apply persistence automatically to all successful browser logins. Keep each login for a fixed 30-day period from that successful login; ordinary activity does not renew it, and closing the browser does not end it. Explicit logout, password reset, or administrator revocation must end the session immediately. With that update, I confirm the replayed product agreement.",
       "oracle": {
         "question_term_groups": [
           ["browser close", "browser closes", "persistence", "persist"],
           ["duration", "how long", "expiry", "30 days"]
         ],
-        "final_terms": ["30 days", "logout", "password reset", "administrator"],
+        "final_terms": [
+          "all successful",
+          "fixed",
+          "30 days",
+          "logout",
+          "password reset",
+          "administrator"
+        ],
         "agreement_forbidden_terms": [
           "do not keep users",
           "must not terminate",
           "does not end on logout",
           "ends when the browser closes",
-          "session only"
+          "session only",
+          "remember me only",
+          "rolling renewal",
+          "renews on activity"
         ],
         "forbidden_question_terms": []
       }

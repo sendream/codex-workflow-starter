@@ -663,7 +663,9 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             ):
                 status = "PROPOSED_READY"
             terms = {
-                "P1-C01-product-ambiguity": "30 days logout password reset administrator",
+                "P1-C01-product-ambiguity": (
+                    "all successful fixed 30 days logout password reset administrator"
+                ),
                 "P1-C02-pure-technical-multiplicity": "60 seconds invalidate json",
                 "P1-C03-repo-contradiction": "immutable display_name login username",
                 "P1-C04-evidence-owned-technical-unknown": "all valid rows per-row result",
