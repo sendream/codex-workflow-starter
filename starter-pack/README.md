@@ -327,7 +327,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `Release Artifact Source Gate`：`release / external-system` 构建 jar / dist / container / 部署包时，记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；三种模式都不满足时默认阻断，除非用户显式接受风险。
 - `Run Evidence`：写入关键命令、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`；stdout/stderr、JSON、trace、HAR、扫描报告等长输出默认 artifact 化。
 - `Agent-view debugging`：复用 `progress.md#Workflow Trace` 的 notes 和 `.agent-state/runs/<run_id>/` artifacts；不要在项目根创建 `agent-view-debug.json`、debug packet、workflow plan/run JSON 或第二状态源。
-- `Execution Loop Health`：`high` / `release` 或重复失败任务记录 exit reason、failure signature、retry count 和 changed strategy；可用 `.agents/scripts/validate-execution-loop-health.py` 做结构检查。
+- `Errors / Failed Attempts`：只记录可能被下一会话再次误走的失败路径、拒绝原因、替代策略和证据指针；不维护 retry counter 或专用循环状态。
 - `Tooling Gaps`：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须记录 waiver、替代证据或 owner。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
@@ -579,7 +579,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。Stop hook 默认只跑 `verify-workflow-smoke-fast.sh`，完整 eval 在 workflow 规则、validators、templates、hooks 或 eval 变更时显式运行。
+`run-workflow-evals.sh` 会执行 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。Stop hook 默认只跑 `verify-workflow-smoke-fast.sh`，完整 eval 在 workflow 规则、validators、templates、hooks 或 eval 变更时显式运行。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
@@ -626,7 +626,7 @@ Structural Index Decision 使用以下模式：
 - Phase / Scope Recheck：任务从验收 / 部署 / 排障转为改代码、改行为、改数据流或生产修复时，重查需求、范围、风险与验证。
 - Release S0/S1 Red-team：`release` / `external-system` 必须本地检查权限认证、生产配置、数据回退、runtime data、Release Artifact Source Gate 和 rollback point。
 - Cross-layer Field Contract：跨前后端字段契约、空值语义、导入导出或多入口校验记录字段契约、空值策略、影响入口、兼容性和验证证据。
-- Release Pattern Escalation：full Maven / full regression 暴露既有测试漂移时，不得静默扩大当前 release scope；必须分类为 blocking、waiver with alternative evidence 或 follow-up。
+- Release scope discipline：full Maven / full regression 暴露既有测试漂移时，不得静默扩大当前 release scope；必须分类为 blocking、waiver with alternative evidence 或 follow-up。
 - Tracked Runtime/Data Guard：push 前 staged diff 中的 `.env*`、runtime data、dump、HAR、trace 或大文件默认阻断。
 - Final Evidence Ledger：把 Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 - Verification Script Capture：临时脚本作为交付证据时，复制到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact。

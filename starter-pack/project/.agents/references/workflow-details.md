@@ -66,16 +66,7 @@ Canonical owner: [`workflow/verification-evidence.md`](workflow/verification-evi
 ## Defect Management
 Canonical owner: [`workflow/lifecycle-recovery.md`](workflow/lifecycle-recovery.md)
 
-## Failure Loop Guard
-Canonical owner: [`workflow/lifecycle-recovery.md`](workflow/lifecycle-recovery.md)
-
-## Execution Loop Health
-Canonical owner: [`workflow/lifecycle-recovery.md`](workflow/lifecycle-recovery.md)
-
-## Bounded Next-Step Loop
-Canonical owner: [`workflow/lifecycle-recovery.md`](workflow/lifecycle-recovery.md)
-
-## Pattern Escalation Gate
+## Failed / Rejected Paths
 Canonical owner: [`workflow/lifecycle-recovery.md`](workflow/lifecycle-recovery.md)
 
 ## Dependency / Browser Patch Gate

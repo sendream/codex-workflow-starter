@@ -326,6 +326,35 @@ class ContextModuleContractTests(unittest.TestCase):
             self.assertNotIn(retired_marker, active_text)
         self.assertFalse((PROJECT_ROOT / ".agents/evals/case-13-brainstorming-design-gate.md").exists())
 
+    def test_retry_memory_does_not_create_execution_loop_governance(self) -> None:
+        retired_assets = (
+            PROJECT_ROOT / ".agents/scripts/validate-execution-loop-health.py",
+            PROJECT_ROOT / ".agents/templates/appendices/progress.bounded-next-step-appendix.md",
+            PROJECT_ROOT / ".agents/evals/case-44-execution-loop-health.md",
+        )
+        for path in retired_assets:
+            self.assertFalse(path.exists(), path)
+
+        active_paths = (
+            PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py",
+            PROJECT_ROOT / ".agents/references/workflow/lifecycle-recovery.md",
+            PROJECT_ROOT / ".agents/templates/progress.md",
+        )
+        active_text = "\n".join(path.read_text(encoding="utf-8") for path in active_paths)
+        for retired_marker in (
+            "Bounded Next-Step Loop",
+            "Execution Loop Health",
+            "Failure Loop Guard",
+            "Pattern Escalation Gate",
+            "--bounded-next-step-only",
+        ):
+            self.assertNotIn(retired_marker, active_text)
+
+        closeout = (PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py").read_text(encoding="utf-8")
+        findings_core = (PROJECT_ROOT / ".agents/templates/findings.core.md").read_text(encoding="utf-8")
+        self.assertIn("validate_next_action_quality", closeout)
+        self.assertIn("Errors / Failed Attempts", findings_core)
+
     def test_standard_complex_phase_reports_stage_and_forecast_statuses(self) -> None:
         for phase in ("planning", "validation", "review", "closeout"):
             with self.subTest(phase=phase):
@@ -569,7 +598,7 @@ class ContextModuleContractTests(unittest.TestCase):
             match = re.search(r"workflow/([a-z-]+\.md)", owner_line)
             self.assertIsNotNone(match, line)
             mappings.append((line, match.group(1)))
-        self.assertGreaterEqual(len(mappings), 50)
+        self.assertGreaterEqual(len(mappings), 49)
         for heading, owner in mappings:
             owner_text = (PROJECT_ROOT / ".agents/references/workflow" / owner).read_text(encoding="utf-8")
             self.assertIn(heading, owner_text, f"{heading} missing from {owner}")

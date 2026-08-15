@@ -117,26 +117,6 @@ VAGUE_NEXT_ACTION_PATTERNS = (
     r"^\s*(?:继续|继续推进|继续优化|下一步|后续处理|待处理|待办|稍后修复)\s*$",
     r"^\s*(?:继续|后续|下一步).{0,12}$",
 )
-LOOP_ALLOWED_MODES = {"off", "not-needed", "not_needed", "single-next-action", "single_next_action", "guided-loop", "guided_loop"}
-LOOP_ACTIVE_MODES = {"single-next-action", "single_next_action", "guided-loop", "guided_loop"}
-LOOP_ALLOWED_AUTHORITIES = {
-    "user-approved-current-task",
-    "user_approved_current_task",
-    "explicit-user",
-    "explicit_user",
-    "task-authorized",
-    "task_authorized",
-    "session-authorized",
-    "session_authorized",
-}
-LOOP_STOP_SIGNAL_RE = re.compile(
-    r"(stop|ask|human|blocker|blocked|fail|failure|scope|evidence|release|deploy|push|db|database|external|"
-    r"停止|询问|人工|阻断|失败|范围|证据|发布|部署|数据库|外部)",
-    re.IGNORECASE,
-)
-LOOP_ACTION_SEPARATOR_RE = re.compile(r"[;；、]|(?:\s+/\s+)")
-
-
 def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -188,79 +168,6 @@ def validate_next_action_quality(progress_text: str) -> list[str]:
         if re.search(pattern, raw, re.IGNORECASE):
             return ["Next Action is too vague for strict closeout; write one executable next step, verification, or stop condition"]
     return []
-
-
-def validate_bounded_next_step_loop(progress_text: str) -> dict[str, Any]:
-    rows = extract_table(progress_text, "## Bounded Next-Step Loop")
-    if not rows:
-        return {"status": "pass", "mode": "not-present", "errors": [], "warnings": []}
-
-    values: dict[str, str] = {}
-    for row in rows:
-        key = normalize_key(row.get("item", "") or row.get("field", "") or row.get("key", ""))
-        value = clean(row.get("value", ""))
-        if key:
-            values[key] = value
-
-    mode = clean(values.get("mode", "")).lower().replace(" ", "-")
-    errors: list[str] = []
-    warnings: list[str] = []
-    if not mode or "待填写" in mode or mode in {"missing", "pending", "required", "optional", "unknown"}:
-        errors.append("Bounded Next-Step Loop mode is required when the section exists")
-        mode = "<missing>"
-    elif mode not in LOOP_ALLOWED_MODES:
-        errors.append(f"Bounded Next-Step Loop mode is invalid: {mode}")
-
-    if mode not in LOOP_ACTIVE_MODES:
-        return {"status": "pass" if not errors else "fail", "mode": mode, "errors": errors, "warnings": warnings}
-
-    authority = clean(values.get("authority", ""))
-    normalized_authority = authority.lower().replace(" ", "-")
-    if normalized_authority not in LOOP_ALLOWED_AUTHORITIES:
-        errors.append("active Bounded Next-Step Loop requires authority=user-approved-current-task / explicit-user / task-authorized / session-authorized")
-    if "codex" in normalized_authority or "self" in normalized_authority or "auto" in normalized_authority:
-        errors.append("active Bounded Next-Step Loop cannot be self-authorized by Codex")
-
-    allowed_next_actions = clean(values.get("allowed_next_actions", ""))
-    if is_placeholder(allowed_next_actions) or is_not_needed_like(allowed_next_actions):
-        errors.append("active Bounded Next-Step Loop requires concrete allowed_next_actions")
-    else:
-        action_count = len([part for part in LOOP_ACTION_SEPARATOR_RE.split(allowed_next_actions) if clean(part)])
-        if action_count > 3:
-            errors.append("active Bounded Next-Step Loop allowed_next_actions must contain at most 3 bounded actions")
-        for pattern in VAGUE_NEXT_ACTION_PATTERNS:
-            if re.search(pattern, allowed_next_actions, re.IGNORECASE):
-                errors.append("active Bounded Next-Step Loop allowed_next_actions is too vague")
-                break
-
-    verification = clean(values.get("verification", ""))
-    if is_placeholder(verification) or is_not_needed_like(verification):
-        errors.append("active Bounded Next-Step Loop requires verification evidence target")
-
-    stop_conditions = clean(values.get("stop_conditions", ""))
-    if is_placeholder(stop_conditions) or is_not_needed_like(stop_conditions):
-        errors.append("active Bounded Next-Step Loop requires stop_conditions")
-    elif not LOOP_STOP_SIGNAL_RE.search(stop_conditions):
-        errors.append("active Bounded Next-Step Loop stop_conditions must include a concrete stop/ask/failure/scope/evidence/external-write signal")
-
-    max_iterations_value = clean(values.get("max_iterations", ""))
-    try:
-        max_iterations = int(max_iterations_value)
-    except ValueError:
-        errors.append("active Bounded Next-Step Loop requires numeric max_iterations")
-        max_iterations = -1
-    if mode in {"single-next-action", "single_next_action"} and max_iterations != 1:
-        errors.append("single-next-action mode must set max_iterations=1")
-    if mode in {"guided-loop", "guided_loop"} and not (1 <= max_iterations <= 3):
-        errors.append("guided-loop mode must set max_iterations between 1 and 3")
-
-    prohibited_actions = clean(values.get("prohibited_actions", ""))
-    if prohibited_actions and not is_placeholder(prohibited_actions):
-        lowered = prohibited_actions.lower()
-        if not any(token in lowered for token in ("deploy", "push", "db", "database", "external", "发布", "部署", "数据库", "外部")):
-            warnings.append("Bounded Next-Step Loop prohibited_actions should name release/deploy/push/db/external-write boundaries when relevant")
-
-    return {"status": "pass" if not errors else "fail", "mode": mode, "errors": errors, "warnings": warnings}
 
 
 def valid_run_id(value: str) -> bool:
@@ -1649,18 +1556,12 @@ def validate(
     checks["next_action_quality"] = {"status": "pass" if not next_action_errors else "fail", "errors": next_action_errors}
     errors.extend(next_action_errors)
 
-    bounded_loop = validate_bounded_next_step_loop(progress_text)
-    checks["bounded_next_step_loop"] = bounded_loop
-    errors.extend(bounded_loop["errors"])
-    warnings.extend(bounded_loop["warnings"])
-
     scripts = scripts_dir(root)
     base = [sys.executable]
     common = ["--root", str(root), "--task-plan", str(task_plan_path), "--progress", str(progress_path), "--strict-trigger", "--format", "json"]
     validators: list[tuple[str, list[str]]] = [
         ("traceability", base + [str(scripts / "validate-traceability.py"), *common]),
         ("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]),
-        ("execution_loop_health", base + [str(scripts / "validate-execution-loop-health.py"), *common]),
         (
             "evidence_waivers",
             base
@@ -1936,16 +1837,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--require-archive", action="store_true", help="Require at least one --archive and validate it strictly.")
     parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
     parser.add_argument(
-        "--bounded-next-step-only",
-        action="store_true",
-        help="Run only the existing Bounded Next-Step Loop contract check from progress.md; does not run closeout bundle.",
-    )
-    parser.add_argument(
-        "--require-active",
-        action="store_true",
-        help="With --bounded-next-step-only, fail when the Bounded Next-Step Loop section is absent or mode is off/not-needed.",
-    )
-    parser.add_argument(
         "--include-post-commit-closeout",
         action="store_true",
         help="Also run validate-post-commit-closeout.py. By default this also runs when lifecycle/workflow trace indicates submitted, archived, push_gate, commit, push, or post_commit_closeout activity.",
@@ -1982,43 +1873,18 @@ def main(argv: list[str]) -> int:
         findings = root / findings
     archives = [Path(item) for item in args.archive]
 
-    if args.bounded_next_step_only:
-        if not progress.is_file():
-            payload = {
-                "status": "fail",
-                "errors": [f"progress not found: {progress}"],
-                "warnings": [],
-                "checks": {},
-                "strict_required": False,
-            }
-        else:
-            progress_text = read_text(progress)
-            check = validate_bounded_next_step_loop(progress_text)
-            errors = list(check.get("errors", []))
-            warnings = list(check.get("warnings", []))
-            if args.require_active and check.get("mode") not in LOOP_ACTIVE_MODES:
-                errors.append("Bounded Next-Step Loop active mode is required for this check")
-            payload = {
-                "status": "pass" if not errors else "fail",
-                "errors": errors,
-                "warnings": warnings,
-                "checks": {"bounded_next_step_loop": {**check, "errors": errors, "warnings": warnings}},
-                "strict_required": False,
-                "bounded_next_step_only": True,
-            }
-    else:
-        payload = validate(
-            root=root,
-            task_plan_path=task_plan,
-            progress_path=progress,
-            findings_path=findings,
-            strict_trigger=args.strict_trigger,
-            require_existing_artifacts=args.require_existing_artifacts,
-            archives=archives,
-            require_archive=args.require_archive,
-            check_template=args.check_template,
-            include_post_commit_closeout=args.include_post_commit_closeout,
-        )
+    payload = validate(
+        root=root,
+        task_plan_path=task_plan,
+        progress_path=progress,
+        findings_path=findings,
+        strict_trigger=args.strict_trigger,
+        require_existing_artifacts=args.require_existing_artifacts,
+        archives=archives,
+        require_archive=args.require_archive,
+        check_template=args.check_template,
+        include_post_commit_closeout=args.include_post_commit_closeout,
+    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

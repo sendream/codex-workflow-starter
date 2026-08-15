@@ -4341,12 +4341,6 @@ def run_manifest_fixture(root: Path, kind: str) -> None:
     write(run_dir / "manifest.json", json.dumps(manifest))
 
 
-def add_bounded_next_step_loop(root: Path, body: str) -> None:
-    progress_text = (root / "progress.md").read_text(encoding="utf-8")
-    progress_text = progress_text.replace("## Workflow Trace", body.rstrip() + "\n\n## Workflow Trace", 1)
-    write(root / "progress.md", progress_text)
-
-
 def closeout_fixture(root: Path, kind: str) -> None:
     run_dir = root / ".agent-state" / "runs" / "r1"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -4464,16 +4458,6 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
 |---|---|---|---|---|---|---|---|---|
 | app | app | . | . | verified | clean | not-needed | .agent-state/runs/r1/manifest.json | fixture root is a temporary non-git project root |
-
-## Execution Loop Health
-| item | value |
-|---|---|
-| exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | not-needed |
-| blocker | none |
 
 {ledger}
 
@@ -4638,10 +4622,6 @@ def closeout_fixture(root: Path, kind: str) -> None:
         )
         write(root / "progress.md", progress_text)
         return
-    if kind == "missing-execution-loop-health":
-        progress_text = (root / "progress.md").read_text(encoding="utf-8")
-        progress_text = re.sub(r"(?ms)^## Execution Loop Health\n.*?(?=^## Final Evidence Ledger)", "", progress_text)
-        write(root / "progress.md", progress_text)
     if kind == "vague-next-action":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
         progress_text = progress_text.replace(
@@ -4649,81 +4629,6 @@ def closeout_fixture(root: Path, kind: str) -> None:
             "- Next Action: 继续优化",
         )
         write(root / "progress.md", progress_text)
-    if kind == "guided-loop-valid":
-        add_bounded_next_step_loop(
-            root,
-            """## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | guided-loop |
-| authority | user-approved-current-task |
-| allowed_next_actions | fix validator fixture; run behavior eval |
-| verification | run-workflow-evals.sh focused closeout cases |
-| stop_conditions | stop if validation fails; ask user if scope expands or release/deploy/push/DB/external-write is needed |
-| max_iterations | 2 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
-""",
-        )
-    if kind == "guided-loop-off":
-        add_bounded_next_step_loop(
-            root,
-            """## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | off |
-| authority | not-needed |
-| allowed_next_actions | not-needed |
-| verification | not-needed |
-| stop_conditions | not-needed |
-| max_iterations | 0 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
-""",
-        )
-    if kind == "guided-loop-missing-stop":
-        add_bounded_next_step_loop(
-            root,
-            """## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | guided-loop |
-| authority | user-approved-current-task |
-| allowed_next_actions | fix validator fixture |
-| verification | run-workflow-evals.sh focused closeout cases |
-| stop_conditions | pending |
-| max_iterations | 2 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
-""",
-        )
-    if kind == "guided-loop-too-many-iterations":
-        add_bounded_next_step_loop(
-            root,
-            """## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | guided-loop |
-| authority | user-approved-current-task |
-| allowed_next_actions | fix validator fixture |
-| verification | run-workflow-evals.sh focused closeout cases |
-| stop_conditions | stop if validation fails or scope expands |
-| max_iterations | 5 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
-""",
-        )
-    if kind == "guided-loop-self-authorized":
-        add_bounded_next_step_loop(
-            root,
-            """## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | single-next-action |
-| authority | codex-self-authorized |
-| allowed_next_actions | run closeout validator |
-| verification | validate-task-closeout.py |
-| stop_conditions | stop if validation fails |
-| max_iterations | 1 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
-""",
-        )
     if kind == "typed-non-run-run-id":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
         progress_text += """
@@ -4735,7 +4640,7 @@ def closeout_fixture(root: Path, kind: str) -> None:
         write(root / "progress.md", progress_text)
     if kind == "missing-source-roots":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
-        progress_text = re.sub(r"(?ms)^## Source Roots / Repos Touched\n.*?(?=^## Execution Loop Health)", "", progress_text)
+        progress_text = re.sub(r"(?ms)^## Source Roots / Repos Touched\n.*?(?=^## Final Evidence Ledger)", "", progress_text)
         write(root / "progress.md", progress_text)
     write(
         root / "findings.md",
@@ -5639,75 +5544,6 @@ Field-weighted archive with no body-only keyword dependency.
         )
     write(archive / "raw.md", "raw-only-token should not be searched\n")
     write(archive / "raw-source-ref.md", "raw-source-ref-only-token should not be searched through source_refs\n")
-
-
-def execution_loop_fixture(root: Path, valid: bool) -> None:
-    changed_strategy = "yes" if valid else "no"
-    blocker = "none" if valid else "待填写"
-    write(
-        root / "task_plan.md",
-        """# Task Plan
-
-## Risk Tier
-- Tier：high
-- Impact Scope：external-system
-""",
-    )
-    write(
-        root / "progress.md",
-        f"""# Progress
-
-## Execution Loop Health
-| item | value |
-|---|---|
-| exit_reason | retry-limit |
-| failed_command_or_tool | command:ssh-upload |
-| failure_signature | error_hash:abc123 |
-| retry_count | 2 |
-| changed_strategy | {changed_strategy} |
-| blocker | {blocker} |
-
-## Failure Loop Guard
-| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
-|---|---|---|---|---|---|
-| WSL SSH upload hangs | 2 | .agent-state/runs/r1/ssh.txt | change-approach | checked | recorded |
-""",
-    )
-
-
-def execution_loop_keyword_false_positive_fixture(root: Path) -> None:
-    write(
-        root / "task_plan.md",
-        """# Task Plan
-
-## Risk Tier
-- Tier: This is not release work.
-- Impact Scope: external-system changes require extra review.
-""",
-    )
-    write(root / "progress.md", "# Progress\n\n## Validation\nnot-needed\n")
-
-
-def execution_loop_structured_routing_missing_fixture(root: Path) -> None:
-    write(
-        root / "task_plan.md",
-        """# Task Plan
-
-## Workflow Routing
-- Risk Tier: high
-- Impact Scope: external-system
-""",
-    )
-    write(
-        root / "progress.md",
-        """# Progress
-
-## Failure Loop Guard
-| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
-|---|---|---|---|---|---|
-| none | 0 | none | not-needed | not-needed | not-needed |
-""",
-    )
 
 
 def overclaim_fixture(root: Path, kind: str) -> None:
@@ -6937,7 +6773,6 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/classify-worktree-dirty.py",
         ".agents/scripts/validate-active-task-migration.py",
         ".agents/scripts/validate-evidence-waivers.py",
-        ".agents/scripts/validate-execution-loop-health.py",
         ".agents/scripts/validate-review-authorization.py",
         ".agents/scripts/validate-release-artifact-source.py",
         ".agents/scripts/validate-role-review-packet.py",
@@ -15433,32 +15268,6 @@ description: Use when explicitly asked to inspect a path fixture.
             result.stderr,
         )
 
-        closeout_fixture(tmp_root / "closeout-missing-execution-loop-health", "missing-execution-loop-health")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-missing-execution-loop-health"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator rejects missing Execution Loop Health in high-risk closeout",
-            result.returncode != 0 and "execution_loop_health validator failed" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
         closeout_fixture(tmp_root / "closeout-vague-next-action", "vague-next-action")
         result = run(
             [
@@ -15481,205 +15290,6 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "task closeout validator rejects vague Next Action in strict closeout",
             result.returncode != 0 and "Next Action is too vague" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-valid", "guided-loop-valid")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-valid"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator accepts valid Bounded Next-Step guided-loop contract",
-            result.returncode == 0 and '"bounded_next_step_loop"' in result.stdout and '"mode": "guided-loop"' in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-off", "guided-loop-off")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-off"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator treats Bounded Next-Step mode off as no extra flow tax",
-            result.returncode == 0 and '"bounded_next_step_loop"' in result.stdout and '"mode": "off"' in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-missing-stop", "guided-loop-missing-stop")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-missing-stop"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator rejects guided-loop without stop conditions",
-            result.returncode != 0 and "requires stop_conditions" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-too-many-iterations", "guided-loop-too-many-iterations")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-too-many-iterations"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator rejects guided-loop with too many iterations",
-            result.returncode != 0 and "guided-loop mode must set max_iterations between 1 and 3" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-self-authorized", "guided-loop-self-authorized")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-self-authorized"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--require-existing-artifacts",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator rejects self-authorized Bounded Next-Step loop",
-            result.returncode != 0 and "cannot be self-authorized by Codex" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-focused-valid", "guided-loop-valid")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-focused-valid"),
-                "--progress",
-                "progress.md",
-                "--bounded-next-step-only",
-                "--require-active",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator focused BNSL mode accepts valid guided-loop contract",
-            result.returncode == 0 and '"bounded_next_step_only": true' in result.stdout and '"mode": "guided-loop"' in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-focused-off", "guided-loop-off")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-focused-off"),
-                "--progress",
-                "progress.md",
-                "--bounded-next-step-only",
-                "--require-active",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator focused BNSL mode rejects inactive loop when required",
-            result.returncode != 0 and "active mode is required" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        closeout_fixture(tmp_root / "closeout-guided-loop-focused-missing-stop", "guided-loop-missing-stop")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-guided-loop-focused-missing-stop"),
-                "--progress",
-                "progress.md",
-                "--bounded-next-step-only",
-                "--require-active",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator focused BNSL mode rejects missing stop conditions",
-            result.returncode != 0 and "requires stop_conditions" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -18082,83 +17692,6 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "history search strict archive fails on missing summaries",
             result.returncode != 0 and "missing summary.md" in result.stdout.lower(),
-            result.stdout,
-            result.stderr,
-        )
-
-        execution_loop_fixture(tmp_root / "loop-valid", valid=True)
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-execution-loop-health.py"),
-                "--root",
-                str(tmp_root / "loop-valid"),
-                "--strict-trigger",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect("execution loop health validator accepts changed strategy after repeated failure", result.returncode == 0, result.stdout, result.stderr)
-
-        execution_loop_fixture(tmp_root / "loop-invalid", valid=False)
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-execution-loop-health.py"),
-                "--root",
-                str(tmp_root / "loop-invalid"),
-                "--strict-trigger",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "execution loop health validator rejects repeated failure without changed strategy",
-            result.returncode != 0 and "changed_strategy" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        execution_loop_keyword_false_positive_fixture(tmp_root / "loop-keyword-false-positive")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-execution-loop-health.py"),
-                "--root",
-                str(tmp_root / "loop-keyword-false-positive"),
-                "--strict-trigger",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "execution loop health validator ignores unstructured release/external-system examples",
-            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
-
-        execution_loop_structured_routing_missing_fixture(tmp_root / "loop-structured-routing-missing")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-execution-loop-health.py"),
-                "--root",
-                str(tmp_root / "loop-structured-routing-missing"),
-                "--strict-trigger",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "execution loop health validator requires health rows for structured high external-system task",
-            result.returncode != 0
-            and '"strict_trigger_required": true' in result.stdout
-            and "Execution Loop Health rows" in result.stdout,
             result.stdout,
             result.stderr,
         )

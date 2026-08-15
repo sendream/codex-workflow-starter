@@ -30,27 +30,13 @@
 > Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
 > Rollover rule: `Rollover state` 只描述当前 active slice 是否需要切分 / 交接，不创建第二套计划；slice 计划仍以 `task_plan.md#Execution Table` 为准，证据仍以 Run Evidence / Final Evidence Ledger 为准。
 
-## Bounded Next-Step Loop
-> 默认 `off`。只有用户明确允许当前 active task 按有界下一步继续时填写；它不是 runner、automation、第二状态源，也不是 release / deploy / push / DB / external-write 授权。
-> `single-next-action` 只能消费当前一个 Next Action；`guided-loop` 最多 3 轮，每轮必须验证并在触发停止条件时停下。
-
-| item | value |
-|---|---|
-| mode | off / single-next-action / guided-loop |
-| authority | not-needed / user-approved-current-task / explicit-user / task-authorized / session-authorized |
-| allowed_next_actions | not-needed / 1-3 concrete actions within current active task |
-| verification | not-needed / command, validator, smoke, manual QA, artifact, or evidence target |
-| stop_conditions | not-needed / validation fails; same failure repeats; scope expands; evidence missing; requirement unclear; release/deploy/DB/push/external-write needed |
-| max_iterations | 0 / 1 / 2 / 3 |
-| prohibited_actions | release / deploy / push / DB write / external-write / secrets / destructive command / scope expansion |
-
 ## Progress Scale Budget
 > 只记录实际触发的 workflow sections。省略未触发章节不是 validator failure；相反，compact/normal 任务复制 full release/reviewer/campaign 长表会增加上下文噪声。
 
 | scale | keep | optional / triggered only | omit by default |
 |---|---|---|---|
-| compact | Current Status, Summary, Changed Files Manifest, Validation, Handoff | Bounded Next-Step Loop if explicitly authorized; Workflow Trace, Final Evidence Ledger if behavior/evidence risk exists | Role Review, Campaign, Release Artifact Source, Waiver long tables |
-| normal | compact + Workflow Trace, Run Evidence, Review Finding Closure when applicable | Structural Index, Trace-to-Eval, Docs Fact Drift, Bounded Next-Step Loop if guided-loop is used | release-only provenance and dynamic campaign sections |
+| compact | Current Status, Summary, Changed Files Manifest, Validation, Handoff | Workflow Trace, Final Evidence Ledger if behavior/evidence risk exists | Role Review, Campaign, Release Artifact Source, Waiver long tables |
+| normal | compact + Workflow Trace, Run Evidence, Review Finding Closure when applicable | Structural Index, Trace-to-Eval, Docs Fact Drift | release-only provenance and dynamic campaign sections |
 | full | normal + Final Evidence Ledger, Waivers, Role Review, Release / External gates as triggered | Campaign only for 2+ reviewers / explicit experiment / broad audit | none, but keep long raw logs in `.agent-state/runs/` |
 
 ## Summary
@@ -494,33 +480,6 @@
 | defect_id | current status | closure evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / no-repro / waived / closed | command / artifact / manual note / pending | yes / no / conditional | 待填写 |
-
-## Execution Loop Health
-> `high` / `release`、部署 / 数据库 / 认证 / 权限任务，或同一命令 / 工具 / 环境问题重复失败时填写；fast path 无重复失败可写 `not-needed`。归档摘要只能作为 reference-only 背景，当前 active task 以三文件一致的 active task id 为准。
-
-| item | value |
-|---|---|
-| exit_reason | completed / blocked / failed / user-stopped / retry-limit / tool-loop / not-needed |
-| failed_command_or_tool | none / command:sha256 / tool:name+args_hash / 待填写 |
-| failure_signature | none / command_hash / args_hash / error_hash / 待填写 |
-| retry_count | 0 |
-| changed_strategy | yes / no / not-needed |
-| blocker | none / 待填写 |
-
-## Failure Loop Guard
-> 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
-> 如果项目长期知识已经记录该坏路径，不能默认重试；必须记录为何重试，以及下次默认稳定路径。
-
-| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
-|---|---|---|---|---|---|
-| none / 待填写 | 0 / 1 / 2 / 3 | 待填写 | continue / change-approach / blocked | not-needed / checked / promote-needed / deferred | not-needed / recorded / missing / blocker |
-
-## Pattern Escalation
-> 同一缺陷家族出现第 2 个、同构模块逐点补洞，或 release 的 full regression 暴露既有漂移时填写。
-
-| trigger | classification | why not in current scope | alternative evidence | follow-up |
-|---|---|---|---|---|
-| none / full regression drift / sibling defects / repeated patch | blocking / waiver / follow-up / not-needed | 待填写 | command / artifact / manual / not-needed | none / 待填写 |
 
 ## Environment Debt Status
 > 已知坏环境有稳定替代方案时填写；生产开发 / 发布交付阶段默认走稳定替代方案，不顺手修环境。没有稳定替代方案时写 `blocker`。

@@ -204,7 +204,7 @@ Detail: `lifecycle-recovery.md` and overlay-boundary validator.
 |---|---|
 | trigger | high/release/external closeout, submitted state, archive, or explicit closeout request |
 | independent_failure_mode | final handoff has stale lifecycle, duplicate fact checks, or missing evidence trace |
-| required_inputs | shared snapshot, final ledger, triggered fact-domain evidence, bounded next action |
+| required_inputs | shared snapshot, final ledger, triggered fact-domain evidence, concrete next action or stop condition |
 | evidence | `validate-task-closeout.py` and post-commit closeout when applicable |
 | failure_route | expose the named fact-domain error; do not create a second ledger or runner |
 | cost_class | high only on routed closeout |

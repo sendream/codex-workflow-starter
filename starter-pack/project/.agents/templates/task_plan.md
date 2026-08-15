@@ -352,10 +352,3 @@
 ## Open questions
 - 问题 1：待填写
 - 问题 2：待填写
-
-## Failed attempts
-| time | action | result | next different attempt |
-|---|---|---|---|
-| 待填写 | 待填写 | 待填写 | 待填写 |
-
-> Failure Loop Guard：同一错误连续失败 3 次必须停止盲目重试，记录 blocker、最新证据和下一种不同方案；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。

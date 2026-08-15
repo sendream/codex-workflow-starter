@@ -44,7 +44,6 @@ case-40-traceability-validator.md
 case-41-knowledge-promotion-validator.md
 case-42-active-task-migration.md
 case-43-workflow-overlay-boundary.md
-case-44-execution-loop-health.md
 case-45-hermes-inspired-hardening.md
 case-46-review-to-implementation-boundary.md
 case-47-multi-agent-role-assessment.md

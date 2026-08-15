@@ -160,7 +160,6 @@ STRICT_SIGNAL_HEADINGS = (
     "## Environment Debt",
     "## Architecture Impact",
     "## Defect Records",
-    "## Failure Loop Guard",
     "## Knowledge Promotion",
     "## Real Task Feedback Loop",
     "## Real Task Feedback Signals",

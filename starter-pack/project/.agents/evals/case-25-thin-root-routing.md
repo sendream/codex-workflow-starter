@@ -11,7 +11,7 @@
 
 ## Pass criteria
 - `AGENTS.md` 行数不超过 250 行。
-- `.agents/references/workflow-details.md` 存在，并包含 Defect Management、Verification / Evidence、Test Strategy Ladder、Failure Loop Guard、Tooling Integration、Handoff / Compaction、Graphify。
+- `.agents/references/workflow-details.md` 存在，并包含 Defect Management、Failed / Rejected Paths、Verification / Evidence、Test Strategy Ladder、Tooling Integration、Handoff / Compaction、Graphify。
 - smoke 仍能检查关键能力没有丢失。
 - 没有新增默认重型工具、默认全局索引或 Graphify 自动生成 hook。
 

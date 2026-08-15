@@ -39,18 +39,10 @@
 - 是否影响计划：是 / 否
 
 ## Errors / Failed Attempts
+| id | attempted path | observed result | reason rejected / likely cause | next different strategy | evidence reference |
+|---|---|---|---|---|---|
+| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 
-### Error 1
-- 时间：待填写
-- 操作：待填写
-- 现象：待填写
-- 原因判断：待填写
-- 结论：待填写
-- 尝试次数：1 / 2 / 3
-- 下一次必须改变的内容：假设 / 命令 / 输入 / 路径 / 验证方式
-- 后续避免方式：待填写
-
-> 3-Strike rule：同一问题连续 3 次仍未解决时，停止扩大改动，记录已尝试内容、最新错误、已排除假设和建议下一步，请用户决策。第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 > 超长日志、trace、构建输出放入 `.agent-state/runs/<run_id>/`；旧 `.agents/runs/<run_id>/` 只做兼容读取。这里只保留与决策相关的关键事实和 artifact 路径。
 
 ## Defect Records

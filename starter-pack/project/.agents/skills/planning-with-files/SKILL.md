@@ -19,13 +19,13 @@ Use this skill only after the project route has selected an active complex task.
 | input_budget | <= 700 tokens |
 | output_contract | current task plan, findings, progress, and bounded handoff state |
 | owner_source | .agents/references/workflow/gate-cards.md#G06_ACTIVE_MIGRATION |
-| source_digest | sha256:b3c1d508d9392c4e89f2bc7aed29f412c320292b7015ae19fe21be64c9174552 |
+| source_digest | sha256:e1a12c758829c93f19d825a302afed4321a77ccb4cec0759ad361b3049316912 |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Procedure
 
 1. Read the active snapshot and the current slice, not historic archives. If workflow assets changed, run G06 before coding.
-2. Keep `task_plan.md` to goal, route, scope, Negative Constraints, current slice, verification and risks; keep `findings.md` to durable facts and decisions; keep `progress.md` to phase, evidence, blockers and bounded next action.
+2. Keep `task_plan.md` to goal, route, scope, Negative Constraints, current slice, verification and risks; keep `findings.md` to durable facts, decisions and material rejected paths; keep `progress.md` to phase, evidence, blockers and a concrete next action or stop condition.
 3. On a phase or scope change, update the task contract before proceeding. Recheck requirements, scope, risk and verification when diagnosis or acceptance becomes behavior-changing implementation.
 4. Add appendices only when their owning gate is triggered. Do not copy full release, reviewer, graph or evidence schemas into ordinary tasks.
 5. At handoff or closeout, ensure the shared snapshot, Lifecycle state, task_closeout and Next Action agree. G21 owns strict closeout validation.

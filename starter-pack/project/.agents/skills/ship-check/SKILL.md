@@ -19,7 +19,7 @@ Provide a proportionate delivery recommendation from existing scope and evidence
 | input_budget | <= 650 tokens |
 | output_contract | yes/no/conditional delivery recommendation, evidence gaps, risks, and handoff |
 | owner_source | .agents/references/workflow/gate-cards.md#G17_SHIP_CHECK |
-| source_digest | sha256:b3c1d508d9392c4e89f2bc7aed29f412c320292b7015ae19fe21be64c9174552 |
+| source_digest | sha256:e1a12c758829c93f19d825a302afed4321a77ccb4cec0759ad361b3049316912 |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Procedure

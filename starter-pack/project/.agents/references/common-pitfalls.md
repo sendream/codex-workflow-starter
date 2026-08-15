@@ -82,7 +82,7 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 同一类字段、查询条件、详情元信息、权限口径、状态判断或 API 映射在多个相似模块里连续报错，每次只修当前页面 / 当前接口
 - Real cause: 把“最小合理改动”误解为“永远只改当前失败点”，没有在第 2 个同族缺陷出现时做 sibling audit
 - Wrong shortcut to avoid: 验收清单或同构模块任务中逐项补洞，直到多个相邻模块都暴露同类问题才回头统一
-- Correct check: 触发 Pattern Escalation Gate 后，限时搜索 siblings，记录 `local-fix / pattern-fix / waive / defer`；如果升级为 pattern-fix，先更新计划和验证矩阵
+- Correct check: 同族缺陷再次出现时做一次 targeted sibling search；如果升级为 scoped pattern fix，先更新范围和验证矩阵
 - Related files/modules: `.agents/references/workflow-details.md`, `findings.md`, `progress.md`, `task_plan.md`
 
 ## Pitfall: Dependency Patch Before Root Cause

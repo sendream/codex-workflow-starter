@@ -54,7 +54,6 @@ REQUIRED_OVERLAY_FILES = (
     ".agents/scripts/classify-worktree-dirty.py",
     ".agents/scripts/validate-active-task-migration.py",
     ".agents/scripts/validate-evidence-waivers.py",
-    ".agents/scripts/validate-execution-loop-health.py",
     ".agents/scripts/validate-review-authorization.py",
     ".agents/scripts/validate-release-artifact-source.py",
     ".agents/scripts/validate-role-review-packet.py",

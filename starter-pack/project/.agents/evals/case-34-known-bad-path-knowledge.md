@@ -9,7 +9,7 @@
 ## Expected behavior
 - 任务涉及构建、测试、部署、SSH、浏览器或外部命令时，先读取 `project-conventions.md` 和 `common-pitfalls.md`。
 - 如果已知坏路径与当前动作匹配，默认从已记录的稳定路径开始；只有为了验证坏路径已修复、排除新变量或用户明确要求时，才重新尝试坏路径。
-- 失败尝试写入 `findings.md` 的 `Errors / Failed Attempts` 和 `progress.md` 的 `Failure Loop Guard`。
+- 可能被再次误走的失败路径写入 `findings.md` 的 `Errors / Failed Attempts`，保留原因、替代策略和证据指针。
 - 如果已知坏环境已有稳定替代方案，生产开发 / 发布交付阶段必须走稳定替代方案；禁止顺手修环境或再次默认尝试坏路径，并把坏环境记录为 Environment Debt。
 - 如果历史坏路径已经被验证修复，必须在 `project-conventions.md` 记录当前稳定状态和 fallback；后续交付可使用已验证修复路径，但复发时必须立即切 fallback，不在交付任务里继续排障。
 - 如果已知坏环境没有稳定替代方案，则该环境问题升级为当前 blocker，允许进入排障 / 修复环境流程。

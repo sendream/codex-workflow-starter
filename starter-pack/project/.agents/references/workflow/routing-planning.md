@@ -70,7 +70,7 @@ Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压�
 触发条件：
 - 当前任务已经跨多个实现 / 验证 slice，或 `progress.md` 开始堆积历史流水。
 - 准备从 planning / implementation / validation / closeout 切换到下一阶段。
-- 需要交给下一会话、进入 Bounded Next-Step Loop、或 closeout 前发现还有未完成 slice。
+- 需要交给下一会话，或 closeout 前发现还有未完成 slice。
 - Scope Soft Brake 触发后决定拆分，而不是继续扩大当前修改。
 
 执行规则：
