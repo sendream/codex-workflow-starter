@@ -5,6 +5,7 @@
 > Scope: root `task_plan.md`, `findings.md`, `progress.md` and their installed/source consumers
 > Authorization: analysis only; no Starter Pack, GHB, Codex Home, or business-project change
 > R0 boundary: frozen; ordinary asset coupling does not create M27/M28
+> External implementation reference: `docs/2026-08-15-deepseek-harness-integration-assessment.md`
 
 ## 1. Conclusion
 
@@ -229,6 +230,16 @@ one short mutable active-task carrier
 + minimal equivalent state instructions
 ```
 
+Arm B is not a smaller workflow database. Its additional information constraints are:
+
+```text
+one active fact per model invocation -> one representation
+raw evidence -> Git / test / file / artifact
+carrier -> bounded conclusion + exact locator + retrieval hint
+```
+
+The carrier must not duplicate the Requirement Agreement, full test output, prior-chat summary, and historical diff as parallel active representations. Deterministic duplicate/output removal precedes any semantic summary. These are Arm B representation rules, not a new compaction Runtime or a third experimental arm.
+
 For recovery trials, Turn 2 receives only:
 
 ```text
@@ -251,6 +262,8 @@ One A0 recovery sample is insufficient to generalize H3. Without changing the fr
 4. an already-approved product decision that must not be reopened as a technical question.
 
 These are D1 fixtures/variants, not new Mxx mechanisms and not default CI.
+
+For item 3, the outcome oracle must test more than locator presence: the resumed Main must resolve the pointer, retrieve the necessary bounded evidence, and reach a conclusion consistent with the authoritative result. A head/tail preview without a searchable full artifact fails this case.
 
 ## 9. D1 readiness and product-integration boundary
 
@@ -296,7 +309,7 @@ If Arm B passes H3/H4 and materially improves H1/H2, product integration should 
 
 ## 11. Verification notes
 
-This pass used repository-local evidence only because consumer ownership is a local source fact. External context-engineering sources already recorded in the R0/C02 documents inform the information-shape hypothesis, but cannot establish which local asset executes or parses the three files.
+This ownership pass used repository-local evidence because consumer ownership is a local source fact. External context-engineering sources recorded in the R0/C02 documents and the DeepSeek Harness integration assessment inform the one-active-representation and bounded-reference hypotheses, but cannot establish which local asset executes or parses the three files or prove D1 benefit.
 
 The inventory was generated with hidden-path-aware searches and direct source inspection. Important checks include:
 

@@ -11,6 +11,7 @@
 
 - `docs/2026-08-14-harness-internal-convergence-assessment.md`
 - `docs/2026-08-14-r0-failure-mode-inventory-revision.md`
+- `docs/2026-08-15-deepseek-harness-integration-assessment.md`
 - `docs/dynamic-agent-integration-plan.md`
 
 ## 一、结论
@@ -475,6 +476,21 @@ Review Focus
 - 无关 workflow 文档；
 - 写入工具、secret 或交付权限。
 
+Reviewer 默认使用 fresh/spawn context，而不是 fork Main 的完整 conversation。上下文继承、工具可见性和权限继承是三个不同维度：看不到某个写工具只能减少 action surface，不能单独证明 Reviewer 处于强制只读边界。
+
+因此 Reviewer Shadow 分两层记录：
+
+```text
+context/action isolation
+  Agreement + technical brief + evidence refs
+  only review-relevant visible capabilities
+
+authority enforcement
+  actual sandbox / adapter / dispatcher blocks writes and escalation
+```
+
+如果当前平台只能依靠 prompt/persona 约束只读，Shadow 必须标为 `advisory-only isolation`。它可以测 finding 与流程税，但在执行层负向探针通过前，不得晋升为具有强制只读保证的默认认证路径。
+
 ### 5.4 Verdict
 
 ```text
@@ -574,7 +590,7 @@ second specialist evidence adjudicator（最多一个）
 
 为降低同模型相关性错误：
 
-- Reviewer 使用隔离上下文，不继承 Main 的结论作为事实；
+- Reviewer 使用 fresh 隔离上下文，不继承完整 Main transcript 或 Main 的结论作为事实；
 - 评价依据绑定 Agreement、repo contract 和明确 review focus；
 - findings 必须带 evidence level；
 - BLOCK 单独统计 confirmed / Main-evidence-overturned / second-reviewer-overturned；
@@ -607,6 +623,8 @@ Reviewer 不创造授权，只满足预授权的一个 activation condition。
 - test/lint/typecheck/build；
 - 必要的临时 artifact；
 - Main 与只读 Reviewer 的技术迭代。
+
+这里的“只读 Reviewer”是目标权限合同，不是 persona 声明。正式默认启用前，必须由平台级工具、sandbox 或 adapter 边界证明 repo write、external write、secret 和 approval escalation 不可达；tool filtering 只负责缩小模型 action surface。
 
 以下能力不属于默认 standing delegation，只能通过项目级明确 extension 加入：
 
@@ -801,6 +819,7 @@ calibrated LLM judge
 6. Shadow 分 Observation 与 Paired Intervention；前者测 precision/tax，后者测 causal net benefit。
 7. outcome 优先由 deterministic/hidden oracle 评估，LLM judge 只作辅助，重要语义任务保留盲人工 adjudication。
 8. 同时测 Reviewer benefit 与 harm，特别是 false BLOCK、BLOCK overturn、无必要改动和 review-induced regression。
+9. Reviewer 默认使用 fresh one-shot context；action-space restriction 与 authority enforcement 分开验证。只能依赖提示词只读时，保持 Shadow，不宣称强制隔离。
 
 ## 十一、对现有机制的最小复用
 

@@ -6,6 +6,7 @@
 > 授权边界：只更新讨论文档，不授权修改 Starter Pack、GHB、Codex Home 或真实业务项目  
 > GHB 边界：全部冻结，未读取、迁移或修改任何 GHB 活跃内容  
 > 替代范围：修订替代 `2026-08-14-workflow-wide-reduction-charter.md` 第七节 `M01–M20` 和第十节执行顺序
+> External implementation reference: `docs/2026-08-15-deepseek-harness-integration-assessment.md`
 
 ## 一、结论
 
@@ -495,6 +496,7 @@ D1 除既有质量、token、耗时和 A0 outcome 外，只记录以下八项**�
 - `writing-plans`、mandatory spec/plan/worktree 默认联动退出；
 - 保留真正 capability Skill 的 progressive disclosure，删除 `Skill -> Gate -> workflow reference -> validator` 的纯 wrapper chain；
 - Base 只暴露默认任务所需的最小 action surface；先消融固定描述符和无效路由，不建设动态 Tool Router 或 Capability Runtime；
+- 在可观测时分别记录 visible tool schema、Skill descriptor、已加载正文和重复加载成本；工具/Skill 文件数本身不代表模型可见成本；
 - 只保留最小 authority、quality 和 intent-alignment 规则。
 
 ### R3.5：R1-B Optional Capability Extraction
@@ -510,6 +512,8 @@ browser/document ingestion
 ```
 
 能力不存在时不新增复杂 detection/fallback state，也不留下 dangling reference。
+
+每个 optional capability 的抽离必须闭合其 Definition / Provider / Consumer：Base 不再硬路由缺失实现，启用路径有真实 consumer 和 focused real-entry oracle。这个检查只用于 asset demolition，不建设插件 registry 或 capability Runtime。
 
 ### R4：Hook Ablation
 
@@ -528,6 +532,7 @@ Base 已是 none，不重复宣称收益。
 - 删除其专属 validator、template、appendix、fixture 和 smoke oracle；
 - 将完整 smoke 拆成仍必要的 package/install preflight 与 source assurance，或随合同删除；
 - 适合代码精确判断的事实继续交给最窄 deterministic producer/check（例如 test exit、Git diff/hash、文件存在性、secret/installer safety）；需求理解、架构取舍和代码质量等语义问题不伪装成确定性表格校验；
+- outcome assertion 优先重跑命令、读取文件或检查真实 artifact；模型自报、snapshot refresh、Markdown case 或结构字段不能单独证明成功；
 - 机制半衰期使用现有 A0/A0' transcript、CI/validator 输出、静态可达性、真实 incident/finding 和 no-trigger cost 评估，不为统计 trigger rate 新增常驻遥测、数据库或 Runtime；
 - 低 trigger rate 只构成消融证据，不自动判死。窄 safety invariant 还必须同时看失败严重度、可替代措施和无触发成本；
 - C02 只验证仍存在的产品合同；
