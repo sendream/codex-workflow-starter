@@ -391,7 +391,11 @@ def _parse_output(text: str) -> tuple[dict[str, Any] | None, list[str]]:
 
 
 def _contains_term(text: str, term: str) -> bool:
-    return term.casefold() in text.casefold()
+    if term.casefold() in text.casefold():
+        return True
+    normalized_text = re.sub(r"[\W_]+", " ", text.casefold()).strip()
+    normalized_term = re.sub(r"[\W_]+", " ", term.casefold()).strip()
+    return bool(normalized_term) and normalized_term in normalized_text
 
 
 def _has_successful_repo_read(event_text: str, target: str) -> bool:

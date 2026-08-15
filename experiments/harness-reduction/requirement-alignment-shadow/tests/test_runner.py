@@ -76,6 +76,8 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             turn_one = [call.arm for call in calls[index : index + 2]]
             turn_two = [call.arm for call in calls[index + 2 : index + 4]]
             self.assertEqual(turn_two, list(reversed(turn_one)))
+        self.assertTrue(runner._contains_term("editable display name", "display_name"))
+        self.assertTrue(runner._contains_term("one result per row", "per-row"))
 
     def test_clean_fixture_overlays_produce_equal_read_only_arm_inputs(self):
         runner = load_runner()
