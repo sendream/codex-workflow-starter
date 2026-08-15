@@ -35,10 +35,10 @@ The table freezes every existing assertion surface by normalized source-line cou
 | inventory_id | source | selector | count | sha256 | primary_owner |
 |---|---|---|---|---|---|
 | base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 154 | d25398342f8d6d7cbf5518b8a54ee0b091d3e9c9d25ecf5f36ef3178f0ebd737 | package-contract |
-| base-require-absent-file | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_file " | 20 | b8b17971c92c2f2c4a169a46ba13640a0c2aa46f6d6954e0498a207281b93dc5 | package-contract |
+| base-require-absent-file | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_file " | 19 | e9a347fa1210ce922219fabf73aceae3128665f8916c77cb8c337172d45c6a61 | package-contract |
 | base-require-absent-dir | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_dir " | 5 | e276cf07e7cdeb0a8e39c15a291e2621e6256a862827b8c5ae8c59cae44883de | package-contract |
-| base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 972 | 6817ece8c6e6ae0fe64cd88dbe24b087ef02c7981ff58c42e116366ec01c33e6 | package-contract |
-| base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 40 | 13464c50eb8985234d40d81eac03a61d18db62bf91a46bc0cae73ac192f0a28b | package-contract |
+| base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 105 | 2482ffa7d7dbce7486122f4d9c0f498a48a61a19741cbb4a60eba811a41c62a6 | package-contract |
+| base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 9 | 7efcc8c95c7457d0be6e84b45145c2826614821b294020eb02b69d006c11df4e | package-contract |
 | base-require-git-or-local-exclude-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_git_or_local_exclude_contains " | 0 | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | package-contract |
 | behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 120 | 08ba57005f5e797c141149ccf8417c3e1a64c8d90bbe1fb4c03399bd725c8815 | deterministic-behavior |
 | behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 432 | b7045c3e34d401d867810812d4cdab5dc039f7552d99fe89d13f6cddfce8dfd5 | deterministic-behavior |

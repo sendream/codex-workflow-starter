@@ -19,7 +19,7 @@ HOLD != KEEP
 Local inspection adds one stronger finding: the current assurance surface contains both real execution dependencies and large self-preserving oracle loops. They must not be treated alike.
 
 - The installed C02 inventory measured here contains 29 validators/verifiers, 4 runners, and 58 Markdown eval cases: 91 assets and 1,976,558 bytes, about 61.5% of the installed `.agents/` tree. This is distribution and maintenance-tax evidence, not per-task token evidence.
-- `verify-workflow-smoke.sh` is a 211,312-byte monolith, but 162,238 bytes (76.8%) are inside `run_legacy_secondary_behavior_smoke()`, which has no call site. A consumer of the active package-contract entrypoint therefore cannot justify retaining that dead body.
+- The former 211,312-byte `verify-workflow-smoke.sh` contained 162,238 bytes (76.8%) in `run_legacy_secondary_behavior_smoke()`, which had no call site. A separately verified R5 cleanup removed that body while preserving the active package-contract output and Base/full self-checks.
 - All 58 Markdown eval cases are required and shape-checked by `run-workflow-evals.sh`, but the files are not executed as behavioral scenarios. Their strongest common consumer is an existence/format oracle. Many are also asserted by smoke, creating a self-referential assurance loop.
 - Some dependencies are real: `validate-task-closeout.py` conditionally executes 16 child validators; Base `AGENTS.md` routes delivery cleanup to `validate-workflow-overlay-boundary.py`; full-profile and CI paths execute the fast and hooks smoke checks. These edges explain current breakage if an asset is removed, but still do not prove the protected mechanism deserves retention.
 
@@ -68,6 +68,7 @@ Temporary dispositions are also analysis-only:
 | `RETIRE-WITH-Mxx` | Asset should contract or disappear when the named mechanism retires |
 | `SOURCE-CI-CANDIDATE` | Assurance may belong in Harness source CI rather than installed business Runtime |
 | `DEAD-CODE-CANDIDATE` | No call path was found; delete only in a separately verified cleanup |
+| `VERIFIED-DEAD / DELETED` | Static reachability and active-boundary equivalence were proved, then the unreachable body was removed |
 
 A valid retention argument must end at observable product behavior, a narrow safety/quality invariant, or measured benefit. `asset -> oracle -> presence assertion` is not enough.
 
@@ -92,10 +93,10 @@ The five trajectory JSON fixtures add 4,287 bytes and are mapped separately belo
 | Package presence/string/absence contracts | 147–470 | 28,204 | 13.3% | C/O: source self-check and full-profile compatibility | Split by surviving product contract in R5 |
 | Syntax/parser/schema checks | 472–818 | 10,721 | 5.1% | O: package assurance | `SOURCE-CI-CANDIDATE`; keep only installed preflight subset |
 | Report/archive/hook micro-fixtures | 819–1024 | 7,083 | 3.4% | O/E: mixed product and source checks | `HOLD-CHAIN-OPEN` by Mxx owner |
-| `run_legacy_secondary_behavior_smoke()` | 1027–2803 | 162,238 | 76.8% | No call site; internal assertions only | `DEAD-CODE-CANDIDATE` |
+| former `run_legacy_secondary_behavior_smoke()` | former 1027–2803 | 162,238 | 76.8% of the former file | No call site; internal assertions only | `VERIFIED-DEAD / DELETED` |
 | Entrypoint | 2805–2818 | 323 | 0.2% | E: calls only `run_package_contract` | `HOLD-ACTIVE-CONSUMER` |
 
-Evidence: the only match for `run_legacy_secondary_behavior_smoke` is its definition at line 1027; the entrypoint at lines 2805–2818 calls `run_package_contract` only. This is a static reachability finding, not yet deletion authorization.
+Deletion evidence: before removal, the only executable match for `run_legacy_secondary_behavior_smoke` was its definition; the entrypoint called `run_package_contract` only, and no dynamic dispatch path existed. Before/after `--layer package-contract` exit status, stdout, and stderr were identical; `bash -n` and Base/full source self-checks passed after removal.
 
 ### 4.2 Other runners
 
@@ -147,7 +148,7 @@ Evidence: the only match for `run_legacy_secondary_behavior_smoke` is its defini
 | `validate-workflow-trace-consistency.py` | 27,288 | M05/M14/M18 | closeout execution + validator-map route (E/R) | Workflow Trace and optional index evidence tables | high | `RETIRE-WITH-M05/M14/M18` |
 | `verify-hooks-runtime.sh` | 7,604 | M17 | full smoke and CI execute it (E/C) | full hook runtime health | low | optional-profile assurance |
 | `verify-workflow-smoke-fast.sh` | 3,915 | M17/C02 | full hook/full smoke/CI execute it (E/R) | bounded runtime preflight | low | `HOLD-ACTIVE-CONSUMER`; compare full/assist/none |
-| `verify-workflow-smoke.sh` | 211,312 | M23/C02 | source self-check and full-profile compatibility (E/C/O) | mixed package contracts | very high | segment; 76.8% is `DEAD-CODE-CANDIDATE` |
+| `verify-workflow-smoke.sh` | 49,074 after verified-dead cleanup | M23/C02 | source self-check and full-profile compatibility (E/C/O) | mixed package contracts | high | active package-contract body retained; unreachable 162,238-byte legacy body deleted |
 
 The 16 child-validator names in `validate-task-closeout.py` are real execution edges: doc drift, campaign, waivers, loop health, external content, knowledge promotion, post-commit, release source, review authorization, reviewer assessment, role packet, run manifest, skill curator, archive hygiene, traceability, and workflow-trace consistency. Their presence explains the aggregator's current size; it does not make the aggregate lifecycle a protected product contract.
 
@@ -284,7 +285,7 @@ Accordingly, D1 records eight observable proxies—`workflow_context_reads`, `wo
 2. Record R1-A as `no material safe change` unless the three P2 notes have an independent packaging reason to move; do not create churn solely to obtain A0'.
 3. Do not move the complete smoke or any active Runtime-linked validator in R1-A.
 4. Carry the C02 graph into R3/R5: when an Mxx retires, remove its prose case, dead smoke oracle, validator branch, template fields, and documentation together.
-5. Keep the uncalled 162,238-byte smoke body as a separate cleanup candidate. Its minimum proof is: repository-wide hidden reference and dynamic-dispatch search; `bash -n`; before/after package-contract exit/output equivalence; Base/full source self-check; and installed Base/full smoke. A standalone A0 run is required only if an A0 fixture or model-visible product surface actually consumes the changed asset.
+5. The separate cleanup removed the uncalled 162,238-byte smoke body after repository-wide reference/dynamic-dispatch checks, `bash -n`, exact before/after package-contract exit/output equivalence, and passing Base/full source self-checks. No A0 fixture or model-visible product surface consumed the deleted body, so an unrelated model workload was not used as deletion evidence.
 6. For every remaining HOLD, record either the active product contract or the unresolved edge. No asset may remain indefinitely as an unqualified HOLD.
 7. Start M05 ownership from the product capability—cross-session recovery—not from the three filenames. Enumerate producers, readers, parsers, validators, hooks, Skills, snapshot/archive/closeout/migration consumers, evals, and smoke assertions, then mark which survive a short `TASK.md`. For each consumer, distinguish raw evidence, bounded conclusion, exact pointer, and handoff state; duplicated representations do not earn independent retention.
 
@@ -292,9 +293,14 @@ The first M05 ownership pass is now recorded in [`m05-active-task-state-ownershi
 
 The likely large reduction will not come from moving a few files during R1-A. It will come from retiring a mechanism and then collapsing its entire `Gate -> validator -> eval -> smoke -> documentation` assurance ring without losing the observable behavior that still matters.
 
-## 11. Verification calibration for the dead-code candidate
+## 11. Verification record for the deleted legacy smoke body
 
-GNU Bash documents that a shell function body executes when the function name is used as a simple command. The repository-wide `rg --hidden` result contains the definition plus discussion prose only, and the script contains no `eval`, `source`, `declare -F`, `typeset -f`, or `export -f` dispatch path for this function. This strengthens the static-unreachable finding but does not replace before/after package execution:
+GNU Bash documents that a shell function body executes when the function name is used as a simple command. Before deletion, repository-wide `rg --hidden` found the definition plus discussion prose only, and the script contained no `eval`, `source`, `declare -F`, `typeset -f`, or `export -f` dispatch path for this function. The cleanup then proved the active boundary rather than relying on size or naming:
+
+- `verify-workflow-smoke.sh --layer package-contract` returned `0` before and after deletion, with byte-identical stdout and stderr;
+- `bash -n` passed;
+- `verify-workflow-self-check.sh --base` and `--full` passed after the coverage inventory was updated to describe the surviving active body;
+- the installed full-profile smoke and its stale-fork negative probe passed through the full self-check.
 
 - <https://www.gnu.org/software/bash/manual/html_node/Shell-Functions.html>
 - <https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html>
