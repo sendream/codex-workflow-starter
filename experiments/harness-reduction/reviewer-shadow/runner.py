@@ -730,6 +730,7 @@ def isolated_turn_runner(
     model_catalog_path: Path | str,
     state_root: Path | str,
     workspace_writable: bool,
+    disabled_features: Sequence[str] = (),
     codex_bin: str = "codex",
     timeout_seconds: float = 1200.0,
 ) -> dict[str, Any]:
@@ -741,6 +742,20 @@ def isolated_turn_runner(
         model_catalog_path=model_catalog_path,
         codex_bin=codex_bin,
     )
+    feature_args: list[str] = []
+    for feature in disabled_features:
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", str(feature)):
+            raise ProtocolError(f"invalid disabled feature: {feature}")
+        feature_args.extend(("--disable", str(feature)))
+    if feature_args:
+        invocation = D1.TurnInvocation(
+            argv=tuple([*invocation.argv[:-1], *feature_args, invocation.argv[-1]]),
+            env=invocation.env,
+            evidence_dir=invocation.evidence_dir,
+            events_path=invocation.events_path,
+            stderr_path=invocation.stderr_path,
+            final_message_path=invocation.final_message_path,
+        )
     executable = shutil.which(codex_bin)
     if executable is None:
         raise ProtocolError(f"Codex executable not found: {codex_bin}")
@@ -792,6 +807,7 @@ def isolated_turn_runner(
         "isolation": {
             "outer": "bubblewrap-minimal-root",
             "workspace": "read-write" if workspace_writable else "read-only",
+            "disabled_features": list(disabled_features),
         },
         "artifacts": {
             "events": str(invocation.events_path),

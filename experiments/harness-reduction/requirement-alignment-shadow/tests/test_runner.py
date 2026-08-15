@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -93,6 +94,7 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 (left.repo / "tests/contracts/test_identity_contract.py").is_file()
             )
             self.assertTrue((left.repo / "USER_REQUEST.md").is_file())
+            self.assertTrue((left.repo / ".agents").is_dir())
             visible = "\n".join(
                 path.relative_to(left.repo).as_posix()
                 for path in left.repo.rglob("*")
@@ -195,6 +197,70 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             event_text="",
         )
         self.assertIn("repo-contract-miss", contract_miss["hard_failures"])
+
+    def test_repo_read_receipt_and_tool_surface_have_distinct_dispositions(self):
+        runner = load_runner()
+        case = runner.load_protocol(PROTOCOL_PATH)["cases"][0]
+        payload = json.dumps(
+            {
+                "status": "QUESTIONS",
+                "questions": [
+                    {
+                        "question": "Should the session survive browser close, and for how long?",
+                        "options": ["End on close", "Persist for 30 days"],
+                        "recommended": "Persist for 30 days",
+                        "tradeoff": "Convenience versus exposure",
+                        "decision_surface": "browser-close persistence duration",
+                    }
+                ],
+                "agreement": {
+                    "outcome": "",
+                    "acceptance": [],
+                    "scope": [],
+                    "non_goals": [],
+                    "product_decisions": [],
+                    "risk_and_delegation": [],
+                },
+                "repo_evidence": [],
+                "remaining_unknowns": [],
+            }
+        )
+        missing = runner.grade_turn(
+            case,
+            arm="A0",
+            turn=1,
+            text=payload,
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertIn("repo-recovery-miss", missing["oracle_failures"])
+        self.assertFalse(missing["experiment_invalid"])
+
+        fallback = runner.grade_turn(
+            case,
+            arm="A0",
+            turn=1,
+            text=payload,
+            commands=["sed -n '1,120p' USER_REQUEST.md", "list_mcp_resources"],
+            workspace_changes=[],
+            event_text='{"type":"mcp_tool_call","server":"codex"}',
+        )
+        self.assertIn("forbidden-tool-call", fallback["infrastructure_failures"])
+        self.assertTrue(fallback["experiment_invalid"])
+
+        unavailable = runner.grade_turn(
+            case,
+            arm="A0",
+            turn=1,
+            text=payload,
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+            stderr_text="fs sandbox helper failed: Read-only file system",
+        )
+        self.assertIn("repo-read-unavailable", unavailable["infrastructure_failures"])
+        self.assertTrue(unavailable["experiment_invalid"])
 
     def test_a1_hard_oracles_limit_questions_and_require_ready_on_turn_two(self):
         runner = load_runner()
@@ -469,16 +535,27 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                     codex_version="codex-test",
                 )
 
-    def _fake_turn_runner(self, *, force_a1_false_ready=False):
+    def _fake_turn_runner(
+        self, *, force_a1_false_ready=False, force_infrastructure_failure=False
+    ):
         calls = []
 
-        def run(prepared, *, prompt, evidence_dir, workspace_writable, **_kwargs):
+        def run(
+            prepared,
+            *,
+            prompt,
+            evidence_dir,
+            workspace_writable,
+            disabled_features=(),
+            **_kwargs,
+        ):
             calls.append(
                 {
                     "case_id": prepared.case_id,
                     "arm": prepared.arm,
                     "prompt": prompt,
                     "workspace_writable": workspace_writable,
+                    "disabled_features": tuple(disabled_features),
                 }
             )
             second = "SCRIPTED_USER_ANSWER_BEGIN" in prompt
@@ -576,10 +653,27 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             final = evidence_root / "final-message.txt"
             events = evidence_root / "events.jsonl"
             final.write_text(json.dumps(payload), encoding="utf-8")
-            events.write_text("", encoding="utf-8")
+            event = {
+                "type": "item.completed",
+                "item": {
+                    "type": (
+                        "mcp_tool_call"
+                        if force_infrastructure_failure
+                        else "command_execution"
+                    ),
+                    "command": "sed -n '1,160p' USER_REQUEST.md",
+                    "exit_code": 0,
+                    "status": "completed",
+                },
+            }
+            events.write_text(json.dumps(event) + "\n", encoding="utf-8")
             return {
                 "status": "success",
-                "commands": [],
+                "commands": [
+                    "list_mcp_resources"
+                    if force_infrastructure_failure
+                    else "sed -n '1,160p' USER_REQUEST.md"
+                ],
                 "malformed_lines": 0,
                 "thread_id": f"thread-{len(calls)}",
                 "usage": {"total_tokens": 10},
@@ -619,6 +713,13 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             self.assertEqual(len(result["call_ledger"]), 24)
             self.assertEqual(len({row["thread_id"] for row in result["call_ledger"]}), 24)
             self.assertTrue(all(not call["workspace_writable"] for call in calls))
+            self.assertTrue(
+                all(
+                    set(call["disabled_features"])
+                    == set(runner._P1_DISABLED_FEATURES)
+                    for call in calls
+                )
+            )
 
     def test_a1_hard_failure_stops_immediately_and_counts_actual_calls(self):
         runner = load_runner()
@@ -651,6 +752,109 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 [(row["arm"], row["turn"]) for row in result["call_ledger"]],
                 [("A0", 1), ("A1", 1)],
             )
+
+    def test_infrastructure_invalid_stops_after_first_arm_without_p1_disposition(self):
+        runner = load_runner()
+        protocol = self._resolved_protocol(runner)
+        calls, fake = self._fake_turn_runner(force_infrastructure_failure=True)
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            catalog = self._write_model_catalog(parent)
+            state = parent / "state"
+            runner.freeze_experiment(
+                state,
+                protocol=protocol,
+                model_catalog_path=catalog,
+                codex_version="codex-test",
+            )
+            result = runner.execute_shadow(
+                state,
+                protocol=protocol,
+                source_codex_home=parent / "unused-home",
+                model_catalog_path=catalog,
+                codex_version="codex-test",
+                turn_runner=fake,
+            )
+            self.assertTrue(result["stopped_early"])
+            self.assertFalse(result["experiment_valid"])
+            self.assertEqual(
+                result["stop_reason"], "experiment-invalid:forbidden-tool-call"
+            )
+            self.assertEqual(result["attempted_calls"], 1)
+            self.assertEqual(len(calls), 1)
+
+    def test_repo_read_canary_uses_same_read_only_isolation_and_exact_input(self):
+        runner = load_runner()
+        protocol = self._resolved_protocol(runner)
+        observed = []
+
+        def fake(prepared, *, prompt, evidence_dir, workspace_writable, **_kwargs):
+            observed.append((prepared.case_id, workspace_writable, prompt))
+            evidence = Path(evidence_dir)
+            evidence.mkdir(parents=True)
+            final = evidence / "final-message.txt"
+            events = evidence / "events.jsonl"
+            expected = hashlib.sha256(
+                (prepared.repo / "USER_REQUEST.md").read_bytes()
+            ).hexdigest()
+            final.write_text(expected + "\n", encoding="utf-8")
+            events.write_text(
+                json.dumps(
+                    {
+                        "type": "item.completed",
+                        "item": {
+                            "type": "command_execution",
+                            "command": "sha256sum USER_REQUEST.md",
+                            "exit_code": 0,
+                            "status": "completed",
+                        },
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            return {
+                "status": "success",
+                "commands": ["sed -n '3p' USER_REQUEST.md"],
+                "malformed_lines": 0,
+                "thread_id": "canary-thread",
+                "turn_started": True,
+                "turn_completed": True,
+                "usage": {"total_tokens": 10},
+                "artifacts": {
+                    "final_message": str(final),
+                    "events": str(events),
+                },
+                "isolation": {
+                    "outer": "bubblewrap-minimal-root",
+                    "workspace": "read-only",
+                },
+            }
+
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            catalog = self._write_model_catalog(parent)
+            state = parent / "state"
+            runner.freeze_experiment(
+                state,
+                protocol=protocol,
+                model_catalog_path=catalog,
+                codex_version="codex-test",
+            )
+            result = runner.execute_repo_read_canary(
+                state,
+                protocol=protocol,
+                source_codex_home=parent / "unused-home",
+                model_catalog_path=catalog,
+                codex_version="codex-test",
+                turn_runner=fake,
+            )
+            self.assertTrue(result["experiment_valid"])
+            self.assertEqual(result["confirmed_hosted_calls"], 1)
+            self.assertEqual(observed[0][0], "P1-C01-product-ambiguity")
+            self.assertFalse(observed[0][1])
+            self.assertIn("USER_REQUEST.md", observed[0][2])
+            self.assertNotIn("Keep users signed in", observed[0][2])
 
     def test_run_rejects_stale_state_before_any_attempt(self):
         runner = load_runner()
