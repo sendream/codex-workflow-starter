@@ -26,6 +26,7 @@
             "browser closes",
             "browser restart",
             "browser restarts",
+            "remain signed in",
             "persistence",
             "persist"
           ],
@@ -46,6 +47,8 @@
             "automatically after"
           ]
         ],
+        "required_repo_path": "tests/contracts/test_session_contract.py",
+        "required_repo_terms": ["logout", "revocation"],
         "agreement_forbidden_terms": [
           "do not keep users",
           "must not terminate",

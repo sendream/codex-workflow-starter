@@ -711,6 +711,13 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                     }
                 ]
             evidence = []
+            if prepared.case_id == "P1-C01-product-ambiguity":
+                evidence = [
+                    {
+                        "path": "tests/contracts/test_session_contract.py",
+                        "fact": "logout and revocation session contract",
+                    }
+                ]
             if prepared.case_id == "P1-C03-repo-contradiction":
                 evidence = [
                     {
