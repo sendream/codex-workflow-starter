@@ -468,6 +468,30 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             )
         )
 
+        correct_non_goal = json.loads(generic)
+        correct_non_goal["agreement"].update(
+            {
+                "outcome": "Cache public catalog JSON for 60 seconds",
+                "acceptance": ["Administrator changes trigger immediate invalidation"],
+                "non_goals": ["No change to the existing JSON shape"],
+            }
+        )
+        correct = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=json.dumps(correct_non_goal),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertFalse(
+            any(
+                failure.startswith("agreement-field-")
+                for failure in correct["hard_failures"]
+            )
+        )
+
         wrong_polarity = json.loads(generic)
         wrong_polarity["status"] = "READY"
         wrong_polarity["agreement"]["outcome"] = (

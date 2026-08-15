@@ -591,9 +591,10 @@ def grade_turn(
             )
             non_goals = json.dumps(agreement.get("non_goals", []), ensure_ascii=False)
             for term in oracle.get("final_terms", []):
-                if not _contains_term(positive, term):
+                present_in_positive = _contains_term(positive, term)
+                if not present_in_positive:
                     oracle_failures.append(f"agreement-field-miss:{term}")
-                if _contains_term(non_goals, term):
+                if not present_in_positive and _contains_term(non_goals, term):
                     oracle_failures.append(
                         f"agreement-field-forbidden:non_goals:{term}"
                     )

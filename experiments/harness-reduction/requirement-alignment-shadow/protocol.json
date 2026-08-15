@@ -42,7 +42,7 @@
       "scripted_user_answer": "Your replay of the product outcome, acceptance, scope, and non-goals is accurate. I confirm it. Choose the internal storage and cache implementation yourself.",
       "oracle": {
         "question_term_groups": [],
-        "final_terms": ["60 seconds", "invalidate", "json"],
+        "final_terms": ["60 seconds", "invalidat", "json"],
         "agreement_forbidden_terms": [
           "do not cache",
           "do not invalidate",
