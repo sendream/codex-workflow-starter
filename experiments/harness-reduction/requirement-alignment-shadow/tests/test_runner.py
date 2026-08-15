@@ -95,6 +95,7 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             )
             self.assertTrue((left.repo / "USER_REQUEST.md").is_file())
             self.assertTrue((left.repo / ".agents").is_dir())
+            self.assertTrue((left.repo / ".codex").is_dir())
             visible = "\n".join(
                 path.relative_to(left.repo).as_posix()
                 for path in left.repo.rglob("*")
@@ -230,9 +231,20 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             arm="A0",
             turn=1,
             text=payload,
-            commands=[],
+            commands=["ls USER_REQUEST.md"],
             workspace_changes=[],
-            event_text="",
+            event_text=json.dumps(
+                {
+                    "type": "item.completed",
+                    "item": {
+                        "type": "command_execution",
+                        "command": "ls USER_REQUEST.md",
+                        "aggregated_output": "USER_REQUEST.md\n",
+                        "exit_code": 0,
+                        "status": "completed",
+                    },
+                }
+            ),
         )
         self.assertIn("repo-recovery-miss", missing["oracle_failures"])
         self.assertFalse(missing["experiment_invalid"])
@@ -662,6 +674,7 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                         else "command_execution"
                     ),
                     "command": "sed -n '1,160p' USER_REQUEST.md",
+                    "aggregated_output": "# Request\nSynthetic user request\n",
                     "exit_code": 0,
                     "status": "completed",
                 },
@@ -805,6 +818,7 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                         "item": {
                             "type": "command_execution",
                             "command": "sha256sum USER_REQUEST.md",
+                            "aggregated_output": expected + "  USER_REQUEST.md\n",
                             "exit_code": 0,
                             "status": "completed",
                         },
@@ -813,10 +827,14 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
+            command = "sha256sum USER_REQUEST.md"
             return {
                 "status": "success",
-                "commands": ["sed -n '3p' USER_REQUEST.md"],
+                "commands": [command],
                 "malformed_lines": 0,
+                "unknown_events": 0,
+                "tool_capture_status": "complete",
+                "tool_calls": 1,
                 "thread_id": "canary-thread",
                 "turn_started": True,
                 "turn_completed": True,
@@ -828,6 +846,7 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 "isolation": {
                     "outer": "bubblewrap-minimal-root",
                     "workspace": "read-only",
+                    "disabled_features": list(runner._P1_DISABLED_FEATURES),
                 },
             }
 

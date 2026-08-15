@@ -238,10 +238,12 @@ def prepare_workspace(
     repo.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(base, repo)
     shutil.copytree(overlay, repo, dirs_exist_ok=True)
-    # Codex's inner filesystem sandbox mounts managed metadata at `.agents`.
+    # Codex's inner filesystem sandbox mounts managed metadata at `.agents`
+    # and `.codex`.
     # The outer experiment sandbox intentionally exposes the workspace read-only,
     # so the mount point must exist before the nested sandbox starts.
     (repo / ".agents").mkdir(exist_ok=True)
+    (repo / ".codex").mkdir(exist_ok=True)
     business_paths = tuple(
         sorted(path.relative_to(repo).as_posix() for path in repo.rglob("*") if path.is_file())
     )
@@ -401,15 +403,38 @@ def _has_successful_repo_read(event_text: str, target: str) -> bool:
         item = event.get("item") if isinstance(event, Mapping) else None
         if not isinstance(item, Mapping):
             continue
+        command = str(item.get("command", ""))
+        content_reader = re.search(
+            r"\b(cat|sed|head|tail|awk|grep|rg|sha256sum|cksum)\b", command
+        ) and not re.search(r"\brg\s+--files\b", command)
         if (
             event.get("type") == "item.completed"
             and item.get("type") == "command_execution"
             and item.get("exit_code") == 0
             and item.get("status") == "completed"
-            and _contains_term(str(item.get("command", "")), target)
+            and content_reader
+            and _contains_term(command, target)
+            and bool(str(item.get("aggregated_output", "")).strip())
         ):
             return True
     return False
+
+
+def _completed_commands(event_text: str) -> list[dict[str, Any]]:
+    completed: list[dict[str, Any]] = []
+    for line in event_text.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        item = event.get("item") if isinstance(event, Mapping) else None
+        if (
+            isinstance(item, Mapping)
+            and event.get("type") == "item.completed"
+            and item.get("type") == "command_execution"
+        ):
+            completed.append(dict(item))
+    return completed
 
 
 def _has_forbidden_external_tool(event_text: str) -> bool:
@@ -825,18 +850,40 @@ def execute_repo_read_canary(
     stderr = _read_artifact(turn, "stderr")
     commands = [str(item) for item in turn.get("commands", [])]
     command_text = "\n".join(commands)
+    completed_commands = _completed_commands(events)
     workspace_after = RS.full_workspace_manifest(prepared.repo)
     failures: list[str] = []
     if turn.get("status") != "success":
         failures.append("turn-not-successful")
     if turn.get("turn_completed") is not True:
         failures.append("turn-telemetry-incomplete")
+    if turn.get("malformed_lines") not in {0, None} or turn.get(
+        "unknown_events"
+    ) not in {0, None}:
+        failures.append("turn-telemetry-malformed")
+    if turn.get("tool_capture_status") != "complete" or turn.get("tool_calls") != 1:
+        failures.append("tool-telemetry-incomplete")
     isolation = turn.get("isolation")
     if not isinstance(isolation, Mapping) or (
         isolation.get("outer") != "bubblewrap-minimal-root"
         or isolation.get("workspace") != "read-only"
+        or tuple(isolation.get("disabled_features", ())) != _P1_DISABLED_FEATURES
     ):
         failures.append("isolation-contract-mismatch")
+    if len(completed_commands) != 1:
+        failures.append("unexpected-command-count")
+    elif (
+        commands != [str(completed_commands[0].get("command", ""))]
+        or not re.search(
+            r"\bsha256sum\s+(?:--\s+)?USER_REQUEST\.md\b",
+            str(completed_commands[0].get("command", "")),
+        )
+        or completed_commands[0].get("exit_code") != 0
+        or completed_commands[0].get("status") != "completed"
+        or expected_hash
+        not in str(completed_commands[0].get("aggregated_output", ""))
+    ):
+        failures.append("repo-read-receipt-mismatch")
     if not _has_successful_repo_read(events, "USER_REQUEST.md"):
         failures.append("repo-input-not-read")
     if text.strip() != expected_hash:
@@ -1111,7 +1158,8 @@ def build_cli_parser() -> argparse.ArgumentParser:
     run.add_argument("--source-codex-home", required=True)
     run.add_argument("--codex-bin", default="codex")
     canary = subparsers.add_parser(
-        "canary", help="execute one hosted repo-read/isolation canary"
+        "canary",
+        help="execute one hosted repo-read/isolation canary on a disposable freeze",
     )
     canary.add_argument("--state-root", required=True)
     canary.add_argument("--source-codex-home", required=True)
