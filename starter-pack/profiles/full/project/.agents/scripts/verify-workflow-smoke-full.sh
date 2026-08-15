@@ -397,7 +397,8 @@ else
 fi
 
 require_contains ".agents/templates/task_archive.md" 'archive-ready' "full profile preserves archive staging rule"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*review-only' "full profile preserves review-only planning exclusion"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'scope.*compatibility-only' "full profile preserves the planning wrapper compatibility boundary"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*every new task' "full profile keeps new tasks off the planning wrapper"
 require_contains ".agents/templates/task_plan.md" 'Tier：待填写' "full profile preserves template placeholder-safe risk tier"
 
 if [[ "$FAILURES" -eq 0 ]]; then

@@ -57,7 +57,7 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 ## Workflow Trace
 复杂任务必须在 `progress.md` 中记录实际流程轨迹：
 - risk_tier、impact_scope、read_before_decide。
-- direct project orientation、requirements-to-plan、planning-with-files、tooling-map、tooling-router、verification_matrix、test_strategy。
+- requirements-to-plan、tooling-map、tooling-router、verification_matrix、test_strategy。Direct orientation 由 `read_before_decide` 表达；三文件自身和 active snapshot 已表达 active state，不再新增 wrapper 替代行。
 - Graphify、ship-check、code_review、isolated_reviewer、red_team、sensitive_guard、push_gate。
 - 按实际使用状态记录，不把未运行工具写成已通过。
 

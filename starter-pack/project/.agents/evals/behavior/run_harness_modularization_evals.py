@@ -308,6 +308,38 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn(".agents/skills/project-context/SKILL.md", paths)
         self.assertNotIn("G01_TASK_ROUTE", gate_ids)
 
+    def test_complex_task_maintains_three_files_without_planning_wrapper_skill(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "planning",
+            "--prompt",
+            "continue the active cross-module task and maintain its current state",
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
+        self.assertIn("task_plan.md", paths)
+        self.assertIn("findings.md", paths)
+        self.assertIn("progress.md", paths)
+        self.assertNotIn(".agents/skills/planning-with-files/SKILL.md", paths)
+
+        skill = (PROJECT_ROOT / ".agents/skills/planning-with-files/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("compatibility-only", skill)
+        self.assertIn("negative_trigger", skill)
+        self.assertIn("new task", skill)
+
+        task_plan_template = (PROJECT_ROOT / ".agents/templates/task_plan.md").read_text(encoding="utf-8")
+        progress_template = (PROJECT_ROOT / ".agents/templates/progress.md").read_text(encoding="utf-8")
+        self.assertNotIn("planning-with-files mode", task_plan_template)
+        self.assertNotIn("| planning-with-files |", progress_template)
+        self.assertNotIn("| project-context |", progress_template)
+
     def test_superpowers_methods_do_not_create_a_base_lifecycle(self) -> None:
         active_paths = (
             PROJECT_ROOT / "AGENTS.md",

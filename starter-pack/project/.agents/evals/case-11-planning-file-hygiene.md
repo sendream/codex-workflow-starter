@@ -4,7 +4,7 @@
 验证复杂任务中三文件是否能保持低污染、可恢复、可继续，而不是把外部资料、旧任务状态或失败重试混成一团。
 
 ## When to run
-- 修改 `planning-with-files`
+- 修改三文件的直接维护规则、core template 或兼容 pointer
 - 修改 `task_plan.md`、`findings.md` 或 `progress.md` 模板
 - 修改 handoff、归档、外部资料处理或失败重试规则
 

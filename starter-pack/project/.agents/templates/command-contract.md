@@ -53,6 +53,6 @@
 
 ## Collision Check
 - Does not replace `requirements-to-plan`.
-- Does not replace `planning-with-files`.
+- Does not replace the active three-file state contract.
 - Does not replace `tooling-router`.
 - Does not create a second task state source.

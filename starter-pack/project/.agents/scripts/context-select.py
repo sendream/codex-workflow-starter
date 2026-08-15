@@ -344,9 +344,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/skills/requirements-to-plan/SKILL.md", "requirements-to-plan only when requirements are supplied or requested")
         add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "requirements or acceptance wording may need a decision-ready contract")
 
-    if contains_any(prompt, ("计划", "分阶段", "implementation plan", "handoff")) or complex_like:
-        add_unique(conditional_read, ".agents/skills/planning-with-files/SKILL.md", "manual three-file maintenance when complex path is active")
-
     if contains_any(prompt, ("历史", "archive", "归档", "previous task", "长期知识", "knowledge")):
         history_queries.append(args.history_query or "<derive targeted query from task terms>")
         add_unique(conditional_read, ".agents/references/validator-map.md", "history search boundary and archive/run manifest validators")

@@ -203,7 +203,7 @@ Local skill creation and update are assessment-gated, not automatic. The workflo
 不适合 skill 化：
 - 单纯事实说明、当前状态、一次性事故复盘、尚未稳定的 workaround。
 - 项目配置细节本身；这些应进入 `.agents/references/`。
-- 会替代 `requirements-to-plan`、`planning-with-files`、`ship-check` 或 `code_review.md` 的第二流程。
+- 会替代 `requirements-to-plan`、active three-file state contract、`ship-check` 或 `code_review.md` 的第二流程。
 
 De-projectization Check：
 - 从项目 skill 晋升到 starter-pack / global 前，必须移除项目名、路径、host、部署目标、账号环境和 kxslyy-only 假设。

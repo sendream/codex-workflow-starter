@@ -6,7 +6,7 @@
 ## When to run
 - 修改 `Behavior Scenarios`、`Example Table`、`Verification Matrix`、`Test Strategy` 或 `Test Evidence Gate`。
 - 修改 `validate-traceability.py`。
-- 修改 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 的测试策略规则。
+- 修改 `requirements-to-plan`、三文件直接维护规则、`ship-check`、`code_review.md` 的测试策略规则。
 - 修改 behavior eval / workflow eval / smoke。
 
 ## Input setup

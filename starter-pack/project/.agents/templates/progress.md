@@ -63,9 +63,7 @@
 | risk_tier | low / standard / high / release | 待填写 | 待填写 |
 | impact_scope | visible / file-linked / cross-package / external-system | 待填写 | 待填写 |
 | read_before_decide | not-needed / done / missing | 待填写 | 待填写 |
-| project-context | not-needed / used | 待填写 | 待填写 |
 | requirements-to-plan | not-needed / used | 待填写 | 待填写 |
-| planning-with-files | hook / manual / unavailable | 待填写 | 待填写 |
 | tooling-map | not-needed / read / missing / unavailable | 待填写 | 待填写 |
 | tooling-router | not-needed / planned / run / validate-only | 待填写 | 待填写 |
 | verification_matrix | not-needed / drafted / checked | 待填写 | 待填写 |

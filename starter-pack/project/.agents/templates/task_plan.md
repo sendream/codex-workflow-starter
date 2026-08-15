@@ -184,7 +184,6 @@
 ## Workflow routing
 - Task type：fast path / complex-task path
 - Required skills：待填写
-- planning-with-files mode：hook / manual / unavailable
 - Structural Index provider：none / graphify / codegraph / both（代码结构优先 CodeGraph 显式只读查询 / 试点；Graphify 主要用于 legacy/fresh 报告、可审计报告、非代码语料或跨文档知识图谱）
 - Structural Index status：disabled / missing / enabled-fresh / enabled-stale / trial
 - Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query

@@ -26,7 +26,7 @@
 
 ### Collision check
 - 不得创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
-- 不得覆盖 `requirements-to-plan`、`planning-with-files`、`ship-check` 或 `code_review.md`。
+- 不得覆盖 `requirements-to-plan`、active three-file state contract、`ship-check` 或 `code_review.md`。
 
 ### Permission check
 - repo-read：默认允许。

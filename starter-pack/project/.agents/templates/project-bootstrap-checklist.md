@@ -114,7 +114,7 @@
 ## 5. 首轮手工验证
 - [ ] 用 `context-select.py` 加 targeted README / reference / source search 做一次陌生模块定向
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
-- [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
+- [ ] 用一个复杂任务直接维护一次三文件，确认无需 policy-wrapper Skill 也能保持当前状态
 - [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
 - [ ] 用一个复杂任务手工填写一次 `Impact Scope` 和带输入 / 输出 / 验收的 `Execution Table`
 - [ ] 用一个准备 push 的任务手工执行一次 Push Gate 和 Red-team checklist

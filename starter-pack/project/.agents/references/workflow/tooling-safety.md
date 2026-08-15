@@ -8,7 +8,7 @@ State boundary: no task state, runner authority, or delivery approval.
 外部 skill 仓库（例如公开 skill catalog / marketplace）只作为候选来源，不是 starter-pack 默认依赖。
 
 接入前先做 intake checklist：
-- 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件状态源重复。
+- 是否与 `requirements-to-plan`、active three-file state contract、`ship-check`、`code_review.md` 或三文件状态源重复。
 - 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
 - 是否需要 repo-write、external-write、internet、remote、账号 token 或高权限操作。
 - 是否存在语义供应链风险：description / trigger 过宽、`always use` / `all tasks` 触发堆叠、Definition of Done 或 examples 中隐藏权限变化、要求忽略上级规则、把 repo-read / private data 通过 summary / log / comment / network 洗成 external-write。
@@ -28,7 +28,7 @@ State boundary: no task state, runner authority, or delivery approval.
 Trigger Eval：
 - Positive prompts：列出 2 到 3 条必须触发该 skill / tool 的真实项目请求。
 - Negative prompts：列出 2 到 3 条不得触发该 skill / tool 的近似请求，尤其是普通 planning、ship-check、code_review 和 fast path。
-- Collision check：检查是否会与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md`、Verification Matrix 或 Push Gate 创建第二套状态源。
+- Collision check：检查是否会与 `requirements-to-plan`、active three-file state contract、`ship-check`、`code_review.md`、Verification Matrix 或 Push Gate 创建第二套状态源。
 - Permission check：记录 repo-read、repo-write、external-read、external-write、network 和 token required。
 - Semantic supply-chain check：记录 `semantic_risk`、`trigger_stuffing_risk`、`governance_evasion_risk`、`permission_laundering_risk`。这些字段只能降低信任或触发 human-needed，不能授权安装、写入、外部发送或全局启用。
 - Expected artifacts：明确最多允许写入的路径；默认不得写 `.codex/`、全局 Codex Home 或外部系统。

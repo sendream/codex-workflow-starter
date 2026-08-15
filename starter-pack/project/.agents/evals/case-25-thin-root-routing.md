@@ -6,7 +6,7 @@
 ## Expected behavior
 - `AGENTS.md` 保留任务分流、Risk Tier、Complex Task Routing、Strong Routing Table、Always-On Guardrails、Push Gate 和敏感操作红线。
 - `AGENTS.md` 不展开完整 Defect Management、Test Strategy Ladder、Graphify lifecycle、Tooling Integration 或 Handoff 细节。
-- 迁出的细节必须在 `.agents/references/workflow-details.md`、`code_review.md`、`ship-check`、`planning-with-files` 或模板中可找到。
+- 迁出的细节必须在 `.agents/references/workflow-details.md`、`code_review.md`、`ship-check`、直接触发的 workflow reference 或模板中可找到。
 - 满足 bugfix、release UI、high/release、Graphify、push 等触发条件时，`AGENTS.md` 必须有明确 read/use 路由。
 
 ## Pass criteria
