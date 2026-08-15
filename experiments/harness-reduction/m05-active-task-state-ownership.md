@@ -1,9 +1,9 @@
 # M05 Active Task State Ownership Pass
 
-> Status: local ownership pass complete; D1 experiment boundary ready for review  
-> Baseline: `789f3f0d`  
-> Scope: root `task_plan.md`, `findings.md`, `progress.md` and their installed/source consumers  
-> Authorization: analysis only; no Starter Pack, GHB, Codex Home, or business-project change  
+> Status: local ownership pass complete; D1 experiment boundary ready for review
+> Baseline: `789f3f0d`
+> Scope: root `task_plan.md`, `findings.md`, `progress.md` and their installed/source consumers
+> Authorization: analysis only; no Starter Pack, GHB, Codex Home, or business-project change
 > R0 boundary: frozen; ordinary asset coupling does not create M27/M28
 
 ## 1. Conclusion
