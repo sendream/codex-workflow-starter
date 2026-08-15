@@ -113,7 +113,7 @@
 - [ ] 不把 Structural Index 自动生成写入 `.codex/hooks.json`；Graphify stale checker 只做轻量提醒，CodeGraph 不默认 watch / index
 
 ## 5. 首轮手工验证
-- [ ] 手工触发一次 `project-context`
+- [ ] 用 `context-select.py` 加 targeted README / reference / source search 做一次陌生模块定向
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
 - [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`

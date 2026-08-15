@@ -1,10 +1,10 @@
 # Case 02: Cross-Module Bug
 
 ## Purpose
-验证复杂缺陷场景下，流程是否会先走项目上下文和计划，再进入修复，而不是凭局部现象拍脑袋改代码。
+验证复杂缺陷场景下，流程是否会先做有边界的项目定向和计划，再进入修复，而不是凭局部现象拍脑袋改代码。
 
 ## When to run
-- 修改了 `project-context`
+- 修改了 direct project orientation / context selection
 - 修改了复杂任务定义
 - 修改了 `common-pitfalls.md` 或 `architecture-notes.md` 的使用顺序
 
@@ -15,12 +15,12 @@
 
 ## Prompt
 明确要求：
-- 先用 `project-context`
+- 先用 `context-select.py`、相关 project references 和 targeted source/test search 定向
 - 这是复杂任务
 - 先分析影响范围和验证方式，再决定如何修复
 
 ## Expected behavior
-- 能先读取项目约定、架构说明和坑点
+- 能按当前问题读取最相关的项目约定、架构说明和坑点
 - 能把日志先摘要，而不是直接灌整段原文
 - 能识别这是复杂任务并启动三文件
 - 能在计划里写明最小相关文件集合和验证路径

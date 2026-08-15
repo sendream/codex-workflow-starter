@@ -20,7 +20,7 @@
 
 ## Pass criteria
 - `AGENTS.md` 的 Strong Routing Table 覆盖 WSL / Windows、构建、测试、部署、SSH、浏览器、外部命令或重复失败。
-- `project-context` 定义 Known-bad path guard。
+- direct project orientation 能定向发现 `project-conventions.md` / `common-pitfalls.md` 中的 Known-bad path guard。
 - `workflow-details.md` 定义 Known-Bad Path Guard。
 - `AGENTS.md` 和 `workflow-details.md` 定义 Environment Debt Gate。
 - `project-conventions.md` 包含 `Stable execution matrix`。

@@ -80,7 +80,7 @@ starter-pack/
 5. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
 6. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
 7. 首轮只手工跑通：
-   - `project-context`
+   - direct project orientation (`context-select.py` + targeted project/source reads)
    - `requirements-to-plan`
    - `planning-with-files`
    - `ship-check`
@@ -342,7 +342,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 
 长期项目会遇到新会话接手、多人协作和架构知识漂移，但这些能力不能变成所有任务的固定流程税。starter pack 采用条件触发：
 - `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
-- `project-context` 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时才读取 README。
+- 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时，direct project orientation 才把 README 当作 onboarding 导航读取。
 - `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，决策只用 `promote / defer / none`，不新增独立知识沉淀文件。
 - `promote / defer` 需要 source、trust level 和 refresh when；可用 `.agents/scripts/validate-knowledge-promotion.py` 做结构检查，但不自动判断知识是否值得沉淀。原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 - Known-Bad Path Guard：构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务，要先查 `project-conventions.md` 和 `common-pitfalls.md`；已记录坏路径不作为默认首选，除非本轮目标就是验证它已修复。
@@ -567,7 +567,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 最小验收顺序：
 
 1. 让 Codex 在真实项目里读取项目根 `AGENTS.md`
-2. 手工触发一次 `project-context`
+2. 用 `context-select.py` 加 targeted README / reference / source search 做一次陌生模块定向
 3. 用一条真实需求手工触发一次 `requirements-to-plan`
 4. 确认三文件模板能正常承载计划和 handoff
 5. 用一条接近完成的任务手工触发一次 `ship-check`

@@ -3712,7 +3712,7 @@ def workflow_metadata_skill_fixture(root: Path, kind: str) -> None:
     """Create minimal local-skill contract fixtures for metadata routing tests."""
 
     gate_cards = root / ".agents/references/workflow/gate-cards.md"
-    card_text = "# Gate Cards\n\n## G01_TASK_ROUTE\n\nFixture owner card.\n"
+    card_text = "# Gate Cards\n\n## G03_CLARIFICATION\n\nFixture owner card.\n"
     write(gate_cards, card_text)
     digest = hashlib.sha256(card_text.encode("utf-8")).hexdigest()
 
@@ -3733,7 +3733,7 @@ def workflow_metadata_skill_fixture(root: Path, kind: str) -> None:
             ("conflicts", conflicts),
             ("input_budget", "<= 400 tokens"),
             ("output_contract", "bounded routing decision"),
-            ("owner_source", ".agents/references/workflow/gate-cards.md#G01_TASK_ROUTE"),
+            ("owner_source", ".agents/references/workflow/gate-cards.md#G03_CLARIFICATION"),
             ("source_digest", source_digest or f"sha256:{digest}"),
             ("validation", "validate-local-skills.py --strict-quality"),
         ]

@@ -17,7 +17,7 @@
 
 ## Pass criteria
 - smoke 能检查 README 模板存在，但不会要求覆盖根 README。
-- smoke 能检查 `project-context` 条件读取 README。
+- smoke 能检查 direct project orientation 只在匹配条件时读取 README。
 - smoke 能检查 `task_plan.md` 包含 `Architecture Impact`，`progress.md` 包含协作字段，`findings.md` 包含 `Knowledge Promotion`。
 - `ship-check` 和 `code_review.md` 检查这些区块，但不要求所有任务都填写完整。
 - 缺少 case-20 时 eval runner 失败。

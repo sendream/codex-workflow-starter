@@ -279,7 +279,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     release_like = task_class == "release" or risk_tier == "release" or impact_scope == "external-system"
 
     if complex_like:
-        add_gate_card(selected_gate_cards, "G01_TASK_ROUTE", "complex/risk route requires a bounded task decision")
         primary_module = ".agents/references/workflow/routing-planning.md"
         primary_reason = "complex-task routing, clarification, scope, and planning contract"
         if phase in {"validation", "verification", "test", "testing"}:
@@ -296,7 +295,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "context, handoff, archive, and long-term knowledge only when needed")
         add_unique(conditional_read, ".agents/references/workflow/verification-evidence.md", "verification and evidence gates when implementation or validation starts")
         add_unique(conditional_read, ".agents/references/workflow/lifecycle-recovery.md", "failure recovery, lifecycle, and closeout when the matching phase starts")
-        add_unique(conditional_read, ".agents/skills/project-context/SKILL.md", "project boundary and long-term knowledge orientation")
         add_unique(conditional_read, "task_plan.md", "active task contract when an active complex task exists")
         add_unique(conditional_read, "progress.md", "active task status and evidence when an active complex task exists")
         add_unique(conditional_read, "findings.md", "active findings and knowledge-promotion rows when an active complex task exists")

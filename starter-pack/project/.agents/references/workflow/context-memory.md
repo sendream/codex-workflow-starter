@@ -1,7 +1,7 @@
 # Workflow Module: context-memory
 
 Runtime authority: detailed reference only; project `AGENTS.md` remains routing authority.
-Default loading: no; read only when the matching gate or task phase is active.
+Default loading: no; read only when the direct task route or matching task phase needs it.
 State boundary: no task state, runner authority, or delivery approval.
 
 ## Context Selection
@@ -37,7 +37,7 @@ State boundary: no task state, runner authority, or delivery approval.
 | `budget` | 粗 token 估算和分阶段读取建议；状态只按 `must_read` 判断，`conditional_read` 默认延后 |
 
 边界：
-- 它不是新 gate，不替代 `AGENTS.md`、`project-context`、`tooling-router`、`search-workflow-history` 或 manifest validators。
+- 它不是新 gate，不替代 `AGENTS.md`、targeted project/source search、`tooling-router`、`search-workflow-history` 或 manifest validators。
 - 默认不得返回 `.agent-state/**` raw logs、`.agents/tasks/**` full archives、`graphify-out/**`、`.codegraph/**`、`codegraph-out/**`、依赖缓存、dist/build/coverage 作为上下文。
 - 超预算时先读 `must_read`，把 `conditional_read` 延后到对应 gate。
 ## Large Output Policy

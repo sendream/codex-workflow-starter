@@ -22,7 +22,6 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 | Gate | 只在以下条件读取 |
 |---|---|
 | G00_REVIEW_AUTH | review/audit 或 finding 可能转为实现 |
-| G01_TASK_ROUTE | 新任务、风险/影响/阶段不清 |
 | G03_CLARIFICATION | 会改变实现选择的目标、验收、权限或范围歧义 |
 | G04_SCOPE_BRAKE | 改动超出 Minimal file set 或跨模块扩大 |
 | G06_ACTIVE_MIGRATION | active complex/high/release 任务遇到 workflow 资产升级 |
@@ -41,7 +40,7 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 
 - review / audit 默认只读。finding 不是实现授权；进入写入前必须有用户明确的目标路径、允许写入范围和禁止动作。详见 G00。
 - Clarification Check 仅用于会改变决定的歧义；问题使用 2-4 个互斥选项并给出推荐，或记录保守的非阻塞假设，覆盖 goal / output / non-goals / acceptance / data-permission / validation / scope。详见 G03。
-- 修改实际偏离计划、Negative Constraints、Verification Matrix 或当前 slice 时，先更新计划。由理解/排障/验收转为改行为、数据流、跨模块或生产修复时，执行 Phase Change Gate / Design Re-gate 和 Read-Before-Decide。详见 G01/G04/G09。
+- 修改实际偏离计划、Negative Constraints、Verification Matrix 或当前 slice 时，先更新计划。由理解/排障/验收转为改行为、数据流、跨模块或生产修复时，执行 Phase Change Gate / Design Re-gate 和 Read-Before-Decide。详见 G04/G09。
 - `high` / `release` 的不清需求、领域词、历史决策、权限、数据流或架构边界需完成 Grill Check；高风险行为变化需 Test Evidence Gate。普通 focused bugfix 至少保留修复前复现与修复后回归，或给出 waiver。详见 G10。
 - Policy-Auto Reviewer 只可提供受控的只读 reviewer start authority；评估不等于启动，默认启动数为 0，不能授权写入、外部操作或替代用户决定。详见 G16。
 - Structural Index、Graphify 和 CodeGraph 只允许显式、项目级、只读查询或试点；不自动生成图谱或代码索引，不设 auto rebuild/watch/index hooks。详见 G14。
@@ -54,7 +53,7 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 | 需要复杂任务细则 | `context-select.py` → 命中 Gate Card → 对应 `workflow/*.md`；代码定位另行 targeted source search |
 | 需求、PRD、功能清单转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
 | 维护 active complex task 三文件 | `.agents/skills/planning-with-files/SKILL.md` 与 core template；G06 触发时先验证 snapshot |
-| 项目边界、长期知识、环境债务或上下文接续 | `.agents/skills/project-context/SKILL.md` |
+| 项目边界、长期知识、环境债务或上下文接续 | `context-select.py` → `context-memory.md` → targeted project/source/test search |
 | code review / commit / push | G19 的 `code_review.md`；G20 的 overlay validator；不要把 finding 当写入授权 |
 | ship / release decision | `.agents/skills/ship-check/SKILL.md`；G18 触发时补 release-source evidence |
 | 工具、外部 skill、Structural Index | G22/G14 和 `tooling-safety.md`；外部 skill 仓库只作为候选 catalog |

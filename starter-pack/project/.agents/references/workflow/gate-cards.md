@@ -33,21 +33,6 @@ Precedence is fixed: user authorization â†’ nearest project `AGENTS.md` route â†
 
 Detail: `reviewer-governance.md` for reviewer mechanics and `code_review.md` for quality review.
 
-## G01_TASK_ROUTE
-
-| field | value |
-|---|---|
-| trigger | a task starts or its risk, impact, or phase is unclear |
-| independent_failure_mode | a fast task pays complex-task context tax or a risky task bypasses its route |
-| required_inputs | user goal, changed scope, explicit Risk Tier and Impact Scope if known |
-| evidence | `context-select.py` advisory report; task route fields when complex |
-| failure_route | request confirmation; do not let prompt keywords grant release authority |
-| cost_class | low for fast; bounded for complex |
-| owner | G01_TASK_ROUTE |
-| retire_or_downgrade_when | retain; tune only through measured selector experiments |
-
-Detail: `routing-planning.md`.
-
 ## G03_CLARIFICATION
 
 | field | value |

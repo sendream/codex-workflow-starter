@@ -7,8 +7,9 @@ State boundary: no task state, runner authority, or delivery approval.
 ## Gate Registry / Routing Notes
 项目根 `AGENTS.md` 是 gate ID、顶层路由和冲突裁决来源。本文件只展开已触发 gate 的执行细节和非扩权示例；skills、templates 和 code review guide 只能引用这些 gate，不得放宽、扩大或另建触发条件。
 
+Fast / complex orientation is owned directly by `AGENTS.md`; it has no routing Gate or wrapper Skill.
+
 - `G00_REVIEW_AUTH`：Review / Audit Read-Only Boundary。
-- `G01_TASK_ROUTE`：Fast path / complex-task routing, Risk Tier and Impact Scope。
 - `G03_CLARIFICATION`：Clarification First。
 - `G04_SCOPE_BRAKE`：Scope Soft Brake。
 - `G06_ACTIVE_MIGRATION`：Active Task Migration Check。

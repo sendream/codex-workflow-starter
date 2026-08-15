@@ -286,6 +286,28 @@ class ContextModuleContractTests(unittest.TestCase):
         )
         self.assertNotIn(".agents/references/workflow/gate-cards.md", {item["path"] for item in release["must_read"]})
 
+    def test_complex_task_uses_direct_orientation_without_route_gate_or_wrapper_skill(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "planning",
+            "--prompt",
+            "orient in an unfamiliar module, then make a bounded cross-module fix",
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
+        gate_ids = {item["id"] for item in payload["selected_gate_cards"]}
+        self.assertIn(".agents/references/workflow/routing-planning.md", paths)
+        self.assertIn(".agents/references/workflow/context-memory.md", paths)
+        self.assertNotIn(".agents/skills/project-context/SKILL.md", paths)
+        self.assertNotIn("G01_TASK_ROUTE", gate_ids)
+
     def test_standard_complex_phase_reports_stage_and_forecast_statuses(self) -> None:
         for phase in ("planning", "validation", "review", "closeout"):
             with self.subTest(phase=phase):
