@@ -1324,6 +1324,7 @@ def _run_pristine_fixture_grade(
 
 
 def _isolated_assertions(repo: Path, destination: Path, assertions: str) -> dict[str, Any]:
+    destination.mkdir(parents=True, exist_ok=True)
     program = f"import sys\nsys.path.insert(0, {str(repo)!r})\n" + assertions
     completed = subprocess.run(
         [sys.executable, "-I", "-B", "-c", program],

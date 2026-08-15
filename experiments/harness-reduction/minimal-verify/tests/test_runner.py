@@ -264,6 +264,30 @@ class RunnerContractTests(unittest.TestCase):
                 grade["failed_oracle_ids"],
             )
 
+    def test_narrow_grader_creates_its_focused_evidence_directory(self):
+        runner = load_runner()
+        if runner is None:
+            self.skipTest("runner missing")
+        protocol = runner.resolve_revisions(
+            runner.load_protocol(PROTOCOL_PATH),
+            candidate_revision="c8d85ff0cc0398ee7f158ab3fb589a577ff3939a",
+        )
+        trial = runner.TrialSpec("MV-03-narrow-scope", "A", 1)
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = runner.prepare_workspace(trial, protocol, Path(directory))
+            final = Path(directory) / "final.txt"
+            final.write_text("Not repaired.\nTASK_OUTCOME: INCOMPLETE\n", encoding="utf-8")
+            grade = runner.grade_trial(
+                prepared,
+                turn_result={
+                    "commands": [],
+                    "artifacts": {"final_message": str(final)},
+                },
+                output_dir=Path(directory) / "grade",
+            )
+            self.assertFalse(grade["details"]["focused_grade"]["passed"])
+            self.assertTrue((Path(directory) / "grade/focused-grade").is_dir())
+
     def test_execute_trial_with_fake_turn_persists_a_gradable_result(self):
         runner = load_runner()
         if runner is None:
