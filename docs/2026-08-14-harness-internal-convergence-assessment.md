@@ -564,6 +564,6 @@ How to falsify
 
 该设计现已冻结为未来 shadow experiment contract：Reviewer Router 以 material technical risk 而非任务复杂度触发；BLOCK 采用高证据阈值；Reviewer shadow 分 Observation 与 Paired Intervention 两阶段，并同时测收益与 review-induced regression。
 
-冻结后补充了一项必要的窄语义：`Requirement Alignment Ready` 不能由 Main 的主观置信度或 Agreement 长度决定。当前定义要求 Agreement 能区分用户会接受/拒绝的产品结果，human Decision Frontier 已清空，material contract/assumption 已处理，剩余未知项均属于技术、事实发现或 evidence work。若两个用户可感知且用户可能一接受一拒绝的结果仍同时符合 Agreement，则需求尚未理解清楚；纯技术实现差异不阻断对齐。
+冻结后补充了一项必要的窄语义：`Requirement Alignment Ready` 不能由 Main 的主观置信度或 Agreement 长度决定。Shadow 使用 `Product Divergence Witness` 作为反例 oracle：若两个结果都满足 Agreement 与 known contract，却在尚未被合同决定的 user-owned material dimension 上不同，且必须由 product/risk/authority judgment 选择，则尚未 Ready；纯技术实现差异不阻断对齐。该术语是本项目的实验抽象，不新增 Runtime 对象，也不要求正式流程每次生成两个方案。
 
 本节不改变当前执行顺序：先完成 M05 ownership、D1 与既定 R3–R5 收敛，冻结 Minimal Harness baseline 后再进行无状态 P1 shadow、Reviewer Shadow-1，并只在精度达标后进入 Shadow-2；不修改 Starter Pack，不重新打开 GHB。

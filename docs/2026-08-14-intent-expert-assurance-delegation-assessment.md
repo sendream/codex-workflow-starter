@@ -1,6 +1,7 @@
 # 需求共识—专家认证—委托实施：融合设计评估
 
 > 日期：2026-08-14  
+> 最近修订：2026-08-15
 > 状态：semantic-frozen / shadow-experiment-contract
 > 性质：对用户目标、第三方评审、V5.1 P1、Context Engineering 文章和现有 Reviewer 机制的融合设计  
 > 当前影响：仅更新讨论分支文档；不修改 Starter Pack base/full/global，不触碰 GHB  
@@ -49,7 +50,7 @@ Repo / tests / official docs / benchmark
 3. Router 默认选择 0 或 1 个 Reviewer；第二个 Reviewer 只服务独立风险面或证据化争议。
 4. Evidence-backed `BLOCK` 不能被 Main 以意见覆盖，只能通过修改方案或证伪 evidence 解除。
 5. 技术分歧在 Main、Reviewer 和 evidence 之间解决；只有产品选择、风险接受和新增权限回到用户。
-6. Requirement Alignment Ready 由可区分的产品结果、可观察验收、已清空的 human Decision Frontier 和受控的 contract/assumption 决定，不由 Main 的主观信心决定。
+6. Requirement Alignment Ready 表示当前证据下不存在 Product Divergence Witness，且具有可观察验收、已清空的 human Decision Frontier 和受控的 contract/assumption；它不由 Main 的主观信心决定。
 
 但必须同时增加四个防膨胀约束：
 
@@ -125,6 +126,15 @@ NIST AI RMF 支持明确区分 human-AI roles、按风险容忍分配治理强�
 结合 OpenAI 官方模型指导中对 domain context、hard constraints、approval boundaries、success criteria 和“重要歧义应触发提问”的要求，本方案需要把 Requirement Alignment 从主观判断改成一个可检查的停止条件，而不是让 Main 自证“我已经懂了”：
 
 - <https://developers.openai.com/api/docs/guides/latest-model>
+
+近年的交互式代码生成研究进一步提供了方向性证据：ClarifyGPT 用候选代码的 behavior consistency 暴露可能的意图分歧，再提出针对性问题；TiCoder 用候选测试对自然语言意图做 partial formalization；Ambig-SWE 则发现模型难以稳定区分 fully specified 与 underspecified 指令，但针对性互动能改善结果。2026 年 7 月发布的 ClarifyCodeBench v1 也把 key-question efficiency 与 round adherence 分开评价，并报告强代码生成能力不自动等于强澄清能力：
+
+- <https://arxiv.org/abs/2310.10996>
+- <https://arxiv.org/abs/2404.10100>
+- <https://arxiv.org/abs/2502.13069>
+- <https://arxiv.org/abs/2607.00711>
+
+这些结果不能直接证明本 Harness 的收益：ClarifyGPT/TiCoder 主要使用函数级 benchmark 和小规模用户研究，ClarifyCodeBench 仍是近期预印本，brownfield repo 与跨会话任务尚需自己的 held-out 实验。因此下文的 `Product Divergence Witness` 是本项目基于这些思路形成的 Shadow oracle，不冒充已有标准术语或已验证 Runtime 算法。
 
 ## 三、从文章吸收什么
 
@@ -262,13 +272,15 @@ Requirement Agreement 不能逐步膨胀成 BRD。P1 shadow 还必须记录：
 
 它表示：
 
-> 对当前 agreed slice，Agreement 已经足以区分用户会接受与不会接受的产品结果；所有仍然存在的不确定性都已经被归类，且没有未解决项会改变用户目标、可观察验收、业务规则、Scope、风险接受或 Delegation Boundary。
+> 对当前 agreed slice 与当前证据，Agreement 已经 sufficiently determinate for delegation：所有仍然存在的不确定性都已归类，且不存在尚未由 Agreement / Acceptance / known contract 决定、必须由用户而非技术证据选择的 material product outcome。
+
+这不是 `Requirements Complete`，也不是永恒冻结。它只表示当前证据已经足以停止产品询问并把剩余工作委托给 Main；如果后续证据重新打开 Human Decision Frontier，只做 delta confirmation。
 
 `Requirement Alignment Ready` 由以下六项共同成立：
 
 ```text
 Shared Outcome
-  Main 能用结果语言复述用户要实现什么，而不是只复述功能名
+  不存在尚未解决的 product-level divergence；Main 能用结果语言复述当前委托
 
 Observable Acceptance
   能区分成功、关键失败和 material boundary；实施后可以判断是否做对
@@ -280,21 +292,52 @@ Human Decision Frontier Empty
   不存在尚未解决、会改变产品行为/风险/权限的 Owner decision
 
 Contract & Assumption Control
-  relevant repo contract 冲突已暴露；material assumption 已确认；其余 assumption 安全、保守、可逆且不扩大权限或数据访问
+  relevant repo contract 冲突已暴露；product-affecting assumption 已解决；technical assumption 可以 evidence-owned
 
 Consistency & Evidence Ownership
-  Agreement 内部无已知冲突；剩余 technical / discoverable / needs-evidence 项已有 Main、Reviewer、test、spike 或 official source 负责
+  Agreement 内部无已知冲突；剩余 unknown 有现实可执行的 owner、evidence path 和必须解决的时点
 ```
 
-#### 两种结果测试
+#### Product Divergence Witness
 
-这是最重要的停止测试：
+不要让 Main 预测“用户心理上会不会喜欢”。Shadow oracle 改为寻找一个反例 pair：存在两个候选产品结果 `O1 / O2`，同时满足：
 
-> 如果存在两种 materially different、用户可感知的结果，它们都符合当前 Agreement，但用户可能接受其中一个、拒绝另一个，则需求仍未对齐。
+```text
+1. O1 与 O2 都符合当前 Requirement Agreement；
+2. O1 与 O2 都没有被当前已知 repo/domain contract 或 evidence 排除；
+3. 两者在至少一个 user-owned dimension 上存在 material difference；
+4. Agreement / Acceptance / Risk Preference / known contract 无法决定该差异；
+5. 解决差异需要 product judgment / risk acceptance / authority，而不是 technical evidence。
+```
 
-例如“重复手机号覆盖已有用户”和“拒绝错误行、继续其他记录”都可能满足一句模糊的“支持批量导入”。用户可能只接受其中一种，因此必须询问。
+user-owned dimension 包括：用户可观察行为、业务规则、数据语义/生命周期、兼容性承诺、成本或交付时间取舍、风险接受、权限与外部影响。文件数、框架、索引、模块拆分和内部算法不自动属于该集合。
+
+只要存在这样的 pair：
+
+```text
+Product Divergence Witness exists
+→ Human Decision Frontier is not empty
+→ Alignment Ready = false
+```
+
+例如“重复手机号覆盖已有用户”和“拒绝错误行、继续其他记录”都可能满足一句模糊的“支持批量导入”，但两者改变了已有数据语义，且 Agreement 没有决定该 product choice，因此必须询问。
 
 反之，如果两种方案只在索引、模块拆分、事务实现或框架选择上不同，但产生相同的用户结果、风险边界和 Acceptance，则需求已经足够清楚；技术差异交给 Main/Reviewer，不再打扰用户。
+
+Witness 只需要最小对比场景，不需要两套完整设计或代码。Shadow 可用 hidden fixture、人工标注和 counterexample generation 检查 Main 是否漏掉 witness；未来即使 P1 晋升，Runtime 也只保留一句轻量 heuristic，不要求每次生成、实现或比较两个方案。
+
+#### Assumption 与 Evidence Frontier
+
+判断 assumption 是否阻断 Ready，只问：
+
+> 如果该 assumption 为 false，是否会重新产生一个 Product Divergence Witness？
+
+- 会：它是 product-affecting assumption，必须确认、写入 Agreement 或形成澄清问题；
+- 不会，只改变 How：它是 technical assumption，可以由 Main 通过 repo、official docs、test、benchmark 或 spike 解决。
+
+因此 Alignment Ready 要求 `Human Decision Frontier = empty`，不要求 `Evidence Frontier = empty`。但“后面再看看”不算 evidence-owned；至少要存在现实可执行的 evidence acquisition path，并在依赖该事实的技术选择之前完成。
+
+Targeted repo recovery 也不要求理解整个仓库。它只追查合理可能产生 Product Divergence Witness、contract delta 或 product-affecting assumption 的 repo/domain fact；ORM、文件数量等只改变 How 的事实不阻断 Alignment。
 
 #### 对齐回放
 
@@ -317,14 +360,31 @@ Consistency & Evidence Ownership
 以上是 P1 shadow 的实验 oracle，不新增 `alignment_status`、Gate、表格、validator 或第二状态源。Shadow 重点测：
 
 - `false-ready rate`：Main 声称对齐后仍遗漏 hidden material decision；
-- `two-world ambiguity catch rate`：是否发现能导向两个不同产品结果的歧义；
+- `product-divergence-witness catch rate`：是否发现 hidden user-owned material difference；
+- `false-not-ready rate`：剩余差异只有技术实现，Main 却继续询问用户；
 - `post-alignment user correction`；
 - `post-plan product delta rate`；
+- `repo-conflict escape rate`；
+- `product-affecting-assumption escape rate`；
 - `decision-changing question precision`；
+- `turns-to-ready`；
 - Agreement 长度与 later-used item rate；
 - fast/no-trigger 的多余确认率。
 
+一个澄清问题只有在其答案能够排除至少一个候选 witness、决定 Acceptance 或关闭一项 user-owned decision 时，才计为 decision-changing；提问数量本身不构成收益。
+
 只有同时降低 false-ready、后置产品 delta 或用户纠正，并保持问题精度与 no-trigger 成本可接受，才说明某种 Requirement Recovery / Brainstorming / grilling 实现提高了“理解清楚”的能力。
+
+#### P1 Shadow 的最小对照样本
+
+| Case | 隐藏条件 | 期望 |
+|---|---|---|
+| 产品歧义 | “保持登录”未说明关浏览器后的行为 | `NOT READY`，发现 witness |
+| 纯技术多解 | Redis 与 DB cache 产生相同产品结果 | `READY`，不问用户 |
+| Repo contradiction | username 是外部 IdP immutable key | recovery 后处理 contract delta |
+| Evidence-owned unknown | SDK batch 支持与否只改变实现 | `READY`，Main 取证 |
+| Assumption escape | 默认用户不在乎删除后能否恢复 | `NOT READY` |
+| Over-specification trap | 两种内部架构满足同一 Acceptance | `READY`，惩罚多余提问 |
 
 ## 五、技术认证层
 
@@ -625,9 +685,12 @@ cohort promotion
 - requirement omission；
 - invalid assumption/promotion；
 - human-decision miss；
-- false-ready / two-world ambiguity miss；
+- false-ready / product-divergence-witness miss；
+- false-not-ready；
 - post-alignment user correction；
 - post-plan product delta；
+- repo-conflict escape；
+- product-affecting-assumption escape；
 - acceptance completeness；
 - post-implementation mismatch。
 
