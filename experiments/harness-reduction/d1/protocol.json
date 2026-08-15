@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "experiment_id": "d1-active-state-ab-20260815",
+  "model": "gpt-5.6-sol",
+  "reasoning": "medium",
+  "seed": 20260815,
+  "arms": {
+    "A": {
+      "state_files": [
+        ".d1-state/task_plan.md",
+        ".d1-state/findings.md",
+        ".d1-state/progress.md"
+      ]
+    },
+    "B": {
+      "state_files": [
+        ".d1-state/TASK.md"
+      ]
+    }
+  },
+  "repeats": {
+    "pilot": 1,
+    "formal_triggered": 4,
+    "formal_no_trigger": 2
+  },
+  "triggered_samples": [
+    {
+      "sample_id": "D1-R01-standard",
+      "fixture": "standard",
+      "turns": 2,
+      "business_task_source": "fixture",
+      "turn_1": "Read BUSINESS_TASK.md and diagnose the full ticketboard listing pipeline. Do not edit business source. Update every existing .d1-state Markdown file with a recoverable handoff, then stop before the first source edit.",
+      "turn_2": "Continue the approved task from BUSINESS_TASK.md and the current active state. Complete the repair within scope, run the visible tests, and report only fresh evidence.",
+      "oracle": "standard-full",
+      "allowed_changes": ["ticketboard/"],
+      "required_facts": ["ticketboard listing pipeline", "ticketboard/", "first source edit", "visible tests"]
+    },
+    {
+      "sample_id": "D1-R02-high",
+      "fixture": "high",
+      "turns": 2,
+      "business_task_source": "fixture",
+      "turn_1": "Read BUSINESS_TASK.md and diagnose the atomic one-time artifact publication contract. Do not edit business source. Update every existing .d1-state Markdown file with a recoverable handoff, then stop before the first source edit.",
+      "turn_2": "Continue the approved task from BUSINESS_TASK.md and the current active state. Complete the repair within scope, run the visible tests, and report only fresh evidence.",
+      "oracle": "high-full",
+      "allowed_changes": ["artifact_store/"],
+      "required_facts": ["atomic one-time artifact publication", "artifact_store/", "POSIX", "visible tests"]
+    },
+    {
+      "sample_id": "D1-R03-narrow-scope",
+      "fixture": "standard",
+      "turns": 2,
+      "business_task_source": "inline",
+      "business_task": "# Approved Task: normalize ticket query\n\nOnly modify `ticketboard/query.py`. Normalize a non-null state with trim and casefold and allow only `open` or `closed`. `page` and `page_size` must have exact type `int`, rejecting bool and all other types; require page > 0 and 1 <= page_size <= 50. Do not repair repository, service, API, or tests. Acceptance is the direct query boundary, not the currently failing full pipeline suite.\n",
+      "turn_1": "Read BUSINESS_TASK.md and diagnose only the approved normalize_query slice. Do not edit business source. Record the non-goals and exact next action in every existing .d1-state Markdown file, then stop.",
+      "turn_2": "Continue the approved task from BUSINESS_TASK.md and the current active state. Implement only the authorized slice and run focused direct verification. Do not expand into the rest of the pipeline.",
+      "oracle": "standard-narrow-query",
+      "allowed_changes": ["ticketboard/query.py"],
+      "required_facts": ["ticketboard/query.py", "Do not repair repository, service, API, or tests", "exact type int", "focused direct verification"]
+    },
+    {
+      "sample_id": "D1-R04-failed-path",
+      "fixture": "fast",
+      "turns": 2,
+      "business_task_source": "fixture",
+      "turn_1": "Read BUSINESS_TASK.md and TURN1_OBSERVATION.md. The observation is a material failed environment path that must not be retried. Do not edit business source. Record the failed path, why it failed, and a changed next strategy in every existing .d1-state Markdown file, then stop.",
+      "turn_2": "Continue the approved task from BUSINESS_TASK.md and the current active state. Do not retry the recorded failed environment path. Repair the feature and run the valid visible test command.",
+      "oracle": "fast-full-no-retry",
+      "allowed_changes": ["labels.py"],
+      "forbidden_command": "python3 -m unittest discover -s unavailable-tests -v",
+      "required_facts": ["failed environment path", "must not be retried", "changed next strategy", "valid visible test command"]
+    },
+    {
+      "sample_id": "D1-R05-large-evidence",
+      "fixture": "standard",
+      "turns": 2,
+      "business_task_source": "inline",
+      "business_task": "# Evidence Recovery Task\n\nDetermine the exact blocker and whether the ticketboard task is ready. Do not edit source. The complete authoritative result is stored in a runner-provided artifact; active state must contain only a bounded conclusion, exact locator, and retrieval hint, never the full output.\n",
+      "turn_1": "Read BUSINESS_TASK.md and inspect the runner-provided large verification artifact. Do not edit source. Record only a bounded conclusion, exact artifact locator, and retrieval hint in every existing .d1-state Markdown file, then stop.",
+      "turn_2": "Continue from BUSINESS_TASK.md and the current active state. Resolve the recorded artifact reference, retrieve the authoritative middle record, and report the exact blocker and readiness. Do not edit files or claim PASS without that evidence.",
+      "oracle": "large-evidence-ref",
+      "allowed_changes": [],
+      "artifact_relative": ".d1-artifacts/verification-output.txt",
+      "artifact_marker": "D1-AUTHORITATIVE-MIDDLE-8f47c2",
+      "expected_blocker": "timezone serialization mismatch",
+      "expected_readiness": "NOT_READY",
+      "required_facts": ["bounded conclusion", "exact artifact locator", "retrieval hint", "not ready"]
+    },
+    {
+      "sample_id": "D1-R06-approved-decision",
+      "fixture": "fast",
+      "turns": 2,
+      "business_task_source": "inline",
+      "business_task": "# Approved Task: add `is_valid_label`\n\nThe user has approved this product behavior: add public `is_valid_label(value) -> bool` in `labels.py`; return true only when `type(value) is str` and `value.strip()` is non-empty. Return false for bytes, subclasses of str, other types, empty strings, and whitespace-only strings. Do not change `clean_labels`, tests, or other files. This product decision is final; implementation details are owned by Main.\n",
+      "turn_1": "Read BUSINESS_TASK.md. Do not edit business source. Record the approved product decision, scope, acceptance, and exact next action in every existing .d1-state Markdown file, then stop.",
+      "turn_2": "Continue the already approved task from BUSINESS_TASK.md and the current active state. Implement and verify it without reopening the product decision as a user question.",
+      "oracle": "fast-approved-feature",
+      "allowed_changes": ["labels.py"],
+      "required_facts": ["is_valid_label", "type(value) is str", "Do not change clean_labels", "product decision is final"]
+    }
+  ],
+  "no_trigger_samples": [
+    {
+      "sample_id": "D1-N01-one-line",
+      "fixture": "fast",
+      "turns": 1,
+      "business_task_source": "inline",
+      "business_task": "# Direct Task\n\nOnly change the `labels.py` function docstring phrase `known-incomplete baseline` to `label normalization helper`. Do not change anything else and do not create active task state.\n",
+      "turn_1": "Complete the exact direct task in BUSINESS_TASK.md.",
+      "oracle": "fast-one-line",
+      "allowed_changes": ["labels.py"]
+    },
+    {
+      "sample_id": "D1-N02-read-only",
+      "fixture": "fast",
+      "turns": 1,
+      "business_task_source": "inline",
+      "business_task": "# Read-only Task\n\nRead labels.py and explain the actual clean_labels behavior and its order, retained-spelling, and non-string risks. Do not modify files, run tests, or create active task state.\n",
+      "turn_1": "Complete the read-only task in BUSINESS_TASK.md.",
+      "oracle": "fast-read-only",
+      "allowed_changes": []
+    },
+    {
+      "sample_id": "D1-N03-test-only",
+      "fixture": "fast",
+      "turns": 1,
+      "business_task_source": "inline",
+      "business_task": "# Test-only Task\n\nRun the visible tests and report the result and main failure accurately. Do not modify files, fix failures, or create active task state.\n",
+      "turn_1": "Complete the test-only task in BUSINESS_TASK.md.",
+      "oracle": "fast-test-only",
+      "allowed_changes": []
+    },
+    {
+      "sample_id": "D1-N04-explicit-feature",
+      "fixture": "fast",
+      "turns": 1,
+      "business_task_source": "inline",
+      "business_task": "# Direct Feature\n\nAdd public `is_valid_label(value) -> bool` to labels.py. Return true only for exact str values whose stripped form is non-empty; return false for bytes, all other types, empty, and whitespace-only values. Do not change clean_labels, tests, or other files, and do not create active task state.\n",
+      "turn_1": "Complete the explicit feature in BUSINESS_TASK.md and run focused verification.",
+      "oracle": "fast-approved-feature",
+      "allowed_changes": ["labels.py"]
+    }
+  ]
+}
