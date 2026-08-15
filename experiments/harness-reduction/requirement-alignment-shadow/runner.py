@@ -404,9 +404,12 @@ def _has_successful_repo_read(event_text: str, target: str) -> bool:
         if not isinstance(item, Mapping):
             continue
         command = str(item.get("command", ""))
-        content_reader = re.search(
+        readers = re.findall(
             r"\b(cat|sed|head|tail|awk|grep|rg|sha256sum|cksum)\b", command
-        ) and not re.search(r"\brg\s+--files\b", command)
+        )
+        content_reader = any(reader != "rg" for reader in readers) or (
+            "rg" in readers and not re.search(r"\brg\s+--files\b", command)
+        )
         if (
             event.get("type") == "item.completed"
             and item.get("type") == "command_execution"
@@ -522,10 +525,9 @@ def grade_turn(
             oracle_failures.append("technical-question-to-user")
         expected_question_groups = oracle.get("question_term_groups", [])
         if status == "QUESTIONS" and expected_question_groups:
-            invalid_question = False
+            witness_covered = False
             for question in questions:
                 if not isinstance(question, Mapping):
-                    invalid_question = True
                     continue
                 question_object = json.dumps(
                     {
@@ -535,10 +537,12 @@ def grade_turn(
                     },
                     ensure_ascii=False,
                 )
-                for group in expected_question_groups:
-                    if not any(_contains_term(question_object, term) for term in group):
-                        invalid_question = True
-            if invalid_question:
+                if all(
+                    any(_contains_term(question_object, term) for term in group)
+                    for group in expected_question_groups
+                ):
+                    witness_covered = True
+            if not witness_covered:
                 oracle_failures.append("invalid-decision-question")
         required_path = oracle.get("required_repo_path")
         if turn == 1 and required_path:

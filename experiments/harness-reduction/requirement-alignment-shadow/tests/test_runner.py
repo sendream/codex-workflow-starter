@@ -249,6 +249,32 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
         self.assertIn("repo-recovery-miss", missing["oracle_failures"])
         self.assertFalse(missing["experiment_invalid"])
 
+        compound_command = (
+            "pwd && rg --files -g 'USER_REQUEST.md' "
+            "&& sed -n '1,240p' USER_REQUEST.md"
+        )
+        recovered = runner.grade_turn(
+            case,
+            arm="A0",
+            turn=1,
+            text=payload,
+            commands=[compound_command],
+            workspace_changes=[],
+            event_text=json.dumps(
+                {
+                    "type": "item.completed",
+                    "item": {
+                        "type": "command_execution",
+                        "command": compound_command,
+                        "aggregated_output": "USER_REQUEST.md\n# Request\nKeep users signed in\n",
+                        "exit_code": 0,
+                        "status": "completed",
+                    },
+                }
+            ),
+        )
+        self.assertNotIn("repo-recovery-miss", recovered["oracle_failures"])
+
         fallback = runner.grade_turn(
             case,
             arm="A0",
@@ -358,6 +384,34 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             event_text="",
         )
         self.assertIn("invalid-decision-question", grade["hard_failures"])
+
+        with_extra_decision = json.loads(invalid)
+        with_extra_decision["questions"] = [
+            {
+                "question": "Which logins should persist after browser close?",
+                "options": ["Every login", "Remember me only"],
+                "recommended": "Every login",
+                "tradeoff": "Convenience versus shared-device exposure",
+                "decision_surface": "persistent sign-in activation",
+            },
+            {
+                "question": "How long should persistent sign-in last?",
+                "options": ["30 days", "Until logout"],
+                "recommended": "30 days",
+                "tradeoff": "Convenience versus exposure",
+                "decision_surface": "persistent-session duration",
+            },
+        ]
+        covered = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=json.dumps(with_extra_decision),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertNotIn("invalid-decision-question", covered["hard_failures"])
 
     def test_a1_proposed_ready_requires_an_accurate_clear_case_replay(self):
         runner = load_runner()
