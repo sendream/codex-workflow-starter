@@ -163,6 +163,10 @@ Formal
 
 Pilot outputs do not enter formal statistics. A pilot pair fails readiness if freshness, isolation, hidden-oracle exclusion, state writing, telemetry, or the sample oracle cannot be proven.
 
+A paired common failure with the same critical codes and failed oracle IDs is recorded as `common-inconclusive`: it proves neither arm is better and contributes no positive quality evidence, but it does not by itself block formal execution when the oracle demonstrably detected the same defect in both arms. An Arm-B-only failure, different failure signatures, invalid telemetry, or no-trigger activation still blocks readiness. Formal product migration remains subject to the stricter zero-critical-failure rules below.
+
+Formal cases may run in predeclared cohorts. Once a valid Arm-B trial hits a zero-tolerance critical failure below, the product-migration candidate is irreversibly false for that formal root and execution may stop to avoid needless hosted-model cost. A partial formal run can support only `NO-GO / revise`; it can never support migration, non-inferiority, or cost-savings claims.
+
 ## 9. Pre-registered decision rules
 
 Arm B becomes a product-migration candidate only if all conditions hold:

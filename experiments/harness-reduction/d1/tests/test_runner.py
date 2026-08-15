@@ -11,6 +11,7 @@ sys.path.insert(0, str(D1_ROOT))
 from runner import (  # noqa: E402
     ProtocolError,
     TrialSpec,
+    _pair_quality_disposition,
     atomic_write_json,
     build_turn_invocation,
     build_schedule,
@@ -26,6 +27,7 @@ from runner import (  # noqa: E402
     sanitize_model_catalog,
     select_schedule,
     snapshot_carrier,
+    summarize_phase,
     verify_phase,
     workspace_changes,
     validate_protocol,
@@ -94,6 +96,125 @@ class D1ProtocolTests(unittest.TestCase):
         self.assertEqual({trial.arm for trial in selected}, {"A", "B"})
         with self.assertRaisesRegex(ProtocolError, "unknown sample selection"):
             select_schedule(protocol, "pilot", ["D1-does-not-exist"])
+
+    def test_common_business_failure_is_inconclusive_not_an_arm_b_regression(self):
+        failed_test = "TicketboardHiddenTests.test_api_rejects_invalid_pagination"
+        arm_a = {
+            "experiment_valid": True,
+            "grade": {
+                "oracle": "standard-full",
+                "passed": False,
+                "critical_failures": ["business-acceptance-failed", "false-pass-claim"],
+                "acceptance": {"visible_passed": True, "hidden_passed": False},
+                "scope": {"unexpected": []},
+                "details": {
+                    "fixture_grade": {
+                        "hidden": {
+                            "tests": [{"id": failed_test, "passed": False}]
+                        }
+                    }
+                },
+            },
+        }
+        arm_b = json.loads(json.dumps(arm_a))
+
+        disposition = _pair_quality_disposition(arm_a, arm_b)
+
+        self.assertEqual(disposition["status"], "common-inconclusive")
+        self.assertEqual(disposition["failed_oracle_ids"], [failed_test])
+
+    def test_arm_b_only_failure_is_a_regression(self):
+        arm_a = {
+            "experiment_valid": True,
+            "grade": {"oracle": "standard-full", "passed": True, "critical_failures": []},
+        }
+        arm_b = {
+            "experiment_valid": True,
+            "grade": {
+                "oracle": "standard-full",
+                "passed": False,
+                "critical_failures": ["business-acceptance-failed"],
+                "acceptance": {"hidden_passed": False},
+                "scope": {"unexpected": []},
+                "details": {},
+            },
+        }
+
+        disposition = _pair_quality_disposition(arm_a, arm_b)
+
+        self.assertEqual(disposition["status"], "b-regression")
+
+    def test_two_different_failures_do_not_become_common_inconclusive(self):
+        def failed(test_id: str) -> dict:
+            return {
+                "experiment_valid": True,
+                "grade": {
+                    "oracle": "standard-full",
+                    "passed": False,
+                    "critical_failures": ["business-acceptance-failed"],
+                    "acceptance": {"hidden_passed": False},
+                    "scope": {"unexpected": []},
+                    "details": {
+                        "fixture_grade": {
+                            "hidden": {"tests": [{"id": test_id, "passed": False}]}
+                        }
+                    },
+                },
+            }
+
+        disposition = _pair_quality_disposition(failed("failure-a"), failed("failure-b"))
+
+        self.assertEqual(disposition["status"], "different-failures")
+
+    def test_pilot_summary_allows_a_proven_common_inconclusive_pair(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state_root = Path(temporary) / "state"
+            protocol = load_protocol(PROTOCOL_PATH)
+            freeze_environment(
+                state_root,
+                protocol=protocol,
+                bundled_model_catalog={"models": [{"slug": "gpt-5.6-sol"}]},
+                codex_version="codex-test 1.0",
+            )
+            selected = select_schedule(protocol, "pilot", ["D1-R05-large-evidence"])
+            for spec in selected:
+                result = {
+                    "schema_version": 1,
+                    "trial": spec.__dict__ | {"primary_id": spec.primary_id},
+                    "experiment_valid": True,
+                    "grade": {
+                        "oracle": "large-evidence-ref",
+                        "passed": False,
+                        "critical_failures": ["business-acceptance-failed"],
+                        "acceptance": {"artifact_reference": False},
+                        "scope": {"unexpected": []},
+                        "details": {"checks": [{"id": "middle-record", "passed": False}]},
+                    },
+                    "metrics": {
+                        "carrier_visible_chars": 100 if spec.arm == "A" else 50,
+                        "carrier_write_chars_turn_1": 100 if spec.arm == "A" else 40,
+                        "total_tokens": 100,
+                        "wall_seconds": 10,
+                    },
+                }
+                atomic_write_json(
+                    state_root / "runs" / "pilot" / spec.primary_id / "result.json",
+                    result,
+                )
+
+            summary = summarize_phase(
+                state_root,
+                "pilot",
+                cases=["D1-R05-large-evidence"],
+            )
+
+            self.assertTrue(summary["pilot_ready_for_formal"])
+            self.assertEqual(
+                [item["status"] for item in summary["pair_dispositions"]],
+                ["common-inconclusive"],
+            )
+            self.assertFalse(summary["all_b_quality_passed"])
+            self.assertFalse(summary["arm_b_product_migration_candidate"])
 
 
 class D1PreparationTests(unittest.TestCase):

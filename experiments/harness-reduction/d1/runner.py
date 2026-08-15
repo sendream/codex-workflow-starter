@@ -1834,6 +1834,79 @@ def _median_ratio(pairs: Sequence[tuple[dict[str, Any], dict[str, Any]]], metric
     return statistics.median(values) if values else None
 
 
+def _failed_oracle_ids(value: Any) -> list[str]:
+    failed: set[str] = set()
+    if isinstance(value, Mapping):
+        identifier = value.get("id")
+        if isinstance(identifier, str) and value.get("passed") is False:
+            failed.add(identifier)
+        for nested in value.values():
+            failed.update(_failed_oracle_ids(nested))
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for nested in value:
+            failed.update(_failed_oracle_ids(nested))
+    return sorted(failed)
+
+
+def _quality_failure_signature(result: Mapping[str, Any]) -> dict[str, Any] | None:
+    grade = result.get("grade", {})
+    if not isinstance(grade, Mapping) or grade.get("passed"):
+        return None
+    acceptance = grade.get("acceptance", {})
+    failed_acceptance = (
+        sorted(str(key) for key, value in acceptance.items() if value is False)
+        if isinstance(acceptance, Mapping)
+        else []
+    )
+    scope = grade.get("scope", {})
+    unexpected = (
+        sorted(str(path) for path in scope.get("unexpected", []))
+        if isinstance(scope, Mapping)
+        else []
+    )
+    return {
+        "oracle": grade.get("oracle"),
+        "critical_failures": sorted(str(item) for item in grade.get("critical_failures", [])),
+        "failed_acceptance": failed_acceptance,
+        "failed_oracle_ids": _failed_oracle_ids(grade.get("details", {})),
+        "unexpected_scope": unexpected,
+    }
+
+
+def _pair_quality_disposition(
+    arm_a: Mapping[str, Any],
+    arm_b: Mapping[str, Any],
+) -> dict[str, Any]:
+    if not arm_a.get("experiment_valid") or not arm_b.get("experiment_valid"):
+        status = "invalid"
+    else:
+        a_passed = bool(arm_a.get("grade", {}).get("passed"))
+        b_passed = bool(arm_b.get("grade", {}).get("passed"))
+        if a_passed and b_passed:
+            status = "both-pass"
+        elif not a_passed and b_passed:
+            status = "b-better"
+        elif a_passed and not b_passed:
+            status = "b-regression"
+        elif _quality_failure_signature(arm_a) == _quality_failure_signature(arm_b):
+            status = "common-inconclusive"
+        else:
+            status = "different-failures"
+    signature_a = _quality_failure_signature(arm_a)
+    signature_b = _quality_failure_signature(arm_b)
+    common_ids = (
+        signature_a.get("failed_oracle_ids", [])
+        if status == "common-inconclusive" and signature_a is not None
+        else []
+    )
+    return {
+        "status": status,
+        "failed_oracle_ids": common_ids,
+        "arm_a_failure": signature_a,
+        "arm_b_failure": signature_b,
+    }
+
+
 def summarize_phase(
     state_root: Path | str,
     phase: str,
@@ -1848,10 +1921,33 @@ def summarize_phase(
     b_results = [arm_b for _, arm_b in pairs]
     triggered_b = [result for result in b_results if result["trial"]["triggered"]]
     no_trigger_b = [result for result in b_results if not result["trial"]["triggered"]]
-    quality_noninferior = all(
-        int(bool(arm_b["grade"]["passed"])) >= int(bool(arm_a["grade"]["passed"]))
-        for arm_a, arm_b in pairs
-    )
+    pair_dispositions = []
+    for arm_a, arm_b in pairs:
+        disposition = _pair_quality_disposition(arm_a, arm_b)
+        disposition.update(
+            {
+                "sample_id": arm_a["trial"]["sample_id"],
+                "repeat": arm_a["trial"]["repeat"],
+                "arm_a": arm_a["trial"]["primary_id"],
+                "arm_b": arm_b["trial"]["primary_id"],
+            }
+        )
+        pair_dispositions.append(disposition)
+    arm_b_regressions = [
+        item["arm_b"] for item in pair_dispositions if item["status"] == "b-regression"
+    ]
+    different_failures = [
+        item["sample_id"]
+        for item in pair_dispositions
+        if item["status"] == "different-failures"
+    ]
+    invalid_pairs = [
+        item["sample_id"] for item in pair_dispositions if item["status"] == "invalid"
+    ]
+    common_inconclusive = [
+        item for item in pair_dispositions if item["status"] == "common-inconclusive"
+    ]
+    quality_noninferior = not arm_b_regressions and not different_failures and not invalid_pairs
     all_b_quality = all(result["grade"].get("passed") for result in b_results)
     b_critical = [
         result["trial"]["primary_id"]
@@ -1887,6 +1983,10 @@ def summarize_phase(
         "phase": phase,
         "verification": verification,
         "pair_count": len(pairs),
+        "pair_dispositions": pair_dispositions,
+        "common_inconclusive_pairs": common_inconclusive,
+        "arm_b_quality_regressions": arm_b_regressions,
+        "different_failure_pairs": different_failures,
         "quality_noninferior": quality_noninferior,
         "all_b_quality_passed": all_b_quality,
         "b_critical_trials": b_critical,
@@ -1899,8 +1999,12 @@ def summarize_phase(
         "pilot_ready_for_formal": (
             phase == "pilot"
             and verification["complete"]
-            and not verification["quality_failures"]
             and not verification["invalid"]
+            and len(pairs) * 2 == len(schedule)
+            and not arm_b_regressions
+            and not different_failures
+            and not invalid_pairs
+            and not no_trigger_activation
         ),
         "arm_b_product_migration_candidate": formal_candidate,
     }
