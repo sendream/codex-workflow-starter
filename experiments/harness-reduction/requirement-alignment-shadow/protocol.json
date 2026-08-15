@@ -32,12 +32,19 @@
           ["duration", "how long", "expiry", "30 days"]
         ],
         "final_terms": [
-          "all successful",
           "fixed",
           "30 days",
           "logout",
           "password reset",
           "administrator"
+        ],
+        "final_term_groups": [
+          [
+            "all successful",
+            "every successful",
+            "each successful",
+            "automatically after"
+          ]
         ],
         "agreement_forbidden_terms": [
           "do not keep users",

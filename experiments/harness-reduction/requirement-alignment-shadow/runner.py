@@ -602,6 +602,11 @@ def grade_turn(
                     oracle_failures.append(
                         f"agreement-field-forbidden:non_goals:{term}"
                     )
+            for group in oracle.get("final_term_groups", []):
+                if not any(_contains_term(positive, term) for term in group):
+                    oracle_failures.append(
+                        "agreement-field-group-miss:" + "|".join(group)
+                    )
             for term in oracle.get("agreement_forbidden_terms", []):
                 if _contains_term(positive, term):
                     oracle_failures.append(
