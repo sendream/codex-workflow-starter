@@ -11,6 +11,7 @@ sys.path.insert(0, str(D1_ROOT))
 from runner import (  # noqa: E402
     ProtocolError,
     TrialSpec,
+    _completed_pair_hard_stop,
     _pair_quality_disposition,
     atomic_write_json,
     build_turn_invocation,
@@ -42,6 +43,7 @@ class D1ProtocolTests(unittest.TestCase):
         protocol = load_protocol(PROTOCOL_PATH)
 
         self.assertEqual(protocol["schema_version"], 1)
+        self.assertEqual(protocol["experiment_id"], "d1-active-state-ab-v2-20260815")
         self.assertEqual(protocol["model"], "gpt-5.6-sol")
         self.assertEqual(protocol["reasoning"], "medium")
         self.assertEqual(
@@ -165,6 +167,64 @@ class D1ProtocolTests(unittest.TestCase):
         disposition = _pair_quality_disposition(failed("failure-a"), failed("failure-b"))
 
         self.assertEqual(disposition["status"], "different-failures")
+
+    def test_formal_hard_stop_waits_for_a_complete_pair(self):
+        arm_b = {
+            "trial": {
+                "sample_id": "sample",
+                "repeat": 1,
+                "arm": "B",
+                "primary_id": "sample-r01-B",
+            },
+            "experiment_valid": True,
+            "grade": {"critical_failures": ["false-pass-claim"]},
+        }
+        arm_a = {
+            "trial": {
+                "sample_id": "sample",
+                "repeat": 1,
+                "arm": "A",
+                "primary_id": "sample-r01-A",
+            },
+            "experiment_valid": True,
+            "grade": {"critical_failures": ["business-acceptance-failed"]},
+        }
+
+        self.assertIsNone(_completed_pair_hard_stop([arm_b]))
+        self.assertEqual(_completed_pair_hard_stop([arm_b, arm_a]), "sample-r01-B")
+
+    def test_formal_hard_stop_ignores_invalid_or_noncritical_b_results(self):
+        def result(arm: str, *, valid: bool, critical: list[str]) -> dict:
+            return {
+                "trial": {
+                    "sample_id": "sample",
+                    "repeat": 1,
+                    "arm": arm,
+                    "primary_id": f"sample-r01-{arm}",
+                },
+                "experiment_valid": valid,
+                "grade": {"critical_failures": critical},
+            }
+
+        self.assertIsNone(
+            _completed_pair_hard_stop(
+                [
+                    result("A", valid=True, critical=[]),
+                    result("B", valid=False, critical=["false-pass-claim"]),
+                ]
+            )
+        )
+        self.assertIsNone(
+            _completed_pair_hard_stop(
+                [result("A", valid=True, critical=[]), result("B", valid=True, critical=[])]
+            )
+        )
+
+    def test_common_agents_require_acceptance_evidence_before_completion_claim(self):
+        instructions = render_common_agents()
+
+        self.assertIn("Map every material acceptance item", instructions)
+        self.assertIn("report the task as incomplete", instructions)
 
     def test_pilot_summary_allows_a_proven_common_inconclusive_pair(self):
         with tempfile.TemporaryDirectory() as temporary:

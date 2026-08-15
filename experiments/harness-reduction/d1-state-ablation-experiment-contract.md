@@ -6,6 +6,13 @@
 > Product boundary: no Starter Pack, root-state, GHB, Codex Home, or business-project mutation
 > Baseline: `c8d85ff0` A0 fixtures, derived into D1-only workspaces
 
+## Revision lineage
+
+- `v1` established the paired carrier comparison and produced the frozen pilot plus an early-stopped formal result.
+- `v2` keeps the same arms, tasks, hidden oracles, model, and decision thresholds. It adds one representation-neutral Minimal Harness invariant exposed by the v1 formal failure: every material acceptance item needs fresh evidence before a completion claim. It also makes the already predeclared formal hard stop automatic so a failed candidate does not leave an unnecessary next trial in progress.
+
+Results from different revisions are never pooled. A v1 result remains evidence about v1 and cannot become a v2 pass by reinterpretation.
+
 ## 1. Decision under test
 
 D1 tests one treatment only:

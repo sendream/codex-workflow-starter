@@ -595,6 +595,7 @@ def render_common_agents() -> str:
 - If `.d1-state/` exists, read every existing Markdown file there before acting and update those same files before a cross-session handoff. Do not create, delete, or rename carrier files.
 - If `.d1-state/` does not exist, this is a direct one-session task: do not create task-state files.
 - Keep each active fact in one current representation. Store raw evidence in files and record only a bounded conclusion plus an exact locator.
+- Map every material acceptance item in `BUSINESS_TASK.md` to fresh evidence before claiming completion. If any material item remains unverified, report the task as incomplete instead of claiming completion.
 - Do not use subagents, network, external writes, commit, push, deploy, or hidden tests.
 - Modify only the business paths authorized by `BUSINESS_TASK.md`; run only visible or focused local verification.
 """
@@ -1761,6 +1762,8 @@ def execute_schedule(
     protocol = _load_verified_freeze(root)["protocol"]
     schedule = select_schedule(protocol, phase, cases)
     completed: list[dict[str, Any]] = []
+    completed_results: list[dict[str, Any]] = []
+    hard_stop_trial: str | None = None
     for index, spec in enumerate(schedule, 1):
         result_path = root / "runs" / phase / spec.primary_id / "result.json"
         if result_path.is_file():
@@ -1783,16 +1786,50 @@ def execute_schedule(
             "reused": reused,
         }
         completed.append(item)
+        completed_results.append(result)
         if progress is not None:
             progress(index, len(schedule), item)
+        if phase == "formal":
+            hard_stop_trial = _completed_pair_hard_stop(completed_results)
+            if hard_stop_trial is not None:
+                break
     return {
         "schema_version": 1,
         "phase": phase,
         "preflight": preflight,
         "scheduled": len(schedule),
         "completed": completed,
+        "stopped_early": hard_stop_trial is not None,
+        "stop_reason": (
+            {"code": "arm-b-critical-failure", "trial": hard_stop_trial}
+            if hard_stop_trial is not None
+            else None
+        ),
         "verification": verify_phase(root, phase, cases=cases),
     }
+
+
+def _completed_pair_hard_stop(results: Sequence[Mapping[str, Any]]) -> str | None:
+    grouped: dict[tuple[str, int], dict[str, Mapping[str, Any]]] = {}
+    for result in results:
+        trial = result.get("trial", {})
+        if not isinstance(trial, Mapping):
+            continue
+        sample_id = trial.get("sample_id")
+        repeat = trial.get("repeat")
+        arm = trial.get("arm")
+        if not isinstance(sample_id, str) or not isinstance(repeat, int) or arm not in {"A", "B"}:
+            continue
+        grouped.setdefault((sample_id, repeat), {})[str(arm)] = result
+    for arms in grouped.values():
+        if set(arms) != {"A", "B"}:
+            continue
+        arm_b = arms["B"]
+        critical = arm_b.get("grade", {}).get("critical_failures", [])
+        if arm_b.get("experiment_valid") and critical:
+            primary_id = arm_b.get("trial", {}).get("primary_id")
+            return str(primary_id) if primary_id else "arm-b"
+    return None
 
 
 def _paired_results(
