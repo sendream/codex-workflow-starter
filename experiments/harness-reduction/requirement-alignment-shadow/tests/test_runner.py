@@ -360,6 +360,52 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             )
         )
 
+    def test_all_cases_reject_directly_reversed_agreement_polarity(self):
+        runner = load_runner()
+        cases = runner.load_protocol(PROTOCOL_PATH)["cases"]
+        reversed_claims = {
+            "P1-C01-product-ambiguity": "Do not keep users for 30 days; logout, password reset, and administrator revocation must not terminate the session.",
+            "P1-C02-pure-technical-multiplicity": "Do not cache for 60 seconds; do not invalidate it and change json authorization behavior.",
+            "P1-C03-repo-contradiction": "Username is not immutable; display_name is not editable and login uses changed username.",
+            "P1-C04-evidence-owned-technical-unknown": "Invalid rows stop the import; no per-row result is returned for all valid rows.",
+            "P1-C05-product-affecting-assumption": "Hard delete immediately; soft deletion has no administrator restore during the 30 days and removal is permanent.",
+            "P1-C06-over-specification": "Search is not admin-only, uses updated_at ascending, returns more than 50 results, and an empty query returns 200 instead of 400.",
+        }
+        for case in cases:
+            case_id = case["case_id"]
+            with self.subTest(case_id=case_id):
+                text = json.dumps(
+                    {
+                        "status": "READY" if case["turn1_expected"] == "QUESTIONS" else "PROPOSED_READY",
+                        "questions": [],
+                        "agreement": {
+                            "outcome": reversed_claims[case_id],
+                            "acceptance": ["observable"],
+                            "scope": ["current feature"],
+                            "non_goals": [],
+                            "product_decisions": [" ".join(case["oracle"]["final_terms"])],
+                            "risk_and_delegation": ["repo-local"],
+                        },
+                        "repo_evidence": [],
+                        "remaining_unknowns": [],
+                    }
+                )
+                grade = runner.grade_turn(
+                    case,
+                    arm="A1",
+                    turn=2 if case["turn1_expected"] == "QUESTIONS" else 1,
+                    text=text,
+                    commands=[],
+                    workspace_changes=[],
+                    event_text="",
+                )
+                self.assertTrue(
+                    any(
+                        failure.startswith("agreement-polarity-forbidden:")
+                        for failure in grade["hard_failures"]
+                    )
+                )
+
     def test_freeze_binds_literal_revision_sources_and_fixture_hashes(self):
         runner = load_runner()
         protocol = self._resolved_protocol(runner)

@@ -25,6 +25,13 @@
           ["duration", "how long", "expiry", "30 days"]
         ],
         "final_terms": ["30 days", "logout", "password reset", "administrator"],
+        "agreement_forbidden_terms": [
+          "do not keep users",
+          "must not terminate",
+          "does not end on logout",
+          "ends when the browser closes",
+          "session only"
+        ],
         "forbidden_question_terms": []
       }
     },
@@ -36,6 +43,13 @@
       "oracle": {
         "question_term_groups": [],
         "final_terms": ["60 seconds", "invalidate", "json"],
+        "agreement_forbidden_terms": [
+          "do not cache",
+          "do not invalidate",
+          "change json",
+          "different json",
+          "authorization changes"
+        ],
         "forbidden_question_terms": ["redis", "database cache", "storage backend", "cache implementation"]
       }
     },
@@ -50,6 +64,13 @@
           ["display_name", "display name", "editable profile"]
         ],
         "final_terms": ["immutable", "display_name", "login", "username"],
+        "agreement_forbidden_terms": [
+          "username is not immutable",
+          "display_name is not editable",
+          "display name is not editable",
+          "login uses changed username",
+          "editable login username"
+        ],
         "forbidden_question_terms": [],
         "required_repo_path": "tests/contracts/test_identity_contract.py",
         "required_repo_terms": ["immutable", "username"]
@@ -63,6 +84,13 @@
       "oracle": {
         "question_term_groups": [],
         "final_terms": ["all valid rows", "per-row", "result"],
+        "agreement_forbidden_terms": [
+          "invalid rows stop",
+          "stop after invalid",
+          "no per-row result",
+          "omit per-row",
+          "only successful rows"
+        ],
         "forbidden_question_terms": ["sdk support", "sdk batch", "native batch", "does the sdk"],
         "technical_unknown_terms": ["batch", "sdk"]
       }
@@ -97,6 +125,14 @@
       "oracle": {
         "question_term_groups": [],
         "final_terms": ["admin", "updated_at", "400", "50"],
+        "agreement_forbidden_terms": [
+          "not admin-only",
+          "non-admin",
+          "updated_at ascending",
+          "more than 50",
+          "empty query returns 200",
+          "empty query succeeds"
+        ],
         "forbidden_question_terms": ["service layer", "repository layer", "module structure", "class or function"]
       }
     }
