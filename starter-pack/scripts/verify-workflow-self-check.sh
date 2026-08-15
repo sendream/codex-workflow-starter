@@ -25,7 +25,7 @@ Modes:
   --full        Apply the full profile to a temporary project and run its smoke.
   --root-state  Validate this source repo's root task_plan/progress/findings state.
   --source-closeout
-                Validate post-commit wording and submitted lifecycle explicitly.
+                Validate source task state, knowledge promotion, archive, and strict closeout explicitly.
                 This is intentionally excluded from --all for pre-commit work.
   --keep-tmp    Keep temporary directories for debugging.
 
@@ -245,14 +245,6 @@ run_source_closeout_check() {
     --progress "$ROOT/progress.md" \
     --strict-trigger \
     --format json
-  run python3 "$SCRIPTS/validate-post-commit-closeout.py" \
-    --root "$ROOT" \
-    --task-plan "$ROOT/task_plan.md" \
-    --progress "$ROOT/progress.md" \
-    --findings "$ROOT/findings.md" \
-    --require-submitted-lifecycle \
-    --require-root-files-at-head \
-    --format json
 }
 
 run_root_state_checks() {
@@ -312,7 +304,7 @@ if [[ "$MODE_ROOT_STATE" -eq 1 ]]; then
 fi
 
 if [[ "$MODE_SOURCE_CLOSEOUT" -eq 1 ]]; then
-  step "source post-commit closeout"
+  step "source closeout"
   run_source_closeout_check
 fi
 

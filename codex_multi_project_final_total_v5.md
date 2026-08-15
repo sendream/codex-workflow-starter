@@ -151,7 +151,7 @@ Complex path 先判断：
 | `low` | focused validation / micro-local-check |
 | `standard` | local checklist + focused tests |
 | `high` | Requirement Contract、Verification Matrix、必要 validator、Role Reviewer assessment |
-| `release` | Release Artifact Source Gate、Final Evidence Ledger、waiver、rollback、S0/S1 red-team、post-submit closeout |
+| `release` | Release Artifact Source Gate、Final Evidence Ledger、waiver、rollback、S0/S1 red-team、Git / delivery facts |
 
 `Impact Scope` 只辅助判断，不替代 Risk Tier。
 

@@ -55,8 +55,6 @@ SOURCE_ROOT_DENIED_PARTS = {
     ".venv",
     "__pycache__",
 }
-SOURCE_ROOT_FINAL_STATUSES = {"declared", "touched", "verified"}
-SOURCE_ROOT_ALLOWED_DIRTY = {"clean", "not-needed", "not needed"}
 COMMAND_EVIDENCE_SIGNAL_RE = re.compile(
     r"(\bpytest\b|\bpython3?\b|\bbash\b|\bsh\b|\bnpm\b|\bpnpm\b|\byarn\b|\bnode\b|\bgo\s+test\b|"
     r"\bmvn\b|\bgradle\b|\bcargo\b|\bgit\s+diff\b|\bpy_compile\b|run-workflow-evals|"
@@ -96,18 +94,6 @@ LOCAL_UI_ARTIFACT_RE = re.compile(
     re.IGNORECASE,
 )
 CLOSEOUT_ALLOWED_FINAL_STATUSES = wr.CLOSEOUT_ALLOWED_FINAL_STATUSES
-POST_COMMIT_TRACE_STATUSES = {
-    "checked",
-    "required",
-    "stale-found",
-    "stale_found",
-    "post-commit",
-    "post_commit",
-    "post-push",
-    "post_push",
-    "blocked",
-}
-BLOCKED_POST_COMMIT_TRACE_STATUSES = {"blocked", "fail", "failed"}
 ACTIVE_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing"}
 PRE_SUBMIT_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing", "verifying", "ready_to_submit"}
 SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived"}
@@ -586,41 +572,6 @@ def browser_ui_evidence_present(root: Path, progress_text: str, require_existing
     return False, errors
 
 
-def post_commit_closeout_requested(progress_text: str, include_post_commit_closeout: bool) -> bool:
-    if include_post_commit_closeout:
-        return True
-    lifecycle = lifecycle_state_from_progress(progress_text)
-    if lifecycle in SUBMITTED_LIFECYCLE_STATES:
-        return True
-    for row in extract_table(progress_text, "## Workflow Trace"):
-        step = clean(row.get("step", "")).lower().replace(" ", "_")
-        status = clean(row.get("status", "")).lower()
-        if step == "post_commit_closeout" and status in POST_COMMIT_TRACE_STATUSES:
-            return True
-        if step in {"push_gate", "commit", "push", "post_submit_closeout"} and status in {
-            "done",
-            "checked",
-            "pass",
-            "passed",
-            "submitted",
-            "pushed",
-            "used",
-        }:
-            return True
-    return False
-
-
-def blocked_post_commit_closeout_steps(progress_text: str) -> list[str]:
-    blocked: list[str] = []
-    for row in extract_table(progress_text, "## Workflow Trace"):
-        step = clean(row.get("step", "")).lower().replace(" ", "_")
-        status = clean(row.get("status", "")).lower().replace(" ", "_").replace("-", "_")
-        if step == "post_commit_closeout" and status in {value.replace("-", "_") for value in BLOCKED_POST_COMMIT_TRACE_STATUSES}:
-            evidence = clean(row.get("evidence", ""))
-            blocked.append(f"post_commit_closeout is {status}" + (f": {evidence}" if evidence else ""))
-    return blocked
-
-
 def workflow_trace_step_status(progress_text: str, step_name: str) -> str:
     wanted = normalize_key(step_name)
     for row in extract_table(progress_text, "## Workflow Trace"):
@@ -688,12 +639,10 @@ def active_lifecycle_closeout_check(
     lifecycle = snapshot_lifecycle_state or lifecycle_state_from_progress(progress_text)
     lifecycle = lifecycle.lower().replace("-", "_").replace(" ", "_")
     task_closeout_status = workflow_trace_step_status(progress_text, "task_closeout")
-    post_commit_status = workflow_trace_step_status(progress_text, "post_commit_closeout")
     archived_or_cleared = archived_or_cleared_from_progress(progress_text)
     archive_status = archive_status_from_progress(progress_text)
 
     closeout_complete = task_closeout_status in {"strict_pass", "focused", "checked", "done", "completed", "pass", "passed"}
-    post_commit_complete = post_commit_status in {"checked", "post_commit", "post_push", "pass", "passed", "done", "completed"}
 
     if require_closeout_state:
         if not lifecycle:
@@ -719,15 +668,10 @@ def active_lifecycle_closeout_check(
         errors.append(
             f"task_closeout is {task_closeout_status}, but Current Status lifecycle remains {lifecycle}; move to ready_to_submit/submitted/archived or record a blocker"
         )
-    if post_commit_complete and lifecycle in PRE_SUBMIT_LIFECYCLE_STATES and not archived_or_cleared:
-        errors.append(
-            f"post_commit_closeout is {post_commit_status}, but root task lifecycle remains {lifecycle or '<missing>'} without archived/reset/cleared status"
-        )
     return {
         "status": "pass" if not errors else "fail",
         "lifecycle_state": lifecycle or "<missing>",
         "task_closeout_status": task_closeout_status or "<missing>",
-        "post_commit_closeout_status": post_commit_status or "<missing>",
         "archive_status": archive_status or "<missing>",
         "archived_or_cleared": archived_or_cleared,
         "errors": errors,
@@ -1325,14 +1269,12 @@ def real_source_root_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     return real
 
 
-def source_roots_closeout_check(root: Path, progress_text: str, lifecycle_state: str, strict_required: bool) -> dict[str, Any]:
+def source_roots_closeout_check(root: Path, progress_text: str, strict_required: bool) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
     progress_rows = real_source_root_rows(extract_table(progress_text, "## Source Roots / Repos Touched"))
     registry_rows = real_source_root_rows(source_root_rows_from_registry(root))
     root_git = git_worktree_info(root)
-    final_lifecycle = lifecycle_state in SUBMITTED_LIFECYCLE_STATES
-
     if strict_required and not root_git["inside_work_tree"] and not progress_rows:
         errors.append(
             "strict closeout project root is not a git worktree; declare Source Roots / Repos Touched for every touched source root"
@@ -1375,22 +1317,6 @@ def source_roots_closeout_check(root: Path, progress_text: str, lifecycle_state:
                 "evidence_manifest": evidence or "<missing>",
             }
         )
-        if status in {"blocked", "missing", "unknown"} and final_lifecycle:
-            errors.append(f"Source Roots / Repos Touched {root_id}: final closeout cannot keep status={status}")
-        if git_info["inside_work_tree"]:
-            dirty_count = git_info.get("dirty_count")
-            if final_lifecycle and dirty_count not in {0, None}:
-                errors.append(f"Source Roots / Repos Touched {root_id}: git worktree is dirty at final closeout ({dirty_count} entries)")
-        elif final_lifecycle:
-            if dirty_status not in SOURCE_ROOT_ALLOWED_DIRTY:
-                errors.append(
-                    f"Source Roots / Repos Touched {root_id}: non-git source root needs dirty_status=clean/not-needed with evidence at final closeout"
-                )
-        if final_lifecycle and status in SOURCE_ROOT_FINAL_STATUSES and not has_run_manifest_reference(evidence):
-            warnings.append(
-                f"Source Roots / Repos Touched {root_id}: final closeout should cite evidence_manifest=.agent-state/runs/<run_id>/manifest.json when available"
-            )
-
     return {
         "status": "pass" if not errors else "fail",
         "root_git": root_git,
@@ -1412,7 +1338,6 @@ def validate(
     archives: list[Path],
     require_archive: bool,
     check_template: bool,
-    include_post_commit_closeout: bool,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -1453,8 +1378,6 @@ def validate(
         errors: list[str] = []
         scripts = scripts_dir(root)
         warnings.append("risk tier / impact scope do not require fail-closed closeout; focused validation is enough")
-        for blocked_step in blocked_post_commit_closeout_steps(progress_text):
-            errors.append(f"Workflow Trace {blocked_step}; resolve post-commit closeout before final handoff")
         skill_curator_check, skill_curator_errors = validate_referenced_skill_curator_reports(
             root,
             scripts,
@@ -1475,32 +1398,6 @@ def validate(
         if workflow_value_check.get("paths"):
             checks["referenced_workflow_value_reports"] = workflow_value_check
             errors.extend(workflow_value_errors)
-        if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
-            command = [
-                sys.executable,
-                str(scripts / "validate-post-commit-closeout.py"),
-                "--root",
-                str(root),
-                "--task-plan",
-                str(task_plan_path),
-                "--progress",
-                str(progress_path),
-                "--findings",
-                str(findings_path) if findings_path else "findings.md",
-                "--format",
-                "json",
-            ]
-            if not Path(command[1]).is_file():
-                errors.append(f"post_commit_closeout validator is missing: {command[1]}")
-            else:
-                result = run_validator("post_commit_closeout", command, root)
-                checks["post_commit_closeout"] = {
-                    "status": result["status"],
-                    "returncode": result["returncode"],
-                    "details": result["json"] if result["json"] is not None else result["stdout"],
-                }
-                if result["status"] != "pass":
-                    errors.append("post_commit_closeout validator failed")
         return {
             "status": "pass" if not errors else "fail",
             "errors": errors,
@@ -1545,7 +1442,6 @@ def validate(
     source_roots = source_roots_closeout_check(
         root,
         progress_text,
-        lifecycle_state=active_lifecycle.get("lifecycle_state", ""),
         strict_required=strict_required,
     )
     checks["source_roots_closeout"] = source_roots
@@ -1601,30 +1497,6 @@ def validate(
         ),
         ("doc_fact_drift", base + [str(scripts / "validate-doc-fact-drift.py"), *common]),
     ]
-
-    for blocked_step in blocked_post_commit_closeout_steps(progress_text):
-        errors.append(f"Workflow Trace {blocked_step}; resolve post-commit closeout before final handoff")
-
-    if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
-        validators.append(
-            (
-                "post_commit_closeout",
-                base
-                + [
-                    str(scripts / "validate-post-commit-closeout.py"),
-                    "--root",
-                    str(root),
-                    "--task-plan",
-                    str(task_plan_path),
-                    "--progress",
-                    str(progress_path),
-                    "--findings",
-                    str(findings_path) if findings_path else "findings.md",
-                    "--format",
-                    "json",
-                ],
-            )
-        )
 
     if (tier == "release" or external_scope) and release_artifact_signal:
         validators.append(
@@ -1836,11 +1708,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--archive", action="append", default=[], help="Completed task archive to validate. May be repeated.")
     parser.add_argument("--require-archive", action="store_true", help="Require at least one --archive and validate it strictly.")
     parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
-    parser.add_argument(
-        "--include-post-commit-closeout",
-        action="store_true",
-        help="Also run validate-post-commit-closeout.py. By default this also runs when lifecycle/workflow trace indicates submitted, archived, push_gate, commit, push, or post_commit_closeout activity.",
-    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -1883,7 +1750,6 @@ def main(argv: list[str]) -> int:
         archives=archives,
         require_archive=args.require_archive,
         check_template=args.check_template,
-        include_post_commit_closeout=args.include_post_commit_closeout,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

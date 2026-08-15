@@ -48,7 +48,7 @@ class SourceCloseoutContractTests(unittest.TestCase):
 
     def test_self_check_exposes_explicit_source_closeout_mode(self) -> None:
         self.assertIn("--source-closeout", self.self_check)
-        self.assertIn("validate-post-commit-closeout.py", self.self_check)
+        self.assertNotIn("validate-post-commit-closeout.py", self.self_check)
         self.assertIn("validate-active-task-migration.py", self.self_check)
         self.assertIn("validate-knowledge-promotion.py", self.self_check)
         source_start = self.self_check.index("run_source_closeout_check()")
@@ -56,6 +56,52 @@ class SourceCloseoutContractTests(unittest.TestCase):
         self.assertIn("validate-task-closeout.py", self.self_check[source_start:source_end])
         all_case = self.self_check[self.self_check.index("--all)") : self.self_check.index("--base)")]
         self.assertNotIn("MODE_SOURCE_CLOSEOUT=1", all_case)
+
+    def test_source_closeout_does_not_restore_post_commit_wording_protocol(self) -> None:
+        self.assertIn("--source-closeout", self.self_check)
+        self.assertNotIn("validate-post-commit-closeout.py", self.self_check)
+        self.assertNotIn("post-commit wording", self.self_check)
+        self.assertFalse((PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py").exists())
+
+        closeout = (PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py").read_text(encoding="utf-8")
+        progress = (PROJECT_ROOT / ".agents/templates/progress.md").read_text(encoding="utf-8")
+        active_contract_paths = (
+            PROJECT_ROOT / ".agents/references/workflow/lifecycle-recovery.md",
+            PROJECT_ROOT / ".agents/references/workflow/gate-cards.md",
+            PROJECT_ROOT / ".agents/references/validator-map.md",
+            PROJECT_ROOT / ".agents/references/harness-components.md",
+            PROJECT_ROOT / ".agents/evals/case-52-task-closeout-gate.md",
+            PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh",
+        )
+        active_contract = "\n".join(path.read_text(encoding="utf-8") for path in active_contract_paths)
+        retired_markers = (
+            "validate-post-commit-closeout.py",
+            "post_commit_closeout",
+            "--include-post-commit-closeout",
+            "Post-submit closeout status",
+            "submitted-head",
+            "pushed-upstream",
+            "post-submit stale wording",
+            "post-submit wording check",
+        )
+        for marker in retired_markers:
+            self.assertNotIn(marker, active_contract)
+        self.assertNotIn("--include-post-commit-closeout", closeout)
+        self.assertNotIn("post_commit_closeout", closeout)
+        self.assertNotIn("final_lifecycle", closeout)
+        self.assertNotIn("Post-submit closeout status", progress)
+        self.assertNotIn("| post_commit_closeout |", progress)
+        self.assertNotIn("submitted-head", progress)
+        self.assertNotIn("pushed-upstream", progress)
+        self.assertIn("不镜像 commit", progress)
+        self.assertNotIn("commit / push 后必须转为", progress)
+
+        agents = (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("validate-workflow-overlay-boundary.py", agents)
+        self.assertIn("commit / push / delivery cleanup", agents)
+        self.assertTrue((PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py").is_file())
+        self.assertIn("Next Action must be concrete", closeout)
+        self.assertIn("command_pass_without_manifest_check", closeout)
 
     def test_base_smoke_does_not_own_behavior_eval(self) -> None:
         self.assertNotIn('if sh "$ROOT/.agents/scripts/run-workflow-evals.sh"', self.base_smoke)
@@ -69,72 +115,6 @@ class SourceCloseoutContractTests(unittest.TestCase):
     def test_runtime_smoke_uses_bounded_installation_preflight_not_full_package_audit(self) -> None:
         self.assertIn('verify-workflow-smoke-fast.sh', self.full_runtime_smoke)
         self.assertNotIn('verify-workflow-smoke.sh" --layer package-contract', self.full_runtime_smoke)
-
-    def test_source_closeout_requires_submitted_lifecycle(self) -> None:
-        validator = PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py"
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.name", "Eval"], cwd=root, check=True)
-            (root / "task_plan.md").write_text("# Task Plan\n\n- Active task id: `t1`\n", encoding="utf-8")
-            (root / "findings.md").write_text("# Findings\n", encoding="utf-8")
-            progress = root / "progress.md"
-            progress.write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: active\n- Next Action: implementation complete\n", encoding="utf-8")
-            subprocess.run(["git", "add", "."], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
-            active = subprocess.run(
-                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            progress.write_text(progress.read_text(encoding="utf-8").replace("state: active", "state: submitted"), encoding="utf-8")
-            uncommitted_submitted = subprocess.run(
-                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            subprocess.run(["git", "add", "progress.md"], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-qm", "submit fixture"], cwd=root, check=True)
-            submitted = subprocess.run(
-                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-        self.assertNotEqual(0, active.returncode)
-        self.assertIn("submitted lifecycle", active.stdout)
-        self.assertNotEqual(0, uncommitted_submitted.returncode)
-        self.assertIn("match HEAD", uncommitted_submitted.stdout)
-        self.assertEqual(0, submitted.returncode, submitted.stdout + submitted.stderr)
-
-    def test_post_commit_closeout_ignores_fenced_lifecycle_and_stale_examples(self) -> None:
-        validator = PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py"
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.name", "Eval"], cwd=root, check=True)
-            (root / "task_plan.md").write_text("# Task Plan\n\n- Active task id: `t1`\n", encoding="utf-8")
-            (root / "findings.md").write_text("# Findings\n", encoding="utf-8")
-            progress = root / "progress.md"
-            progress.write_text(
-                "# Progress\n\n```md\n- Lifecycle state: submitted\n- Next Action: commit and push\n```\n\n- Lifecycle state: active\n- Next Action: implementation complete\n",
-                encoding="utf-8",
-            )
-            subprocess.run(["git", "add", "."], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
-            result = subprocess.run(
-                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--format", "json"],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("submitted lifecycle", result.stdout)
-        self.assertNotIn("stale pre-commit", result.stdout)
 
     def test_combined_self_check_and_ci_do_not_replay_owned_suites(self) -> None:
         ci = (SOURCE_ROOT / ".github/workflows/workflow-contract.yml").read_text(encoding="utf-8")

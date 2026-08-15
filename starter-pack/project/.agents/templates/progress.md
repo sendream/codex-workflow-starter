@@ -19,13 +19,12 @@
 - Structural Index freshness：fresh / stale / missing / unknown / not-needed
 - 三文件状态：active / submitted / archived / cleared / needs-sync / stale
 - Task closeout status：not-needed / focused / strict-pass / strict-fail / blocked
-- Post-submit closeout status：not-needed / checked / stale-found / blocked
 - Archive status：not-needed / archive-ready / archived-at `.agents/tasks/<task-id>/` / archive-deferred
 - Next Action：待填写
 - Blocked By：none / 待填写
 
 > Active task hard rule: complex / high / release 任务继续 coding、deploy 或 ship-check 前，`task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时先迁移/归档三文件。
-> Lifecycle rule: `ready_to_submit` 之前只说明交付准备状态；本轮完成 commit / push 后必须转为 `submitted`，归档完成后转为 `archived` 或把根三文件清回下一 active task。`task_closeout=strict-pass` 不能和 `active / in_progress` 根状态并存。
+> Lifecycle rule: `ready_to_submit` / `submitted` 只描述任务 handoff 状态，不镜像 commit、push 或 upstream 状态；归档完成后转为 `archived` 或把根三文件清回下一 active task。`task_closeout=strict-pass` 不能和 `active / in_progress` 根状态并存。
 > Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
 > Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
 > Rollover rule: `Rollover state` 只描述当前 active slice 是否需要切分 / 交接，不创建第二套计划；slice 计划仍以 `task_plan.md#Execution Table` 为准，证据仍以 Run Evidence / Final Evidence Ledger 为准。
@@ -75,7 +74,6 @@
 | ship-check | not-needed / used | 待填写 | 待填写 |
 | code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 | 待填写 |
 | task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 | 待填写 |
-| post_commit_closeout | not-needed / checked / stale-found / blocked | validator / git fact / reason: 待填写 | 待填写 |
 | docs_fact_drift | not-needed / checked / stale-found / blocked | validator / scan rows / reason: 待填写 | 待填写 |
 | isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 | 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 | 待填写 |
@@ -524,5 +522,4 @@
 - 继续前重述：active task id / 目标 / 范围 / 禁止项 / 下一步验证 / 未解决风险
 - 归档建议：完成后复制三文件到 `.agents/tasks/YYYYMMDD-short-slug/`
 - 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
-- 提交后状态：not-submitted / submitted-head / pushed-upstream / archived-or-cleared
 - 当前最大风险：待填写

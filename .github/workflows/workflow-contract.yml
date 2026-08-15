@@ -56,7 +56,7 @@ jobs:
             exit 1
           fi
 
-      - name: Source post-commit closeout
+      - name: Source closeout
         run: bash starter-pack/scripts/verify-workflow-self-check.sh --source-closeout
 
       - name: Document ingestion profile smoke after apply

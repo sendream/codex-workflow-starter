@@ -19,7 +19,7 @@ Turn supplied requirements into a bounded contract only when they influence impl
 | input_budget | <= 700 tokens |
 | output_contract | goal, non-goals, acceptance, risks, minimal file set, and verification matrix |
 | owner_source | .agents/references/workflow/gate-cards.md#G03_CLARIFICATION |
-| source_digest | sha256:e1a12c758829c93f19d825a302afed4321a77ccb4cec0759ad361b3049316912 |
+| source_digest | sha256:de238b19d01df9dd81f55d0670dccf285491b976e17bdf91355463d0809f634a |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Procedure

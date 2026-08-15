@@ -67,7 +67,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - staged/tracked diff 中出现 `.env*`、Redis / DB / Weaviate / Milvus / Elasticsearch / SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认 S0 Push Blocker；只有明确是 `.env.example`、fixture、schema/migration 且有 waiver、回退点和核对证据时才可继续。
 - 脚本只是辅助证据；最终仍以 staged diff、用户授权和项目规则为准。
 ## Push / Commit / Delivery Cleanup
-Push Gate 的顶层授权和阻断原则在 `AGENTS.md`；本节只承接执行细节，不能放宽 overlay、sensitive、runtime data 或 post-submit closeout 边界。
+Push Gate 的顶层授权和阻断原则在 `AGENTS.md`；本节只承接执行细节，不能放宽 overlay、sensitive、runtime data 或外部写入边界。
 
 提交 / 推送前：
 - 先运行或等效执行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；workflow overlay staged、staged deletion 或本地 overlay 被误删时默认阻断。
@@ -81,9 +81,7 @@ Push Gate 的顶层授权和阻断原则在 `AGENTS.md`；本节只承接执行�
 - 存在 blocking 验证失败、未解释敏感风险、runtime data 风险或无关文件混入时，不得 push，除非用户明确接受风险。
 
 commit / push 成功后：
-- 更新三文件 `Lifecycle state` 为 `submitted`，或归档/清根三文件后写 `archived / cleared`。
-- 更新 `Workflow Trace.task_closeout` 和 `post_commit_closeout`；不得保留“等待提交 / commit-push if user asks / 下一步提交推送”等 pre-commit wording。
-- 运行或等效执行 `.agents/scripts/validate-post-commit-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-clean-index --format json`；如果声称已 push，再加 `--require-upstream-synced`。
+- 提交或推送后的真实状态以 Git HEAD、index、upstream 和交付结果为准；更新面向用户的简短 handoff 即可，不再用三文件 lifecycle 或专用措辞镜像 Git 状态。
 - 复杂任务正式关闭或切换 active task 前，归档到 `.agents/tasks/<task-id>/`，或写入 `.agent-state/tasks/archive-ready/<task-id>/` / 明确 `archive-deferred` 原因。
 ## Release Red-team Review
 `release` 或 `external-system` 任务不能只按普通 local checklist 收口。
@@ -100,13 +98,12 @@ commit / push 成功后：
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
 - 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、typed evidence refs、Source Roots / Repos Touched、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
 - 最终回复前必须有 G21 closeout decision。普通 standard 可用 `task_closeout=focused` 和 focused evidence 摘要；`high` / `release` / `external-system` 或显式 closeout gate 使用 fail-closed bundle。
-- `progress.md#Current Status` 应记录 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；commit / push 后应转为 `submitted`，正式归档后转为 `archived` 或清回下一 active task。
+- `progress.md#Current Status` 应记录任务自身的 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；该字段只描述任务 handoff / archive 状态，不作为 commit、push 或 upstream 状态的代理。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
 - 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
 - `commit-ref`、`push-ref`、`source-file:<root_id>:<path>`、`artifact:`、`release-source:` 是证据引用，不是 run id；不得写入 `Run Evidence.run_id` 来绕过 run manifest。命令型 `PASS` 仍必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 run-local durable artifact。
-- 如果项目根不是 git worktree、任务跨多个 source root、release/external-system 涉及子仓 / 产物源，或实际使用 Structural Index / CodeGraph，strict closeout 必须填写 `progress.md#Source Roots / Repos Touched`；final closeout 不允许 source root 仍是 dirty / unknown / blocked。
-- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / commit/push if user asks / 下一步 commit/push”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check；提交 / 推送完成、`Lifecycle state=submitted/archived`、`push_gate=done` 或 `post_commit_closeout` checked / required 时才纳入 post-submit 检查。
-- `Workflow Trace` 如果记录 `post_commit_closeout=blocked`，最终 closeout 必须 fail；`not-needed` 只能表示没有 commit/push claim，不得伪装成 post-commit pass。
+- 如果项目根不是 git worktree、任务跨多个 source root、release/external-system 涉及子仓 / 产物源，或实际使用 Structural Index / CodeGraph，strict closeout 必须填写 `progress.md#Source Roots / Repos Touched`，用于确认实际 source root 身份和证据归属；Git cleanliness 与 upstream 状态只在实际 commit / push / delivery 边界直接检查。
+- 不用三文件中的措辞推断 commit/push 是否发生；需要交付事实时直接读取 Git 或远端状态。M01/M13 的授权、secret/runtime-data 和目标分支边界继续独立生效。
 - 如果本轮实现了 docs / tests / README 中原先写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力，必须在 `progress.md#Docs Fact Drift Check` 记录明确短语、项目根内扫描路径和处置；用 `validate-doc-fact-drift.py` 检查。扫描路径不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出，或 `node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志等生成/运行/归档目录；`accepted-stale` / `deferred` 必须有证据或理由。
 - 如果 `release` / `external-system` 同时存在 jar / container / deploy package / release bundle / zipped dist artifact 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 或 docs drift 里的 `dist` / `build` / `coverage` 目录示例不算发布产物。
 - Completed task archive hygiene 只在显式 `--archive` 或 `--require-archive` 时检查；旧 archive 用 legacy warn，不让历史包袱阻断当前 active task。新 archive summary 的 `Summary / Evidence Index / Boundaries` 不能只写占位符；`evidence_manifests` 只能列 `.agent-state/runs/<run_id>/manifest.json`，业务报告 JSON、子目录 manifest 或裸 run 目录只能作为 Evidence Index/artifact 说明。

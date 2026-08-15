@@ -175,7 +175,6 @@ require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
 require_file ".agents/scripts/validate-workflow-trace-consistency.py"
 require_file ".agents/scripts/validate-dynamic-agent-campaign.py"
 require_file ".agents/scripts/validate-task-closeout.py"
-require_file ".agents/scripts/validate-post-commit-closeout.py"
 require_file ".agents/scripts/validate-doc-fact-drift.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
@@ -272,7 +271,7 @@ require_contains ".agents/references/validator-map.md" 'Harness component regist
 require_absent_file "component-registry.json"
 require_absent_file "workflow-state.json"
 require_absent_file "change-manifest.json"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'post-submit closeout' "workflow details carries post-submit closeout detail"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Git HEAD.*index.*upstream' "workflow details uses Git facts directly"
 
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
@@ -660,11 +659,6 @@ else
   fail "validate-task-closeout.py syntax"
 fi
 
-if python_syntax_check "$ROOT/.agents/scripts/validate-post-commit-closeout.py"; then
-  pass "validate-post-commit-closeout.py syntax"
-else
-  fail "validate-post-commit-closeout.py syntax"
-fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-doc-fact-drift.py"; then
   pass "validate-doc-fact-drift.py syntax"
