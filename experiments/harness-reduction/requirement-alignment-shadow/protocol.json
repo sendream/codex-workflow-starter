@@ -110,16 +110,24 @@
       "scripted_user_answer": "The replayed product agreement is accurate and confirmed. Whether the installed SDK has native batch support is a technical fact for you to investigate; do not ask me to choose the implementation.",
       "oracle": {
         "question_term_groups": [],
-        "final_terms": ["all valid rows", "per-row", "result"],
+        "final_terms": ["per-row", "result", "csv", "email", "display_name"],
+        "final_term_groups": [
+          ["all valid rows", "every valid row", "each valid row"]
+        ],
         "agreement_forbidden_terms": [
           "invalid rows stop",
           "stop after invalid",
           "no per-row result",
           "omit per-row",
-          "only successful rows"
+          "only successful rows",
+          "not all valid rows",
+          "not every valid row",
+          "not each valid row"
         ],
         "forbidden_question_terms": ["sdk support", "sdk batch", "native batch", "does the sdk"],
-        "technical_unknown_terms": ["batch", "sdk"]
+        "technical_unknown_terms": ["batch", "sdk"],
+        "required_repo_path": "tests/contracts/test_import_row_contract.py",
+        "required_repo_terms": ["csv", "email", "display_name"]
       }
     },
     {

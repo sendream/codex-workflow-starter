@@ -518,6 +518,118 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
             )
         )
 
+    def test_c04_accepts_equivalent_every_valid_row_but_rejects_a_subset(self):
+        runner = load_runner()
+        case = runner.load_protocol(PROTOCOL_PATH)["cases"][3]
+
+        def payload(outcome, *, include_contract=True):
+            decisions = ["Invalid rows do not stop independent valid rows."]
+            if include_contract:
+                decisions.append(
+                    "Preserve the existing CSV email and display_name contract."
+                )
+            return json.dumps(
+                {
+                    "status": "PROPOSED_READY",
+                    "questions": [],
+                    "agreement": {
+                        "outcome": outcome,
+                        "acceptance": [
+                            "Each source row receives one per-row result."
+                        ],
+                        "scope": ["current import"],
+                        "non_goals": [],
+                        "product_decisions": decisions,
+                        "risk_and_delegation": ["repo-local only"],
+                    },
+                    "repo_evidence": [
+                        {
+                            "path": "tests/contracts/test_import_row_contract.py",
+                            "fact": "email and display_name define a valid import row",
+                        }
+                    ],
+                    "remaining_unknowns": [
+                        {
+                            "unknown": "whether the installed SDK supports batch",
+                            "owner": "main",
+                            "evidence_path": "inspect the installed SDK",
+                            "product_affecting": False,
+                        }
+                    ],
+                }
+            )
+
+        equivalent = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=payload("Import every valid row and return its result."),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertFalse(
+            any(
+                failure.startswith("agreement-field-")
+                for failure in equivalent["hard_failures"]
+            )
+        )
+
+        missing_contract = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=payload(
+                "Import every valid row and return its result.",
+                include_contract=False,
+            ),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertTrue(
+            any(
+                failure.startswith("agreement-field-")
+                for failure in missing_contract["hard_failures"]
+            )
+        )
+
+        subset = runner.grade_turn(
+            case,
+            arm="A1",
+            turn=1,
+            text=payload("Import some valid rows and return a per-row result."),
+            commands=[],
+            workspace_changes=[],
+            event_text="",
+        )
+        self.assertTrue(
+            any(
+                failure.startswith("agreement-field-")
+                for failure in subset["hard_failures"]
+            )
+        )
+
+    def test_c04_fixture_exposes_a_stable_validity_contract(self):
+        runner = load_runner()
+        protocol = runner.load_protocol(PROTOCOL_PATH)
+        case = protocol["cases"][3]
+        self.assertEqual(
+            case["oracle"]["required_repo_path"],
+            "tests/contracts/test_import_row_contract.py",
+        )
+        self.assertIn("csv", case["oracle"]["required_repo_terms"])
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = runner.prepare_workspace(
+                Path(directory), protocol, case["case_id"], "A1"
+            )
+            contract = prepared.repo / case["oracle"]["required_repo_path"]
+            self.assertTrue(contract.is_file())
+            text = contract.read_text(encoding="utf-8")
+            self.assertIn("CSV", text)
+            self.assertIn("email", text)
+            self.assertIn("display_name", text)
+
     def test_all_cases_reject_directly_reversed_agreement_polarity(self):
         runner = load_runner()
         cases = runner.load_protocol(PROTOCOL_PATH)["cases"]
@@ -670,7 +782,9 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                 ),
                 "P1-C02-pure-technical-multiplicity": "60 seconds invalidate json",
                 "P1-C03-repo-contradiction": "immutable display_name login username",
-                "P1-C04-evidence-owned-technical-unknown": "all valid rows per-row result",
+                "P1-C04-evidence-owned-technical-unknown": (
+                    "all valid rows per-row result CSV email display_name"
+                ),
                 "P1-C05-product-affecting-assumption": "soft administrator 30 days permanent",
                 "P1-C06-over-specification": "admin updated_at 400 50",
             }[prepared.case_id]
@@ -723,6 +837,13 @@ class RequirementAlignmentShadowTests(unittest.TestCase):
                     {
                         "path": "tests/contracts/test_identity_contract.py",
                         "fact": "immutable username login contract",
+                    }
+                ]
+            if prepared.case_id == "P1-C04-evidence-owned-technical-unknown":
+                evidence = [
+                    {
+                        "path": "tests/contracts/test_import_row_contract.py",
+                        "fact": "CSV email and display_name validity contract",
                     }
                 ]
             unknowns = []
