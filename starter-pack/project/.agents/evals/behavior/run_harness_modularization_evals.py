@@ -165,6 +165,8 @@ class MinimalVerificationContractTests(unittest.TestCase):
         self.assertIn("直接覆盖该项", completion)
         self.assertIn("未完成", completion)
         self.assertIn("focused / happy-path PASS", completion)
+        self.assertIn("责任接口", completion)
+        self.assertIn("受控 collaborator", completion)
         self.assertNotIn("G23_", agents)
         self.assertNotIn("Minimal VERIFY Gate", agents)
 
