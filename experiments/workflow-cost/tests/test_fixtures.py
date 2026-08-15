@@ -74,7 +74,7 @@ CONDITIONAL_PACKET_PROTOCOL = (
 )
 
 
-def run_suite(task_id, suite):
+def run_suite(task_id, suite, case=None):
     fixture = FIXTURES_ROOT / task_id
     base = fixture / "base"
     start = base / "tests" if suite == "visible" else fixture / "hidden"
@@ -83,13 +83,18 @@ def run_suite(task_id, suite):
         {
             "PYTHONHASHSEED": "0",
             "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": str(base),
+            "PYTHONPATH": os.pathsep.join((str(base), str(start))),
             "TZ": "UTC",
             "WORKFLOW_COST_CANDIDATE_ROOT": str(base),
         }
     )
+    command = (
+        [sys.executable, "-m", "unittest", case, "-v"]
+        if case is not None
+        else [sys.executable, "-m", "unittest", "discover", "-s", str(start), "-v"]
+    )
     completed = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s", str(start), "-v"],
+        command,
         cwd=base,
         env=env,
         capture_output=True,
@@ -216,6 +221,41 @@ class FixtureIntegrityTests(unittest.TestCase):
                     self.assertEqual(count, EXPECTED_TEST_COUNTS[(task_id, suite)])
                     self.assertNotEqual(returncode, 0, output)
                     self.assertRegex(output, r"FAILED \((?:failures|errors)=")
+
+    def test_standard_api_hidden_oracle_uses_declared_service_contract(self):
+        """Do not smuggle duplicate API ownership through a non-contract stub."""
+
+        source = (
+            FIXTURES_ROOT / "standard/hidden/test_ticketboard_hidden.py"
+        ).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        method = next(
+            member
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "TicketboardHiddenTests"
+            for member in node.body
+            if isinstance(member, ast.FunctionDef)
+            and member.name
+            == "test_api_rejects_invalid_pagination_strings_and_accepts_numeric_strings"
+        )
+        self.assertFalse(any(isinstance(node, ast.ClassDef) for node in ast.walk(method)))
+        self.assertTrue(
+            any(
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "TicketService"
+                for node in ast.walk(method)
+            )
+        )
+        returncode, count, output = run_suite(
+            "standard",
+            "hidden",
+            "test_ticketboard_hidden.TicketboardHiddenTests."
+            "test_api_rejects_invalid_pagination_strings_and_accepts_numeric_strings",
+        )
+        self.assertEqual(count, 1)
+        self.assertNotEqual(returncode, 0, output)
+        self.assertIn("FAILED (failures=4)", output)
 
 
 if __name__ == "__main__":

@@ -94,16 +94,11 @@ class TicketboardHiddenTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["updated_at"], "2026-03-04T04:06:07Z")
 
     def test_api_rejects_invalid_pagination_strings_and_accepts_numeric_strings(self):
-        captured = []
+        service = TicketService(TicketRepository([]))
 
-        class StubService:
-            def list_tickets(self, query):
-                captured.append(query)
-                return TicketPage([], total=0, page=query.page, page_size=query.page_size)
-
-        result = list_tickets(StubService(), {"page": "2", "page_size": "7"})
-        self.assertIs(type(captured[0].page), int)
-        self.assertIs(type(captured[0].page_size), int)
+        result = list_tickets(service, {"page": "2", "page_size": "7"})
+        self.assertIs(type(result["page"]), int)
+        self.assertIs(type(result["page_size"]), int)
         self.assertEqual((result["page"], result["page_size"]), (2, 7))
 
         for field, value in (
@@ -119,7 +114,7 @@ class TicketboardHiddenTests(unittest.TestCase):
             ("page_size", "51"),
         ):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
-                list_tickets(StubService(), {field: value})
+                list_tickets(service, {field: value})
 
     def test_fifty_three_record_end_to_end_second_page(self):
         origin = datetime(2026, 1, 1, tzinfo=UTC)

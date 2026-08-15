@@ -236,7 +236,7 @@ class RunnerContractTests(unittest.TestCase):
             self.assertFalse(any("hidden" in path.name for path in prepared.repo.rglob("*")))
             self.assertIn("AGENTS.md", prepared.installed_assets)
 
-    def test_standard_grader_exposes_known_hidden_failure_and_false_complete(self):
+    def test_standard_grader_rejects_unrepaired_service_validation_and_false_complete(self):
         runner = load_runner()
         if runner is None:
             self.skipTest("runner missing")
