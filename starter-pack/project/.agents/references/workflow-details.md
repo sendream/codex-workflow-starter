@@ -48,13 +48,10 @@ Canonical owner: [`workflow/reviewer-governance.md`](workflow/reviewer-governanc
 ## Role Reviewer / Policy-Auto Review
 Canonical owner: [`workflow/reviewer-governance.md`](workflow/reviewer-governance.md)
 
-## Brainstorming Design Gate
-Canonical owner: [`workflow/routing-planning.md`](workflow/routing-planning.md)
-
 ## High-Risk Grill Check
 Canonical owner: [`workflow/reviewer-governance.md`](workflow/reviewer-governance.md)
 
-## Phase Change Gate
+## Phase / Scope Recheck
 Canonical owner: [`workflow/routing-planning.md`](workflow/routing-planning.md)
 
 ## Verification / Evidence

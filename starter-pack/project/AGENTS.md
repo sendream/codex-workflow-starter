@@ -13,7 +13,7 @@ Fast path：目标、影响文件和验证入口清晰，能用最小改动完�
 
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。复杂任务记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档计划，确认后再降级。
 
-对 complex-task path，按以下最小序列执行：路由与 Design Gate → 按需读取 Gate Card / 细节 → 维护三文件 → 做当前 slice 的实现和证据 → 按风险收口。`high`、`release` 或 active complex task 才维护 `task_plan.md`、`findings.md`、`progress.md`；启用后它们是唯一任务状态入口，升级 workflow 后继续任务需先走 G06。
+对 complex-task path，按以下最小序列执行：直接路由与需求/方案检查 → 按需读取 Gate Card / 细节 → 维护三文件 → 做当前 slice 的实现和证据 → 按风险收口。`high`、`release` 或 active complex task 才维护 `task_plan.md`、`findings.md`、`progress.md`；启用后它们是唯一任务状态入口，升级 workflow 后继续任务需先走 G06。
 
 ## Gate registry
 
@@ -40,7 +40,7 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 
 - review / audit 默认只读。finding 不是实现授权；进入写入前必须有用户明确的目标路径、允许写入范围和禁止动作。详见 G00。
 - Clarification Check 仅用于会改变决定的歧义；问题使用 2-4 个互斥选项并给出推荐，或记录保守的非阻塞假设，覆盖 goal / output / non-goals / acceptance / data-permission / validation / scope。详见 G03。
-- 修改实际偏离计划、Negative Constraints、Verification Matrix 或当前 slice 时，先更新计划。由理解/排障/验收转为改行为、数据流、跨模块或生产修复时，执行 Phase Change Gate / Design Re-gate 和 Read-Before-Decide。详见 G04/G09。
+- 修改实际偏离计划、Negative Constraints、Verification Matrix 或当前 slice 时，先更新计划。由理解/排障/验收转为改行为、数据流、跨模块或生产修复时，直接重查需求、范围、风险、验证与 Read-Before-Decide。详见 G04/G09。
 - `high` / `release` 的不清需求、领域词、历史决策、权限、数据流或架构边界需完成 Grill Check；高风险行为变化需 Test Evidence Gate。普通 focused bugfix 至少保留修复前复现与修复后回归，或给出 waiver。详见 G10。
 - Policy-Auto Reviewer 只可提供受控的只读 reviewer start authority；评估不等于启动，默认启动数为 0，不能授权写入、外部操作或替代用户决定。详见 G16。
 - Structural Index、Graphify 和 CodeGraph 只允许显式、项目级、只读查询或试点；不自动生成图谱或代码索引，不设 auto rebuild/watch/index hooks。详见 G14。

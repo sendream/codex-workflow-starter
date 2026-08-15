@@ -4,7 +4,7 @@
 验证行为变化不会只停留在自然语言验收标准，而是通过轻量 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 映射到验证证据。
 
 ## When to run
-- 修改 `task_plan.md`、`requirements-to-plan`、Design Gate、Verification Matrix 或需求转计划规则
+- 修改 `task_plan.md`、`requirements-to-plan`、Decision Notes、Verification Matrix 或需求转计划规则
 - 修改字段契约、跨前后端、权限 / 认证、导入导出或 Behavior / Example Contract 触发规则
 - 修改 workflow smoke 或 traceability validator
 

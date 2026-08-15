@@ -126,23 +126,8 @@ Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不�
 - 复杂 / high / release 行为任务收口前必须做需求对账：测试通过只能证明测试 oracle 被满足，不能单独证明需求被正确理解；若 `Requirement Reconciliation` 发现 `mismatch` 或 `needs-human-check`，相关验收不得无条件 `PASS`。
 - high / release 的行为变化至少要有一个 linked scenario，或明确说明 `not-needed` 的原因。
 - 结构校验入口：`.agents/scripts/validate-traceability.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
-## Brainstorming Design Gate
-`brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
-
-| Tier | 触发条件 |
-|---|---|
-| `not-needed` | typo、明确单点小 bug、纯验证、纯部署状态确认、影响范围清晰且无需设计取舍 |
-| `light` | 产品行为变化、UI / 交互变化、API 或数据模型变化、跨前后端、跨模块、跨前后端字段契约、字段空值语义、多入口校验 / 导入导出规则、用户要求“按你的建议实现” |
-| `full` | 大功能、架构调整、权限 / 认证 / 数据库 / 生产发布高风险改造，或设计不清会明显造成返工 |
-
-执行要求：
-- `light` 在 `task_plan.md` 的 `Design Checkpoint` 记录 Options、Decision、Trade-offs、User approval。
-- 字段契约 / 空值语义 / 多入口一致性触发 `light` 时，至少记录 field contract、empty value strategy、affected entry points、backward compatibility 和 validation evidence。
-- `full` 可写入 `docs/superpowers/specs/YYYY-MM-DD-topic-design.md`，但不是默认流程。
-- `not-needed` 不是永久豁免；只读、验收、部署确认或排障一旦转为代码行为变更、数据流变更、生产修复或跨模块改动，必须重判。
-- visual companion 只在 UI 视觉问题确实需要展示时显式询问。
-## Phase Change Gate
-阶段切换是防返工的轻量闸门，不等于 full spec。
+## Phase / Scope Recheck
+阶段或范围变化时做一次直接复查，不创建新的 Gate、Skill 状态或强制 spec。
 
 触发条件：
 - 从只读理解、验收测试、问题定位转为代码行为变更、API / 数据流变更、部署修复或生产操作。
@@ -151,6 +136,6 @@ Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不�
 
 执行要求：
 - 重读 `task_plan.md` 的 Goal、Requirement Contract、Negative Constraints、Verification Matrix 和当前 Execution Table 行。
-- 重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Sensitive Operations。
-- `light` 以上在 `Design Checkpoint` 或 `progress.md` 中写 5 行以内：Options、Decision、Trade-offs、验证变化、是否需要用户确认。
+- 重查 Requirement Contract、Risk Tier、Architecture Impact、Test Strategy 和 Sensitive Operations。
+- 若产品结果或重要取舍变化，在 `Decision Notes` 或 `progress.md` 中用 5 行以内记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
 - 不要求为明确小修复写完整 spec；目标是阻止“验收中顺手改代码”绕过设计和验证。

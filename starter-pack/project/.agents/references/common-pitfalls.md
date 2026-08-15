@@ -75,7 +75,7 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 业务允许字段为空，但生产 insert / update 因数据库 `NOT NULL` 失败
 - Real cause: 前端、后端、导入导出或多入口对空值语义不一致，且未在 `project-conventions.md` 记录字段契约
 - Wrong shortcut to avoid: 只修当前入口，或假设前端校验足够，未检查注册、重置、保存、CSV / Excel import 等 sibling entry points
-- Correct check: 触发 Design Gate `light`，明确 empty value strategy；若项目约定使用空字符串、默认值或省略字段，后端必须统一归一化并验证所有受影响入口
+- Correct check: 在 `Decision Notes` 明确 empty value strategy；若项目约定使用空字符串、默认值或省略字段，后端必须统一归一化并验证所有受影响入口
 - Related files/modules: `.agents/references/project-conventions.md`, `task_plan.md`, `progress.md`, `findings.md`
 
 ## Pitfall: Local Patch Instead Of Pattern Fix
@@ -92,16 +92,16 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: 按 Dependency / Browser Patch Gate 顺序处理；如果是测试工具债务，写 waiver 和业务证据覆盖范围；第三方补丁必须记录精确版本、回滚方式和 strict / 替代验证
 - Related files/modules: `.agents/references/workflow-details.md`, `.agents/references/browser-regression.md`, `code_review.md`, `progress.md`
 
-## Pitfall: Brainstorming Design Gate Misuse
-- Symptom: 产品行为、UI / API 或数据模型变化直接进入实现，完成后才发现方案边界或验收口径不一致
-- Real cause: 没有把 Superpowers `brainstorming` 转成项目内可执行的分级 Design Gate；或者把它用成所有任务都要完整写 spec 的重流程
-- Wrong shortcut to avoid: 要么完全跳过方案比较，要么所有复杂任务都强制写 `docs/superpowers/specs`
-- Correct check: 按 `AGENTS.md` 判断 `brainstorming` 档位：小 bug / 纯验证为 `not-needed`，产品行为 / UI / API / 数据模型 / 跨模块改动为 `light`，大功能 / 架构 / 权限 / 认证 / 数据库 / 生产发布高风险改造为 `full`
-- Related files/modules: `AGENTS.md`, `.agents/templates/task_plan.md`, `.agents/templates/progress.md`, `.agents/evals/case-13-brainstorming-design-gate.md`
+## Pitfall: Overproduced Design Lifecycle
+- Symptom: 产品行为、UI / API 或数据模型变化直接进入实现，完成后才发现方案边界不一致；或明确小修也被迫生成 spec、plan 和状态字段
+- Real cause: 没有澄清会改变产品结果的歧义，或把某个设计方法 Skill 误当成 Base 生命周期
+- Wrong shortcut to avoid: 要么完全跳过关键方案比较，要么所有复杂任务都强制写设计资产
+- Correct check: 只澄清 decision-changing 的产品问题；把必要结论压缩进 `Decision Notes`，方法 Skill 按需调用且不创建 Gate、Trace 或强制文件
+- Related files/modules: `AGENTS.md`, `.agents/templates/task_plan.md`, `.agents/references/workflow/routing-planning.md`
 
 ## Pitfall: Code Review Gate Misuse
 - Symptom: 小改动也被要求走最重 review，或者高风险改动只做了口头自检
-- Real cause: 没有把 `code_review` 做成分级 gate；要么把所有代码改动都升级成 Superpowers review，要么完全跳过高风险升级
+- Real cause: 没有把 `code_review` 做成分级 gate；要么把所有代码改动都升级成最重 review，要么完全跳过高风险升级
 - Wrong shortcut to avoid: “改了代码就一律最重 review” 或 “跑过测试就不用 review”
 - Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，fast path / `low` 小型行为变化为 `micro-local-check`，`standard` 代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `enhanced-review`；若需要子代理，先拿到用户明确同意
 - Related files/modules: `AGENTS.md`, `code_review.md`, `.agents/templates/progress.md`, `.agents/evals/case-14-code-review-gate.md`
@@ -152,5 +152,5 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 每个小改动都被迫走完整红队流程，fast path 被拖慢
 - Real cause: 把 Red-team 当成独立流程，而不是 `Code Review Gate` 的子清单
 - Wrong shortcut to avoid: “每次改代码都必须完整红队 + 子代理 review”
-- Correct check: 普通任务 push 前轻量 Red-team；`high` / `release` 或关键路径任务才完整记录；需要 Superpowers reviewer 时先获得用户明确同意
+- Correct check: 普通任务 push 前轻量 Red-team；`high` / `release` 或关键路径任务才完整记录；需要只读 reviewer 时遵守用户授权边界
 - Related files/modules: `code_review.md`, `AGENTS.md`, `progress.md`

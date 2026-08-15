@@ -103,9 +103,7 @@
 |---|---|---|---|---|---|---|---|---|
 | not-needed / C1 | API / UI / DB / import-export / permission / external | 待填写 | 待填写 | 待填写 | not-needed / null / empty-string / omitted / 待填写 | compatible / breaking / migration-needed / not-needed | none / 待填写 | S1 / 待填写 |
 
-## Design Checkpoint
-- Brainstorming：not-needed / light / full
-- Phase Change Gate：not-needed / triggered / done
+## Decision Notes
 - Grill Check：not-needed / required / done / waived
 - Options：
   1. 待填写
@@ -119,12 +117,12 @@
 - Overengineering check：pass / fail / not-needed
 - User approval：explicit / inherited / pending / not-needed
 
-## Phase Change Notes
+## Phase / Scope Recheck Notes
 > 从验收 / 排障 / 只读理解转为代码行为、API / 数据流、部署或生产修复时填写；否则写 `not-needed`。
 
 - Trigger：not-needed / 待填写
 - Re-read：Goal / Requirement Contract / Negative Constraints / Verification Matrix / current slice
-- Re-gated：Design Gate / Risk Tier / Architecture Impact / Test Strategy / Sensitive Operations
+- Rechecked：Requirement Contract / Risk Tier / Architecture Impact / Test Strategy / Sensitive Operations
 - Verification changes：none / 待填写
 - User confirmation：not-needed / pending / approved
 
@@ -330,8 +328,8 @@
 - [ ] 实际 diff 没有违反 `Negative Constraints`；如有偏离，已更新计划并说明原因
 - [ ] bugfix / 回归 / 生产问题：修复前复现证据和修复后回归证据已对应 `findings.md` 的 `Defect Records`
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
-- [ ] 如果任务从只读 / 验收 / 排障转为代码修复，已重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy
-- [ ] 如果触发 Phase Change Gate，已记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认
+- [ ] 如果任务从只读 / 验收 / 排障转为代码修复，已重查 Requirement Contract、Risk Tier、Architecture Impact 和 Test Strategy
+- [ ] 如果产品结果、范围或重要取舍发生变化，已记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认
 - [ ] 如果触发高风险 Grill Check，已记录关键歧义、领域词汇 / 历史决策冲突、负向约束和用户确认状态
 - [ ] 如果触发 Test Evidence Gate，已记录修复前复现、行为测试、API smoke、浏览器回归或 waiver
 - [ ] `high` / `release`、核心行为、权限 / 认证、字段契约、数据迁移或回归：关键 `case_class` 已覆盖正常路径和至少一个主要风险类别，或有明确 waiver / not-needed reason

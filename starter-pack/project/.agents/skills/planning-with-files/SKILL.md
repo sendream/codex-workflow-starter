@@ -26,7 +26,7 @@ Use this skill only after the project route has selected an active complex task.
 
 1. Read the active snapshot and the current slice, not historic archives. If workflow assets changed, run G06 before coding.
 2. Keep `task_plan.md` to goal, route, scope, Negative Constraints, current slice, verification and risks; keep `findings.md` to durable facts and decisions; keep `progress.md` to phase, evidence, blockers and bounded next action.
-3. On a phase or scope change, update the task contract before proceeding. Use Phase Change Gate / Design Re-gate when a diagnosis or acceptance activity becomes behavior-changing implementation.
+3. On a phase or scope change, update the task contract before proceeding. Recheck requirements, scope, risk and verification when diagnosis or acceptance becomes behavior-changing implementation.
 4. Add appendices only when their owning gate is triggered. Do not copy full release, reviewer, graph or evidence schemas into ordinary tasks.
 5. At handoff or closeout, ensure the shared snapshot, Lifecycle state, task_closeout and Next Action agree. G21 owns strict closeout validation.
 

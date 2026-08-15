@@ -132,16 +132,11 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 - 默认新复杂任务从 `task_plan.core.md`、`findings.core.md`、`progress.core.md` 创建根三文件；release、Role Reviewer、evidence waiver、Structural Index、defect、knowledge promotion 等只在触发时从 `.agents/templates/appendices/` 复制对应章节回根三文件。`appendices/` 是模板片段库，不是运行状态源。
 - 不用文件数或行数硬限制控制 AI；用 `Negative Constraints`、Diff-to-Plan 和证据闭环防止越界改动。
 
-## Brainstorming Design Gate
+## 按需方法能力
 
-Superpowers `brainstorming` 在 starter pack 中采用分级 Design Gate，不是所有复杂任务都默认写完整 spec：
-- `not-needed`：typo、小 bug、纯验证、纯部署状态确认，或影响范围清晰且无需设计取舍的 fast path。
-- `light`：产品行为、UI / 交互、API、数据模型、跨前后端或跨模块改动；在 `task_plan.md` 的 `Design Checkpoint` 记录方案、决策、取舍和用户确认。
-- `full`：大功能、架构调整、权限 / 认证 / 数据库 / 生产发布高风险改造；可写入 `docs/superpowers/specs/...`，但不是默认流程。
+`brainstorming`、grilling 或其他设计方法只是按需调用的可替换 Skill，不是 Base 生命周期、Gate 或状态字段。只有会改变产品结果的意图歧义、方案取舍或用户决策需要共同澄清；明确小修、纯验证和已批准方案不因此增加固定流程。
 
-visual companion 只在 UI 视觉问题确实需要展示时显式询问，不因普通 UI 任务自动启用。
-
-`not-needed` 不是永久结论：如果纯验证、部署确认或问题定位后来演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，必须触发 Phase Change Gate，在写代码前重判 Design Gate，并同步 `Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`。`light` 以上只要求记录 Options、Decision、Trade-offs、验证变化和用户确认状态，不强制完整 spec。
+复杂任务只记录本次实施真正需要保留的决策、取舍和用户确认。是否写 ADR / Design Note 取决于知识是否需要长期保存，不因调用某个 Skill 强制生成 spec、implementation plan、Workflow Trace 行或 closeout 字段。任务由理解、验收或排障转为行为实现时，直接重查需求、范围、风险、验证和敏感操作。
 
 ## Code Review Gate
 
@@ -149,7 +144,7 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
 - `micro-local-check`：fast path / `low` 小型行为变化的轻量收口，只检查需求对齐、范围、最小验证和敏感 / 生成物污染。
 - `local-checklist`：`standard` 默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰但需要正式收口的代码改动，使用项目根 `code_review.md` 收口。
-- `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
+- `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；需要时可使用受控的只读 reviewer。
 
 如果 `enhanced-review` 需要内部 Codex 只读 reviewer，`high / release / external-system` 可按项目 `Policy-Auto` 规则启动，但必须同时满足 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition。外部模型 reviewer、写入、deploy、DB、push、external-write、secrets 访问或超过 reviewer 数量上限，必须先得到用户明确同意或项目级 external standing opt-in。未满足 pre-start 能力事实时，先做适用的本地 review 档位，并在 `progress.md` 记录 typed non-start 原因和风险；已启动后超时 / incomplete / 预算耗尽时记录 post-start incomplete result 和 fallback。
 
@@ -628,9 +623,9 @@ Structural Index Decision 使用以下模式：
 
 复杂任务和 release 收口只在风险点增强，不增加普通代码编辑确认：
 
-- Design Re-gate：任务从验收 / 部署 / 排障转为改代码、改行为、改数据流或生产修复时重判。
+- Phase / Scope Recheck：任务从验收 / 部署 / 排障转为改代码、改行为、改数据流或生产修复时，重查需求、范围、风险与验证。
 - Release S0/S1 Red-team：`release` / `external-system` 必须本地检查权限认证、生产配置、数据回退、runtime data、Release Artifact Source Gate 和 rollback point。
-- Cross-layer Field Contract：跨前后端字段契约、空值语义、导入导出或多入口校验默认 Design Gate `light`，记录字段契约、空值策略、影响入口、兼容性和验证证据。
+- Cross-layer Field Contract：跨前后端字段契约、空值语义、导入导出或多入口校验记录字段契约、空值策略、影响入口、兼容性和验证证据。
 - Release Pattern Escalation：full Maven / full regression 暴露既有测试漂移时，不得静默扩大当前 release scope；必须分类为 blocking、waiver with alternative evidence 或 follow-up。
 - Tracked Runtime/Data Guard：push 前 staged diff 中的 `.env*`、runtime data、dump、HAR、trace 或大文件默认阻断。
 - Final Evidence Ledger：把 Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。

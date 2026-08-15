@@ -308,6 +308,24 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn(".agents/skills/project-context/SKILL.md", paths)
         self.assertNotIn("G01_TASK_ROUTE", gate_ids)
 
+    def test_superpowers_methods_do_not_create_a_base_lifecycle(self) -> None:
+        active_paths = (
+            PROJECT_ROOT / "AGENTS.md",
+            PROJECT_ROOT / ".agents/references/workflow/routing-planning.md",
+            PROJECT_ROOT / ".agents/references/workflow/verification-evidence.md",
+            PROJECT_ROOT / ".agents/templates/task_plan.md",
+            PROJECT_ROOT / ".agents/templates/progress.md",
+        )
+        active_text = "\n".join(path.read_text(encoding="utf-8") for path in active_paths)
+        for retired_marker in (
+            "Brainstorming Design Gate",
+            "Brainstorming：not-needed / light / full",
+            "| Superpowers |",
+            "| brainstorming |",
+        ):
+            self.assertNotIn(retired_marker, active_text)
+        self.assertFalse((PROJECT_ROOT / ".agents/evals/case-13-brainstorming-design-gate.md").exists())
+
     def test_standard_complex_phase_reports_stage_and_forecast_statuses(self) -> None:
         for phase in ("planning", "validation", "review", "closeout"):
             with self.subTest(phase=phase):

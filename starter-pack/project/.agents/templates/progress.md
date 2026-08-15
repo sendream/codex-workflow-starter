@@ -73,8 +73,6 @@
 
 | step | status | evidence | notes |
 |---|---|---|---|
-| Superpowers | not-used / used | 待填写 | 待填写 |
-| brainstorming | not-needed / light / full | 待填写 | 待填写 |
 | grill_check | not-needed / required / done / waived | 待填写 | 待填写 |
 | risk_tier | low / standard / high / release | 待填写 | 待填写 |
 | impact_scope | visible / file-linked / cross-package / external-system | 待填写 | 待填写 |

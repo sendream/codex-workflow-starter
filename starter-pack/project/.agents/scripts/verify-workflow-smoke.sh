@@ -276,7 +276,6 @@ require_absent_file "change-manifest.json"
 require_contains ".agents/references/workflow/lifecycle-recovery.md" 'post-submit closeout' "workflow details carries post-submit closeout detail"
 
 require_file ".agents/evals/case-06-graphify-refresh.md"
-require_file ".agents/evals/case-13-brainstorming-design-gate.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
 require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
 require_file ".agents/evals/case-16-tooling-map.md"

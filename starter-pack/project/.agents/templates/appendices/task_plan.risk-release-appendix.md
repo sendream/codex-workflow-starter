@@ -7,10 +7,9 @@
 |---|---|---|---|---|---|
 | 待填写 | 待填写 | `.` | 待填写 | none / graphify / codegraph / both | 待填写 |
 
-## Design Checkpoint
+## Technical Decision Notes
 | item | value |
 |---|---|
-| Brainstorming tier | not-needed / light / full |
 | Options considered | 待填写 |
 | Decision | 待填写 |
 | Trade-offs | 待填写 |

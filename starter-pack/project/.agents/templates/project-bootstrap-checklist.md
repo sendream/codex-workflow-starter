@@ -75,15 +75,14 @@
 ## 3. 再检查项目 `AGENTS.md`
 - [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
 - [ ] 小任务 / 复杂任务边界符合当前项目
-- [ ] 已确认 `brainstorming` Design Gate 的 `not-needed / light / full` 边界适合当前项目
-- [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
+- [ ] 需求或方案存在会改变产品结果的歧义时，可按需调用合适的方法 Skill；其实现不成为 Gate 或状态源
 - [ ] 已确认 `code_review` 的 `not-needed / micro-local-check / local-checklist / enhanced-review` 边界适合当前项目
 - [ ] 已确认 `Risk Tier` 的 `low / standard / high / release` 边界适合当前项目
 - [ ] 已确认 `Impact Scope` 的 `visible / file-linked / cross-package / external-system` 边界适合当前项目
 - [ ] 已确认 `Verification Matrix` 只要求当前风险必要验证，不变成全量工具清单
 - [ ] 已确认 Red-team checklist 只作为 code review 子清单，不新增独立 gate
 - [ ] 已确认 Codex push 前执行 Push Gate，但不默认安装全局 pre-push hook
-- [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
+- [ ] 已确认只读 reviewer 的启动边界与用户授权边界
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
 - [ ] Structural Index / Graphify / CodeGraph 仍不是默认开启

@@ -56,7 +56,7 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 `high` / `release` 行为变更应优先满足 Test Evidence Gate；没有测试基础时记录 waiver，不强行搭建无关测试体系。
 ## Workflow Trace
 复杂任务必须在 `progress.md` 中记录实际流程轨迹：
-- Superpowers、brainstorming、risk_tier、impact_scope、read_before_decide。
+- risk_tier、impact_scope、read_before_decide。
 - direct project orientation、requirements-to-plan、planning-with-files、tooling-map、tooling-router、verification_matrix、test_strategy。
 - Graphify、ship-check、code_review、isolated_reviewer、red_team、sensitive_guard、push_gate。
 - 按实际使用状态记录，不把未运行工具写成已通过。

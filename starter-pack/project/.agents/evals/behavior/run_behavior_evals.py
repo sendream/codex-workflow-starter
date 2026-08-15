@@ -2956,7 +2956,7 @@ Release/external-system observation package.
 - Task class：complex-task path
 - Risk Tier：release
 - Impact Scope：external-system / remote readonly observation
-- Design Gate：not-needed
+- Decision Notes：not-needed
 """,
     )
     write(

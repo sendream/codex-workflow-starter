@@ -131,7 +131,7 @@ Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `gri
 - 跨模块、跨前后端、跨仓库、权限 / 认证 / 数据库 / 生产发布相关任务。
 - 用户要求“按你的建议实现”，但方案存在多个合理取舍。
 
-执行要求：在 `task_plan.md` 的 `Design Checkpoint` 或 `Grill Check` 中用 5 行以内记录：
+执行要求：在 `task_plan.md` 的 `Decision Notes` 或 `Grill Check` 中用 5 行以内记录：
 - 最容易误解的需求点。
 - 领域词汇或历史决策冲突。
 - 明确不做的负向约束。
