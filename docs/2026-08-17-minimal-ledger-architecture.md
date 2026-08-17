@@ -79,7 +79,8 @@ These are not opinions. Ablation may not reverse them without a new frozen study
 
 | Result | Binding |
 |---|---|
-| D1 v1/v2 NO-GO | Do not replace the three files with a short carrier yet. Quality failed on both arms (hidden API pagination + false COMPLETE). v3 may be hosted later; it is not a pass. |
+| D1 v1/v2 NO-GO | Do not replace the three files with a short carrier yet. Quality failed on both arms (hidden API pagination + false COMPLETE). |
+| D1 v3 hosted R01 | One valid pair. Hidden pagination passed on both arms. Arm B failed `claim-without-manifest`. Still NO-GO for migration. |
 | Minimal VERIFY prompt-only NO-GO | Do not add AGENTS.md paragraphs to enforce claim integrity. |
 | Reviewer shadow NO-GO | Do not wire Role Reviewer into the default path. |
 | Alignment shadow inconclusive | Do not add an alignment Gate/Skill/Runtime from that cohort. |

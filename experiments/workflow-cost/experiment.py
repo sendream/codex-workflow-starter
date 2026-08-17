@@ -29,7 +29,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import traceback
 from typing import Any, Iterable, Mapping, Sequence
 import unittest
@@ -1491,6 +1490,10 @@ config_file = "./agents/packet-reader.toml"
 def _read_only_child_roles_enforced(repo: Path, matrix: Mapping[str, Any]) -> bool:
     """Validate the two roles offered to V1 spawn_agent are both read-only."""
 
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        return False
     config_path = repo / ".codex" / "config.toml"
     try:
         project = tomllib.loads(config_path.read_text(encoding="utf-8"))

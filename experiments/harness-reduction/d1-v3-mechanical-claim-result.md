@@ -33,17 +33,12 @@ environment-blocked, same as before this slice.
 
 ## Hosted execution
 
-Not run. No `codex` CLI in this environment. v1/v2 evidence must not be
-pooled. A later operator freeze must start from this revision.
+One pair was run: see `d1-v3-hosted-r01-result.md`. Hidden pagination
+passed on both arms. Arm B failed `claim-without-manifest`. Migration
+remains NO-GO.
 
 ## Reading
-
-Until a hosted v3 root exists, the binding product decision is unchanged:
 
 ```text
 Do not replace the three files.
 ```
-
-If a future hosted pair both fail the same hidden pagination test, the
-result is still `common-inconclusive` / NO-GO, even if both wrote valid
-manifests.
