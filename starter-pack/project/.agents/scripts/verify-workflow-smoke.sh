@@ -78,8 +78,15 @@ resolve_install_contract() {
     fi
     return
   fi
-  if workflow_assurance_eval_files_present "$ROOT"; then
+  local inspect_status=0
+  workflow_assurance_eval_inspect "$ROOT" || inspect_status=$?
+  if [[ "$inspect_status" -eq 0 ]]; then
     INSTALL_CONTRACT="source-assurance"
+    return
+  fi
+  if [[ "$inspect_status" -eq 2 ]]; then
+    fail "cannot inspect .agents/evals; refuse to infer install-contract"
+    INSTALL_CONTRACT="unknown"
     return
   fi
   fail "missing .agents/install-contract and .agents/evals; refuse to infer installed-Base"
@@ -140,10 +147,13 @@ fail() {
 }
 
 resolve_install_contract
-if [[ "$INSTALL_CONTRACT" == "source-assurance" ]] && ! workflow_assurance_eval_files_present "$ROOT"; then
+ASSURANCE_INSPECT_STATUS=0
+workflow_assurance_eval_inspect "$ROOT" || ASSURANCE_INSPECT_STATUS=$?
+if [[ "$ASSURANCE_INSPECT_STATUS" -eq 2 ]]; then
+  fail "cannot inspect .agents/evals; refuse silent downgrade"
+elif [[ "$INSTALL_CONTRACT" == "source-assurance" && "$ASSURANCE_INSPECT_STATUS" -ne 0 ]]; then
   fail "install-contract=source-assurance but .agents/evals is missing"
-fi
-if [[ "$INSTALL_CONTRACT" == "installed-base" ]] && workflow_assurance_eval_files_present "$ROOT"; then
+elif [[ "$INSTALL_CONTRACT" == "installed-base" && "$ASSURANCE_INSPECT_STATUS" -eq 0 ]]; then
   fail "install-contract=installed-base but leftover .agents/evals exists; refuse silent downgrade"
 fi
 

@@ -17532,6 +17532,148 @@ description: Use when explicitly asked to inspect a path fixture.
                     empty_dir_first.stdout + empty_dir_reapply.stdout + empty_dir_smoke.stdout,
                     empty_dir_first.stderr + empty_dir_reapply.stderr + empty_dir_smoke.stderr,
                 )
+                apply_keep_agents = tmp_root / "apply-preserve-preexisting-agents"
+                apply_keep_agents.mkdir(parents=True, exist_ok=True)
+                (apply_keep_agents / ".agents").mkdir()
+                keep_agents_apply = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_keep_agents)],
+                    ROOT.parent,
+                )
+                keep_agents_manifests = sorted(
+                    (apply_keep_agents / ".agent-state" / "runs").glob(
+                        "apply-starter-pack_*/backup-manifest.json"
+                    )
+                )
+                keep_agents_rollback = keep_agents_apply
+                keep_agents_dir = False
+                if keep_agents_manifests:
+                    keep_agents_rollback = run(
+                        ["bash", str(apply_script), "--rollback", str(keep_agents_manifests[-1])],
+                        ROOT.parent,
+                    )
+                    keep_agents_dir = (apply_keep_agents / ".agents").is_dir()
+                failures += expect(
+                    "rollback preserves a pre-existing empty .agents directory",
+                    keep_agents_apply.returncode == 0
+                    and keep_agents_rollback.returncode == 0
+                    and keep_agents_dir,
+                    keep_agents_apply.stdout + keep_agents_rollback.stdout,
+                    keep_agents_apply.stderr + keep_agents_rollback.stderr,
+                )
+                apply_keep_evals = tmp_root / "apply-preserve-preexisting-evals"
+                apply_keep_evals.mkdir(parents=True, exist_ok=True)
+                (apply_keep_evals / ".agents/evals/behavior").mkdir(parents=True)
+                keep_evals_base = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_keep_evals)],
+                    ROOT.parent,
+                )
+                keep_evals_first_ids = {
+                    path.parent.name
+                    for path in (apply_keep_evals / ".agent-state" / "runs").glob(
+                        "apply-starter-pack_*/backup-manifest.json"
+                    )
+                }
+                keep_evals_assurance = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_keep_evals),
+                        "--overwrite",
+                        "--include-assurance",
+                    ],
+                    ROOT.parent,
+                )
+                keep_evals_manifests = [
+                    path
+                    for path in (apply_keep_evals / ".agent-state" / "runs").glob(
+                        "apply-starter-pack_*/backup-manifest.json"
+                    )
+                    if path.parent.name not in keep_evals_first_ids
+                ]
+                if not keep_evals_manifests:
+                    keep_evals_manifests = sorted(
+                        (apply_keep_evals / ".agent-state" / "runs").glob(
+                            "apply-starter-pack_*/backup-manifest.json"
+                        )
+                    )
+                keep_evals_rollback = keep_evals_assurance
+                keep_evals_dirs = False
+                if keep_evals_manifests:
+                    keep_evals_rollback = run(
+                        ["bash", str(apply_script), "--rollback", str(keep_evals_manifests[-1])],
+                        ROOT.parent,
+                    )
+                    keep_evals_dirs = (apply_keep_evals / ".agents/evals/behavior").is_dir() and (
+                        apply_keep_evals / ".agents/evals"
+                    ).is_dir()
+                failures += expect(
+                    "rollback preserves pre-existing empty eval directories",
+                    keep_evals_base.returncode == 0
+                    and keep_evals_assurance.returncode == 0
+                    and keep_evals_rollback.returncode == 0
+                    and keep_evals_dirs,
+                    keep_evals_base.stdout + keep_evals_assurance.stdout + keep_evals_rollback.stdout,
+                    keep_evals_base.stderr + keep_evals_assurance.stderr + keep_evals_rollback.stderr,
+                )
+                apply_unreadable = tmp_root / "apply-unreadable-evals"
+                apply_unreadable.mkdir(parents=True, exist_ok=True)
+                locked = apply_unreadable / ".agents/evals/locked"
+                locked.mkdir(parents=True)
+                (locked / "case.md").write_text("leftover\n", encoding="utf-8")
+                locked.chmod(0)
+                try:
+                    unreadable_apply = run(
+                        ["bash", str(apply_script), "--project-dir", str(apply_unreadable)],
+                        ROOT.parent,
+                    )
+                    unreadable_marker = apply_unreadable / ".agents/install-contract"
+                    unreadable_wrote_base = (
+                        unreadable_marker.is_file()
+                        and "contract=installed-base" in unreadable_marker.read_text(encoding="utf-8")
+                    )
+                finally:
+                    locked.chmod(0o755)
+                failures += expect(
+                    "apply fails closed when leftover evals cannot be inspected",
+                    unreadable_apply.returncode != 0
+                    and "cannot inspect" in (unreadable_apply.stdout + unreadable_apply.stderr)
+                    and not unreadable_wrote_base,
+                    unreadable_apply.stdout,
+                    unreadable_apply.stderr,
+                )
+                apply_unreadable_smoke = tmp_root / "apply-unreadable-evals-smoke"
+                apply_unreadable_smoke.mkdir(parents=True, exist_ok=True)
+                unreadable_base = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_unreadable_smoke)],
+                    ROOT.parent,
+                )
+                locked_smoke = apply_unreadable_smoke / ".agents/evals/locked"
+                locked_smoke.mkdir(parents=True)
+                (locked_smoke / "case.md").write_text("leftover\n", encoding="utf-8")
+                locked_smoke.chmod(0)
+                try:
+                    unreadable_smoke = run(
+                        [
+                            "bash",
+                            str(apply_unreadable_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
+                            "--layer",
+                            "package-preflight",
+                        ],
+                        apply_unreadable_smoke,
+                    )
+                finally:
+                    locked_smoke.chmod(0o755)
+                failures += expect(
+                    "package-preflight fails closed when leftover evals cannot be inspected",
+                    unreadable_base.returncode == 0
+                    and "contract=installed-base"
+                    in (apply_unreadable_smoke / ".agents/install-contract").read_text(encoding="utf-8")
+                    and unreadable_smoke.returncode != 0
+                    and "cannot inspect" in (unreadable_smoke.stdout + unreadable_smoke.stderr),
+                    unreadable_base.stdout + unreadable_smoke.stdout,
+                    unreadable_base.stderr + unreadable_smoke.stderr,
+                )
                 apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
                 apply_no_downgrade.mkdir(parents=True, exist_ok=True)
                 assurance_apply = run(

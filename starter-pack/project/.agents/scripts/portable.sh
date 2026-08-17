@@ -43,26 +43,49 @@ print(time.monotonic_ns() // 1_000_000)
 PY
 }
 
-workflow_assurance_eval_files_present() {
-  # Regular files under .agents/evals count as leftover/source-assurance
-  # assets. Empty directories left by rollback do not.
+workflow_assurance_eval_inspect() {
+  # Inspect leftover/source-assurance files under .agents/evals.
+  # 0 = regular files present
+  # 1 = confirmed absent (no directory, or readable tree with no files)
+  # 2 = cannot inspect (unreadable entries, walk errors, missing python3)
+  # Empty directories are not leftover. Walk errors are not confirmed-empty.
   root=$1
   evals="$root/.agents/evals"
   if [ ! -d "$evals" ]; then
     return 1
   fi
   if ! command -v python3 >/dev/null 2>&1; then
-    return 1
+    printf 'cannot inspect .agents/evals: python3 is required\n' >&2
+    return 2
   fi
   python3 - "$evals" <<'PY'
 import os
 import sys
 
 root = sys.argv[1]
-for dirpath, _dirnames, filenames in os.walk(root):
+errors = []
+
+def onerror(err):
+    errors.append(err)
+
+found = False
+for dirpath, _dirnames, filenames in os.walk(root, onerror=onerror):
     for name in filenames:
-        if os.path.isfile(os.path.join(dirpath, name)):
-            raise SystemExit(0)
+        path = os.path.join(dirpath, name)
+        try:
+            if os.path.isfile(path):
+                found = True
+                break
+        except OSError as err:
+            errors.append(err)
+    if found:
+        break
+
+if found:
+    raise SystemExit(0)
+if errors:
+    print(f"cannot inspect .agents/evals: {errors[0]}", file=sys.stderr)
+    raise SystemExit(2)
 raise SystemExit(1)
 PY
 }

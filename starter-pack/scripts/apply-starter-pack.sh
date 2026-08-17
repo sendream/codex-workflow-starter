@@ -253,19 +253,6 @@ for item in reversed(payload.get("files", [])):
             target.unlink()
             removed += 1
             print(f"removed {target}")
-
-        current = target.parent.resolve()
-        allowed = {root.resolve() for root in allowed_roots}
-        while current not in allowed:
-            if not require_allowed_target(current) or not current.is_dir():
-                break
-            try:
-                next_parent = current.parent.resolve()
-                current.rmdir()
-            except OSError:
-                break
-            print(f"removed empty {current}")
-            current = next_parent
         continue
     backup = item.get("backup_path") or ""
     backup_path = (project / backup).resolve() if backup and not Path(backup).is_absolute() else Path(backup)
@@ -830,10 +817,15 @@ write_install_contract() {
   local contract
   if [[ "$INCLUDE_ASSURANCE" -eq 1 ]]; then
     contract="source-assurance"
-  elif workflow_assurance_eval_files_present "$root"; then
+  elif workflow_assurance_eval_inspect "$root"; then
     contract="source-assurance"
     printf 'keep   %s (leftover assurance files; refuse installed-base downgrade)\n' "$dst"
   else
+    inspect_status=$?
+    if [[ "$inspect_status" -eq 2 ]]; then
+      echo "cannot inspect $root/.agents/evals; refuse installed-base downgrade" >&2
+      exit 1
+    fi
     contract="installed-base"
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
