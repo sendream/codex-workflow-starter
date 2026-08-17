@@ -29,6 +29,8 @@ Execute the locked six-step optimize/retire plan. Do not add a Validator, Runtim
 
 Installed-Base smoke now skips source-assurance files when `.agents/evals/` is absent, so default apply + package-preflight is self-consistent. Reviewer-governance / full progress / validator-map / case-35 no longer require high/release assessment. Cases 19/20/26 no longer require Knowledge Promotion at closeout.
 
+Follow-up 2: README / case-35/47/52 G16 wording aligned; validator-map and tooling-safety mark eval/report commands as `--include-assurance` only; apply writes `.agents/install-contract` so deleting `.agents/evals/` cannot silently downgrade an assurance tree.
+
 ## Not claimed
 
 No hosted-model token or business-ROI win. Three-file migration is not authorized.

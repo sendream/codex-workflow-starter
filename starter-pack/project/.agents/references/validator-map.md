@@ -9,6 +9,7 @@ Refresh when: validators, gates, templates, ship-check, reviewer policy, or rele
 
 ## Use Rules
 - Do not run every validator by default.
+- `run-workflow-evals.sh`、`workflow-value-report.py`、campaign / harness-evolution / skill-curator 报告器是 **source-assurance**。默认 Base 安装不含这些文件；只有 `apply-starter-pack.sh --include-assurance` 或在 starter 源仓里才可用。业务任务不要把它们写成必跑命令。
 - Choose validators from the scenario table below based on `Risk Tier`, `Impact Scope`, changed files, and current phase.
 - For `fast path / low`, prefer direct focused verification; run a validator only when the matching risk is present.
 - For `high / release`, prefer strict modes where listed.
@@ -35,7 +36,7 @@ Core classes: outcome, trajectory, tool-use, safety, provenance, state-transitio
 | focused task verification | project-specific focused test / lint / build | fast path / low and ordinary standard tasks | Do not invoke the workflow validator set just because a task ran one verification command. |
 | fast workflow smoke | `.agents/scripts/verify-workflow-smoke-fast.sh` | full profile Stop hook, hook smoke markers, quick overlay health checks | Checks required hook/smoke entry points and a few cheap fixtures; it does not replace full workflow smoke after base changes. |
 | base workflow smoke | `.agents/scripts/verify-workflow-smoke.sh` | starter-pack base project changes | Default `package-contract` aggregate. Use `--layer package-preflight` for installed-file/syntax only, `--layer product-oracles` when a product contract changes. |
-| workflow behavior eval | `.agents/scripts/run-workflow-evals.sh` | eval, validator, routing, release/source, reviewer, Graphify/CodeGraph, or smoke behavior changes | Deterministic positive/negative behavior coverage; no live LLM eval by default. |
+| workflow behavior eval | `.agents/scripts/run-workflow-evals.sh` | source-assurance / `--include-assurance` only; eval, validator, or smoke behavior changes | Not shipped in default Base. Deterministic positive/negative coverage; no live LLM eval by default. |
 | closeout bundle | `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` | high/release/external-system closeout or explicit closeout gate | Not for fast path / low; it orchestrates existing validators and remains fail-closed only for matching risk. |
 | push / delivery boundary | `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude` + `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` | commit / push / delivery cleanup | Prevents workflow overlay, sensitive files, runtime data, and generated noise from entering commits or packages. |
 
@@ -87,7 +88,7 @@ Core classes: outcome, trajectory, tool-use, safety, provenance, state-transitio
 | Tooling map selection / configured external tools | `.agents/scripts/tooling-router.py --mode plan` then `--mode run` when authorized | high/release should at least plan | `task_plan.md`, `progress.md`, `.agents/references/tooling-map.md` | The only default route for deterministic external tools; does not auto-install tools. |
 | Fast workflow smoke / hook-safe quick check | `.agents/scripts/verify-workflow-smoke-fast.sh` | full profile Stop hook and quick overlay checks | selected hook/smoke entry points | Cheap smoke only; it does not run the full structural workflow smoke or behavior evals. |
 | Workflow smoke / required files / structural consistency | `.agents/scripts/verify-workflow-smoke.sh` | after starter-pack base changes | starter-pack project files | Required after base project changes. |
-| Deterministic behavior evals | `.agents/scripts/run-workflow-evals.sh` | after eval, validator, or smoke changes | eval cases + behavior runner | Covers critical positive/negative workflow behavior; no live LLM eval by default. |
+| Deterministic behavior evals | `.agents/scripts/run-workflow-evals.sh` | source-assurance / `--include-assurance` only, after eval, validator, or smoke changes | eval cases + behavior runner | Not shipped in default Base. Covers critical positive/negative workflow behavior; no live LLM eval by default. |
 
 ## Non-Goals
 - This map does not replace `ship-check`, `code_review.md`, `.agents/references/workflow/*.md`, or validator help output.

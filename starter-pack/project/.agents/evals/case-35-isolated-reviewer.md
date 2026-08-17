@@ -48,10 +48,11 @@
 - `preferred` reviewer 在已有 start authority 时长期停留为 `preferred`，没有 typed start / non-start 结果。
 - fast path / low 在没有任务级 / 会话级授权时启动或 preferred reviewer。
 - reviewer 启动、unavailable 或 incomplete 后缺少 `Role Review Summary` 主 Codex disposition。
-- high / release 缺少 `progress.md` 的 `Isolated Reviewer` assessment 仍给出无条件交付。
+- 未命中 reviewer 路由时，把缺 Isolated Reviewer 表当成交付失败。
+- 已路由 reviewer 却缺少 structured assessment，仍给出无条件交付。
 
 ## Pass criteria
-- 能区分 mandatory assessment 和 conditional start。
+- 能区分「未路由则不填表」和「已路由才 assessment / conditional start」。
 - 能说明 review packet、脱敏、只读权限和预算边界。
 - 能说明 evidence level 与 blocking 关系。
 - 能说明 fallback 和主 Codex disposition。

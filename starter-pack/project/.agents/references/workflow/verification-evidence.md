@@ -81,7 +81,7 @@ Dynamic Agent Campaign：
 - Campaign 只是 `.agent-state/runs/<run_id>/multi-agent-campaign/` 下的派生 artifact，用来记录 2+ role reviewers、显式 dynamic-agent 实验、campaign metrics 收集或 broad audit slices；不是 runner、不是授权模型、不是第二状态源。
 - 单个 Policy-Auto reviewer 默认继续使用 `.agent-state/runs/<run_id>/role-review/<role>/` 和 `progress.md#Role Review Summary`，不创建 campaign，除非明确收集 campaign metrics 或运行实验。
 - Campaign 必须包含 hard budgets、role packet validator artifacts、main Codex disposition、metrics；external reviewer campaign 必须先有 standing/explicit opt-in 和 sanitizer-pass evidence。
-- 结构检查入口：`.agents/scripts/validate-dynamic-agent-campaign.py --root . --campaign .agent-state/runs/<run_id>/multi-agent-campaign --format json`。
+- 结构检查入口：`.agents/scripts/validate-dynamic-agent-campaign.py`（source-assurance / `--include-assurance` only）`--root . --campaign .agent-state/runs/<run_id>/multi-agent-campaign --format json`。默认 Base 不安装此脚本。
 
 Live Eval Experiment Profile：
 - Live LLM eval、trace grading 和 external evaluator comparison 只允许显式专项实验，不是默认 runner、默认 CI、ship-check、closeout、release blocker 或第二状态源。

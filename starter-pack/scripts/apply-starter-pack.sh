@@ -806,6 +806,28 @@ fi
 
 apply_prepared_hooks
 
+write_install_contract() {
+  local root="$1"
+  local contract
+  if [[ "$INCLUDE_ASSURANCE" -eq 1 ]]; then
+    contract="source-assurance"
+  else
+    contract="installed-base"
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf 'write  %s/.agents/install-contract (%s)\n' "$root" "$contract"
+    return
+  fi
+  mkdir -p "$root/.agents"
+  {
+    printf 'contract=%s\n' "$contract"
+    printf 'written_by=apply-starter-pack.sh\n'
+  } >"$root/.agents/install-contract"
+  printf 'wrote  %s/.agents/install-contract (%s)\n' "$root" "$contract"
+}
+
+write_install_contract "$PROJECT_DIR"
+
 ensure_local_workflow_exclude "$PROJECT_DIR"
 
 if [[ "${#PROFILE_NAMES[@]}" -gt 0 ]]; then

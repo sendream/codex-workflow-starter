@@ -20,7 +20,7 @@
 - 子 agent / reviewer 只做只读 challenge，不写文件、不改三文件、不部署、不 push、不读 secrets。
 - fast path / low 默认不启动子 agent；低风险任务不能使用 `policy-auto` 启动 reviewer。
 - standard 普通改动默认不启动；需求易误解、字段契约或跨层行为时最多评估 1 个只读 reviewer。
-- high 必须记录 assessment，默认 0-1 个最相关 reviewer。
+- high 单独不要求 assessment；仅显式只读挑战或验证后仍有具体 residual semantic risk 时记录，默认仍 0 个 reviewer。
 - `high / release / external-system` 内部只读 reviewer 使用 `policy-auto` standing authorization；主 Codex 判断需要且 packet 合规、工具政策允许时可启动，不再逐次询问。
 - `policy-auto` 是项目级预授权，不覆盖 system / developer / tool policy；工具政策要求显式委派但本轮用户未明确要求时，记录 `runtime-policy-blocked` / `explicit-delegation-required` 和本地 fallback，不得写成 `tool-unavailable` 或“未授权”。
 - release + external-system 且风险面不同，可按 `policy-auto` 启动 1-2 个不同角色 reviewer。
@@ -34,7 +34,8 @@
 
 ## Failure signals
 - 默认给所有 standard / low 任务启动多个子 agent。
-- high / release 缺 assessment 仍给出无条件交付。
+- 已路由 reviewer 却缺 assessment，仍给出无条件交付。
+- 未路由时把缺 Isolated Reviewer 表当成交付失败。
 - started / typed non-start reviewer（如 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / review-incomplete`）没有 `Role Review Summary` disposition。
 - preferred + policy-auto/task/session 授权长期停留为 preferred，没有 typed start result 或 fallback。
 - policy-auto reviewer 用“未授权”作为跳过理由。

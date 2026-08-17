@@ -62,8 +62,28 @@ case "$VALIDATION_LAYER" in
     ;;
 esac
 
+INSTALL_CONTRACT=""
+
+resolve_install_contract() {
+  local marker="$ROOT/.agents/install-contract"
+  if [[ -f "$marker" ]]; then
+    INSTALL_CONTRACT="$(awk -F= '$1=="contract" {print $2; exit}' "$marker")"
+    if [[ "$INSTALL_CONTRACT" != "installed-base" && "$INSTALL_CONTRACT" != "source-assurance" ]]; then
+      fail "invalid .agents/install-contract: ${INSTALL_CONTRACT:-<empty>}"
+      INSTALL_CONTRACT="unknown"
+    fi
+    return
+  fi
+  if [[ -d "$ROOT/.agents/evals" ]]; then
+    INSTALL_CONTRACT="source-assurance"
+    return
+  fi
+  fail "missing .agents/install-contract and .agents/evals; refuse to infer installed-Base"
+  INSTALL_CONTRACT="unknown"
+}
+
 assurance_present() {
-  [[ -d "$ROOT/.agents/evals" ]]
+  [[ "$INSTALL_CONTRACT" == "source-assurance" ]]
 }
 
 is_assurance_rel() {
@@ -114,6 +134,11 @@ fail() {
   printf 'fail: %s\n' "$1" >&2
   FAILURES=$((FAILURES + 1))
 }
+
+resolve_install_contract
+if [[ "$INSTALL_CONTRACT" == "source-assurance" && ! -d "$ROOT/.agents/evals" ]]; then
+  fail "install-contract=source-assurance but .agents/evals is missing"
+fi
 
 require_file() {
   if skip_if_assurance_missing "$1" "file $1"; then

@@ -22,7 +22,7 @@ Review finding is not implementation authorization. In review-only work, report 
 
 ## Role Reviewer consumption
 
-G16 owns reviewer startup and authority in `.agents/references/workflow/reviewer-governance.md`; this guide only consumes its result. 必须评估不等于必须启动. `enhanced-review` does not authorize writes, deployment, external calls, secrets access, or a second workflow. If the reviewer is unavailable or `runtime-policy-blocked`, retain the deterministic checks and record the typed non-start/fallback rather than inventing a PASS.
+G16 owns reviewer startup and authority in `.agents/references/workflow/reviewer-governance.md`; this guide only consumes its result. high/release 单独不要求 assessment；评估不等于启动. `enhanced-review` does not authorize writes, deployment, external calls, secrets access, or a second workflow. If the reviewer is unavailable or `runtime-policy-blocked`, retain the deterministic checks and record the typed non-start/fallback rather than inventing a PASS.
 
 ## Delivery-focused checks
 

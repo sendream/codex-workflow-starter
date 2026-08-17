@@ -30,7 +30,7 @@ High / release / external-system tasks need one fail-closed closeout entry point
 - `validate-task-closeout.py` 只编排现有 validators，不创建 runner、不启动 reviewer、不写 task state。
 - `Risk Tier=high/release` 或 `Impact Scope=external-system` 时，closeout 默认 fail-closed。
 - strict closeout 必须看到合法 `Lifecycle state` 和 `task_closeout` decision；ordinary standard / fast path 不强制。
-- high / release / external-system closeout 至少检查 active task id、traceability、Workflow Trace consistency、Final Evidence Ledger / Waiver、reviewer assessment、review authorization。Knowledge Promotion 与 docs fact drift 不由该 bundle 再编排。
+- high / release / external-system closeout 至少检查 active task id、traceability、证据/waiver、review authorization。Workflow Trace 与 reviewer assessment 只在对应节或 reviewer 路由信号存在时检查。Knowledge Promotion 与 docs fact drift 不由该 bundle 再编排。
 - 命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact，不能只靠 manual note。
 - 如果三文件引用了 `.agent-state/runs/<run_id>/...` 任一路径，closeout 必须用 `validate-run-manifest.py --strict-current` 检查该 run。
 - commit/push/delivery 事实由 Git 与交付边界直接验证，不因三文件措辞额外建立 Markdown lifecycle 子协议。

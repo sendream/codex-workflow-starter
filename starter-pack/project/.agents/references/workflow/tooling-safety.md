@@ -179,7 +179,7 @@ Terminology / exact literals：
 - hooks 不做核心执行，只做提醒、检查、阻断。
 - 不加入 Graphify 自动生成图谱逻辑，也不加入 CodeGraph 自动建索引 / watch 逻辑。
 - `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态，不自动修改配置；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
-- `run-workflow-evals.sh` 必须包含 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。Stop hook 使用 `verify-workflow-smoke-fast.sh`，完整 behavior eval 只在 workflow 规则 / validators / eval 变更时显式运行。
+- `run-workflow-evals.sh` 是 source-assurance：默认 Base 不安装。只有 `--include-assurance` 或 starter 源仓才运行；必须包含 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。Stop hook 使用 `verify-workflow-smoke-fast.sh`，完整 behavior eval 只在 workflow 规则 / validators / eval 变更时显式运行。
 - 修改 direct project orientation、requirements-to-plan、ship-check、模板、Structural Index / Graphify / CodeGraph 或本文件后，至少运行 workflow smoke。
 ## Dependency / Browser Patch Gate
 Dependency / Browser Patch Gate 用来约束浏览器自动化、第三方 UI / DOM 库和 workaround，避免为了让工具绿灯而污染业务代码或依赖补丁。
