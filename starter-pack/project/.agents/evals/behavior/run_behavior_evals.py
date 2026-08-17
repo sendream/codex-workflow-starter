@@ -17343,6 +17343,170 @@ description: Use when explicitly asked to inspect a path fixture.
                     result.stdout + rollback_result.stdout,
                     result.stderr + rollback_result.stderr,
                 )
+                apply_new_marker = tmp_root / "apply-install-contract-created"
+                apply_new_marker.mkdir(parents=True, exist_ok=True)
+                new_marker_apply = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_new_marker)],
+                    ROOT.parent,
+                )
+                new_marker_manifests = sorted(
+                    (apply_new_marker / ".agent-state" / "runs").glob("apply-starter-pack_*/backup-manifest.json")
+                )
+                new_marker_text = (apply_new_marker / ".agents/install-contract").read_text(encoding="utf-8")
+                new_marker_listed = False
+                if new_marker_manifests:
+                    new_marker_payload = json.loads(new_marker_manifests[-1].read_text(encoding="utf-8"))
+                    new_marker_listed = any(
+                        item.get("path") == ".agents/install-contract" and item.get("action") == "created"
+                        for item in new_marker_payload.get("files", [])
+                    )
+                    new_marker_rollback = run(
+                        ["bash", str(apply_script), "--rollback", str(new_marker_manifests[-1])],
+                        ROOT.parent,
+                    )
+                    new_marker_removed = not (apply_new_marker / ".agents/install-contract").exists()
+                else:
+                    new_marker_rollback = new_marker_apply
+                    new_marker_removed = False
+                failures += expect(
+                    "apply records a newly created install-contract and rollback removes it",
+                    new_marker_apply.returncode == 0
+                    and "contract=installed-base" in new_marker_text
+                    and new_marker_listed
+                    and new_marker_rollback.returncode == 0
+                    and new_marker_removed,
+                    new_marker_apply.stdout + new_marker_rollback.stdout,
+                    new_marker_apply.stderr + new_marker_rollback.stderr,
+                )
+                apply_overwrite_marker = tmp_root / "apply-install-contract-overwrite"
+                apply_overwrite_marker.mkdir(parents=True, exist_ok=True)
+                first_marker_apply = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_overwrite_marker)],
+                    ROOT.parent,
+                )
+                first_manifest_ids = {
+                    path.parent.name
+                    for path in (apply_overwrite_marker / ".agent-state" / "runs").glob(
+                        "apply-starter-pack_*/backup-manifest.json"
+                    )
+                }
+                overwrite_marker_apply = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_overwrite_marker),
+                        "--overwrite",
+                        "--include-assurance",
+                    ],
+                    ROOT.parent,
+                )
+                after_assurance = (apply_overwrite_marker / ".agents/install-contract").read_text(encoding="utf-8")
+                overwrite_manifests = [
+                    path
+                    for path in (apply_overwrite_marker / ".agent-state" / "runs").glob(
+                        "apply-starter-pack_*/backup-manifest.json"
+                    )
+                    if path.parent.name not in first_manifest_ids
+                ]
+                if not overwrite_manifests:
+                    overwrite_manifests = sorted(
+                        (apply_overwrite_marker / ".agent-state" / "runs").glob(
+                            "apply-starter-pack_*/backup-manifest.json"
+                        )
+                    )
+                overwrite_listed = False
+                restored_base = False
+                if overwrite_manifests:
+                    latest = overwrite_manifests[-1]
+                    overwrite_payload = json.loads(latest.read_text(encoding="utf-8"))
+                    overwrite_listed = any(
+                        item.get("path") == ".agents/install-contract" and item.get("action") == "modified"
+                        for item in overwrite_payload.get("files", [])
+                    )
+                    overwrite_rollback = run(["bash", str(apply_script), "--rollback", str(latest)], ROOT.parent)
+                    restored_base = (
+                        overwrite_rollback.returncode == 0
+                        and "contract=installed-base"
+                        in (apply_overwrite_marker / ".agents/install-contract").read_text(encoding="utf-8")
+                    )
+                else:
+                    overwrite_rollback = overwrite_marker_apply
+                failures += expect(
+                    "apply records an overwritten install-contract and rollback restores installed-base",
+                    first_marker_apply.returncode == 0
+                    and overwrite_marker_apply.returncode == 0
+                    and "contract=source-assurance" in after_assurance
+                    and overwrite_listed
+                    and restored_base,
+                    first_marker_apply.stdout + overwrite_marker_apply.stdout + overwrite_rollback.stdout,
+                    first_marker_apply.stderr + overwrite_marker_apply.stderr + overwrite_rollback.stderr,
+                )
+                apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
+                apply_no_downgrade.mkdir(parents=True, exist_ok=True)
+                assurance_apply = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_no_downgrade),
+                        "--include-assurance",
+                    ],
+                    ROOT.parent,
+                )
+                default_reapply = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_no_downgrade), "--overwrite"],
+                    ROOT.parent,
+                )
+                leftover_evals = (apply_no_downgrade / ".agents/evals").is_dir()
+                kept_assurance = "contract=source-assurance" in (
+                    apply_no_downgrade / ".agents/install-contract"
+                ).read_text(encoding="utf-8")
+                failures += expect(
+                    "default overwrite keeps source-assurance when leftover evals remain",
+                    assurance_apply.returncode == 0
+                    and default_reapply.returncode == 0
+                    and leftover_evals
+                    and kept_assurance
+                    and "refuse installed-base downgrade" in default_reapply.stdout,
+                    assurance_apply.stdout + default_reapply.stdout,
+                    assurance_apply.stderr + default_reapply.stderr,
+                )
+                no_downgrade_smoke = run(
+                    [
+                        "bash",
+                        str(apply_no_downgrade / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_no_downgrade,
+                )
+                failures += expect(
+                    "package-preflight passes when leftover evals keep source-assurance",
+                    no_downgrade_smoke.returncode == 0,
+                    no_downgrade_smoke.stdout,
+                    no_downgrade_smoke.stderr,
+                )
+                (apply_no_downgrade / ".agents/install-contract").write_text(
+                    "contract=installed-base\nwritten_by=test\n",
+                    encoding="utf-8",
+                )
+                mismatch_smoke = run(
+                    [
+                        "bash",
+                        str(apply_no_downgrade / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_no_downgrade,
+                )
+                failures += expect(
+                    "package-preflight fails installed-base when leftover evals remain",
+                    mismatch_smoke.returncode != 0
+                    and "leftover .agents/evals" in (mismatch_smoke.stdout + mismatch_smoke.stderr),
+                    mismatch_smoke.stdout,
+                    mismatch_smoke.stderr,
+                )
                 outside_victim = tmp_root / "apply-rollback-outside-victim.txt"
                 outside_victim.write_text("keep\n", encoding="utf-8")
                 payload = json.loads(rollback_manifests[-1].read_text(encoding="utf-8"))

@@ -75,7 +75,7 @@ starter-pack/
 1. 先决定目标项目是否真的需要这套骨架。
 2. 把 `project/` 复制到真实项目根目录。
 3. 如果需要全局铁律，再把 `global/AGENTS.md` 合并到你的全局 Codex Home。
-4. 默认安装不含 `.agents/evals/` 和 optional campaign/report 脚本，并写入 `.agents/install-contract`（`installed-base`）。需要源仓自测时再加 `--include-assurance`（合同为 `source-assurance`）。
+4. 默认安装不含 `.agents/evals/` 和 optional campaign/report 脚本，并写入 `.agents/install-contract`（`installed-base`）。需要源仓自测时再加 `--include-assurance`（合同为 `source-assurance`）。若目标已有 `.agents/evals/`，再次默认 apply 保持 `source-assurance`，不会在残留 assurance 资产上把合同降成 `installed-base`。
 5. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
    - 新项目冷启动时，把已有需求、架构、技术约束和资产信息按项目层 / 技术层 / 资产层补进 `.agents/references/`；不要把长篇资料原文塞进三文件。
 6. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。

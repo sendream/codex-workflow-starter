@@ -139,6 +139,9 @@ resolve_install_contract
 if [[ "$INSTALL_CONTRACT" == "source-assurance" && ! -d "$ROOT/.agents/evals" ]]; then
   fail "install-contract=source-assurance but .agents/evals is missing"
 fi
+if [[ "$INSTALL_CONTRACT" == "installed-base" && -d "$ROOT/.agents/evals" ]]; then
+  fail "install-contract=installed-base but leftover .agents/evals exists; refuse silent downgrade"
+fi
 
 require_file() {
   if skip_if_assurance_missing "$1" "file $1"; then

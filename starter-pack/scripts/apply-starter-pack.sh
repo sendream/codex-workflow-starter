@@ -20,6 +20,7 @@ Options:
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
   --include-assurance    把 source-assurance evals 和 optional report/campaign 脚本一并装进业务项目。默认不装。
+                     若目标已有 .agents/evals/，再次默认 apply 会保持 source-assurance，不会把合同降成 installed-base。
   --rollback <manifest>  按上次正式 apply 生成的 backup-manifest.json 回滚。
   --force                rollback 时允许目标文件在 apply 后又被修改仍强制恢复/删除。
   -h, --help             显示帮助。
@@ -808,22 +809,29 @@ apply_prepared_hooks
 
 write_install_contract() {
   local root="$1"
+  local rel=".agents/install-contract"
+  local dst="$root/$rel"
   local contract
   if [[ "$INCLUDE_ASSURANCE" -eq 1 ]]; then
     contract="source-assurance"
+  elif [[ -d "$root/.agents/evals" ]]; then
+    contract="source-assurance"
+    printf 'keep   %s (leftover .agents/evals; refuse installed-base downgrade)\n' "$dst"
   else
     contract="installed-base"
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    printf 'write  %s/.agents/install-contract (%s)\n' "$root" "$contract"
+    printf 'write  %s (%s)\n' "$dst" "$contract"
     return
   fi
   mkdir -p "$root/.agents"
+  backup_prepare "$dst" "$rel"
   {
     printf 'contract=%s\n' "$contract"
     printf 'written_by=apply-starter-pack.sh\n'
-  } >"$root/.agents/install-contract"
-  printf 'wrote  %s/.agents/install-contract (%s)\n' "$root" "$contract"
+  } >"$dst"
+  backup_record_write "$dst" "$rel"
+  printf 'wrote  %s (%s)\n' "$dst" "$contract"
 }
 
 write_install_contract "$PROJECT_DIR"

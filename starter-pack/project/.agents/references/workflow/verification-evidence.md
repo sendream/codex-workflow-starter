@@ -85,7 +85,7 @@ Dynamic Agent Campaign：
 
 Live Eval Experiment Profile：
 - Live LLM eval、trace grading 和 external evaluator comparison 只允许显式专项实验，不是默认 runner、默认 CI、ship-check、closeout、release blocker 或第二状态源。
-- 实验准入 profile 只放在 `.agents/evals/live/live-eval-experiment-profiles.v1.json`，由 `.agents/scripts/live-eval-profile-report.py --root . --format json` 做 report-only 结构检查；该脚本不启动 evaluator、不调用模型、不执行命令、不读取业务源码或 `$HOME/.codex`。
+- 实验准入 profile 只放在 `.agents/evals/live/live-eval-experiment-profiles.v1.json`，由 `.agents/scripts/live-eval-profile-report.py`（source-assurance / `--include-assurance` only）`--root . --format json` 做 report-only 结构检查；默认 Base 不安装此脚本。该脚本不启动 evaluator、不调用模型、不执行命令、不读取业务源码或 `$HOME/.codex`。
 - 如果未来显式运行 live eval，结果只能作为派生 artifact 放在 `.agent-state/runs/<run_id>/live-eval/`，且必须标注 calibration-only；不得在项目根创建 `workflow_trace.json`、`workflow-plan.json`、`workflow-run.json` 或 live-eval result state。
 - external evaluator profile 必须要求 standing / explicit opt-in，只能使用 redacted / sanitized packet、campaign metrics summary 或 disposition summary；raw chat、raw logs、secrets、HAR、DB dump、root workflow trace、business source tree 禁止作为默认输入。
 - live eval 分数只能用于校准和实验复盘，不能替代 deterministic validators、Role Review disposition、Final Evidence Ledger 或 release source provenance。
