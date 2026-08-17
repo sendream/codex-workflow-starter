@@ -20,7 +20,7 @@ Options:
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
   --include-assurance    把 source-assurance evals 和 optional report/campaign 脚本一并装进业务项目。默认不装。
-                     若目标已有 .agents/evals/，再次默认 apply 会保持 source-assurance，不会把合同降成 installed-base。
+                     若目标仍有 .agents/evals/ 下的真实文件，再次默认 apply 会保持 source-assurance。空目录不算 leftover。
   --rollback <manifest>  按上次正式 apply 生成的 backup-manifest.json 回滚。
   --force                rollback 时允许目标文件在 apply 后又被修改仍强制恢复/删除。
   -h, --help             显示帮助。
@@ -125,6 +125,9 @@ PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_SRC="${PACK_DIR}/project"
 GLOBAL_SRC="${PACK_DIR}/global"
 MANIFEST="${PACK_DIR}/workflow.manifest.yaml"
+# Shared leftover/source-assurance file check. Keep in sync with smoke.
+# shellcheck source=../project/.agents/scripts/portable.sh
+. "${PACK_DIR}/project/.agents/scripts/portable.sh"
 
 if [[ "$MERGE_HOOKS" -eq 1 && "$HOOK_PRESET" != "full" && "$HOOK_PRESET" != "assist" ]]; then
   echo "--hook-preset must be full or assist" >&2
@@ -250,6 +253,19 @@ for item in reversed(payload.get("files", [])):
             target.unlink()
             removed += 1
             print(f"removed {target}")
+
+        current = target.parent.resolve()
+        allowed = {root.resolve() for root in allowed_roots}
+        while current not in allowed:
+            if not require_allowed_target(current) or not current.is_dir():
+                break
+            try:
+                next_parent = current.parent.resolve()
+                current.rmdir()
+            except OSError:
+                break
+            print(f"removed empty {current}")
+            current = next_parent
         continue
     backup = item.get("backup_path") or ""
     backup_path = (project / backup).resolve() if backup and not Path(backup).is_absolute() else Path(backup)
@@ -814,9 +830,9 @@ write_install_contract() {
   local contract
   if [[ "$INCLUDE_ASSURANCE" -eq 1 ]]; then
     contract="source-assurance"
-  elif [[ -d "$root/.agents/evals" ]]; then
+  elif workflow_assurance_eval_files_present "$root"; then
     contract="source-assurance"
-    printf 'keep   %s (leftover .agents/evals; refuse installed-base downgrade)\n' "$dst"
+    printf 'keep   %s (leftover assurance files; refuse installed-base downgrade)\n' "$dst"
   else
     contract="installed-base"
   fi

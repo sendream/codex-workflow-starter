@@ -42,3 +42,27 @@ import time
 print(time.monotonic_ns() // 1_000_000)
 PY
 }
+
+workflow_assurance_eval_files_present() {
+  # Regular files under .agents/evals count as leftover/source-assurance
+  # assets. Empty directories left by rollback do not.
+  root=$1
+  evals="$root/.agents/evals"
+  if [ ! -d "$evals" ]; then
+    return 1
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    return 1
+  fi
+  python3 - "$evals" <<'PY'
+import os
+import sys
+
+root = sys.argv[1]
+for dirpath, _dirnames, filenames in os.walk(root):
+    for name in filenames:
+        if os.path.isfile(os.path.join(dirpath, name)):
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+}

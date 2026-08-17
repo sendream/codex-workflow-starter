@@ -64,6 +64,10 @@ esac
 
 INSTALL_CONTRACT=""
 
+# Shared leftover/source-assurance file check. Keep in sync with apply-starter-pack.sh.
+# shellcheck source=portable.sh
+. "$ROOT/.agents/scripts/portable.sh"
+
 resolve_install_contract() {
   local marker="$ROOT/.agents/install-contract"
   if [[ -f "$marker" ]]; then
@@ -74,7 +78,7 @@ resolve_install_contract() {
     fi
     return
   fi
-  if [[ -d "$ROOT/.agents/evals" ]]; then
+  if workflow_assurance_eval_files_present "$ROOT"; then
     INSTALL_CONTRACT="source-assurance"
     return
   fi
@@ -136,10 +140,10 @@ fail() {
 }
 
 resolve_install_contract
-if [[ "$INSTALL_CONTRACT" == "source-assurance" && ! -d "$ROOT/.agents/evals" ]]; then
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]] && ! workflow_assurance_eval_files_present "$ROOT"; then
   fail "install-contract=source-assurance but .agents/evals is missing"
 fi
-if [[ "$INSTALL_CONTRACT" == "installed-base" && -d "$ROOT/.agents/evals" ]]; then
+if [[ "$INSTALL_CONTRACT" == "installed-base" ]] && workflow_assurance_eval_files_present "$ROOT"; then
   fail "install-contract=installed-base but leftover .agents/evals exists; refuse silent downgrade"
 fi
 

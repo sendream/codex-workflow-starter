@@ -73,6 +73,8 @@ Field list: component_id, assumption, why it exists, validation signal, remove-o
 
 ### Harness Evolution Acceptance Contract
 
+`validate-harness-experiment.py` and `validate-workflow-evolution.py` are source-assurance / `--include-assurance` only. Default Base 不安装这些脚本；只在 starter 源仓或 assurance 安装上做显式 workflow-source 实验时运行。
+
 Evidence-chain completeness is not proof that a candidate improves the incumbent. For explicit workflow-source evolution decisions, validate an existing experiment with:
 
 ```text
@@ -88,7 +90,7 @@ Evidence-chain completeness is not proof that a candidate improves the incumbent
 - `contract-only` is for bounded deterministic correctness/security repairs and requires positive, negative, boundary/no-trigger, regression, and anti-gaming evidence. It can only become `trial-eligible`.
 - `paired` is for comparative quality, productivity, trigger, or default-behavior claims. Incumbent and candidate must use matching model, reasoning, toolchain, environment, budget, evaluator, oracle, and task-suite bindings. The validator ignores self-reported aggregate scores and recomputes target/no-trigger/regression counts from paired rows.
 - Integrity, safety, retention, target evidence, no-trigger tax, and configuration lock are hard gates. A scalar score cannot offset a failed hard gate.
-- Schema-v1 evolution chains remain readable only through explicit `--legacy-audit`, which returns an `audit-only` result that cannot serve as current adoption evidence. Schema v2 binds candidate, incumbent, and the acceptance report by path and sha256; `validate-workflow-evolution.py` reruns the static contract checker and rejects stale or forged reports. Because independent execution is not yet verifiable, current schema-v2 `adopt` fails closed.
+- Schema-v1 evolution chains remain readable only through explicit `--legacy-audit`, which returns an `audit-only` result that cannot serve as current adoption evidence. Schema v2 binds candidate, incumbent, and the acceptance report by path and sha256; `validate-workflow-evolution.py`（source-assurance / `--include-assurance` only）reruns the static contract checker and rejects stale or forged reports. Because independent execution is not yet verifiable, current schema-v2 `adopt` fails closed.
 - `workflow-value-report.py keep` remains observational retention advice, not causal proof, adoption, starter-pack promotion, or business ROI.
 - Real paired execution, private held-out samples, cross-project/OOD confirmation, repeated trials, sequential statistics, and shadow replay remain explicit external experiments. They are not supplied or run by this starter-pack validator.
 - The acceptance contract does not join hooks, fast smoke, ship-check, task closeout, default business-task CI, or automatic project discovery. It cannot modify the candidate, evaluator, oracle, workflow, or task state.
@@ -129,7 +131,7 @@ Evidence-chain completeness is not proof that a candidate improves the incumbent
 
 ### 覆盖校验与禁止推断
 
-显式结果可使用下列 report-only 检查。它不会读取业务源码、执行实验、修改候选或给出 adoption 权限：
+显式结果可使用下列 report-only 检查（source-assurance / `--include-assurance` only；默认 Base 不安装该脚本）。它不会读取业务源码、执行实验、修改候选或给出 adoption 权限：
 
 ```bash
 python3 .agents/scripts/workflow-value-report.py \

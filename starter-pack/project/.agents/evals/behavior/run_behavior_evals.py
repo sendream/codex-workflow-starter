@@ -17442,6 +17442,96 @@ description: Use when explicitly asked to inspect a path fixture.
                     first_marker_apply.stdout + overwrite_marker_apply.stdout + overwrite_rollback.stdout,
                     first_marker_apply.stderr + overwrite_marker_apply.stderr + overwrite_rollback.stderr,
                 )
+                evals_root = apply_overwrite_marker / ".agents/evals"
+                leftover_eval_files = (
+                    sum(1 for path in evals_root.rglob("*") if path.is_file()) if evals_root.exists() else 0
+                )
+                rollback_smoke = run(
+                    [
+                        "bash",
+                        str(apply_overwrite_marker / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_overwrite_marker,
+                )
+                failures += expect(
+                    "package-preflight passes after assurance rollback restores installed-base",
+                    restored_base
+                    and leftover_eval_files == 0
+                    and rollback_smoke.returncode == 0,
+                    overwrite_rollback.stdout + rollback_smoke.stdout,
+                    overwrite_rollback.stderr + rollback_smoke.stderr,
+                )
+                post_rollback_reapply = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_overwrite_marker),
+                        "--overwrite",
+                    ],
+                    ROOT.parent,
+                )
+                post_rollback_contract = (apply_overwrite_marker / ".agents/install-contract").read_text(
+                    encoding="utf-8"
+                )
+                post_rollback_smoke = run(
+                    [
+                        "bash",
+                        str(apply_overwrite_marker / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_overwrite_marker,
+                )
+                failures += expect(
+                    "default reapply after assurance rollback stays installed-base",
+                    post_rollback_reapply.returncode == 0
+                    and "contract=installed-base" in post_rollback_contract
+                    and "refuse installed-base downgrade" not in post_rollback_reapply.stdout
+                    and post_rollback_smoke.returncode == 0,
+                    post_rollback_reapply.stdout + post_rollback_smoke.stdout,
+                    post_rollback_reapply.stderr + post_rollback_smoke.stderr,
+                )
+                apply_empty_evals = tmp_root / "apply-empty-evals-dir"
+                apply_empty_evals.mkdir(parents=True, exist_ok=True)
+                empty_dir_first = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_empty_evals)],
+                    ROOT.parent,
+                )
+                (apply_empty_evals / ".agents/evals/behavior").mkdir(parents=True, exist_ok=True)
+                (apply_empty_evals / ".agents/evals/trajectory").mkdir(parents=True, exist_ok=True)
+                empty_dir_reapply = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_empty_evals),
+                        "--overwrite",
+                    ],
+                    ROOT.parent,
+                )
+                empty_dir_smoke = run(
+                    [
+                        "bash",
+                        str(apply_empty_evals / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_empty_evals,
+                )
+                failures += expect(
+                    "empty eval directories do not keep source-assurance",
+                    empty_dir_first.returncode == 0
+                    and empty_dir_reapply.returncode == 0
+                    and "contract=installed-base"
+                    in (apply_empty_evals / ".agents/install-contract").read_text(encoding="utf-8")
+                    and "refuse installed-base downgrade" not in empty_dir_reapply.stdout
+                    and empty_dir_smoke.returncode == 0,
+                    empty_dir_first.stdout + empty_dir_reapply.stdout + empty_dir_smoke.stdout,
+                    empty_dir_first.stderr + empty_dir_reapply.stderr + empty_dir_smoke.stderr,
+                )
                 apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
                 apply_no_downgrade.mkdir(parents=True, exist_ok=True)
                 assurance_apply = run(
@@ -17458,7 +17548,9 @@ description: Use when explicitly asked to inspect a path fixture.
                     ["bash", str(apply_script), "--project-dir", str(apply_no_downgrade), "--overwrite"],
                     ROOT.parent,
                 )
-                leftover_evals = (apply_no_downgrade / ".agents/evals").is_dir()
+                leftover_evals = any(
+                    path.is_file() for path in (apply_no_downgrade / ".agents/evals").rglob("*")
+                )
                 kept_assurance = "contract=source-assurance" in (
                     apply_no_downgrade / ".agents/install-contract"
                 ).read_text(encoding="utf-8")
