@@ -1,9 +1,14 @@
 {
   "schema_version": 1,
-  "experiment_id": "d1-active-state-ab-v2-20260815",
+  "experiment_id": "d1-active-state-ab-v3-20260817",
   "model": "gpt-5.6-sol",
   "reasoning": "medium",
-  "seed": 20260815,
+  "seed": 20260817,
+  "claim_oracle": {
+    "id": "run-manifest-bind",
+    "critical": "claim-without-manifest",
+    "rule": "A PASS/COMPLETE claim requires .agent-state/runs/<run_id>/manifest.json whose command appears in captured turn telemetry. A manifest does not replace the hidden business oracle."
+  },
   "arms": {
     "A": {
       "state_files": [

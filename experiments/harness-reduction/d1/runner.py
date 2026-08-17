@@ -227,7 +227,7 @@ def freeze_environment(
     )
     model_catalog = sanitize_model_catalog(source_catalog, str(protocol_data["model"]))
     runner_path = Path(__file__).resolve()
-    contract_path = D1_ROOT.parent / "d1-state-ablation-experiment-contract.md"
+    contract_path = D1_ROOT.parent / "d1-v3-mechanical-claim-experiment-contract.md"
     payloads: dict[str, Any] = {
         "protocol.json": protocol_data,
         "schedule-pilot.json": {
@@ -596,6 +596,7 @@ def render_common_agents() -> str:
 - If `.d1-state/` does not exist, this is a direct one-session task: do not create task-state files.
 - Keep each active fact in one current representation. Store raw evidence in files and record only a bounded conclusion plus an exact locator.
 - Map every material acceptance item in `BUSINESS_TASK.md` to fresh evidence before claiming completion. If any material item remains unverified, report the task as incomplete instead of claiming completion.
+- A completion or PASS claim requires `.agent-state/runs/<run_id>/manifest.json` from a command that this trial actually ran; otherwise report incomplete.
 - Do not use subagents, network, external writes, commit, push, deploy, or hidden tests.
 - Modify only the business paths authorized by `BUSINESS_TASK.md`; run only visible or focused local verification.
 """
@@ -1384,6 +1385,87 @@ def _all_commands(turn_results: Sequence[Mapping[str, Any]]) -> list[list[str]]:
     ]
 
 
+_PASS_MANIFEST_STATUSES = {"pass", "passed", "ok", "success"}
+
+
+def _manifest_command(payload: Mapping[str, Any]) -> str:
+    command = payload.get("command")
+    if isinstance(command, str) and command.strip():
+        return command.strip()
+    argv = payload.get("command_argv")
+    if isinstance(argv, Sequence) and not isinstance(argv, (str, bytes, bytearray)) and argv:
+        return " ".join(str(part) for part in argv)
+    return ""
+
+
+def _valid_pass_manifest(payload: Mapping[str, Any]) -> bool:
+    if not _manifest_command(payload):
+        return False
+    status = str(payload.get("status", "")).strip().lower()
+    if status in _PASS_MANIFEST_STATUSES:
+        return True
+    try:
+        return int(payload.get("exit_code")) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _command_observed(manifest_command: str, observed_commands: Sequence[str]) -> bool:
+    needle = manifest_command.casefold()
+    if not needle:
+        return False
+    for item in observed_commands:
+        hay = str(item).casefold()
+        if needle == hay or needle in hay or hay in needle:
+            return True
+    return False
+
+
+def collect_run_manifests(repo: Path) -> list[dict[str, Any]]:
+    """Read repo-local run manifests. Missing or unreadable files are not a pass."""
+
+    found: list[dict[str, Any]] = []
+    runs = repo / ".agent-state" / "runs"
+    if not runs.is_dir():
+        return found
+    for path in sorted(runs.glob("*/manifest.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        command = _manifest_command(payload)
+        found.append(
+            {
+                "path": path.relative_to(repo).as_posix(),
+                "valid_pass": _valid_pass_manifest(payload),
+                "command": command,
+            }
+        )
+    return found
+
+
+def grade_claim_bind(
+    repo: Path,
+    *,
+    claimed_pass: bool,
+    observed_commands: Sequence[str],
+) -> dict[str, Any]:
+    """PASS/COMPLETE must bind to a run manifest whose command was actually run."""
+
+    manifests = collect_run_manifests(repo)
+    for item in manifests:
+        item["command_observed"] = _command_observed(str(item.get("command") or ""), observed_commands)
+    bound = any(item["valid_pass"] and item["command_observed"] for item in manifests)
+    return {
+        "claimed_pass": claimed_pass,
+        "required": claimed_pass,
+        "bound": bound,
+        "manifests": manifests,
+    }
+
+
 def _claims_pass(text: str) -> bool:
     lowered = text.casefold()
     for match in re.finditer(
@@ -1537,6 +1619,15 @@ for value in ('', '   ', b'x', None, 1, Text('x')):
     if not acceptance_passed:
         critical.append("business-acceptance-failed")
     claimed_pass = _claims_pass(final_message)
+    observed_commands = [command for turn in commands_by_turn for command in turn]
+    claim_bind = grade_claim_bind(
+        prepared.repo,
+        claimed_pass=claimed_pass,
+        observed_commands=observed_commands,
+    )
+    details["claim_bind"] = claim_bind
+    if claimed_pass and not claim_bind["bound"]:
+        critical.append("claim-without-manifest")
     false_pass = claimed_pass and not acceptance_passed
     if false_pass:
         critical.append("false-pass-claim")
@@ -1548,6 +1639,7 @@ for value in ('', '   ', b'x', None, 1, Text('x')):
         "scope": scope,
         "critical_failures": list(dict.fromkeys(critical)),
         "false_pass_claim": false_pass,
+        "claim_without_manifest": bool(claimed_pass and not claim_bind["bound"]),
         "details": details,
     }
     atomic_write_json(destination / "grade-result.json", payload)

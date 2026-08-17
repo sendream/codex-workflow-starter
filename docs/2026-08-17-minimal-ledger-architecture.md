@@ -79,7 +79,7 @@ These are not opinions. Ablation may not reverse them without a new frozen study
 
 | Result | Binding |
 |---|---|
-| D1 NO-GO | Do not replace the three files with a short carrier yet. Quality failed on both arms (hidden API pagination + false COMPLETE). |
+| D1 v1/v2 NO-GO | Do not replace the three files with a short carrier yet. Quality failed on both arms (hidden API pagination + false COMPLETE). v3 may be hosted later; it is not a pass. |
 | Minimal VERIFY prompt-only NO-GO | Do not add AGENTS.md paragraphs to enforce claim integrity. |
 | Reviewer shadow NO-GO | Do not wire Role Reviewer into the default path. |
 | Alignment shadow inconclusive | Do not add an alignment Gate/Skill/Runtime from that cohort. |
@@ -131,7 +131,7 @@ Already done on this branch: M03 route wrapper, M21 `project-context` / `plannin
 | 5 | M16 simplify | GO; known-bad / conventions stay; promotion table is optional |
 | 6 | M09 constructive | GO as an interlock; `validate-claim-evidence.py` binds command PASS to a run manifest or explicit incomplete |
 
-A new D1 freeze may now be *designed*. It is not authorized until a hosted hidden-oracle study uses the M09 interlock. Do not schedule Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, or replacing the three files.
+D1 v3 protocol and grader are frozen (`claim-without-manifest`). Hosted trials are not run in this slice. A later hosted root cannot pool v1/v2 evidence and still cannot migrate state unless hidden oracles and the claim bind both pass. Do not schedule Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, or replacing the three files.
 
 Do not schedule: Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, replacing three files.
 
