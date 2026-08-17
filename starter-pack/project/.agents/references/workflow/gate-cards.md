@@ -151,7 +151,7 @@ Detail: `reviewer-governance.md`.
 | owner | G17_SHIP_CHECK |
 | retire_or_downgrade_when | no delivery decision is requested |
 
-Detail: local `ship-check` skill.
+Detail: delivery recommendation is owned here; do not load a wrapper Skill.
 
 ## G18_RELEASE_SOURCE
 

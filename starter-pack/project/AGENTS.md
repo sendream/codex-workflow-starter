@@ -51,11 +51,11 @@ Gate Cards 位于 `.agents/references/workflow/gate-cards.md`，每张卡定义�
 | 条件 | 读取或执行 |
 |---|---|
 | 需要复杂任务细则 | `context-select.py` → 命中 Gate Card → 对应 `workflow/*.md`；代码定位另行 targeted source search |
-| 需求、PRD、功能清单转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
+| 需求、PRD、功能清单转计划 | G03 + core `task_plan` 合同字段；不要经 `requirements-to-plan` 包装层 |
 | 维护 active complex task 三文件 | 直接读取 active snapshot 与三份 core template；只保留当前目标、范围、事实、证据和下一步，G06 触发时先验证 snapshot |
 | 项目边界、长期知识、环境债务或上下文接续 | `context-select.py` → `context-memory.md` → targeted project/source/test search |
 | code review / commit / push | G19 的 `code_review.md`；G20 的 overlay validator；不要把 finding 当写入授权 |
-| ship / release decision | `.agents/skills/ship-check/SKILL.md`；G18 触发时补 release-source evidence |
+| ship / release decision | G17：对照合同给出可以 / 有条件 / 不能；G18 触发时补 release-source evidence |
 | 工具、外部 skill、Structural Index | G22/G14 和 `tooling-safety.md`；外部 skill 仓库只作为候选 catalog |
 
 ## Overlay and delivery boundary

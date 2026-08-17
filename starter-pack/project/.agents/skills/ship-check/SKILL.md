@@ -1,47 +1,38 @@
 ---
 name: ship-check
-description: Use when an explicit delivery, ship-check, release handoff, or conditional go/no-go recommendation is requested.
+description: Compatibility marker for older installs; new delivery decisions use G17 and the current contract.
 ---
 
-# Ship Check
+# Ship Check (Compatibility Only)
 
-Provide a proportionate delivery recommendation from existing scope and evidence. `core ship-check` is the standard path; high-risk and release extensions activate only through their Gates.
+New tasks must not route through this wrapper. When a delivery decision is requested, follow `AGENTS.md` and G17: yes / conditional / no, bound to acceptance and evidence.
 
 ## Workflow Metadata
 
 | field | value |
 |---|---|
-| scope | delivery recommendation and handoff completeness |
-| trigger_evidence | explicit delivery decision ship-check or release handoff |
-| negative_trigger | implementation in progress with no delivery decision requested |
+| scope | compatibility-only pointer |
+| trigger_evidence | deliveryverdict g17only |
+| negative_trigger | every new task and every current direct-delivery route |
 | precedence | none |
 | conflicts | none |
-| input_budget | <= 650 tokens |
-| output_contract | yes/no/conditional delivery recommendation, evidence gaps, risks, and handoff |
+| input_budget | <= 120 tokens |
+| output_contract | redirect to G17 without loading another workflow layer |
 | owner_source | .agents/references/workflow/gate-cards.md#G17_SHIP_CHECK |
-| source_digest | sha256:de238b19d01df9dd81f55d0670dccf285491b976e17bdf91355463d0809f634a |
+| source_digest | sha256:791076105f305283960bf082052862e985fc17d7067f88be4a29013f5cb9ab8c |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
-
-## Procedure
-
-1. Compare delivered scope and changed files with acceptance, Negative Constraints, current risk and focused verification evidence.
-2. For `core ship-check`, report implemented items, verification status, remaining manual checks, documentation/configuration gaps, residual risk and a yes/no/conditional recommendation.
-3. Route `high` / `release` / `external-system` work to G10, G16, G18, G20 and G21 as applicable; do not load their release-only schemas for ordinary standard work.
-4. A required check that failed, timed out or did not run remains unverified unless a complete typed waiver gives scope, owner, substitute evidence and follow-up.
-5. In commit/push/release paths, verify overlay boundary, dirty-worktree disposition, artifact provenance where applicable, rollback point and closeout state before a positive recommendation.
 
 ## Forbidden Actions
 
-- Do not declare a release ready because code exists, a build passes, or a reviewer suggests approval.
-- Do not treat this skill as code review, reviewer start authority, deployment authorization, artifact generation, commit/push permission or a second evidence ledger.
-- Do not require release extension, all tools or all templates for a standard focused delivery decision.
+- Do not treat this compatibility file as delivery authorization, a second evidence ledger, or a release Gate.
+- Do not copy release packets or project facts into this file.
 
 ## Validation
 
-- Use the routed deterministic validator for evidence, release source, overlay or closeout whenever its Gate is triggered.
-- After changing this skill, run the local skill validator and affected ship-check behavior tests.
+- Confirm current routes do not return this Skill and that release/delivery prompts select G17 instead.
+- Run the local Skill validator and the affected deterministic behavior tests after changing this pointer.
 
 ## References Boundary
 
-- G17 owns the delivery trigger; G19 owns review quality; G18 owns provenance; G21 owns closeout.
-- Detailed release packets, reviewer mechanics in `.agents/references/workflow/reviewer-governance.md`, and project deployment facts remain in their routed references and run artifacts.
+- Delivery recommendations are owned by `AGENTS.md` and G17.
+- This file may be removed only when installed-package cleanup can remove stale Skill files safely.

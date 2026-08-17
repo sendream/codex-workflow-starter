@@ -1,48 +1,38 @@
 ---
 name: requirements-to-plan
-description: Use when supplied requirements, PRD, feature change, or decision-changing ambiguity must become an executable plan.
+description: Compatibility marker for older installs; new tasks write the requirement contract from AGENTS.md and G03.
 ---
 
-# Requirements To Plan
+# Requirements To Plan (Compatibility Only)
 
-Turn supplied requirements into a bounded contract only when they influence implementation. The intended output is a decision-ready plan, not a longer document.
+New tasks must not route through this wrapper. When requirements need a decision-ready contract, follow `AGENTS.md`, G03, and the core `task_plan` fields.
 
 ## Workflow Metadata
 
 | field | value |
 |---|---|
-| scope | requirements interpretation, clarification, and executable acceptance contract |
-| trigger_evidence | supplied requirements or decision-changing implementation ambiguity |
-| negative_trigger | mechanical rename, clear localized fix, or no requirement decision to make |
+| scope | compatibility-only pointer |
+| trigger_evidence | clarificationcontract g03only |
+| negative_trigger | every new task and every current direct-contract route |
 | precedence | none |
 | conflicts | none |
-| input_budget | <= 700 tokens |
-| output_contract | goal, non-goals, acceptance, risks, minimal file set, and verification matrix |
+| input_budget | <= 120 tokens |
+| output_contract | redirect to G03 and the core task contract without loading another workflow layer |
 | owner_source | .agents/references/workflow/gate-cards.md#G03_CLARIFICATION |
-| source_digest | sha256:de238b19d01df9dd81f55d0670dccf285491b976e17bdf91355463d0809f634a |
+| source_digest | sha256:791076105f305283960bf082052862e985fc17d7067f88be4a29013f5cb9ab8c |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
-
-## Procedure
-
-1. Extract goal, observable output, non-goals, acceptance, data/permission constraints, scope and validation from supplied evidence.
-2. Ask only decision-changing questions. When practical, offer 2-4 mutually exclusive options with a recommended default; otherwise record a conservative, reversible assumption.
-3. Define Minimal file set, Negative Constraints, Risk Tier, Impact Scope, expected failure modes and a proportional Verification Matrix.
-4. Add Behavior Scenarios / Example Table only for G09 triggers: high/release, contract, permission, cross-layer or unclear boundary work. For a focused bugfix, use pre-fix reproduction and post-fix regression when sufficient.
-5. Ensure each acceptance claim has an independent oracle and a test, artifact, QA step or explicit waiver before handing off to implementation.
 
 ## Forbidden Actions
 
-- Do not invent product requirements, permissions, data access, interfaces or acceptance criteria.
-- Do not use clarification to expand scope or delay a clear fast-path task.
-- Do not treat a plan, test name or implementation-derived expected value as independent evidence.
-- Do not write business-specific requirements into this reusable skill.
+- Do not treat this compatibility file as a Gate, task state, or reason to create three files for a fast task.
+- Do not copy requirements, acceptance tables, or project facts into this file.
 
 ## Validation
 
-- Check that the chosen option or assumption lands in the plan, scope, negative constraints and verification route.
-- After changing this skill, run the local skill validator and the affected requirement/traceability behavior tests.
+- Confirm current routes do not return this Skill and that requirement prompts select G03 instead.
+- Run the local Skill validator and the affected deterministic behavior tests after changing this pointer.
 
 ## References Boundary
 
-- G03 owns clarification; G04 owns scope expansion; G09 owns behavior contracts; G10 owns evidence and waivers.
-- Detailed schema lives in routed workflow references and root task templates, not in this skill.
+- Requirement contracts are owned by `AGENTS.md`, G03, and core templates.
+- This file may be removed only when installed-package cleanup can remove stale Skill files safely.

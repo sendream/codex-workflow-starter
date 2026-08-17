@@ -217,7 +217,8 @@ assert data["budget"]["initial_status"] == "within-budget"
 assert data["budget"]["forecast_status"] == "over-budget"
 assert data["budget"]["status"] == data["budget"]["forecast_status"]
 assert "code_review.md" in conditional
-assert ".agents/skills/ship-check/SKILL.md" in conditional
+assert ".agents/skills/ship-check/SKILL.md" not in conditional
+assert any(card.get("id") == "G17_SHIP_CHECK" for card in data.get("selected_gate_cards", []))
 assert ".agents/references/tooling-map.md" in conditional
 assert ".agent-state/** raw logs" in forbidden
 assert ".agents/tasks/** full archives" in forbidden

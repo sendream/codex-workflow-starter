@@ -731,11 +731,11 @@ class OverlayIntegrationContractTests(unittest.TestCase):
 
     def test_active_entrypoints_reference_canonical_reviewer_module(self) -> None:
         code_review = (PROJECT_ROOT / "code_review.md").read_text(encoding="utf-8")
-        ship_check = (PROJECT_ROOT / ".agents/skills/ship-check/SKILL.md").read_text(encoding="utf-8")
+        agents = (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("workflow/reviewer-governance.md", code_review)
-        self.assertIn("workflow/reviewer-governance.md", ship_check)
+        self.assertIn("G19", agents)
         self.assertNotIn("workflow-details.md#Role Reviewer", code_review)
-        self.assertNotIn("workflow-details.md#Role Reviewer", ship_check)
+        self.assertNotIn(".agents/skills/ship-check/SKILL.md", agents)
 
 
 class CapabilityCardContractTests(unittest.TestCase):

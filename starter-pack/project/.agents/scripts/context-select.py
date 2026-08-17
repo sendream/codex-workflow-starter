@@ -209,7 +209,7 @@ def required_budget_stages(root: Path, must_read: list[ContextItem], required_pa
     group_specs = (
         ("active-state", ("task_plan.md", "progress.md", "findings.md")),
         ("review", ("code_review.md", "reviewer-governance.md")),
-        ("verification", ("verification-evidence.md", "ship-check/SKILL.md", "validator-map.md")),
+        ("verification", ("verification-evidence.md", "validator-map.md")),
         ("lifecycle", ("lifecycle-recovery.md",)),
         ("tooling", ("tooling-safety.md",)),
         ("evolution", ("evolution-experiments.md",)),
@@ -314,14 +314,13 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_gate_card(selected_gate_cards, "G19_CODE_REVIEW", "current route needs a proportionate review tier")
 
     if release_like:
-        add_unique(conditional_read, ".agents/skills/ship-check/SKILL.md", "core/release ship-check path")
+        add_gate_card(selected_gate_cards, "G17_SHIP_CHECK", "explicit delivery needs a yes/conditional/no bound to the contract")
         add_unique(conditional_read, ".agents/references/validator-map.md", "select release/evidence/reviewer validators without loading every validator")
         manifest_refs.append(ContextItem(".agent-state/runs/<run_id>/manifest.json", "read only run manifests referenced by progress/task_plan evidence fields"))
         route_required.extend(
             (
                 ".agents/references/workflow/verification-evidence.md",
                 ".agents/references/workflow/lifecycle-recovery.md",
-                ".agents/skills/ship-check/SKILL.md",
                 ".agents/references/validator-map.md",
             )
         )
@@ -341,7 +340,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_gate_card(selected_gate_cards, "G20_PUSH_OVERLAY", "delivery action needs overlay and staged-scope protection")
 
     if contains_any(prompt, ("需求", "prd", "requirement", "验收", "acceptance")):
-        add_unique(conditional_read, ".agents/skills/requirements-to-plan/SKILL.md", "requirements-to-plan only when requirements are supplied or requested")
         add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "requirements or acceptance wording may need a decision-ready contract")
 
     if contains_any(prompt, ("历史", "archive", "归档", "previous task", "长期知识", "knowledge")):
