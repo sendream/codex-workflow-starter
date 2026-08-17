@@ -10,13 +10,14 @@ This file supersedes those drafts **as the product architecture**. R0-v2 remains
 
 ## 1. What we are building
 
-A **project work ledger** that sits on Grok Build / Codex / Claude.  
-It is not an Agent OS, not Cordis, not OpenClaw, not a fifth host.
+A **project work ledger** that sits on Grok Build and Codex.  
+Claude is out of scope: no account, no `CLAUDE.md` twin, no Claude installer.  
+It is not an Agent OS, not Cordis, not OpenClaw, not a third host we invent.
 
 ```text
 Official host runtime          write code, tools, hooks, subagents, compact
         │
-Project map                    one-page AGENTS.md / CLAUDE.md + durable knowledge
+Project map                    one-page AGENTS.md + durable knowledge
         │
 Current slice contract         what this week is, what done means
         │
@@ -54,7 +55,7 @@ Adopt as **engineering constraints**, not as a five-layer OS to implement:
 
 Reject from that article: PERO as default, Silicon-employee trees, SharedBlackboard/MySQL, Prompt Compiler, Self-Feedback Engine in the daily path, L1–L5 Agent OS, cloud Control Plane.
 
-Those solve “build an enterprise execution OS”. We already have three official runtimes. Building a fourth is the 08-15 DeepSeek reject, restated.
+Those solve “build an enterprise execution OS”. We already have Grok Build and Codex. Building a third runtime is the 08-15 DeepSeek reject, restated.
 
 ### 2.2 DeepSeek Harness
 
@@ -67,7 +68,7 @@ Adopt as **principles** (already frozen in `docs/2026-08-15-deepseek-harness-int
 - Fresh reviewer context  
 - Context inheritance ≠ authority inheritance  
 - Verify the world, not the model’s claim  
-- `AGENTS.md` and `CLAUDE.md` are the same file (or generated twins)
+- Project map is `AGENTS.md` (Codex and Grok Build both read it). Do not emit `CLAUDE.md`
 
 Reject: everything-is-a-plugin runtime, session SQLite as task state, plan/goal/workflow workers, persistent subagent runtime, self-compaction service, per-action approval runtime, generated invariant catalogs.
 
@@ -93,7 +94,7 @@ The shared defect those hosted runs exposed is the **quality invariant**: a COMP
 ## 4. Target shape (after ablation, not before)
 
 ```text
-AGENTS.md / CLAUDE.md          ≤ ~2–4 KB map
+AGENTS.md                      ≤ ~2–4 KB map
 .agents/references/            durable knowledge (M16), not task state
 <current slice>                still the three files until D1 is re-run after M09 works
 .agent-state/runs/<id>/        artifacts + manifest (the DataBus / ToolResultRef)
@@ -133,14 +134,15 @@ Already done on this branch: M03 route wrapper, M21 `project-context` / `plannin
 | 5 | M16 simplify | GO; known-bad / conventions stay; promotion table is optional |
 | 6 | M09 constructive | GO as an interlock; `validate-claim-evidence.py` binds command PASS to a run manifest or explicit incomplete |
 
-D1 v3.1 hosted R01 is `both-pass` and formal-ready. It does not authorize replacing the three files. Do not schedule Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, or replacing the three files.
+D1 v3.1 hosted R01 is `both-pass` and formal-ready. It does not authorize replacing the three files. Do not schedule Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, Claude support, or replacing the three files.
 
-Do not schedule: Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, replacing three files.
+## 6. Hosts: Grok Build and Codex only
 
-## 6. Host neutrality
+Write rules as “project map + ledger” in `AGENTS.md`. Both Grok Build and Codex already read that file.
 
-Write rules as “project map + ledger”. Render `AGENTS.md` and `CLAUDE.md` as the same bytes or a symlink, following DeepSeek’s root `CLAUDE.md -> AGENTS.md`.  
-Do not mention Codex Home, `$skill-creator`, or `.codex/hooks.json` in kernel rules. Hooks stay an optional profile.
+- Codex-only extras (`.codex/hooks.json`, Codex Home, `$skill-creator`) stay optional profiles, not kernel rules.
+- Grok Build uses the same map, three files, evidence store, and `validate-claim-evidence.py`. Do not add a second Grok-only rule file.
+- Do not create `CLAUDE.md`, Claude hooks, or a three-host apply path.
 
 ## 7. Success
 
