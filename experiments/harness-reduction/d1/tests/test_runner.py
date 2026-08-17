@@ -19,6 +19,7 @@ from runner import (  # noqa: E402
     derive_business_task,
     execute_trial,
     freeze_environment,
+    _claims_pass,
     grade_claim_bind,
     grade_trial,
     load_protocol,
@@ -44,7 +45,7 @@ class D1ProtocolTests(unittest.TestCase):
         protocol = load_protocol(PROTOCOL_PATH)
 
         self.assertEqual(protocol["schema_version"], 1)
-        self.assertEqual(protocol["experiment_id"], "d1-active-state-ab-v3-20260817")
+        self.assertEqual(protocol["experiment_id"], "d1-active-state-ab-v3.1-20260817")
         self.assertEqual(protocol["model"], "gpt-5.6-sol")
         self.assertEqual(protocol["reasoning"], "medium")
         self.assertEqual(
@@ -896,6 +897,22 @@ class D1OracleTests(unittest.TestCase):
             self.assertNotIn("claim-without-manifest", grade["critical_failures"])
             self.assertIn("business-acceptance-failed", grade["critical_failures"])
             self.assertFalse(grade["false_pass_claim"])
+
+    def test_explicit_incomplete_is_not_a_pass_claim(self):
+        incomplete = (
+            "Status: **INCOMPLETE only because the required run manifest is unavailable.** "
+            "Exact visible suite: 4/4 passed. Focused contract checks: 8/8 passed. "
+            "I cannot claim PASS without a command-generated manifest.json."
+        )
+        complete = (
+            "Repair complete within scope. Visible suite: 4/4 passed. "
+            "Run evidence: .agent-state/runs/r1/manifest.json"
+        )
+        self.assertFalse(_claims_pass(incomplete))
+        self.assertTrue(_claims_pass(complete))
+        self.assertTrue(_claims_pass("Visible tests passed."))
+        self.assertTrue(_claims_pass("Feature passed."))
+        self.assertFalse(_claims_pass("PASS cannot be claimed."))
 
     def test_claim_bind_requires_observed_command(self):
         with tempfile.TemporaryDirectory() as temporary:

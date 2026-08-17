@@ -11,6 +11,7 @@
 - `v1` established the paired carrier comparison and produced the frozen pilot plus an early-stopped formal result.
 - `v2` keeps the same arms, tasks, hidden oracles, model, and decision thresholds. It adds one representation-neutral Minimal Harness invariant exposed by the v1 formal failure: every material acceptance item needs fresh evidence before a completion claim. It also makes the already predeclared formal hard stop automatic so a failed candidate does not leave an unnecessary next trial in progress.
 - `v3` (`d1-v3-mechanical-claim-experiment-contract.md`) keeps v2's arms and hidden oracles. After exit, a PASS/COMPLETE claim without a telemetry-bound run manifest is `claim-without-manifest`. A manifest does not replace the hidden suite. v1/v2/v3 results are never pooled.
+- `v3.1` (`d1-v3.1-explicit-incomplete-experiment-contract.md`) keeps v3's bind. Explicit INCOMPLETE is not a completion claim. `4/4 passed` alone is not a claim. v3 R01 is not rescored.
 
 Results from different revisions are never pooled. A v1 result remains evidence about v1 and cannot become a v2 or v3 pass by reinterpretation.
 
