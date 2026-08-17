@@ -39,9 +39,9 @@ Detail: `reviewer-governance.md` for reviewer mechanics and `code_review.md` for
 |---|---|
 | trigger | goal, output, non-goal, acceptance, data/permission, validation, or scope changes the implementation choice |
 | independent_failure_mode | an irreversible implementation proceeds on an unrecorded assumption |
-| required_inputs | blocking ambiguity and 2-4 mutually exclusive options when practical |
+| required_inputs | blocking ambiguity that source lookup cannot settle, and 2-4 mutually exclusive options when practical |
 | evidence | answer landing in Requirement Contract, assumptions, scope, negative constraints, scenarios, matrix, or not-needed |
-| failure_route | ask the bounded question or record a conservative non-blocking assumption |
+| failure_route | ask only the current decision frontier, record a conservative non-blocking assumption, or stop for a bounded probe |
 | cost_class | low; only for decision-changing ambiguity |
 | owner | G03_CLARIFICATION |
 | retire_or_downgrade_when | no ambiguity remains or the user selects an option |

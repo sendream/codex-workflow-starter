@@ -125,12 +125,17 @@ Disposition：
 - 已接受的 finding 进入修复后，应在 `progress.md` 的 `Review Finding Closure Map` 记录 `finding_id -> disposition -> fix evidence / commit -> verification evidence`。这不是新 gate；它只用于把 review hardening commit 和原始 finding 连接起来。
 - Active task 的 reviewer packet、validator artifact 和 result 必须继续位于 `.agent-state/runs/<run_id>/`；不能提前删除或用摘要替代。任务进入 `submitted / archived` 后，可记录 `Packet retention = not-retained-after-submission` 并删除派生 packet，但仅限 `Packet validator status = pass`、exit code 为 0、最终 `Verdict = pass`、主 Codex disposition 已收口，且 `Durable review summary` 指向仓库内现存的 `docs/` 或 `.agents/tasks/` 文件。该压缩只解决提交后可恢复性，不放松执行期 reviewer 证据边界。
 ## High-Risk Grill Check
-Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `grill-with-docs` 流程。
+Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `grill-me` / `grill-with-docs` 流程，也不把走完决策树当完成条件。
 
 触发条件：
 - `Risk Tier` 为 `high` / `release`，且需求、领域词汇、历史决策、权限、数据流、架构边界或验收标准不清。
 - 跨模块、跨前后端、跨仓库、权限 / 认证 / 数据库 / 生产发布相关任务。
 - 用户要求“按你的建议实现”，但方案存在多个合理取舍。
+
+执行纪律：
+- 先查仓库和已有决策，再决定是否问人。
+- 只记录当前会改产品结果、且前置选择已落地的前沿歧义。
+- 必须先看到东西才能答的问题，标成 blocker 或有界试探，不要继续拷问。
 
 执行要求：在 `task_plan.md` 的 `Decision Notes` 或 `Grill Check` 中用 5 行以内记录：
 - 最容易误解的需求点。

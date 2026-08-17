@@ -236,7 +236,7 @@ starter pack 使用风险分级控制流程税：
 - 部署 / 生产回归：artifact、backup/rollback、health、目标业务链路。
 
 高风险任务增加两个轻量闸门：
-- `Grill Check`：仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时触发；记录关键歧义、领域 / ADR 冲突、负向约束、推荐方案和用户确认状态。不强制完整外部 grill skill，不污染 fast path。
+- `Grill Check`：仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时触发；先查再问，只记录当前决策前沿，看不出来就停。记录关键歧义、领域 / ADR 冲突、负向约束、推荐方案和用户确认状态。不引入完整 `grill-me`，不污染 fast path。
 - `Test Evidence Gate`：普通 focused bugfix 可只记录修复前复现和修复后回归证据；核心逻辑、跨层行为、权限 / 认证、字段契约、数据迁移、回归问题以及 `high` / `release` 任务触发完整 gate。项目没有测试基础时写 waiver，不强行制造脆弱测试。先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 
 缺陷管理采用轻量闭环，不新增独立系统：
