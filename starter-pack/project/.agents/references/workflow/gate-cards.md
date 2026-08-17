@@ -44,7 +44,7 @@ Detail: `reviewer-governance.md` for reviewer mechanics and `code_review.md` for
 | failure_route | ask only the current decision frontier, record a conservative non-blocking assumption, or stop for a bounded probe |
 | cost_class | low; only for decision-changing ambiguity |
 | owner | G03_CLARIFICATION |
-| retire_or_downgrade_when | no ambiguity remains or the user selects an option |
+| retire_or_downgrade_when | current decision-changing ambiguity is resolved, evidence-owned, or blocked; dependent future branches do not keep G03 active |
 
 Detail: `routing-planning.md`.
 
