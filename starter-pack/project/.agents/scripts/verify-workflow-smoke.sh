@@ -315,6 +315,7 @@ require_file ".agents/templates/appendices/task_plan.behavior-appendix.md"
 require_file ".agents/templates/appendices/progress.release-appendix.md"
 require_file ".agents/templates/appendices/progress.reviewer-appendix.md"
 require_file ".agents/templates/appendices/progress.human-decision-appendix.md"
+require_file ".agents/templates/appendices/progress.workflow-trace-appendix.md"
 require_file ".agents/templates/appendices/workflow-source-change-attribution.md"
 require_file ".agents/templates/appendices/findings.knowledge-environment-appendix.md"
 

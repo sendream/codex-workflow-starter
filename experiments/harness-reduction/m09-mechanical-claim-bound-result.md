@@ -10,8 +10,10 @@ A command PASS / COMPLETE claim is not a self-report. It must cite
 `.agent-state/runs/<run_id>/manifest.json` (or a durable run artifact), or
 use an explicit incomplete / waived / manual / not-applicable status.
 
-This is a script, not an AGENTS.md paragraph. Prompt-only VERIFY already
-failed.
+This is a script, not an AGENTS.md paragraph. The 2026-08-15 prompt-only
+VERIFY canary is historical / oracle-invalid and does not prove prompt
+failure. Claim integrity still needs a mechanical bind or an external
+oracle; this slice is that bind, not a rescoring of the old canary.
 
 ## What changed
 
@@ -24,8 +26,10 @@ failed.
 
 - Final Evidence Ledger still exists in the three files until a new D1
   freeze is authorized after this interlock is in use.
-- Reviewer remains optional / not default (reviewer-shadow NO-GO).
-- D1 state migration is still NO-GO. This slice does not change the three
+- Reviewer remains optional / not default because there is no positive
+  benefit evidence for a default path. The 2026-08-15 reviewer-shadow
+  result is historical / oracle-invalid and is not that proof.
+- D1 state migration is still not authorized. This slice does not change the three
   files' shape.
 
 ## Not claimed

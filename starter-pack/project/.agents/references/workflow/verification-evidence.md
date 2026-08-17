@@ -63,7 +63,7 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 
 Workflow Trace consistency / trajectory eval：
 - 吸收 dynamic workflows / agent eval 的 trajectory / tool-use 思想，但不引入 Claude Dynamic Workflows、LangGraph、CrewAI、AutoGen 或默认 `workflow-runner-lite`。
-- `Workflow Trace` 是 `progress.md` 的路径一致性摘要，不是第二状态源，不替代 `Final Evidence Ledger`、`Verification Waivers`、`Release Artifact Source Gate`、`Role Review Summary` 或 validator artifact。
+- `Workflow Trace` 是路径一致性摘要，不是第二状态源，不替代 `Validation`、Acceptance Evidence、`Final Evidence Ledger` 或 run manifest。core `progress` 默认不带此表；需要轨迹诊断时从 appendix 拷入。
 - 派生 trace JSON 只能放在 `.agent-state/runs/<run_id>/workflow-trace.json`，必须标注 derived metadata；不要在项目根创建 `workflow_trace.json`、`workflow-plan.json` 或 `workflow-run.json`。
 - 默认只做 deterministic consistency check 和静态 trajectory fixtures；live LLM eval、trace grading、外部模型对比只允许显式专项评估，不进默认 CI，也不作为 release 阻断。
 - 结构检查入口：`.agents/scripts/validate-workflow-trace-consistency.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。

@@ -41,7 +41,7 @@ No extra Gate, Reviewer, or acceptance-mapping paragraph is added.
 
 - Arm A remains three files; Arm B remains one `TASK.md`.
 - Ticketboard hidden suite remains outside the workspace.
-- v2 prompt-only VERIFY sentence stays; it is not strengthened.
+- The 2026-08-15 prompt-only VERIFY result is historical / oracle-invalid; v3 does not rescore it and does not add more prompt.
 - GHB / Stage D / `main` / root three files are not touched.
 
 ## Pre-registered reading

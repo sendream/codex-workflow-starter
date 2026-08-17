@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-preset <full|assist>] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
+  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-preset <full|assist>] [--hook-root-strategy <name>] [--include-assurance] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
   apply-starter-pack.sh --rollback <backup-manifest.json> [--force]
 
 Options:
@@ -19,6 +19,7 @@ Options:
   --overwrite            允许覆盖已存在文件。默认不覆盖。
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
+  --include-assurance    把 source-assurance evals 和 optional report/campaign 脚本一并装进业务项目。默认不装。
   --rollback <manifest>  按上次正式 apply 生成的 backup-manifest.json 回滚。
   --force                rollback 时允许目标文件在 apply 后又被修改仍强制恢复/删除。
   -h, --help             显示帮助。
@@ -44,6 +45,7 @@ OVERWRITE=0
 OVERWRITE_REFERENCES=0
 OVERWRITE_GITIGNORE=0
 MERGE_HOOKS=0
+INCLUDE_ASSURANCE=0
 HOOK_ROOT_STRATEGY=""
 HOOK_PRESET="full"
 PREPARED_HOOKS=""
@@ -67,6 +69,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --merge-hooks)
       MERGE_HOOKS=1
+      shift
+      ;;
+    --include-assurance)
+      INCLUDE_ASSURANCE=1
       shift
       ;;
     --hook-root-strategy)
@@ -145,6 +151,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 manifest = Path(sys.argv[1]).resolve()
 force = sys.argv[2] == "1"
@@ -176,7 +183,7 @@ if rollback_global_dir:
         sys.exit(1)
     allowed_roots.append(global_root)
 
-def current_git_exclude(root: Path) -> Path | None:
+def current_git_exclude(root: Path) -> Optional[Path]:
     if shutil.which("git") is None:
         return None
     try:
@@ -507,6 +514,26 @@ copy_tree() {
         ;;
     esac
 
+    if [[ "$INCLUDE_ASSURANCE" -ne 1 ]]; then
+      case "$rel" in
+        .agents/evals|.agents/evals/*)
+          printf 'skip   %s (source assurance; use --include-assurance)\n' "$dst"
+          SKIPPED=$((SKIPPED + 1))
+          continue
+          ;;
+        .agents/scripts/run-workflow-evals.sh|.agents/scripts/workflow-value-report.py|.agents/scripts/harness-benchmark-report.py|.agents/scripts/held-out-manifest-report.py|.agents/scripts/live-eval-profile-report.py|.agents/scripts/tool-surface-budget-report.py|.agents/scripts/agent-state-noise-report.py|.agents/scripts/validate-dynamic-agent-campaign.py|.agents/scripts/validate-harness-experiment.py|.agents/scripts/validate-workflow-evolution.py|.agents/scripts/skill-curator-report.py|.agents/scripts/validate-skill-curator-report.py)
+          printf 'skip   %s (optional assurance; use --include-assurance)\n' "$dst"
+          SKIPPED=$((SKIPPED + 1))
+          continue
+          ;;
+        .agents/templates/campaign-manifest.json|.agents/templates/campaign-metrics.json|.agents/templates/multi-agent-campaign.md)
+          printf 'skip   %s (optional campaign; use --include-assurance)\n' "$dst"
+          SKIPPED=$((SKIPPED + 1))
+          continue
+          ;;
+      esac
+    fi
+
     if [[ -e "$dst" && "$OVERWRITE_REFERENCES" -ne 1 && "$rel" == .agents/references/* ]] && is_project_knowledge_reference "$rel"; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
         :
@@ -641,7 +668,7 @@ profile_enabled() {
   local expected="$1"
   local profile
 
-  for profile in "${PROFILE_NAMES[@]}"; do
+  for profile in ${PROFILE_NAMES[@]+"${PROFILE_NAMES[@]}"}; do
     if [[ "$profile" = "$expected" ]]; then
       return 0
     fi
@@ -738,7 +765,7 @@ apply_prepared_hooks() {
 
 PROFILE_NAMES=()
 
-for profile in "${PROFILE_ARGS[@]}"; do
+for profile in ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}; do
   if [[ -z "$profile" ]]; then
     echo "profile name cannot be empty" >&2
     usage >&2
@@ -768,7 +795,7 @@ prepare_full_hooks
 
 copy_tree "$PROJECT_SRC" "$PROJECT_DIR" 0
 
-for profile in "${PROFILE_NAMES[@]}"; do
+for profile in ${PROFILE_NAMES[@]+"${PROFILE_NAMES[@]}"}; do
   PROFILE_SRC="${PACK_DIR}/profiles/${profile}/project"
   copy_tree "$PROFILE_SRC" "$PROJECT_DIR" 1
 done

@@ -25,7 +25,9 @@ The Skill files remain compatibility pointers so existing installs do not break.
 ## Not claimed
 
 No hosted-model token, latency, or business-quality saving.  
-Does not reverse D1, Minimal VERIFY, reviewer-shadow, or alignment-shadow NO-GOs.
+Does not authorize three-file migration. The 2026-08-15 Minimal VERIFY and
+reviewer-shadow results are historical / oracle-invalid and are not cited
+here. Alignment-shadow remains inconclusive.
 
 ## Next
 

@@ -127,7 +127,7 @@ Detail: `tooling-safety.md` and `project-conventions.md`.
 
 | field | value |
 |---|---|
-| trigger | high/release/external-system residual semantic risk or explicitly requested read-only challenge |
+| trigger | explicitly requested read-only challenge, or residual semantic risk recorded after deterministic checks; high/release alone does not select this card |
 | independent_failure_mode | reviewer is started without authority/budget or skipped without a typed assessment |
 | required_inputs | risk route, assessment, start authority, Agent Brief, policy, budget and fallback |
 | evidence | reviewer assessment and packet/result validator where started |

@@ -75,16 +75,17 @@ starter-pack/
 1. 先决定目标项目是否真的需要这套骨架。
 2. 把 `project/` 复制到真实项目根目录。
 3. 如果需要全局铁律，再把 `global/AGENTS.md` 合并到你的全局 Codex Home。
-4. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
+4. 默认安装不含 `.agents/evals/` 和 optional campaign/report 脚本。需要源仓自测时再加 `--include-assurance`。
+5. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
    - 新项目冷启动时，把已有需求、架构、技术约束和资产信息按项目层 / 技术层 / 资产层补进 `.agents/references/`；不要把长篇资料原文塞进三文件。
-5. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
-6. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
-7. 首轮只手工跑通：
+6. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
+7. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
+8. 首轮只手工跑通：
    - direct project orientation (`context-select.py` + targeted project/source reads)
    - `requirements-to-plan`
    - direct three-file maintenance from the active snapshot and core templates
    - `ship-check`
-8. 只有流程稳定后，再考虑：
+9. 只有流程稳定后，再考虑：
    - 真实 hooks 接入
    - smoke cases 自动化
    - Structural Index / Graphify / CodeGraph 试点启用
@@ -338,8 +339,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 长期项目会遇到新会话接手、多人协作和架构知识漂移，但这些能力不能变成所有任务的固定流程税。starter pack 采用条件触发：
 - `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
 - 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时，direct project orientation 才把 README 当作 onboarding 导航读取。
-- `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，决策只用 `promote / defer / none`，不新增独立知识沉淀文件。
-- `promote / defer` 需要 source、trust level 和 refresh when；可用 `.agents/scripts/validate-knowledge-promotion.py` 做结构检查，但不自动判断知识是否值得沉淀。原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+- 已验证坏路径和环境债务直接写入 `project-conventions.md` / `common-pitfalls.md`，并写明来源、适用范围和再验证条件。Knowledge Promotion 表是可选仪式，不是默认收口合同。
 - Known-Bad Path Guard：构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务，要先查 `project-conventions.md` 和 `common-pitfalls.md`；已记录坏路径不作为默认首选，除非本轮目标就是验证它已修复。
 - Environment Debt Gate：已知坏环境有稳定替代方案时，当前交付走稳定路径并记录环境债务；没有稳定替代方案时才把环境修复作为当前 blocker。
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。

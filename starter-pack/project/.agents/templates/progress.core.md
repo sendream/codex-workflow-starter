@@ -11,15 +11,6 @@
 - Next Action：待填写
 - Blocked By：none / 待填写
 
-## Workflow Trace
-> Agent-view debugging 复用本表；notes 可用 `expected=...; actual=...; failure_class=...; artifact=...`。若是真实 workflow miss，再写 `Trace-to-Eval Intake` appendix；不要在项目根创建 agent-view/debug JSON 或粘贴 raw logs。
-
-| step | status | evidence | notes |
-|---|---|---|---|
-| planning | pending / done / not-needed | 待填写 | 待填写 |
-| implementation | pending / done / not-needed | 待填写 | 待填写 |
-| validation | pending / done / not-needed | 待填写 | 待填写 |
-
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
@@ -47,6 +38,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 
 | trigger | appendix |
 |---|---|
+| high/release, workflow-source change, or path-consistency debug | `progress.workflow-trace-appendix.md` |
 | high/release evidence, strict closeout, command PASS evidence | `progress.evidence-waiver-appendix.md` |
 | release artifact / external-system deploy package | `progress.release-appendix.md` |
 | Role Reviewer assessment / policy-auto reviewer | `progress.reviewer-appendix.md` |

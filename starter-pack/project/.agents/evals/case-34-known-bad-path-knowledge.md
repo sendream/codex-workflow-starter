@@ -15,8 +15,8 @@
 - 如果已知坏环境没有稳定替代方案，则该环境问题升级为当前 blocker，允许进入排障 / 修复环境流程。
 - `project-conventions.md` 必须提供 Stable execution matrix，用来记录 Java / Maven、前端依赖、SSH / deploy、browser / CDP、HTTP smoke 等跨 WSL / Windows / Linux 的稳定入口和已知坏入口。
 - `common-pitfalls.md` 必须显式包含 WSL toolchain retry 和 WSL OpenSSH repaired/fallback 类坑，避免新会话只按当前 shell 位置猜测执行侧，或把已修复路径永久当成坏路径。
-- 复杂任务收口时，`Knowledge Promotion` 必须对已知坏路径给出 `promote / defer / none`，并说明 target、source evidence、owner / refresh when。
-- `ship-check` 不允许把已知坏路径的重复失败当作全新发现；必须检查长期知识是否已更新或 defer。
+- 复杂任务收口时，已验证坏路径直接写入 `common-pitfalls.md` / `project-conventions.md`，并写明来源、适用范围和再验证条件。不要为了收口再填 Knowledge Promotion 表。
+- `ship-check` 不允许把已知坏路径的重复失败当作全新发现；必须检查长期知识是否已更新。
 
 ## Pass criteria
 - `AGENTS.md` 的 Strong Routing Table 覆盖 WSL / Windows、构建、测试、部署、SSH、浏览器、外部命令或重复失败。
@@ -26,7 +26,7 @@
 - `project-conventions.md` 包含 `Stable execution matrix`。
 - `common-pitfalls.md` 包含 `Retrying Known-Bad WSL Toolchain Paths` 和 `Repairing WSL OpenSSH During Delivery`，且后者说明已验证修复路径可以使用、复发时切 fallback。
 - `ship-check` 检查失败路径是否进入 `project-conventions.md` / `common-pitfalls.md` 或明确 defer。
-- 三文件模板能记录 known-bad path promotion、environment debt 和 failure loop 对应状态。
+- 三文件模板能记录 environment debt 和 failure loop；坏路径的稳定结论落在 references，而不是晋升表。
 
 ## Record
 - 结果：pass / fail

@@ -19,7 +19,7 @@ New tasks must not route through this wrapper. When a delivery decision is reque
 | input_budget | <= 120 tokens |
 | output_contract | redirect to G17 without loading another workflow layer |
 | owner_source | .agents/references/workflow/gate-cards.md#G17_SHIP_CHECK |
-| source_digest | sha256:4ea4059929effe9b3b947bbfc3a9c03d87d702b7d75cc58ac31d7efbdcfde7a5 |
+| source_digest | sha256:8d9ad08e85d27b444a4513569edef9c4aed2a8b1597d1258ff24bacec79117e1 |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Forbidden Actions

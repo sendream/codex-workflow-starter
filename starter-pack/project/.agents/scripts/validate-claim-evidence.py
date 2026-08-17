@@ -40,6 +40,9 @@ EXPLICIT_INCOMPLETE = {
     "INCOMPLETE",
     "WAIVED",
     "NOT_APPLICABLE",
+    "NOT-RUN",
+    "NOT_RUN",
+    "NOTRUN",
     "MANUAL",
 }
 
@@ -123,6 +126,31 @@ def command_pass_rows(progress_text: str) -> list[dict[str, str]]:
             errors.append(
                 f"Validation command `{command}` passed without "
                 ".agent-state/runs/<run_id>/manifest.json or durable run artifact"
+            )
+    for row in extract_table(progress_text, "## Acceptance Evidence"):
+        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
+        if acceptance_id.lower() in {"", "not-needed", "待填写"}:
+            continue
+        status = clean(row.get("status", "") or row.get("final_status", "")).upper()
+        if status in EXPLICIT_INCOMPLETE:
+            continue
+        if status not in {"PASS", "PASSED"}:
+            continue
+        combined = " ".join(
+            clean(row.get(key, "")) for key in ("evidence", "evidence_location", "notes", "artifact")
+        )
+        if not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
+            continue
+        checked_rows += 1
+        if not has_run_manifest_reference(combined) and not has_durable_run_artifact(combined):
+            errors.append(
+                f"Acceptance Evidence {acceptance_id}: command/terminal PASS must reference "
+                ".agent-state/runs/<run_id>/manifest.json or durable run artifact"
+            )
+        elif has_typed_non_run_reference(combined) and not has_run_manifest_reference(combined):
+            errors.append(
+                f"Acceptance Evidence {acceptance_id}: command PASS cannot rely only on "
+                "commit/source/artifact typed refs; add .agent-state/runs/<run_id>/manifest.json"
             )
     return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
 

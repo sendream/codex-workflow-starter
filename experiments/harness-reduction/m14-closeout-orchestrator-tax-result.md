@@ -41,7 +41,8 @@ delete them and does not become a second state source.
 ## Not claimed
 
 No hosted-model token, latency, or business-quality saving.  
-Does not reverse D1 or Minimal VERIFY NO-GOs.
+Does not authorize three-file migration. The 2026-08-15 Minimal VERIFY
+result is historical / oracle-invalid and is not cited here.
 
 ## Verification
 

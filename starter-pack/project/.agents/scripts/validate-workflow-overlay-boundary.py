@@ -58,15 +58,12 @@ REQUIRED_OVERLAY_FILES = (
     ".agents/scripts/validate-release-artifact-source.py",
     ".agents/scripts/validate-role-review-packet.py",
     ".agents/scripts/validate-reviewer-assessment.py",
-    ".agents/scripts/validate-workflow-evolution.py",
     ".agents/scripts/validate-workflow-overlay-boundary.py",
     ".agents/scripts/sensitive-command-guard.py",
     ".agents/scripts/capture-run-script.sh",
     ".agents/scripts/archive-legacy-runs.sh",
     ".agents/scripts/search-workflow-history.py",
-    ".agents/scripts/skill-curator-report.py",
     ".agents/scripts/verify-workflow-smoke.sh",
-    ".agents/scripts/run-workflow-evals.sh",
 )
 
 WORKFLOW_PATHS = (

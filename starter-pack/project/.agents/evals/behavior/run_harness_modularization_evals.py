@@ -294,6 +294,7 @@ class ContextModuleContractTests(unittest.TestCase):
             ".agents/references/workflow/gate-cards.md#G18_RELEASE_SOURCE",
             release_cards["G18_RELEASE_SOURCE"],
         )
+        self.assertNotIn("G16_ROLE_REVIEWER", release_cards)
         self.assertNotIn(".agents/references/workflow/gate-cards.md", {item["path"] for item in release["must_read"]})
 
     def test_complex_task_uses_direct_orientation_without_route_gate_or_wrapper_skill(self) -> None:
@@ -438,7 +439,8 @@ class ContextModuleContractTests(unittest.TestCase):
             result, payload = self.run_selector(root, "--task-class", "complex")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("high", payload["inputs"]["risk_tier"])
-        self.assertIn(".agents/references/workflow/reviewer-governance.md", payload["required_when_reached"])
+        self.assertIn(".agents/references/workflow/routing-planning.md", payload["required_when_reached"])
+        self.assertNotIn(".agents/references/workflow/reviewer-governance.md", payload["required_when_reached"])
 
     def test_partial_active_snapshot_does_not_supply_routing_facts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -612,7 +614,6 @@ class ContextModuleContractTests(unittest.TestCase):
             (module_dir / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
             result, payload = self.run_selector(root, "--task-class", "release", "--risk-tier", "release")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn(".agents/references/workflow/reviewer-governance.md", payload["unresolved_required"])
         self.assertIn(".agents/references/workflow/verification-evidence.md", payload["unresolved_required"])
 
     def test_missing_required_module_is_unresolved_not_zero_cost(self) -> None:
@@ -674,7 +675,6 @@ class OverlayIntegrationContractTests(unittest.TestCase):
             ".agents/scripts/harness_components.py",
             ".agents/scripts/run_manifest_contract.py",
             ".agents/scripts/portable.sh",
-            ".agents/scripts/validate-workflow-evolution.py",
             ".agents/templates/capability-card.md",
         }
         self.assertEqual(set(), expected - required)

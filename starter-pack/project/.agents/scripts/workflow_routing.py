@@ -90,6 +90,34 @@ REVIEWER_DENIED_RESULTS = {"not-authorized", "explicit-denied"}
 REVIEWER_INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid", "validator-failed"}
 REVIEWER_LEGACY_STRICT_START_RESULTS = {"started", "unavailable", "incomplete", "not-authorized"}
 REVIEWER_AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "external-standing-opt-in", "not-needed"}
+_REVIEWER_TABLE_VALUE_RE = re.compile(
+    r"(?im)^\|\s*(?P<item>Required assessment|Trigger decision|Start required|Start result)\s*\|\s*(?P<value>[^|]+)\|"
+)
+_NARRATIVE_REVIEWER_CLAIM_RE = re.compile(
+    r"\b(reviewer|subagent)\b.{0,40}\b(passed|complete|approved|done)\b",
+    re.IGNORECASE,
+)
+
+
+def reviewer_route_requested(progress_text: str) -> bool:
+    """True only when a real G16 / reviewer signal exists, not merely high/release."""
+    text = progress_text or ""
+    if "role-review/" in text:
+        return True
+    if _NARRATIVE_REVIEWER_CLAIM_RE.search(text):
+        return True
+    values: dict[str, str] = {}
+    for match in _REVIEWER_TABLE_VALUE_RE.finditer(text):
+        values[match.group("item").strip().lower()] = match.group("value").strip().lower()
+    if values.get("required assessment") == "yes":
+        return True
+    if values.get("trigger decision") == "preferred":
+        return True
+    if values.get("start required") == "yes":
+        return True
+    if values.get("start result") in REVIEWER_STARTED_RESULTS:
+        return True
+    return False
 
 
 @dataclass(frozen=True)

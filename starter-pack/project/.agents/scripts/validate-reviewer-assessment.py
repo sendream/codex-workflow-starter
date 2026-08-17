@@ -529,7 +529,7 @@ def validate(
     task_text = task_plan_path.read_text(encoding="utf-8")
     progress_text = progress_path.read_text(encoding="utf-8")
     context = risk_context(task_text, progress_text)
-    strict_required = strict_trigger and (context["high_or_release"] or context["external_system"])
+    strict_required = strict_trigger and wr.reviewer_route_requested(progress_text)
     narrative_claims = narrative_reviewer_pass_claims(progress_text)
 
     rows = extract_table(progress_text, "## Isolated Reviewer")
@@ -672,7 +672,7 @@ def validate(
         errors.append("external model reviewer cannot use policy-auto; use external-standing-opt-in/task/session with standing opt-in")
 
     if strict_required and not assessment_present:
-        errors.append("high/release/external-system tasks require an Isolated Reviewer assessment record in progress.md")
+        errors.append("reviewer-routed tasks require an Isolated Reviewer assessment record in progress.md")
         if narrative_claims:
             errors.append(
                 "natural-language reviewer/subagent claims do not satisfy Isolated Reviewer assessment; record Reviewer Start Authority, structured Isolated Reviewer rows, Role Review Summary, and packet/result artifact links"

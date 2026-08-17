@@ -34,16 +34,16 @@ The table freezes every existing assertion surface by normalized source-line cou
 
 | inventory_id | source | selector | count | sha256 | primary_owner |
 |---|---|---|---|---|---|
-| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 150 | ea65ccbd56fb1de8b994daaae930ec73ebfa148530d9448e82af751735d89c0a | package-contract |
+| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 151 | 02e5f187d9f2b66e552bfdae80b5b6f323f8ceb9784f093adff9b38f0a84fc3f | package-contract |
 | base-require-absent-file | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_file " | 19 | e9a347fa1210ce922219fabf73aceae3128665f8916c77cb8c337172d45c6a61 | package-contract |
 | base-require-absent-dir | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_dir " | 5 | e276cf07e7cdeb0a8e39c15a291e2621e6256a862827b8c5ae8c59cae44883de | package-contract |
 | base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 96 | ee339798902a02d1e4c8f149733423bf1a2507725f7e68b6cdc3cb966e06fff1 | package-contract |
 | base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 9 | 7efcc8c95c7457d0be6e84b45145c2826614821b294020eb02b69d006c11df4e | package-contract |
 | base-require-git-or-local-exclude-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_git_or_local_exclude_contains " | 0 | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | package-contract |
 | behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 114 | 8a05d5812fefa9b0b8d05c896eea9b3d45a7ea14574d3815c87ff19c8f1c407b | deterministic-behavior |
-| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 403 | 5eae7764bf5466b7144f0d0b62eaca06b5ea3c9f7a18d33af175c2cf9a97633d | deterministic-behavior |
+| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 406 | e1d4c7245199c082d6ee516cae07b5d052858d55254822d755f8f129ea4d378b | deterministic-behavior |
 | legacy-shell-secondary-runner | .agents/scripts/run-workflow-evals.sh | .+ | 1671 | d50268d8b5164e7fae59774ca8562fa2d98cbdcd4d8e214ca8885734d29b7abd | deterministic-behavior |
-| closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 13 | 958be853755e7447f2c1c4d27a4d8f01718489142bc5c39b3fa19cd278f77dfa | closeout-bundle |
+| closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 13 | f87fc2afde15284c6adaf038214dc41f4665de4a49f6906dfc2d8ba164646450 | closeout-bundle |
 | full-smoke-script-invocations | profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh | \$ROOT/\.agents/scripts/[A-Za-z0-9_.-]+ | 21 | 3f2b5068d0340686201845141ac859b4efd051c7516b8bf06df94b90a6fd8135 | runtime-smoke |
 
 ## Layer commands

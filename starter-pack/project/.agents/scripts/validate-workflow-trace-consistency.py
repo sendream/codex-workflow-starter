@@ -454,8 +454,16 @@ def validate(
     trace_data = load_trace_artifact(root, trace_artifact, progress_text, errors, warnings)
 
     rows = workflow_rows(progress_text)
-    if strict_trigger and not rows:
-        errors.append("Strict trigger requires ## Workflow Trace rows in progress.md.")
+    has_trace_heading = bool(re.search(r"(?im)^## +Workflow Trace\s*$", progress_text))
+    if strict_trigger and has_trace_heading and not rows:
+        errors.append("Workflow Trace heading is present but has no rows.")
+    if not has_trace_heading:
+        return {
+            "status": "pass" if not errors else "fail",
+            "errors": errors,
+            "warnings": warnings + ["Workflow Trace omitted; Validation / Acceptance Evidence / run manifest remain the evidence owners."],
+            "trace_present": False,
+        }
 
     for step, row in rows.items():
         status = normalize_status(row.get("status", ""))

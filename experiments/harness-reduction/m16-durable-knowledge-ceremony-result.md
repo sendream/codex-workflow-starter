@@ -37,7 +37,7 @@ closeout or default root-state self-check.
 ## Not claimed
 
 No hosted-model token, latency, or business-quality saving.  
-Does not delete durable knowledge. Does not reverse D1.
+Does not delete durable knowledge. Does not authorize three-file migration.
 
 ## Next
 

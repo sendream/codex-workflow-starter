@@ -11217,8 +11217,8 @@ def main() -> int:
             tmp_root,
         )
         failures += expect(
-            "reviewer assessment validator rejects high missing assessment",
-            result.returncode != 0 and "require" in result.stdout.lower(),
+            "reviewer assessment validator does not require Isolated Reviewer merely because risk is high",
+            result.returncode == 0 and '"status": "pass"' in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -11237,11 +11237,10 @@ def main() -> int:
             tmp_root,
         )
         failures += expect(
-            "reviewer assessment validator recognizes Workflow Routing release external-system risk",
-            result.returncode != 0
+            "reviewer assessment validator recognizes Workflow Routing release external-system risk without forcing a reviewer",
+            result.returncode == 0
             and '"release": true' in result.stdout
-            and '"external_system": true' in result.stdout
-            and "require" in result.stdout.lower(),
+            and '"external_system": true' in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -15061,6 +15060,96 @@ description: Use when explicitly asked to inspect a path fixture.
             claim_bad.returncode != 0 and "manifest.json" in claim_bad.stdout,
             claim_bad.stdout,
             claim_bad.stderr,
+        )
+        acceptance_only_root = tmp_root / "claim-evidence-acceptance-only"
+        write(
+            acceptance_only_root / "progress.md",
+            """# Progress
+
+## Acceptance Evidence
+| acceptance_id | scenario_id | evidence | status | notes |
+|---|---|---|---|---|
+| R1 | S1 | pytest tests/test_api.py | PASS | local stdout |
+""",
+        )
+        claim_acceptance_bad = run(
+            [
+                sys.executable,
+                str(scripts / "validate-claim-evidence.py"),
+                "--root",
+                str(acceptance_only_root),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "claim-evidence validator rejects core Acceptance Evidence command PASS without a manifest",
+            claim_acceptance_bad.returncode != 0 and "Acceptance Evidence" in claim_acceptance_bad.stdout,
+            claim_acceptance_bad.stdout,
+            claim_acceptance_bad.stderr,
+        )
+        acceptance_bound_root = tmp_root / "claim-evidence-acceptance-bound"
+        write(
+            acceptance_bound_root / "progress.md",
+            """# Progress
+
+## Acceptance Evidence
+| acceptance_id | scenario_id | evidence | status | notes |
+|---|---|---|---|---|
+| R1 | S1 | pytest tests/test_api.py | PASS | .agent-state/runs/r1/manifest.json |
+""",
+        )
+        claim_acceptance_ok = run(
+            [
+                sys.executable,
+                str(scripts / "validate-claim-evidence.py"),
+                "--root",
+                str(acceptance_bound_root),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "claim-evidence validator accepts core Acceptance Evidence PASS bound to a run manifest",
+            claim_acceptance_ok.returncode == 0 and '"status": "pass"' in claim_acceptance_ok.stdout,
+            claim_acceptance_ok.stdout,
+            claim_acceptance_ok.stderr,
+        )
+        acceptance_notrun_root = tmp_root / "claim-evidence-acceptance-notrun"
+        write(
+            acceptance_notrun_root / "progress.md",
+            """# Progress
+
+## Acceptance Evidence
+| acceptance_id | scenario_id | evidence | status | notes |
+|---|---|---|---|---|
+| R1 | S1 | pytest tests/test_api.py | NOT-RUN | not claimed complete |
+""",
+        )
+        claim_acceptance_notrun = run(
+            [
+                sys.executable,
+                str(scripts / "validate-claim-evidence.py"),
+                "--root",
+                str(acceptance_notrun_root),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "claim-evidence validator does not promote NOT-RUN Acceptance Evidence to a PASS claim",
+            claim_acceptance_notrun.returncode == 0 and '"status": "pass"' in claim_acceptance_notrun.stdout,
+            claim_acceptance_notrun.stdout,
+            claim_acceptance_notrun.stderr,
         )
 
         snapshot_conflict_root = tmp_root / "closeout-shared-snapshot-conflict"

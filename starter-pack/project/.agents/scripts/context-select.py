@@ -304,14 +304,29 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if impact_scope in {"cross-package", "external-system"}:
         add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
 
+    explicit_reviewer = review_like or contains_any(
+        prompt,
+        (
+            "role reviewer",
+            "isolated reviewer",
+            "policy-auto",
+            "只读挑战",
+            "只读 reviewer",
+            "role-review",
+            "residual semantic",
+        ),
+    )
     if review_like or risk_tier in {"high", "release"} or (risk_tier == "standard" and task_class != "fast"):
         add_unique(conditional_read, "code_review.md", "code review tier and local/enhanced review checklist")
+    if review_like or release_like or explicit_reviewer:
         add_unique(conditional_read, ".agents/references/workflow/reviewer-governance.md", "review authorization, reviewer policy, and human decision boundary")
-        if review_like or risk_tier in {"high", "release"}:
-            route_required.extend(("code_review.md", ".agents/references/workflow/reviewer-governance.md"))
-    if review_like or phase in {"review", "audit"}:
+    if review_like or explicit_reviewer or phase in {"review", "audit"}:
+        add_unique(conditional_read, ".agents/references/workflow/reviewer-governance.md", "review authorization, reviewer policy, and human decision boundary")
         add_gate_card(selected_gate_cards, "G00_REVIEW_AUTH", "review/audit output must remain within its write authorization")
         add_gate_card(selected_gate_cards, "G19_CODE_REVIEW", "current route needs a proportionate review tier")
+        route_required.extend(("code_review.md", ".agents/references/workflow/reviewer-governance.md"))
+    if explicit_reviewer:
+        add_gate_card(selected_gate_cards, "G16_ROLE_REVIEWER", "explicit read-only reviewer challenge or residual semantic risk")
 
     if release_like:
         add_gate_card(selected_gate_cards, "G17_SHIP_CHECK", "explicit delivery needs a yes/conditional/no bound to the contract")
@@ -328,7 +343,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if risk_tier in {"high", "release"} or impact_scope == "external-system":
         add_gate_card(selected_gate_cards, "G09_BEHAVIOR_CONTRACT", "high-risk or external behavior needs an explicit observable boundary")
         add_gate_card(selected_gate_cards, "G10_TEST_EVIDENCE", "high-risk or external route requires evidence or a typed waiver")
-        add_gate_card(selected_gate_cards, "G16_ROLE_REVIEWER", "high-risk residual semantic risk requires reviewer assessment")
 
     if release_like and contains_any(prompt, ("artifact", "产物", "deployable", "部署包", "交付包", "container", "镜像", "jar", "dist")):
         add_gate_card(selected_gate_cards, "G18_RELEASE_SOURCE", "deployable artifact requires source provenance")
@@ -345,6 +359,25 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if contains_any(prompt, ("历史", "archive", "归档", "previous task", "长期知识", "knowledge")):
         history_queries.append(args.history_query or "<derive targeted query from task terms>")
         add_unique(conditional_read, ".agents/references/validator-map.md", "history search boundary and archive/run manifest validators")
+
+    if task_class != "fast" and contains_any(
+        prompt,
+        (
+            "wsl",
+            "ssh",
+            "构建",
+            "部署",
+            "maven",
+            "pnpm",
+            "known-bad",
+            "坏路径",
+            "环境债务",
+            "environment debt",
+        ),
+    ):
+        add_unique(conditional_read, ".agents/references/project-conventions.md", "stable execution matrix and known-bad paths before retrying a toolchain")
+        add_unique(conditional_read, ".agents/references/common-pitfalls.md", "verified pitfalls and wrong shortcuts to skip")
+        add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "durable knowledge write path; no promotion table")
 
     if task_class != "fast" and contains_any(prompt, ("graphify", "codegraph", "structural index", "调用链", "影响面", "全仓", "结构索引")):
         structural_index_decision = "explicit-read-only-query"

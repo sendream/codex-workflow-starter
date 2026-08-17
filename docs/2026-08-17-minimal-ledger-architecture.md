@@ -80,16 +80,16 @@ These are not opinions. Ablation may not reverse them without a new frozen study
 
 | Result | Binding |
 |---|---|
-| D1 v1/v2 NO-GO | Do not replace the three files with a short carrier yet. Quality failed on both arms (hidden API pagination + false COMPLETE). |
-| D1 v3 hosted R01 | Hidden pagination passed on both arms. Arm B failed `claim-without-manifest` after a lexical over-trigger. Not rescored. |
-| D1 v3.1 hosted R01 | Same sample, new freeze. Both arms quality-pass. Formal may be scheduled. Three-file migration still NO-GO. |
-| Minimal VERIFY prompt-only NO-GO | Do not add AGENTS.md paragraphs to enforce claim integrity. |
-| Reviewer shadow NO-GO | Do not wire Role Reviewer into the default path. |
+| D1 v1/v2 | Historical / oracle-invalid after `3976e69`. Do not cite as short-carrier quality failure. Three-file migration is still not authorized. |
+| D1 v3 hosted R01 | Independent later root. Hidden pagination passed on both arms. Arm B failed `claim-without-manifest` after a lexical over-trigger. Not rescored. |
+| D1 v3.1 hosted R01 | Independent later root. Same sample, new freeze. Both arms quality-pass. Formal may be scheduled. Three-file migration still not authorized. |
+| Minimal VERIFY 2026-08-15 | Historical / oracle-invalid / inconclusive. Do not cite as proof that prompt-only VERIFY failed. Claim integrity still needs a mechanical bind or external oracle (M09), not more AGENTS prose. |
+| Reviewer shadow 2026-08-15 | Historical / oracle-invalid / inconclusive. Keep Reviewer off the default path because there is no positive benefit evidence, not because this Shadow falsified it. |
 | Alignment shadow inconclusive | Do not add an alignment Gate/Skill/Runtime from that cohort. |
 | R3-S1/S2/S3 GO | Keep retired wrappers retired: `G01`, `project-context` route, Superpowers lifecycle, `planning-with-files` route. |
 | R5-M14 / M26 GO | Keep post-commit wording protocol and execution-loop governance deleted. |
 
-The shared defect those hosted runs exposed is the **quality invariant**: a COMPLETE/PASS claim that is not entailed by fresh, independent evidence. That is M09. Prompt text does not implement it. The next *constructive* work on M09 is a **mechanical claim check or an external oracle**, not another markdown section. Until that exists, do not migrate state shape.
+The quality invariant remains: a COMPLETE/PASS claim must be entailed by fresh, independent evidence. That is M09. Prompt text is not that bind. The constructive work is a **mechanical claim check or an external oracle**, not another markdown section. Until a later formal D1 root uses that bind, do not migrate state shape. Do not treat the 2026-08-15 VERIFY / Reviewer Shadow files as that proof.
 
 ## 4. Target shape (after ablation, not before)
 

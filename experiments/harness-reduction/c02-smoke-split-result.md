@@ -34,7 +34,9 @@ blocked by a mixed “package is broken” failure.
 
 No hosted-model token, latency, or business-quality saving.  
 File-size change is not a token win.  
-Does not reverse D1, Minimal VERIFY, reviewer-shadow, or alignment-shadow NO-GOs.
+Does not authorize three-file migration. The 2026-08-15 Minimal VERIFY and
+reviewer-shadow results are historical / oracle-invalid and are not cited
+here. Alignment-shadow remains inconclusive. D1 v3/v3.1 stay independent.
 
 ## Verification
 

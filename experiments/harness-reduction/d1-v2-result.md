@@ -1,7 +1,11 @@
 # D1 Active-State Ablation — v2 Closure
 
+> **Status: historical / oracle-invalid (2026-08-17).**  
+> Original run and contemporaneous disposition are preserved. The shared hidden-pagination failure used the pre-`3976e69` StubService oracle and **cannot prove short-carrier quality regression**. Migration remains unauthorized; do not treat this file as that proof.
+
 Date: 2026-08-15  
-Disposition: `D1 CLOSED — NO-GO FOR DIRECT STATE MIGRATION`
+Disposition: `D1 CLOSED — NO-GO FOR DIRECT STATE MIGRATION`  
+Current evidentiary force: **none for mechanism failure**; historical record only.
 
 ## Evidence identity
 

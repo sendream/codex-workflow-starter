@@ -430,7 +430,7 @@ def evidence_referenced_run_ids(task_plan_text: str, progress_text: str, finding
         (progress_text, "## Workflow Trace", ("evidence",)),
         (progress_text, "## Run Evidence", ("run_id", "manifest___artifact", "manifest_artifact", "artifact", "notes")),
         (progress_text, "## Validation", ("artifact", "evidence")),
-        (progress_text, "## Acceptance Evidence", ("evidence_location",)),
+        (progress_text, "## Acceptance Evidence", ("evidence", "evidence_location", "notes", "artifact")),
         (progress_text, "## Final Evidence Ledger", ("supplemental_evidence", "artifact")),
         (progress_text, "## Role Review Summary", ("packet",)),
     )
@@ -647,12 +647,13 @@ def active_lifecycle_closeout_check(
     if require_closeout_state:
         if not lifecycle:
             errors.append("strict closeout requires Current Status Lifecycle state to be planned/in_progress/verifying/ready_to_submit/submitted/archived/blocked/deferred/cancelled")
-        if not task_closeout_status:
-            errors.append("strict closeout requires Workflow Trace task_closeout focused/strict-pass/strict-fail/not-needed with evidence")
-        elif task_closeout_status in {"not_needed", "not-needed"}:
-            errors.append("strict closeout requires task_closeout focused/strict-pass/strict-fail/blocked; not-needed is only for fast path or omitted closeout")
-        elif task_closeout_status in {"strict_fail", "strict-fail", "blocked", "fail", "failed", "missing"}:
-            errors.append(f"task_closeout is {task_closeout_status}; resolve closeout blockers before final handoff")
+        if re.search(r"(?im)^## +Workflow Trace\s*$", progress_text):
+            if not task_closeout_status:
+                errors.append("strict closeout requires Workflow Trace task_closeout focused/strict-pass/strict-fail/not-needed with evidence")
+            elif task_closeout_status in {"not_needed", "not-needed"}:
+                errors.append("strict closeout requires task_closeout focused/strict-pass/strict-fail/blocked; not-needed is only for fast path or omitted closeout")
+            elif task_closeout_status in {"strict_fail", "strict-fail", "blocked", "fail", "failed", "missing"}:
+                errors.append(f"task_closeout is {task_closeout_status}; resolve closeout blockers before final handoff")
         if not archive_status:
             errors.append("strict closeout requires Current Status Archive status: archived-at / archive-ready / archive-deferred")
         elif archive_status.startswith("not-needed"):
@@ -1131,6 +1132,23 @@ def typed_reference_evidence_check(progress_text: str) -> dict[str, Any]:
             errors.append(
                 f"ledger {acceptance_id}: command PASS cannot rely only on commit/source/artifact typed refs; add .agent-state/runs/<run_id>/manifest.json"
             )
+
+    for row in extract_table(progress_text, "## Acceptance Evidence"):
+        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
+        if acceptance_id.lower() in {"", "not-needed", "待填写"}:
+            continue
+        status = clean(row.get("status", "") or row.get("final_status", "")).upper()
+        if status != "PASS":
+            continue
+        combined = " ".join(clean(value) for value in row.values())
+        if not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
+            continue
+        if has_typed_non_run_reference(combined) and not has_run_manifest_reference(combined):
+            checked_rows += 1
+            errors.append(
+                f"Acceptance Evidence {acceptance_id}: command PASS cannot rely only on "
+                "commit/source/artifact typed refs; add .agent-state/runs/<run_id>/manifest.json"
+            )
     return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
 
 
@@ -1415,7 +1433,10 @@ def validate(
     common = ["--root", str(root), "--task-plan", str(task_plan_path), "--progress", str(progress_path), "--strict-trigger", "--format", "json"]
     validators: list[tuple[str, list[str]]] = [
         ("traceability", base + [str(scripts / "validate-traceability.py"), *common]),
-        ("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]),
+    ]
+    if re.search(r"(?im)^## +Workflow Trace\s*$", progress_text):
+        validators.append(("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]))
+    validators.extend([
         (
             "evidence_waivers",
             base
@@ -1433,8 +1454,13 @@ def validate(
                 *(["--require-existing-artifacts"] if require_existing_artifacts else []),
             ],
         ),
-        ("reviewer_assessment", base + [str(scripts / "validate-reviewer-assessment.py"), *common]),
         ("review_authorization", base + [str(scripts / "validate-review-authorization.py"), *common]),
+    ])
+    if wr.reviewer_route_requested(progress_text):
+        validators.append(
+            ("reviewer_assessment", base + [str(scripts / "validate-reviewer-assessment.py"), *common]),
+        )
+    validators.append(
         (
             "claim_evidence",
             base
@@ -1447,8 +1473,8 @@ def validate(
                 "--format",
                 "json",
             ],
-        ),
-    ]
+        )
+    )
 
     if (tier == "release" or external_scope) and release_artifact_signal:
         validators.append(
