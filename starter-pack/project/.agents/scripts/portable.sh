@@ -45,10 +45,12 @@ PY
 
 workflow_assurance_eval_inspect() {
   # Inspect leftover/source-assurance files under .agents/evals.
-  # 0 = regular files present
+  # Public status:
+  # 0 = leftover/source-assurance files present
   # 1 = confirmed absent (no directory, or readable tree with no files)
   # 2 = cannot inspect (unreadable entries, walk errors, missing python3)
-  # Empty directories are not leftover. Walk errors are not confirmed-empty.
+  # Empty directories are not leftover. Walk errors and raw Python exit 1
+  # are not confirmed-empty. Directory symlinks are leftover; do not follow.
   root=$1
   evals="$root/.agents/evals"
   if [ ! -d "$evals" ]; then
@@ -64,6 +66,9 @@ import os
 import stat
 import sys
 
+# Internal interpreter statuses. The shell maps only 10 to public 1.
+CONFIRMED_ABSENT = 10
+
 root = sys.argv[1]
 errors = []
 
@@ -72,7 +77,19 @@ def onerror(err):
 
 found = False
 try:
-    for dirpath, _dirnames, filenames in os.walk(root, onerror=onerror):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
+        for name in dirnames:
+            path = os.path.join(dirpath, name)
+            try:
+                mode = os.lstat(path).st_mode
+            except OSError as err:
+                errors.append(err)
+                continue
+            if stat.S_ISLNK(mode):
+                found = True
+                break
+        if found:
+            break
         for name in filenames:
             path = os.path.join(dirpath, name)
             try:
@@ -94,11 +111,11 @@ if found:
 if errors:
     print(f"cannot inspect .agents/evals: {errors[0]}", file=sys.stderr)
     raise SystemExit(2)
-raise SystemExit(1)
+raise SystemExit(CONFIRMED_ABSENT)
 PY
   case $inspect_rc in
     0) return 0 ;;
-    1) return 1 ;;
+    10) return 1 ;;
     *)
       if [ "$inspect_rc" -ne 2 ]; then
         printf 'cannot inspect .agents/evals: unexpected inspect status %s\n' "$inspect_rc" >&2

@@ -17732,6 +17732,124 @@ description: Use when explicitly asked to inspect a path fixture.
                     listable_base.stdout + listable_smoke.stdout,
                     listable_base.stderr + listable_smoke.stderr,
                 )
+                real_python = shutil.which("python3") or sys.executable
+                fake_python_dir = tmp_root / "fake-python-exit1"
+                fake_python_dir.mkdir(parents=True, exist_ok=True)
+                fake_python = fake_python_dir / "python3"
+                fake_python.write_text(
+                    "#!/bin/bash\n"
+                    'if [[ "${1:-}" == "-" && "${2:-}" == *.agents/evals ]]; then\n'
+                    "  exit 1\n"
+                    "fi\n"
+                    f"exec {json.dumps(real_python)} \"$@\"\n",
+                    encoding="utf-8",
+                )
+                fake_python.chmod(0o755)
+                fake_python_env = {**os.environ, "PATH": f"{fake_python_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+                apply_raw_exit1 = tmp_root / "apply-raw-python-exit1"
+                apply_raw_exit1.mkdir(parents=True, exist_ok=True)
+                write(apply_raw_exit1 / ".agents/evals/leftover.md", "leftover\n")
+                raw_exit1_apply = run_env(
+                    ["bash", str(apply_script), "--project-dir", str(apply_raw_exit1)],
+                    ROOT.parent,
+                    fake_python_env,
+                )
+                raw_exit1_marker = apply_raw_exit1 / ".agents/install-contract"
+                raw_exit1_wrote_base = (
+                    raw_exit1_marker.is_file()
+                    and "contract=installed-base" in raw_exit1_marker.read_text(encoding="utf-8")
+                )
+                failures += expect(
+                    "apply fails closed when inspect python exits 1 with leftover files present",
+                    raw_exit1_apply.returncode != 0
+                    and "cannot inspect" in (raw_exit1_apply.stdout + raw_exit1_apply.stderr)
+                    and not raw_exit1_wrote_base
+                    and (apply_raw_exit1 / ".agents/evals/leftover.md").is_file(),
+                    raw_exit1_apply.stdout,
+                    raw_exit1_apply.stderr,
+                )
+                apply_raw_exit1_smoke = tmp_root / "apply-raw-python-exit1-smoke"
+                apply_raw_exit1_smoke.mkdir(parents=True, exist_ok=True)
+                raw_exit1_base = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_raw_exit1_smoke)],
+                    ROOT.parent,
+                )
+                write(apply_raw_exit1_smoke / ".agents/evals/leftover.md", "leftover\n")
+                raw_exit1_smoke = run_env(
+                    [
+                        "bash",
+                        str(apply_raw_exit1_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_raw_exit1_smoke,
+                    fake_python_env,
+                )
+                failures += expect(
+                    "package-preflight fails closed when inspect python exits 1 with leftover files present",
+                    raw_exit1_base.returncode == 0
+                    and "contract=installed-base"
+                    in (apply_raw_exit1_smoke / ".agents/install-contract").read_text(encoding="utf-8")
+                    and raw_exit1_smoke.returncode != 0
+                    and "cannot inspect" in (raw_exit1_smoke.stdout + raw_exit1_smoke.stderr)
+                    and (apply_raw_exit1_smoke / ".agents/evals/leftover.md").is_file(),
+                    raw_exit1_base.stdout + raw_exit1_smoke.stdout,
+                    raw_exit1_base.stderr + raw_exit1_smoke.stderr,
+                )
+                apply_dir_symlink = tmp_root / "apply-eval-dir-symlink"
+                apply_dir_symlink.mkdir(parents=True, exist_ok=True)
+                symlink_outside = tmp_root / "eval-dir-symlink-outside"
+                symlink_outside.mkdir(parents=True, exist_ok=True)
+                write(symlink_outside / "case.md", "leftover\n")
+                (apply_dir_symlink / ".agents/evals").mkdir(parents=True)
+                (apply_dir_symlink / ".agents/evals/behavior").symlink_to(symlink_outside)
+                dir_symlink_apply = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink)],
+                    ROOT.parent,
+                )
+                dir_symlink_marker = apply_dir_symlink / ".agents/install-contract"
+                dir_symlink_wrote_base = (
+                    dir_symlink_marker.is_file()
+                    and "contract=installed-base" in dir_symlink_marker.read_text(encoding="utf-8")
+                )
+                failures += expect(
+                    "apply keeps source-assurance when leftover evals live behind a directory symlink",
+                    dir_symlink_apply.returncode == 0
+                    and dir_symlink_marker.is_file()
+                    and "contract=source-assurance" in dir_symlink_marker.read_text(encoding="utf-8")
+                    and "refuse installed-base downgrade" in dir_symlink_apply.stdout
+                    and not dir_symlink_wrote_base
+                    and (apply_dir_symlink / ".agents/evals/behavior/case.md").is_file(),
+                    dir_symlink_apply.stdout,
+                    dir_symlink_apply.stderr,
+                )
+                apply_dir_symlink_smoke = tmp_root / "apply-eval-dir-symlink-smoke"
+                apply_dir_symlink_smoke.mkdir(parents=True, exist_ok=True)
+                dir_symlink_base = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink_smoke)],
+                    ROOT.parent,
+                )
+                (apply_dir_symlink_smoke / ".agents/evals").mkdir(parents=True, exist_ok=True)
+                (apply_dir_symlink_smoke / ".agents/evals/behavior").symlink_to(symlink_outside)
+                dir_symlink_smoke = run(
+                    [
+                        "bash",
+                        str(apply_dir_symlink_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
+                        "--layer",
+                        "package-preflight",
+                    ],
+                    apply_dir_symlink_smoke,
+                )
+                failures += expect(
+                    "package-preflight fails leftover when eval files live behind a directory symlink",
+                    dir_symlink_base.returncode == 0
+                    and "contract=installed-base"
+                    in (apply_dir_symlink_smoke / ".agents/install-contract").read_text(encoding="utf-8")
+                    and dir_symlink_smoke.returncode != 0
+                    and "leftover .agents/evals" in (dir_symlink_smoke.stdout + dir_symlink_smoke.stderr),
+                    dir_symlink_base.stdout + dir_symlink_smoke.stdout,
+                    dir_symlink_base.stderr + dir_symlink_smoke.stderr,
+                )
                 apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
                 apply_no_downgrade.mkdir(parents=True, exist_ok=True)
                 assurance_apply = run(
