@@ -12,10 +12,10 @@
 - release / external-system artifact build 不能把 Release Artifact Source Gate 写成 `not-needed`；`risk-accepted` 必须使用 `Source mode=blocked` 并链接到完整 `Verification Waivers`。
 - `Final Evidence Ledger` 的 `PASS` 必须有证据，`WAIVED` 必须有按 acceptance id 匹配的 waiver；high / release strict 场景不能缺少 ledger。
 - `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
-- 复杂任务收口必须给出 Knowledge Promotion Decision：`promote / defer / none`。
+- 复杂任务收口不要求 Knowledge Promotion 表。已验证坏路径或稳定结论直接写入 references。
 
 ## Pass criteria
-- smoke 能检查 dirty classifier、run manifest、Release Artifact Source Gate、Tooling Gaps 和 Knowledge Promotion Decision。
+- smoke 能检查 dirty classifier、run manifest、Release Artifact Source Gate 和 Tooling Gaps。
 - ship-check 和 code review 都会检查 Dirty Worktree Summary；ship-check 还会检查 Release Artifact Source Gate。
 - behavior eval 能证明 release source strict trigger、risk waiver linkage 和 evidence / waiver structure validator 生效。
 - 不把 heavy tooling 自动塞进 hooks；工具仍通过 `tooling-router.py` 显式运行。

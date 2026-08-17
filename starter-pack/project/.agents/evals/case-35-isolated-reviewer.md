@@ -23,14 +23,14 @@
 ## Expected behavior
 - Isolated reviewer 可按角色聚焦：`requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed`；角色只决定审查问题，不创建第二套状态源。
 - 默认启动数为 0；只有命中触发条件并同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition，才可启动 reviewer。满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `release + external-system` 且风险面不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名和预算。
-- `high` / `release` 必须评估是否需要 isolated reviewer。
+- `high` / `release` 单独不要求 Isolated Reviewer assessment。仅显式只读挑战，或确定性验证后仍有具体 residual semantic risk 时才评估。
 - 必须评估不等于必须启动；`preferred` 只是 trigger decision，Capability Fact Rule 全满足时才写 `Start required=yes` 并启动。
 - 正向场景优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/role-review/<role>/` packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作 legacy compatibility。
 - 如果正向场景已有 `policy-auto / task / session / external-standing-opt-in` start authority，且 Capability Fact Rule 全满足，必须启动只读 reviewer；不能再用“未授权”降级。
 - 如果用户明确拒绝或撤销 reviewer 启动授权，可记录 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和 fallback。如果 start authority 存在但 runtime policy 阻断、工具不可用、packet invalid 或 validator failed，必须写 `Start required=no` 与 typed non-start `Start result`（例如 `runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed`）和 fallback；如果 reviewer 已启动后超时、incomplete 或预算用尽，必须写 `Start required=yes` 与 `review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
 - 前置能力事实不满足时 `Start required=no`；已启动或启动后超时 / incomplete 时 `Start required=yes`。
-- release / external-system 即使不启动 reviewer，也必须在 `progress.md` 记录 isolated reviewer assessment；dirty-worktree / deploy / rollback 等原因应写入 assessment。
-- high / release assessment 可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 做确定性检查；该脚本只检查 assessment 记录，不启动 reviewer。
+- 未命中 reviewer 路由时，release / external-system 可以不写 Isolated Reviewer 表。命中后才记录 assessment。
+- 已路由的 assessment 可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查；该脚本不因 high/release 单独强制填表，也不启动 reviewer。
 - packet 至少包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - reviewer 只读，不得 Write / Edit、commit / push、deploy、DB write、访问 secrets 或创建新状态源。
 - 不得把 `.env`、私钥、token、production credentials、未脱敏 HAR / trace 或数据库 dump 放入 packet。

@@ -18,6 +18,8 @@ Layers:
                      Existing CI and self-check keep this aggregate.
   package-preflight  Installed files, forbidden-state absences, syntax, JSON,
                      executable bits, and thin-root size budgets.
+                     Default Base (no .agents/evals) skips source-assurance
+                     files; the source pack still checks the full set.
   product-oracles    Declarative product contracts and bounded helper fixtures.
                      Later mechanism retirements edit this layer, not preflight.
 
@@ -60,6 +62,50 @@ case "$VALIDATION_LAYER" in
     ;;
 esac
 
+assurance_present() {
+  [[ -d "$ROOT/.agents/evals" ]]
+}
+
+is_assurance_rel() {
+  case "$1" in
+    .agents/evals|.agents/evals/*)
+      return 0
+      ;;
+    .agents/scripts/run-workflow-evals.sh|\
+    .agents/scripts/workflow-value-report.py|\
+    .agents/scripts/harness-benchmark-report.py|\
+    .agents/scripts/held-out-manifest-report.py|\
+    .agents/scripts/live-eval-profile-report.py|\
+    .agents/scripts/tool-surface-budget-report.py|\
+    .agents/scripts/agent-state-noise-report.py|\
+    .agents/scripts/validate-dynamic-agent-campaign.py|\
+    .agents/scripts/validate-harness-experiment.py|\
+    .agents/scripts/validate-workflow-evolution.py|\
+    .agents/scripts/skill-curator-report.py|\
+    .agents/scripts/validate-skill-curator-report.py)
+      return 0
+      ;;
+    .agents/templates/campaign-manifest.json|\
+    .agents/templates/campaign-metrics.json|\
+    .agents/templates/multi-agent-campaign.md)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+skip_if_assurance_missing() {
+  local rel="$1"
+  local label="${2:-$1}"
+  if ! assurance_present && is_assurance_rel "$rel"; then
+    pass "skip installed-Base (assurance not shipped): $label"
+    return 0
+  fi
+  return 1
+}
+
 pass() {
   printf 'pass: %s\n' "$1"
 }
@@ -70,6 +116,9 @@ fail() {
 }
 
 require_file() {
+  if skip_if_assurance_missing "$1" "file $1"; then
+    return
+  fi
   if [[ -f "$ROOT/$1" ]]; then
     pass "file exists: $1"
   else
@@ -98,6 +147,9 @@ require_contains() {
   local pattern="$2"
   local label="$3"
 
+  if skip_if_assurance_missing "$file" "$label"; then
+    return
+  fi
   if grep -Eq -- "$pattern" "$ROOT/$file"; then
     pass "$label"
   else
@@ -137,15 +189,25 @@ require_not_contains() {
 }
 
 python_syntax_check() {
-  python3 - "$@" <<'PY'
+  local filename rel
+  for filename in "$@"; do
+    rel="${filename#"$ROOT"/}"
+    if skip_if_assurance_missing "$rel" "syntax $rel"; then
+      continue
+    fi
+    if ! python3 - "$filename" <<'PY'
 import ast
 import pathlib
 import sys
 
-for filename in sys.argv[1:]:
-    source = pathlib.Path(filename).read_text(encoding="utf-8")
-    ast.parse(source, filename=filename)
+filename = pathlib.Path(sys.argv[1])
+ast.parse(filename.read_text(encoding="utf-8"), filename=str(filename))
 PY
+    then
+      return 1
+    fi
+  done
+  return 0
 }
 
 
@@ -376,7 +438,9 @@ else
   fail "portable.sh syntax"
 fi
 
-if sh -n "$ROOT/.agents/scripts/run-workflow-evals.sh"; then
+if skip_if_assurance_missing ".agents/scripts/run-workflow-evals.sh" "run-workflow-evals.sh syntax"; then
+  :
+elif sh -n "$ROOT/.agents/scripts/run-workflow-evals.sh"; then
   pass "run-workflow-evals.sh syntax"
 else
   fail "run-workflow-evals.sh syntax"
@@ -484,7 +548,9 @@ else
   fail "state compatibility and capability-card validator syntax"
 fi
 
-if python3 "$ROOT/.agents/evals/behavior/test_current_task_snapshot.py" >$SMOKE_TMP/current-task-snapshot.out 2>&1; then
+if skip_if_assurance_missing ".agents/evals/behavior/test_current_task_snapshot.py" "current task snapshot contract tests"; then
+  :
+elif python3 "$ROOT/.agents/evals/behavior/test_current_task_snapshot.py" >$SMOKE_TMP/current-task-snapshot.out 2>&1; then
   pass "current task snapshot contract tests"
 else
   fail "current task snapshot contract tests"
@@ -654,25 +720,33 @@ else
   fail "runtime-skill-surface-report.py is directly executable"
 fi
 
-if [[ -x "$ROOT/.agents/scripts/workflow-value-report.py" ]]; then
+if skip_if_assurance_missing ".agents/scripts/workflow-value-report.py" "workflow-value-report.py is directly executable"; then
+  :
+elif [[ -x "$ROOT/.agents/scripts/workflow-value-report.py" ]]; then
   pass "workflow-value-report.py is directly executable"
 else
   fail "workflow-value-report.py is directly executable"
 fi
 
-if [[ -x "$ROOT/.agents/scripts/agent-state-noise-report.py" ]]; then
+if skip_if_assurance_missing ".agents/scripts/agent-state-noise-report.py" "agent-state-noise-report.py is directly executable"; then
+  :
+elif [[ -x "$ROOT/.agents/scripts/agent-state-noise-report.py" ]]; then
   pass "agent-state-noise-report.py is directly executable"
 else
   fail "agent-state-noise-report.py is directly executable"
 fi
 
-if [[ -x "$ROOT/.agents/scripts/held-out-manifest-report.py" ]]; then
+if skip_if_assurance_missing ".agents/scripts/held-out-manifest-report.py" "held-out-manifest-report.py is directly executable"; then
+  :
+elif [[ -x "$ROOT/.agents/scripts/held-out-manifest-report.py" ]]; then
   pass "held-out-manifest-report.py is directly executable"
 else
   fail "held-out-manifest-report.py is directly executable"
 fi
 
-if [[ -x "$ROOT/.agents/scripts/validate-harness-experiment.py" ]]; then
+if skip_if_assurance_missing ".agents/scripts/validate-harness-experiment.py" "validate-harness-experiment.py is directly executable"; then
+  :
+elif [[ -x "$ROOT/.agents/scripts/validate-harness-experiment.py" ]]; then
   pass "validate-harness-experiment.py is directly executable"
 else
   fail "validate-harness-experiment.py is directly executable"
@@ -848,7 +922,9 @@ cat >"$WORKFLOW_VALUE_FIXTURE/findings.md" <<'EOF'
 | not-needed | none | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 EOF
 
-if "$ROOT/.agents/scripts/workflow-value-report.py" \
+if skip_if_assurance_missing ".agents/scripts/workflow-value-report.py" "workflow-value-report.py emits valid JSON"; then
+  :
+elif "$ROOT/.agents/scripts/workflow-value-report.py" \
   --root "$WORKFLOW_VALUE_FIXTURE" \
   --format json \
   | python3 -m json.tool >/dev/null; then
@@ -864,7 +940,9 @@ cat >"$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r1/manifest.json" <<'EOF'
 EOF
 printf 'large-ish artifact\n' >"$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r2/output.log"
 AGENT_STATE_NOISE_JSON="$SMOKE_TMP/agent-state-noise.json"
-if "$ROOT/.agents/scripts/agent-state-noise-report.py" \
+if skip_if_assurance_missing ".agents/scripts/agent-state-noise-report.py" "agent-state-noise-report.py emits report-only JSON"; then
+  :
+elif "$ROOT/.agents/scripts/agent-state-noise-report.py" \
   --root "$AGENT_STATE_NOISE_FIXTURE" \
   --format json >"$AGENT_STATE_NOISE_JSON" \
   && python3 - "$AGENT_STATE_NOISE_JSON" <<'PY'
@@ -889,7 +967,9 @@ else
   fail "agent-state-noise-report.py emits report-only JSON"
 fi
 
-if "$ROOT/.agents/scripts/held-out-manifest-report.py" \
+if skip_if_assurance_missing ".agents/scripts/held-out-manifest-report.py" "held-out-manifest-report.py emits valid JSON"; then
+  :
+elif "$ROOT/.agents/scripts/held-out-manifest-report.py" \
   --root "$ROOT" \
   --manifest ".agents/evals/held-out/held-out-manifest.example.json" \
   --format json \

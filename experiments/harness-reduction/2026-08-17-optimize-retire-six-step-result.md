@@ -25,6 +25,10 @@ Execute the locked six-step optimize/retire plan. Do not add a Validator, Runtim
 - Deterministic behavior evals: pass.
 - `--layer product-oracles` still fails on this host because `/usr/bin/python3` is 3.9 and lacks `tomllib` in the pre-existing hooks fixture.
 
+## Follow-up (same day)
+
+Installed-Base smoke now skips source-assurance files when `.agents/evals/` is absent, so default apply + package-preflight is self-consistent. Reviewer-governance / full progress / validator-map / case-35 no longer require high/release assessment. Cases 19/20/26 no longer require Knowledge Promotion at closeout.
+
 ## Not claimed
 
 No hosted-model token or business-ROI win. Three-file migration is not authorized.

@@ -159,6 +159,8 @@ run_installed_base_smoke() {
   mkdir -p "$repo"
   run "$ROOT/starter-pack/scripts/apply-starter-pack.sh" \
     --project-dir "$repo"
+  # Default apply omits source-assurance evals. The installed smoke must use
+  # the same contract: preflight + product-oracles, with assurance files skipped.
   run bash "$repo/.agents/scripts/verify-workflow-smoke.sh" --layer package-contract
 }
 

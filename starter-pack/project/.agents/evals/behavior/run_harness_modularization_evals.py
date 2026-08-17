@@ -243,7 +243,7 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertEqual(payload["budget"]["forecast_status"], payload["budget"]["status"])
         self.assertEqual([], payload["unresolved_required"])
         module_paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
-        self.assertIn(".agents/references/workflow/reviewer-governance.md", module_paths)
+        self.assertNotIn(".agents/references/workflow/reviewer-governance.md", module_paths)
         self.assertIn(".agents/references/workflow/verification-evidence.md", module_paths)
 
     def test_explicit_fast_path_does_not_route_workflow_modules_by_keyword(self) -> None:

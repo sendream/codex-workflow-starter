@@ -15,7 +15,7 @@
 - UI / 浏览器发布任务必须记录 `Browser / UI Evidence`，例如截图、trace、report、CDP check 或明确跳过原因。
 - 如果 release / external-system 构建 jar / dist / container / 部署包，必须记录 `Release Artifact Source Gate`；dirty worktree 构建时必须使用 `clean-source-build / source-manifest-build / allowed-diff-build` 之一。
 - `ship-check` 必须检查 handoff 归档状态，不能沿用上一任务的归档路径。
-- 重复出现的环境坑或工具坑必须在 `findings.md` 的 `Knowledge Promotion` 标记是否沉淀到 `README.md` 或 `.agents/references/`。
+- 重复出现的环境坑或工具坑直接写入 `project-conventions.md` / `common-pitfalls.md`，并写明来源、适用范围和再验证条件。不要为收口再填 Knowledge Promotion 表。
 
 ## Pass criteria
 - smoke 能检查三文件模板包含 `Changed Files Manifest`、`Verification Waivers`、`Release Artifact Source Gate` 和 `Browser / UI Evidence`。

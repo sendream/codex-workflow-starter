@@ -325,7 +325,7 @@
 ## Isolated Reviewer
 > Legacy-compatible heading for validator support; semantically this is the Role Reviewer assessment. New prose should use `Role Reviewer`.
 
-> `Risk Tier=high/release` 或 `Impact Scope=external-system` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
+> 仅在明确要求只读挑战，或确定性验证后仍有具体 residual semantic risk 时填写本节。high/release 单独不要求。未触发可省略整节或写 `not-needed`。这是条件增强项，不是默认启动 gate。
 
 | item | value |
 |---|---|

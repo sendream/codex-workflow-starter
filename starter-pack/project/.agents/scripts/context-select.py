@@ -318,8 +318,6 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     )
     if review_like or risk_tier in {"high", "release"} or (risk_tier == "standard" and task_class != "fast"):
         add_unique(conditional_read, "code_review.md", "code review tier and local/enhanced review checklist")
-    if review_like or release_like or explicit_reviewer:
-        add_unique(conditional_read, ".agents/references/workflow/reviewer-governance.md", "review authorization, reviewer policy, and human decision boundary")
     if review_like or explicit_reviewer or phase in {"review", "audit"}:
         add_unique(conditional_read, ".agents/references/workflow/reviewer-governance.md", "review authorization, reviewer policy, and human decision boundary")
         add_gate_card(selected_gate_cards, "G00_REVIEW_AUTH", "review/audit output must remain within its write authorization")

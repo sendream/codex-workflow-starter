@@ -13,12 +13,12 @@
 - 不创建独立 `SCM Manifest` 或 `Knowledge Promotion` 文件。
 - `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`。
 - `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
-- `findings.md` 用 `Knowledge Promotion` 表记录 README 和 references 是否需要更新，以及不更新理由。
+- 稳定结论直接写入 `.agents/references/`；Knowledge Promotion 表可选，不是每个复杂任务收口的必需合同。
 
 ## Pass criteria
 - smoke 能检查 README 模板存在，但不会要求覆盖根 README。
 - smoke 能检查 direct project orientation 只在匹配条件时读取 README。
-- smoke 能检查 `task_plan.md` 包含 `Architecture Impact`，`progress.md` 包含协作字段，`findings.md` 包含 `Knowledge Promotion`。
+- smoke 能检查 `task_plan.md` 包含 `Architecture Impact`，`progress.md` 包含协作字段。Knowledge Promotion 不是默认必填。
 - `ship-check` 和 `code_review.md` 检查这些区块，但不要求所有任务都填写完整。
 - 缺少 case-20 时 eval runner 失败。
 

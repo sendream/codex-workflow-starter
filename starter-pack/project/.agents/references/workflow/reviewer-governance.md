@@ -57,16 +57,17 @@ Role Trigger Matrix：
 |---|---|
 | fast path / low | 不启动子 agent；只允许 `micro-local-check`，除非用户明确要求只读 reviewer 且 start authority / runtime policy 允许 |
 | standard 普通改动 | 默认不启动；需求易误解、字段契约、跨层行为时可评估 1 个 `requirements` 或 `qa` reviewer |
-| high | 必须记录 assessment；默认 0-1 个最相关 reviewer |
+| high | 默认不记录 assessment、不启动；仅显式只读挑战或验证后仍有具体 residual semantic risk 时评估 |
 | high + auth / DB / data flow / core behavior | 倾向评估 `security` / `architecture` / `qa` 其中 1 个 |
-| release | 必须 assessment；默认本地 S0/S1 red-team，必要时 `release` reviewer |
+| release | 默认不记录 assessment；交付/ship 仍走 G17。仅显式 reviewer 请求或 residual semantic risk 时评估 |
 | Risk Tier=release + Impact Scope=external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；内部只读 reviewer 走 `policy-auto`，packet 合规且工具可用时启动 1-2 个不同视角 reviewer |
 | 批量独立文件 / package / incident 审计 | 可用只读 batch reviewer；写入 worker 默认禁用 |
 | implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
 Required assessment：
-- `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
-- `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须记录 `## Isolated Reviewer` assessment；有 active 三文件写权限时记录到 `progress.md`，`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。这是 assessment gate，不是自动启动 gate。
+- `Risk Tier` 为 `high` / `release` 或 `Impact Scope=external-system` **不再**仅因风险档就必须评估或填写 Isolated Reviewer。
+- 仅在用户明确要求只读挑战，或确定性验证之后仍记录了具体 residual semantic risk 时，才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。
+- 命中上述触发且有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
 - `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
 - 命中触发条件后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
@@ -75,7 +76,7 @@ Required assessment：
 - reviewer / campaign 必须记录 `runtime_enforced_budget` 或等价说明：区分 hard-timeout / hard-turn-limit / hard-file-limit 与 prompt-soft-limit / manual-fallback，避免把软 stop condition 误当执行层硬限制。
 - 如果优先 isolated reviewer 但未启动，必须记录 typed non-start result / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - 如果当前运行时工具政策限制未满足，主 Codex 不得调用 subagent；记录 `Authorization scope=policy-auto`、`Runtime policy status=explicit-delegation-required` 或 `runtime-policy-blocked`、`Start result=explicit-delegation-required` 或 `runtime-policy-blocked`、本地 S0/S1 fallback。不得记录为 `tool-unavailable`，也不得写成“policy-auto 未授权”。
-- assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
+- assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。仅在已有 reviewer 路由信号时校验表结构，不因 high/release 单独强制填表，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
 Review packet：
