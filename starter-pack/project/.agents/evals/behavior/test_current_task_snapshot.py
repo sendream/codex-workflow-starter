@@ -18,6 +18,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = PROJECT_ROOT / ".agents" / "scripts"
 LOCAL_FULL_PLANNING_HOOK = SCRIPTS / "planning-hook.py"
 SOURCE_FULL_PLANNING_HOOK = PROJECT_ROOT / "../profiles/full/project/.agents/scripts/planning-hook.py"
+FULL_PLANNING_HOOK = (
+    LOCAL_FULL_PLANNING_HOOK if LOCAL_FULL_PLANNING_HOOK.is_file() else SOURCE_FULL_PLANNING_HOOK
+)
+FULL_PLANNING_HOOK_AVAILABLE = FULL_PLANNING_HOOK.is_file()
 sys.path.insert(0, str(SCRIPTS))
 
 from current_task_snapshot import load_current_task_snapshot  # noqa: E402
@@ -37,8 +41,7 @@ def write(path: Path, content: str) -> None:
 
 
 def load_planning_hook() -> object:
-    hook_path = LOCAL_FULL_PLANNING_HOOK if LOCAL_FULL_PLANNING_HOOK.is_file() else SOURCE_FULL_PLANNING_HOOK
-    spec = importlib.util.spec_from_file_location("planning_hook_snapshot_contract", hook_path.resolve())
+    spec = importlib.util.spec_from_file_location("planning_hook_snapshot_contract", FULL_PLANNING_HOOK.resolve())
     if spec is None or spec.loader is None:
         raise RuntimeError("cannot load planning hook")
     module = importlib.util.module_from_spec(spec)
@@ -212,6 +215,7 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
             self.assertIsNone(snapshot.risk_tier)
             self.assertIsNone(snapshot.impact_scope)
 
+    @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
     def test_full_planning_hook_reads_the_shared_snapshot_on_an_active_task(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -226,6 +230,7 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
             self.assertIn("Next: run snapshot contract tests", context)
             self.assertEqual(before, tree_digest(root))
 
+    @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
     def test_full_planning_hook_does_not_claim_completion_from_partial_state(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -259,14 +264,14 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
         self.assertIn("source state is partial", message)
         self.assertIn("source state is partial", context)
 
+    @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
     def test_full_stop_without_root_state_is_silent_but_exposes_internal_telemetry(self) -> None:
         """A clean default Stop must not add a no-active-task message tax."""
 
-        hook_path = LOCAL_FULL_PLANNING_HOOK if LOCAL_FULL_PLANNING_HOOK.is_file() else SOURCE_FULL_PLANNING_HOOK
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             result = subprocess.run(
-                [sys.executable, str(hook_path), "stop", str(root)],
+                [sys.executable, str(FULL_PLANNING_HOOK), "stop", str(root)],
                 input="{}\n",
                 text=True,
                 capture_output=True,

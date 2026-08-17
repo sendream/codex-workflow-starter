@@ -21,7 +21,7 @@ Purpose:
 
 Modes:
   --all         Run base, full, and root-state checks. Default when no mode is set.
-  --base        Run starter contract, base smoke, base evals, and negative eval.
+  --base        Run starter contract, source-layout and installed-base smoke, base evals, and negative eval.
   --full        Apply the full profile to a temporary project and run its smoke.
   --root-state  Validate this source repo's root task_plan/progress/findings state.
   --source-closeout
@@ -150,6 +150,16 @@ run_negative_eval() {
     return 1
   fi
   printf 'pass: negative eval fails when a required case is missing\n'
+}
+
+run_installed_base_smoke() {
+  local tmp repo
+  tmp="$(new_tmp)"
+  repo="$tmp/repo"
+  mkdir -p "$repo"
+  run "$ROOT/starter-pack/scripts/apply-starter-pack.sh" \
+    --project-dir "$repo"
+  run bash "$repo/.agents/scripts/verify-workflow-smoke.sh" --layer package-contract
 }
 
 run_full_profile_smoke() {
@@ -285,6 +295,9 @@ if [[ "$MODE_BASE" -eq 1 ]]; then
 
   step "base smoke"
   run bash "$ROOT/starter-pack/project/.agents/scripts/verify-workflow-smoke.sh" --layer package-contract
+
+  step "installed base smoke"
+  run_installed_base_smoke
 
   step "base evals"
   run sh "$ROOT/starter-pack/project/.agents/scripts/run-workflow-evals.sh" --layer deterministic-behavior
