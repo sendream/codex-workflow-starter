@@ -101,10 +101,39 @@ class SourceCloseoutContractTests(unittest.TestCase):
         self.assertIn("commit / push / delivery cleanup", agents)
         self.assertTrue((PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py").is_file())
         self.assertIn("Next Action must be concrete", closeout)
-        self.assertIn("command_pass_without_manifest_check", closeout)
+        self.assertIn("validate-claim-evidence.py", closeout)
 
     def test_base_smoke_does_not_own_behavior_eval(self) -> None:
         self.assertNotIn('if sh "$ROOT/.agents/scripts/run-workflow-evals.sh"', self.base_smoke)
+
+    def test_base_smoke_splits_package_preflight_from_product_oracles(self) -> None:
+        self.assertIn("package-preflight", self.base_smoke)
+        self.assertIn("product-oracles", self.base_smoke)
+        preflight_start = self.base_smoke.index("run_package_preflight()")
+        oracle_start = self.base_smoke.index("run_product_oracles()")
+        contract_start = self.base_smoke.index("run_package_contract()")
+        self.assertLess(preflight_start, oracle_start)
+        self.assertLess(oracle_start, contract_start)
+        preflight_body = self.base_smoke[preflight_start:oracle_start]
+        oracle_body = self.base_smoke[oracle_start:contract_start]
+        contract_body = self.base_smoke[contract_start:]
+        self.assertIn('require_file "AGENTS.md"', preflight_body)
+        self.assertNotIn("AGENTS remains project routing authority", preflight_body)
+        self.assertIn("AGENTS remains project routing authority", oracle_body)
+        self.assertNotIn('require_file "AGENTS.md"', oracle_body)
+        self.assertIn("run_package_preflight", contract_body)
+        self.assertIn("run_product_oracles", contract_body)
+
+        smoke = PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh"
+        unknown = subprocess.run(
+            ["bash", str(smoke), "--layer", "not-a-layer"],
+            cwd=PROJECT_ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(2, unknown.returncode, unknown.stdout + unknown.stderr)
+        self.assertIn("unknown validation layer", unknown.stderr)
 
     def test_full_profile_wrapper_does_not_pre_run_base_smoke(self) -> None:
         start = self.self_check.index("run_full_profile_smoke()")
@@ -125,6 +154,7 @@ class SourceCloseoutContractTests(unittest.TestCase):
         root_end = self.self_check.index('if [[ "$MODE_BASE"', root_start)
         root_checks = self.self_check[root_start:root_end]
         self.assertIn("validate-active-task-migration.py", root_checks)
+        self.assertNotIn("validate-knowledge-promotion.py", root_checks)
         self.assertNotIn("validate-traceability.py", root_checks)
         self.assertNotIn("validate-evidence-waivers.py", root_checks)
         self.assertNotIn("validate-reviewer-assessment.py", root_checks)

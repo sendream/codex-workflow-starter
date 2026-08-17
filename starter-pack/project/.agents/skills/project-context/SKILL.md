@@ -19,7 +19,7 @@ New tasks must not route through this wrapper. Use the direct task route in `AGE
 | input_budget | <= 120 tokens |
 | output_contract | redirect to direct project orientation without loading another workflow layer |
 | owner_source | .agents/references/workflow/context-memory.md#Context Selection |
-| source_digest | sha256:f28b6f9dd470ed8a233056efa21fab0a7b8ad20ace4f3b3a191adb3e80dfb2af |
+| source_digest | sha256:5f8195fa2775e0f38a8c426a408115cd4150b43e68d084d150eee736bb527469 |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Forbidden Actions

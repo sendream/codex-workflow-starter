@@ -82,15 +82,15 @@ State boundary: no task state, runner authority, or delivery approval.
 - 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引；原始短期证据进 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引。
 - 本轮任务目标、步骤和进度仍归三文件，不和长期知识混用。
 
-重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 README 或 references。Known-Bad Path Guard 命中的失败路径必须在收口时单独给出 `promote / defer / none`。
+重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`。确认稳定后直接写入 `common-pitfalls.md` 或 `project-conventions.md`。这是 durable knowledge 的恢复路径；不要为了收口再填一张 promotion 表。
 
-复杂任务收口时必须给出 Knowledge Promotion Decision：
+Knowledge Promotion 表是可选仪式，只在本轮真的要把结论写入 references / README 时使用：
 - Decision values：`promote / defer / none`。
-- 每个 `promote` 或 `defer` 必须记录 Source / Trust Level / Refresh When；不做定时刷新任务，只在触发条件满足时复查。
-- `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index，并能通过目标 reference 文件或 `landing evidence` / evidence marker 追溯落地位置。
-- `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
-- `none`：没有可沉淀的长期知识，写明原因。
-- 结构校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它只检查 metadata 完整性和 `promote` landing evidence 是否存在或可引用，不判断知识是否值得沉淀，不自动修改 references，不创建第二套 tracker；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+- 每个 `promote` 或 `defer` 记录 Source / Trust Level / Refresh When；不做定时刷新任务。
+- `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index，并能追溯落地位置。
+- `defer`：结论可能稳定但本轮不更新。
+- `none`：没有可沉淀的长期知识。
+- 显式校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它不是默认 closeout / root-state 的一部分，不自动修改 references，不创建第二套 tracker。
 ## Runtime State
 - `.agent-state/flags/` 保存 hook flags、smoke markers、latest-smoke.log、Graphify stale 标记和 lock。
 - `.agent-state/runs/<run_id>/` 保存运行证据、stdout/stderr、JSON、截图、trace 和 manifest。

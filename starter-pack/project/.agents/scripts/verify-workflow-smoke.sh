@@ -11,11 +11,15 @@ VALIDATION_LAYER="package-contract"
 
 usage() {
   cat <<'EOF'
-Usage: verify-workflow-smoke.sh [--layer package-contract]
+Usage: verify-workflow-smoke.sh [--layer package-contract|package-preflight|product-oracles]
 
 Layers:
-  package-contract  Static package, schema, syntax, and bounded contract checks.
-                    This is the default after a base starter-pack change.
+  package-contract   Default. Runs package-preflight then product-oracles.
+                     Existing CI and self-check keep this aggregate.
+  package-preflight  Installed files, forbidden-state absences, syntax, JSON,
+                     executable bits, and thin-root size budgets.
+  product-oracles    Declarative product contracts and bounded helper fixtures.
+                     Later mechanism retirements edit this layer, not preflight.
 
 Run deterministic behavior separately with run-workflow-evals.sh, and use
 verify-workflow-self-check.sh --all only when a source-repository aggregate is
@@ -48,7 +52,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$VALIDATION_LAYER" in
-  package-contract) ;;
+  package-contract|package-preflight|product-oracles) ;;
   *)
     printf 'unknown validation layer: %s\n' "$VALIDATION_LAYER" >&2
     usage >&2
@@ -144,7 +148,8 @@ for filename in sys.argv[1:]:
 PY
 }
 
-run_package_contract() {
+
+run_package_preflight() {
 require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".gitignore"
@@ -178,6 +183,7 @@ require_file ".agents/scripts/validate-task-closeout.py"
 require_file ".agents/scripts/validate-doc-fact-drift.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
+require_file ".agents/scripts/validate-claim-evidence.py"
 require_file ".agents/scripts/validate-workflow-evolution.py"
 require_file ".agents/scripts/validate-harness-experiment.py"
 require_file ".agents/scripts/harness_components.py"
@@ -223,55 +229,9 @@ else
   fail "AGENTS.md exceeds 28 KiB thin-root budget (${agents_bytes} bytes); move details to references"
 fi
 
-require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "AGENTS remains project routing authority"
-require_contains "AGENTS.md" '不为小任务加载三文件' "AGENTS preserves fast-path context budget"
-require_contains "AGENTS.md" 'G14_STRUCTURAL_INDEX' "AGENTS indexes Structural Index gate"
-require_contains "AGENTS.md" 'G16_ROLE_REVIEWER' "AGENTS indexes Role Reviewer gate"
-require_contains "AGENTS.md" 'G18_RELEASE_SOURCE' "AGENTS indexes Release Source gate"
-require_contains "AGENTS.md" 'Policy-Auto Reviewer' "AGENTS keeps Policy-Auto reviewer boundary"
-require_contains "AGENTS.md" 'Release Artifact Source Gate' "AGENTS keeps release source trigger"
-require_contains "AGENTS.md" '不自动生成图谱或代码索引' "AGENTS keeps no-auto-index structural guard"
-require_not_contains "AGENTS.md" 'dirty worktree 新包必须包含 `intended-source-files\.json`' "AGENTS does not embed release packet schema details"
-require_not_contains "AGENTS.md" '数量上限、typed start result、fallback、packet schema' "AGENTS does not embed reviewer packet implementation details"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" '^## Push / Commit / Delivery Cleanup$' "workflow details owns Push / Commit / Delivery Cleanup details"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'classify-worktree-dirty\.py' "workflow details routes dirty classifier details"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Red-team' "workflow details carries Push Gate red-team detail"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Tooling gaps' "workflow details carries release tooling gap detail"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'runtime data' "workflow details carries runtime data blocker detail"
-require_contains ".agents/references/harness-components.md" 'reference-only' "harness components registry is reference-only"
-require_contains ".agents/references/harness-components.md" 'not a runner' "harness components registry is not a runner"
-require_contains ".agents/references/harness-components.md" 'not a state source' "harness components registry is not a state source"
-require_contains ".agents/references/harness-components.md" 'not a gate' "harness components registry is not a gate"
-require_contains ".agents/references/harness-components.md" 'flow-tax' "harness components registry includes flow-tax"
-require_contains ".agents/references/harness-components.md" 'evidence-governance' "harness components registry includes evidence governance"
-require_contains ".agents/references/harness-components.md" 'role-reviewer' "harness components registry includes role reviewer"
-require_contains ".agents/references/harness-components.md" 'skill-governance' "harness components registry includes skill governance"
-require_contains ".agents/references/validation-coverage-map.md" '^## Failure-mode ownership$' "validation coverage map declares ownership table"
-require_contains ".agents/references/workflow/gate-cards.md" '^## Rule ownership inventory$' "Gate Cards declare rule ownership inventory"
-if PYTHONPATH="$ROOT/.agents/scripts" python3 - "$ROOT/.agents/references/harness-components.md" <<'PY'
-import sys
-from pathlib import Path
-
-from harness_components import validate_registry_parity
-
-errors = validate_registry_parity(Path(sys.argv[1]))
-if errors:
-    for error in errors:
-        print(f"fail: {error}", file=sys.stderr)
-    raise SystemExit(1)
-PY
-then
-  pass "harness component Markdown/Python IDs have complete bidirectional parity"
-else
-  fail "harness component Markdown/Python ID parity"
-fi
-require_contains ".agents/references/workflow/evolution-experiments.md" 'component_id.*assumption.*why it exists.*validation signal.*remove-or-relax when' "stale assumption register includes component attribution"
-require_contains ".agents/references/workflow/verification-evidence.md" 'public benchmark.*held-out|held-out.*public benchmark' "workflow details documents public benchmark held-out boundary"
-require_contains ".agents/references/validator-map.md" 'Harness component registry' "validator map indexes harness component registry"
 require_absent_file "component-registry.json"
 require_absent_file "workflow-state.json"
 require_absent_file "change-manifest.json"
-require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Git HEAD.*index.*upstream' "workflow details uses Git facts directly"
 
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
@@ -357,82 +317,7 @@ require_file ".agents/templates/appendices/progress.reviewer-appendix.md"
 require_file ".agents/templates/appendices/progress.human-decision-appendix.md"
 require_file ".agents/templates/appendices/workflow-source-change-attribution.md"
 require_file ".agents/templates/appendices/findings.knowledge-environment-appendix.md"
-require_contains ".agents/templates/task_plan.core.md" 'Appendix Triggers' "task plan core template points to triggered appendices"
-require_contains ".agents/templates/progress.core.md" 'Appendix Triggers' "progress core template points to triggered appendices"
-require_contains ".agents/templates/findings.core.md" 'Appendix Triggers' "findings core template points to triggered appendices"
-require_contains ".agents/templates/progress.core.md" 'progress\.human-decision-appendix\.md' "progress core template points to human decision appendix"
-require_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'not a second state source' "human decision appendix is not a state source"
-require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'Optional appendix for workflow-source changes only' "workflow-source attribution appendix is optional"
-require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'not a runner' "workflow-source attribution appendix is not a runner"
-require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'reward_hacking_review' "workflow-source attribution appendix includes reward-hacking review field"
-require_contains ".agents/templates/appendices/progress.release-appendix.md" 'not task state' "progress release appendix is not a state source"
-require_contains ".agents/templates/appendices/progress.release-appendix.md" 'allowed-diff-build' "progress release appendix includes current allowed-diff source mode"
-require_not_contains ".agents/templates/appendices/progress.release-appendix.md" 'risk-accepted' "progress release appendix avoids legacy risk-accepted dirty disposition"
-require_contains ".agents/templates/appendices/progress.release-appendix.md" 'Explicit user risk acceptance.*none / required / accepted' "progress release appendix uses validator-compatible risk acceptance values"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'not task state' "progress reviewer appendix is not a state source"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'Reviewer Start Authority' "progress reviewer appendix includes reviewer start authority"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'explicit-denied' "progress reviewer appendix includes explicit-denied start result"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'revoked' "progress reviewer appendix includes revoked authorization scope"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'not-retained-after-submission' "progress reviewer appendix defines submitted packet compaction"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'Durable review summary' "progress reviewer appendix requires durable submitted review summary"
-require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'focus.*verdict.*disposition.*unresolved risk' "progress reviewer appendix summary uses disposition column"
-require_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'MANUAL' "evidence waiver appendix includes manual final evidence status"
-require_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'NOT_APPLICABLE' "evidence waiver appendix includes not-applicable final evidence status"
-require_not_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'normal / negative' "evidence waiver appendix uses current case class taxonomy"
-require_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'A\. 推荐.*\(Recommended\).*B\.' "behavior appendix puts recommended clarification option first"
-require_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'permission-deny' "behavior appendix includes current permission-deny case class"
-require_not_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'normal / negative' "behavior appendix avoids legacy case class taxonomy"
-require_contains ".agents/templates/appendices/task_plan.risk-release-appendix.md" 'source mode candidate.*allowed-diff-build' "risk/release planning appendix includes allowed-diff source mode"
-require_not_contains ".agents/templates/appendices/task_plan.risk-release-appendix.md" '\| role \| trigger \| packet \| verdict \| main disposition \|' "risk/release planning appendix does not use legacy reviewer disposition table"
-require_contains ".agents/templates/appendices/findings.knowledge-environment-appendix.md" 'not task state' "findings knowledge appendix is not a state source"
-require_contains ".agents/evals/optional/p2-tool-surface-budget-report.md" '^# P2:' "optional tool surface report is not numbered like a default eval case"
-require_contains ".agents/evals/optional/p2-harness-benchmark-suite.md" '^# P2:' "optional benchmark suite is not numbered like a default eval case"
-require_contains ".agents/evals/optional/p2-live-eval-experiment-profile.md" '^# P2:' "optional live eval profile is not numbered like a default eval case"
-require_contains ".agents/evals/case-61-held-out-manifest-boundary.md" 'metadata-only' "case 61 documents metadata-only held-out boundary"
-require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"type": "held-out-eval-manifest"' "held-out example has manifest type"
-require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"stores_answers": false' "held-out example does not store answers"
-require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"answer_storage": "not-stored"' "held-out example declares no answer storage"
-require_contains ".agents/scripts/held-out-manifest-report.py" 'samples_read' "held-out report declares sample read boundary"
-require_contains ".agents/scripts/held-out-manifest-report.py" 'answers_read' "held-out report declares answer read boundary"
-require_contains ".agents/scripts/held-out-manifest-report.py" 'public/advisory benchmark' "held-out report rejects public/advisory benchmark substitution"
-require_contains ".agents/templates/task_archive.md" 'Recall Metadata \(Optional\)' "task archive template supports optional recall metadata"
-require_contains ".agents/templates/task_archive.md" 'event.*entities.*source_refs|source_refs.*entities.*event' "task archive template documents event/entities/source_refs"
-require_contains ".agents/scripts/search-workflow-history.py" 'FIELD_WEIGHTS' "history search uses field-weighted lexical ranking"
-require_contains ".agents/scripts/search-workflow-history.py" 'query_trace' "history search emits query trace"
-require_contains ".agents/evals/case-50-archive-memory-layer.md" 'source_refs.*metadata only|metadata only.*source_refs' "case-50 keeps source_refs metadata-only"
-require_contains ".agents/templates/progress.md" 'Requirement Reconciliation' "progress template includes requirement reconciliation"
-require_contains ".agents/templates/progress.md" 'Source Roots / Repos Touched' "progress template includes source roots touched"
-require_contains ".agents/templates/progress.md" 'source_confidence' "progress template records structural index source confidence"
-require_contains ".agents/templates/progress.md" 'Active slice id' "progress template records active slice id"
-require_contains ".agents/templates/progress.md" 'Rollover state' "progress template records rollover state"
-require_contains ".agents/templates/task_plan.md" 'Affected Source Roots' "task plan template includes affected source roots"
-require_contains ".agents/templates/task_plan.md" 'Structural Index Query Plan' "task plan uses structural index query plan, not duplicate evidence"
-require_contains ".agents/references/project-conventions.md" 'Source Root Registry' "project conventions define source root registry"
-require_contains ".agents/references/project-conventions.md" 'per-root freshness|freshness is per-root|freshness 是 per-root' "project conventions define per-root index freshness"
-require_contains ".agents/references/workflow/tooling-safety.md" 'source_confidence=source-confirmed / test-confirmed' "workflow details define source confidence confidence ladder"
-require_contains ".agents/scripts/validate-task-closeout.py" 'Source Roots / Repos Touched' "task closeout validates source roots touched"
-require_contains ".agents/scripts/validate-task-closeout.py" 'git-commit-' "task closeout distinguishes git commit refs from run ids"
-require_contains ".agents/scripts/validate-task-closeout.py" 'Skill Curator Closeout' "task closeout surfaces skill curator human-needed decisions"
-require_contains ".agents/scripts/validate-task-closeout.py" 'Human Decision Surface' "task closeout surfaces workflow value human decisions"
-require_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'Skill Curator Closeout' "human decision appendix points dedicated skill decisions to skill curator closeout"
-require_not_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'workflow-value-report / skill-curator' "human decision appendix does not duplicate skill curator closeout source"
-require_contains ".agents/scripts/validate-skill-curator-report.py" 'plugin/MCP/hook' "skill curator validator treats plugin/MCP/hook capability as human-needed"
-require_contains ".agents/references/validator-map.md" 'Runtime skill/plugin surface report' "validator map indexes runtime skill/plugin surface report"
-require_contains ".agents/references/validator-map.md" 'does not install, enable, update, remove' "runtime skill/plugin surface report remains report-only"
-require_contains ".agents/scripts/validate-release-artifact-source.py" 'historical-packet' "release source validator supports historical packet scope"
-require_contains ".agents/evals/case-57-source-roots-and-typed-evidence.md" 'source-file:<root_id>:<path>' "case-57 covers typed source-file evidence refs"
-require_contains ".agents/templates/task_plan.md" 'test oracle / independence' "task plan template records test oracle independence"
-require_contains ".agents/scripts/validate-traceability.py" 'Requirement Reconciliation' "traceability validator checks requirement reconciliation conflicts"
-require_contains ".agents/scripts/validate-traceability.py" 'requires linked acceptance_id or scenario_id' "traceability validator rejects unlinked blocking reconciliation rows"
-require_contains ".agents/scripts/validate-traceability.py" 'unknown linked acceptance_id' "traceability validator rejects unknown reconciliation acceptance links"
-require_contains ".agents/scripts/validate-traceability.py" 'unknown linked scenario_id' "traceability validator rejects unknown reconciliation scenario links"
-require_contains ".agents/scripts/validate-traceability.py" 'test oracle / independence remains' "traceability validator rejects unresolved test oracle PASS rows"
-require_contains ".agents/evals/behavior/run_behavior_evals.py" 'needs-human-check with PASS ledger' "behavior eval covers needs-human-check reconciliation conflict"
-require_contains ".agents/evals/behavior/run_behavior_evals.py" 'partially unknown reconciliation acceptance link' "behavior eval covers partially unknown reconciliation acceptance link"
-require_contains ".agents/evals/behavior/run_behavior_evals.py" 'partially unknown reconciliation scenario link' "behavior eval covers partially unknown reconciliation scenario link"
-require_contains ".agents/scripts/run-workflow-evals.sh" 'case-56-requirement-reconciliation.md' "workflow eval required cases include requirement reconciliation"
-require_not_contains ".agents/templates/task_plan.md" 'git-slice-ledger|Git slice ledger' "task plan template avoids undefined git-slice-ledger state source"
-require_not_contains ".agents/references/workflow-details.md" 'git-slice-ledger|Git slice ledger' "workflow details avoids undefined git-slice-ledger state source"
+
 require_absent_file "agent-debug-packet.json"
 require_absent_file "agent-debug-packet.md"
 require_absent_dir "agent-debug-packet"
@@ -684,6 +569,12 @@ else
   fail "validate-run-manifest.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/validate-claim-evidence.py"; then
+  pass "validate-claim-evidence.py syntax"
+else
+  fail "validate-claim-evidence.py syntax"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/validate-workflow-evolution.py"; then
   pass "validate-workflow-evolution.py syntax"
 else
@@ -791,6 +682,134 @@ if [[ -x "$ROOT/.agents/scripts/create-task-archive.py" ]]; then
 else
   fail "create-task-archive.py is directly executable"
 fi
+
+}
+
+run_product_oracles() {
+require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "AGENTS remains project routing authority"
+require_contains "AGENTS.md" '不为小任务加载三文件' "AGENTS preserves fast-path context budget"
+require_contains "AGENTS.md" 'G14_STRUCTURAL_INDEX' "AGENTS indexes Structural Index gate"
+require_contains "AGENTS.md" 'G16_ROLE_REVIEWER' "AGENTS indexes Role Reviewer gate"
+require_contains "AGENTS.md" 'G18_RELEASE_SOURCE' "AGENTS indexes Release Source gate"
+require_contains "AGENTS.md" 'Policy-Auto Reviewer' "AGENTS keeps Policy-Auto reviewer boundary"
+require_contains "AGENTS.md" 'Release Artifact Source Gate' "AGENTS keeps release source trigger"
+require_contains "AGENTS.md" '不自动生成图谱或代码索引' "AGENTS keeps no-auto-index structural guard"
+require_not_contains "AGENTS.md" 'dirty worktree 新包必须包含 `intended-source-files\.json`' "AGENTS does not embed release packet schema details"
+require_not_contains "AGENTS.md" '数量上限、typed start result、fallback、packet schema' "AGENTS does not embed reviewer packet implementation details"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" '^## Push / Commit / Delivery Cleanup$' "workflow details owns Push / Commit / Delivery Cleanup details"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'classify-worktree-dirty\.py' "workflow details routes dirty classifier details"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Red-team' "workflow details carries Push Gate red-team detail"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Tooling gaps' "workflow details carries release tooling gap detail"
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'runtime data' "workflow details carries runtime data blocker detail"
+require_contains ".agents/references/harness-components.md" 'reference-only' "harness components registry is reference-only"
+require_contains ".agents/references/harness-components.md" 'not a runner' "harness components registry is not a runner"
+require_contains ".agents/references/harness-components.md" 'not a state source' "harness components registry is not a state source"
+require_contains ".agents/references/harness-components.md" 'not a gate' "harness components registry is not a gate"
+require_contains ".agents/references/harness-components.md" 'flow-tax' "harness components registry includes flow-tax"
+require_contains ".agents/references/harness-components.md" 'evidence-governance' "harness components registry includes evidence governance"
+require_contains ".agents/references/harness-components.md" 'role-reviewer' "harness components registry includes role reviewer"
+require_contains ".agents/references/harness-components.md" 'skill-governance' "harness components registry includes skill governance"
+require_contains ".agents/references/validation-coverage-map.md" '^## Failure-mode ownership$' "validation coverage map declares ownership table"
+require_contains ".agents/references/workflow/gate-cards.md" '^## Rule ownership inventory$' "Gate Cards declare rule ownership inventory"
+if PYTHONPATH="$ROOT/.agents/scripts" python3 - "$ROOT/.agents/references/harness-components.md" <<'PY'
+import sys
+from pathlib import Path
+
+from harness_components import validate_registry_parity
+
+errors = validate_registry_parity(Path(sys.argv[1]))
+if errors:
+    for error in errors:
+        print(f"fail: {error}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+then
+  pass "harness component Markdown/Python IDs have complete bidirectional parity"
+else
+  fail "harness component Markdown/Python ID parity"
+fi
+require_contains ".agents/references/workflow/evolution-experiments.md" 'component_id.*assumption.*why it exists.*validation signal.*remove-or-relax when' "stale assumption register includes component attribution"
+require_contains ".agents/references/workflow/verification-evidence.md" 'public benchmark.*held-out|held-out.*public benchmark' "workflow details documents public benchmark held-out boundary"
+require_contains ".agents/references/validator-map.md" 'Harness component registry' "validator map indexes harness component registry"
+
+require_contains ".agents/references/workflow/lifecycle-recovery.md" 'Git HEAD.*index.*upstream' "workflow details uses Git facts directly"
+
+require_contains ".agents/templates/task_plan.core.md" 'Appendix Triggers' "task plan core template points to triggered appendices"
+require_contains ".agents/templates/progress.core.md" 'Appendix Triggers' "progress core template points to triggered appendices"
+require_contains ".agents/templates/findings.core.md" 'Appendix Triggers' "findings core template points to triggered appendices"
+require_contains ".agents/templates/progress.core.md" 'progress\.human-decision-appendix\.md' "progress core template points to human decision appendix"
+require_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'not a second state source' "human decision appendix is not a state source"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'Optional appendix for workflow-source changes only' "workflow-source attribution appendix is optional"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'not a runner' "workflow-source attribution appendix is not a runner"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'reward_hacking_review' "workflow-source attribution appendix includes reward-hacking review field"
+require_contains ".agents/templates/appendices/progress.release-appendix.md" 'not task state' "progress release appendix is not a state source"
+require_contains ".agents/templates/appendices/progress.release-appendix.md" 'allowed-diff-build' "progress release appendix includes current allowed-diff source mode"
+require_not_contains ".agents/templates/appendices/progress.release-appendix.md" 'risk-accepted' "progress release appendix avoids legacy risk-accepted dirty disposition"
+require_contains ".agents/templates/appendices/progress.release-appendix.md" 'Explicit user risk acceptance.*none / required / accepted' "progress release appendix uses validator-compatible risk acceptance values"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'not task state' "progress reviewer appendix is not a state source"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'Reviewer Start Authority' "progress reviewer appendix includes reviewer start authority"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'explicit-denied' "progress reviewer appendix includes explicit-denied start result"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'revoked' "progress reviewer appendix includes revoked authorization scope"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'not-retained-after-submission' "progress reviewer appendix defines submitted packet compaction"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'Durable review summary' "progress reviewer appendix requires durable submitted review summary"
+require_contains ".agents/templates/appendices/progress.reviewer-appendix.md" 'focus.*verdict.*disposition.*unresolved risk' "progress reviewer appendix summary uses disposition column"
+require_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'MANUAL' "evidence waiver appendix includes manual final evidence status"
+require_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'NOT_APPLICABLE' "evidence waiver appendix includes not-applicable final evidence status"
+require_not_contains ".agents/templates/appendices/progress.evidence-waiver-appendix.md" 'normal / negative' "evidence waiver appendix uses current case class taxonomy"
+require_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'A\. 推荐.*\(Recommended\).*B\.' "behavior appendix puts recommended clarification option first"
+require_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'permission-deny' "behavior appendix includes current permission-deny case class"
+require_not_contains ".agents/templates/appendices/task_plan.behavior-appendix.md" 'normal / negative' "behavior appendix avoids legacy case class taxonomy"
+require_contains ".agents/templates/appendices/task_plan.risk-release-appendix.md" 'source mode candidate.*allowed-diff-build' "risk/release planning appendix includes allowed-diff source mode"
+require_not_contains ".agents/templates/appendices/task_plan.risk-release-appendix.md" '\| role \| trigger \| packet \| verdict \| main disposition \|' "risk/release planning appendix does not use legacy reviewer disposition table"
+require_contains ".agents/templates/appendices/findings.knowledge-environment-appendix.md" 'not task state' "findings knowledge appendix is not a state source"
+require_contains ".agents/evals/optional/p2-tool-surface-budget-report.md" '^# P2:' "optional tool surface report is not numbered like a default eval case"
+require_contains ".agents/evals/optional/p2-harness-benchmark-suite.md" '^# P2:' "optional benchmark suite is not numbered like a default eval case"
+require_contains ".agents/evals/optional/p2-live-eval-experiment-profile.md" '^# P2:' "optional live eval profile is not numbered like a default eval case"
+require_contains ".agents/evals/case-61-held-out-manifest-boundary.md" 'metadata-only' "case 61 documents metadata-only held-out boundary"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"type": "held-out-eval-manifest"' "held-out example has manifest type"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"stores_answers": false' "held-out example does not store answers"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"answer_storage": "not-stored"' "held-out example declares no answer storage"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'samples_read' "held-out report declares sample read boundary"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'answers_read' "held-out report declares answer read boundary"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'public/advisory benchmark' "held-out report rejects public/advisory benchmark substitution"
+require_contains ".agents/templates/task_archive.md" 'Recall Metadata \(Optional\)' "task archive template supports optional recall metadata"
+require_contains ".agents/templates/task_archive.md" 'event.*entities.*source_refs|source_refs.*entities.*event' "task archive template documents event/entities/source_refs"
+require_contains ".agents/scripts/search-workflow-history.py" 'FIELD_WEIGHTS' "history search uses field-weighted lexical ranking"
+require_contains ".agents/scripts/search-workflow-history.py" 'query_trace' "history search emits query trace"
+require_contains ".agents/evals/case-50-archive-memory-layer.md" 'source_refs.*metadata only|metadata only.*source_refs' "case-50 keeps source_refs metadata-only"
+require_contains ".agents/templates/progress.md" 'Requirement Reconciliation' "progress template includes requirement reconciliation"
+require_contains ".agents/templates/progress.md" 'Source Roots / Repos Touched' "progress template includes source roots touched"
+require_contains ".agents/templates/progress.md" 'source_confidence' "progress template records structural index source confidence"
+require_contains ".agents/templates/progress.md" 'Active slice id' "progress template records active slice id"
+require_contains ".agents/templates/progress.md" 'Rollover state' "progress template records rollover state"
+require_contains ".agents/templates/task_plan.md" 'Affected Source Roots' "task plan template includes affected source roots"
+require_contains ".agents/templates/task_plan.md" 'Structural Index Query Plan' "task plan uses structural index query plan, not duplicate evidence"
+require_contains ".agents/references/project-conventions.md" 'Source Root Registry' "project conventions define source root registry"
+require_contains ".agents/references/project-conventions.md" 'per-root freshness|freshness is per-root|freshness 是 per-root' "project conventions define per-root index freshness"
+require_contains ".agents/references/workflow/tooling-safety.md" 'source_confidence=source-confirmed / test-confirmed' "workflow details define source confidence confidence ladder"
+require_contains ".agents/scripts/validate-task-closeout.py" 'Source Roots / Repos Touched' "task closeout validates source roots touched"
+require_contains ".agents/scripts/validate-task-closeout.py" 'git-commit-' "task closeout distinguishes git commit refs from run ids"
+require_contains ".agents/scripts/validate-task-closeout.py" 'Skill Curator Closeout' "task closeout surfaces skill curator human-needed decisions"
+require_contains ".agents/scripts/validate-task-closeout.py" 'Human Decision Surface' "task closeout surfaces workflow value human decisions"
+require_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'Skill Curator Closeout' "human decision appendix points dedicated skill decisions to skill curator closeout"
+require_not_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'workflow-value-report / skill-curator' "human decision appendix does not duplicate skill curator closeout source"
+require_contains ".agents/scripts/validate-skill-curator-report.py" 'plugin/MCP/hook' "skill curator validator treats plugin/MCP/hook capability as human-needed"
+require_contains ".agents/references/validator-map.md" 'Runtime skill/plugin surface report' "validator map indexes runtime skill/plugin surface report"
+require_contains ".agents/references/validator-map.md" 'does not install, enable, update, remove' "runtime skill/plugin surface report remains report-only"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'historical-packet' "release source validator supports historical packet scope"
+require_contains ".agents/evals/case-57-source-roots-and-typed-evidence.md" 'source-file:<root_id>:<path>' "case-57 covers typed source-file evidence refs"
+require_contains ".agents/templates/task_plan.md" 'test oracle / independence' "task plan template records test oracle independence"
+require_contains ".agents/scripts/validate-traceability.py" 'Requirement Reconciliation' "traceability validator checks requirement reconciliation conflicts"
+require_contains ".agents/scripts/validate-traceability.py" 'requires linked acceptance_id or scenario_id' "traceability validator rejects unlinked blocking reconciliation rows"
+require_contains ".agents/scripts/validate-traceability.py" 'unknown linked acceptance_id' "traceability validator rejects unknown reconciliation acceptance links"
+require_contains ".agents/scripts/validate-traceability.py" 'unknown linked scenario_id' "traceability validator rejects unknown reconciliation scenario links"
+require_contains ".agents/scripts/validate-traceability.py" 'test oracle / independence remains' "traceability validator rejects unresolved test oracle PASS rows"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'needs-human-check with PASS ledger' "behavior eval covers needs-human-check reconciliation conflict"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'partially unknown reconciliation acceptance link' "behavior eval covers partially unknown reconciliation acceptance link"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'partially unknown reconciliation scenario link' "behavior eval covers partially unknown reconciliation scenario link"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'case-56-requirement-reconciliation.md' "workflow eval required cases include requirement reconciliation"
+require_not_contains ".agents/templates/task_plan.md" 'git-slice-ledger|Git slice ledger' "task plan template avoids undefined git-slice-ledger state source"
+require_not_contains ".agents/references/workflow-details.md" 'git-slice-ledger|Git slice ledger' "workflow details avoids undefined git-slice-ledger state source"
 
 mkdir -p "$SMOKE_TMP/codex-home"
 if "$ROOT/.agents/scripts/runtime-skill-surface-report.py" \
@@ -1000,13 +1019,27 @@ fi
 
 }
 
+run_package_contract() {
+  run_package_preflight
+  run_product_oracles
+}
 
-printf 'layer package-contract: start\n'
-run_package_contract
+printf 'layer %s: start\n' "$VALIDATION_LAYER"
+case "$VALIDATION_LAYER" in
+  package-preflight)
+    run_package_preflight
+    ;;
+  product-oracles)
+    run_product_oracles
+    ;;
+  package-contract)
+    run_package_contract
+    ;;
+esac
 if [[ "$FAILURES" -eq 0 ]]; then
-  printf 'layer package-contract: pass\n'
+  printf 'layer %s: pass\n' "$VALIDATION_LAYER"
 else
-  printf 'layer package-contract: fail\n' >&2
+  printf 'layer %s: fail\n' "$VALIDATION_LAYER" >&2
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

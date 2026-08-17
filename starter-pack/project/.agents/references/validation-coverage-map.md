@@ -5,7 +5,7 @@ Refresh when: a smoke assertion, behavior expectation, closeout child validator,
 
 This is a **reference-only ownership map**, not a runner, state source, delivery gate, or authorization surface. It separates the named validation layers so a failure has one primary diagnostic route. A secondary defense may still run during migration or at a different lifecycle point; it never changes the primary owner.
 
-`package-contract` protects installed-file, declarative, syntax, and bounded contract shape. `deterministic-behavior` protects fixture-driven selector/router/parser/validator semantics. `runtime-smoke` protects an applied full overlay and hook protocol. `closeout-bundle` remains a focused fact-domain orchestrator rather than a fourth general smoke layer.
+`package-contract` is the default aggregate of two independently runnable slices: `package-preflight` (installed files, absences, syntax, JSON, executable bits, size budgets) and `product-oracles` (declarative product contracts and bounded helper fixtures). Existing CI keeps the aggregate. Later mechanism retirements should edit `product-oracles`, not hostage preflight. `deterministic-behavior` protects fixture-driven selector/router/parser/validator semantics. `runtime-smoke` protects an applied full overlay and hook protocol. `closeout-bundle` remains a focused fact-domain orchestrator rather than a fourth general smoke layer.
 
 ## Failure-mode ownership
 
@@ -34,23 +34,25 @@ The table freezes every existing assertion surface by normalized source-line cou
 
 | inventory_id | source | selector | count | sha256 | primary_owner |
 |---|---|---|---|---|---|
-| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 149 | 8c8d9d9cf7d1c45c76a6048e98133640681737d2fac115512f6c7f8d37c1af7a | package-contract |
+| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 150 | ea65ccbd56fb1de8b994daaae930ec73ebfa148530d9448e82af751735d89c0a | package-contract |
 | base-require-absent-file | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_file " | 19 | e9a347fa1210ce922219fabf73aceae3128665f8916c77cb8c337172d45c6a61 | package-contract |
 | base-require-absent-dir | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_dir " | 5 | e276cf07e7cdeb0a8e39c15a291e2621e6256a862827b8c5ae8c59cae44883de | package-contract |
 | base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 96 | ee339798902a02d1e4c8f149733423bf1a2507725f7e68b6cdc3cb966e06fff1 | package-contract |
 | base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 9 | 7efcc8c95c7457d0be6e84b45145c2826614821b294020eb02b69d006c11df4e | package-contract |
 | base-require-git-or-local-exclude-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_git_or_local_exclude_contains " | 0 | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | package-contract |
 | behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 114 | 8a05d5812fefa9b0b8d05c896eea9b3d45a7ea14574d3815c87ff19c8f1c407b | deterministic-behavior |
-| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 399 | 3a1f7b3f87d576b5733b92bc8d1988265557fda12dcc78ff5bdbde08a22c1717 | deterministic-behavior |
-| legacy-shell-secondary-runner | .agents/scripts/run-workflow-evals.sh | .+ | 1669 | e3ddc1d189f4ae3ba23402d94ce69a460ced4f15655ce54f0524d7eeb8566341 | deterministic-behavior |
-| closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 14 | 05ac864935567774018a35e94c2829f0ff0203d35b2147dd7a2556fdebf59161 | closeout-bundle |
+| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 403 | 5eae7764bf5466b7144f0d0b62eaca06b5ea3c9f7a18d33af175c2cf9a97633d | deterministic-behavior |
+| legacy-shell-secondary-runner | .agents/scripts/run-workflow-evals.sh | .+ | 1671 | d50268d8b5164e7fae59774ca8562fa2d98cbdcd4d8e214ca8885734d29b7abd | deterministic-behavior |
+| closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 13 | 958be853755e7447f2c1c4d27a4d8f01718489142bc5c39b3fa19cd278f77dfa | closeout-bundle |
 | full-smoke-script-invocations | profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh | \$ROOT/\.agents/scripts/[A-Za-z0-9_.-]+ | 21 | 3f2b5068d0340686201845141ac859b4efd051c7516b8bf06df94b90a6fd8135 | runtime-smoke |
 
 ## Layer commands
 
 | layer | command | scope boundary |
 |---|---|---|
-| package-contract | `.agents/scripts/verify-workflow-smoke.sh --layer package-contract` | Does not own applied-full hook behavior or fixture semantics. |
+| package-contract | `.agents/scripts/verify-workflow-smoke.sh --layer package-contract` | Default aggregate of package-preflight then product-oracles. Does not own applied-full hook behavior. |
+| package-preflight | `.agents/scripts/verify-workflow-smoke.sh --layer package-preflight` | Installed-file, absence, syntax, JSON, executable, and size-budget slice. Does not own product string contracts. |
+| product-oracles | `.agents/scripts/verify-workflow-smoke.sh --layer product-oracles` | Declarative product contracts and bounded helper fixtures. Edit here when a mechanism retires. |
 | deterministic-behavior | `.agents/scripts/run-workflow-evals.sh --layer deterministic-behavior` | Does not install a full overlay or infer hook runtime timing. |
 | runtime-smoke | `.agents/scripts/verify-workflow-smoke-full.sh --layer runtime-smoke` | Does not re-run the full static package audit. |
 | closeout-bundle | `.agents/scripts/validate-task-closeout.py --format json` | Runs only triggered fact domains; it is not a general smoke runner. |

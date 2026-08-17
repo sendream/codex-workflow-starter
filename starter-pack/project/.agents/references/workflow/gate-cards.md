@@ -106,7 +106,7 @@ Detail: `routing-planning.md` and `verification-evidence.md`.
 | owner | G10_TEST_EVIDENCE |
 | retire_or_downgrade_when | evidence is complete or the task route does not require it |
 
-Detail: `verification-evidence.md`; validators: traceability and evidence-waivers.
+Detail: `verification-evidence.md`. Mechanical PASS bind: `validate-claim-evidence.py`. Also traceability and evidence-waivers.
 
 ## G14_STRUCTURAL_INDEX
 

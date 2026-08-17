@@ -165,6 +165,7 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py" "$behavior_tmp/.agents/scripts/validate-dynamic-agent-campaign.py"
   cp "$ROOT/.agents/scripts/validate-task-archive-hygiene.py" "$behavior_tmp/.agents/scripts/validate-task-archive-hygiene.py"
   cp "$ROOT/.agents/scripts/validate-run-manifest.py" "$behavior_tmp/.agents/scripts/validate-run-manifest.py"
+  cp "$ROOT/.agents/scripts/validate-claim-evidence.py" "$behavior_tmp/.agents/scripts/validate-claim-evidence.py"
   cp "$ROOT/.agents/scripts/validate-context-references.py" "$behavior_tmp/.agents/scripts/validate-context-references.py"
   cp "$ROOT/.agents/scripts/search-workflow-history.py" "$behavior_tmp/.agents/scripts/search-workflow-history.py"
 

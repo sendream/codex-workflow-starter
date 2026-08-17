@@ -1096,44 +1096,6 @@ def final_ledger_status_check(progress_text: str) -> dict[str, Any]:
     return {"status": "pass" if not errors else "fail", "checked_rows": len(real_rows), "errors": errors}
 
 
-def command_pass_without_manifest_check(progress_text: str) -> dict[str, Any]:
-    errors: list[str] = []
-    checked_rows = 0
-    for row in extract_table(progress_text, "## Final Evidence Ledger"):
-        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
-        if acceptance_id.lower() in {"", "not-needed", "待填写"}:
-            continue
-        final_status = clean(row.get("final_status", "")).upper()
-        if final_status != "PASS":
-            continue
-        combined = " ".join(
-            clean(row.get(key, ""))
-            for key in ("supplemental_evidence", "artifact", "notes")
-        )
-        if not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
-            continue
-        checked_rows += 1
-        if not has_run_manifest_reference(combined) and ".agents/runs/" not in combined:
-            errors.append(
-                f"ledger {acceptance_id}: command/terminal PASS evidence must reference .agent-state/runs/<run_id>/manifest.json or durable run artifact"
-            )
-    for row in extract_table(progress_text, "## Validation"):
-        command = clean(row.get("command", ""))
-        result = clean(row.get("result", "") or row.get("status", "")).lower()
-        artifact = clean(row.get("artifact", "") or row.get("evidence", ""))
-        if not command or not COMMAND_EVIDENCE_SIGNAL_RE.search(command):
-            continue
-        if result not in {"pass", "passed", "0", "ok", "success"}:
-            continue
-        checked_rows += 1
-        combined = f"{artifact} {command}"
-        if not has_run_manifest_reference(combined) and ".agents/runs/" not in combined:
-            errors.append(
-                f"Validation command `{command}` passed without .agent-state/runs/<run_id>/manifest.json or durable run artifact"
-            )
-    return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
-
-
 def typed_reference_evidence_check(progress_text: str) -> dict[str, Any]:
     errors: list[str] = []
     checked_rows = 0
@@ -1431,10 +1393,6 @@ def validate(
     checks["final_ledger_closeout_status"] = ledger_status
     errors.extend(ledger_status["errors"])
 
-    command_evidence = command_pass_without_manifest_check(progress_text)
-    checks["command_pass_evidence_manifest"] = command_evidence
-    errors.extend(command_evidence["errors"])
-
     typed_evidence_refs = typed_reference_evidence_check(progress_text)
     checks["typed_evidence_refs"] = typed_evidence_refs
     errors.extend(typed_evidence_refs["errors"])
@@ -1478,24 +1436,18 @@ def validate(
         ("reviewer_assessment", base + [str(scripts / "validate-reviewer-assessment.py"), *common]),
         ("review_authorization", base + [str(scripts / "validate-review-authorization.py"), *common]),
         (
-            "knowledge_promotion",
+            "claim_evidence",
             base
             + [
-                str(scripts / "validate-knowledge-promotion.py"),
+                str(scripts / "validate-claim-evidence.py"),
                 "--root",
                 str(root),
-                "--task-plan",
-                str(task_plan_path),
                 "--progress",
                 str(progress_path),
-                "--findings",
-                str(findings_path) if findings_path else "findings.md",
-                "--strict-trigger",
                 "--format",
                 "json",
             ],
         ),
-        ("doc_fact_drift", base + [str(scripts / "validate-doc-fact-drift.py"), *common]),
     ]
 
     if (tier == "release" or external_scope) and release_artifact_signal:
@@ -1697,7 +1649,7 @@ def validate(
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Fail-closed closeout validator for high/release/external-system active tasks; orchestrates existing validators without creating a runner or second state source."
+        description="Fail-closed closeout validator for high/release/external-system explicit closeout. Orchestrates remaining closeout fact domains only; knowledge-promotion and doc-fact-drift stay independently invokable."
     )
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
     parser.add_argument("--task-plan", default="task_plan.md", help="Task plan markdown file.")

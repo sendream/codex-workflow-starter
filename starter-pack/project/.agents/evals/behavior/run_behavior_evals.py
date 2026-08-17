@@ -14997,15 +14997,70 @@ description: Use when explicitly asked to inspect a path fixture.
         )
         valid_closeout_payload = json.loads(result.stdout) if result.stdout.strip().startswith("{") else {}
         fact_domain_execution = valid_closeout_payload.get("checks", {}).get("fact_domain_execution", {})
+        executed_fact_domains = fact_domain_execution.get("executed", [])
         failures += expect(
             "task closeout executes each declared core fact domain once",
             result.returncode == 0
             and valid_closeout_payload.get("checks", {}).get("active_task_id", {}).get("source")
             == "current_task_snapshot"
-            and fact_domain_execution.get("unique_command_count") == len(fact_domain_execution.get("executed", []))
+            and fact_domain_execution.get("unique_command_count") == len(executed_fact_domains)
             and fact_domain_execution.get("duplicate_declarations") == [],
             result.stdout,
             result.stderr,
+        )
+        failures += expect(
+            "task closeout does not re-run knowledge-promotion or doc-fact-drift validators",
+            result.returncode == 0
+            and "knowledge_promotion" not in executed_fact_domains
+            and "doc_fact_drift" not in executed_fact_domains,
+            result.stdout,
+            result.stderr,
+        )
+        failures += expect(
+            "task closeout runs the mechanical claim-evidence validator once",
+            result.returncode == 0 and "claim_evidence" in executed_fact_domains,
+            result.stdout,
+            result.stderr,
+        )
+
+        claim_ok = run(
+            [
+                sys.executable,
+                str(scripts / "validate-claim-evidence.py"),
+                "--root",
+                str(tmp_root / "closeout-valid"),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "claim-evidence validator accepts PASS bound to a run manifest",
+            claim_ok.returncode == 0 and '"status": "pass"' in claim_ok.stdout,
+            claim_ok.stdout,
+            claim_ok.stderr,
+        )
+        manual_note_command_evidence_fixture(tmp_root / "claim-evidence-manual-note")
+        claim_bad = run(
+            [
+                sys.executable,
+                str(scripts / "validate-claim-evidence.py"),
+                "--root",
+                str(tmp_root / "claim-evidence-manual-note"),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "claim-evidence validator rejects command PASS disguised as a manual note",
+            claim_bad.returncode != 0 and "manifest.json" in claim_bad.stdout,
+            claim_bad.stdout,
+            claim_bad.stderr,
         )
 
         snapshot_conflict_root = tmp_root / "closeout-shared-snapshot-conflict"

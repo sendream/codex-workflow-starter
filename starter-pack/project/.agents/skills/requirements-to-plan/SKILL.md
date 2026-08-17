@@ -19,7 +19,7 @@ New tasks must not route through this wrapper. When requirements need a decision
 | input_budget | <= 120 tokens |
 | output_contract | redirect to G03 and the core task contract without loading another workflow layer |
 | owner_source | .agents/references/workflow/gate-cards.md#G03_CLARIFICATION |
-| source_digest | sha256:791076105f305283960bf082052862e985fc17d7067f88be4a29013f5cb9ab8c |
+| source_digest | sha256:4ea4059929effe9b3b947bbfc3a9c03d87d702b7d75cc58ac31d7efbdcfde7a5 |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Forbidden Actions

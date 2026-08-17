@@ -25,7 +25,7 @@ Modes:
   --full        Apply the full profile to a temporary project and run its smoke.
   --root-state  Validate this source repo's root task_plan/progress/findings state.
   --source-closeout
-                Validate source task state, knowledge promotion, archive, and strict closeout explicitly.
+                Validate source task state, optional knowledge-promotion ceremony, archive, and strict closeout explicitly.
                 This is intentionally excluded from --all for pre-commit work.
   --keep-tmp    Keep temporary directories for debugging.
 
@@ -264,12 +264,6 @@ run_root_state_checks() {
   run python3 "$SCRIPTS/validate-active-task-migration.py" \
     --root "$ROOT" \
     --require-existing-artifacts \
-    --format json
-  run python3 "$SCRIPTS/validate-knowledge-promotion.py" \
-    --root "$ROOT" \
-    --task-plan "$ROOT/task_plan.md" \
-    --progress "$ROOT/progress.md" \
-    --strict-trigger \
     --format json
 
   if [[ -n "$active_task_id" && -f "$ROOT/.agent-state/runs/$active_task_id/manifest.json" ]]; then

@@ -118,18 +118,20 @@ Optional packages, default off: Role Reviewer (M11), release provenance (M12), G
 
 Continue on this branch. One slice per change. Each slice: fail-first oracle → delete → deterministic suite → no hosted model unless the slice claims token/quality benefit.
 
-Already done on this branch: M03 route wrapper, M21 `project-context` / `planning-with-files` routes, M22 Superpowers lifecycle, M14 post-commit wording, M26 loop governance.
+Already done on this branch: M03 route wrapper, M21 `project-context` / `planning-with-files` / `requirements-to-plan` / `ship-check` routes, M22 Superpowers lifecycle, M14 post-commit wording, M26 loop governance, C02 smoke split, M14 closeout orchestrator tax, M16 promotion-table ceremony, M09 mechanical claim bound.
 
-**Next, in this order:**
+**Executed, in this order:**
 
-| # | Slice | Why this next |
+| # | Slice | Result |
 |---|---|---|
-| 1 | M21 `requirements-to-plan` as wrapper route | Same pattern as R3-S3; keep the *result* (contract fields) in templates, drop the Skill as a required read |
-| 2 | M21 `ship-check` as wrapper route | Ship condition stays in AGENTS.md + evidence; Skill becomes compatibility pointer |
-| 3 | M14 remainder: closeout orchestrator tax | `validate-task-closeout.py` only for high/release explicit closeout; remove coupling that re-implements retired M14/M26 |
-| 4 | C02 smoke split | `verify-workflow-smoke.sh` is 1.8k lines; split package preflight from product oracles so later retirements do not hostage CI |
-| 5 | M16 simplify | Keep known-bad / conventions; retire promotion-table ceremony if it is not used as a recovery path |
-| 6 | M09 constructive | Only after 1–5. Design a **mechanical** claim bound (ledger row ↔ run manifest or explicit incomplete). Then, and only then, allow a new D1 freeze |
+| 1 | M21 `requirements-to-plan` as wrapper route | GO; Skill is a compatibility pointer |
+| 2 | M21 `ship-check` as wrapper route | GO; G17 owns the delivery statement |
+| 3 | C02 smoke split | GO; `--layer package-preflight` and `--layer product-oracles` are independently runnable |
+| 4 | M14 remainder: closeout orchestrator tax | GO; closeout no longer re-runs knowledge-promotion or doc-fact-drift |
+| 5 | M16 simplify | GO; known-bad / conventions stay; promotion table is optional |
+| 6 | M09 constructive | GO as an interlock; `validate-claim-evidence.py` binds command PASS to a run manifest or explicit incomplete |
+
+A new D1 freeze may now be *designed*. It is not authorized until a hosted hidden-oracle study uses the M09 interlock. Do not schedule Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, or replacing the three files.
 
 Do not schedule: Kernel, Policy Compiler, DataBus service, PERO, subagent campaign, GHB thaw, three-host apply, replacing three files.
 

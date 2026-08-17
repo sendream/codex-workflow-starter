@@ -39,7 +39,7 @@ State boundary: no task state, runner authority, or delivery approval.
 - 如果本轮必须重试坏路径，先写明 Intent Declaration：例如验证环境已修复、排除新变量、用户明确要求，或本轮目标就是修环境。
 - release / deploy / 生产交付语境命中已知坏路径且已有稳定替代方案时，默认 hard block；除非用户明确要求验证或修复该坏路径，或稳定替代方案失效。
 - 如果坏路径再次失败，不继续累计盲试；把 evidence 写入 `findings.md` 的 `Errors / Failed Attempts`。
-- 收口时通过 `Knowledge Promotion` 明确 `promote / defer / none`，避免稳定经验只留在三文件或归档里。
+- 稳定经验直接写入 `common-pitfalls.md` / `project-conventions.md`。Knowledge Promotion 表只在本轮真的要 promote 时才填，不作为默认收口仪式。
 ## Environment Debt Gate
 环境债务是已知坏环境暂未统一修复，但已有稳定替代方案可支撑生产开发或发布交付的状态。
 
@@ -96,7 +96,7 @@ commit / push 成功后：
 
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
-- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、typed evidence refs、Source Roots / Repos Touched、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
+- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、typed evidence refs、Source Roots / Repos Touched、reviewer assessment、review authorization 和 Next Action quality。Knowledge Promotion 与 docs fact drift 有独立入口，不由 closeout 再编排一遍。
 - 最终回复前必须有 G21 closeout decision。普通 standard 可用 `task_closeout=focused` 和 focused evidence 摘要；`high` / `release` / `external-system` 或显式 closeout gate 使用 fail-closed bundle。
 - `progress.md#Current Status` 应记录任务自身的 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；该字段只描述任务 handoff / archive 状态，不作为 commit、push 或 upstream 状态的代理。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
