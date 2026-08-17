@@ -84,7 +84,7 @@ resolve_install_contract() {
     INSTALL_CONTRACT="source-assurance"
     return
   fi
-  if [[ "$inspect_status" -eq 2 ]]; then
+  if [[ "$inspect_status" -ne 1 ]]; then
     fail "cannot inspect .agents/evals; refuse to infer install-contract"
     INSTALL_CONTRACT="unknown"
     return
@@ -149,12 +149,16 @@ fail() {
 resolve_install_contract
 ASSURANCE_INSPECT_STATUS=0
 workflow_assurance_eval_inspect "$ROOT" || ASSURANCE_INSPECT_STATUS=$?
-if [[ "$ASSURANCE_INSPECT_STATUS" -eq 2 ]]; then
+if [[ "$ASSURANCE_INSPECT_STATUS" -eq 0 ]]; then
+  if [[ "$INSTALL_CONTRACT" == "installed-base" ]]; then
+    fail "install-contract=installed-base but leftover .agents/evals exists; refuse silent downgrade"
+  fi
+elif [[ "$ASSURANCE_INSPECT_STATUS" -eq 1 ]]; then
+  if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+    fail "install-contract=source-assurance but .agents/evals is missing"
+  fi
+else
   fail "cannot inspect .agents/evals; refuse silent downgrade"
-elif [[ "$INSTALL_CONTRACT" == "source-assurance" && "$ASSURANCE_INSPECT_STATUS" -ne 0 ]]; then
-  fail "install-contract=source-assurance but .agents/evals is missing"
-elif [[ "$INSTALL_CONTRACT" == "installed-base" && "$ASSURANCE_INSPECT_STATUS" -eq 0 ]]; then
-  fail "install-contract=installed-base but leftover .agents/evals exists; refuse silent downgrade"
 fi
 
 require_file() {

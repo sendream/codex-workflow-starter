@@ -17674,6 +17674,64 @@ description: Use when explicitly asked to inspect a path fixture.
                     unreadable_base.stdout + unreadable_smoke.stdout,
                     unreadable_base.stderr + unreadable_smoke.stderr,
                 )
+                apply_listable = tmp_root / "apply-listable-unsearchable-evals"
+                apply_listable.mkdir(parents=True, exist_ok=True)
+                listable = apply_listable / ".agents/evals/locked"
+                listable.mkdir(parents=True)
+                (listable / "case.md").write_text("leftover\n", encoding="utf-8")
+                listable.chmod(0o444)
+                try:
+                    listable_apply = run(
+                        ["bash", str(apply_script), "--project-dir", str(apply_listable)],
+                        ROOT.parent,
+                    )
+                    listable_marker = apply_listable / ".agents/install-contract"
+                    listable_wrote_base = (
+                        listable_marker.is_file()
+                        and "contract=installed-base" in listable_marker.read_text(encoding="utf-8")
+                    )
+                finally:
+                    listable.chmod(0o755)
+                failures += expect(
+                    "apply fails closed when leftover evals are listable but not searchable",
+                    listable_apply.returncode != 0
+                    and "cannot inspect" in (listable_apply.stdout + listable_apply.stderr)
+                    and not listable_wrote_base,
+                    listable_apply.stdout,
+                    listable_apply.stderr,
+                )
+                apply_listable_smoke = tmp_root / "apply-listable-unsearchable-evals-smoke"
+                apply_listable_smoke.mkdir(parents=True, exist_ok=True)
+                listable_base = run(
+                    ["bash", str(apply_script), "--project-dir", str(apply_listable_smoke)],
+                    ROOT.parent,
+                )
+                listable_smoke_dir = apply_listable_smoke / ".agents/evals/locked"
+                listable_smoke_dir.mkdir(parents=True)
+                (listable_smoke_dir / "case.md").write_text("leftover\n", encoding="utf-8")
+                listable_smoke_dir.chmod(0o444)
+                try:
+                    listable_smoke = run(
+                        [
+                            "bash",
+                            str(apply_listable_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
+                            "--layer",
+                            "package-preflight",
+                        ],
+                        apply_listable_smoke,
+                    )
+                finally:
+                    listable_smoke_dir.chmod(0o755)
+                failures += expect(
+                    "package-preflight fails closed when leftover evals are listable but not searchable",
+                    listable_base.returncode == 0
+                    and "contract=installed-base"
+                    in (apply_listable_smoke / ".agents/install-contract").read_text(encoding="utf-8")
+                    and listable_smoke.returncode != 0
+                    and "cannot inspect" in (listable_smoke.stdout + listable_smoke.stderr),
+                    listable_base.stdout + listable_smoke.stdout,
+                    listable_base.stderr + listable_smoke.stderr,
+                )
                 apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
                 apply_no_downgrade.mkdir(parents=True, exist_ok=True)
                 assurance_apply = run(

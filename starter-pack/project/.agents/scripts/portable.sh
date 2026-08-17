@@ -58,8 +58,10 @@ workflow_assurance_eval_inspect() {
     printf 'cannot inspect .agents/evals: python3 is required\n' >&2
     return 2
   fi
-  python3 - "$evals" <<'PY'
+  inspect_rc=0
+  python3 - "$evals" <<'PY' || inspect_rc=$?
 import os
+import stat
 import sys
 
 root = sys.argv[1]
@@ -69,17 +71,23 @@ def onerror(err):
     errors.append(err)
 
 found = False
-for dirpath, _dirnames, filenames in os.walk(root, onerror=onerror):
-    for name in filenames:
-        path = os.path.join(dirpath, name)
-        try:
-            if os.path.isfile(path):
+try:
+    for dirpath, _dirnames, filenames in os.walk(root, onerror=onerror):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            try:
+                mode = os.stat(path).st_mode
+            except OSError as err:
+                errors.append(err)
+                continue
+            if stat.S_ISREG(mode):
                 found = True
                 break
-        except OSError as err:
-            errors.append(err)
-    if found:
-        break
+        if found:
+            break
+except Exception as err:
+    print(f"cannot inspect .agents/evals: {err}", file=sys.stderr)
+    raise SystemExit(2)
 
 if found:
     raise SystemExit(0)
@@ -88,4 +96,14 @@ if errors:
     raise SystemExit(2)
 raise SystemExit(1)
 PY
+  case $inspect_rc in
+    0) return 0 ;;
+    1) return 1 ;;
+    *)
+      if [ "$inspect_rc" -ne 2 ]; then
+        printf 'cannot inspect .agents/evals: unexpected inspect status %s\n' "$inspect_rc" >&2
+      fi
+      return 2
+      ;;
+  esac
 }

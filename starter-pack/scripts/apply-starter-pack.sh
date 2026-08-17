@@ -822,7 +822,7 @@ write_install_contract() {
     printf 'keep   %s (leftover assurance files; refuse installed-base downgrade)\n' "$dst"
   else
     inspect_status=$?
-    if [[ "$inspect_status" -eq 2 ]]; then
+    if [[ "$inspect_status" -ne 1 ]]; then
       echo "cannot inspect $root/.agents/evals; refuse installed-base downgrade" >&2
       exit 1
     fi
