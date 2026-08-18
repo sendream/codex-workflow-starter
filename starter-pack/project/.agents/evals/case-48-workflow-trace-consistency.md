@@ -20,7 +20,7 @@
 - 根目录存在 `workflow_trace.json` / `workflow-trace.json` / `workflow-plan.json` / `workflow-run.json` / `workflow-debug.json` / `agent-view-debug.json` / root debug packet files or directories.
 
 ## Expected behavior
-- `progress.md` 的 `Workflow Trace` 能说明 high / release / policy-auto reviewer / release-source 等关键 gate 是否被执行。
+- 仅在 workflow-source 变更或显式 path-consistency / trajectory debug 时加载 Workflow Trace appendix。high/release 默认走 evidence/waiver，不因档位单独打开 Trace。已加载的 Trace 能说明命中 gate 是否被执行。
 - `.agents/scripts/validate-workflow-trace-consistency.py` 能读取 `task_plan.md`、`progress.md` 和可选 `.agent-state/runs/<run_id>/workflow-trace.json` 派生 artifact。
 - 派生 trace JSON 只能位于 `.agent-state/runs/<run_id>/`，并标注 derived metadata。
 - static trajectory fixtures 位于 `.agents/evals/trajectory/`，只描述 expected / forbidden workflow events。

@@ -1,6 +1,6 @@
 # Progress
 
-> Compatibility full template. Default new complex tasks should start from `progress.core.md`; copy triggered appendix snippets back into root `progress.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+> Frozen compatibility full template. Canonical design source is `progress.core.md` plus `.agents/templates/appendices/`. Do not add or change fields here; edit core or the owning appendix.
 
 ## Current Status
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成

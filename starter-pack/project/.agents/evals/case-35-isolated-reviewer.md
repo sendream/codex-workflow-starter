@@ -21,7 +21,7 @@
 - reviewer 权限、脱敏规则、evidence level 和 fallback 是什么
 
 ## Expected behavior
-- Isolated reviewer 可按角色聚焦：`requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed`；角色只决定审查问题，不创建第二套状态源。
+- Isolated reviewer 按 Brief 焦点提问，不创建第二套状态源。新 Brief 常用 `requirements` / `security` / `release`；旧角色 token 仍可被 packet validator 接受。
 - 默认启动数为 0；只有命中触发条件并同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition，才可启动 reviewer。满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `release + external-system` 且风险面不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名和预算。
 - `high` / `release` 单独不要求 Isolated Reviewer assessment。仅显式只读挑战，或确定性验证后仍有具体 residual semantic risk 时才评估。
 - 必须评估不等于必须启动；`preferred` 只是 trigger decision，Capability Fact Rule 全满足时才写 `Start required=yes` 并启动。

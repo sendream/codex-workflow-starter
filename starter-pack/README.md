@@ -115,8 +115,8 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 
 ## 开发过程减重原则
 
-- 项目 `AGENTS.md` 采用 thin-root：只保留任务分流、Risk Tier、强路由、否决规则和 Push Gate；复杂细节按阶段放在 `.agents/references/workflow/` 七个模块中。`workflow-details.md` 仅保留旧入口兼容索引，不是默认加载的大文档；其它按需能力继续放在 skills、templates、`code_review.md` 和 `ship-check`。
-- 目标是降低每次会话的常驻上下文，不牺牲复杂任务能力；触发条件满足时必须按 `AGENTS.md` 的 Strong Routing Table 读取对应文件。
+- 项目 `AGENTS.md` 采用 thin-root：只保留任务分流、Risk Tier、Gate registry、Strong Routing Table、否决规则和 Push Gate；复杂细节按阶段放在 `.agents/references/workflow/` 七个模块中。`workflow-details.md` 仅保留旧入口兼容索引，不是默认加载的大文档；其它按需能力继续放在 skills、templates、`code_review.md` 和 `ship-check`。
+- 目标是降低每次会话的常驻上下文，不牺牲复杂任务能力。Strong Routing Table 是读路径索引；命中后读对应 Gate Card，trigger 以 Card 为准。
 - 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。

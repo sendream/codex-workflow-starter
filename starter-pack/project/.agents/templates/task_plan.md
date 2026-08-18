@@ -1,6 +1,6 @@
 # Task Plan
 
-> Compatibility full template. Default new complex tasks should start from `task_plan.core.md`; copy triggered appendix snippets back into root `task_plan.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+> Frozen compatibility full template. Canonical design source is `task_plan.core.md` plus `.agents/templates/appendices/`. Do not add or change fields here; edit core or the owning appendix, then copy into this file only if a migrated install still needs the compatibility blob.
 
 ## Task
 一句话说明这次任务要解决什么问题。

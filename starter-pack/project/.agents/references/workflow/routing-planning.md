@@ -31,12 +31,7 @@ Fast / complex orientation is owned directly by `AGENTS.md`; it has no routing G
 - 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理。
 - 无关顺手优化只记录建议，不直接改。
 ## Clarification First
-Clarification Check 是需求不清时的轻量前置动作，不是 high/release 专用 Grill Check。
-
-触发条件：
-- 用户目标、输出形态、非目标、验收标准或使用场景不清。
-- 选项会改变实现路径、权限、数据流、UI/UX、发布范围、外部系统或验证策略。
-- 用户说“做一个 / 优化一下 / 完善一下 / 按你的建议”但缺少边界。
+当 G03 已选择时执行。Trigger 以 Gate Card 为准。这不是 high/release 专用 Grill Check。
 
 执行规则：
 - 仓库、官方来源或当前三文件能查清的事实不要问用户；先查再问。
@@ -49,17 +44,9 @@ Clarification Check 是需求不清时的轻量前置动作，不是 high/releas
 - Answer landing：用户选择或采用的默认项必须进入 `requirement-contract`、`assumptions`、`scope-control`、`negative-constraints`、`behavior-scenarios`、`verification-matrix` 或 `not-needed` 中的一个明确落点；未落地的回答不算已吸收。
 - `high` / `release` 中的关键歧义如果仍未确认，必须进入 Grill Check、waiver 或 blocker，不得静默假设。
 ## Scope Soft Brake
-Scope Soft Brake 是范围扩张时的暂停确认点，不是硬性的文件数量 gate。
+当 G04 已选择时执行。Trigger 以 Gate Card 为准。这是暂停确认点，不是硬性的文件数量 gate。
 
-触发条件：
-- 预计或实际修改超过 10 个源码文件。
-- 预计或实际跨 3 个以上业务模块、服务、package 或 UI route。
-- 实际 diff 超出 `Minimal file set`、`Scope`、`Negative Constraints` 或当前 slice。
-
-不触发或可轻量豁免：
-- 明确的机械模板同步、批量 rename、格式化、生成物清理或 workflow overlay 同步。
-- 只改 docs / tests / fixtures 且不改变业务行为。
-- release packaging 产生的清单 / manifest / evidence artifact，但仍要进 Dirty Worktree Summary。
+机械模板同步、批量 rename、格式化、只改 docs/tests 且无行为变化时，按 Card 的 retire/downgrade 处理，不要把 G04 当成已命中。release packaging 清单仍进 Dirty Worktree Summary。
 
 执行规则：
 - 先写清 `modifiable files / protected files / expected file count / module count / pause trigger`。
@@ -82,12 +69,7 @@ Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压�
 - 每次 rollover 必须有单一可执行 `Next Action`、必要证据 manifest、open waiver / blocker 摘要和禁止动作边界。
 - 旧 slice 的详细日志、长 stdout、reviewer 原始输出和 run artifacts 留在 `.agent-state/runs/<run_id>/`；三文件只保留摘要和路径。
 ## Active Task Migration Check
-Active Task Migration Check 用来处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景。它不是新状态源，也不是所有任务的默认步骤。
-
-触发条件：
-- 刚同步 / 升级 starter-pack、项目 `AGENTS.md`、workflow references、templates、validators、skills、hooks 或 code review / ship-check 规则。
-- 项目根已有 active `task_plan.md`、`findings.md`、`progress.md`，且任务仍在继续。
-- 当前任务是 `complex-task`，尤其是 `high` / `release`，或任务已经从只读分析推进到实现 / 验证 / 收口。
+当 G06 已选择时执行。Trigger 以 Gate Card 为准。它处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景，不是新状态源，也不是所有任务的默认步骤。
 
 检查内容：
 - `task_plan.md` 的当前阶段、Non-goals、Negative Constraints、Phase Change 记录是否仍匹配实际执行阶段。
@@ -107,15 +89,9 @@ Active Task Migration Check 用来处理“业务项目已经同步了新版 wor
 - 迁移不是重写历史流水账；只补当前阶段需要的最小证据链、Phase Change、Final Evidence Ledger 和 assessment。
 - 如果只是同步 workflow 且无 active high/release 任务，记录 `not-needed` 即可，不增加 fast path 成本。
 ## Behavior / Example Contract
-Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
+当 G09 已选择时执行。Trigger 以 Gate Card 为准。这是需求到验证的轻量行为锚点，不是默认 BDD，也不是 high/release 自动税。
 
-触发条件：
-- 复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release`。
-- `standard` 任务只有用户可见、跨层、接口 / 字段契约、兼容性或负向 / 边界不清的行为变化才触发；普通小功能、小 bugfix 用验收项 + focused verification，不默认写场景表。
-- API、数据模型、字段语义、外部系统契约变化时，额外补 `Interface / Domain Contract Delta`。
-
-不触发：
-- 文档 typo、纯格式化、纯注释、无行为变化的低风险重构、明确单文件小修。
+无行为变化的文档、格式化、overlay、packaging 或普通 focused bugfix 不应进入本节；用验收项 + focused verification，或写 `not-needed`。API / 字段 / 权限 / 外部系统契约变化时补 `Interface / Domain Contract Delta`。
 
 执行边界：
 - 默认只在 `task_plan.md` 写 Markdown 表，不生成 Cucumber / Gherkin `.feature` 文件。

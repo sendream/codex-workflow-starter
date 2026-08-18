@@ -8111,6 +8111,93 @@ def main() -> int:
             ],
             tmp_root,
         )
+        workflow_gate_result, workflow_gate = select_context(
+            "tighten G03 gate-card wording and routing-planning execution rules",
+            "--task-class",
+            "workflow",
+            "--risk-tier",
+            "standard",
+        )
+        workflow_gate_ids = {item.get("id") for item in workflow_gate.get("selected_gate_cards", [])}
+        workflow_gate_paths = {
+            item.get("path")
+            for item in workflow_gate.get("must_read", []) + workflow_gate.get("conditional_read", [])
+        }
+        failures += expect(
+            "workflow routing edits do not auto-open tooling or evolution modules",
+            workflow_gate_result.returncode == 0
+            and "G22_EXTERNAL_SKILL" not in workflow_gate_ids
+            and ".agents/references/workflow/evolution-experiments.md" not in workflow_gate_paths
+            and ".agents/references/workflow/routing-planning.md"
+            in {item.get("path") for item in workflow_gate.get("must_read", [])},
+            workflow_gate_result.stdout,
+            workflow_gate_result.stderr,
+        )
+        packaging_result, packaging = select_context(
+            "release source change with a deployable artifact",
+            "--task-class",
+            "release",
+            "--risk-tier",
+            "release",
+            "--impact-scope",
+            "external-system",
+        )
+        packaging_ids = {item.get("id") for item in packaging.get("selected_gate_cards", [])}
+        failures += expect(
+            "release packaging does not select a behavior contract",
+            packaging_result.returncode == 0
+            and "G09_BEHAVIOR_CONTRACT" not in packaging_ids
+            and "G10_TEST_EVIDENCE" in packaging_ids
+            and "G18_RELEASE_SOURCE" in packaging_ids,
+            packaging_result.stdout,
+            packaging_result.stderr,
+        )
+        permission_result, permission = select_context(
+            "add export permission denial for non-admin users",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+        )
+        permission_ids = {item.get("id") for item in permission.get("selected_gate_cards", [])}
+        failures += expect(
+            "observable permission behavior selects the behavior contract",
+            permission_result.returncode == 0 and "G09_BEHAVIOR_CONTRACT" in permission_ids,
+            permission_result.stdout,
+            permission_result.stderr,
+        )
+        external_skill_result, external_skill = select_context(
+            "evaluate an external MCP connector for repo writes",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+        )
+        external_skill_ids = {item.get("id") for item in external_skill.get("selected_gate_cards", [])}
+        hook_result, hook = select_context(
+            "narrow hooks.json PreToolUse command matcher",
+            "--task-class",
+            "workflow",
+            "--risk-tier",
+            "standard",
+        )
+        hook_ids = {item.get("id") for item in hook.get("selected_gate_cards", [])}
+        hook_paths = {
+            item.get("path")
+            for item in hook.get("must_read", []) + hook.get("conditional_read", [])
+        }
+        failures += expect(
+            "external skill intake selects G22 and internal hook edits do not",
+            external_skill_result.returncode == 0
+            and "G22_EXTERNAL_SKILL" in external_skill_ids
+            and hook_result.returncode == 0
+            and "G22_EXTERNAL_SKILL" not in hook_ids
+            and ".agents/references/workflow/tooling-safety.md" in hook_paths
+            and ".agents/references/workflow/evolution-experiments.md" not in hook_paths,
+            external_skill_result.stdout + hook_result.stdout,
+            external_skill_result.stderr + hook_result.stderr,
+        )
+
         failures += expect(
             "context selector text format reports initial and forecast estimates independently",
             text_budget_result.returncode == 0

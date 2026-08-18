@@ -38,7 +38,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 
 | trigger | appendix |
 |---|---|
-| high/release, workflow-source change, or path-consistency debug | `progress.workflow-trace-appendix.md` |
+| workflow-source change, or explicit path-consistency / trajectory debug | `progress.workflow-trace-appendix.md` |
 | high/release evidence, strict closeout, command PASS evidence | `progress.evidence-waiver-appendix.md` |
 | release artifact / external-system deploy package | `progress.release-appendix.md` |
 | Role Reviewer assessment / policy-auto reviewer | `progress.reviewer-appendix.md` |

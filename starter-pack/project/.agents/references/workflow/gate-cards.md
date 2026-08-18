@@ -52,7 +52,7 @@ Detail: `routing-planning.md`.
 
 | field | value |
 |---|---|
-| trigger | scope exceeds the minimal file set, crosses modules, or a local fix repeatedly broadens |
+| trigger | scope exceeds the minimal file set, about 10 source files, 3+ modules, or a local fix repeatedly broadens |
 | independent_failure_mode | unbounded refactor hides acceptance and verification risk |
 | required_inputs | original goal, proposed extra files, reason, verification and rollback impact |
 | evidence | Scope Control / plan update or explicit user-approved wider scope |
@@ -82,7 +82,7 @@ Detail: `routing-planning.md`; parser implementation: `current_task_snapshot.py`
 
 | field | value |
 |---|---|
-| trigger | high/release, field/API/permission/compatibility contract, import/export, cross-layer behavior, or unclear negative boundary |
+| trigger | an observable behavior change, and either high/release or a field/API/permission/compatibility/cross-layer/negative-boundary contract |
 | independent_failure_mode | happy-path implementation misses observable behavior or risk case |
 | required_inputs | Requirement Contract, observable outcomes, major negative or boundary case |
 | evidence | Behavior Scenarios / Example Table linked to Verification Matrix; explicit not-needed is allowed |
@@ -217,7 +217,7 @@ Detail: `lifecycle-recovery.md` and validator map.
 
 | field | value |
 |---|---|
-| trigger | external skill, plugin, connector, MCP, or tool capability is proposed |
+| trigger | external skill, plugin, connector, or MCP capability is proposed; not an internal hook, validator, or command edit |
 | independent_failure_mode | catalog text silently enables permissions, network, writes, or a second workflow |
 | required_inputs | capability card, trust/provenance, scope, limits, approval, isolation and rollback |
 | evidence | validated capability card and explicit task-level authorization |

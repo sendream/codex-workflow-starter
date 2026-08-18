@@ -102,6 +102,148 @@ def has_release_signal(prompt: str) -> bool:
     return "release" in selection_contract.signal_values(signals, kind="risk") and not is_doc_only_prompt(prompt)
 
 
+def workflow_domain(prompt: str, explicit_paths: list[str] | None = None) -> str:
+    """Classify a workflow-maintenance task by changed domain, not by task class."""
+
+    blob = " ".join([prompt, *(explicit_paths or [])])
+    if contains_any(
+        blob,
+        (
+            "evolution",
+            "evals",
+            "harness-experiment",
+            "held-out",
+            "workflow value",
+            "workflow-value",
+            "stale-assumption",
+            "进化",
+        ),
+    ):
+        return "evolution"
+    if has_external_skill_intake_signal(blob):
+        return "external-skill"
+    if contains_any(
+        blob,
+        (
+            "hooks.json",
+            "hook-preset",
+            "workflow.manifest",
+            "apply-starter-pack",
+            "profile",
+            "merge-hooks",
+        ),
+    ):
+        return "tooling"
+    if contains_any(blob, ("archive", "closeout", "overlay", "lifecycle", "归档", "收口")):
+        return "lifecycle"
+    if contains_any(
+        blob,
+        (
+            "evidence",
+            "validator",
+            "waiver",
+            "claim-evidence",
+            "verification",
+            "traceability",
+            "证据",
+        ),
+    ):
+        return "verification"
+    return "routing"
+
+
+def has_negated_behavior_language(prompt: str) -> bool:
+    return contains_any(
+        prompt,
+        (
+            "without behavior",
+            "no behavior",
+            "not a behavior",
+            "无行为",
+            "不改行为",
+            "没有行为",
+            "不改变行为",
+        ),
+    )
+
+
+def has_behavior_contract_signal(prompt: str) -> bool:
+    strong = contains_any(
+        prompt,
+        (
+            "api",
+            "field contract",
+            "permission",
+            "compatibility",
+            "negative-boundary",
+            "字段",
+            "契约",
+            "权限",
+            "认证",
+            "导入",
+            "导出",
+            "跨层",
+            "负向",
+            "边界场景",
+        ),
+    )
+    if strong:
+        return True
+    if has_negated_behavior_language(prompt):
+        return False
+    return contains_any(
+        prompt,
+        (
+            "behavior contract",
+            "observable behavior",
+            "behavior scenario",
+            "行为合同",
+            "可观察行为",
+        ),
+    )
+
+
+def is_non_behavior_change(prompt: str, task_class: str, domain: str) -> bool:
+    if has_behavior_contract_signal(prompt):
+        return False
+    if is_doc_only_prompt(prompt) or has_negated_behavior_language(prompt):
+        return True
+    if contains_any(
+        prompt,
+        (
+            "overlay",
+            "packaging",
+            "install-contract",
+            "交付包",
+            "发布包",
+            "hooks.json",
+            "deployable artifact",
+            "release source",
+            "部署包",
+        ),
+    ):
+        return True
+    return task_class == "workflow" and domain in {"routing", "tooling", "lifecycle", "evolution"}
+
+
+def has_external_skill_intake_signal(prompt: str) -> bool:
+    if contains_any(
+        prompt,
+        (
+            "external skill",
+            "external-skill",
+            "mcp",
+            "connector",
+            "外部 skill",
+            "外部插件",
+            "外部工具",
+            "install skill",
+        ),
+    ):
+        return True
+    return contains_any(prompt, ("plugin", "插件")) and contains_any(prompt, ("external", "外部"))
+
+
 def infer_task_class(prompt: str, explicit: str | None) -> str:
     value = normalize(explicit)
     if value in {"fast", "complex", "review", "release", "workflow"}:
@@ -274,6 +416,8 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
 
     add_unique(must_read, "AGENTS.md", "top-level project workflow routing and hard boundaries")
 
+    explicit_paths = [path.strip() for path in args.explicit_path if path.strip()]
+    domain = workflow_domain(prompt, explicit_paths) if task_class == "workflow" else ""
     complex_like = task_class in {"complex", "release", "workflow"} or risk_tier in {"high", "release"} or impact_scope in {"cross-package", "external-system"}
     review_like = task_class == "review"
     release_like = task_class == "release" or risk_tier == "release" or impact_scope == "external-system"
@@ -281,7 +425,22 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if complex_like:
         primary_module = ".agents/references/workflow/routing-planning.md"
         primary_reason = "complex-task routing, clarification, scope, and planning contract"
-        if phase in {"validation", "verification", "test", "testing"}:
+        if task_class == "workflow":
+            if domain == "verification" or phase in {"validation", "verification", "test", "testing"}:
+                primary_module = ".agents/references/workflow/verification-evidence.md"
+                primary_reason = "workflow verification or evidence-contract change"
+            elif domain == "lifecycle" or phase in {"closeout", "delivery", "handoff"}:
+                primary_module = ".agents/references/workflow/lifecycle-recovery.md"
+                primary_reason = "workflow lifecycle, archive, or overlay change"
+            elif domain in {"tooling", "external-skill"}:
+                primary_module = ".agents/references/workflow/tooling-safety.md"
+                primary_reason = "workflow hook, profile, or installer change"
+            elif domain == "evolution":
+                primary_module = ".agents/references/workflow/evolution-experiments.md"
+                primary_reason = "workflow eval or evolution-mechanism change"
+            else:
+                primary_reason = "workflow routing, gate, or template change"
+        elif phase in {"validation", "verification", "test", "testing"}:
             primary_module = ".agents/references/workflow/verification-evidence.md"
             primary_reason = "current validation phase evidence and verification contract"
         elif phase in {"review", "audit"}:
@@ -339,8 +498,20 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     if risk_tier in {"high", "release"} or impact_scope == "external-system":
-        add_gate_card(selected_gate_cards, "G09_BEHAVIOR_CONTRACT", "high-risk or external behavior needs an explicit observable boundary")
         add_gate_card(selected_gate_cards, "G10_TEST_EVIDENCE", "high-risk or external route requires evidence or a typed waiver")
+    if (
+        not is_non_behavior_change(prompt, task_class, domain)
+        and (
+            has_behavior_contract_signal(prompt)
+            or risk_tier in {"high", "release"}
+            or impact_scope == "external-system"
+        )
+    ):
+        add_gate_card(
+            selected_gate_cards,
+            "G09_BEHAVIOR_CONTRACT",
+            "observable behavior change needs a scenario or explicit not-needed",
+        )
 
     if release_like and contains_any(prompt, ("artifact", "产物", "deployable", "部署包", "交付包", "container", "镜像", "jar", "dist")):
         add_gate_card(selected_gate_cards, "G18_RELEASE_SOURCE", "deployable artifact requires source provenance")
@@ -383,58 +554,53 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/tooling-map.md", "structural index read-only query class and tool boundaries")
         add_unique(conditional_read, ".agents/references/workflow/tooling-safety.md", "Structural Index Decision and stale/source-confirmation rules")
 
-    tooling_route = task_class != "fast" and (
-        task_class == "workflow"
+    internal_tooling_safety = task_class != "fast" and (
+        domain in {"tooling", "external-skill"}
         or contains_any(
             prompt,
             (
-                "tool",
-                "skill",
-                "hook",
-                "插件",
-                "工具",
-                "权限",
-                "命令",
                 "node_modules",
                 "patch-package",
                 "dom adapter",
                 "browser patch",
                 "浏览器补丁",
-                "组件 adapter",
+                "hooks.json",
+                "apply-starter-pack",
+                "workflow.manifest",
             ),
         )
     )
-    if tooling_route:
-        add_gate_card(selected_gate_cards, "G22_EXTERNAL_SKILL", "tool, skill, hook, or connector candidate needs capability intake")
-        add_unique(conditional_read, ".agents/references/workflow/tooling-safety.md", "tool, skill, hook, command, and structural-index safety contracts")
+    if internal_tooling_safety:
+        add_unique(
+            conditional_read,
+            ".agents/references/workflow/tooling-safety.md",
+            "internal hook, installer, or repo-local tool safety; not External Skill intake",
+        )
+        route_required.append(".agents/references/workflow/tooling-safety.md")
+    if has_external_skill_intake_signal(prompt) or domain == "external-skill":
+        add_gate_card(selected_gate_cards, "G22_EXTERNAL_SKILL", "external skill, plugin, connector, or MCP candidate")
+        add_unique(conditional_read, ".agents/references/workflow/tooling-safety.md", "external capability intake and authorization boundary")
         route_required.append(".agents/references/workflow/tooling-safety.md")
 
-    evolution_route = task_class != "fast" and (
-        task_class == "workflow"
-        or contains_any(
+    if domain == "evolution" or (
+        task_class != "fast"
+        and contains_any(
             prompt,
             (
                 "进化",
                 "evolution",
-                "candidate",
-                "试点",
-                "pilot",
-                "收益",
-                "负收益",
+                "harness-experiment",
                 "workflow value",
                 "workflow effect",
                 "workflow 效果",
                 "真实项目 workflow",
                 "task_epoch",
-                "legacy migration current",
             ),
         )
-    )
-    if evolution_route:
+    ):
         add_unique(conditional_read, ".agents/references/workflow/evolution-experiments.md", "workflow value, experiment, stale-assumption, and promotion boundaries")
         route_required.append(".agents/references/workflow/evolution-experiments.md")
 
-    explicit_paths = [path.strip() for path in args.explicit_path if path.strip()]
     for path in explicit_paths:
         add_unique(must_read, path, "explicitly supplied by user/task")
 

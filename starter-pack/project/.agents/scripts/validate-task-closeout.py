@@ -20,6 +20,12 @@ import workflow_routing as wr
 SCRIPT_DIR = Path(__file__).resolve().parent
 CHILD_VALIDATOR_TIMEOUT_SECONDS = 120
 
+# Core closeout owns identity/lifecycle, acceptance/evidence, referenced run
+# manifests, and archive/handoff. Optional packages (role-review packet,
+# campaign, skill curator, workflow-value) run only when the three files
+# already reference them; they are not default closeout schema. Do not add
+# new optional-package parsers here.
+
 RUN_ID_PATTERNS = (
     re.compile(r"(?:Run ID|run_id)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 )

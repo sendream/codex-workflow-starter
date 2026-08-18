@@ -1,6 +1,6 @@
 # Findings
 
-> Compatibility full template. Default new complex tasks should start from `findings.core.md`; copy triggered appendix snippets back into root `findings.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+> Frozen compatibility full template. Canonical design source is `findings.core.md` plus `.agents/templates/appendices/`. Do not add or change fields here; edit core or the owning appendix.
 
 ## Context
 - 项目/模块：待填写

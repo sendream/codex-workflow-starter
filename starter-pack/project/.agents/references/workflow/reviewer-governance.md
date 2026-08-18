@@ -39,12 +39,12 @@ Capability Fact Rule：
 
 Role-aware policy：
 - `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
-- 可选角色：`requirements`、`plan-consistency`、`architecture`、`qa`、`security`、`release`、`knowledge`、`docs-api`、`mixed`。
-- 默认启动数为 0；满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `Risk Tier=release + Impact Scope=external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- Brief 的 `role` 只是挑战焦点，不是编队编制。新 Brief 常用值：`requirements`、`security`、`release`；其它焦点写进 Brief 正文。packet validator 仍接受旧角色 token，避免已有 packet 因缩表失败。
+- 默认启动数为 0；满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 G16 已路由且 `Risk Tier=release + Impact Scope=external-system`、风险面明显不同，才允许 2 个不同焦点 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
 - reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
 
 Policy-Auto Read-Only Reviewer：
-- `Policy-Auto Reviewer` 是由本 `AGENTS.md` / workflow 预授权的内部只读 reviewer；适用于 `high / release / external-system` 且主 Codex 判断独立审查能降低风险时。
+- `Policy-Auto Reviewer` 是内部只读 reviewer 的 start authority，不是档位税。G16 已路由且 Capability Fact Rule 满足时，内部 Codex 只读 reviewer 可用 `policy-auto`，不必每次再问用户。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
 - `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
@@ -56,11 +56,11 @@ Role Trigger Matrix：
 | 场景 | 策略 |
 |---|---|
 | fast path / low | 不启动子 agent；只允许 `micro-local-check`，除非用户明确要求只读 reviewer 且 start authority / runtime policy 允许 |
-| standard 普通改动 | 默认不启动；需求易误解、字段契约、跨层行为时可评估 1 个 `requirements` 或 `qa` reviewer |
-| high | 默认不记录 assessment、不启动；仅显式只读挑战或验证后仍有具体 residual semantic risk 时评估 |
-| high + auth / DB / data flow / core behavior | 倾向评估 `security` / `architecture` / `qa` 其中 1 个 |
-| release | 默认不记录 assessment；交付/ship 仍走 G17。仅显式 reviewer 请求或 residual semantic risk 时评估 |
-| Risk Tier=release + Impact Scope=external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；内部只读 reviewer 走 `policy-auto`，packet 合规且工具可用时启动 1-2 个不同视角 reviewer |
+| standard 普通改动 | 默认不启动；仅 G16 信号时可评估 1 个 `requirements` 或 `security` reviewer |
+| high | 默认不记录 assessment、不启动；仅 G16 信号（显式只读挑战或验后仍有具体 residual semantic risk）时评估 |
+| high + auth / DB / data flow / core behavior | 这些风险面可以写进 residual semantic risk；它们单独不打开 G16 |
+| release | 默认不记录 assessment；交付/ship 仍走 G17。仅 G16 信号时评估 |
+| Risk Tier=release + Impact Scope=external-system + deploy/auth/DB/dirty/waiver/长会话 | 可把具体残余风险写入三文件，从而产生 G16 信号；不因档位本身标 preferred 或 policy-auto 启动 |
 | 批量独立文件 / package / incident 审计 | 可用只读 batch reviewer；写入 worker 默认禁用 |
 | implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
@@ -68,8 +68,8 @@ Required assessment：
 - `Risk Tier` 为 `high` / `release` 或 `Impact Scope=external-system` **不再**仅因风险档就必须评估或填写 Isolated Reviewer。
 - 仅在用户明确要求只读挑战，或确定性验证之后仍记录了具体 residual semantic risk 时，才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。
 - 命中上述触发且有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
-- `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
-- 命中触发条件后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / DB / deploy / waiver / 长会话时，若确定性验证后仍有具体残余语义风险，按 G16 评估；档位本身不是启动令。
+- G16 已路由后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 还不够；只有 Capability Fact Rule 全部满足时，`Start required=yes`。若 pre-start 能力事实缺失，写 `Start required=no` 和 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed` 等）、具体原因和 fallback；用户明确拒绝或撤销 reviewer 启动时写 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和拒绝证据。`packet-invalid / brief-invalid / validator-failed` 必须有 packet validator 证据，`tool-unavailable / runtime-policy-blocked / explicit-delegation-required` 可在 packet 创建前记录。若已启动但超时 / 中断 / incomplete / 预算耗尽，写 `Start required=yes` 和 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start result。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
