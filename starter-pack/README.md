@@ -81,10 +81,10 @@ starter-pack/
 6. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
 7. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
 8. 首轮只手工跑通：
-   - direct project orientation (`context-select.py` + targeted project/source reads)
-   - `requirements-to-plan`
-   - direct three-file maintenance from the active snapshot and core templates
-   - `ship-check`
+   - direct project orientation（`context-select.py` + targeted project/source reads）
+   - 需求转计划：走 G03 + core `task_plan` 合同字段；不要经 `requirements-to-plan` 包装层
+   - 直接用 active snapshot 和 core templates 维护三文件
+   - 交付判断：走 G17（可以 / 有条件 / 不能）；不要经 `ship-check` 包装层
 9. 只有流程稳定后，再考虑：
    - 真实 hooks 接入
    - smoke cases 自动化
@@ -563,9 +563,9 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 
 1. 让 Codex 在真实项目里读取项目根 `AGENTS.md`
 2. 用 `context-select.py` 加 targeted README / reference / source search 做一次陌生模块定向
-3. 用一条真实需求手工触发一次 `requirements-to-plan`
+3. 用一条真实需求走一次 G03 + core `task_plan` 合同字段，不要触发 `requirements-to-plan` 包装层
 4. 确认三文件模板能正常承载计划和 handoff
-5. 用一条接近完成的任务手工触发一次 `ship-check`
+5. 用一条接近完成的任务走一次 G17 交付判断，不要触发 `ship-check` 包装层
 6. 抽样确认 README onboarding、Knowledge Promotion、Known-Bad Path Guard、Changed Files Manifest 和 Architecture Impact 都是条件触发，不会拖慢 fast path
 7. 运行模板自检：
 
@@ -636,7 +636,7 @@ Structural Index Decision 使用以下模式：
 ## 不要一开始就做的事
 
 - 不要默认启用 Structural Index / Graphify / CodeGraph
-- 不要把 `requirements-to-plan` 和 `ship-check` 改成隐式触发
+- 不要把 `requirements-to-plan` / `ship-check` 兼容包装层重新做成默认路由或隐式触发
 - 不要让 hooks 自动接入多个来源
 - 不要用 hooks 自动改写 WSL / Windows 路径；稳定路径应写进 references 并由 agent 显式选择
 - 不要直接覆盖已有 `.codex/hooks.json`；需要 full hooks 时优先使用 `--merge-hooks`
