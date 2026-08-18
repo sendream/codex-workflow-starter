@@ -8299,6 +8299,19 @@ def main() -> int:
             eval_only_result.stdout,
             eval_only_result.stderr,
         )
+        trace_appendix_text = (ROOT / ".agents/templates/appendices/progress.workflow-trace-appendix.md").read_text(
+            encoding="utf-8"
+        )
+        progress_core_text = (ROOT / ".agents/templates/progress.core.md").read_text(encoding="utf-8")
+        failures += expect(
+            "workflow trace appendix applicability matches progress.core and is not a high/release tax",
+            "high/release" not in trace_appendix_text
+            and "workflow-source change" in trace_appendix_text
+            and "explicit path-consistency / trajectory debug" in trace_appendix_text
+            and "| workflow-source change, or explicit path-consistency / trajectory debug | `progress.workflow-trace-appendix.md` |"
+            in progress_core_text,
+            trace_appendix_text,
+        )
 
         failures += expect(
             "context selector text format reports initial and forecast estimates independently",

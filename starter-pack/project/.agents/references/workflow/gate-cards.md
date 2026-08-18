@@ -14,7 +14,8 @@ Read exactly the card selected by the project route. Do not load this file whole
 | code-review tier and findings | G19_CODE_REVIEW | select the review tier | start a role reviewer or authorize changes |
 | test evidence and verification waiver | G10_TEST_EVIDENCE | request evidence or a typed waiver | convert an unverified claim into PASS |
 | task closeout | G21_TASK_CLOSEOUT | require the named closeout validator when triggered | become a general runner, second ledger, or Workflow Trace owner |
-| workflow trace / path-consistency debug | `progress.workflow-trace-appendix.md` and `validate-workflow-trace-consistency.py` | copy the appendix or run the validator when a workflow-source change or explicit trajectory debug is triggered | treat Trace as G21 closeout, a high/release tax, or a second state source |
+| workflow trace applicability | `progress.core.md#Appendix Triggers` | copy the matching appendix when that row fires | treat high/release, G21, or the validator as the applicability owner |
+| workflow trace schema | `progress.workflow-trace-appendix.md` | fill the copied section; run `validate-workflow-trace-consistency.py` only as enforcement | treat the validator as the rule owner or make Trace a second state source |
 | external skill/tool intake | G22_EXTERNAL_SKILL | classify a candidate and require explicit approval | install, enable, globalize, or grant permissions |
 
 Precedence is fixed: user authorization → nearest project `AGENTS.md` route → this card → linked workflow detail → deterministic validator. Global `AGENTS.md` supplies only cross-project safety rules and never project facts.
