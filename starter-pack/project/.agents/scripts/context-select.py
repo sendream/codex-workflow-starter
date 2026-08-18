@@ -72,10 +72,6 @@ def is_doc_only_prompt(prompt: str) -> bool:
             "typo",
             "错别字",
             "拼写",
-            "copy",
-            "label",
-            "标题",
-            "描述",
         ),
     ) and not contains_any(
         prompt,
@@ -177,13 +173,13 @@ def has_negated_behavior_language(prompt: str) -> bool:
     return contains_any(
         prompt,
         (
-            "without behavior",
-            "no behavior",
-            "not a behavior",
-            "无行为",
+            "no behavior change",
+            "without behavior change",
+            "without changing behavior",
+            "does not change behavior",
             "不改行为",
-            "没有行为",
             "不改变行为",
+            "无行为变化",
         ),
     )
 
@@ -259,14 +255,6 @@ def behavior_contract_state(prompt: str, task_class: str = "", domain: str = "")
     if task_class == "workflow" and domain in {"routing", "tooling", "lifecycle", "evolution"}:
         return "no"
     return "unknown"
-
-
-def has_behavior_contract_signal(prompt: str) -> bool:
-    return behavior_contract_state(prompt) == "yes"
-
-
-def is_non_behavior_change(prompt: str, task_class: str, domain: str) -> bool:
-    return behavior_contract_state(prompt, task_class, domain) == "no"
 
 
 def has_external_skill_intake_signal(prompt: str) -> bool:

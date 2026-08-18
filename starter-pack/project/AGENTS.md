@@ -64,7 +64,7 @@ Optional，默认不读、不启动；high/release 单独不选中：
 | 项目边界、长期知识、环境债务、WSL / Windows、构建、测试、部署、SSH、浏览器或重复失败 | `context-select.py` → `context-memory.md` → `project-conventions.md` / `common-pitfalls.md` → targeted source/test search |
 | code review / commit / push | G19 的 `code_review.md`；G20 的 overlay validator |
 | ship / release decision | G17：对照合同给出可以 / 有条件 / 不能；G18 触发时补 release-source evidence |
-| 内部 hook / validator / command | `tooling-safety.md`；不要因此打开 G22 |
+| 内部 hook / installer / repo-local tooling patch / command guard | `tooling-safety.md`；不要因此打开 G22。普通 evidence validator 走 verification |
 | 外部 skill / plugin / connector / MCP | G22 和 `tooling-safety.md`；外部仓库只作为候选 catalog |
 | 显式 Structural Index / 只读 reviewer | 才读 G14 / G16 |
 

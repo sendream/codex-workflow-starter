@@ -8263,6 +8263,42 @@ def main() -> int:
             routing_with_eval_result.stdout,
             routing_with_eval_result.stderr,
         )
+        unknown_high_result, unknown_high = select_context(
+            "permission wording only, no behavior change",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "high",
+        )
+        unknown_high_ids = {item.get("id") for item in unknown_high.get("selected_gate_cards", [])}
+        failures += expect(
+            "unknown behavior intent with high risk conservatively selects the behavior contract",
+            unknown_high_result.returncode == 0 and "G09_BEHAVIOR_CONTRACT" in unknown_high_ids,
+            unknown_high_result.stdout,
+            unknown_high_result.stderr,
+        )
+        eval_only_result, eval_only = select_context(
+            "add selector regression coverage",
+            "--task-class",
+            "workflow",
+            "--risk-tier",
+            "standard",
+            "--explicit-path",
+            ".agents/evals/behavior/run_behavior_evals.py",
+        )
+        eval_only_must = {item.get("path") for item in eval_only.get("must_read", [])}
+        eval_only_paths = {
+            item.get("path")
+            for item in eval_only.get("must_read", []) + eval_only.get("conditional_read", [])
+        }
+        failures += expect(
+            "eval-only explicit paths route to verification rather than evolution",
+            eval_only_result.returncode == 0
+            and ".agents/references/workflow/verification-evidence.md" in eval_only_must
+            and ".agents/references/workflow/evolution-experiments.md" not in eval_only_paths,
+            eval_only_result.stdout,
+            eval_only_result.stderr,
+        )
 
         failures += expect(
             "context selector text format reports initial and forecast estimates independently",
