@@ -102,23 +102,42 @@ def has_release_signal(prompt: str) -> bool:
     return "release" in selection_contract.signal_values(signals, kind="risk") and not is_doc_only_prompt(prompt)
 
 
+EVOLUTION_DOMAIN_SIGNALS = (
+    "evolution",
+    "harness-experiment",
+    "held-out",
+    "workflow value",
+    "workflow-value",
+    "stale-assumption",
+    "进化",
+)
+
+
+def is_eval_or_test_path(path: str) -> bool:
+    """Behavior/oracle tests are verification assets, not evolution by themselves."""
+
+    lowered = path.replace("\\", "/").lower()
+    name = lowered.rsplit("/", 1)[-1]
+    return (
+        "/evals/" in f"/{lowered}"
+        or lowered.startswith("evals/")
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name in {"run_behavior_evals.py", "run_harness_modularization_evals.py"}
+    )
+
+
+def domain_evidence_blob(prompt: str, explicit_paths: list[str] | None = None) -> str:
+    production_paths = [path for path in (explicit_paths or []) if not is_eval_or_test_path(path)]
+    return " ".join([prompt, *production_paths])
+
+
 def workflow_domain(prompt: str, explicit_paths: list[str] | None = None) -> str:
     """Classify a workflow-maintenance task by changed domain, not by task class."""
 
-    blob = " ".join([prompt, *(explicit_paths or [])])
-    if contains_any(
-        blob,
-        (
-            "evolution",
-            "evals",
-            "harness-experiment",
-            "held-out",
-            "workflow value",
-            "workflow-value",
-            "stale-assumption",
-            "进化",
-        ),
-    ):
+    paths = explicit_paths or []
+    blob = domain_evidence_blob(prompt, paths)
+    if contains_any(blob, EVOLUTION_DOMAIN_SIGNALS):
         return "evolution"
     if has_external_skill_intake_signal(blob):
         return "external-skill"
@@ -149,6 +168,8 @@ def workflow_domain(prompt: str, explicit_paths: list[str] | None = None) -> str
         ),
     ):
         return "verification"
+    if paths and all(is_eval_or_test_path(path) for path in paths):
+        return "verification"
     return "routing"
 
 
@@ -167,8 +188,8 @@ def has_negated_behavior_language(prompt: str) -> bool:
     )
 
 
-def has_behavior_contract_signal(prompt: str) -> bool:
-    strong = contains_any(
+def has_strong_contract_signal(prompt: str) -> bool:
+    return contains_any(
         prompt,
         (
             "api",
@@ -187,10 +208,9 @@ def has_behavior_contract_signal(prompt: str) -> bool:
             "边界场景",
         ),
     )
-    if strong:
-        return True
-    if has_negated_behavior_language(prompt):
-        return False
+
+
+def has_weak_behavior_signal(prompt: str) -> bool:
     return contains_any(
         prompt,
         (
@@ -203,12 +223,8 @@ def has_behavior_contract_signal(prompt: str) -> bool:
     )
 
 
-def is_non_behavior_change(prompt: str, task_class: str, domain: str) -> bool:
-    if has_behavior_contract_signal(prompt):
-        return False
-    if is_doc_only_prompt(prompt) or has_negated_behavior_language(prompt):
-        return True
-    if contains_any(
+def has_packaging_or_overlay_signal(prompt: str) -> bool:
+    return contains_any(
         prompt,
         (
             "overlay",
@@ -221,9 +237,36 @@ def is_non_behavior_change(prompt: str, task_class: str, domain: str) -> bool:
             "release source",
             "部署包",
         ),
-    ):
-        return True
-    return task_class == "workflow" and domain in {"routing", "tooling", "lifecycle", "evolution"}
+    )
+
+
+def behavior_contract_state(prompt: str, task_class: str = "", domain: str = "") -> str:
+    """Return yes / no / unknown. Unknown lets high/release keep a conservative G09."""
+
+    negated = has_negated_behavior_language(prompt)
+    strong = has_strong_contract_signal(prompt)
+    weak = has_weak_behavior_signal(prompt)
+    if is_doc_only_prompt(prompt):
+        return "no"
+    if negated and (strong or weak):
+        return "unknown"
+    if negated:
+        return "no"
+    if strong or weak:
+        return "yes"
+    if has_packaging_or_overlay_signal(prompt):
+        return "no"
+    if task_class == "workflow" and domain in {"routing", "tooling", "lifecycle", "evolution"}:
+        return "no"
+    return "unknown"
+
+
+def has_behavior_contract_signal(prompt: str) -> bool:
+    return behavior_contract_state(prompt) == "yes"
+
+
+def is_non_behavior_change(prompt: str, task_class: str, domain: str) -> bool:
+    return behavior_contract_state(prompt, task_class, domain) == "no"
 
 
 def has_external_skill_intake_signal(prompt: str) -> bool:
@@ -499,13 +542,10 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
 
     if risk_tier in {"high", "release"} or impact_scope == "external-system":
         add_gate_card(selected_gate_cards, "G10_TEST_EVIDENCE", "high-risk or external route requires evidence or a typed waiver")
-    if (
-        not is_non_behavior_change(prompt, task_class, domain)
-        and (
-            has_behavior_contract_signal(prompt)
-            or risk_tier in {"high", "release"}
-            or impact_scope == "external-system"
-        )
+    contract_state = behavior_contract_state(prompt, task_class, domain)
+    if contract_state == "yes" or (
+        contract_state == "unknown"
+        and (risk_tier in {"high", "release"} or impact_scope == "external-system")
     ):
         add_gate_card(
             selected_gate_cards,

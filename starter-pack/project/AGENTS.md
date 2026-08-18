@@ -19,7 +19,7 @@ Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史�
 
 Gate Cards：`.agents/references/workflow/gate-cards.md`。只读命中的卡。优先级：用户授权 → 本文件粗路由 → Gate Card（唯一拥有 trigger）→ 链接细则 → 确定性验证器。
 
-| Gate | 一句话 trigger |
+| Gate | 粗路由信号 |
 |---|---|
 | G00_REVIEW_AUTH | review/audit 或 finding 可能转为实现 |
 | G03_CLARIFICATION | 会改变实现选择的目标、验收、权限或范围歧义 |
@@ -36,7 +36,7 @@ Gate Cards：`.agents/references/workflow/gate-cards.md`。只读命中的卡。
 
 Optional，默认不读、不启动；high/release 单独不选中：
 
-| Gate | 一句话 trigger |
+| Gate | 粗路由信号 |
 |---|---|
 | G14_STRUCTURAL_INDEX | 显式图谱/索引请求或跨模块结构分析 |
 | G16_ROLE_REVIEWER | 明确要求只读挑战，或确定性验证后仍记录具体 residual semantic risk |

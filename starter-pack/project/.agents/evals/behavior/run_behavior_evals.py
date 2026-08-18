@@ -8197,6 +8197,72 @@ def main() -> int:
             external_skill_result.stdout + hook_result.stdout,
             external_skill_result.stderr + hook_result.stderr,
         )
+        api_docs_result, api_docs = select_context(
+            "update API docs without behavior change",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+        )
+        api_docs_ids = {item.get("id") for item in api_docs.get("selected_gate_cards", [])}
+        failures += expect(
+            "API docs without behavior change do not select a behavior contract",
+            api_docs_result.returncode == 0 and "G09_BEHAVIOR_CONTRACT" not in api_docs_ids,
+            api_docs_result.stdout,
+            api_docs_result.stderr,
+        )
+        permission_wording_result, permission_wording = select_context(
+            "permission wording only, no behavior change",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+        )
+        permission_wording_ids = {item.get("id") for item in permission_wording.get("selected_gate_cards", [])}
+        failures += expect(
+            "permission wording only without behavior change does not select a behavior contract",
+            permission_wording_result.returncode == 0 and "G09_BEHAVIOR_CONTRACT" not in permission_wording_ids,
+            permission_wording_result.stdout,
+            permission_wording_result.stderr,
+        )
+        permission_denial_result, permission_denial = select_context(
+            "change permission denial behavior",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+        )
+        permission_denial_ids = {item.get("id") for item in permission_denial.get("selected_gate_cards", [])}
+        failures += expect(
+            "change permission denial behavior selects the behavior contract",
+            permission_denial_result.returncode == 0 and "G09_BEHAVIOR_CONTRACT" in permission_denial_ids,
+            permission_denial_result.stdout,
+            permission_denial_result.stderr,
+        )
+        routing_with_eval_result, routing_with_eval = select_context(
+            "tighten G03 selector routing and add a regression",
+            "--task-class",
+            "workflow",
+            "--risk-tier",
+            "standard",
+            "--explicit-path",
+            ".agents/scripts/context-select.py",
+            "--explicit-path",
+            ".agents/evals/behavior/run_behavior_evals.py",
+        )
+        routing_with_eval_paths = {
+            item.get("path")
+            for item in routing_with_eval.get("must_read", []) + routing_with_eval.get("conditional_read", [])
+        }
+        failures += expect(
+            "selector regression evals do not steal the workflow domain from production files",
+            routing_with_eval_result.returncode == 0
+            and ".agents/references/workflow/evolution-experiments.md" not in routing_with_eval_paths
+            and ".agents/references/workflow/routing-planning.md"
+            in {item.get("path") for item in routing_with_eval.get("must_read", [])},
+            routing_with_eval_result.stdout,
+            routing_with_eval_result.stderr,
+        )
 
         failures += expect(
             "context selector text format reports initial and forecast estimates independently",

@@ -5,12 +5,7 @@ Default loading: no; read only when the matching gate or task phase is active.
 State boundary: no task state, runner authority, or delivery approval.
 
 ## Review-to-Implementation Authorization Gate
-Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务。该 gate 用来防止“审查发现问题”被误读成“可以直接修代码”。
-
-触发条件：
-- 用户目标是审查、评估、核查、复盘、还原执行过程、判断是否符合 workflow，或只要求总结 / 提方案。
-- Gemini、子 agent、第三方专家、本地 reviewer、ship-check 或 code review 输出 finding 后，准备从 finding 裁决转入修改文件。
-- 用户在 review 上下文中说“继续推进 / 开始优化 / 按你的建议”，但没有明确说“实现 / 修复 / 改代码 / 更新文件 / 部署 / 提交”。
+当 G00 已选择时执行。Trigger 以 Gate Card 为准。Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务。该 gate 用来防止“审查发现问题”被误读成“可以直接修代码”。
 
 规则：
 - 业务项目路径只授权读取核查，不授权写入该项目。
@@ -52,6 +47,7 @@ Policy-Auto Read-Only Reviewer：
 - 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
 
 Role Trigger Matrix：
+当 G16 已选择时执行。本表是启动策略，不是 G16 trigger。Trigger 以 Gate Card 为准。
 
 | 场景 | 策略 |
 |---|---|
@@ -65,10 +61,8 @@ Role Trigger Matrix：
 | implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
 Required assessment：
-- `Risk Tier` 为 `high` / `release` 或 `Impact Scope=external-system` **不再**仅因风险档就必须评估或填写 Isolated Reviewer。
-- 仅在用户明确要求只读挑战，或确定性验证之后仍记录了具体 residual semantic risk 时，才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。
-- 命中上述触发且有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
-- `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / DB / deploy / waiver / 长会话时，若确定性验证后仍有具体残余语义风险，按 G16 评估；档位本身不是启动令。
+- Trigger 以 G16 Card 为准。G16 已选择后才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。high/release/external-system 单独不打开评估。
+- 有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
 - G16 已路由后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 还不够；只有 Capability Fact Rule 全部满足时，`Start required=yes`。若 pre-start 能力事实缺失，写 `Start required=no` 和 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed` 等）、具体原因和 fallback；用户明确拒绝或撤销 reviewer 启动时写 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和拒绝证据。`packet-invalid / brief-invalid / validator-failed` 必须有 packet validator 证据，`tool-unavailable / runtime-policy-blocked / explicit-delegation-required` 可在 packet 创建前记录。若已启动但超时 / 中断 / incomplete / 预算耗尽，写 `Start required=yes` 和 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start result。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
