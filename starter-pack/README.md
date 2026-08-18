@@ -147,11 +147,11 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - `local-checklist`：`standard` 默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰但需要正式收口的代码改动，使用项目根 `code_review.md` 收口。
 - `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；需要时可使用受控的只读 reviewer。
 
-如果 `enhanced-review` 需要内部 Codex 只读 reviewer，`high / release / external-system` 可按项目 `Policy-Auto` 规则启动，但必须同时满足 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition。外部模型 reviewer、写入、deploy、DB、push、external-write、secrets 访问或超过 reviewer 数量上限，必须先得到用户明确同意或项目级 external standing opt-in。未满足 pre-start 能力事实时，先做适用的本地 review 档位，并在 `progress.md` 记录 typed non-start 原因和风险；已启动后超时 / incomplete / 预算耗尽时记录 post-start incomplete result 和 fallback。
+如果 `enhanced-review` 需要内部 Codex 只读 reviewer，必须先有 G16 路由，且任务为 `high / release / external-system`，才可按项目 `Policy-Auto` 规则启动；档位本身不触发 assessment、不优先 reviewer、不构成启动理由。启动仍必须同时满足 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition。外部模型 reviewer、写入、deploy、DB、push、external-write、secrets 访问或超过 reviewer 数量上限，必须先得到用户明确同意或项目级 external standing opt-in。未满足 pre-start 能力事实时，先做适用的本地 review 档位，并在 `progress.md` 记录 typed non-start 原因和风险；已启动后超时 / incomplete / 预算耗尽时记录 post-start incomplete result 和 fallback。
 
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate：
 - `high` / `release` 单独不要求 Isolated Reviewer assessment，也不等于必须启动。
-- 仅在明确要求只读挑战，或确定性验证后仍有具体 residual semantic risk 时评估。`release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，可评估为 `preferred`；只有 Capability Fact Rule 全部满足才启动内部只读 reviewer。外部模型 reviewer 仍需 standing opt-in。
+- 仅在明确要求只读挑战，或确定性验证后仍有具体 residual semantic risk 时评估。`release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，可把具体残余风险写入三文件从而产生 G16 信号；档位本身不是 `preferred` 或 `policy-auto` 启动令。只有 G16 已路由且 Capability Fact Rule 全部满足才启动内部只读 reviewer。外部模型 reviewer 仍需 standing opt-in。
 - 启动前准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为 legacy compatibility 读取。不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
 - reviewer finding 标注 `direct / indirect / unverified`；只有 `direct` 可支持 S0 / S1，主 Codex 必须逐条裁决。
 - reviewer pre-start 未启动时执行本地 S0/S1 Red-team，记录 typed non-start 原因（如 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / validator-failed / explicit-denied`）和替代证据；已启动后未完成时记录 `review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback；不能静默跳过。旧 `reviewer-unavailable` 只作为 legacy compatibility 读取。

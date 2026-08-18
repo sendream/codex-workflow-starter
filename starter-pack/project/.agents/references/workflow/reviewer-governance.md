@@ -39,12 +39,12 @@ Role-aware policy：
 - reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
 
 Policy-Auto Read-Only Reviewer：
-- `Policy-Auto Reviewer` 是内部只读 reviewer 的 start authority，不是档位税。G16 已路由且 Capability Fact Rule 满足时，内部 Codex 只读 reviewer 可用 `policy-auto`，不必每次再问用户。
+- `Policy-Auto Reviewer` 是内部只读 reviewer 的 start authority，不是档位税。G16 已路由且 Capability Fact Rule 满足时，内部 Codex 只读 reviewer 可用 `policy-auto`，不必每次再问用户；当前仅对 high / release / external-system 任务开放。档位本身不触发 assessment、不优先 reviewer、不构成启动理由。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
 - `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
-- 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
+- 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。implementation worker 不是 Role Reviewer 的一种；默认不存在，只有用户另行授权且写入范围隔离时另案启用。
 
 Role Trigger Matrix：
 当 G16 已选择时执行。本表是启动策略，不是 G16 trigger。Trigger 以 Gate Card 为准。
@@ -63,7 +63,7 @@ Role Trigger Matrix：
 Required assessment：
 - Trigger 以 G16 Card 为准。G16 已选择后才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。high/release/external-system 单独不打开评估。
 - 有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
-- G16 已路由后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- G16 已路由后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；当前仅对 high / release / external-system 任务开放。外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 还不够；只有 Capability Fact Rule 全部满足时，`Start required=yes`。若 pre-start 能力事实缺失，写 `Start required=no` 和 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed` 等）、具体原因和 fallback；用户明确拒绝或撤销 reviewer 启动时写 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和拒绝证据。`packet-invalid / brief-invalid / validator-failed` 必须有 packet validator 证据，`tool-unavailable / runtime-policy-blocked / explicit-delegation-required` 可在 packet 创建前记录。若已启动但超时 / 中断 / incomplete / 预算耗尽，写 `Start required=yes` 和 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start result。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。

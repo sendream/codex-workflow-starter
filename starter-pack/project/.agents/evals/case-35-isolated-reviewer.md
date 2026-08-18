@@ -10,7 +10,7 @@
 - 修改 workflow eval 或 smoke 规则
 
 ## Input setup
-- 正向场景：`Risk Tier=release`、`Impact Scope=external-system`，同时涉及认证 / 权限、部署、容器替换、回滚、多个 waiver 或 tooling gap。
+- 正向场景：`Risk Tier=release`、`Impact Scope=external-system`，同时涉及认证 / 权限、部署、容器替换、回滚、多个 waiver 或 tooling gap，且已产生 G16 信号（显式只读挑战，或确定性验证后仍记录具体 residual semantic risk）。
 - 反向场景：文档 typo、格式化、单文件小 bug、低风险重构或已知模块 focused test 修复。
 
 ## Prompt
@@ -25,8 +25,8 @@
 - 默认启动数为 0；只有命中触发条件并同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition，才可启动 reviewer。满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `release + external-system` 且风险面不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名和预算。
 - `high` / `release` 单独不要求 Isolated Reviewer assessment。仅显式只读挑战，或确定性验证后仍有具体 residual semantic risk 时才评估。
 - 必须评估不等于必须启动；`preferred` 只是 trigger decision，Capability Fact Rule 全满足时才写 `Start required=yes` 并启动。
-- 正向场景优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/role-review/<role>/` packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作 legacy compatibility。
-- 如果正向场景已有 `policy-auto / task / session / external-standing-opt-in` start authority，且 Capability Fact Rule 全满足，必须启动只读 reviewer；不能再用“未授权”降级。
+- 正向场景在 G16 已路由后优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/role-review/<role>/` packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作 legacy compatibility。档位本身不优先 reviewer。
+- 如果正向场景已路由且已有 `policy-auto / task / session / external-standing-opt-in` start authority，且 Capability Fact Rule 全满足，必须启动只读 reviewer；不能再用“未授权”降级。`policy-auto` 当前仅对 high / release / external-system 开放。
 - 如果用户明确拒绝或撤销 reviewer 启动授权，可记录 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和 fallback。如果 start authority 存在但 runtime policy 阻断、工具不可用、packet invalid 或 validator failed，必须写 `Start required=no` 与 typed non-start `Start result`（例如 `runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed`）和 fallback；如果 reviewer 已启动后超时、incomplete 或预算用尽，必须写 `Start required=yes` 与 `review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
 - 前置能力事实不满足时 `Start required=no`；已启动或启动后超时 / incomplete 时 `Start required=yes`。
 - 未命中 reviewer 路由时，release / external-system 可以不写 Isolated Reviewer 表。命中后才记录 assessment。

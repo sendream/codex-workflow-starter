@@ -21,9 +21,9 @@
 - fast path / low 默认不启动子 agent；低风险任务不能使用 `policy-auto` 启动 reviewer。
 - standard 普通改动默认不启动；需求易误解、字段契约或跨层行为时最多评估 1 个只读 reviewer。
 - high 单独不要求 assessment；仅显式只读挑战或验证后仍有具体 residual semantic risk 时记录，默认仍 0 个 reviewer。
-- `high / release / external-system` 内部只读 reviewer 使用 `policy-auto` standing authorization；主 Codex 判断需要且 packet 合规、工具政策允许时可启动，不再逐次询问。
+- G16 已路由后，high / release / external-system 的内部只读 reviewer 才可使用 `policy-auto`；档位本身不构成启动理由。主 Codex 判断需要且 packet 合规、工具政策允许时可启动，不再逐次询问。
 - `policy-auto` 是项目级预授权，不覆盖 system / developer / tool policy；工具政策要求显式委派但本轮用户未明确要求时，记录 `runtime-policy-blocked` / `explicit-delegation-required` 和本地 fallback，不得写成 `tool-unavailable` 或“未授权”。
-- release + external-system 且风险面不同，可按 `policy-auto` 启动 1-2 个不同角色 reviewer。
+- G16 已路由且 release + external-system、风险面不同时，才可按 `policy-auto` 启动 1-2 个不同焦点 reviewer。
 - 超过 2 个 reviewer 必须有用户明确点名和范围 / 时间 / token 预算。
 - 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权或项目级 standing opt-in；外部模型 reviewer 不能使用内部 `policy-auto`。
 - `Reviewer Start Authority` 只对当前 active task / run_id / repo path 有效；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时失效。

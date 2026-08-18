@@ -679,9 +679,9 @@ def validate(
             )
     if strict_required and assessment_present:
         if required_assessment != "yes":
-            errors.append("high/release/external-system tasks require Isolated Reviewer Required assessment = yes")
+            errors.append("reviewer-routed tasks require Isolated Reviewer Required assessment = yes")
         if is_placeholder(authorization_scope, allow_not_needed=True):
-            errors.append("high/release/external-system tasks require Isolated Reviewer Authorization scope")
+            errors.append("reviewer-routed tasks require Isolated Reviewer Authorization scope")
         elif authorization_scope not in VALID_AUTH_SCOPES:
             errors.append(f"Isolated Reviewer Authorization scope is invalid: {authorization_scope}")
         if authorization_scope in {"task", "session"} and is_placeholder(authorization_source):
@@ -701,11 +701,11 @@ def validate(
             if "standing opt-in" not in progress_text.lower() and "external model allowed | yes-with-standing-opt-in" not in progress_text.lower():
                 errors.append("external model reviewer requires standing opt-in and redacted packet scope")
         if is_placeholder(start_required, allow_not_needed=True):
-            errors.append("high/release/external-system tasks require Isolated Reviewer Start required")
+            errors.append("reviewer-routed tasks require Isolated Reviewer Start required")
         elif start_required not in VALID_START_REQUIRED:
             errors.append(f"Isolated Reviewer Start required is invalid: {start_required}")
         if is_placeholder(start_result, allow_not_needed=True):
-            errors.append("high/release/external-system tasks require Isolated Reviewer Start result")
+            errors.append("reviewer-routed tasks require Isolated Reviewer Start result")
         elif start_result not in VALID_START_RESULTS:
             errors.append(f"Isolated Reviewer Start result is invalid: {start_result}")
         elif start_result in LEGACY_STRICT_START_RESULTS:

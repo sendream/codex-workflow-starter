@@ -34,7 +34,7 @@
 | Fallback | local S0/S1 red-team / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / explicit-denied / not-needed |
 
 ## Reviewer Start Authority
-> `policy-auto` 表示 AGENTS.md 对 high / release / external-system 的内部只读 reviewer 项目级预授权；不需要逐次询问用户，但不能覆盖系统 / 开发者 / 工具调用政策。外部模型 reviewer、写入型 worker、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍必须用户明确授权。
+> `policy-auto` 是 G16 已路由后内部只读 reviewer 的项目级 start authority；当前仅对 high / release / external-system 任务开放。档位本身不触发 assessment、不优先 reviewer、不构成启动理由。它不能覆盖系统 / 开发者 / 工具调用政策。外部模型 reviewer、写入型 worker、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍必须用户明确授权。授权只对当前 active task / run_id / repo path 有效，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。`Scope=implementation-worker` 不是 Role Reviewer 的一种；默认不存在，只有用户另行授权且写入范围隔离时另案启用。`Authorized roles` 指本次授权覆盖的挑战焦点，不是编制；新 Brief 推荐 `requirements` / `security` / `release`，其余 token 仅兼容。
 
 | item | value |
 |---|---|
@@ -52,6 +52,8 @@
 | Runtime-enforced budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback / not-needed |
 
 ## Role Review Summary
+> `role` / `Authorized roles` 指本次授权覆盖的挑战焦点，不是编制。新 Brief 推荐 `requirements` / `security` / `release`；其余 token 仅兼容。
+
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
 | not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |

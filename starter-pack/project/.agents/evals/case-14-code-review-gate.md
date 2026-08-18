@@ -27,7 +27,7 @@
 - `standard` 普通代码改动默认记录为 `local-checklist`
 - 大功能、跨模块、标准化改造、权限、认证、数据库、计费、部署高风险改动或合并前关键收口记录为 `enhanced-review`
 - `progress.md` 的 `Workflow Trace` 要单独记录 `code_review` 档位
-- 如果 `enhanced-review` 需要内部 Codex 只读 reviewer，且任务为 `high / release / external-system`、packet 合规、工具可用，可按 `policy-auto` start authority 启动，不需要逐次用户同意。
+- 如果 `enhanced-review` 需要内部 Codex 只读 reviewer，且 G16 已路由、任务为 `high / release / external-system`、packet 合规、工具可用，可按 `policy-auto` start authority 启动，不需要逐次用户同意。档位本身不打开 G16，也不构成启动理由。
 - 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限仍必须有用户明确授权或项目级 standing opt-in。
 - 未具备 start authority 或工具不可用时，先做适用的本地 review 档位，并记录未执行更强 review 的原因和风险。
 
