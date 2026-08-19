@@ -23,13 +23,7 @@ Evidence rule：
 - `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或跳过原因。
 - UI、浏览器、Chrome 扩展或人工 QA 任务如果存在手工步骤，应在 `Manual Validation Checklist` 记录 `manual_check_id`、步骤、状态和证据。standard 任务可只写简短 manual note；release 任务需要可复核 artifact 或明确跳过原因。
 ## Test Evidence Gate
-Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。
-
-触发条件：
-- 普通 focused bugfix 只需记录修复前复现和修复后回归证据；不自动触发完整 Test Evidence Gate。
-- 回归、测试失败、生产问题、用户可复现高风险缺陷，或缺少明确复现 / 回归证据的缺陷。
-- `high` / `release` 的核心业务逻辑、权限、字段契约、数据迁移、数据流、跨层行为或公共接口变化。
-- 跨前后端 / 三端联调、部署 / 生产回归或关键交付。
+当 G10 已选择时执行。Trigger 以 Gate Card 为准。这是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。普通 focused bugfix 只需记录修复前复现和修复后回归证据，不要把完整 Test Evidence Gate 当成已命中。
 
 执行要求：
 - bugfix 优先先有失败复现：失败测试、失败命令、API 响应、浏览器步骤、截图 / trace 或人工可复现记录。
@@ -98,11 +92,7 @@ Reward-hacking checks are workflow-source repair inputs, not default delivery ga
 - Do not allow evidence-free PASS, unmatched WAIVED, self-reported completion, editable expected output, or fixture-only score improvement to count as workflow value.
 - If a workflow-source change could be gamed by editing a grader, fixture, report, or validator instead of improving behavior, record the risk in the relevant eval/case notes or workflow-source attribution appendix.
 ## Release Artifact Source Gate
-`release` 或 `external-system` 任务如果产出 jar / dist / container / 部署包，必须能说明产物从哪组源码状态构建。
-
-触发条件：
-- `Risk Tier=release`，或 `Impact Scope=external-system` 且本轮构建发布产物。
-- 工作区存在 dirty source / doc、生成物、部署包或协作脏状态时必须填写；干净工作区也要记录 `clean-source-build`。
+当 G18 已选择时执行。Trigger 以 Gate Card 为准。`release` 或 `external-system` 任务如果产出 jar / dist / container / 部署包，必须能说明产物从哪组源码状态构建。工作区存在 dirty source / doc、生成物、部署包或协作脏状态时必须填写；干净工作区也要记录 `clean-source-build`。
 
 允许模式：
 - `clean-source-build`：产物从 clean commit / clean worktree 构建，并记录 clean source / git status evidence。

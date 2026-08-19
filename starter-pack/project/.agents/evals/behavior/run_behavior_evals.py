@@ -8312,6 +8312,22 @@ def main() -> int:
             in progress_core_text,
             trace_appendix_text,
         )
+        verification_text = (ROOT / ".agents/references/workflow/verification-evidence.md").read_text(encoding="utf-8")
+        tooling_safety_text = (ROOT / ".agents/references/workflow/tooling-safety.md").read_text(encoding="utf-8")
+        g10_block = verification_text.split("## Test Evidence Gate", 1)[-1].split("\n## ", 1)[0]
+        g18_block = verification_text.split("## Release Artifact Source Gate", 1)[-1].split("\n## ", 1)[0]
+        g14_prefix = tooling_safety_text.split("当 G14 已选择时执行。", 1)
+        failures += expect(
+            "G10 G14 G18 detail files execute after Gate Card selection and do not restate triggers",
+            "当 G10 已选择时执行" in g10_block
+            and "触发条件" not in g10_block
+            and "当 G18 已选择时执行" in g18_block
+            and "触发条件" not in g18_block
+            and len(g14_prefix) == 2
+            and "Trigger 以 Gate Card 为准" in g14_prefix[1][:200]
+            and "触发边界" not in tooling_safety_text,
+            g10_block + "\n" + g18_block,
+        )
 
         failures += expect(
             "context selector text format reports initial and forecast estimates independently",

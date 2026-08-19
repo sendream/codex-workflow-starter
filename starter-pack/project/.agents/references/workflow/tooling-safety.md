@@ -149,10 +149,10 @@ Terminology / exact literals：
   - `trial-index-codegraph`：仅用于项目级显式试点；允许创建 / 同步 `.codegraph/` 或 `codegraph-out/` 前必须记录授权、source root、cache/ignore 边界、owner、version、dirty state 和清理方式。
   - `refresh-and-query`：仅用于 Graphify 在用户明确同意后刷新并读取结果；不得用来表示 CodeGraph 自动建索引 / watch。
 - 记录 Structural Index Decision 只说明本轮是否考虑结构索引；不授权自动 query、refresh、index、watch 或读取大产物。除非 mode 明确为 `query-existing`、`refresh-dry-run`、`trial-index-codegraph` 或 `refresh-and-query` 且满足对应授权 / freshness / ignore 边界，否则实际动作仍为 `none`。
-- 触发边界：
-  - fast path / low 默认 `none`；除非用户明确要求，或普通搜索多次失败且已有 fresh 只读摘要，否则不触发。
-  - standard 默认 `none`；只有跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision，优先最多 1-3 次 CodeGraph `query-existing` 或已有 fresh Graphify report 读取。
-  - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision；若 provider 为 `enabled-fresh`，优先 `query-existing` 后再扩大源码扫描。
+- 当 G14 已选择时执行。Trigger 以 Gate Card 为准。下面是执行语义，不是 trigger：
+  - fast path / low 默认 `none`；除非用户明确要求，或普通搜索多次失败且已有 fresh 只读摘要，否则保持 `none`。
+  - standard 默认 `none`；跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时优先最多 1-3 次 CodeGraph `query-existing` 或已有 fresh Graphify report 读取。
+  - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时记录 Structural Index Decision；若 provider 为 `enabled-fresh`，优先 `query-existing` 后再扩大源码扫描。
   - release 遇到 external-system、生产部署、权限认证、数据链路或产物影响面任务时至少检查已有 metadata / index status 的 freshness；freshness check 不等于自动刷新、建索引或 watch。
 - CodeGraph 试点治理：
   - 试点只升级只读查询能力，不升级默认建索引、watch 或 MCP 自动接管。
