@@ -35,6 +35,16 @@ COVERAGE_COLUMNS = (
     "secondary_defense",
 )
 INVENTORY_COLUMNS = ("inventory_id", "source", "selector", "count", "sha256", "primary_owner")
+FULL_TEMPLATE_STRUCTURE_SELECTOR = "h2-or-table-header"
+FULL_TEMPLATE_STRUCTURE_MESSAGE = (
+    "full templates are structure-frozen; add new sections/fields to core+appendix instead"
+)
+FULL_TEMPLATE_STRUCTURE_FILES = {
+    "full-template-task-plan-structure": ".agents/templates/task_plan.md",
+    "full-template-findings-structure": ".agents/templates/findings.md",
+    "full-template-progress-structure": ".agents/templates/progress.md",
+}
+TABLE_SEPARATOR_RE = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
 
 
 def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -115,6 +125,29 @@ def normalized_matching_lines(path: Path, pattern: str) -> tuple[int, str]:
     return len(matched), sha256_text(normalized)
 
 
+def full_template_structure_lines(text: str) -> list[str]:
+    """Return H2 headings and markdown table header rows from a full template."""
+
+    lines = [line.rstrip() for line in text.splitlines()]
+    kept: list[str] = []
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            kept.append(stripped)
+            continue
+        if index + 1 >= len(lines) or not stripped.startswith("|"):
+            continue
+        if TABLE_SEPARATOR_RE.match(lines[index + 1].strip()):
+            kept.append(stripped)
+    return kept
+
+
+def full_template_structure_digest(text: str) -> tuple[int, str]:
+    matched = full_template_structure_lines(text)
+    normalized = "\n".join(matched) + ("\n" if matched else "")
+    return len(matched), sha256_text(normalized)
+
+
 def validation_coverage_inventory(root: Path) -> dict[str, dict[str, str]]:
     """Return a digest-bound inventory of all current coverage surfaces.
 
@@ -159,6 +192,15 @@ def validation_coverage_inventory(root: Path) -> dict[str, dict[str, str]]:
         inventory[inventory_id] = {
             "source": source,
             "selector": pattern,
+            "count": str(count),
+            "sha256": digest,
+        }
+    for inventory_id, relative in FULL_TEMPLATE_STRUCTURE_FILES.items():
+        path = root / relative
+        count, digest = full_template_structure_digest(path.read_text(encoding="utf-8") if path.is_file() else "")
+        inventory[inventory_id] = {
+            "source": relative,
+            "selector": FULL_TEMPLATE_STRUCTURE_SELECTOR,
             "count": str(count),
             "sha256": digest,
         }
@@ -209,11 +251,15 @@ def validate_validation_coverage_map(root: Path, markdown_text: str | None = Non
         if row is None:
             errors.append(f"Frozen source inventory: missing {inventory_id}")
             continue
+        mismatched = False
         for field, value in expected.items():
             if row.get(field) != value:
+                mismatched = True
                 errors.append(
                     f"Frozen source inventory: {inventory_id} {field} mismatch (expected {value!r}, found {row.get(field)!r})"
                 )
+        if mismatched and inventory_id in FULL_TEMPLATE_STRUCTURE_FILES:
+            errors.append(FULL_TEMPLATE_STRUCTURE_MESSAGE)
         if row.get("primary_owner") not in COVERAGE_OWNERS:
             errors.append(f"Frozen source inventory: {inventory_id} has invalid primary_owner")
     unexpected = sorted(set(rows_by_id) - set(actual_inventory))
@@ -7831,6 +7877,9 @@ def main() -> int:
             "legacy-shell-secondary-runner",
             "closeout-child-validator-invocations",
             "full-smoke-script-invocations",
+            "full-template-task-plan-structure",
+            "full-template-findings-structure",
+            "full-template-progress-structure",
         }
         inventory_ids = set(validation_coverage_inventory(ROOT))
         failures += expect(
@@ -8317,6 +8366,33 @@ def main() -> int:
         g10_block = verification_text.split("## Test Evidence Gate", 1)[-1].split("\n## ", 1)[0]
         g18_block = verification_text.split("## Release Artifact Source Gate", 1)[-1].split("\n## ", 1)[0]
         g14_prefix = tooling_safety_text.split("当 G14 已选择时执行。", 1)
+        progress_template_text = (ROOT / ".agents/templates/progress.md").read_text(encoding="utf-8")
+        structure_errors = [
+            error
+            for error in coverage_errors
+            if error == FULL_TEMPLATE_STRUCTURE_MESSAGE or error.startswith("Frozen source inventory: full-template-")
+        ]
+        failures += expect(
+            FULL_TEMPLATE_STRUCTURE_MESSAGE,
+            not structure_errors
+            and set(FULL_TEMPLATE_STRUCTURE_FILES) <= set(validation_coverage_inventory(ROOT)),
+            "\n".join(structure_errors),
+        )
+        mutated_progress_lines = progress_template_text.splitlines()
+        mutated = False
+        for index, line in enumerate(mutated_progress_lines[:-1]):
+            if line.strip().startswith("|") and TABLE_SEPARATOR_RE.match(mutated_progress_lines[index + 1].strip()):
+                mutated_progress_lines[index] = line.rstrip() + " fake |"
+                mutated = True
+                break
+        mutated_progress = "\n".join(mutated_progress_lines) + "\n"
+        current_progress_digest = validation_coverage_inventory(ROOT)["full-template-progress-structure"]["sha256"]
+        _mutated_count, mutated_progress_digest = full_template_structure_digest(mutated_progress)
+        failures += expect(
+            "full template structure freeze rejects a new table column on progress.md",
+            mutated and mutated_progress_digest != current_progress_digest,
+            mutated_progress_digest,
+        )
         failures += expect(
             "G10 G14 G18 detail files execute after Gate Card selection and do not restate triggers",
             "当 G10 已选择时执行" in g10_block
