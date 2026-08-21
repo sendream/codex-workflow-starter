@@ -78,26 +78,27 @@ if [[ "$MODE_BASE$MODE_FULL$MODE_ROOT_STATE$MODE_SOURCE_CLOSEOUT" == "0000" ]]; 
   MODE_ROOT_STATE=1
 fi
 
-TMPDIRS=()
+# All temporary directories live under one parent root created in the parent
+# shell. new_tmp() is always called via command substitution, so registering
+# paths in an array from inside it happens in a subshell and the parent never
+# sees them: nothing was cleaned, --keep-tmp listed nothing, and on macOS
+# Bash 3.2 the empty-array expansion in the EXIT trap turned a passing run
+# into exit 1. A single root also keeps the trap free of array expansions.
+TMP_ROOT="$(mktemp -d)"
 cleanup() {
+  rc=$?
   if [[ "$KEEP_TMP" -eq 1 ]]; then
-    if [[ "${#TMPDIRS[@]}" -gt 0 ]]; then
-      printf 'kept temporary directories:\n'
-      printf '  %s\n' "${TMPDIRS[@]}"
-    fi
-    return
+    printf 'kept temporary root:\n  %s\n' "$TMP_ROOT"
+    find "$TMP_ROOT" -mindepth 1 -maxdepth 1 2>/dev/null | sort | sed 's/^/  /' || true
+  else
+    rm -rf "$TMP_ROOT" || printf 'warning: failed to remove temporary root: %s\n' "$TMP_ROOT" >&2
   fi
-  for dir in "${TMPDIRS[@]}"; do
-    rm -rf "$dir"
-  done
+  exit "$rc"
 }
 trap cleanup EXIT
 
 new_tmp() {
-  local dir
-  dir="$(mktemp -d)"
-  TMPDIRS+=("$dir")
-  printf '%s\n' "$dir"
+  mktemp -d "$TMP_ROOT/self-check.XXXXXX"
 }
 
 step() {
