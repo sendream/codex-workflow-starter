@@ -35,6 +35,61 @@ def load_module(name: str, path: Path):
     return module
 
 
+def tracked_mktemp_environment(base: Path) -> tuple[dict[str, str], Path, Path]:
+    """Return an env whose mktemp places otherwise-unscoped artifacts under base."""
+    bin_dir = base / "bin"
+    tracked_root = base / "tracked-mktemp"
+    bin_dir.mkdir()
+    tracked_root.mkdir()
+    mktemp = bin_dir / "mktemp"
+    mktemp.write_text(
+        f"#!{sys.executable}\n"
+        """from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+make_dir = False
+template = None
+for arg in sys.argv[1:]:
+    if arg == "-d":
+        make_dir = True
+    elif arg.startswith("-"):
+        raise SystemExit(f"unsupported mktemp option in test double: {arg}")
+    elif template is None:
+        template = arg
+    else:
+        raise SystemExit("mktemp test double accepts at most one template")
+
+if template is None:
+    directory = Path(os.environ["TRACKED_MKTEMP_ROOT"])
+    prefix = "tmp."
+else:
+    template_path = Path(template)
+    directory = template_path.parent
+    marker = template_path.name.find("X")
+    if marker < 0:
+        raise SystemExit(f"mktemp template has no X placeholder: {template}")
+    prefix = template_path.name[:marker]
+
+if make_dir:
+    output = tempfile.mkdtemp(prefix=prefix, dir=directory)
+else:
+    descriptor, output = tempfile.mkstemp(prefix=prefix, dir=directory)
+    os.close(descriptor)
+print(output)
+""",
+        encoding="utf-8",
+    )
+    mktemp.chmod(0o755)
+    env = {**os.environ}
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    env["TRACKED_MKTEMP_ROOT"] = str(tracked_root)
+    return env, tracked_root, bin_dir
+
+
 class SourceCloseoutContractTests(unittest.TestCase):
     def setUp(self) -> None:
         source_self_check = SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh"
@@ -2084,6 +2139,102 @@ result.write_text(json.dumps({
 
 
 class PortabilityContractTests(unittest.TestCase):
+    def test_self_check_preserves_inner_failure_status_and_cleans_tmp_root(self) -> None:
+        self_check = SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            env, tracked_root, bin_dir = tracked_mktemp_environment(base)
+            real_bash = shutil.which("bash")
+            self.assertIsNotNone(real_bash)
+            fake_bash = bin_dir / "bash"
+            fake_bash.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+            fake_bash.chmod(0o755)
+            result = subprocess.run(
+                [real_bash, str(self_check), "--full"],
+                cwd=SOURCE_ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            remaining = sorted(path.name for path in tracked_root.iterdir())
+        self.assertEqual(7, result.returncode, result.stdout + result.stderr)
+        self.assertEqual([], remaining, f"self-check leaked temporary roots: {remaining}")
+
+    def test_self_check_keep_tmp_reports_exact_child_directories(self) -> None:
+        self_check = SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            env, tracked_root, _ = tracked_mktemp_environment(base)
+            result = subprocess.run(
+                ["bash", str(self_check), "--full", "--keep-tmp"],
+                cwd=SOURCE_ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            lines = result.stdout.splitlines()
+            self.assertIn("kept temporary root:", lines, result.stdout)
+            marker = lines.index("kept temporary root:")
+            reported = [Path(line.strip()) for line in lines[marker + 1 :] if line.startswith("  /")]
+            self.assertGreaterEqual(len(reported), 2, result.stdout)
+            top_level = sorted(tracked_root.iterdir())
+            actual_children = sorted(reported[0].iterdir())
+            self.assertEqual([reported[0]], top_level)
+            self.assertEqual(reported[1:], actual_children)
+            self.assertTrue(
+                all(child.name.startswith("self-check.") for child in actual_children),
+                actual_children,
+            )
+
+    def test_base_smoke_cleans_all_unscoped_mktemp_artifacts(self) -> None:
+        smoke = PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            env, tracked_root, _ = tracked_mktemp_environment(base)
+            result = subprocess.run(
+                ["bash", str(smoke), "--layer", "package-contract"],
+                cwd=PROJECT_ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            remaining = sorted(path.name for path in tracked_root.iterdir())
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual([], remaining, f"base smoke leaked temporary artifacts: {remaining}")
+
+    def test_merge_hook_preflight_cleans_temp_files_on_failure(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            (root / ".codex").mkdir(parents=True)
+            (root / ".codex/hooks.json").write_text("{ malformed", encoding="utf-8")
+            env, tracked_root, _ = tracked_mktemp_environment(base)
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--overwrite",
+                    "--merge-hooks",
+                ],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            remaining = sorted(path.name for path in tracked_root.iterdir())
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("merge-hooks:", result.stderr)
+        self.assertEqual([], remaining, f"apply leaked temporary files: {remaining}")
+
     def test_portable_helper_supports_bsd_stat_fallback(self) -> None:
         helper = PROJECT_ROOT / ".agents/scripts/portable.sh"
         with tempfile.TemporaryDirectory() as tmp:
