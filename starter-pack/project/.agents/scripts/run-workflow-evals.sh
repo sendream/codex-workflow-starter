@@ -1869,12 +1869,15 @@ else
 
     # Bidirectional inventory: a case file that exists but is not registered
     # in REQUIRED_CASES must fail, so the list stays the single authority.
+    # Compare EVAL_DIR-relative paths, not basenames: REQUIRED_CASES entries
+    # live directly under .agents/evals/, so a nested copy that reuses a
+    # registered basename must still fail.
     while IFS= read -r case_path; do
-      case_name=$(basename "$case_path")
-      if printf '%s\n' "$REQUIRED_CASES" | grep -Fqx "$case_name"; then
-        pass "eval case is registered: $case_name"
+      case_rel=${case_path#"$EVAL_DIR/"}
+      if printf '%s\n' "$REQUIRED_CASES" | grep -Fqx "$case_rel"; then
+        pass "eval case is registered: $case_rel"
       else
-        fail "eval case not registered in REQUIRED_CASES: $case_name"
+        fail "eval case not registered in REQUIRED_CASES: $case_rel"
       fi
     done <<EOF
 $(find "$EVAL_DIR" -type f -name 'case-*.md' | sort)
