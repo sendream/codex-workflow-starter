@@ -7055,25 +7055,46 @@ Build a dist deployment package.
 _SEEN_EXPECT_LABELS: set[str] = set()
 
 
+def _constant_expect_label(call: ast.Call) -> str | None:
+    """Return the label of an expect() call when it is a source-level constant.
+
+    The label may arrive as the first positional argument or as the label=
+    keyword, and an interpolation-free f-string still counts as a constant.
+    """
+    label_node: ast.expr | None = None
+    if call.args:
+        label_node = call.args[0]
+    else:
+        for keyword in call.keywords:
+            if keyword.arg == "label":
+                label_node = keyword.value
+                break
+    if label_node is None:
+        return None
+    if isinstance(label_node, ast.Constant) and isinstance(label_node.value, str):
+        return label_node.value
+    if isinstance(label_node, ast.JoinedStr) and all(
+        isinstance(part, ast.Constant) and isinstance(part.value, str) for part in label_node.values
+    ):
+        return "".join(part.value for part in label_node.values)
+    return None
+
+
 def find_duplicate_constant_expect_labels() -> list[str]:
     """Source-level uniqueness scan for constant expect labels.
 
     Mutually exclusive if/else branches would never hit a runtime-only
     seen-set, so constant labels are checked in the parsed source before any
-    fixture runs. Dynamic labels are still guarded at runtime in expect().
+    fixture runs, whether passed positionally or via label=. Dynamic labels
+    are still guarded at runtime in expect().
     """
     tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
     counts: dict[str, int] = {}
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "expect"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str)
-        ):
-            counts[node.args[0].value] = counts.get(node.args[0].value, 0) + 1
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "expect":
+            label = _constant_expect_label(node)
+            if label is not None:
+                counts[label] = counts.get(label, 0) + 1
     return sorted(label for label, count in counts.items() if count > 1)
 
 
