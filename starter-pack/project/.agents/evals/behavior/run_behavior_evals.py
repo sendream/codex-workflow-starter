@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -7051,7 +7052,36 @@ Build a dist deployment package.
     raise ValueError(f"unknown workflow trace fixture kind: {kind}")
 
 
+_SEEN_EXPECT_LABELS: set[str] = set()
+
+
+def find_duplicate_constant_expect_labels() -> list[str]:
+    """Source-level uniqueness scan for constant expect labels.
+
+    Mutually exclusive if/else branches would never hit a runtime-only
+    seen-set, so constant labels are checked in the parsed source before any
+    fixture runs. Dynamic labels are still guarded at runtime in expect().
+    """
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    counts: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "expect"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            counts[node.args[0].value] = counts.get(node.args[0].value, 0) + 1
+    return sorted(label for label, count in counts.items() if count > 1)
+
+
 def expect(label: str, condition: bool, stdout: str = "", stderr: str = "") -> int:
+    if label in _SEEN_EXPECT_LABELS:
+        print(f"fail: behavior eval: duplicate expect label at runtime: {label}", file=sys.stderr)
+        return 1
+    _SEEN_EXPECT_LABELS.add(label)
     if condition:
         print(f"pass: behavior eval: {label}")
         return 0
@@ -7845,6 +7875,13 @@ def main() -> int:
     args = parser.parse_args()
 
     failures = 0
+    duplicate_labels = find_duplicate_constant_expect_labels()
+    failures += expect(
+        "constant expect labels are unique in source",
+        not duplicate_labels,
+        "",
+        "\n".join(f"duplicate constant expect label in source: {label}" for label in duplicate_labels),
+    )
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
         scripts = ROOT / ".agents" / "scripts"
@@ -12853,7 +12890,7 @@ def main() -> int:
             tmp_root,
         )
         failures += expect(
-            "workflow trace consistency validator rejects root workflow_trace.json",
+            "workflow trace consistency validator rejects root workflow_trace.json (root-trace-json fixture)",
             result.returncode != 0 and "root-level workflow_trace.json" in result.stdout.lower(),
             result.stdout,
             result.stderr,
@@ -17627,16 +17664,24 @@ description: Use when explicitly asked to inspect a path fixture.
             if rollback_manifests:
                 rollback_result = run(["bash", str(apply_script), "--rollback", str(rollback_manifests[-1])], ROOT.parent)
                 rollback_ok = (
-                    rollback_result.returncode == 0
+                    result.returncode == 0
+                    and rollback_result.returncode == 0
                     and (apply_rollback / "AGENTS.md").read_text(encoding="utf-8") == "project-original\n"
                     and not (apply_rollback / "code_review.md").exists()
                 )
-                failures += expect(
-                    "apply starter pack rollback restores overwritten files and removes created files",
-                    result.returncode == 0 and rollback_ok,
-                    result.stdout + rollback_result.stdout,
-                    result.stderr + rollback_result.stderr,
-                )
+                rollback_stdout = result.stdout + rollback_result.stdout
+                rollback_stderr = result.stderr + rollback_result.stderr
+            else:
+                rollback_ok = False
+                rollback_stdout = result.stdout
+                rollback_stderr = result.stderr
+            failures += expect(
+                "apply starter pack rollback restores overwritten files and removes created files",
+                rollback_ok,
+                rollback_stdout,
+                rollback_stderr,
+            )
+            if rollback_manifests:
                 apply_new_marker = tmp_root / "apply-install-contract-created"
                 apply_new_marker.mkdir(parents=True, exist_ok=True)
                 new_marker_apply = run(
@@ -18284,29 +18329,22 @@ description: Use when explicitly asked to inspect a path fixture.
                         ROOT.parent,
                     )
                     global_rollback_ok = (
-                        global_rollback_result.returncode == 0
+                        global_apply_result.returncode == 0
+                        and global_rollback_result.returncode == 0
                         and (apply_global_project / "AGENTS.md").read_text(encoding="utf-8") == "project-global-original\n"
                         and (apply_global_home / "AGENTS.md").read_text(encoding="utf-8") == "home-global-original\n"
                     )
-                    failures += expect(
-                        "apply starter pack rollback restores explicit global-dir files",
-                        global_apply_result.returncode == 0 and global_rollback_ok,
-                        global_apply_result.stdout + global_rollback_result.stdout,
-                        global_apply_result.stderr + global_rollback_result.stderr,
-                    )
+                    global_rollback_stdout = global_apply_result.stdout + global_rollback_result.stdout
+                    global_rollback_stderr = global_apply_result.stderr + global_rollback_result.stderr
                 else:
-                    failures += expect(
-                        "apply starter pack rollback restores explicit global-dir files",
-                        False,
-                        global_apply_result.stdout,
-                        global_apply_result.stderr,
-                    )
-            else:
+                    global_rollback_ok = False
+                    global_rollback_stdout = global_apply_result.stdout
+                    global_rollback_stderr = global_apply_result.stderr
                 failures += expect(
-                    "apply starter pack rollback restores overwritten files and removes created files",
-                    False,
-                    result.stdout,
-                    result.stderr,
+                    "apply starter pack rollback restores explicit global-dir files",
+                    global_rollback_ok,
+                    global_rollback_stdout,
+                    global_rollback_stderr,
                 )
 
             apply_hooks_preserve = tmp_root / "apply-hooks-preserve"

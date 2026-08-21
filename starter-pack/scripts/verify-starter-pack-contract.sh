@@ -5,6 +5,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURES=0
 
+# All contract artifacts live in a private temp dir: fixed /tmp names are
+# predictable (concurrent runs clobber each other) and follow pre-existing
+# symlinks.
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
 pass() {
   printf 'pass: %s\n' "$1"
 }
@@ -131,7 +137,7 @@ if python3 "$ROOT/starter-pack/scripts/render-hooks.py" \
   --manifest "$ROOT/starter-pack/workflow.manifest.yaml" \
   --profile full \
   --project-dir "$ROOT/starter-pack/project" \
-  >/tmp/render-hooks-full.json; then
+  >"$WORK_DIR/render-hooks-full.json"; then
   pass "render-hooks full profile runs"
 else
   fail "render-hooks full profile runs"
@@ -143,13 +149,13 @@ if bash "$ROOT/starter-pack/scripts/apply-starter-pack.sh" \
   --profile full \
   --merge-hooks \
   --dry-run \
-  >/tmp/apply-non-git-hooks.out 2>/tmp/apply-non-git-hooks.err; then
+  >"$WORK_DIR/apply-non-git-hooks.out" 2>"$WORK_DIR/apply-non-git-hooks.err"; then
   pass "apply dry-run supports non-git merge hooks"
 else
   fail "apply dry-run supports non-git merge hooks"
 fi
 
-if grep -Fq "root_strategy=workspace-absolute" /tmp/apply-non-git-hooks.out; then
+if grep -Fq "root_strategy=workspace-absolute" "$WORK_DIR/apply-non-git-hooks.out"; then
   pass "apply auto-selects workspace-absolute hooks for non-git target"
 else
   fail "apply auto-selects workspace-absolute hooks for non-git target"
@@ -209,17 +215,18 @@ if python3 "$ROOT/starter-pack/scripts/workflow-sync-audit.py" \
   --profile full \
   --codex-home "$SYNC_AUDIT_CODEX_HOME" \
   --strict \
-  >/tmp/workflow-sync-audit.json 2>/tmp/workflow-sync-audit.err; then
+  >"$WORK_DIR/workflow-sync-audit.json" 2>"$WORK_DIR/workflow-sync-audit.err"; then
   fail "workflow-sync-audit strict fails on drifted non-git target"
 else
   pass "workflow-sync-audit strict fails on drifted non-git target"
 fi
 
-if python3 - <<'PY'
+if python3 - "$WORK_DIR/workflow-sync-audit.json" <<'PY'
 import json
+import sys
 from pathlib import Path
 
-payload = json.loads(Path("/tmp/workflow-sync-audit.json").read_text(encoding="utf-8"))
+payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 assert payload["report_only"] is True
 assert payload["state_source"] is False
 assert payload["runner"] is False
@@ -255,12 +262,13 @@ if python3 "$ROOT/starter-pack/scripts/workflow-sync-audit.py" \
   --project-dir "$SYNC_AUDIT_CODEX_FILE_PROJECT" \
   --profile full \
   --format json \
-  >/tmp/workflow-sync-audit-codex-file.json 2>/tmp/workflow-sync-audit-codex-file.err; then
-  if python3 - <<'PY'
+  >"$WORK_DIR/workflow-sync-audit-codex-file.json" 2>"$WORK_DIR/workflow-sync-audit-codex-file.err"; then
+  if python3 - "$WORK_DIR/workflow-sync-audit-codex-file.json" <<'PY'
 import json
+import sys
 from pathlib import Path
 
-payload = json.loads(Path("/tmp/workflow-sync-audit-codex-file.json").read_text(encoding="utf-8"))
+payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 hook_issue_kinds = {issue["kind"] for issue in payload["hooks"]["issues"]}
 assert "hooks-json-unreadable" in hook_issue_kinds, payload["hooks"]
 assert payload["report_only"] is True
@@ -276,16 +284,36 @@ else
 fi
 rm -rf "$SYNC_AUDIT_CODEX_FILE_PROJECT"
 
-if python3 -m json.tool /tmp/render-hooks-full.json >/dev/null 2>&1; then
+if python3 -m json.tool "$WORK_DIR/render-hooks-full.json" >/dev/null 2>&1; then
   pass "render-hooks outputs valid JSON"
 else
   fail "render-hooks outputs valid JSON"
 fi
 
-if python3 - <<'PY'
+# The committed full-profile hooks.json and the manifest-rendered output are
+# two sources for the same contract; assert semantic equality so drift in
+# either one turns red instead of shipping silently.
+if python3 - "$WORK_DIR/render-hooks-full.json" "$ROOT/starter-pack/profiles/full/project/.codex/hooks.json" <<'PY'
 import json
+import sys
 
-with open("/tmp/render-hooks-full.json", encoding="utf-8") as fh:
+with open(sys.argv[1], encoding="utf-8") as fh:
+    rendered = json.load(fh)
+with open(sys.argv[2], encoding="utf-8") as fh:
+    static = json.load(fh)
+sys.exit(0 if rendered == static else 1)
+PY
+then
+  pass "render-hooks output matches committed full profile hooks.json"
+else
+  fail "render-hooks output matches committed full profile hooks.json"
+fi
+
+if python3 - "$WORK_DIR/render-hooks-full.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
     data = json.load(fh)
 
 pre = data["hooks"].get("PreToolUse", [])
@@ -307,7 +335,7 @@ else
   fail "render-hooks uses narrow PreToolUse Bash for sensitive guard"
 fi
 
-cat >/tmp/existing-hooks.json <<'JSON'
+cat >"$WORK_DIR/existing-hooks.json" <<'JSON'
 {
   "hooks": {
     "Stop": [
@@ -336,18 +364,19 @@ cat >/tmp/existing-hooks.json <<'JSON'
 JSON
 
 if python3 "$ROOT/starter-pack/scripts/merge-hooks.py" \
-  --existing /tmp/existing-hooks.json \
-  --incoming /tmp/render-hooks-full.json \
-  >/tmp/merged-hooks.json 2>/tmp/merge-hooks.warn; then
+  --existing "$WORK_DIR/existing-hooks.json" \
+  --incoming "$WORK_DIR/render-hooks-full.json" \
+  >"$WORK_DIR/merged-hooks.json" 2>"$WORK_DIR/merge-hooks.warn"; then
   pass "merge-hooks runs"
 else
   fail "merge-hooks runs"
 fi
 
-if python3 - <<'PY'
+if python3 - "$WORK_DIR/merged-hooks.json" <<'PY'
 import json
+import sys
 
-with open("/tmp/merged-hooks.json", encoding="utf-8") as fh:
+with open(sys.argv[1], encoding="utf-8") as fh:
     data = json.load(fh)
 
 commands = []
@@ -371,7 +400,7 @@ else
   fail "merge-hooks preserves unknown hooks and replaces managed hooks"
 fi
 
-if grep -q 'unsupported matcher Write|Edit' /tmp/merge-hooks.warn; then
+if grep -q 'unsupported matcher Write|Edit' "$WORK_DIR/merge-hooks.warn"; then
   pass "merge-hooks warns on unsupported Write|Edit"
 else
   fail "merge-hooks warns on unsupported Write|Edit"

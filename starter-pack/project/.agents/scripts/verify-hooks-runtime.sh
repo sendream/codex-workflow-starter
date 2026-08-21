@@ -17,6 +17,8 @@ Strict options:
   --fail-on-broken                   Exit 2 when hooks runtime is broken.
   --fail-on-degraded                 Exit 3 when hooks runtime is not healthy.
   --fail-on-duplicate-command-event  Exit 4 when one event has multiple command hooks.
+
+Requires python3 >= 3.11 (tomllib); exits 5 with a clear error otherwise.
 EOF
 }
 
@@ -58,6 +60,19 @@ HOOKS_FILE="$ROOT/.codex/hooks.json"
 STATE_DIR="$ROOT/.agent-state/flags"
 LEGACY_STATE_DIR="$ROOT/.agents/state"
 CONFIG_HOME=${CODEX_HOME:-$HOME/.codex}
+
+# The runtime check below imports tomllib (Python 3.11+). Gate the interpreter
+# explicitly so old environments get a contract-level error instead of a
+# traceback and partial output.
+if ! command -v python3 >/dev/null 2>&1; then
+  printf 'verify-hooks-runtime: python3 not found; Python >= 3.11 is required for hooks runtime checks (tomllib)\n' >&2
+  exit 5
+fi
+if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+  found_python=$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || printf 'unknown')
+  printf 'verify-hooks-runtime: Python >= 3.11 is required for hooks runtime checks (tomllib); found python3 %s\n' "$found_python" >&2
+  exit 5
+fi
 
 python3 - "$ROOT" "$HOOKS_FILE" "$STATE_DIR" "$LEGACY_STATE_DIR" "$CONFIG_HOME/config.toml" "$FORMAT" "$FAIL_ON_BROKEN" "$FAIL_ON_DEGRADED" "$FAIL_ON_DUPLICATE" "$SCRIPT_DIR" <<'PY'
 from __future__ import annotations
