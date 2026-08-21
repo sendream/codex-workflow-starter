@@ -2,7 +2,10 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
-ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
+# ROOT must be physical (pwd -P): source roots are canonicalized with pwd -P
+# below, and a logical ROOT (e.g. macOS /var -> /private/var, or a symlinked
+# checkout) would make the prefix containment check report a false stale.
+ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd -P)
 . "$SCRIPT_DIR/portable.sh"
 STATE_DIR="$ROOT/.agent-state/flags"
 FLAG_FILE="$STATE_DIR/graphify-stale.flag"

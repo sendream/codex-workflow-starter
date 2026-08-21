@@ -2825,6 +2825,77 @@ exit 2
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def test_graphify_stale_check_resolves_symlinked_project_root(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            real_root = base / "real" / "project"
+            link_root = base / "link"
+            source_root = real_root / "src"
+            scripts = real_root / ".agents/scripts"
+            refs = real_root / ".agents/references"
+            metadata = real_root / "graphify-out/REFRESH_METADATA.md"
+            for path in (scripts, refs, source_root, metadata.parent):
+                path.mkdir(parents=True)
+            link_root.symlink_to(real_root, target_is_directory=True)
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text(
+                "状态：enabled-fresh\n\n## Source Roots\n- `src`\n",
+                encoding="utf-8",
+            )
+            code = source_root / "app.py"
+            code.write_text("print('ok')\n", encoding="utf-8")
+            epoch = int(code.stat().st_mtime)
+            metadata.write_text(
+                f"- Source roots:\n  - `src`\n- Source snapshots:\n  - `src`: `{epoch}`\n",
+                encoding="utf-8",
+            )
+            future = code.stat().st_mtime + 10
+            os.utime(metadata, (future, future))
+            result = subprocess.run(
+                ["sh", str(link_root / ".agents/scripts/graphify-stale-check.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_graphify_stale_check_rejects_root_that_resolves_outside_project(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "project"
+            outside = base / "outside"
+            scripts = root / ".agents/scripts"
+            refs = root / ".agents/references"
+            metadata = root / "graphify-out/REFRESH_METADATA.md"
+            for path in (scripts, refs, outside, metadata.parent):
+                path.mkdir(parents=True)
+            (root / "src").symlink_to(outside, target_is_directory=True)
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text(
+                "状态：enabled-fresh\n\n## Source Roots\n- `src`\n",
+                encoding="utf-8",
+            )
+            metadata.write_text(
+                "- Source roots:\n  - `src`\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh")],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("resolves outside project", result.stdout)
+
     def test_graphify_marks_a_workflow_dirty_trigger_without_enabling_refresh(self) -> None:
         scripts_source = PROJECT_ROOT / ".agents/scripts"
         with tempfile.TemporaryDirectory() as tmp:
