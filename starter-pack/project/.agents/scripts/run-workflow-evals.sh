@@ -1867,6 +1867,19 @@ else
       fi
     done
 
+    # Bidirectional inventory: a case file that exists but is not registered
+    # in REQUIRED_CASES must fail, so the list stays the single authority.
+    while IFS= read -r case_path; do
+      case_name=$(basename "$case_path")
+      if printf '%s\n' "$REQUIRED_CASES" | grep -Fqx "$case_name"; then
+        pass "eval case is registered: $case_name"
+      else
+        fail "eval case not registered in REQUIRED_CASES: $case_name"
+      fi
+    done <<EOF
+$(find "$EVAL_DIR" -type f -name 'case-*.md' | sort)
+EOF
+
     while IFS= read -r file; do
       rel=${file#"$ROOT/"}
       require_contains "$file" '^# Case [0-9][0-9]:' "$rel has case title"
