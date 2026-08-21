@@ -51,6 +51,7 @@ HOOK_ROOT_STRATEGY=""
 HOOK_PRESET="full"
 PREPARED_HOOKS=""
 PREPARED_HOOKS_INPUT=""
+RENDERED_HOOKS_TMP=""
 HOOKS_EXISTED_BEFORE=0
 EFFECTIVE_HOOK_ROOT_STRATEGY=""
 
@@ -307,6 +308,7 @@ cleanup() {
   rm -f "$CREATED_TMP"
   [[ -z "$PREPARED_HOOKS" ]] || rm -f "$PREPARED_HOOKS"
   [[ -z "$PREPARED_HOOKS_INPUT" ]] || rm -f "$PREPARED_HOOKS_INPUT"
+  [[ -z "$RENDERED_HOOKS_TMP" ]] || rm -f "$RENDERED_HOOKS_TMP"
 }
 
 trap cleanup EXIT INT TERM
@@ -683,7 +685,6 @@ profile_enabled() {
 
 prepare_full_hooks() {
   local hooks_path="${PROJECT_DIR}/.codex/hooks.json"
-  local rendered
   local existing
   local render_args=()
   local effective_hook_root_strategy="$HOOK_ROOT_STRATEGY"
@@ -715,7 +716,9 @@ prepare_full_hooks() {
     effective_hook_root_strategy="workspace-absolute"
   fi
 
-  rendered="$(mktemp)"
+  # Trap-managed global: if render or merge below fails, cleanup() must still
+  # remove the rendered output, which a function-local mktemp path escaped.
+  RENDERED_HOOKS_TMP="$(mktemp)"
   PREPARED_HOOKS="$(mktemp)"
   PREPARED_HOOKS_INPUT=""
   EFFECTIVE_HOOK_ROOT_STRATEGY="$effective_hook_root_strategy"
@@ -732,7 +735,7 @@ prepare_full_hooks() {
     render_args+=("--root-strategy" "$effective_hook_root_strategy")
   fi
 
-  python3 "$SCRIPT_DIR/render-hooks.py" "${render_args[@]}" > "$rendered"
+  python3 "$SCRIPT_DIR/render-hooks.py" "${render_args[@]}" > "$RENDERED_HOOKS_TMP"
   if [[ "$MERGE_HOOKS" -eq 1 ]]; then
     if [[ -f "$hooks_path" ]]; then
       existing="$hooks_path"
@@ -741,14 +744,15 @@ prepare_full_hooks() {
       printf '{\n  "hooks": {}\n}\n' > "$PREPARED_HOOKS_INPUT"
       existing="$PREPARED_HOOKS_INPUT"
     fi
-    python3 "$SCRIPT_DIR/merge-hooks.py" --existing "$existing" --incoming "$rendered" --output "$PREPARED_HOOKS"
+    python3 "$SCRIPT_DIR/merge-hooks.py" --existing "$existing" --incoming "$RENDERED_HOOKS_TMP" --output "$PREPARED_HOOKS"
   elif [[ "$HOOKS_EXISTED_BEFORE" -eq 0 ]]; then
-    cp "$rendered" "$PREPARED_HOOKS"
+    cp "$RENDERED_HOOKS_TMP" "$PREPARED_HOOKS"
   else
     rm -f "$PREPARED_HOOKS"
     PREPARED_HOOKS=""
   fi
-  rm -f "$rendered"
+  rm -f "$RENDERED_HOOKS_TMP"
+  RENDERED_HOOKS_TMP=""
 }
 
 apply_prepared_hooks() {
