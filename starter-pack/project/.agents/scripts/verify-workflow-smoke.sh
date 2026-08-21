@@ -497,6 +497,11 @@ row = md.split_markdown_table_row(r"| a\|b | `grep a|b` | ok |")
 assert row == ["a|b", "grep a|b", "ok"], row
 tables = md.parse_markdown_tables("""| A | B |\n|---|---|\n| one\\|two | `x|y` |\n""", strict=True)
 assert tables[0].rows[0] == ["one|two", "x|y"], tables[0].rows
+multi_backtick_tables = md.parse_markdown_tables(
+    """| kind | command |\n|---|---|\n| shell | ``echo `a|b` `` |\n""",
+    strict=True,
+)
+assert multi_backtick_tables[0].rows[0] == ["shell", "echo `a|b`"], multi_backtick_tables[0].rows
 legacy_routing = """## Workflow Routing
 | field | value |
 | Risk Tier | high |

@@ -43,8 +43,10 @@ def non_fenced_line_mask(lines: list[str]) -> list[bool]:
 
 def clean_cell(value: str) -> str:
     value = value.strip()
-    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
-        value = value[1:-1]
+    opening_ticks = len(value) - len(value.lstrip("`"))
+    closing_ticks = len(value) - len(value.rstrip("`"))
+    if opening_ticks and opening_ticks == closing_ticks and len(value) >= opening_ticks * 2:
+        value = value[opening_ticks:-closing_ticks]
     return value.strip()
 
 
@@ -58,7 +60,7 @@ def split_markdown_table_row(row: str) -> list[str]:
     cells: list[str] = []
     current: list[str] = []
     escaped = False
-    in_code = False
+    code_delimiter_length = 0
     backtick_run = 0
 
     for char in stripped:
@@ -81,10 +83,13 @@ def split_markdown_table_row(row: str) -> list[str]:
             continue
 
         if backtick_run:
-            in_code = not in_code
+            if code_delimiter_length == 0:
+                code_delimiter_length = backtick_run
+            elif backtick_run == code_delimiter_length:
+                code_delimiter_length = 0
             backtick_run = 0
 
-        if char == "|" and not in_code:
+        if char == "|" and code_delimiter_length == 0:
             cells.append(clean_cell("".join(current)))
             current = []
             continue
