@@ -52,6 +52,47 @@ require_not_contains() {
   fi
 }
 
+require_markdown_link() {
+  local document="$1"
+  local target="$2"
+  local label="$3"
+  local document_dir
+
+  if ! grep -Fq -- "]($target)" "$ROOT/$document"; then
+    fail "$label (link missing: $target)"
+    return
+  fi
+
+  document_dir="$(cd "$(dirname "$ROOT/$document")" && pwd -P)"
+  if [[ -f "$document_dir/$target" ]]; then
+    pass "$label"
+  else
+    fail "$label (target missing: $target)"
+  fi
+}
+
+require_text_order() {
+  local file="$1"
+  local first="$2"
+  local second="$3"
+  local third="$4"
+  local label="$5"
+  local first_line
+  local second_line
+  local third_line
+
+  first_line="$(grep -n -m1 -F -- "$first" "$ROOT/$file" | cut -d: -f1 || true)"
+  second_line="$(grep -n -m1 -F -- "$second" "$ROOT/$file" | cut -d: -f1 || true)"
+  third_line="$(grep -n -m1 -F -- "$third" "$ROOT/$file" | cut -d: -f1 || true)"
+
+  if [[ -n "$first_line" && -n "$second_line" && -n "$third_line" ]] \
+    && ((first_line < second_line && second_line < third_line)); then
+    pass "$label"
+  else
+    fail "$label"
+  fi
+}
+
 require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
@@ -90,33 +131,30 @@ require_contains "starter-pack/scripts/apply-starter-pack.sh" 'workspace-absolut
 require_contains "starter-pack/README.md" 'workflow-sync-audit\.py' "README documents workflow sync audit"
 require_not_contains "starter-pack/scripts/workflow-sync-audit.py" '\.write_text\(|\.mkdir\(|apply-starter-pack|merge-hooks|shell=True' "workflow sync audit has no writer/installer/shell runner calls"
 require_contains "starter-pack/README.md" 'document-ingestion' "README documents document ingestion profile"
-require_contains "starter-pack/README.md" 'Phase / Scope Recheck' "README documents phase and scope recheck"
 require_contains "starter-pack/README.md" 'validate-active-task-migration\.py' "README documents active task migration validator"
-require_contains "starter-pack/README.md" 'validate-workflow-overlay-boundary\.py' "README documents workflow overlay boundary validator"
+require_contains "starter-pack/README.md" 'python3[[:space:]]+\.agents/scripts/validate-workflow-overlay-boundary\.py' "README invokes non-executable workflow overlay validator through python3"
 require_contains "starter-pack/README.md" '--rollback.*backup-manifest|backup-manifest.*--rollback' "README documents rollback usage"
-require_contains "starter-pack/README.md" 'hardline block' "README documents sensitive hardline block"
-require_contains "starter-pack/README.md" 'agent over-claim' "README documents agent over-claim eval"
-require_contains "starter-pack/README.md" 'Test Strategy Ladder' "README documents test strategy ladder"
-require_contains "starter-pack/README.md" 'Defect Records' "README documents defect management"
-require_contains "starter-pack/README.md" 'Dirty Worktree Summary' "README documents dirty worktree summary"
-require_contains "starter-pack/README.md" 'Tooling Gaps' "README documents tooling gaps"
-require_contains "starter-pack/README.md" 'External Skills / Catalog' "README documents external skills catalog"
-require_contains "starter-pack/README.md" 'External Skill Intake' "README documents external skill intake"
 require_contains "starter-pack/README.md" 'runtime-skill-surface-report\.py' "README documents runtime skill/plugin surface report"
+require_text_order "starter-pack/README.md" '### 所有安装合同可用' 'runtime-skill-surface-report.py' '### source-assurance 才保证存在' "README classifies runtime skill/plugin surface report as installed-base"
 require_contains "starter-pack/README.md" 'workflow-value-report\.py' "README documents workflow value report"
 require_contains "starter-pack/README.md" 'agent-state-noise-report\.py' "README documents agent-state noise report"
 require_not_contains "starter-pack/project/.agents/scripts/agent-state-noise-report.py" '\.write_text\(|\.mkdir\(|shutil\.rmtree|unlink\(|remove\(|shell=True' "agent-state noise report has no writer/deleter/shell runner calls"
-require_contains "starter-pack/README.md" 'external benchmark advisory|外部评测辅助' "README documents external eval advisory"
 require_contains "starter-pack/README.md" 'create-task-archive\.py' "README documents explicit task archive helper"
-require_contains "starter-pack/README.md" 'trigger eval' "README documents external skill trigger eval"
 require_contains "starter-pack/README.md" '\.agent-state/' "README documents agent-state runtime directory"
-require_contains "starter-pack/README.md" 'S0 Blocker' "README documents review severity"
-require_contains "starter-pack/README.md" 'Docs Freshness' "README documents conditional docs freshness"
 require_contains "starter-pack/README.md" 'verify-hooks-runtime\.sh' "README documents hooks runtime self-check"
-require_contains "starter-pack/README.md" 'Requirement Contract.*五个轻量字段|五个轻量字段.*Requirement Contract' "README documents requirement contract fields"
-require_contains "starter-pack/README.md" 'Grill Check' "README documents grill check"
-require_contains "starter-pack/README.md" 'Test Evidence Gate' "README documents test evidence gate"
-require_contains "starter-pack/README.md" 'remote compact' "README documents compact failure handoff"
+require_markdown_link "starter-pack/README.md" 'project/AGENTS.md' "README routes runtime rules to project AGENTS"
+require_markdown_link "starter-pack/README.md" 'project/code_review.md' "README routes review execution to code_review"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/gate-cards.md' "README routes gate triggers to Gate Cards"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/routing-planning.md' "README routes planning policy to routing-planning"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/context-memory.md' "README routes context policy to context-memory"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/reviewer-governance.md' "README routes reviewer policy to reviewer-governance"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/verification-evidence.md' "README routes evidence policy to verification-evidence"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/lifecycle-recovery.md' "README routes lifecycle policy to lifecycle-recovery"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/tooling-safety.md' "README routes tooling policy to tooling-safety"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/workflow/evolution-experiments.md' "README routes evolution policy to evolution-experiments"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/tooling-map.md' "README routes tool inventory to tooling-map"
+require_markdown_link "starter-pack/README.md" 'project/.agents/references/validator-map.md' "README routes validation profiles to validator-map"
+require_markdown_link "starter-pack/README.md" 'project/.agents/templates/project-bootstrap-checklist.md' "README routes onboarding checklist to project-bootstrap-checklist"
 require_contains "codex_multi_project_final_total_v5.md" 'Canonical templates|canonical templates' "total document points to canonical templates"
 require_contains "codex_multi_project_final_total_v5.md" '不再内嵌整份模板' "total document avoids embedded templates"
 require_contains "codex_multi_project_final_total_v5.md" 'role-review-scenario-packet.md' "total document documents scenario packet snapshot"
