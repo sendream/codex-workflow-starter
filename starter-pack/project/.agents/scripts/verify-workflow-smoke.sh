@@ -1074,7 +1074,10 @@ else
   fail "archive-legacy-runs.sh syntax"
 fi
 
-hooks_runtime_tmp=$(mktemp -d)
+# Lives under SMOKE_TMP so the existing EXIT trap cleans it up; a standalone
+# mktemp -d here leaked one directory per run (macOS mktemp also ignores
+# TMPDIR without a template, hiding the leak in the default temp dir).
+hooks_runtime_tmp="$SMOKE_TMP/hooks-runtime-home"
 mkdir -p "$hooks_runtime_tmp"
 cat > "$hooks_runtime_tmp/config.toml" <<EOF
 [features]
