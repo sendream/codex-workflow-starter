@@ -12580,6 +12580,22 @@ def main() -> int:
             result.stderr,
         )
 
+        workflow_trace_parser = load_script_module(scripts / "validate-workflow-trace-consistency.py")
+        workflow_trace_rows = workflow_trace_parser.extract_table(
+            """## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| verification | pass | `rg alpha\\|beta` |
+""",
+            "## Workflow Trace",
+        )
+        failures += expect(
+            "workflow trace parser preserves escaped pipe in Workflow Trace evidence",
+            len(workflow_trace_rows) == 1 and workflow_trace_rows[0].get("evidence") == "rg alpha|beta",
+            repr(workflow_trace_rows),
+            "",
+        )
+
         workflow_trace_fixture(tmp_root / "workflow-trace-valid-release", "valid-release")
         result = run(
             [
