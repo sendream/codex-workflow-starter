@@ -130,7 +130,7 @@
 - [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
 - [ ] 只有合同为 `source-assurance` 且 `.agents/scripts/run-workflow-evals.sh` 存在时，才运行 deterministic eval；`installed-base` 不要求该 runner
-- [ ] 至少人工抽样一轮固定 smoke cases
+- [ ] 只有合同为 `source-assurance` 且固定 smoke cases fixtures 存在时，才至少人工抽样一轮固定 smoke cases；`installed-base` 不要求该抽样
 
 ## 6. 首轮通过标准
 - [ ] Codex 能稳定读取项目根 `AGENTS.md`
