@@ -25,6 +25,11 @@
 - 不自动修改真实业务项目，除非用户明确要求并给出目标路径。
 - 不创建分支、worktree 或新依赖，除非用户明确同意。
 
+## Commit contract
+- 提交本仓变更时，subject 使用 `<type>(scope?): imperative summary`；常用类型为 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`，实际属于 CI、构建或性能时可用 `ci`、`build`、`perf`。
+- subject-only 为默认；当 subject 和 owning decision/task artifact 不能保存必要动机、行为变化或不变量时才写 body。
+- body 说明 why、observable change 与 invariant，不写文件清单式 changelog。
+
 ## Starter pack boundaries
 - 全局模板只放跨项目稳定铁律。
 - 项目模板只定义复杂任务分流、项目知识入口、三文件、hooks、Structural Index / Graphify / CodeGraph 治理边界。
@@ -41,6 +46,7 @@
 - 修改 shell 脚本后，必须运行 `bash -n` 或 `sh -n`，按脚本 shebang 选择。
 - 不能把“模板看起来合理”当成验证通过。
 - 源仓库自检使用 `starter-pack/scripts/verify-workflow-self-check.sh`；它只是显式 wrapper，不代表把业务项目 full overlay 部署到本仓库根目录。
+- Starter slice 合并前，在最终 revision 上运行一次适用的 source self-check；commit/push 本身不要求重复已通过且未失效的检查。
 - 不要为本仓库启用 full profile hooks，不要把 `starter-pack/project/AGENTS.md`、`.agents/scripts/`、`.agents/templates/` 或 `.agents/references/` 复制到根目录作为第二套 overlay。
 
 ## Output
