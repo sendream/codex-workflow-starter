@@ -90,7 +90,7 @@
 | F12 | `/home/lsy/zhendan/oa_sys` 已应用 full workflow overlay 并通过 full smoke。 | 用户授权目标；不是业务代码功能验证。 |
 | F13 | `planning-hook.py` 在非 `stop` 事件也无条件读取 stdin；TTY 中的 `post-bash` smoke 因 stdin 不 EOF 而挂起。 | 本轮 TTY 复验的 KeyboardInterrupt traceback 精确落在 `load_payload -> sys.stdin.read()`；非交互式 smoke 通过。 |
 | F14 | 外部文章的可迁移价值在“失败模式/回退驱动阶段、脚本优先、先廉价验证后昂贵 review、软门留痕、删除自维持复杂度”；其固定 13 阶段/4 agent/MCP 写入模型不适合作为多项目默认。 | [文章原文](https://mp.weixin.qq.com/s/LGo7daiYYRf1r_YY3r-cXw) 与本仓库架构比较；外部实践输入为中等可信度，不替代本地实验。 |
-| F15 | 追加五篇文章共同支持需求证据、上下文漏斗、脚本化确定性操作、可核查验证和轻量默认路径；它们不支持把固定流水线、多 Agent、全量知识/MCP、阶段评分或持久 Memory 作为多项目默认。 | 五篇文章的逐篇全文阅读与[目标设计 v2](docs/superpowers/specs/2026-07-22-workflow-cost-optimization-design.md)；外部数字均为场景化自述，本地 48-trial 优先。 |
+| F15 | 追加五篇文章共同支持需求证据、上下文漏斗、脚本化确定性操作、可核查验证和轻量默认路径；它们不支持把固定流水线、多 Agent、全量知识/MCP、阶段评分或持久 Memory 作为多项目默认。 | 五篇文章的逐篇全文阅读与[目标设计 v2](../../../docs/superpowers/specs/2026-07-22-workflow-cost-optimization-design.md)；外部数字均为场景化自述，本地 48-trial 优先。 |
 | F16 | 当前 AGENTS、skills、references 与 `code_review.md` 在 active state、review、测试证据、workflow trace 和外部 skill 治理上存在多层复述；项目入口与“薄入口”目标不一致。 | starter-pack 全量静态审计；最终架构 §4、§6。 |
 | F17 | `context-select.py` 以 `size // 4` 估算 token；逐阶段预算检查会把累计预测高于预算的结果显示为 `within-budget`，否定表达还可能被关键词升级为 release/external-system。 | 实际 CLI 复现与 `context-select.py` 路径审计；最终架构 §4.2、§5.5。 |
 | F18 | full hook 将状态提示与 Stop 扫描放入高频事件；非安全规划 hook 与敏感命令 guard 的成本/故障语义不同，不应绑定为同一默认路径。 | full manifest、`hook-dispatch.sh`、`planning-hook.py` 静态审计；最终架构 §5.7。 |

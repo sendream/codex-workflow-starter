@@ -246,6 +246,55 @@ class SourceCloseoutContractTests(unittest.TestCase):
         self.assertIn(".agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts", readme.split("已有项目升级", 1)[1])
 
 
+class SourceMarkdownLinkContractTests(unittest.TestCase):
+    checker = SOURCE_ROOT / "starter-pack/scripts/verify-source-markdown-links.py"
+
+    def run_checker(self, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative_path, content in files.items():
+                target = root / relative_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "--", *files], cwd=root, check=True)
+            return subprocess.run(
+                [sys.executable, str(self.checker), "--root", str(root)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+    def test_source_markdown_links_accept_targets_and_ignore_non_file_links(self) -> None:
+        result = self.run_checker(
+            {
+                "README.md": """# Root
+
+[Guide](docs/guide.md#usage)
+[Web](https://example.com/guide)
+[Local section](#root)
+
+```markdown
+[Fenced example](docs/not-present.md)
+```
+
+~~~text
+[Another fenced example](also-not-present.md)
+~~~
+""",
+                "docs/guide.md": "# Guide\n\n## Usage\n",
+            }
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("source Markdown relative targets exist", result.stdout)
+
+    def test_source_markdown_links_reject_missing_relative_target(self) -> None:
+        result = self.run_checker({"docs/source.md": "[Missing](missing-target.md)\n"})
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("docs/source.md:1", result.stderr)
+        self.assertIn("missing-target.md", result.stderr)
+
+
 class BootstrapValidationContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.validator = PROJECT_ROOT / ".agents/scripts/validate-bootstrap.sh"

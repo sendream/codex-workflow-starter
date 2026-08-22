@@ -235,4 +235,4 @@
 
 ## Next Action
 
-下一步由用户选择执行方式并授权实现：[Phase 0–2 implementation plan](docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md)。默认建议先执行 Task 0–12 并在 Phase 1A 报告处停下；live Phase 1B、跨日 Phase 2、commit 和 push 不从本次 plan 确认中推导。
+下一步由用户选择执行方式并授权实现：[Phase 0–2 implementation plan](../../../docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md)。默认建议先执行 Task 0–12 并在 Phase 1A 报告处停下；live Phase 1B、跨日 Phase 2、commit 和 push 不从本次 plan 确认中推导。

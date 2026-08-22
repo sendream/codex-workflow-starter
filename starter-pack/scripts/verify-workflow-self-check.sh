@@ -287,6 +287,9 @@ run_root_state_checks() {
 }
 
 if [[ "$MODE_BASE" -eq 1 ]]; then
+  step "source Markdown links"
+  run python3 "$ROOT/starter-pack/scripts/verify-source-markdown-links.py" --root "$ROOT"
+
   step "starter contract"
   run bash "$ROOT/starter-pack/scripts/verify-starter-pack-contract.sh"
 
