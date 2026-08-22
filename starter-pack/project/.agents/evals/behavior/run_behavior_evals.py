@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.util
 import json
 import os
 import re
@@ -58,6 +59,20 @@ def run_env(command: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Co
 
 def run_stdin(command: list[str], cwd: Path, stdin: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, input=stdin, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def load_script_module(path: Path):
+    """Load one dashed-name workflow script for its public parsing seam."""
+
+    sys.path.insert(0, str(path.parent))
+    module_name = f"behavior_eval_{path.stem.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load script module: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def write(path: Path, text: str) -> None:
@@ -9995,6 +10010,22 @@ def main() -> int:
             "trajectory fixtures expose consumed static schema",
             trajectory_ok,
             trajectory_errors,
+            "",
+        )
+
+        role_packet_parser = load_script_module(scripts / "validate-role-review-packet.py")
+        role_packet_rows = role_packet_parser.extract_table(
+            """## Review Evidence Index
+| check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
+|---|---|---|---|---|---|---|---|---|
+| C901 | `rg alpha\\|beta` | 0 | pass | `.agent-state/runs/r1/manifest.json` | none | r1 | 2026-08-22T00:00:00Z | none |
+""",
+            "## Review Evidence Index",
+        )
+        failures += expect(
+            "role review packet parser preserves escaped pipe in Review Evidence Index command",
+            len(role_packet_rows) == 1 and role_packet_rows[0].get("command") == "rg alpha|beta",
+            repr(role_packet_rows),
             "",
         )
 

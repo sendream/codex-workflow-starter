@@ -16,8 +16,9 @@ Already migrated shared-parser paths:
 - `validate-task-closeout.py`
 - `validate-command-catalog.py`
 - `validate-doc-fact-drift.py`
+- `validate-role-review-packet.py`
 
-These cover command routing, risk routing, Final Evidence Ledger, Verification Waivers, Behavior Scenarios, Verification Matrix, traceability rows, Release Artifact Source Gate rows, closeout task tables, command catalog configuration, and docs fact-drift rows.
+These cover command routing, risk routing, Final Evidence Ledger, Verification Waivers, Behavior Scenarios, Verification Matrix, traceability rows, Release Artifact Source Gate rows, closeout task tables, command catalog configuration, docs fact-drift rows, and role-review packet tables.
 
 ## Migration Rules
 
@@ -32,13 +33,12 @@ These cover command routing, risk routing, Final Evidence Ledger, Verification W
 
 | priority | candidate | reason | suggested strictness |
 |---|---|---|---|
-| 1 | `validate-role-review-packet.py` | High-risk reviewer packets contain policy/evidence tables and should parse escaped pipes consistently. | strict for packet policy/config tables; non-strict for narrative evidence rows |
-| 2 | `validate-reviewer-assessment.py` | Reviewer start authority and Role Review Summary parsing is high-impact for Policy-Auto behavior. | non-strict for task files |
-| 3 | `validate-workflow-trace-consistency.py` | Workflow Trace rows are evidence-routing metadata and should handle escaped pipes. | non-strict for task files |
-| 4 | `validate-knowledge-promotion.py` | Knowledge rows may include references, refresh notes, and relation text. | non-strict for task files |
-| 5 | `validate-dynamic-agent-campaign.py` | Campaign artifacts are derived metadata and should be validated consistently when used. | strict for manifests/config, non-strict for summaries |
-| 6 | `validate-task-archive-hygiene.py` | Archive summaries should be summary-first and parser-consistent, but legacy archives must warn rather than block unrelated work. | non-strict by default; strict for new archives |
-| 7 | report-only helpers such as `skill-curator-report.py` and `tool-surface-budget-report.py` | Lower-risk reports should migrate last because parser drift here is less likely to block delivery. | non-strict / report-only |
+| 1 | `validate-reviewer-assessment.py` | Reviewer start authority and Role Review Summary parsing is high-impact for Policy-Auto behavior. | non-strict for task files |
+| 2 | `validate-workflow-trace-consistency.py` | Workflow Trace rows are evidence-routing metadata and should handle escaped pipes. | non-strict for task files |
+| 3 | `validate-knowledge-promotion.py` | Knowledge rows may include references, refresh notes, and relation text. | non-strict for task files |
+| 4 | `validate-dynamic-agent-campaign.py` | Campaign artifacts are derived metadata and should be validated consistently when used. | strict for manifests/config, non-strict for summaries |
+| 5 | `validate-task-archive-hygiene.py` | Archive summaries should be summary-first and parser-consistent, but legacy archives must warn rather than block unrelated work. | non-strict by default; strict for new archives |
+| 6 | report-only helpers such as `skill-curator-report.py` and `tool-surface-budget-report.py` | Lower-risk reports should migrate last because parser drift here is less likely to block delivery. | non-strict / report-only |
 
 ## Done Criteria Per Migration
 
