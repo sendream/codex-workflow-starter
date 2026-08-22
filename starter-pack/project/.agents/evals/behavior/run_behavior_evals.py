@@ -13116,6 +13116,22 @@ def main() -> int:
             result.stderr,
         )
 
+        campaign_parser = load_script_module(scripts / "validate-dynamic-agent-campaign.py")
+        campaign_rows = campaign_parser.extract_table(
+            """## Review Evidence Index
+| check_id | command | artifact_path |
+|---|---|---|
+| C902 | `rg alpha\\|beta` | `.agent-state/runs/r1/manifest.json` |
+""",
+            "## Review Evidence Index",
+        )
+        failures += expect(
+            "dynamic campaign parser preserves escaped pipe in Review Evidence Index command",
+            len(campaign_rows) == 1 and campaign_rows[0].get("command") == "rg alpha|beta",
+            repr(campaign_rows),
+            "",
+        )
+
         dynamic_campaign_fixture(tmp_root / "campaign-valid", "valid")
         result = run(
             [
