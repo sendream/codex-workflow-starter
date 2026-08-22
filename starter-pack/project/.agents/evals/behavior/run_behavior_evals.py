@@ -10717,6 +10717,22 @@ def main() -> int:
             result.stderr,
         )
 
+        tool_surface_parser = load_script_module(scripts / "tool-surface-budget-report.py")
+        tool_surface_rows = tool_surface_parser.markdown_table_rows_after_heading(
+            """## Tool Registry
+| Tool class | Tool | Status |
+|---|---|---|
+| ci-diagnostics | `gh alpha\\|beta` | trial |
+""",
+            "## Tool Registry",
+        )
+        failures += expect(
+            "tool surface parser preserves escaped pipe in Tool Registry tool name",
+            tool_surface_rows == [["ci-diagnostics", "gh alpha|beta", "trial"]],
+            repr(tool_surface_rows),
+            "",
+        )
+
         if args.include_optional_p2_reports:
             tool_surface_root = tmp_root / "tool-surface-report"
             tool_surface_fixture(tool_surface_root)

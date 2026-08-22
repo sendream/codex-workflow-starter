@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+
 
 HIGH_PERMISSION_PATTERNS = (
     "external-write",
@@ -134,22 +136,15 @@ def parse_hooks(root: Path, sources_read: list[str]) -> dict[str, Any]:
 
 
 def markdown_table_rows_after_heading(text: str, heading: str) -> list[list[str]]:
-    lines = text.splitlines()
-    in_section = False
-    rows: list[list[str]] = []
-    for line in lines:
-        stripped = line.strip()
-        if stripped == heading:
-            in_section = True
-            continue
-        if in_section and stripped.startswith("## "):
-            break
-        if not in_section or not stripped.startswith("|") or "---" in stripped:
-            continue
-        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if cells and cells[0].lower() != "tool class":
-            rows.append(cells)
-    return rows
+    return [
+        list(row.values())
+        for row in md_doc.table_dict_rows(
+            md_doc.section(text, heading),
+            strict=False,
+            normalize_key=lambda value: value,
+            legacy_pipe_rows=True,
+        )
+    ]
 
 
 def high_permission_signals(text: str) -> list[str]:
