@@ -19,6 +19,9 @@
 - 处理密钥、生产配置、数据库、认证、计费、删除、权限、强制 push 或批量操作前，先确认目标、影响和回退点。
 - 未获明确授权，不读取或暴露 `.env`、私钥、认证材料或其他敏感内容。
 - 用户要求 commit / push 时，先完成与改动匹配的验证、敏感文件检查和必要 review；失败、跳过或风险必须明确记录。
+- 只 stage / commit 本会话明确修改的路径；先核对 `git status`，禁用 `git add -A` 和 `git add .`。
+- 未获用户明确授权且未核清所有权，不运行 worktree-wide discard / cleanup 或无作用域 stash，包括 `git reset --hard`、`git checkout .`、`git restore .`、`git clean -fd` 和裸 `git stash`。
+- merge / rebase 冲突落在非本会话修改文件时，停止或 abort 并请求用户，不擅自选择一侧、删除或覆盖。
 - WSL 与 Windows 混合环境先确认命令运行侧；WSL shell 使用 `/mnt/<drive>/...`，不在 shell 脚本中硬编码 Windows 路径。
 
 ## Engineering and validation
