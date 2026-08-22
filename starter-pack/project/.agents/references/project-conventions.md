@@ -15,6 +15,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 ## Package manager
 - Preferred: 待填写
 - Do not use: 待填写
+- Dependency version policy: exact pin / compatible range + committed lockfile / 项目约定（待填写）
+- Install / lifecycle scripts: 支持默认禁用的生态应默认禁用或逐包审查；例外记录精确 `package@version`、原因与复核入口
 
 ## Build
 - Main build command: 待填写

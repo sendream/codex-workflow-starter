@@ -20,6 +20,12 @@ Review finding is not implementation authorization. In review-only work, report 
 3. Check the evidence is replayable: command/result, `scenario_id` where applicable, artifact or QA note, and a complete waiver when a required check did not run. `Test Evidence Gate`, `Test Strategy Ladder`, Grill Check and defect closure details live in G10's linked reference.
 4. Check Diff-to-plan and handoff: planned versus changed files, known risk, Knowledge Promotion / Known-Bad Path Promotion only if triggered, and no untracked runtime artifacts, secrets or generated noise.
 
+## Documentation review
+
+- Keep each standing rule in one authoritative home; link from other locations instead of restating it.
+- Standing docs describe the current contract. Put change history, execution status and reasoning traces in task artifacts, archives, evidence or an existing project decision record.
+- Remove derivation transcripts, split wall-of-text paragraphs and avoid undifferentiated bold / CAPS emphasis.
+
 ## Role Reviewer consumption
 
 G16 owns reviewer startup and authority in `.agents/references/workflow/reviewer-governance.md`; this guide only consumes its result. high/release 单独不要求 assessment；评估不等于启动. `enhanced-review` does not authorize writes, deployment, external calls, secrets access, or a second workflow. If the reviewer is unavailable or `runtime-policy-blocked`, retain the deterministic checks and record the typed non-start/fallback rather than inventing a PASS.
