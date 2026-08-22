@@ -93,6 +93,63 @@ require_text_order() {
   fi
 }
 
+source_budget_failure() {
+  fail "$1; Relocate → Condense → Raise, and justify Raise in the commit or a source decision record"
+}
+
+require_source_template_budget() {
+  local file="$1"
+  local max_lines="$2"
+  local max_bytes="$3"
+  local line_label="$4"
+  local byte_label="$5"
+  local line_count
+  local byte_count
+
+  if [[ ! -f "$ROOT/$file" ]]; then
+    fail "source template budget file missing: $file"
+    return
+  fi
+
+  line_count="$(awk 'END { print NR }' "$ROOT/$file")"
+  byte_count="$(wc -c <"$ROOT/$file" | tr -d '[:space:]')"
+  if ((line_count <= max_lines)); then
+    pass "$line_label: $line_count"
+  else
+    source_budget_failure "${line_label/stays within/exceeds}: $line_count"
+  fi
+  if ((byte_count <= max_bytes)); then
+    pass "$byte_label: $byte_count bytes"
+  else
+    source_budget_failure "${byte_label/stays within/exceeds}: $byte_count bytes"
+  fi
+}
+
+require_h2_list_budget() {
+  local file="$1"
+  local heading="$2"
+  local max_items="$3"
+  local label="$4"
+  local item_count
+
+  if [[ ! -f "$ROOT/$file" ]]; then
+    fail "source template budget file missing: $file"
+    return
+  fi
+
+  item_count="$(awk -v heading="$heading" '
+    $0 == heading { active = 1; next }
+    active && /^##[[:space:]]+/ { exit }
+    active && /^-[[:space:]]+/ { count += 1 }
+    END { print count + 0 }
+  ' "$ROOT/$file")"
+  if ((item_count <= max_items)); then
+    pass "$label stays within ${max_items}-item budget: $item_count"
+  else
+    source_budget_failure "$label exceeds ${max_items}-item budget: $item_count"
+  fi
+}
+
 require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
@@ -113,6 +170,27 @@ require_file "docs/parser-migration-follow-up.md"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/verify-document-ingestion-smoke.sh"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md"
+
+# These tight ceilings govern only the distributable source templates. The
+# installed-project smoke retains its wider thin-root limits so projects can
+# add local routing without turning source-template growth into a second budget.
+require_source_template_budget \
+  "starter-pack/project/AGENTS.md" \
+  95 \
+  9216 \
+  "source project AGENTS stays within 95-line budget" \
+  "source project AGENTS stays within 9 KiB budget"
+require_source_template_budget \
+  "starter-pack/global/AGENTS.md" \
+  48 \
+  4096 \
+  "source global AGENTS stays within 48-line budget" \
+  "source global AGENTS stays within 4 KiB budget"
+require_h2_list_budget \
+  "starter-pack/project/AGENTS.md" \
+  "## 机械性子代理" \
+  10 \
+  "source mechanical subagent guidance"
 
 require_contains "starter-pack/workflow.manifest.yaml" '"rootStrategy": "git-root"' "manifest records git-root strategy"
 require_contains "starter-pack/workflow.manifest.yaml" '"workspace-absolute"' "manifest documents workspace-absolute strategy"

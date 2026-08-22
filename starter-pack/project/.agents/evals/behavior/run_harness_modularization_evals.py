@@ -295,6 +295,82 @@ class SourceMarkdownLinkContractTests(unittest.TestCase):
         self.assertIn("missing-target.md", result.stderr)
 
 
+class SourceTemplateBudgetContractTests(unittest.TestCase):
+    contract = Path("starter-pack/scripts/verify-starter-pack-contract.sh")
+
+    def run_contract(self, mutate) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "source"
+            shutil.copytree(
+                SOURCE_ROOT,
+                root,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+            )
+            mutate(root)
+            return subprocess.run(
+                ["bash", str(root / self.contract)],
+                cwd=root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+    def assert_budget_rejected(self, mutate, expected: str) -> None:
+        result = self.run_contract(mutate)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode, output)
+        self.assertIn(expected, output)
+        self.assertIn("Relocate → Condense → Raise", output)
+
+    def test_source_contract_rejects_project_agents_over_line_budget(self) -> None:
+        def mutate(root: Path) -> None:
+            path = root / "starter-pack/project/AGENTS.md"
+            content = path.read_text(encoding="utf-8")
+            extra_lines = max(0, 96 - content.count("\n"))
+            path.write_text(content + "# line-budget probe\n" * extra_lines, encoding="utf-8")
+
+        self.assert_budget_rejected(mutate, "source project AGENTS exceeds 95-line budget")
+
+    def test_source_contract_rejects_project_agents_over_byte_budget(self) -> None:
+        def mutate(root: Path) -> None:
+            path = root / "starter-pack/project/AGENTS.md"
+            content = path.read_text(encoding="utf-8")
+            extra_bytes = max(1, 9217 - len(content.encode("utf-8")))
+            path.write_text(content + "x" * extra_bytes, encoding="utf-8")
+
+        self.assert_budget_rejected(mutate, "source project AGENTS exceeds 9 KiB budget")
+
+    def test_source_contract_rejects_global_agents_over_line_budget(self) -> None:
+        def mutate(root: Path) -> None:
+            path = root / "starter-pack/global/AGENTS.md"
+            content = path.read_text(encoding="utf-8")
+            extra_lines = max(0, 49 - content.count("\n"))
+            path.write_text(content + "# line-budget probe\n" * extra_lines, encoding="utf-8")
+
+        self.assert_budget_rejected(mutate, "source global AGENTS exceeds 48-line budget")
+
+    def test_source_contract_rejects_global_agents_over_byte_budget(self) -> None:
+        def mutate(root: Path) -> None:
+            path = root / "starter-pack/global/AGENTS.md"
+            content = path.read_text(encoding="utf-8")
+            extra_bytes = max(1, 4097 - len(content.encode("utf-8")))
+            path.write_text(content + "x" * extra_bytes, encoding="utf-8")
+
+        self.assert_budget_rejected(mutate, "source global AGENTS exceeds 4 KiB budget")
+
+    def test_source_contract_rejects_more_than_ten_mechanical_guidance_items(self) -> None:
+        def mutate(root: Path) -> None:
+            path = root / "starter-pack/project/AGENTS.md"
+            content = path.read_text(encoding="utf-8")
+            probes = "".join(f"- mechanical-budget probe {index}\n" for index in range(4))
+            path.write_text(
+                content.replace("\n## Strong Routing Table", f"\n{probes}\n## Strong Routing Table", 1),
+                encoding="utf-8",
+            )
+
+        self.assert_budget_rejected(mutate, "source mechanical subagent guidance exceeds 10-item budget")
+
+
 class BootstrapValidationContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.validator = PROJECT_ROOT / ".agents/scripts/validate-bootstrap.sh"
