@@ -11598,6 +11598,22 @@ def main() -> int:
                 result.stderr,
             )
 
+        reviewer_parser = load_script_module(scripts / "validate-reviewer-assessment.py")
+        reviewer_rows = reviewer_parser.extract_table(
+            """## Role Review Summary
+| role | verdict | disposition | evidence |
+|---|---|---|---|
+| qa | pass | accepted | `rg alpha\\|beta` |
+""",
+            "## Role Review Summary",
+        )
+        failures += expect(
+            "reviewer assessment parser preserves escaped pipe in Role Review Summary evidence",
+            len(reviewer_rows) == 1 and reviewer_rows[0].get("evidence") == "rg alpha|beta",
+            repr(reviewer_rows),
+            "",
+        )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-standard-missing", "standard-missing")
         result = run(
             [

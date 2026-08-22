@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
 import workflow_routing as wr
 
 
@@ -201,14 +202,6 @@ def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
 def extract_section(markdown_text: str, heading: str) -> list[str]:
     lines = markdown_text.splitlines()
     in_section = False
@@ -225,24 +218,12 @@ def extract_section(markdown_text: str, heading: str) -> list[str]:
 
 
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    section = extract_section(markdown_text, heading)
-    header: list[str] | None = None
-    rows: list[dict[str, str]] = []
-    for line in section:
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if not cells:
-            continue
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
-    return rows
+    return md_doc.table_dict_rows(
+        md_doc.section(markdown_text, heading),
+        strict=False,
+        normalize_key=normalize_key,
+        legacy_pipe_rows=True,
+    )
 
 
 def extract_named_section_value(markdown_text: str, heading: str) -> str:
