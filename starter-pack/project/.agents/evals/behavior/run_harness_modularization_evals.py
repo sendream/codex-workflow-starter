@@ -240,6 +240,88 @@ class SourceCloseoutContractTests(unittest.TestCase):
         self.assertIn(".agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts", readme.split("已有项目升级", 1)[1])
 
 
+class BootstrapValidationContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.validator = PROJECT_ROOT / ".agents/scripts/validate-bootstrap.sh"
+
+    def run_validator(self, root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", str(self.validator), *arguments, str(root)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    @staticmethod
+    def write_placeholder_references(root: Path) -> None:
+        source = PROJECT_ROOT / ".agents/references"
+        destination = root / ".agents/references"
+        destination.mkdir(parents=True)
+        for name in (
+            "project-conventions.md",
+            "architecture-notes.md",
+            "requirements-index.md",
+            "feature-index.md",
+            "tooling-map.md",
+        ):
+            shutil.copyfile(source / name, destination / name)
+
+    @staticmethod
+    def write_completed_references(root: Path) -> None:
+        references = root / ".agents/references"
+        references.mkdir(parents=True)
+        files = {
+            "project-conventions.md": """# Project Conventions
+Owner: Platform team
+Source of truth: Engineering handbook
+Refresh when: build or test commands change
+Main build command: make build
+Main test command: make test
+""",
+            "architecture-notes.md": "# Architecture Notes\nCurrent system boundaries are documented.\n",
+            "requirements-index.md": "# Requirements Index\n| Requirement ID | Title |\n|---|---|\n| R-1 | Save settings |\n",
+            "feature-index.md": "# Feature Index\n| Feature ID | Feature |\n|---|---|\n| F-1 | Settings |\n",
+            "tooling-map.md": """# Tooling Map
+Owner: Platform team
+Source of truth: Engineering handbook
+Refresh when: tooling policy changes
+阻断策略：warn
+""",
+        }
+        for name, text in files.items():
+            (references / name).write_text(text, encoding="utf-8")
+
+    def test_placeholder_references_warn_but_succeed_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_placeholder_references(root)
+            result = self.run_validator(root)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("warning:", result.stderr)
+        self.assertIn("bootstrap validation found", result.stderr)
+
+    def test_placeholder_references_fail_in_strict_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_placeholder_references(root)
+            result = self.run_validator(root, "--strict")
+
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("warning:", result.stderr)
+        self.assertIn("bootstrap validation found", result.stderr)
+
+    def test_completed_references_pass_in_strict_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_completed_references(root)
+            result = self.run_validator(root, "--strict")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("", result.stderr)
+        self.assertIn("bootstrap validation passed", result.stdout)
+
+
 class ContextModuleContractTests(unittest.TestCase):
     MODULES = (
         "routing-planning.md",
