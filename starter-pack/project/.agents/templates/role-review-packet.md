@@ -61,13 +61,15 @@ This section is conditional on packet validation or startup. It is not part of t
 | reviewer_tool | Codex subagent / Gemini / Claude / other / unavailable / runtime-policy-blocked |
 | runtime_policy_status | not-checked / allowed / runtime-policy-blocked / explicit-delegation-required / explicit-denied / revoked / not-needed |
 | agent_type | explorer / not-needed |
-| model_policy | inherit-main-model / external-reviewer / not-needed |
-| model | inherited / external tool model / not-needed |
-| reasoning_effort | xhigh / inherited / not-needed |
+| review_engine_policy | inherit-primary / native-tool-managed / external-reviewer / explicit-approved / not-needed |
+| review_engine | inherited primary engine / native review engine / external reviewer engine / explicit approved engine / not-needed |
+| review_reasoning_tier | high-assurance-review / reduced:budget-capped / reduced:unsupported / exceptional:explicit-budget+quality-priority / tool-managed / not-needed |
 | budget | file scope + time/token limit / 待填写 |
 | runtime_enforced_budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback / not-needed |
 | timeout_policy | review-incomplete / reviewer-timeout; do not rely on interrupt context recovery |
 | prompt_policy | short self-contained prompt with review questions, scope, output contract, and budget |
+
+These three review-engine fields are tool-neutral. `high-assurance-review` means the tool's explicitly mapped highest regular deep-review tier, not a newly available exceptional premium tier. For Codex, inheriting the primary model and using `reasoning_effort: xhigh` for high / release / external-system review is one mapping example, not a portable parameter contract. A lower tier records `budget-capped` or `unsupported`; an exceptional tier requires both an explicit budget and `quality-priority=yes`.
 
 ## Inputs
 - Diff: `diff.patch`

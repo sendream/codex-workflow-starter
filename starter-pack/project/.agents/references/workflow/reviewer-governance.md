@@ -41,13 +41,14 @@ Role-aware policy：
 - `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
 - Brief 的 `role` 只是挑战焦点，不是编队编制。新 Brief 常用值：`requirements`、`security`、`release`；其它焦点写进 Brief 正文。packet validator 仍接受旧角色 token，避免已有 packet 因缩表失败。
 - 默认启动数为 0；满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 G16 已路由且 `Risk Tier=release + Impact Scope=external-system`、风险面明显不同，才允许 2 个不同焦点 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- `campaign_count` 只统计 campaign artifact 数，不抵扣 reviewer 数，也不把 campaign 容器另算为 reviewer。任务级 reviewer 总数按当前裁决链中的独立裁决结果计算：standalone Role Reviewer 结果 + campaign 内各 role 结果 + `native-governed-reviewer` 结果；每个独立结果只计一次。
 - reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
 
 Policy-Auto Read-Only Reviewer：
 - `Policy-Auto Reviewer` 是内部只读 reviewer 的 start authority，不是档位税。G16 已路由且 Capability Fact Rule 满足时，内部 Codex 只读 reviewer 可用 `policy-auto`，不必每次再问用户；当前仅对 high / release / external-system 任务开放。档位本身不触发 assessment、不优先 reviewer、不构成启动理由。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
 - `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
-- 官方工具若支持强制 read-only sandbox / permission narrowing，启动 Role Reviewer 时必须使用；prompt 中的“只读”不能替代执行层收窄。当前工具无法把主会话权限强制收窄到只读时，记录 `runtime-policy-blocked`、`Start required=no`和本地 fallback，不得启动。
+- 官方工具若支持强制 read-only sandbox / permission narrowing，启动 Role Reviewer 时必须使用；prompt 中的“只读”不能替代执行层收窄。当前工具无法把主会话权限强制收窄到只读时，记录 `runtime-policy-blocked`、`Start required=no` 和本地 fallback，不得启动。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
 - 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。implementation worker 不是 Role Reviewer 的一种；默认不存在，只有用户另行授权且写入范围隔离时另案启用。
@@ -82,6 +83,19 @@ Required assessment：
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。仅在已有 reviewer 路由信号时校验表结构，不因 high/release 单独强制填表，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
+Native review service recognition：
+- 仓库托管平台、IDE 或官方工具自动产生的审查结果默认是 `native-advisory`：它可以提供线索，但不自动等价于已启动的 G16 Role Reviewer，不占 reviewer slot，也不能单独支持验收、阻断、交付或 waiver。若要把其模型判断本身放入当前裁决链，必须升级为 `native-governed-reviewer`。
+- 只有以下六项全部满足，native result 才可记录为 `native-governed-reviewer`：
+  1. 有当前任务有效的 start authority：G16 + `policy-auto` / task / session / `external-standing-opt-in`，或用户在 Codex 建议前独立发起该次送审；授权来源已记录。
+  2. 结果绑定当前 repo、明确 commit / SHA、审查范围和问题；过期 revision 或范围不明的结果只能作为 advisory。
+  3. reviewer 路径是只读的，并遵守 packet 的最小输入与脱敏边界；不能读取 secrets、未脱敏 trace 或越过已授权 repo/path。
+  4. 完整且可归因的审查结果可被持久读取；只有 check 状态、摘要徽标或不可回读的 UI 结论不够。
+  5. 该独立结果在被消费前纳入任务级 reviewer 数量上限与已声明预算；平台并发 cap 不能替代任务级 reviewer budget。
+  6. finding 按 Evidence Level 进入主 Codex 的逐条 disposition，并由 Review Finding Closure Map 连接 finding、fix 和 verification；native 工具不得自行成为最终裁决者。
+- 进入当前裁决链的每个独立 `native-governed-reviewer` 结果计 1 个 reviewer slot。同一 native tool 针对较新 SHA 的重跑在当前裁决链中替换其旧 SHA 结果，不累计 slot；旧结果只保留为历史，不能与新结果同时计票。不同工具或其它彼此独立的当前结果各自计数。
+- native comment、check 或平台身份不会自动把 evidence 提升为 `direct`。只有其 finding 指向可回放的一手证据且主 Codex 独立核验后，才可标记 `direct`；否则按 `indirect / unverified` 处理。
+- standing opt-in 或 repository ruleset 触发的自动 re-review 仍有真实成本，即使运行不经过本地账本；配置自动重跑时应考虑该成本。本合同不为此新增观测账本，也不新增 native-equivalence record/schema；复用现有 assessment、Role Review Summary、disposition 与 closure surface。
+
 Review packet：
 - 启动前由主 Codex 在 `.agent-state/runs/<run_id>/role-review/<role>/` 准备受控 packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为兼容路径读取。角色以 `Agent Brief.role` 为准，不再从目录名或 `Review Scope` 派生。
 - 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
@@ -103,13 +117,14 @@ Reviewer boundary：
 - 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
 - 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
 - reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。
-- 如果 xhigh reviewer 超时或被打断后丢失上下文，按 `review-incomplete` / `reviewer-timeout` 处理，执行 fallback，而不是把残缺输出升级为 pass。
+- 如果 high-assurance reviewer 超时或被打断后丢失上下文，按 `review-incomplete` / `reviewer-timeout` 处理，执行 fallback，而不是把残缺输出升级为 pass。
 
-Codex subagent model policy：
-- 默认不指定 `model`，让子 agent 继承主 Codex 的同一模型版本。
-- 对 `high` / `release` / `external-system` 且已授权启动的 isolated reviewer，默认设置 `reasoning_effort: xhigh`。
-- `reasoning_effort: xhigh` 只是高风险审查预算，不让 high / release 自动启动 reviewer。
-- Gemini / Claude / 其他外部 reviewer 单独记录为 reviewer tool，不适用 Codex `spawn_agent` 的 model inheritance policy。
+Review engine and reasoning-tier policy：
+- 已授权启动的裁决性 reviewer 默认使用该工具映射中面向深度审查的最高常规档，记为 `high-assurance review tier`。映射必须显式且稳定；供应商新增档位不会自动改变映射，也不会自动升级已有 reviewer。
+- `high / release / external-system` 继续使用当前 `xhigh`-equivalent 的 high-assurance 映射（工具支持时）。低于 high-assurance 档只允许因 `budget-capped` 或 `unsupported`，并在 Reviewer Execution Metadata 记录原因。
+- `max / ultra / pro` 等供应商例外高价档只是示例；使用此类 exceptional tier 必须同时有显式预算声明和 `quality-priority=yes` 声明。档位可用本身不构成选择理由。
+- review engine、model 或 reasoning tier 都不创建 G16 trigger，不构成 start authority，也不放宽 reviewer count、只读边界或 packet 合同。
+- 工具参数名只作为映射示例，不进入可移植合同。Codex 可继承主会话模型，并把 high / release / external-system 的 high-assurance tier 映射为 `reasoning_effort: xhigh`；其它 native / external tool 记录其等价档、`tool-managed` 或 `unsupported`，不要求存在 Codex 的 `spawn_agent` / `reasoning_effort` 参数。
 
 Reviewer findings：
 - 每条 finding 必须标注 Evidence Level：`direct / indirect / unverified`。
