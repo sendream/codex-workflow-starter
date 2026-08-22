@@ -38,6 +38,12 @@ WORKFLOW_METADATA_FIELDS = {
     "source_digest",
     "validation",
 }
+COMPATIBILITY_SKILLS = {
+    "planning-with-files": "Planning With Files",
+    "requirements-to-plan": "Requirements To Plan",
+    "ship-check": "Ship Check",
+    "project-context": "Project Context",
+}
 BROAD_TRIGGER_RE = re.compile(r"\b(always|every task|all tasks|any task)\b", re.IGNORECASE)
 PROJECT_SPECIFIC_RE = re.compile(
     r"(/home/|/mnt/|/var/www/|/opt/|/srv/|[A-Za-z]:\\|\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.-]+\.(?:local|internal|lan|corp)\b)",
@@ -305,6 +311,34 @@ def validate_skill(skill_dir: Path, root: Path, *, strict_quality: bool = False)
     return errors, metadata
 
 
+def validate_compatibility_skill(skill_dir: Path, expected_title: str, metadata: dict[str, str]) -> list[str]:
+    """Check the opt-in package contract for a retained legacy wrapper."""
+
+    skill_md = skill_dir / "SKILL.md"
+    if not skill_md.is_file():
+        return []
+    text = skill_md.read_text(encoding="utf-8")
+    errors: list[str] = []
+    title = f"# {expected_title} (Compatibility Only)"
+    if title not in text.splitlines():
+        errors.append(f"{skill_md}: missing Compatibility Only title marker")
+    if "Compatibility marker for older installs" not in text:
+        errors.append(f"{skill_md}: missing legacy-install compatibility marker")
+    if "New tasks must not route through this wrapper." not in text:
+        errors.append(f"{skill_md}: missing current/new-task no-route contract")
+    if metadata.get("scope", "").strip().lower() != "compatibility-only pointer":
+        errors.append(f"{skill_md}: Workflow Metadata scope must be compatibility-only pointer")
+    if "new task" not in metadata.get("negative_trigger", "").lower() or "current direct" not in metadata.get("negative_trigger", "").lower():
+        errors.append(f"{skill_md}: Workflow Metadata negative_trigger must exclude new and current direct routes")
+    if metadata.get("precedence", "").strip().lower() != "none":
+        errors.append(f"{skill_md}: Workflow Metadata precedence must be none")
+    if metadata.get("conflicts", "").strip().lower() != "none":
+        errors.append(f"{skill_md}: Workflow Metadata conflicts must be none")
+    if "redirect" not in metadata.get("output_contract", "").lower():
+        errors.append(f"{skill_md}: Workflow Metadata output_contract must redirect to the direct contract")
+    return errors
+
+
 def skill_dirs(root: Path) -> list[Path]:
     skills_root = root / ".agents" / "skills"
     if not skills_root.is_dir():
@@ -322,7 +356,14 @@ def main(argv: list[str]) -> int:
         action="store_true",
         help="Enforce trigger, forbidden action, validation, references-boundary, and project-literal quality checks.",
     )
+    parser.add_argument(
+        "--require-compatibility-skills",
+        action="store_true",
+        help="Require the starter-pack's four retained compatibility-only wrapper skills.",
+    )
     args = parser.parse_args(argv)
+    if args.require_compatibility_skills and not args.strict_quality:
+        parser.error("--require-compatibility-skills requires --strict-quality")
 
     root_value = args.root_opt or args.root_arg or "."
     root = Path(root_value).resolve()
@@ -353,6 +394,15 @@ def main(argv: list[str]) -> int:
             passed.append(str(directory.relative_to(root)))
             if args.format == "text":
                 print(f"pass: skill contract {directory.relative_to(root)}")
+
+    if args.require_compatibility_skills:
+        for name, title in COMPATIBILITY_SKILLS.items():
+            skill_dir = root / ".agents" / "skills" / name
+            skill_md = skill_dir / "SKILL.md"
+            if not skill_md.is_file():
+                all_errors.append(f"missing required compatibility skill: .agents/skills/{name}/SKILL.md")
+                continue
+            all_errors.extend(validate_compatibility_skill(skill_dir, title, metadata_by_skill.get(name, {})))
 
     if args.strict_quality:
         skill_names = set(metadata_by_skill)
@@ -400,6 +450,7 @@ def main(argv: list[str]) -> int:
         "status": "fail" if all_errors else "pass",
         "root": str(root),
         "strict_quality": args.strict_quality,
+        "require_compatibility_skills": args.require_compatibility_skills,
         "checked_skills": len(dirs),
         "passed": passed,
         "workflow_metadata": metadata_by_skill if args.strict_quality else {},

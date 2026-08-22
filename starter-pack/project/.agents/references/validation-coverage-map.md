@@ -34,7 +34,7 @@ The table freezes every existing assertion surface by normalized source-line cou
 
 | inventory_id | source | selector | count | sha256 | primary_owner |
 |---|---|---|---|---|---|
-| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 108 | bf8c8785d5fe8490e7acf471494c642445430a552b55b50d14c5a630ead34e6d | package-contract |
+| base-require-file | .agents/scripts/verify-workflow-smoke.sh | ^require_file " | 111 | 479ca8ac6f58b0e80b2533b9db1c5002acbc650b9481a0601a56bbd15cce6bdd | package-contract |
 | base-require-absent-file | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_file " | 19 | e9a347fa1210ce922219fabf73aceae3128665f8916c77cb8c337172d45c6a61 | package-contract |
 | base-require-absent-dir | .agents/scripts/verify-workflow-smoke.sh | ^require_absent_dir " | 5 | e276cf07e7cdeb0a8e39c15a291e2621e6256a862827b8c5ae8c59cae44883de | package-contract |
 | base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 96 | ee339798902a02d1e4c8f149733423bf1a2507725f7e68b6cdc3cb966e06fff1 | package-contract |

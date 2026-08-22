@@ -6688,6 +6688,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/skills/planning-with-files/SKILL.md",
         ".agents/skills/requirements-to-plan/SKILL.md",
         ".agents/skills/ship-check/SKILL.md",
+        ".agents/skills/project-context/SKILL.md",
         ".agents/templates/task_plan.md",
         ".agents/templates/progress.md",
         ".agents/templates/findings.md",

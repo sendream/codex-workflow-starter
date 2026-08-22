@@ -20,6 +20,12 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_ROOT = PROJECT_ROOT.parents[1]
+COMPATIBILITY_SKILL_PATHS = (
+    ".agents/skills/planning-with-files/SKILL.md",
+    ".agents/skills/requirements-to-plan/SKILL.md",
+    ".agents/skills/ship-check/SKILL.md",
+    ".agents/skills/project-context/SKILL.md",
+)
 
 
 def load_module(name: str, path: Path):
@@ -488,6 +494,48 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn("| planning-with-files |", progress_template)
         self.assertNotIn("| project-context |", progress_template)
 
+    def test_current_complex_requirement_and_release_routes_exclude_compatibility_skills(self) -> None:
+        routes = (
+            (
+                "complex",
+                "standard",
+                "file-linked",
+                "orient in an unfamiliar module, then make a bounded cross-module fix",
+            ),
+            (
+                "complex",
+                "standard",
+                "file-linked",
+                "turn requirements and acceptance criteria into a decision-ready plan",
+            ),
+            (
+                "release",
+                "release",
+                "external-system",
+                "release a deployable artifact with delivery evidence",
+            ),
+        )
+        for task_class, risk_tier, impact_scope, prompt in routes:
+            with self.subTest(task_class=task_class, prompt=prompt):
+                result, payload = self.run_selector(
+                    PROJECT_ROOT,
+                    "--task-class",
+                    task_class,
+                    "--risk-tier",
+                    risk_tier,
+                    "--impact-scope",
+                    impact_scope,
+                    "--prompt",
+                    prompt,
+                )
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                selected = {
+                    item["path"]
+                    for item in payload["must_read"] + payload["conditional_read"]
+                }
+                selected.update(payload["required_when_reached"])
+                self.assertEqual(set(), selected & set(COMPATIBILITY_SKILL_PATHS))
+
     def test_superpowers_methods_do_not_create_a_base_lifecycle(self) -> None:
         active_paths = (
             PROJECT_ROOT / "AGENTS.md",
@@ -792,6 +840,10 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         )
         required = set(module.REQUIRED_OVERLAY_FILES)
         expected = {
+            ".agents/skills/planning-with-files/SKILL.md",
+            ".agents/skills/requirements-to-plan/SKILL.md",
+            ".agents/skills/ship-check/SKILL.md",
+            ".agents/skills/project-context/SKILL.md",
             ".agents/references/workflow/routing-planning.md",
             ".agents/references/workflow/context-memory.md",
             ".agents/references/workflow/reviewer-governance.md",
@@ -815,6 +867,23 @@ class OverlayIntegrationContractTests(unittest.TestCase):
             ".agents/templates/capability-card.md",
         }
         self.assertEqual(set(), expected - required)
+
+    def test_overlay_boundary_fails_when_project_context_compatibility_skill_is_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_project_context_compatibility_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            missing = ".agents/skills/project-context/SKILL.md"
+            (root / missing).unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(missing, payload["missing_required"])
 
     def test_overlay_boundary_fails_when_shared_table_parser_is_missing(self) -> None:
         module = load_module(
@@ -903,6 +972,73 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         self.assertIn("G19", agents)
         self.assertNotIn("workflow-details.md#Role Reviewer", code_review)
         self.assertNotIn(".agents/skills/ship-check/SKILL.md", agents)
+
+
+class CompatibilitySkillContractTests(unittest.TestCase):
+    def run_skill_validator(self, root: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/validate-local-skills.py"),
+                "--root",
+                str(root),
+                "--strict-quality",
+                "--require-compatibility-skills",
+                "--format",
+                "json",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_package_contract_requires_every_compatibility_skill(self) -> None:
+        for missing in COMPATIBILITY_SKILL_PATHS:
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                shutil.copytree(PROJECT_ROOT, root, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                (root / missing).unlink()
+                result = self.run_skill_validator(root)
+                self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn(
+                    f"missing required compatibility skill: {missing}",
+                    result.stdout + result.stderr,
+                )
+
+    def test_package_contract_rejects_a_tampered_compatibility_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            shutil.copytree(PROJECT_ROOT, root, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            skill = root / ".agents/skills/project-context/SKILL.md"
+            skill.write_text(
+                skill.read_text(encoding="utf-8").replace(
+                    "# Project Context (Compatibility Only)",
+                    "# Project Context (Active Router)",
+                ),
+                encoding="utf-8",
+            )
+            result = self.run_skill_validator(root)
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(
+            "missing Compatibility Only title marker",
+            result.stdout + result.stderr,
+        )
+
+    def test_package_smoke_fails_when_any_compatibility_skill_is_missing(self) -> None:
+        smoke = PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh"
+        for missing in COMPATIBILITY_SKILL_PATHS:
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                shutil.copytree(PROJECT_ROOT, root, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                (root / missing).unlink()
+                result = subprocess.run(
+                    ["bash", str(root / ".agents/scripts/verify-workflow-smoke.sh"), "--layer", "package-preflight"],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn(f"missing file: {missing}", result.stdout + result.stderr)
 
 
 class CapabilityCardContractTests(unittest.TestCase):
@@ -2770,9 +2906,27 @@ exit 2
                 check=False,
             )
             exclude = (root / ".git/info/exclude").read_text(encoding="utf-8")
+            skills_present = all((root / path).is_file() for path in COMPATIBILITY_SKILL_PATHS)
+            skill_contract = subprocess.run(
+                [
+                    sys.executable,
+                    str(root / ".agents/scripts/validate-local-skills.py"),
+                    "--root",
+                    str(root),
+                    "--strict-quality",
+                    "--require-compatibility-skills",
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("**/.codegraph/", exclude)
         self.assertIn("**/codegraph-out/", exclude)
+        self.assertTrue(skills_present)
+        self.assertEqual(0, skill_contract.returncode, skill_contract.stdout + skill_contract.stderr)
 
     def test_non_git_apply_and_project_rollback_work_without_git_binary(self) -> None:
         apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"

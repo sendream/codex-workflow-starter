@@ -368,6 +368,9 @@ require_file ".agents/tasks/README.md"
 require_file ".agents/runs/README.md"
 require_file ".agents/runs/.gitignore"
 require_file ".agents/skills/planning-with-files/SKILL.md"
+require_file ".agents/skills/requirements-to-plan/SKILL.md"
+require_file ".agents/skills/ship-check/SKILL.md"
+require_file ".agents/skills/project-context/SKILL.md"
 require_file ".agents/templates/project-readme.md"
 require_file ".agents/templates/task_plan.core.md"
 require_file ".agents/templates/findings.core.md"
@@ -1049,10 +1052,10 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
-if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
-  pass "repo-local skills satisfy strict workflow metadata contract"
+if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality --require-compatibility-skills >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
+  pass "repo-local skills satisfy strict compatibility-only workflow metadata contract"
 else
-  fail "repo-local skills satisfy strict workflow metadata contract"
+  fail "repo-local skills satisfy strict compatibility-only workflow metadata contract"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then

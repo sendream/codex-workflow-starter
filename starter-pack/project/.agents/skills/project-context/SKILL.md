@@ -11,7 +11,7 @@ New tasks must not route through this wrapper. Use the direct task route in `AGE
 
 | field | value |
 |---|---|
-| scope | compatibility pointer only |
+| scope | compatibility-only pointer |
 | trigger_evidence | an older installed workflow explicitly invokes the legacy skill name |
 | negative_trigger | every new task and every current direct-orientation route |
 | precedence | none |
