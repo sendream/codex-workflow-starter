@@ -13218,6 +13218,22 @@ def main() -> int:
             result.stderr,
         )
 
+        knowledge_parser = load_script_module(scripts / "validate-knowledge-promotion.py")
+        knowledge_rows = knowledge_parser.extract_table(
+            """## Knowledge Promotion
+| decision | relation | target | reason / owner |
+|---|---|---|---|
+| promote | confirms | `.agents/references/common-pitfalls.md` | `rg alpha\\|beta` |
+""",
+            "## Knowledge Promotion",
+        )
+        failures += expect(
+            "knowledge promotion parser preserves escaped pipe in reason owner",
+            len(knowledge_rows) == 1 and knowledge_rows[0].get("reason___owner") == "rg alpha|beta",
+            repr(knowledge_rows),
+            "",
+        )
+
         knowledge_fixture(tmp_root / "knowledge-valid", valid=True)
         result = run(
             [
