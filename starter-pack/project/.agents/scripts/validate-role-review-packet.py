@@ -50,6 +50,7 @@ REVIEWER_POLICY_FIELDS = (
     "allowed_actions",
     "prohibited_actions",
     "state_source_policy",
+    "subdelegation",
 )
 REVIEWER_REPO_WRITE_FIELDS = ("repo_write_scope", "write_scope")
 EXECUTION_METADATA_FIELDS = ("runtime_enforced_budget",)
@@ -593,6 +594,10 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
         has_denial = any(term in state_source_policy for term in denial_terms)
         if not (has_state_term and has_denial):
             errors.append("review-packet.md: Reviewer Policy state_source_policy must explicitly forbid second/new state sources")
+
+    subdelegation = normalize_policy_text(policy.get("subdelegation", ""))
+    if subdelegation and subdelegation != "none":
+        errors.append("review-packet.md: Reviewer Policy subdelegation must be none")
     return errors
 
 

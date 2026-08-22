@@ -139,6 +139,23 @@ NARRATIVE_REVIEW_PASS_TERMS = (
     "no blockers",
     "no blocking",
 )
+ADJUDICATIVE_AGENT_SECTIONS = (
+    "## Role Review Summary",
+    "## Isolated Reviewer",
+    "## Isolated Reviewer Assessment",
+    "## Reviewer Assessment",
+    "## Final Evidence Ledger",
+)
+ADJUDICATIVE_AGENT_ALIAS_RE = re.compile(
+    r"(?:\b(?:explorer|search[ -](?:agent|worker)|verification[ -](?:agent|worker)|mechanical[ -]agent|implementation[ -]worker)\b|"
+    r"探索(?:代理|agent)|搜索(?:代理|agent)|验证(?:代理|agent)|机械(?:代理|agent)|实现(?:代理|worker))",
+    re.IGNORECASE,
+)
+ADJUDICATIVE_VERDICT_RE = re.compile(
+    r"(?:\b(?:pass(?:ed)?|approv(?:e|ed)|accept(?:ed)?|block(?:ed|ing)?|ship(?:ped)?|waiv(?:e|ed|er)|"
+    r"no[ -]blockers?|no[ -]blocking)\b|通过|批准|接受|验收|阻断|无阻断|交付|豁免)",
+    re.IGNORECASE,
+)
 
 
 def clean_cell(value: str) -> str:
@@ -482,6 +499,22 @@ def narrative_reviewer_pass_claims(progress_text: str) -> list[str]:
     return claims
 
 
+def adjudicative_agent_alias_claims(progress_text: str) -> list[tuple[str, str]]:
+    claims: list[tuple[str, str]] = []
+    for heading in ADJUDICATIVE_AGENT_SECTIONS:
+        section = md_doc.section(progress_text, heading)
+        if section is None:
+            continue
+        visible_lines = md_doc.without_fenced_blocks(section.text).splitlines()
+        for raw_line in visible_lines:
+            line = raw_line.strip()
+            if not line or set(line) <= {"|", "-", ":", " "}:
+                continue
+            if ADJUDICATIVE_AGENT_ALIAS_RE.search(line) and ADJUDICATIVE_VERDICT_RE.search(line):
+                claims.append((heading, line))
+    return claims
+
+
 def validate(
     task_plan_path: Path,
     progress_path: Path,
@@ -510,7 +543,8 @@ def validate(
     task_text = task_plan_path.read_text(encoding="utf-8")
     progress_text = progress_path.read_text(encoding="utf-8")
     context = risk_context(task_text, progress_text)
-    strict_required = strict_trigger and wr.reviewer_route_requested(progress_text)
+    alias_claims = adjudicative_agent_alias_claims(progress_text)
+    strict_required = strict_trigger and (wr.reviewer_route_requested(progress_text) or bool(alias_claims))
     narrative_claims = narrative_reviewer_pass_claims(progress_text)
 
     rows = extract_table(progress_text, "## Isolated Reviewer")
@@ -654,9 +688,18 @@ def validate(
 
     if strict_required and not assessment_present:
         errors.append("reviewer-routed tasks require an Isolated Reviewer assessment record in progress.md")
+        if alias_claims:
+            errors.append(
+                "adjudicative agent alias claim requires structured Isolated Reviewer assessment; agent name or tool label cannot bypass G16"
+            )
         if narrative_claims:
             errors.append(
                 "natural-language reviewer/subagent claims do not satisfy Isolated Reviewer assessment; record Reviewer Start Authority, structured Isolated Reviewer rows, Role Review Summary, and packet/result artifact links"
+            )
+    for heading, _line in alias_claims:
+        if heading != "## Role Review Summary":
+            errors.append(
+                f"adjudicative agent alias claim cannot be used directly in {heading.removeprefix('## ')}; record the governed result in Role Review Summary"
             )
     if strict_required and assessment_present:
         if required_assessment != "yes":
@@ -852,6 +895,10 @@ def validate(
         "role_review_count": role_count,
         "lifecycle_state": lifecycle_state,
         "submitted_packet_compaction": submitted_packet_compaction,
+        "adjudicative_agent_alias_claims": [
+            {"section": heading.removeprefix("## "), "claim": line}
+            for heading, line in alias_claims
+        ],
     }
 
 

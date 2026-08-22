@@ -32,6 +32,11 @@ Capability Fact Rule：
 - `preferred` 只是 trigger decision；只有同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief、valid Reviewer Policy、valid packet validator、预算 / stop condition 和主 Codex 本轮明确裁决时，才可写 `Start required=yes` 并启动。pre-start 能力事实缺失时写 `Start required=no` 和 typed non-start `Start result`；已启动或启动后超时 / incomplete 时写 `Start required=yes`。
 - 任一 pre-start 能力事实缺失时，记录 typed non-start result：`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed`；用户明确拒绝或撤销 reviewer 启动时记录 `explicit-denied`；并执行本地 fallback。已启动后未完成时记录 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start incomplete result。
 
+用途分界：
+- 子 agent 的模型判断本身被用作验收、阻断、交付或豁免依据时，它是裁决性 Role Reviewer，受 G16、start authority、reviewer count、packet 和 disposition 约束。判定看用途，不看 `explorer / verification / worker` 等名称、task class、标签或调用工具。
+- 只做搜索、定位、并行枚举或候选验证，且输出不进入上述裁决链时，它是机械性子 agent；启动时机、数量和调度交给官方工具，不支付 G16 / reviewer-count 税。
+- 机械性输出只能作为线索，不得直接写成交付 PASS、无阻断、批准或 waiver 证据。主 Codex 可回到源码、测试或确定性 artifact 独立确认；若要使用该模型判断本身，必须先转入 Role Reviewer 合同。
+
 Role-aware policy：
 - `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
 - Brief 的 `role` 只是挑战焦点，不是编队编制。新 Brief 常用值：`requirements`、`security`、`release`；其它焦点写进 Brief 正文。packet validator 仍接受旧角色 token，避免已有 packet 因缩表失败。
@@ -42,6 +47,7 @@ Policy-Auto Read-Only Reviewer：
 - `Policy-Auto Reviewer` 是内部只读 reviewer 的 start authority，不是档位税。G16 已路由且 Capability Fact Rule 满足时，内部 Codex 只读 reviewer 可用 `policy-auto`，不必每次再问用户；当前仅对 high / release / external-system 任务开放。档位本身不触发 assessment、不优先 reviewer、不构成启动理由。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
 - `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
+- 官方工具若支持强制 read-only sandbox / permission narrowing，启动 Role Reviewer 时必须使用；prompt 中的“只读”不能替代执行层收窄。当前工具无法把主会话权限强制收窄到只读时，记录 `runtime-policy-blocked`、`Start required=no`和本地 fallback，不得启动。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
 - 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。implementation worker 不是 Role Reviewer 的一种；默认不存在，只有用户另行授权且写入范围隔离时另案启用。
@@ -62,6 +68,8 @@ Role Trigger Matrix：
 
 Required assessment：
 - Trigger 以 G16 Card 为准。G16 已选择后才评估并填写 `## Isolated Reviewer`。必须评估不等于必须启动。high/release/external-system 单独不打开评估。
+- 启动决定归属看谁作出“要进行这次 reviewer”的决定：主 Codex 主动建议、请求或论证需要 reviewer，用户随后批准或代为转发，仍是 Codex 发起并走 G16；用户在 Codex 建议前已独立决定送审，Codex 只按要求整理材料，则是用户发起，不要求 Codex 启动 assessment 或强制 role-review packet。代写材料本身不构成发起。
+- 用户发起只豁免 Codex 启动税：材料仍遵守脱敏与最小输入边界；finding 回流后仍按 Evidence Level、逐条 disposition 和 Review Finding Closure Map 收口。Codex 已作出启动建议时，不得用“请用户代转”改写为用户发起。
 - 有 active 三文件写权限时记录到 `progress.md`；`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。G00 的 review→write 授权边界不受影响。
 - G16 已路由后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；当前仅对 high / release / external-system 任务开放。外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
@@ -69,6 +77,7 @@ Required assessment：
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
 - reviewer / campaign 必须记录 `runtime_enforced_budget` 或等价说明：区分 hard-timeout / hard-turn-limit / hard-file-limit 与 prompt-soft-limit / manual-fallback，避免把软 stop condition 误当执行层硬限制。
 - 如果优先 isolated reviewer 但未启动，必须记录 typed non-start result / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
+- 干净的 `assessment-only / not-needed` 路径使用现有 `## Isolated Reviewer` 表的六项紧凑记录：`Required assessment=yes`、`Trigger decision=assessment-only|not-needed`、具体 `Reason`、`Authorization scope=none`、`Start required=no`、`Start result=not-needed`。未尝试启动时可省略 reviewer tool、runtime policy、packet、budget、verdict 等启动字段；只有 unavailable / incomplete / invalid / denied 等异常路径才要求 fallback。不新建第二种 non-start schema。
 - 如果当前运行时工具政策限制未满足，主 Codex 不得调用 subagent；记录 `Authorization scope=policy-auto`、`Runtime policy status=explicit-delegation-required` 或 `runtime-policy-blocked`、`Start result=explicit-delegation-required` 或 `runtime-policy-blocked`、本地 S0/S1 fallback。不得记录为 `tool-unavailable`，也不得写成“policy-auto 未授权”。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。仅在已有 reviewer 路由信号时校验表结构，不因 high/release 单独强制填表，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
@@ -90,6 +99,7 @@ Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
 - 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
 - packet 必须声明机器可读 `Reviewer Policy`：`repo_write_scope=none`、packet result artifact 边界、允许动作、禁止动作和 no-second-state-source；可用 `validate-role-review-packet.py` 校验。
+- Role Reviewer 不得再委派任何子 agent，包括机械性 explorer / verification 子 agent。`Reviewer Policy` 必须声明 `subdelegation=none`，由 packet validator 校验；不得依赖某个工具当前不支持嵌套 spawn 来代替合同。
 - 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
 - 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
 - reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。

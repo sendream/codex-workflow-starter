@@ -4,6 +4,20 @@
 > Generated packet file: `.agent-state/runs/<run_id>/role-review/<role>/review-packet.md`, or `.agent-state/runs/<run_id>/multi-agent-campaign/role-review/<role>/review-packet.md` inside a campaign.
 > Legacy `.agent-state/runs/<run_id>/isolated-review/` packets are read-only compatibility inputs only. Generated packets are bounded read-only review artifacts, not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
 
+## Pre-start Boundary
+Create this packet only for a reviewer path that will validate a packet before start, including a typed invalid-packet path. A clean assessment-only / not-needed decision does not create a packet; record the existing compact assessment in `progress.md` instead:
+
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only / not-needed |
+| Reason | concrete non-start reason |
+| Authorization scope | none |
+| Start required | no |
+| Start result | not-needed |
+
+Reviewer tool, runtime policy, packet, budget, verdict, and fallback are conditional startup or exceptional-path fields. Do not add them to this compact path merely to fill a template; fallback remains required for unavailable / incomplete / invalid / denied paths.
+
 ## Task
 - Risk Tier:
 - Impact Scope:
@@ -37,8 +51,11 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | repo write, source write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; packet-and-result-are-artifacts-not-project-state; findings only, main Codex writes disposition |
+| subdelegation | none |
 
 ## Reviewer Execution Metadata
+This section is conditional on packet validation or startup. It is not part of the compact non-start record above.
+
 | field | value |
 |---|---|
 | reviewer_tool | Codex subagent / Gemini / Claude / other / unavailable / runtime-policy-blocked |

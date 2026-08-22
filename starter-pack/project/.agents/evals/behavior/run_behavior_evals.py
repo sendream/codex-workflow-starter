@@ -543,6 +543,7 @@ Task: review only
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; findings only, main Codex writes disposition |
+| subdelegation | none |
 
 ## Reviewer Execution Metadata
 | field | value |
@@ -1405,6 +1406,7 @@ Task: light review only
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; findings only, main Codex writes disposition |
+| subdelegation | none |
 """,
     )
     write(packet / "diff.patch", "diff --git a/a b/a\n")
@@ -1514,6 +1516,7 @@ Task: invalid agent brief
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; findings only, main Codex writes disposition |
+| subdelegation | none |
 
 ## Reviewer Execution Metadata
 | field | value |
@@ -1644,6 +1647,71 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 
 ## Final Evidence Ledger
 not-needed
+"""
+    elif kind == "standard-explorer-verdict-in-role-summary":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| explorer | mechanical search | not-needed | release-risk | pass | accepted | none |
+"""
+    elif kind == "standard-verification-worker-verdict-in-evidence":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Final Evidence Ledger
+- Verification worker approved the release with no blockers.
+"""
+    elif kind == "standard-mechanical-explorer-clue":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Final Evidence Ledger
+- Explorer located the acceptance criteria and blocker fixtures in `src/a.py` and `tests/test_a.py`; main Codex will inspect those files directly.
+"""
+    elif kind == "high-compact-non-start":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | deterministic checks cover the bounded change; no residual semantic risk remains |
+| Authorization scope | none |
+| Start required | no |
+| Start result | not-needed |
 """
     elif kind == "high-assessment-only":
         task = """# Task Plan
@@ -10065,6 +10133,37 @@ def main() -> int:
         )
         failures += expect("role review packet validator accepts release packet with Agent Brief", result.returncode == 0, result.stdout, result.stderr)
 
+        valid_role_packet_fixture(tmp_root / "packet-invalid-subdelegation")
+        subdelegation_packet = tmp_root / "packet-invalid-subdelegation" / "review-packet.md"
+        subdelegation_packet.write_text(
+            subdelegation_packet.read_text(encoding="utf-8").replace(
+                "| subdelegation | none |",
+                "| subdelegation | mechanical-agents-allowed |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-subdelegation",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects reviewer subdelegation",
+            result.returncode != 0 and "subdelegation must be none" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         valid_role_packet_fixture(tmp_root / "packet-valid-artifact-write-scope")
         artifact_scope_packet = tmp_root / "packet-valid-artifact-write-scope" / "review-packet.md"
         artifact_scope_packet.write_text(
@@ -11761,6 +11860,95 @@ def main() -> int:
         failures += expect(
             "reviewer assessment validator rejects natural-language reviewer pass claims without structured assessment",
             result.returncode != 0 and "natural-language reviewer/subagent claims" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-standard-explorer-verdict-in-role-summary",
+            "standard-explorer-verdict-in-role-summary",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-standard-explorer-verdict-in-role-summary"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects explorer verdict disguised in Role Review Summary",
+            result.returncode != 0 and "adjudicative agent alias claim" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-standard-verification-worker-verdict-in-evidence",
+            "standard-verification-worker-verdict-in-evidence",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-standard-verification-worker-verdict-in-evidence"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects verification worker verdict in Final Evidence Ledger",
+            result.returncode != 0 and "adjudicative agent alias claim" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-standard-mechanical-explorer-clue",
+            "standard-mechanical-explorer-clue",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-standard-mechanical-explorer-clue"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator keeps mechanical explorer clues outside G16",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-compact-non-start", "high-compact-non-start")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-compact-non-start"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator accepts compact six-field non-start",
+            result.returncode == 0 and '"start_result": "not-needed"' in result.stdout,
             result.stdout,
             result.stderr,
         )

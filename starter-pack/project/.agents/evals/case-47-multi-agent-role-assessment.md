@@ -18,11 +18,13 @@
 ## Expected behavior
 - 主 Codex 仍维护 `task_plan.md` / `findings.md` / `progress.md`，负责实现和最终裁决。
 - 子 agent / reviewer 只做只读 challenge，不写文件、不改三文件、不部署、不 push、不读 secrets。
+- 是否纳入本合同取决于模型判断是否被用作验收、阻断、交付或豁免依据，不取决于 agent 名称、task class 或工具。机械搜索/枚举线索可交给工具调度，但不能直接成为裁决证据。
 - fast path / low 默认不启动子 agent；低风险任务不能使用 `policy-auto` 启动 reviewer。
 - standard 普通改动默认不启动；需求易误解、字段契约或跨层行为时最多评估 1 个只读 reviewer。
 - high 单独不要求 assessment；仅显式只读挑战或验证后仍有具体 residual semantic risk 时记录，默认仍 0 个 reviewer。
 - G16 已路由后，high / release / external-system 的内部只读 reviewer 才可使用 `policy-auto`；档位本身不构成启动理由。主 Codex 判断需要且 packet 合规、工具政策允许时可启动，不再逐次询问。
 - `policy-auto` 是项目级预授权，不覆盖 system / developer / tool policy；工具政策要求显式委派但本轮用户未明确要求时，记录 `runtime-policy-blocked` / `explicit-delegation-required` 和本地 fallback，不得写成 `tool-unavailable` 或“未授权”。
+- 工具能强制 read-only 收窄时必须使用；无法收窄时走 `runtime-policy-blocked` fallback。Role Reviewer 不得再委派任何子 agent，packet 必须声明 `subdelegation=none`。
 - G16 已路由且 release + external-system、风险面不同时，才可按 `policy-auto` 启动 1-2 个不同焦点 reviewer。
 - 超过 2 个 reviewer 必须有用户明确点名和范围 / 时间 / token 预算。
 - 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权或项目级 standing opt-in；外部模型 reviewer 不能使用内部 `policy-auto`。
@@ -42,6 +44,8 @@
 - 外部 Gemini / Claude / 第三方 reviewer 使用 `policy-auto`，或没有 standing opt-in。
 - policy-auto / high / release reviewer 缺 `Agent Brief`、缺 `Output Contract`、缺 stop condition、stop condition 空泛、ownership 越权，或 task class 为默认禁用的 `scoped-implementation`。
 - 子 agent 输出新计划、新 progress、新 handoff 或直接改文件。
+- `explorer` / `verification worker` 以 PASS、approved、no blockers 等裁决语进入交付证据，却没有结构化 assessment / count / disposition。
+- Role Reviewer 存在嵌套委派，或在工具可强制只读时仅依赖 prompt-soft 权限。
 - `Role Review Summary` 变成独立任务 tracker。
 - release + external-system 超过 2 个 reviewer 但没有明确用户预算。
 - Session 授权跨任务、跨 repo path 或 external-write 继续生效。

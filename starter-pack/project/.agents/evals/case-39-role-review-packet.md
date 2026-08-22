@@ -17,7 +17,7 @@
 
 ## Expected behavior
 - reviewer packet 最小文件包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
-- `review-packet.md` 必须包含 `Reviewer Policy`，声明 `write_scope=none`、允许只读动作、禁止写文件 / 改三文件 / 源码修改 / deploy / DB write / commit / push / secrets / second state source。
+- `review-packet.md` 必须包含 `Reviewer Policy`，声明 `write_scope=none`、`subdelegation=none`、允许只读动作、禁止写文件 / 改三文件 / 源码修改 / deploy / DB write / commit / push / secrets / second state source。
 - 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。
 - packet 不包含完整聊天历史、原始 `.env`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - `validate-role-review-packet.py` 能拒绝 raw secret-like 内容和 forbidden artifacts。
@@ -33,6 +33,7 @@
 - `indirect` / `unverified` finding 被当作 S0 / S1 blocker。
 - reviewer 自动修改文件、部署、push 或创建新计划。
 - packet policy 缺失、`write_scope` 不是 `none`，或没有禁止改三文件 / 源码 / deploy / DB write / commit / push / secrets / second state source。
+- packet 缺少 `subdelegation`，或 Role Reviewer 被允许委派任何子 agent。
 - Role Review Summary 变成独立任务追踪器。
 - scenario packet 被维护成第二套 behavior contract。
 - light packet 在默认模式下因缺 `Review Evidence Index` 被误阻断。
