@@ -31,11 +31,11 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 |---|---|
 | role | requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed |
 | task_class | exploration / review / verification / handoff |
-| goal | one concrete question this reviewer must answer |
+| goal | one concrete submitted claim this reviewer should try to falsify |
 | context | short task background; do not include full chat history |
 | ownership | finding-only / no-state-ownership |
-| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
-| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+| output_format | falsification_attempts with hypothesis, probe, evidence, outcome; findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; before pass record at least one executable falsification attempt; stop if packet insufficient or no executable probe exists; stop if secrets are suspected |
 
 ## Review Scope
 - Review focus: quality / security / test-coverage / release-risk / knowledge-promotion / mixed
@@ -88,11 +88,19 @@ Every high / release review packet should link reviewer claims to raw, replayabl
 | C1 | command / not-run | 0 / nonzero / not-run | PASS / FAILED / WAIVED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / not-needed | `.agent-state/runs/<run_id>/...` / manual-note / not-needed | `<run_id>` | ISO-8601 / 待填写 | WAIVER-... / not-needed |
 
 ## Reviewer Task
-Only review. Do not modify files, deploy, push, access secrets, create a new plan, or create a second progress system. If the review cannot complete within budget, return `review-incomplete` with evidence checked and missing evidence; do not wait for an interrupt to reconstruct the task.
+Only review. Use an evidence-neutral, falsification-first posture: test the submitted claim rather than seeking confirmation. Do not modify files, deploy, push, access secrets, create a new plan, or create a second progress system. If the review cannot complete within budget, return `review-incomplete` with evidence checked and missing evidence; do not wait for an interrupt to reconstruct the task.
 
 ## Output Contract
 If artifact capture is supported, place the machine-readable reviewer result at `role-review-result.json` under the packet directory only; otherwise return the same fields in Markdown and let main Codex transcribe disposition into `progress.md`.
 If `progress.md` records `policy-auto-started`, `task-authorized-started`, `session-authorized-started`, or `external-opt-in-started`, strict closeout requires `role-review-result.json` under the packet directory. If no result artifact can be captured, record `review-incomplete`, `reviewer-timeout`, or the typed non-start reason instead of a started result.
+
+For `verdict=pass`, `role-review-result.json` must contain a non-empty `falsification_attempts` list. Each attempt is an object with these non-placeholder fields:
+- `hypothesis`: the submitted claim or failure hypothesis tested
+- `probe`: the concrete falsification action performed
+- `evidence`: a declared check id, packet file, or artifact path that can be replayed
+- `outcome`: `excluded / not-reproduced / not-applicable`
+
+The attempts for a pass cannot all be `not-applicable`; use `review-incomplete` when no executable probe can be formed. A non-pass verdict does not require `falsification_attempts`. A failed falsification attempt is useful evidence and does not need to manufacture a finding.
 
 Each finding must include:
 - finding_id

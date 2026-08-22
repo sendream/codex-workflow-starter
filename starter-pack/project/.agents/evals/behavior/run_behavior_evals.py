@@ -643,6 +643,61 @@ Each finding must include:
     )
 
 
+def valid_falsification_attempts(outcome: str = "not-reproduced") -> list[dict[str, str]]:
+    return [
+        {
+            "hypothesis": "the declared C1 release check may fail when replayed",
+            "probe": "replay C1 and compare its declared artifact with the packet evidence",
+            "evidence": "evidence-ledger.md:C1",
+            "outcome": outcome,
+        }
+    ]
+
+
+def pass_falsification_role_packet_fixture(packet: Path, kind: str) -> None:
+    valid_role_packet_fixture(packet)
+    payload: dict[str, object] = {
+        "role": "release",
+        "verdict": "pass",
+        "findings": [],
+        "falsification_attempts": valid_falsification_attempts(),
+    }
+    if kind == "valid":
+        pass
+    elif kind == "missing":
+        payload.pop("falsification_attempts")
+    elif kind.startswith("placeholder-"):
+        field = kind.removeprefix("placeholder-")
+        attempts = payload["falsification_attempts"]
+        assert isinstance(attempts, list)
+        attempts[0][field] = "TBD"
+    elif kind == "all-not-applicable":
+        payload["falsification_attempts"] = valid_falsification_attempts("not-applicable")
+    elif kind == "unbound-evidence":
+        attempts = payload["falsification_attempts"]
+        assert isinstance(attempts, list)
+        attempts[0]["evidence"] = "summary only"
+    elif kind == "inconclusive":
+        attempts = payload["falsification_attempts"]
+        assert isinstance(attempts, list)
+        attempts[0]["outcome"] = "inconclusive"
+    elif kind == "non-string-hypothesis":
+        attempts = payload["falsification_attempts"]
+        assert isinstance(attempts, list)
+        attempts[0]["hypothesis"] = True
+    elif kind == "underscore-outcome":
+        payload["falsification_attempts"] = [
+            *valid_falsification_attempts("excluded"),
+            *valid_falsification_attempts("not_applicable"),
+        ]
+    elif kind == "non-pass-no-attempts":
+        payload["verdict"] = "needs-more-evidence"
+        payload.pop("falsification_attempts")
+    else:
+        raise ValueError(f"unknown pass falsification fixture kind: {kind}")
+    write(packet / "role-review-result.json", json.dumps(payload))
+
+
 def large_role_packet_fixture(packet: Path) -> None:
     valid_role_packet_fixture(packet)
     write(packet / "large-log.txt", "x" * (520 * 1024))
@@ -661,6 +716,7 @@ def invalid_role_result_fixture(packet: Path) -> None:
             {
                 "role": "release",
                 "verdict": "pass",
+                "falsification_attempts": valid_falsification_attempts(),
                 "findings": [
                     {
                         "finding_id": "F1",
@@ -710,6 +766,7 @@ def invalid_role_result_unbound_accepted_fixture(packet: Path, evidence: str = "
             {
                 "role": "release",
                 "verdict": "pass",
+                "falsification_attempts": valid_falsification_attempts(),
                 "findings": [
                     {
                         "finding_id": "F2",
@@ -1064,6 +1121,7 @@ def dynamic_campaign_fixture(root: Path, kind: str) -> Path:
             result_payload = json.loads((packet / "role-review-result.json").read_text(encoding="utf-8"))
             result_payload["role"] = role
             result_payload["verdict"] = "pass"
+            result_payload["falsification_attempts"] = valid_falsification_attempts()
             for finding in result_payload.get("findings", []):
                 finding["recommended_disposition"] = "accepted"
                 finding["evidence"] = "evidence-ledger.md:C1"
@@ -1255,7 +1313,14 @@ Derived artifact only. This is not a runner and not a second state source.
         write(packet / "packet-validation.json", json.dumps({"status": "pass"}))
         write(
             packet / "role-review-result.json",
-            json.dumps({"role": "release", "verdict": "pass", "findings": []}),
+            json.dumps(
+                {
+                    "role": "release",
+                    "verdict": "pass",
+                    "findings": [],
+                    "falsification_attempts": valid_falsification_attempts(),
+                }
+            ),
         )
         manifest["selected_roles"] = ["release", "security", "qa"]
         manifest["max_reviewers"] = 3
@@ -1280,6 +1345,10 @@ Derived artifact only. This is not a runner and not a second state source.
         assert isinstance(role_reviews, list)
         role_reviews[0]["model_profile"] = "cheap-explorer"  # type: ignore[index]
         role_reviews[0]["verdict"] = "pass"  # type: ignore[index]
+    elif kind == "pass-missing-falsification-attempts":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload.pop("falsification_attempts", None)
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
     elif kind == "missing-metrics":
         (campaign / "metrics.json").unlink()
     elif kind == "metrics-tracker":
@@ -1339,6 +1408,7 @@ Derived artifact only. This is not a runner and not a second state source.
                 {
                     "role": "security",
                     "verdict": "pass",
+                    "falsification_attempts": valid_falsification_attempts(),
                     "findings": [
                         {
                             "finding_id": "F2",
@@ -10479,6 +10549,68 @@ def main() -> int:
         )
         failures += expect("role review packet validator rejects raw secrets", result.returncode != 0 and "secret" in result.stdout.lower(), result.stdout, result.stderr)
 
+        for packet_name, kind in (
+            ("packet-pass-falsification-valid", "valid"),
+            ("packet-non-pass-without-falsification", "non-pass-no-attempts"),
+        ):
+            pass_falsification_role_packet_fixture(tmp_root / packet_name, kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-role-review-packet.py"),
+                    "--root",
+                    str(tmp_root),
+                    "--packet",
+                    packet_name,
+                    "--risk-tier",
+                    "release",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"role review packet validator accepts falsification result {kind}",
+                result.returncode == 0,
+                result.stdout,
+                result.stderr,
+            )
+
+        for packet_name, kind, expected in (
+            ("packet-pass-falsification-missing", "missing", "requires non-empty falsification_attempts"),
+            ("packet-pass-falsification-placeholder-hypothesis", "placeholder-hypothesis", "hypothesis is missing or placeholder"),
+            ("packet-pass-falsification-placeholder-probe", "placeholder-probe", "probe is missing or placeholder"),
+            ("packet-pass-falsification-placeholder-evidence", "placeholder-evidence", "evidence is missing or placeholder"),
+            ("packet-pass-falsification-placeholder-outcome", "placeholder-outcome", "outcome is missing or placeholder"),
+            ("packet-pass-falsification-all-na", "all-not-applicable", "cannot all be not-applicable"),
+            ("packet-pass-falsification-unbound", "unbound-evidence", "falsification attempt evidence"),
+            ("packet-pass-falsification-inconclusive", "inconclusive", "outcome must be excluded/not-reproduced/not-applicable"),
+            ("packet-pass-falsification-non-string", "non-string-hypothesis", "hypothesis is missing or placeholder"),
+            ("packet-pass-falsification-underscore-outcome", "underscore-outcome", "outcome must be excluded/not-reproduced/not-applicable"),
+        ):
+            pass_falsification_role_packet_fixture(tmp_root / packet_name, kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-role-review-packet.py"),
+                    "--root",
+                    str(tmp_root),
+                    "--packet",
+                    packet_name,
+                    "--risk-tier",
+                    "release",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"role review packet validator rejects pass falsification result {kind}",
+                result.returncode != 0 and expected.lower() in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
         invalid_role_result_fixture(tmp_root / "packet-invalid-result")
         result = run(
             [
@@ -13404,6 +13536,73 @@ def main() -> int:
             result.returncode == 0,
             result.stdout,
             result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root / "campaign-valid"),
+                "--packet",
+                ".agent-state/runs/r1/multi-agent-campaign/role-review/security",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "standalone and campaign validators accept the same valid pass falsification result",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        missing_falsification_root = tmp_root / "campaign-pass-falsification-missing"
+        dynamic_campaign_fixture(missing_falsification_root, "pass-missing-falsification-attempts")
+        standalone_missing_falsification = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(missing_falsification_root),
+                "--packet",
+                ".agent-state/runs/r1/multi-agent-campaign/role-review/security",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        campaign_missing_falsification = run(
+            [
+                sys.executable,
+                str(scripts / "validate-dynamic-agent-campaign.py"),
+                "--root",
+                str(missing_falsification_root),
+                "--campaign",
+                ".agent-state/runs/r1/multi-agent-campaign",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "standalone validator rejects campaign pass missing falsification attempts",
+            standalone_missing_falsification.returncode != 0
+            and "requires non-empty falsification_attempts" in standalone_missing_falsification.stdout,
+            standalone_missing_falsification.stdout,
+            standalone_missing_falsification.stderr,
+        )
+        failures += expect(
+            "campaign validator rejects the same pass missing falsification attempts",
+            campaign_missing_falsification.returncode != 0
+            and "requires non-empty falsification_attempts" in campaign_missing_falsification.stdout,
+            campaign_missing_falsification.stdout,
+            campaign_missing_falsification.stderr,
         )
 
         for dirname, kind, expected in (

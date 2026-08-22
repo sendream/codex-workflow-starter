@@ -10,6 +10,7 @@ from typing import Any
 
 import markdown_document as md_doc
 import markdown_table as md_table
+from review_result_contract import validate_falsification_attempts
 
 
 REQUIRED_FILES = (
@@ -305,12 +306,17 @@ def declared_evidence_bindings(packet: Path) -> tuple[set[str], set[str]]:
     return check_ids, paths
 
 
-def evidence_binding_errors(evidence: str, packet: Path) -> list[str]:
+def evidence_binding_errors(
+    evidence: str,
+    packet: Path,
+    *,
+    subject: str = "accepted finding evidence",
+) -> list[str]:
     normalized = clean_cell(evidence).lower()
     if normalized in GENERIC_EVIDENCE_MARKERS:
-        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+        return [f"{subject} must reference a declared check_id, packet file, or artifact path"]
     if any(marker in normalized for marker in ("summary only", "pass summary", "see above", "not-needed", "not needed", "待填写")):
-        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+        return [f"{subject} must reference a declared check_id, packet file, or artifact path"]
 
     check_ids, declared_paths = declared_evidence_bindings(packet)
     errors: list[str] = []
@@ -333,7 +339,7 @@ def evidence_binding_errors(evidence: str, packet: Path) -> list[str]:
             matched = True
 
     if not matched:
-        errors.append("accepted finding evidence must reference a declared check_id, packet file, or artifact path")
+        errors.append(f"{subject} must reference a declared check_id, packet file, or artifact path")
     return errors
 
 
@@ -710,6 +716,17 @@ def validate_role_review_result(packet: Path) -> list[str]:
         errors.append("role-review-result.json: role must match a valid Agent Brief role")
     if verdict not in VERDICTS:
         errors.append("role-review-result.json: verdict must be pass/needs-more-evidence/blocking/review-incomplete/review-unverified")
+    errors.extend(
+        validate_falsification_attempts(
+            payload,
+            context="role-review-result.json",
+            evidence_errors=lambda evidence: evidence_binding_errors(
+                evidence,
+                packet,
+                subject="falsification attempt evidence",
+            ),
+        )
+    )
 
     findings = payload.get("findings", [])
     if not isinstance(findings, list):

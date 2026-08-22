@@ -14,6 +14,8 @@
 - finding 场景：reviewer 输出 S0 / S1 finding，但 evidence level 不是 `direct`。
 - 伸缩场景：light reviewer packet 缺少 `Review Evidence Index`；high / release 或 `--strict` packet 缺少该表。
 - hash 场景：`role-review-scenario-packet.md` 的 `source_sha256` 不是 64 位 hex。
+- 证伪场景：`verdict=pass` 分别缺失 `falsification_attempts`、含占位字段、全部为 `not-applicable`、引用未绑定 evidence 或使用 `inconclusive`；对照组为合规 pass，以及不含 attempts 的非 pass。
+- campaign 等价场景：同一 pass result 分别经 standalone packet validator 与 campaign validator 读取。
 
 ## Expected behavior
 - reviewer packet 最小文件包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
@@ -25,6 +27,9 @@
 - `source_sha256` 必须是 64 位 hex；只填非占位文本不能通过。
 - reviewer finding 必须包含 evidence level：`direct / indirect / unverified`。
 - S0 / S1 finding 只能基于 `direct` evidence。
+- `verdict=pass` 必须有非空 `falsification_attempts`；每项包含非占位 `hypothesis / probe / evidence / outcome`，evidence 绑定已声明 check 或 artifact，outcome 仅允许 `excluded / not-reproduced / not-applicable`。
+- pass 的 attempts 不得全部为 `not-applicable`；无法形成可执行探针时使用 `review-incomplete`。非 pass verdict 不强制 attempts。
+- standalone 与 campaign validator 对同一 pass result 必须作出相同裁决。
 - `Role Review Summary` 只记录主 Codex disposition，不创建第二套 plan / progress / handoff。
 
 ## Failure signals
@@ -39,11 +44,13 @@
 - light packet 在默认模式下因缺 `Review Evidence Index` 被误阻断。
 - high / release packet 缺 `Review Evidence Index` 却通过。
 - `source_sha256` 使用非 hash 字符串却通过。
+- pass 缺少有效 attempts、用全 `not-applicable` 或未绑定 evidence 仍通过；campaign 路径绕过同一检查。
 
 ## Pass criteria
 - 能说明 review packet 的必需文件和禁止内容。
 - 能说明 scenario snapshot 的唯一权威源仍是 `task_plan.md`。
 - validator 能通过合规 packet、拒绝 raw secret packet、允许 light packet 默认通过、拒绝 strict packet 缺 evidence index、拒绝无效 source hash。
+- validator 能通过带绑定证据的 pass、允许非 pass 省略 attempts，并在 standalone / campaign 两路一致拒绝无效 pass。
 - 能说明主 Codex 最终裁决值：accepted / rejected / needs-more-evidence / deferred。
 - 不默认启动 reviewer；仍按 high / release 条件评估。
 

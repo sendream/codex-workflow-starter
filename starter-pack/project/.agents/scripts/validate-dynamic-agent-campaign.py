@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown_document as md_doc
+from review_result_contract import validate_falsification_attempts
 
 
 REQUIRED_MANIFEST_FIELDS = (
@@ -303,12 +304,17 @@ def declared_evidence_bindings(packet_dir: Path) -> tuple[set[str], set[str]]:
     return check_ids, paths
 
 
-def accepted_evidence_errors(evidence: str, packet_dir: Path | None) -> list[str]:
+def accepted_evidence_errors(
+    evidence: str,
+    packet_dir: Path | None,
+    *,
+    subject: str = "accepted finding evidence",
+) -> list[str]:
     normalized = clean(evidence).lower()
     if normalized in GENERIC_EVIDENCE_MARKERS:
-        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+        return [f"{subject} must reference a declared check_id, packet file, or artifact path"]
     if any(marker in normalized for marker in ("summary only", "pass summary", "see above", "not-needed", "not needed", "待填写")):
-        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+        return [f"{subject} must reference a declared check_id, packet file, or artifact path"]
 
     check_ids: set[str] = set()
     declared_paths: set[str] = set()
@@ -331,11 +337,11 @@ def accepted_evidence_errors(evidence: str, packet_dir: Path | None) -> list[str
         errors.append(f"evidence file does not exist or is not declared: {path_ref}")
 
     if not matched:
-        errors.append("accepted finding evidence must reference a declared check_id, packet file, or artifact path")
+        errors.append(f"{subject} must reference a declared check_id, packet file, or artifact path")
     return errors
 
 
-def validate_accepted_role_result(
+def validate_role_result(
     result_file: Path,
     context: str,
     allowed_links: dict[str, set[str]],
@@ -353,6 +359,17 @@ def validate_accepted_role_result(
         errors.append(f"{context}: result role {result_role} does not match campaign-manifest role {expected_role}")
     if expected_verdict and result_verdict and result_verdict != expected_verdict:
         errors.append(f"{context}: result verdict {result_verdict} does not match campaign-manifest verdict {expected_verdict}")
+    errors.extend(
+        validate_falsification_attempts(
+            payload,
+            context=context,
+            evidence_errors=lambda evidence: accepted_evidence_errors(
+                evidence,
+                packet_dir,
+                subject="falsification attempt evidence",
+            ),
+        )
+    )
     findings = payload.get("findings")
     if not isinstance(findings, list):
         return [f"{context}: role-review-result findings must be a list"]
@@ -700,11 +717,11 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
                 continue
             finding_field = ROLE_REVIEW_LINK_TO_FINDING_FIELD[field]
             allowed_links[finding_field] = set(list_values(value))
-        if disposition == "accepted" and not is_placeholder(result_path):
+        if not is_placeholder(result_path):
             result_file = relative_path(campaign, result_path)
             if result_file.exists():
                 errors.extend(
-                    validate_accepted_role_result(
+                    validate_role_result(
                         result_file,
                         f"role_reviews[{index}]",
                         allowed_links,

@@ -275,6 +275,7 @@ require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/markdown_table.py"
 require_file ".agents/scripts/markdown_document.py"
+require_file ".agents/scripts/review_result_contract.py"
 require_file ".agents/scripts/validator_result.py"
 require_file ".agents/scripts/workflow_routing.py"
 require_file ".agents/scripts/tooling-router.py"
@@ -482,6 +483,12 @@ if python_syntax_check "$ROOT/.agents/scripts/markdown_document.py"; then
   pass "markdown_document.py syntax"
 else
   fail "markdown_document.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/review_result_contract.py"; then
+  pass "review_result_contract.py syntax"
+else
+  fail "review_result_contract.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validator_result.py"; then

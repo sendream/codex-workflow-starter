@@ -213,6 +213,8 @@ cd /path/to/your-repo
 
 如果目标项目仍有 active complex/high/release 三文件，再检查任务迁移：
 
+升级后，active Role Reviewer 的旧 `verdict=pass` 结果必须补齐绑定证据的 `falsification_attempts`，或重新运行 reviewer；否则新版 validator 会拒绝该结果，升级流程应记录 `review-incomplete`。
+
 ```bash
 cd /path/to/your-repo
 python3 .agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json
