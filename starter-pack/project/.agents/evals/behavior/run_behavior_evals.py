@@ -5147,14 +5147,29 @@ def docs_fact_drift_fixture(root: Path, kind: str) -> None:
 """,
     )
     disposition = "not-needed" if kind == "not-needed" else "must-be-removed"
+    capability_value = "Paper Gateway UI"
+    phrase_value = phrase
+    section_prefix = ""
+    if kind == "stale":
+        capability_value = r"Paper \| Gateway UI"
+        phrase_value = f"``{phrase}``"
+    elif kind == "valid":
+        section_prefix = """```md
+## Docs Fact Drift Check
+| implemented capability | stale phrase | scan paths | disposition | evidence |
+|---|---|---|---|---|
+| Fenced only | Hidden future work | ../outside.md | must-be-removed | fenced-only |
+```
+
+"""
     write(
         root / "progress.md",
         f"""# Progress
 
-## Docs Fact Drift Check
+{section_prefix}## Docs Fact Drift Check
 | implemented capability | stale phrase | scan paths | disposition | evidence |
 |---|---|---|---|---|
-| Paper Gateway UI | {phrase} | docs/architecture.md | {disposition} | route exists in source |
+| {capability_value} | {phrase_value} | docs/architecture.md | {disposition} | route exists in source |
 """,
     )
 
@@ -5202,6 +5217,9 @@ def docs_fact_drift_path_fixture(root: Path, kind: str) -> None:
     elif kind == "dot-broad-glob-denied":
         write(root / "docs" / "architecture.md", "# Design\n\nCurrent docs only.\n")
         scan_paths = "./**/*.md"
+    elif kind in {"legacy-malformed-separator", "legacy-uneven-row"}:
+        write(root / "docs" / "architecture.md", f"# Design\n\n{phrase}\n")
+        scan_paths = "docs/architecture.md"
     else:
         raise ValueError(f"unknown docs fact path fixture kind: {kind}")
     write(
@@ -5216,14 +5234,20 @@ def docs_fact_drift_path_fixture(root: Path, kind: str) -> None:
     if kind == "accepted-stale-no-evidence":
         disposition = "accepted-stale"
     evidence = "待填写" if kind in {"deferred-no-evidence", "accepted-stale-no-evidence"} else "implementation evidence"
+    separator = "|---|---|---|---|---|"
+    extra_rows = ""
+    if kind == "legacy-malformed-separator":
+        separator = "| not-a-separator | x | y | z | q |"
+    elif kind == "legacy-uneven-row":
+        extra_rows = "| ignored | uneven | docs/architecture.md | must-be-removed | evidence | extra |\n"
     write(
         root / "progress.md",
         f"""# Progress
 
 ## Docs Fact Drift Check
 | implemented capability | stale phrase | scan paths | disposition | evidence |
-|---|---|---|---|---|
-| Capability | {phrase} | {scan_paths} | {disposition} | {evidence} |
+{separator}
+{extra_rows}| Capability | {phrase} | {scan_paths} | {disposition} | {evidence} |
 """,
     )
 
@@ -17102,13 +17126,15 @@ description: Use when explicitly asked to inspect a path fixture.
             result.stderr,
         )
 
-        for fixture_kind, expected_text in (
-            ("absolute-outside", "outside project root"),
-            ("denied-agent-tasks", ".agents/tasks"),
-            ("denied-graphify", "graphify-out"),
-            ("denied-codegraph-out", "codegraph-out"),
-            ("denied-dot-codegraph", ".codegraph"),
-            ("denied-generated-dist", "dist"),
+        for fixture_kind, expected_text, fixture_class in (
+            ("absolute-outside", "outside project root", "denied scan path"),
+            ("denied-agent-tasks", ".agents/tasks", "denied scan path"),
+            ("denied-graphify", "graphify-out", "denied scan path"),
+            ("denied-codegraph-out", "codegraph-out", "denied scan path"),
+            ("denied-dot-codegraph", ".codegraph", "denied scan path"),
+            ("denied-generated-dist", "dist", "denied scan path"),
+            ("legacy-malformed-separator", "future work phrase remains", "legacy table"),
+            ("legacy-uneven-row", "future work phrase remains", "legacy table"),
         ):
             docs_fact_drift_path_fixture(tmp_root / f"docs-fact-drift-{fixture_kind}", fixture_kind)
             result = run(
@@ -17127,7 +17153,7 @@ description: Use when explicitly asked to inspect a path fixture.
                 tmp_root,
             )
             failures += expect(
-                f"docs fact drift validator rejects denied scan path {fixture_kind}",
+                f"docs fact drift validator rejects {fixture_class} {fixture_kind}",
                 result.returncode != 0 and expected_text in result.stdout,
                 result.stdout,
                 result.stderr,

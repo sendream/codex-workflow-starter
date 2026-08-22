@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+import markdown_table as md_table
+
 
 PLACEHOLDERS = {"", "none", "not-needed", "n/a", "na", "待填写", "pending", "missing", "required"}
 SKIP_DISPOSITIONS = {"not-needed", "still-future-work", "accepted-stale", "deferred"}
@@ -57,10 +60,7 @@ TEXT_SUFFIXES = {
 
 
 def clean(value: str) -> str:
-    value = value.strip()
-    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
-        value = value[1:-1]
-    return value.strip()
+    return md_table.clean_cell(value)
 
 
 def normalize_key(value: str) -> str:
@@ -76,45 +76,13 @@ def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
-def extract_section(markdown_text: str, heading: str) -> list[str]:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return section
-
-
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    header: list[str] | None = None
-    rows: list[dict[str, str]] = []
-    for line in extract_section(markdown_text, heading):
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
-    return rows
+    return md_doc.table_dict_rows(
+        md_doc.section(markdown_text, heading),
+        strict=False,
+        normalize_key=normalize_key,
+        legacy_pipe_rows=True,
+    )
 
 
 def row_value(row: dict[str, str], *keys: str) -> str:

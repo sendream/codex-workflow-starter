@@ -1019,6 +1019,36 @@ outside
         self.assertIn("authoritative", module.section_text(indented_false_close, "## Target"))
         indented_rows = module.table_dict_rows(module.section(indented_false_close, "## Target"), strict=True)
         self.assertEqual("real", indented_rows[0]["item"])
+        self.assertEqual(
+            ["value", "`a|b | tail"],
+            module.table_parser.split_markdown_table_row("| value | `a|b | tail |"),
+        )
+        self.assertEqual(
+            ["value", "a|b"],
+            module.table_parser.split_markdown_table_row(r"| value | `a\|b` |"),
+        )
+        self.assertEqual(
+            ["value", "x` and `y"],
+            module.table_parser.split_markdown_table_row("| value | `x` and `y` |"),
+        )
+        malformed_legacy = "## Target\n| item | value |\n| not-a-separator | x |\n| real | row |\n"
+        self.assertEqual(
+            [{"item": "not-a-separator", "value": "x"}, {"item": "real", "value": "row"}],
+            module.table_dict_rows(
+                module.section(malformed_legacy, "## Target"),
+                strict=False,
+                legacy_pipe_rows=True,
+            ),
+        )
+        uneven_legacy = "## Target\n| item | value |\n|---|---|\n| ignored | uneven | cell |\n| real | row |\n"
+        self.assertEqual(
+            [{"item": "real", "value": "row"}],
+            module.table_dict_rows(
+                module.section(uneven_legacy, "## Target"),
+                strict=False,
+                legacy_pipe_rows=True,
+            ),
+        )
 
     def test_validator_result_fails_closed_on_payload_and_process_disagreement(self) -> None:
         module = load_module("validator_result_eval", PROJECT_ROOT / ".agents/scripts/validator_result.py")
