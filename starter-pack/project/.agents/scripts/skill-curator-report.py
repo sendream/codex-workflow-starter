@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
 from markdown_table import parse_markdown_tables
 
 
@@ -93,26 +94,7 @@ def frontmatter(text: str) -> dict[str, str]:
 
 
 def extract_section(markdown_text: str, heading: str) -> str:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return "\n".join(section)
-
-
-def split_markdown_row(line: str) -> list[str]:
-    return [cell.strip().strip("`").strip() for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+    return md_doc.section_text(markdown_text, heading)
 
 
 def table_rows(markdown_text: str, heading: str) -> list[dict[str, str]]:
