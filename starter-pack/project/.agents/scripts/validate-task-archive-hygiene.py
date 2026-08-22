@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+
 
 REQUIRED_FILES = ("summary.md", "task_plan.md", "findings.md", "progress.md")
 REQUIRED_SUMMARY_FIELDS = {
@@ -97,45 +99,18 @@ def is_placeholder(value: str) -> bool:
     return normalized in PLACEHOLDERS or "待填写" in normalized
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
-def extract_tables(markdown_text: str) -> list[list[dict[str, str]]]:
-    tables: list[list[dict[str, str]]] = []
-    header: list[str] | None = None
-    rows: list[dict[str, str]] = []
-    for line in markdown_text.splitlines() + [""]:
-        if not line.strip().startswith("|"):
-            if header and rows:
-                tables.append(rows)
-            header = None
-            rows = []
-            continue
-        cells = split_markdown_row(line)
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
-    return tables
-
-
 def summary_fields(summary_text: str) -> dict[str, str]:
     fields: dict[str, str] = {}
-    for table in extract_tables(summary_text):
-        for row in table:
-            field = row.get("field") or row.get("item") or row.get("key")
-            value = row.get("value", "")
-            if field:
-                fields[normalize_key(field)] = value
+    for row in md_doc.table_dict_rows(
+        summary_text,
+        strict=False,
+        normalize_key=normalize_key,
+        legacy_pipe_rows=True,
+    ):
+        field = row.get("field") or row.get("item") or row.get("key")
+        value = row.get("value", "")
+        if field:
+            fields[normalize_key(field)] = value
     return fields
 
 

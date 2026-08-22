@@ -14705,6 +14705,21 @@ description: Use when explicitly asked to inspect a path fixture.
                 result.stderr,
             )
 
+        archive_parser = load_script_module(scripts / "validate-task-archive-hygiene.py")
+        archive_fields = archive_parser.summary_fields(
+            """## Summary
+| field | value |
+|---|---|
+| next_task_or_follow_up | `rg alpha\\|beta` |
+"""
+        )
+        failures += expect(
+            "task archive parser preserves escaped pipe in summary field",
+            archive_fields.get("next_task_or_follow_up") == "rg alpha|beta",
+            repr(archive_fields),
+            "",
+        )
+
         archive_helper_fixture(tmp_root / "archive-helper-dry-run")
         result = run(
             [
