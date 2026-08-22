@@ -19,7 +19,7 @@
 - [ ] `.agents/scripts/` 已复制
 - [ ] `.agents/scripts/tooling-router.py` 已复制
 - [ ] `.agents/tasks/README.md` 已复制
-- [ ] `.agents/evals/` 已复制
+- [ ] 若合同为 `source-assurance`，`.agents/evals/` 已复制；`installed-base` 不要求该目录
 - [ ] `.codex/hooks.json` 已复制
 - [ ] 如果使用 full hooks，已通过 `apply-starter-pack.sh --profile full --merge-hooks` 或等效 merge 方式接入，而不是直接覆盖既有 hooks
 
@@ -83,8 +83,8 @@
 - [ ] 已确认 Red-team checklist 只作为 code review 子清单，不新增独立 gate
 - [ ] 已确认 Codex push 前执行 Push Gate，但不默认安装全局 pre-push hook
 - [ ] 已确认只读 reviewer 的启动边界与用户授权边界
-- [ ] `requirements-to-plan` 仍是显式触发
-- [ ] `ship-check` 仍是显式触发
+- [ ] 需求、PRD 或功能清单转计划时，直接按 G03 记录 Requirement Contract，不经兼容包装入口
+- [ ] ship / release decision 时，直接按 G17 给出 delivery recommendation，不经兼容包装入口
 - [ ] Structural Index / Graphify / CodeGraph 仍不是默认开启
 - [ ] hooks policy 仍只有一个权威入口
 - [ ] README 只作为 onboarding 导航，不成为项目规则或长期知识的第二权威来源
@@ -113,7 +113,7 @@
 
 ## 5. 首轮手工验证
 - [ ] 用 `context-select.py` 加 targeted README / reference / source search 做一次陌生模块定向
-- [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
+- [ ] 用一条真实需求按 G03 手工补齐 Requirement Contract
 - [ ] 用一个复杂任务直接维护一次三文件，确认无需 policy-wrapper Skill 也能保持当前状态
 - [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
 - [ ] 用一个复杂任务手工填写一次 `Impact Scope` 和带输入 / 输出 / 验收的 `Execution Table`
@@ -124,8 +124,8 @@
 - [ ] 确认 `progress.md` 的 `Changed Files Manifest` 能记录 `repo / branch / base` 和 `collaboration notes`
 - [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
 - [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
-- [ ] 用一条接近完成的任务手工触发一次 `ship-check`
-- [ ] 确认 `ship-check` 能按 `tooling-map.md` 判断工具检查是否 required / warn / optional
+- [ ] 用一条接近完成的任务按 G17 手工给出 delivery recommendation
+- [ ] 确认 G17 能按 `tooling-map.md` 判断工具检查是否 required / warn / optional
 - [ ] 运行 `.agents/scripts/validate-bootstrap.sh`，确认只产生预期 warning
 - [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
@@ -136,7 +136,7 @@
 - [ ] Codex 能稳定读取项目根 `AGENTS.md`
 - [ ] Codex 不会把复杂任务定义从 skill 或 references 里“重新发明”
 - [ ] 三文件能稳定承载计划、发现和 handoff
-- [ ] `requirements-to-plan` 和 `ship-check` 没有隐式乱触发
+- [ ] G03 和 G17 只在各自 trigger 命中时路由，不会作为默认流程税
 - [ ] Structural Index / Graphify / CodeGraph 没有被误当成 always-on
 - [ ] 复杂任务完成后，三文件能归档到 `.agents/tasks/YYYYMMDD-short-slug/`
 

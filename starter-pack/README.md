@@ -273,10 +273,9 @@ cat .agents/install-contract
 .agents/scripts/run-workflow-evals.sh --layer deterministic-behavior
 ```
 
-启用了 full、document ingestion 或 Windows browser regression 时，再分别运行对应 smoke：
+启用了 full、document ingestion 或 Windows browser regression 时，再分别运行对应 profile smoke：
 
 ```bash
-.agents/scripts/verify-workflow-smoke-fast.sh
 .agents/scripts/verify-workflow-smoke-full.sh
 .agents/scripts/verify-document-ingestion-smoke.sh
 .agents/scripts/verify-windows-browser-regression-smoke.sh
@@ -294,6 +293,9 @@ cat .agents/install-contract
 
 # base package/runtime contract
 .agents/scripts/verify-workflow-smoke.sh
+
+# base / all-contract quick preflight
+.agents/scripts/verify-workflow-smoke-fast.sh
 
 # full hooks 运行态；默认只报告
 .agents/scripts/verify-hooks-runtime.sh --format json .
