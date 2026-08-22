@@ -727,16 +727,36 @@ def command_contract_fixture(root: Path, kind: str) -> Path:
     refs = root / ".agents" / "references"
     commands = refs / "commands"
     commands.mkdir(parents=True, exist_ok=True)
-    write(
-        refs / "command-catalog.md",
-        """# Command Catalog
-
-Optional reference only. This catalog is not a runner and not a skill.
-
+    catalog_prefix = ""
+    catalog_separator = "|---|---|---|---|---|---|"
+    catalog_kind = "command-contract"
+    catalog_notes = "no git log inference"
+    catalog_row_suffix = ""
+    if kind == "catalog-shared-parser-row":
+        catalog_prefix = """```md
 ## Catalog
 | id | kind | status | trigger | contract_path | notes |
 |---|---|---|---|---|---|
-| changelog-from-input | command-contract | trial | user provides structured changelog input | .agents/references/commands/changelog-from-input.md | no git log inference |
+| changelog-from-input | command-contract | trial | fenced prompt | .agents/references/commands/changelog-from-input.md | fenced-only |
+```
+
+"""
+        catalog_kind = "invalid-kind"
+        catalog_notes = r"``note `A\|B` value``"
+    elif kind == "catalog-malformed-table-separator":
+        catalog_separator = "|--|--|--|--|--|--|"
+    elif kind == "catalog-uneven-table-row":
+        catalog_row_suffix = " extra |"
+    write(
+        refs / "command-catalog.md",
+        f"""# Command Catalog
+
+Optional reference only. This catalog is not a runner and not a skill.
+
+{catalog_prefix}## Catalog
+| id | kind | status | trigger | contract_path | notes |
+{catalog_separator}
+| changelog-from-input | {catalog_kind} | trial | user provides structured changelog input | .agents/references/commands/changelog-from-input.md | {catalog_notes} |{catalog_row_suffix}
 """,
     )
     contract = commands / "changelog-from-input.md"
@@ -750,6 +770,20 @@ Optional reference only. This catalog is not a runner and not a skill.
     status = "trial"
     auth = "no"
     extra = ""
+    description = "Generate a changelog from explicitly supplied structured input"
+    metadata_prefix = ""
+    metadata_separator = "|---|---|"
+    risk_tier_floor_row = "| risk_tier_floor | standard |"
+    if kind == "valid":
+        description = r"``Generate `A\|B` input``"
+        metadata_prefix = """```md
+## Contract Metadata
+| field | value |
+|---|---|
+| id | fenced-only |
+```
+
+"""
     if kind == "inline-shell":
         extra = "\n!git log --oneline\n"
     elif kind == "inline-shell-spaced":
@@ -770,6 +804,10 @@ Optional reference only. This catalog is not a runner and not a skill.
         extra = "\n| model | gemini |\n| subtask | true |\n"
     elif kind == "runner-state":
         extra = "\nworkflow runner: enabled\nauto-run: true\nsecond progress source: enabled\n"
+    elif kind == "malformed-table-separator":
+        metadata_separator = "| not-a-separator | x |"
+    elif kind == "uneven-table-row":
+        risk_tier_floor_row = "| risk_tier_floor | standard | extra |"
     elif kind in {"artifact-escape", "artifact-markdown-url", "artifact-markdown-parent"}:
         extra = ""
     if kind == "artifact-escape":
@@ -786,16 +824,16 @@ Optional reference only. This catalog is not a runner and not a skill.
 
 This contract is not a runner, not a skill, and not a second state source.
 
-## Contract Metadata
+{metadata_prefix}## Contract Metadata
 | field | value |
-|---|---|
+{metadata_separator}
 | id | changelog-from-input |
 | kind | command-contract |
 | status | {status} |
-| description | Generate a changelog from explicitly supplied structured input |
+| description | {description} |
 | trigger | user explicitly asks for changelog from supplied structured input |
 | non_trigger | fast path / low / commit-push / no structured input |
-| risk_tier_floor | standard |
+{risk_tier_floor_row}
 | scope | report-write-only |
 | requires_explicit_authorization | {auth} |
 | source_of_truth | user prompt |
@@ -10439,6 +10477,11 @@ def main() -> int:
             ("command-contract-artifact-markdown-url", "artifact-markdown-url", "artifacts_allowed"),
             ("command-contract-artifact-markdown-parent", "artifact-markdown-parent", "artifacts_allowed"),
             ("command-contract-catalog-missing-contract", "catalog-missing-contract", "contract_path"),
+            ("command-contract-malformed-table-separator", "malformed-table-separator", "separator is malformed"),
+            ("command-contract-uneven-table-row", "uneven-table-row", "column count mismatch"),
+            ("command-catalog-shared-parser-row", "catalog-shared-parser-row", "Catalog row 1 kind is invalid"),
+            ("command-catalog-malformed-table-separator", "catalog-malformed-table-separator", "separator is malformed"),
+            ("command-catalog-uneven-table-row", "catalog-uneven-table-row", "column count mismatch"),
         ):
             contract = command_contract_fixture(tmp_root / dirname, kind)
             command = [

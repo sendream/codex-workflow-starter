@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+import markdown_table as md_table
+
 
 VALID_KINDS = {"prompt-snippet", "command-contract", "reviewer-prompt", "translation-contract"}
 VALID_STATUSES = {"disabled", "trial", "available"}
@@ -61,10 +64,7 @@ MARKDOWN_LINK_TARGET_RE = re.compile(r"\]\(([^)]+)\)")
 
 
 def clean(value: str) -> str:
-    value = value.strip()
-    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
-        value = value[1:-1]
-    return value.strip()
+    return md_table.clean_cell(value)
 
 
 def normalize_key(value: str) -> str:
@@ -87,62 +87,12 @@ def is_placeholder(value: Any, *, allow_not_needed: bool = False) -> bool:
     )
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
-def extract_section(markdown_text: str, heading: str) -> list[str]:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return section
-
-
-def remove_sections(markdown_text: str, headings: set[str]) -> str:
-    lines = markdown_text.splitlines()
-    out: list[str] = []
-    in_removed = False
-    for line in lines:
-        if line.startswith("## "):
-            in_removed = line.strip() in headings
-            if in_removed:
-                continue
-        if not in_removed:
-            out.append(line)
-    return "\n".join(out)
-
-
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    section = extract_section(markdown_text, heading)
-    header: list[str] | None = None
-    rows: list[dict[str, str]] = []
-    for line in section:
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if not cells:
-            continue
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
-    return rows
+    return md_doc.table_dict_rows(
+        md_doc.section(markdown_text, heading),
+        strict=True,
+        normalize_key=normalize_key,
+    )
 
 
 def field_table(markdown_text: str, heading: str) -> dict[str, str]:
@@ -205,8 +155,14 @@ def validate_contract(path: Path) -> list[str]:
             errors.append(f"{path.name}: contract must not embed runtime shell expansion, model, subtask, or subagent execution fields")
             break
 
-    metadata = field_table(text, "## Contract Metadata")
-    permissions = field_table(text, "## Permissions")
+    try:
+        metadata = field_table(text, "## Contract Metadata")
+        permissions = field_table(text, "## Permissions")
+        trigger_rows = extract_table(text, "## Trigger Eval")
+        outputs = field_table(text, "## Outputs")
+    except md_table.MarkdownTableError as exc:
+        errors.append(f"{path.name}: {exc}")
+        return errors
 
     for field in REQUIRED_METADATA_FIELDS:
         if is_placeholder(metadata.get(field, "")):
@@ -233,12 +189,10 @@ def validate_contract(path: Path) -> list[str]:
     if has_external_or_write_permission(permissions) and normalize_value(metadata.get("requires_explicit_authorization", "")) != "yes":
         errors.append(f"{path.name}: repo-write, external access, or network requires requires_explicit_authorization=yes")
 
-    trigger_rows = extract_table(text, "## Trigger Eval")
     trigger_kinds = {normalize_value(row.get("case", row.get("type", ""))) for row in trigger_rows}
     if "positive" not in trigger_kinds or "negative" not in trigger_kinds:
         errors.append(f"{path.name}: Trigger Eval must include positive and negative prompts")
 
-    outputs = field_table(text, "## Outputs")
     artifact_value = outputs.get("artifacts_allowed", "")
     if unsafe_path_value(artifact_value):
         errors.append(f"{path.name}: artifacts_allowed must not point outside the repo, use absolute paths, URLs, Windows paths, parent traversal, or global Codex Home")
@@ -257,7 +211,11 @@ def validate_catalog(path: Path, root: Path) -> tuple[list[str], list[Path]]:
     contract_paths: list[Path] = []
     if "not a runner" not in text.lower() or "not a skill" not in text.lower():
         errors.append(f"{path.name}: catalog must state it is not a runner and not a skill")
-    rows = extract_table(text, "## Catalog")
+    try:
+        rows = extract_table(text, "## Catalog")
+    except md_table.MarkdownTableError as exc:
+        errors.append(f"{path.name}: {exc}")
+        return errors, contract_paths
     for index, row in enumerate(rows, start=1):
         contract_id = normalize_value(row.get("id", ""))
         kind = normalize_value(row.get("kind", ""))
