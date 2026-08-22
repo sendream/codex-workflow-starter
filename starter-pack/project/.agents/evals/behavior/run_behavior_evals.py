@@ -5269,7 +5269,13 @@ def docs_fact_drift_path_fixture(root: Path, kind: str) -> None:
     )
 
 
-def workflow_trace_ship_check_drift_fixture(root: Path) -> None:
+def write_workflow_trace_ship_check(
+    root: Path,
+    *,
+    trace_evidence: str,
+    ship_check_rows: str,
+    run_evidence: str = "",
+) -> None:
     write(
         root / "task_plan.md",
         """# Task Plan
@@ -5278,81 +5284,55 @@ def workflow_trace_ship_check_drift_fixture(root: Path) -> None:
 - Tier：high
 """,
     )
+    run_evidence_section = (
+        "## Run Evidence\n"
+        "| run_id | trace_id | command | status | notes |\n"
+        "|---|---|---|---|---|\n"
+        f"{run_evidence}\n\n"
+        if run_evidence
+        else ""
+    )
     write(
         root / "progress.md",
-        """# Progress
+        f"""# Progress
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier |
-| ship-check | planned | after verification |
+| ship-check | planned | {trace_evidence} |
 
-## Run Evidence
-| run_id | trace_id | command | status | notes |
-|---|---|---|---|---|
-| r1 | ship-check | validate-task-closeout.py | pass | closeout passed |
-
-## Ship Check
+{run_evidence_section}## Ship Check
 | item | result | notes |
 |---|---|---|
-| delivery recommendation | yes | staged files ready |
+{ship_check_rows}
 """,
+    )
+
+
+def workflow_trace_ship_check_drift_fixture(root: Path) -> None:
+    write_workflow_trace_ship_check(
+        root,
+        trace_evidence="after verification",
+        run_evidence="| r1 | ship-check | validate-task-closeout.py | pass | closeout passed |",
+        ship_check_rows="| delivery recommendation | yes | staged files ready |",
     )
 
 
 def workflow_trace_ship_check_negative_decision_fixture(root: Path) -> None:
-    write(
-        root / "task_plan.md",
-        """# Task Plan
-
-## Risk Tier
-- Tier：high
-""",
-    )
-    write(
-        root / "progress.md",
-        """# Progress
-
-## Workflow Trace
-| step | status | evidence |
-|---|---|---|
-| risk_tier | high | task_plan.md#Risk Tier |
-| ship-check | planned | waiting for remediation |
-
-## Ship Check
-| item | result | notes |
-|---|---|---|
-| delivery recommendation | no | 不可交付；validator still failing |
-""",
+    write_workflow_trace_ship_check(
+        root,
+        trace_evidence="waiting for remediation",
+        ship_check_rows="| delivery recommendation | no | 不可交付；validator still failing |",
     )
 
 
 def workflow_trace_ship_check_english_negative_fixture(root: Path) -> None:
-    write(
-        root / "task_plan.md",
-        """# Task Plan
-
-## Risk Tier
-- Tier：high
-""",
-    )
-    write(
-        root / "progress.md",
-        """# Progress
-
-## Workflow Trace
-| step | status | evidence |
-|---|---|---|
-| risk_tier | high | task_plan.md#Risk Tier |
-| ship-check | planned | waiting for remediation |
-
-## Ship Check
-| item | result | notes |
-|---|---|---|
-| test suite | pass | no blockers in unit tests |
-| delivery recommendation | no | not ready; release is blocked |
-""",
+    write_workflow_trace_ship_check(
+        root,
+        trace_evidence="waiting for remediation",
+        ship_check_rows="""| test suite | pass | no blockers in unit tests |
+| delivery recommendation | no | not ready; release is blocked |""",
     )
 
 
