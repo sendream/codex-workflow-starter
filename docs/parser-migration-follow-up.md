@@ -17,8 +17,15 @@ Already migrated shared-parser paths:
 - `validate-command-catalog.py`
 - `validate-doc-fact-drift.py`
 - `validate-role-review-packet.py`
+- `validate-reviewer-assessment.py`
+- `validate-workflow-trace-consistency.py`
+- `validate-knowledge-promotion.py`
+- `validate-dynamic-agent-campaign.py`
+- `validate-task-archive-hygiene.py`
+- `skill-curator-report.py`
+- `tool-surface-budget-report.py`
 
-These cover command routing, risk routing, Final Evidence Ledger, Verification Waivers, Behavior Scenarios, Verification Matrix, traceability rows, Release Artifact Source Gate rows, closeout task tables, command catalog configuration, docs fact-drift rows, and role-review packet tables.
+These cover command routing, risk routing, Final Evidence Ledger, Verification Waivers, Behavior Scenarios, Verification Matrix, traceability rows, Release Artifact Source Gate rows, closeout task tables, command catalog configuration, docs fact-drift rows, reviewer packets and assessments, workflow traces, knowledge promotion, dynamic campaigns, task archives, and report-only skill/tool surfaces.
 
 ## Migration Rules
 
@@ -31,14 +38,7 @@ These cover command routing, risk routing, Final Evidence Ledger, Verification W
 
 ## Candidate Order
 
-| priority | candidate | reason | suggested strictness |
-|---|---|---|---|
-| 1 | `validate-reviewer-assessment.py` | Reviewer start authority and Role Review Summary parsing is high-impact for Policy-Auto behavior. | non-strict for task files |
-| 2 | `validate-workflow-trace-consistency.py` | Workflow Trace rows are evidence-routing metadata and should handle escaped pipes. | non-strict for task files |
-| 3 | `validate-knowledge-promotion.py` | Knowledge rows may include references, refresh notes, and relation text. | non-strict for task files |
-| 4 | `validate-dynamic-agent-campaign.py` | Campaign artifacts are derived metadata and should be validated consistently when used. | strict for manifests/config, non-strict for summaries |
-| 5 | `validate-task-archive-hygiene.py` | Archive summaries should be summary-first and parser-consistent, but legacy archives must warn rather than block unrelated work. | non-strict by default; strict for new archives |
-| 6 | report-only helpers such as `skill-curator-report.py` and `tool-surface-budget-report.py` | Lower-risk reports should migrate last because parser drift here is less likely to block delivery. | non-strict / report-only |
+No candidate is currently scheduled. Add a new row only after confirming the script still has an active local Markdown table splitter; do not re-add `skill-curator-report.py` solely for removed dead helpers.
 
 ## Done Criteria Per Migration
 

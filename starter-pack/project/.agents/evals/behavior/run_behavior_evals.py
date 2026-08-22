@@ -4273,6 +4273,8 @@ none
             summary = summary.replace(recall_metadata, "")
         if kind == "invalid-status":
             summary = summary.replace("| status | completed |", "| status | active |")
+        if kind == "malformed-table-separator":
+            summary = summary.replace("| field | value |\n|---|---|", "| field | value |\n| malformed separator | value |", 1)
         if kind == "invalid-risk-tier":
             summary = summary.replace("| risk_tier | high |", "| risk_tier | fast path |")
         if kind == "missing-acceptance":
@@ -10029,6 +10031,41 @@ def main() -> int:
             "",
         )
 
+        malformed_policy_packet = tmp_root / "packet-malformed-policy-table"
+        valid_role_packet_fixture(malformed_policy_packet)
+        malformed_policy_path = malformed_policy_packet / "review-packet.md"
+        malformed_policy_path.write_text(
+            malformed_policy_path.read_text(encoding="utf-8").replace(
+                "## Reviewer Policy\n| field | value |\n|---|---|",
+                "## Reviewer Policy\n| field | value |\n| malformed separator | value |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-malformed-policy-table",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet reports malformed Reviewer Policy table without traceback",
+            result.returncode != 0
+            and "Reviewer Policy table is malformed" in result.stdout
+            and "Markdown table separator is malformed" in result.stdout
+            and "Traceback" not in result.stderr,
+            result.stdout,
+            result.stderr,
+        )
+
         valid_role_packet_fixture(tmp_root / "packet-valid")
         result = run(
             [
@@ -14734,6 +14771,52 @@ description: Use when explicitly asked to inspect a path fixture.
             archive_fields.get("next_task_or_follow_up") == "rg alpha|beta",
             repr(archive_fields),
             "",
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-malformed-table", "malformed-table-separator")
+        legacy_archive_result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-malformed-table"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--legacy-warn",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        strict_archive_result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-malformed-table"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive legacy warning accepts malformed summary table",
+            legacy_archive_result.returncode == 0
+            and "summary.md table is malformed" in legacy_archive_result.stdout
+            and "Traceback" not in legacy_archive_result.stderr,
+            legacy_archive_result.stdout,
+            legacy_archive_result.stderr,
+        )
+        failures += expect(
+            "task archive strict new rejects malformed summary table",
+            strict_archive_result.returncode != 0
+            and "summary.md table is malformed" in strict_archive_result.stdout
+            and "Traceback" not in strict_archive_result.stderr,
+            strict_archive_result.stdout,
+            strict_archive_result.stderr,
         )
 
         archive_helper_fixture(tmp_root / "archive-helper-dry-run")

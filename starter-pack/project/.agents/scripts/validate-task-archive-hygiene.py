@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown_document as md_doc
+import markdown_table as md_table
 
 
 REQUIRED_FILES = ("summary.md", "task_plan.md", "findings.md", "progress.md")
@@ -99,11 +100,11 @@ def is_placeholder(value: str) -> bool:
     return normalized in PLACEHOLDERS or "待填写" in normalized
 
 
-def summary_fields(summary_text: str) -> dict[str, str]:
+def summary_fields(summary_text: str, *, strict: bool = False) -> dict[str, str]:
     fields: dict[str, str] = {}
     for row in md_doc.table_dict_rows(
         summary_text,
-        strict=False,
+        strict=strict,
         normalize_key=normalize_key,
         legacy_pipe_rows=True,
     ):
@@ -281,7 +282,11 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
                 severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required section {heading}")
             elif heading in {"## Summary", "## Evidence Index", "## Boundaries"} and not meaningful_section(summary_text, heading):
                 severity_append(errors, warnings, strict, f"{archive.name}: summary.md section {heading} must contain non-placeholder content")
-        fields = summary_fields(summary_text)
+        try:
+            fields = summary_fields(summary_text, strict=True)
+        except md_table.MarkdownTableError as exc:
+            severity_append(errors, warnings, strict, f"{archive.name}: summary.md table is malformed: {exc}")
+            fields = {} if strict else summary_fields(summary_text, strict=False)
         missing_fields = sorted(field for field in REQUIRED_SUMMARY_FIELDS if is_placeholder(fields.get(field, "")))
         for field in missing_fields:
             severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required field {field}")

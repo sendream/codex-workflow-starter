@@ -41,7 +41,7 @@ The table freezes every existing assertion surface by normalized source-line cou
 | base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 9 | 7efcc8c95c7457d0be6e84b45145c2826614821b294020eb02b69d006c11df4e | package-contract |
 | base-require-git-or-local-exclude-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_git_or_local_exclude_contains " | 0 | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | package-contract |
 | behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 114 | 8a05d5812fefa9b0b8d05c896eea9b3d45a7ea14574d3815c87ff19c8f1c407b | deterministic-behavior |
-| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 437 | b2a88a8a19ca8853e22430697a5cb433ae0635dd2b2fb701da9626d20c0ba1cc | deterministic-behavior |
+| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 447 | 141e435b3ea6999c34391f3e2a31a1f5c4a07db01719c98ad8dbad4399a5aeb2 | deterministic-behavior |
 | legacy-shell-secondary-runner | .agents/scripts/run-workflow-evals.sh | .+ | 1686 | 3232e895cb2ceba8fd66b7a19e1e93fdf65687c3488c4c80dc11ffcfd75c8e69 | deterministic-behavior |
 | closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 13 | f87fc2afde15284c6adaf038214dc41f4665de4a49f6906dfc2d8ba164646450 | closeout-bundle |
 | full-smoke-script-invocations | profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh | \$ROOT/\.agents/scripts/[A-Za-z0-9_.-]+ | 21 | 3f2b5068d0340686201845141ac859b4efd051c7516b8bf06df94b90a6fd8135 | runtime-smoke |

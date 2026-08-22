@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown_document as md_doc
+import markdown_table as md_table
 
 
 REQUIRED_FILES = (
@@ -354,13 +355,17 @@ def extract_section(markdown_text: str, heading: str) -> list[str]:
     return section
 
 
-def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+def extract_table(markdown_text: str, heading: str, *, strict: bool = False) -> list[dict[str, str]]:
     return md_doc.table_dict_rows(
         md_doc.section(markdown_text, heading),
-        strict=False,
+        strict=strict,
         normalize_key=normalize_key,
         legacy_pipe_rows=True,
     )
+
+
+def malformed_table_error(filename: str, heading: str, exc: md_table.MarkdownTableError) -> str:
+    return f"{filename}: {heading.removeprefix('## ')} table is malformed: {exc}"
 
 
 def validate_review_evidence_index(packet: Path, strict: bool) -> list[str]:
@@ -408,7 +413,10 @@ def validate_scenario_snapshot_metadata(packet: Path) -> list[str]:
     if not snapshot.exists():
         return []
     text = snapshot.read_text(encoding="utf-8", errors="ignore")
-    rows = extract_table(text, "## Snapshot Metadata")
+    try:
+        rows = extract_table(text, "## Snapshot Metadata", strict=True)
+    except md_table.MarkdownTableError as exc:
+        return [malformed_table_error(snapshot.name, "## Snapshot Metadata", exc)]
     if not rows:
         return ["role-review-scenario-packet.md: missing Snapshot Metadata table"]
 
@@ -461,7 +469,10 @@ def validate_agent_brief(packet: Path, strict: bool) -> list[str]:
     if not review_packet.is_file():
         return []
     text = review_packet.read_text(encoding="utf-8", errors="ignore")
-    rows = extract_table(text, "## Agent Brief")
+    try:
+        rows = extract_table(text, "## Agent Brief", strict=True)
+    except md_table.MarkdownTableError as exc:
+        return [malformed_table_error(review_packet.name, "## Agent Brief", exc)]
     if not rows:
         if strict:
             return ["review-packet.md: missing ## Agent Brief table"]
@@ -523,7 +534,10 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
     if not review_packet.is_file():
         return []
     text = review_packet.read_text(encoding="utf-8", errors="ignore")
-    rows = extract_table(text, "## Reviewer Policy")
+    try:
+        rows = extract_table(text, "## Reviewer Policy", strict=True)
+    except md_table.MarkdownTableError as exc:
+        return [malformed_table_error(review_packet.name, "## Reviewer Policy", exc)]
     if not rows:
         return ["review-packet.md: missing ## Reviewer Policy table"]
 
@@ -587,7 +601,10 @@ def validate_reviewer_execution_metadata(packet: Path, strict: bool) -> list[str
     if not review_packet.is_file():
         return []
     text = review_packet.read_text(encoding="utf-8", errors="ignore")
-    rows = extract_table(text, "## Reviewer Execution Metadata")
+    try:
+        rows = extract_table(text, "## Reviewer Execution Metadata", strict=True)
+    except md_table.MarkdownTableError as exc:
+        return [malformed_table_error(review_packet.name, "## Reviewer Execution Metadata", exc)]
     if not rows:
         if strict:
             return ["review-packet.md: missing ## Reviewer Execution Metadata table"]
