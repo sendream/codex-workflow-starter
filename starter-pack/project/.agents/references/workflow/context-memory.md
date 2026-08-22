@@ -55,7 +55,7 @@ State boundary: no task state, runner authority, or delivery approval.
 ## Handoff / Compaction
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
-- 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证和未解决风险；不需要把完整历史重新塞回上下文。
+- 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证、未解决风险，以及需避免重试的已放弃路径（读取 `findings.md#Errors / Failed Attempts`）；不需要把完整历史重新塞回上下文。
 - `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；`继续优化`、`继续推进`、`follow up`、`TBD` 或只有方向没有验证/停止条件的表述不能作为 high/release handoff。
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
