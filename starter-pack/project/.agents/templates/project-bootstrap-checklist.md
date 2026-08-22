@@ -129,7 +129,7 @@
 - [ ] 运行 `.agents/scripts/validate-bootstrap.sh`，确认只产生预期 warning
 - [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
-- [ ] 运行 `.agents/scripts/run-workflow-evals.sh`
+- [ ] 只有合同为 `source-assurance` 且 `.agents/scripts/run-workflow-evals.sh` 存在时，才运行 deterministic eval；`installed-base` 不要求该 runner
 - [ ] 至少人工抽样一轮固定 smoke cases
 
 ## 6. 首轮通过标准

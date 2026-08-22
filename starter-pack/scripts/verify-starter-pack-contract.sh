@@ -158,6 +158,7 @@ require_markdown_link "starter-pack/README.md" 'project/.agents/references/tooli
 require_markdown_link "starter-pack/README.md" 'project/.agents/references/validator-map.md' "README routes validation profiles to validator-map"
 require_markdown_link "starter-pack/README.md" 'project/.agents/templates/project-bootstrap-checklist.md' "README routes onboarding checklist to project-bootstrap-checklist"
 require_contains "starter-pack/project/.agents/templates/project-bootstrap-checklist.md" 'source-assurance.*\.agents/evals.*installed-base.*不要求' "bootstrap checklist classifies eval fixtures as source-assurance only"
+require_contains "starter-pack/project/.agents/templates/project-bootstrap-checklist.md" 'source-assurance.*run-workflow-evals.*installed-base.*不要求' "bootstrap checklist makes deterministic eval source-assurance only"
 require_not_contains "starter-pack/project/.agents/templates/project-bootstrap-checklist.md" '`requirements-to-plan`.*显式触发' "bootstrap checklist does not route planning through legacy wrapper"
 require_not_contains "starter-pack/project/.agents/templates/project-bootstrap-checklist.md" '`ship-check`.*显式触发' "bootstrap checklist does not route ship checks through legacy wrapper"
 require_contains "starter-pack/project/.agents/templates/project-bootstrap-checklist.md" 'G03.*Requirement Contract' "bootstrap checklist routes planning directly through G03"
