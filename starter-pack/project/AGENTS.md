@@ -52,6 +52,15 @@ Optional，默认不读、不启动；high/release 单独不选中：
 - Overlay（本文件、三文件、`.agents/`、`.agent-state/`、ignore）不是业务交付物。commit / push / delivery cleanup 时按 G20 运行 `validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`。不得当清理物理删除本地 workflow。
 - Policy-Auto Reviewer 默认启动数为 0，不能授权写入。不自动生成图谱或代码索引。high/release 不自动支付 Reviewer assessment 税。
 
+## 机械性子代理
+
+- 对边界明确、只读或无副作用的机械任务，若包含至少两个相互独立的工作流，或中间输出会显著污染主上下文，应主动委派。典型场景包括全仓多维盘点、独立批量验证和长日志 / 大 artifact 摘要。
+- 一个或少数定向工具调用即可完成、后一步依赖前一步、相关性高度依赖主上下文，或需要立即保留精确原文 / 原生 artifact 时，留在主线程。
+- 并行只用于彼此独立的工作；机械性子 agent 的数量与调度交给官方工具。
+- 委派说明应自包含目标、范围、停止条件和返回形态，并要求路径、行号、命令或 artifact 等可复查锚点。
+- “未找到/不存在”在主线程定向复查前按 `unverified` 处理；会影响最终答复的正面结论应回到路径、行号或确定性 artifact 确认。
+- 机械委派不打开 G16；子 agent 的模型判断若进入验收、阻断、交付或豁免，转入现有 Role Reviewer 合同。
+
 ## Strong Routing Table
 
 本表是读路径索引，不是第二套 trigger。Trigger 以 Gate Card 为准。
