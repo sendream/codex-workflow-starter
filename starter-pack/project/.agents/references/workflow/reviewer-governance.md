@@ -84,16 +84,16 @@ Required assessment：
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
 Native review service recognition：
-- 仓库托管平台、IDE 或官方工具自动产生的审查结果默认是 `native-advisory`：它可以提供线索，但不自动等价于已启动的 G16 Role Reviewer，不占 reviewer slot，也不能单独支持验收、阻断、交付或 waiver。若要把其模型判断本身放入当前裁决链，必须升级为 `native-governed-reviewer`。
+- 仓库托管平台、IDE 或官方工具自动产生的审查结果默认是 `native-advisory`：评论可以作为线索进入 G19 code review，但它本身不满足 G16，不占 reviewer slot，也不能单独支持验收、阻断、交付或 waiver。若要把其模型判断本身放入当前裁决链，必须升级为 `native-governed-reviewer`。
 - 只有以下六项全部满足，native result 才可记录为 `native-governed-reviewer`：
-  1. 有当前任务有效的 start authority：G16 + `policy-auto` / task / session / `external-standing-opt-in`，或用户在 Codex 建议前独立发起该次送审；授权来源已记录。
-  2. 结果绑定当前 repo、明确 commit / SHA、审查范围和问题；过期 revision 或范围不明的结果只能作为 advisory。
-  3. reviewer 路径是只读的，并遵守 packet 的最小输入与脱敏边界；不能读取 secrets、未脱敏 trace 或越过已授权 repo/path。
-  4. 完整且可归因的审查结果可被持久读取；只有 check 状态、摘要徽标或不可回读的 UI 结论不够。
-  5. 该独立结果在被消费前纳入任务级 reviewer 数量上限与已声明预算；平台并发 cap 不能替代任务级 reviewer budget。
-  6. finding 按 Evidence Level 进入主 Codex 的逐条 disposition，并由 Review Finding Closure Map 连接 finding、fix 和 verification；native 工具不得自行成为最终裁决者。
-- 进入当前裁决链的每个独立 `native-governed-reviewer` 结果计 1 个 reviewer slot。同一 native tool 针对较新 SHA 的重跑在当前裁决链中替换其旧 SHA 结果，不累计 slot；旧结果只保留为历史，不能与新结果同时计票。不同工具或其它彼此独立的当前结果各自计数。
-- native comment、check 或平台身份不会自动把 evidence 提升为 `direct`。只有其 finding 指向可回放的一手证据且主 Codex 独立核验后，才可标记 `direct`；否则按 `indirect / unverified` 处理。
+  1. 结果绑定当前 repo、PR（或等价 change request）、head SHA、审查范围和问题；过期 revision、base-only SHA 或范围不明的结果只能作为 advisory。
+  2. 有当前任务授权，或有可证明且仍覆盖当前 repo / task 的 standing opt-in；G16 / `policy-auto` / task / session / `external-standing-opt-in` 或用户独立发起的授权来源已记录。
+  3. reviewer 路径是只读的，审查输入、适用 instructions 和 MCP / connector 使用均可审计，并遵守最小输入与脱敏边界；不能读取 secrets、未脱敏 trace 或越过已授权 repo/path。
+  4. 完整且可归因的审查输出被持久保存并可稳定引用；只有 check 状态、摘要徽标或不可回读的 UI 结论不够。
+  5. finding 由主 Codex 逐条标注 Evidence Level、执行 disposition，并由 Review Finding Closure Map 连接 finding、fix 和 verification。
+  6. native Comment 始终只是 finding 输入，不等同于 Approve、merge、ship 或 waiver authority；native 工具不得自行成为最终裁决者。
+- 进入当前裁决链的每个独立 `native-governed-reviewer` 结果计 1 个 reviewer slot，并纳入已有任务级 reviewer 数量上限与预算；平台并发 cap 不能替代该预算。同一 native tool 针对较新 SHA 的重跑在当前裁决链中替换其旧 SHA 结果，不累计 slot；旧结果只保留为历史，不能与新结果同时计票。不同工具或其它彼此独立的当前结果各自计数。
+- native comment、check 或平台身份不会自动把 evidence 提升为 `direct`。评论引用的代码行、实际命令输出或可复现缺陷，经主 Codex 独立核验后可记为 `direct`；纯模型判断、不可回放摘要或未复核推断只能记为 `indirect / unverified`。
 - standing opt-in 或 repository ruleset 触发的自动 re-review 仍有真实成本，即使运行不经过本地账本；配置自动重跑时应考虑该成本。本合同不为此新增观测账本，也不新增 native-equivalence record/schema；复用现有 assessment、Role Review Summary、disposition 与 closure surface。
 
 Review packet：

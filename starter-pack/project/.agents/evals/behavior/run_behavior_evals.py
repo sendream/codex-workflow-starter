@@ -10164,6 +10164,37 @@ def main() -> int:
             result.stderr,
         )
 
+        valid_role_packet_fixture(tmp_root / "packet-missing-subdelegation")
+        missing_subdelegation_packet = tmp_root / "packet-missing-subdelegation" / "review-packet.md"
+        missing_subdelegation_packet.write_text(
+            missing_subdelegation_packet.read_text(encoding="utf-8").replace(
+                "| subdelegation | none |\n",
+                "",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-missing-subdelegation",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects missing subdelegation",
+            result.returncode != 0 and "Reviewer Policy missing subdelegation" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         valid_role_packet_fixture(tmp_root / "packet-valid-artifact-write-scope")
         artifact_scope_packet = tmp_root / "packet-valid-artifact-write-scope" / "review-packet.md"
         artifact_scope_packet.write_text(
