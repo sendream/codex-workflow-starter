@@ -22,6 +22,14 @@ Evidence rule：
 - 必需验证失败、超时、不可运行或被替代验证覆盖时，写入 `progress.md` 的 `Verification Waivers`。
 - `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或跳过原因。
 - UI、浏览器、Chrome 扩展或人工 QA 任务如果存在手工步骤，应在 `Manual Validation Checklist` 记录 `manual_check_id`、步骤、状态和证据。standard 任务可只写简短 manual note；release 任务需要可复核 artifact 或明确跳过原因。
+## Pre-existing Failure Claims
+声称某项失败为 `pre-existing` 时，必须引用同一命令、同一范围在改动前 revision 或 clean-base worktree 上的 manifest / artifact 作为基线，并与当前结果比较。
+
+- 只有在基线中可稳定匹配的失败才能记为 `pre-existing`。
+- 基线之外的新增失败记为 `candidate-new`，仍需归因与处置。
+- 无基线证据时记为 `unverified-pre-existing`：不得据此忽略该失败或支持 PASS；必须选择 clean-base 复跑、修复，或填写完整 typed waiver。
+- 同一失败签名在数量、严重度或位置上恶化时，不能以“基线中也有类似失败”豁免。
+- flaky 或环境不一致场景下，单次基线运行不能冒充归因证据。
 ## Test Evidence Gate
 当 G10 已选择时执行。Trigger 以 Gate Card 为准。这是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。普通 focused bugfix 只需记录修复前复现和修复后回归证据，不要把完整 Test Evidence Gate 当成已命中。
 
