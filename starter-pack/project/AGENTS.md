@@ -11,6 +11,8 @@
 
 Fast path：目标、影响文件和验证入口清晰，能用最小改动完成；只做定位、改动和 focused 验证。
 
+缺陷修复若开工时根因或改动文件尚未定位、需先调查追踪，按 complex-task path 起步（compact 三文件即可），即使目标与验收已清晰。
+
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档，确认后再降。
 
 复杂任务最小序列：直接路由与需求检查 → 只读命中的 Gate Card → high/release 或 active complex 才维护三文件 → 当前 slice 实现与证据 → 按风险收口。升级 workflow 后继续任务先走 G06。包装 Skill 只是兼容指针。
