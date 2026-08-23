@@ -174,6 +174,11 @@ Terminology / exact literals：
   - reviewer packet 只能放结构索引摘要、路径、hash、freshness 和必要摘录；不得塞入完整 `.codegraph` 数据库、完整 `graph.json`、长报告或 secrets。
 - tooling-router 和 hooks 不得自动 refresh / rebuild / index。`tooling-router.py --mode run` 必须跳过 `graphify` / `graph-code-index` / CodeGraph index 或 watch 类工具；CodeGraph MCP 查询也必须是只读 context tool，不得 repo-write / external-write。
 - 稳定发现只摘要到 `findings.md`；不得把完整结构报告或 MCP 输出粘贴进三文件。
+## Runtime portability
+- 本 overlay 的 hooks（`.codex/hooks.json`）只在支持 `PreToolUse / PostToolUse` 的 runtime 生效；不执行 hooks 的 runtime 中，guard / monitor 降级为 `AGENTS.md` 纪律条款，并须在任务记录中注明。
+- 不自动注入 `AGENTS.md` 的 runtime，任务开工时必须显式读入项目 `AGENTS.md` 与 `context-select` 结果。
+- 子代理不可再嵌套的 runtime，G16 采用 assessment-only 并记录 `Start result=runtime-policy-blocked`，由管理者或主线程执行隔离审查。
+- token / usage 不可观测的 runtime，成本证据退化为墙钟时间与命令计数，manifest 如实标记 `unavailable`。
 ## Hooks / Evaluation
 - 每个项目只允许一个权威 `.codex/hooks.json` 入口；新增 hook 必须 merge，不覆盖。
 - hooks 不做核心执行，只做提醒、检查、阻断。
