@@ -28,7 +28,6 @@ INLINE_EVAL_FLAGS = {
     "php": {"-r", "-B", "-R", "-E"},
     "ruby": {"-e"},
 }
-PYTHON_PROGRAM_RE = re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$")
 
 
 def utc_now() -> str:
@@ -61,13 +60,23 @@ def brief(text: str, limit: int = 1200) -> str:
 
 
 def command_error(argv: list[str]) -> str | None:
+    """Reject argv that cannot be replayed without re-entering a command parser.
+
+    Python ``-c`` source is a complete argv value and can be replayed byte for
+    byte. Shell command strings and the other inline-eval runtimes remain
+    rejected because their replay depends on an additional parser/environment.
+    """
+
     if not argv:
         return "empty-command"
     executable = Path(argv[0]).name.lower()
     if executable in SHELL_PROGRAMS and any(arg in {"-c", "/c", "-Command", "-EncodedCommand"} for arg in argv[1:]):
         return "shell-eval-not-allowed"
     if executable == "env":
-        return "env-assignment-not-allowed"
+        env_command = first_env_command(argv[1:])
+        if not env_command:
+            return "env-missing-command"
+        return command_error(env_command)
     if inline_eval_reentry(argv):
         return "inline-eval-not-allowed"
     return None
@@ -76,13 +85,13 @@ def command_error(argv: list[str]) -> str | None:
 def inline_eval_reentry(argv: list[str]) -> bool:
     for index, token in enumerate(argv):
         program = Path(token).name.lower()
-        flags = {"-c"} if PYTHON_PROGRAM_RE.fullmatch(program) else INLINE_EVAL_FLAGS.get(program, set())
+        flags = INLINE_EVAL_FLAGS.get(program, set())
         if flags and any(arg in flags for arg in argv[index + 1 :]):
             return True
     return False
 
 
-def first_env_command(args: list[str]) -> str:
+def first_env_command(args: list[str]) -> list[str]:
     index = 0
     while index < len(args):
         token = args[index]
@@ -92,34 +101,35 @@ def first_env_command(args: list[str]) -> str:
         if re_full_env_assignment(token):
             index += 1
             continue
-        if token in {"-i", "-0"}:
+        if token in {"-i", "-0", "--ignore-environment", "--null"}:
             index += 1
             continue
-        if token in {"-u", "-C", "-S"}:
-            if token == "-S" and index + 1 < len(args):
-                try:
-                    split_args = shlex.split(args[index + 1], posix=True)
-                except ValueError:
-                    return args[index + 1]
-                return first_env_command(split_args)
+        if token in {"-S", "--split-string"}:
+            if index + 1 >= len(args):
+                return []
+            try:
+                split_args = shlex.split(args[index + 1], posix=True)
+            except ValueError:
+                return []
+            return first_env_command([*split_args, *args[index + 2 :]])
+        if token in {"-u", "-C", "--unset", "--chdir"}:
+            if index + 1 >= len(args):
+                return []
             index += 2
             continue
-        if token.startswith("--ignore-environment") or token.startswith("--null"):
+        if token.startswith("--unset=") or token.startswith("--chdir="):
             index += 1
             continue
-        if token.startswith("--unset=") or token.startswith("--chdir=") or token.startswith("--split-string="):
-            if token.startswith("--split-string="):
-                try:
-                    split_args = shlex.split(token.split("=", 1)[1], posix=True)
-                except ValueError:
-                    return token.split("=", 1)[1]
-                return first_env_command(split_args)
-            index += 1
-            continue
+        if token.startswith("--split-string="):
+            try:
+                split_args = shlex.split(token.split("=", 1)[1], posix=True)
+            except ValueError:
+                return []
+            return first_env_command([*split_args, *args[index + 1 :]])
         if token.startswith("-"):
-            return token
+            return []
         break
-    return args[index] if index < len(args) else ""
+    return args[index:]
 
 
 def re_full_env_assignment(value: str) -> bool:

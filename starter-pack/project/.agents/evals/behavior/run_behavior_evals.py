@@ -9435,11 +9435,53 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
-        for unsafe_name, unsafe_argv in (
-            ("env shell re-entry", ["env", "bash", "-c", "echo unsafe"]),
-            ("python inline eval", [sys.executable, "-c", "print('unsafe')"]),
-            ("versioned python inline eval", ["python3.12", "-c", "print('unsafe')"]),
-            ("node inline eval", ["node", "-e", "console.log('unsafe')"]),
+        capture_bin = capture_root / "bin"
+        capture_bin.mkdir()
+        for executable_name in ("pytest", "python"):
+            executable = capture_bin / executable_name
+            executable.write_text(
+                f"#!{sys.executable}\nimport sys\nprint('fixture ' + ' '.join(sys.argv[1:]))\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o755)
+        capture_env = {**os.environ, "PATH": f"{capture_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+        for safe_name, safe_argv in (
+            ("env unset pytest", ["env", "-u", "NO_COLOR", "pytest", "--version"]),
+            ("env assignment python module", ["env", "VAR=1", "python", "-m", "pytest", "--version"]),
+            ("python inline code", [sys.executable, "-c", "print(1)"]),
+        ):
+            safe_root = tmp_root / ("capture-run-command-" + safe_name.replace(" ", "-"))
+            safe_root.mkdir(parents=True, exist_ok=True)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "capture-run-command.py"),
+                    "--root",
+                    str(safe_root),
+                    "--run-id",
+                    "safe-capture",
+                    "--summary",
+                    safe_name,
+                    "--",
+                    *safe_argv,
+                ],
+                tmp_root,
+                capture_env,
+            )
+            safe_manifest_path = safe_root / ".agent-state/runs/safe-capture/manifest.json"
+            safe_manifest = json.loads(safe_manifest_path.read_text(encoding="utf-8")) if safe_manifest_path.is_file() else {}
+            failures += expect(
+                f"capture-run-command accepts {safe_name} with complete argv",
+                result.returncode == 0 and safe_manifest.get("command_argv") == safe_argv,
+                result.stdout,
+                result.stderr,
+            )
+
+        for unsafe_name, unsafe_argv, expected_reason in (
+            ("env missing command", ["env"], "env-missing-command"),
+            ("env shell re-entry", ["env", "bash", "-c", "echo unsafe"], "shell-eval-not-allowed"),
+            ("env split shell re-entry", ["env", "-S", "bash -c 'echo unsafe'"], "shell-eval-not-allowed"),
+            ("node inline eval", ["node", "-e", "console.log('unsafe')"], "inline-eval-not-allowed"),
         ):
             unsafe_root = tmp_root / ("capture-run-command-" + unsafe_name.replace(" ", "-"))
             unsafe_root.mkdir(parents=True, exist_ok=True)
@@ -9460,7 +9502,9 @@ def main() -> int:
             )
             failures += expect(
                 f"capture-run-command rejects {unsafe_name}",
-                result.returncode == 2 and not (unsafe_root / ".agent-state" / "runs" / "unsafe-capture" / "manifest.json").exists(),
+                result.returncode == 2
+                and expected_reason in result.stderr
+                and not (unsafe_root / ".agent-state" / "runs" / "unsafe-capture" / "manifest.json").exists(),
                 result.stdout,
                 result.stderr,
             )
