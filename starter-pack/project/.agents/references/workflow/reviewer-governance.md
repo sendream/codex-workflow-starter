@@ -112,7 +112,7 @@ Review packet：
 Review posture and falsification：
 - 裁决性 Role Reviewer 保持 evidence-neutral，并默认 falsification-first：先尝试证伪送审声明，而不是寻找确认性措辞。语气不要求对抗，severity 仍由 Evidence Level 约束；S0 / S1 必须有 `direct` evidence。
 - packet 路径的机器可读 `verdict=pass` 只表示：在已声明范围和已执行探针内没有发现 material falsifier；它不是正确性证明。pass 必须包含至少一项 `falsification_attempts`，逐项记录 `hypothesis / probe / evidence / outcome`，其中 evidence 绑定 packet 内已声明的 check 或 artifact。
-- attempt outcome 只允许 `excluded / not-reproduced / not-applicable`。pass 的 attempts 不得全部为 `not-applicable`；无法形成可执行证伪路径时记录 `verdict=review-incomplete`（reason=`packet-insufficient`），不得输出 pass。非 pass verdict 不强制 attempts。
+- attempt outcome 只允许 `excluded / not-reproduced / not-applicable / reproduced`；`reproduced` 记录已复现的 falsifier。pass 的 attempts 不得包含 `reproduced`，也不得全部为 `not-applicable`；无法形成可执行证伪路径时记录 `verdict=review-incomplete`（reason=`packet-insufficient`），不得输出 pass。非 pass verdict 不强制 attempts。
 - 已执行但未成立的证伪尝试本身是有效审查结果。不得用 finding 数量、阻断率、语气强度衡量 reviewer 质量，也不得为了表现“对抗性”制造或抬高 finding。
 - 角色只改变探针方向，不改变 schema：`requirements / plan-consistency` 优先找需求矛盾、遗漏验收和负向约束；`architecture` 优先找边界、不变量和耦合失效；`qa / release` 优先复现失败、负向路径、回滚与证据声明；`security` 在只读和脱敏边界内探测滥用、权限和输入边界；`knowledge / docs-api` 优先找事实陈旧、接口漂移和第二权威。`mixed` 只选择与当前风险直接相关的方向。
 - 本结构只约束 packet 路径下的机器可读 pass；用户独立发起并人工转发的外部审查不因此被强制填写新表，但其 finding 回流仍遵守 Evidence Level、disposition 和 closure 合同。

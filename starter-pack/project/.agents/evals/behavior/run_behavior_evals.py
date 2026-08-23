@@ -693,6 +693,11 @@ def pass_falsification_role_packet_fixture(packet: Path, kind: str) -> None:
     elif kind == "non-pass-no-attempts":
         payload["verdict"] = "needs-more-evidence"
         payload.pop("falsification_attempts")
+    elif kind == "blocking-reproduced":
+        payload["verdict"] = "blocking"
+        payload["falsification_attempts"] = valid_falsification_attempts("reproduced")
+    elif kind == "pass-reproduced":
+        payload["falsification_attempts"] = valid_falsification_attempts("reproduced")
     else:
         raise ValueError(f"unknown pass falsification fixture kind: {kind}")
     write(packet / "role-review-result.json", json.dumps(payload))
@@ -10732,6 +10737,7 @@ def main() -> int:
         for packet_name, kind in (
             ("packet-pass-falsification-valid", "valid"),
             ("packet-non-pass-without-falsification", "non-pass-no-attempts"),
+            ("packet-blocking-falsification-reproduced", "blocking-reproduced"),
         ):
             pass_falsification_role_packet_fixture(tmp_root / packet_name, kind)
             result = run(
@@ -10764,9 +10770,10 @@ def main() -> int:
             ("packet-pass-falsification-placeholder-outcome", "placeholder-outcome", "outcome is missing or placeholder"),
             ("packet-pass-falsification-all-na", "all-not-applicable", "cannot all be not-applicable"),
             ("packet-pass-falsification-unbound", "unbound-evidence", "falsification attempt evidence"),
-            ("packet-pass-falsification-inconclusive", "inconclusive", "outcome must be excluded/not-reproduced/not-applicable"),
+            ("packet-pass-falsification-inconclusive", "inconclusive", "outcome must be excluded/not-reproduced/not-applicable/reproduced"),
             ("packet-pass-falsification-non-string", "non-string-hypothesis", "hypothesis is missing or placeholder"),
-            ("packet-pass-falsification-underscore-outcome", "underscore-outcome", "outcome must be excluded/not-reproduced/not-applicable"),
+            ("packet-pass-falsification-underscore-outcome", "underscore-outcome", "outcome must be excluded/not-reproduced/not-applicable/reproduced"),
+            ("packet-pass-falsification-reproduced", "pass-reproduced", "verdict=pass falsification_attempts cannot use outcome=reproduced"),
         ):
             pass_falsification_role_packet_fixture(tmp_root / packet_name, kind)
             result = run(

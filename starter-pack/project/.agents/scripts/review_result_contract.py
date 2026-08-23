@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 
-FALSIFICATION_OUTCOMES = {"excluded", "not-reproduced", "not-applicable"}
+FALSIFICATION_OUTCOMES = {"excluded", "not-reproduced", "not-applicable", "reproduced"}
 PLACEHOLDER_VALUES = {
     "",
     "n/a",
@@ -88,7 +88,7 @@ def validate_falsification_attempts(
             and outcome not in FALSIFICATION_OUTCOMES
         ):
             errors.append(
-                f"{item_context} outcome must be excluded/not-reproduced/not-applicable"
+                f"{item_context} outcome must be excluded/not-reproduced/not-applicable/reproduced"
             )
 
         evidence = clean_values["evidence"]
@@ -102,4 +102,6 @@ def validate_falsification_attempts(
         and all(outcome == "not-applicable" for outcome in outcomes)
     ):
         errors.append(f"{context}: verdict=pass falsification_attempts cannot all be not-applicable")
+    if verdict == "pass" and "reproduced" in outcomes:
+        errors.append(f"{context}: verdict=pass falsification_attempts cannot use outcome=reproduced")
     return errors

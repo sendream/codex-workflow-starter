@@ -98,7 +98,7 @@ For `verdict=pass`, `role-review-result.json` must contain a non-empty `falsific
 - `hypothesis`: the submitted claim or failure hypothesis tested
 - `probe`: the concrete falsification action performed
 - `evidence`: a declared check id, packet file, or artifact path that can be replayed
-- `outcome`: `excluded / not-reproduced / not-applicable`
+- `outcome`: `excluded / not-reproduced / not-applicable / reproduced`（`verdict=pass` 不得使用 `reproduced`）
 
 The attempts for a pass cannot all be `not-applicable`; use `review-incomplete` when no executable probe can be formed. A non-pass verdict does not require `falsification_attempts`. A failed falsification attempt is useful evidence and does not need to manufacture a finding.
 
