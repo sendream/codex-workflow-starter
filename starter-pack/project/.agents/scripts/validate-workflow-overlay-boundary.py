@@ -186,8 +186,29 @@ def deletion_entries(entries: list[dict[str, str]]) -> list[dict[str, str]]:
     return deleted
 
 
+def git_info_exclude_path(root: Path) -> Path:
+    fallback = root / ".git" / "info" / "exclude"
+    git_marker = root / ".git"
+    if git_marker.is_dir():
+        return fallback
+    if git_marker.is_file():
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        except OSError:
+            return fallback
+        common_dir = result.stdout.strip()
+        if result.returncode == 0 and common_dir:
+            return (root / common_dir).resolve() / "info" / "exclude"
+    return fallback
+
+
 def local_exclude_status(root: Path) -> dict[str, Any]:
-    info_exclude = root / ".git" / "info" / "exclude"
+    info_exclude = git_info_exclude_path(root)
     gitignore = root / ".gitignore"
     sources: dict[str, list[str]] = {}
 

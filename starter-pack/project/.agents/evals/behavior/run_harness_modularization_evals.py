@@ -4127,6 +4127,57 @@ exit 2
         self.assertEqual(0, rolled_back.returncode, rolled_back.stdout + rolled_back.stderr)
         self.assertEqual(before, after)
 
+    def test_overlay_boundary_reads_common_exclude_in_linked_worktree(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        validator = PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "main"
+            worktree = Path(tmp) / "worktree"
+            main.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=main, check=True)
+            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=main, check=True)
+            subprocess.run(["git", "config", "user.name", "Eval"], cwd=main, check=True)
+            (main / "seed.txt").write_text("seed\n", encoding="utf-8")
+            subprocess.run(["git", "add", "seed.txt"], cwd=main, check=True)
+            subprocess.run(["git", "commit", "-qm", "seed"], cwd=main, check=True)
+            subprocess.run(
+                ["git", "worktree", "add", "-q", "-b", "fixture-overlay", str(worktree)],
+                cwd=main,
+                check=True,
+            )
+            applied = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(worktree)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            common_dir_raw = subprocess.run(
+                ["git", "rev-parse", "--git-common-dir"],
+                cwd=worktree,
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout.strip()
+            common_dir = Path(common_dir_raw) if Path(common_dir_raw).is_absolute() else (worktree / common_dir_raw).resolve()
+            self.assertTrue((common_dir / "info/exclude").is_file())
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(validator),
+                    "--root",
+                    str(worktree),
+                    "--staged-only",
+                    "--require-local-exclude",
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, applied.returncode, applied.stdout + applied.stderr)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_full_overlay_fast_smoke_executes_with_shared_helper(self) -> None:
         apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
         with tempfile.TemporaryDirectory() as tmp:
