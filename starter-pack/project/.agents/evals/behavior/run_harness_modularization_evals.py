@@ -96,6 +96,451 @@ print(output)
     return env, tracked_root, bin_dir
 
 
+class MidLoopHookContractTests(unittest.TestCase):
+    COMMAND_GUARD = PROJECT_ROOT / ".agents/scripts/sensitive-command-guard.py"
+    GUARD = PROJECT_ROOT / ".agents/scripts/sensitive-edit-guard.py"
+    MONITOR = PROJECT_ROOT / ".agents/scripts/trajectory-monitor.py"
+
+    @staticmethod
+    def apply_patch_payload(patch: str, *, response: object | None = None) -> str:
+        payload: dict[str, object] = {
+            "session_id": "session-fixture",
+            "turn_id": "turn-fixture",
+            "cwd": "/fixture/repo",
+            "hook_event_name": "PreToolUse" if response is None else "PostToolUse",
+            "tool_name": "apply_patch",
+            "tool_use_id": "tool-fixture",
+            "tool_input": {"command": patch},
+        }
+        if response is not None:
+            payload["tool_response"] = response
+        return json.dumps(payload)
+
+    @staticmethod
+    def bash_payload(command: str, exit_code: int) -> str:
+        return json.dumps(
+            {
+                "session_id": "session-fixture",
+                "turn_id": "turn-fixture",
+                "cwd": "/fixture/repo",
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Bash",
+                "tool_use_id": "tool-fixture",
+                "tool_input": {"command": command},
+                "tool_response": {"exit_code": exit_code, "output": "redacted fixture output"},
+            }
+        )
+
+    def run_guard(self, root: Path, patch: str, *, strict: bool = False) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ}
+        if strict:
+            env["CODEX_SENSITIVE_GUARD_STRICT"] = "1"
+        return subprocess.run(
+            [sys.executable, str(self.GUARD), "--root", str(root)],
+            input=self.apply_patch_payload(patch),
+            text=True,
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+
+    def run_command_guard(self, root: Path, command: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(self.COMMAND_GUARD), str(root)],
+            input=json.dumps({"command": command}),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def run_monitor(self, root: Path, event: str, payload: str = "") -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(self.MONITOR), event, str(root)],
+            input=payload,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    @staticmethod
+    def write_review_boundary(root: Path, *, mode: str, write_authorization: str) -> None:
+        (root / "task_plan.md").write_text(
+            """# Task Plan
+
+## Active Task Snapshot
+- Current task: `mid-loop-hook-fixture`
+- User request: review then implement the approved fix.
+
+## Requirement Contract
+- Goal: implement only the approved fix.
+- Non-goals: no unrelated writes.
+""",
+            encoding="utf-8",
+        )
+        (root / "progress.md").write_text(
+            f"""# Progress
+
+## Current Status
+- Task: `mid-loop-hook-fixture`
+- Current phase: implementation
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | {mode} |
+| Write authorization | {write_authorization} |
+| Authorization source | user message: approved this implementation |
+| Allowed write scope | src and tests for the approved task |
+| Prohibited actions | deploy / external-write |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
+""",
+            encoding="utf-8",
+        )
+
+    def test_edit_guard_consumes_canonical_apply_patch_payload_and_classifies_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            example = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Add File: .env.example\n+TOKEN=placeholder\n*** End Patch\n",
+            )
+            production = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: config/production.yaml\n@@\n-old\n+new\n*** End Patch\n",
+            )
+            strict = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Add File: .env.local\n+TOKEN=value\n*** End Patch\n",
+                strict=True,
+            )
+        self.assertEqual(0, example.returncode, example.stderr)
+        self.assertEqual("", example.stdout)
+        self.assertEqual("warning", json.loads(production.stdout)["edit_guard_severity"])
+        self.assertNotEqual("block", json.loads(production.stdout).get("decision"))
+        self.assertEqual("block", json.loads(strict.stdout)["decision"])
+        self.assertFalse(json.loads(strict.stdout)["hardline"])
+
+    def test_edit_guard_hardline_is_limited_to_git_state_and_private_key_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git_state = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: .git/HEAD\n@@\n-main\n+other\n*** End Patch\n",
+            )
+            case_insensitive_git_state = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: .GIT/head\n@@\n-main\n+other\n*** End Patch\n",
+            )
+            git_info = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: .git/info/exclude\n@@\n-old\n+new\n*** End Patch\n",
+            )
+            public_certificate = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Add File: certs/public.pem\n+BEGIN CERTIFICATE\n*** End Patch\n",
+            )
+            private_key = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Add File: notes.txt\n+-----BEGIN OPENSSH PRIVATE KEY-----\n*** End Patch\n",
+            )
+        self.assertTrue(json.loads(git_state.stdout)["hardline"])
+        self.assertEqual("block", json.loads(git_state.stdout)["decision"])
+        self.assertTrue(json.loads(case_insensitive_git_state.stdout)["hardline"])
+        self.assertFalse(json.loads(git_info.stdout)["hardline"])
+        self.assertNotEqual("block", json.loads(git_info.stdout).get("decision"))
+        self.assertFalse(json.loads(public_certificate.stdout)["hardline"])
+        self.assertTrue(json.loads(private_key.stdout)["hardline"])
+
+    def test_bash_and_edit_adapters_share_path_policy_exceptions_and_rule_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bash_example = self.run_command_guard(root, "touch .env.example")
+            edit_example = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Add File: .env.example\n+TOKEN=x\n*** End Patch\n",
+            )
+            bash_git_info = self.run_command_guard(root, "printf '%s\\n' pattern >> .git/info/exclude")
+            edit_git_info = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: .git/info/exclude\n@@\n-old\n+pattern\n*** End Patch\n",
+            )
+        self.assertEqual("", bash_example.stdout)
+        self.assertEqual("", edit_example.stdout)
+        self.assertEqual("git-internal-path", json.loads(bash_git_info.stdout)["guard_rule"])
+        self.assertEqual("git-internal-path", json.loads(edit_git_info.stdout)["edit_guard_rule"])
+
+    def test_review_only_guard_blocks_source_edits_but_allows_boundary_only_transition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_review_boundary(root, mode="review-only", write_authorization="none")
+            source_edit = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n",
+            )
+            transition = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: progress.md\n@@\n## Review / Audit Boundary\n-| Mode | review-only |\n+| Mode | implementation-authorized |\n-| Write authorization | none |\n+| Write authorization | task |\n*** End Patch\n",
+            )
+            unanchored = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: progress.md\n@@\n-| Mode | review-only |\n+| Mode | implementation-authorized |\n-| Write authorization | none |\n+| Write authorization | task |\n*** End Patch\n",
+            )
+            mixed = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: progress.md\n@@\n-| Mode | review-only |\n+| Mode | implementation-authorized |\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n",
+            )
+        self.assertEqual("block", json.loads(source_edit.stdout)["decision"])
+        self.assertEqual("authorization-boundary", json.loads(source_edit.stdout)["edit_guard_rule"])
+        self.assertEqual("", transition.stdout)
+        self.assertEqual("block", json.loads(unanchored.stdout)["decision"])
+        self.assertEqual("block", json.loads(mixed.stdout)["decision"])
+
+    def test_authorized_source_edit_requires_complete_existing_authorization_tuple(self) -> None:
+        patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_review_boundary(root, mode="implementation-authorized", write_authorization="task")
+            valid = self.run_guard(root, patch)
+            progress = (root / "progress.md").read_text(encoding="utf-8")
+            (root / "progress.md").write_text(
+                progress.replace("user message: approved this implementation", "not-needed"),
+                encoding="utf-8",
+            )
+            incomplete = self.run_guard(root, patch)
+        self.assertEqual("", valid.stdout, valid.stderr)
+        self.assertEqual("block", json.loads(incomplete.stdout)["decision"])
+        self.assertEqual("authorization-tuple-invalid", json.loads(incomplete.stdout)["edit_guard_rule"])
+
+    def test_review_guard_fails_open_when_boundary_is_missing_or_unrecognized(self) -> None:
+        patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing = self.run_guard(root, patch)
+            (root / "progress.md").write_text(
+                """# Progress
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | review-only / plan-only / implementation-authorized |
+| Write authorization | none / task / session / revoked |
+""",
+                encoding="utf-8",
+            )
+            unrecognized = self.run_guard(root, patch)
+        self.assertEqual("", missing.stdout)
+        self.assertEqual("", unrecognized.stdout)
+
+    def test_trajectory_monitor_warns_on_third_identical_failure_without_retaining_raw_data(self) -> None:
+        command = "python3 scripts/private_probe.py --token do-not-retain"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_monitor(root, "session-start")
+            outputs = [
+                self.run_monitor(root, "post-bash", self.bash_payload(command, 7)).stdout
+                for _ in range(3)
+            ]
+            state_path = root / ".agent-state/flags/trajectory-monitor.json"
+            state_text = state_path.read_text(encoding="utf-8")
+        self.assertEqual(["", ""], outputs[:2])
+        self.assertIn("trajectory-monitor", outputs[2])
+        self.assertNotIn(command, state_text)
+        self.assertNotIn("do-not-retain", state_text)
+
+    def test_user_prompt_event_resets_failure_window_without_reading_prompt(self) -> None:
+        payload = self.bash_payload("python3 scripts/probe.py", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_monitor(root, "post-bash", payload)
+            self.run_monitor(root, "post-bash", payload)
+            epoch = self.run_monitor(root, "user-prompt", "private prompt must not be parsed")
+            after_epoch = self.run_monitor(root, "post-bash", payload)
+            state = (root / ".agent-state/flags/trajectory-monitor.json").read_text(encoding="utf-8")
+        self.assertEqual("", epoch.stdout)
+        self.assertEqual("", after_epoch.stdout)
+        self.assertNotIn("private prompt", state)
+
+    def test_edit_streak_requires_known_verifier_and_resets_after_successful_verification(self) -> None:
+        patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+        edit = self.apply_patch_payload(patch, response={"status": "success"})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.joinpath(".agents/references").mkdir(parents=True)
+            root.joinpath(".agents/references/project-conventions.md").write_text(
+                "# Project Conventions\n\n- Main test command: `custom-verify --focused`\n",
+                encoding="utf-8",
+            )
+            first_four = [self.run_monitor(root, "post-edit", edit).stdout for _ in range(4)]
+            verified = self.run_monitor(
+                root,
+                "post-bash",
+                self.bash_payload("custom-verify --focused tests/unit", 0),
+            )
+            after_reset = self.run_monitor(root, "post-edit", edit)
+            final_four = [self.run_monitor(root, "post-edit", edit).stdout for _ in range(4)]
+        self.assertEqual(["", "", "", ""], first_four)
+        self.assertEqual("", verified.stdout)
+        self.assertEqual("", after_reset.stdout)
+        self.assertEqual(["", "", "", "trajectory-monitor\n"], ["trajectory-monitor\n" if "trajectory-monitor" in item else item for item in final_four])
+
+    def test_edit_streak_is_inactive_without_declared_or_observed_verifier(self) -> None:
+        patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+        edit = self.apply_patch_payload(patch, response={"status": "success"})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outputs = [self.run_monitor(root, "post-edit", edit).stdout for _ in range(7)]
+        self.assertEqual(["", "", "", "", "", "", ""], outputs)
+
+    def test_busy_skip_gap_clears_trajectory_window_before_next_event(self) -> None:
+        payload = self.bash_payload("python3 scripts/probe.py", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_monitor(root, "post-bash", self.bash_payload("pytest -q", 0))
+            self.run_monitor(root, "post-bash", payload)
+            self.run_monitor(root, "post-bash", payload)
+            flags = root / ".agent-state/flags"
+            flags.joinpath("hook-skipped-busy.last").write_text(
+                "2026-08-23T00:00:00Z hook-skipped-busy event=post-bash\n",
+                encoding="utf-8",
+            )
+            after_gap = self.run_monitor(root, "post-bash", payload)
+            state = json.loads(
+                (root / ".agent-state/flags/trajectory-monitor.json").read_text(encoding="utf-8")
+            )
+        self.assertEqual("", after_gap.stdout)
+        self.assertFalse(state["fallback_verifier_seen"])
+
+    def test_corrupt_but_valid_json_state_is_replaced_before_counting(self) -> None:
+        payload = self.bash_payload("python3 scripts/probe.py", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_path = root / ".agent-state/flags/trajectory-monitor.json"
+            state_path.parent.mkdir(parents=True)
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "epoch": 0,
+                        "event_seq": "not-an-integer",
+                        "session_digest": "",
+                        "turn_digest": "",
+                        "busy_skip_digest": "",
+                        "fallback_verifier_seen": False,
+                        "failure": {
+                            "subject_digest": "x",
+                            "cwd_digest": "y",
+                            "count": "broken",
+                            "cooldown_until": 0,
+                            "warnings": 0,
+                        },
+                        "edit": {
+                            "subject_digest": "",
+                            "cwd_digest": "",
+                            "count": 0,
+                            "cooldown_until": 0,
+                            "warnings": 0,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            first = self.run_monitor(root, "post-bash", payload)
+            second = self.run_monitor(root, "post-bash", payload)
+            third = self.run_monitor(root, "post-bash", payload)
+        self.assertEqual(0, first.returncode, first.stderr)
+        self.assertEqual("", first.stdout)
+        self.assertEqual("", second.stdout)
+        self.assertIn("trajectory-monitor", third.stdout)
+
+    def test_failure_signal_cools_for_five_events_and_warns_at_most_twice_per_turn(self) -> None:
+        payload = self.bash_payload("python3 scripts/probe.py", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outputs = [self.run_monitor(root, "post-bash", payload).stdout for _ in range(15)]
+        warning_indexes = [index + 1 for index, output in enumerate(outputs) if "trajectory-monitor" in output]
+        self.assertEqual([3, 8], warning_indexes)
+
+    def test_unsafe_declared_verifier_does_not_activate_edit_streak(self) -> None:
+        patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+        edit = self.apply_patch_payload(patch, response="Done!")
+        for declared in ("pytest; deploy production", "pytest [path]"):
+            with self.subTest(declared=declared), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                root.joinpath(".agents/references").mkdir(parents=True)
+                root.joinpath(".agents/references/project-conventions.md").write_text(
+                    f"# Project Conventions\n\n- Main test command: `{declared}`\n",
+                    encoding="utf-8",
+                )
+                outputs = [self.run_monitor(root, "post-edit", edit).stdout for _ in range(7)]
+                self.assertEqual(["", "", "", "", "", "", ""], outputs)
+
+    def test_full_installed_dispatcher_routes_apply_patch_guard_and_monitor(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            applied = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(root), "--profile", "full"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            hooks = json.loads((root / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]
+            pre_edit = next(row for row in hooks["PreToolUse"] if row.get("matcher") == "apply_patch")
+            post_bash = next(row for row in hooks["PostToolUse"] if row.get("matcher") == "Bash")
+            guard_command = pre_edit["hooks"][0]["command"]
+            monitor_command = post_bash["hooks"][0]["command"]
+            blocked = subprocess.run(
+                ["sh", "-c", guard_command],
+                cwd=root,
+                input=self.apply_patch_payload(
+                    "*** Begin Patch\n*** Update File: .git/HEAD\n@@\n-old\n+new\n*** End Patch\n"
+                ),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            failures = [
+                subprocess.run(
+                    ["sh", "-c", monitor_command],
+                    cwd=root,
+                    input=self.bash_payload("python3 scripts/probe.py", 1),
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                for _ in range(3)
+            ]
+            codex_home = Path(tmp) / "codex-home"
+            codex_home.mkdir()
+            codex_home.joinpath("config.toml").write_text(
+                "[features]\ncodex_hooks = true\n\n"
+                f'[projects."{root}"]\ntrust_level = "trusted"\n',
+                encoding="utf-8",
+            )
+            runtime = subprocess.run(
+                [
+                    "sh",
+                    str(root / ".agents/scripts/verify-hooks-runtime.sh"),
+                    "--format",
+                    "json",
+                    "--fail-on-duplicate-command-event",
+                    str(root),
+                ],
+                env={**os.environ, "CODEX_HOME": str(codex_home)},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, applied.returncode, applied.stdout + applied.stderr)
+        self.assertEqual("block", json.loads(blocked.stdout)["decision"])
+        self.assertEqual(["", ""], [result.stdout for result in failures[:2]])
+        self.assertIn("trajectory-monitor", failures[2].stdout)
+        self.assertEqual(0, runtime.returncode, runtime.stdout + runtime.stderr)
+        self.assertEqual([], json.loads(runtime.stdout)["checks"]["concurrent_command_hook_events"])
+
+
 class SourceCloseoutContractTests(unittest.TestCase):
     def setUp(self) -> None:
         source_self_check = SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh"
@@ -1932,7 +2377,20 @@ class AttributionContractTests(unittest.TestCase):
         self.assertEqual("inconclusive", report["promotion_status"])
         self.assertEqual("unavailable", report["model_token_usage"])
         self.assertEqual("unavailable", report["business_task_quality"])
-        self.assertTrue(report["hook_event_counts"]["nonincrease"])
+        hook_counts = report["hook_event_counts"]
+        self.assertFalse(hook_counts["nonincrease"])
+        self.assertEqual({"base": 0, "assist": -1, "full": 2}, hook_counts["delta"])
+        self.assertEqual(
+            ["full:PostToolUse:apply_patch:post-edit", "full:PreToolUse:apply_patch:pre-edit"],
+            hook_counts["added_routes"],
+        )
+        self.assertEqual(
+            {"base": 0, "assist": -1, "full": 0},
+            report["hook_event_kind_counts"]["delta"],
+        )
+        self.assertTrue(report["hook_event_kind_counts"]["nonincrease"])
+        self.assertEqual("required", report["candidate_cost_calibration"]["status"])
+        self.assertIn("full hook handlers increased by 2", report["candidate_cost_calibration"]["reason"])
         self.assertLessEqual(
             report["clean_stop"]["candidate"]["median_ms"],
             report["clean_stop"]["baseline"]["median_ms"],
@@ -3321,6 +3779,37 @@ exit 2
                 check=False,
             )
             catchup.write_text("CATCHUP_VERSION = 'candidate-with-different-size'\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, recorded.returncode, recorded.stdout + recorded.stderr)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_dirty_checker_marks_trajectory_monitor_change_after_a_clean_fingerprint(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            state.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            monitor = scripts / "trajectory-monitor.py"
+            monitor.write_text("MONITOR_VERSION = 'baseline'\n", encoding="utf-8")
+            recorded = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            monitor.write_text("MONITOR_VERSION = 'candidate-with-different-size'\n", encoding="utf-8")
             result = subprocess.run(
                 ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
                 text=True,

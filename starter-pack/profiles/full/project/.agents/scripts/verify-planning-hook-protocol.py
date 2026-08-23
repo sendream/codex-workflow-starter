@@ -25,13 +25,18 @@ from pathlib import Path
 
 
 DEFAULT_TIMEOUT_SECONDS = 1.5
-NON_STOP_EVENTS = ("session-start", "user-prompt", "post-bash")
+PLANNING_NON_STOP_EVENTS = ("session-start", "user-prompt", "post-bash")
+DISPATCHER_NO_PAYLOAD_EVENTS = ("session-start", "user-prompt")
 FULL_ONLY_SCRIPTS = ("planning-hook.py", "hook-dispatch.sh", "planning-session-catchup.py")
 REQUIRED_SCRIPTS = (
     "planning-hook.py",
     "hook-dispatch.sh",
     "portable.sh",
     "sensitive-command-guard.py",
+    "sensitive_guard_policy.py",
+    "hook_event_contract.py",
+    "sensitive-edit-guard.py",
+    "trajectory-monitor.py",
     "current_task_snapshot.py",
     "state_compat.py",
 )
@@ -187,7 +192,7 @@ def verify_open_stdin(
     failures: list[str], scripts: Path, fixture: Path, timeout: float, env: dict[str, str]
 ) -> None:
     planning_hook = [sys.executable, str(scripts / "planning-hook.py")]
-    for event in NON_STOP_EVENTS:
+    for event in PLANNING_NON_STOP_EVENTS:
         result = finish_open_tty(
             start_open_tty([*planning_hook, event, str(fixture)], fixture, env),
             timeout,
@@ -198,13 +203,77 @@ def verify_open_stdin(
     dispatcher = scripts / "hook-dispatch.sh"
     started = [
         (event, start_open_tty(["sh", str(dispatcher), event], fixture, env))
-        for event in NON_STOP_EVENTS
+        for event in DISPATCHER_NO_PAYLOAD_EVENTS
     ]
     deadline = time.monotonic() + timeout
     for event, running in started:
         result = finish_open_tty(running, deadline - time.monotonic())
         expect_success(failures, f"dispatcher {event}", result)
         expect_json_or_empty(failures, f"dispatcher {event}", result)
+
+
+def verify_tool_payloads(
+    failures: list[str], scripts: Path, fixture: Path, timeout: float, env: dict[str, str]
+) -> None:
+    dispatcher = scripts / "hook-dispatch.sh"
+    payloads = (
+        (
+            "post-bash",
+            {
+                "session_id": "protocol-session",
+                "turn_id": "protocol-turn",
+                "cwd": str(fixture),
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Bash",
+                "tool_use_id": "bash-protocol",
+                "tool_input": {"command": "pytest -q"},
+                "tool_response": {"exit_code": 0, "output": "pass"},
+            },
+        ),
+        (
+            "pre-edit",
+            {
+                "session_id": "protocol-session",
+                "turn_id": "protocol-turn",
+                "cwd": str(fixture),
+                "hook_event_name": "PreToolUse",
+                "tool_name": "apply_patch",
+                "tool_use_id": "edit-pre-protocol",
+                "tool_input": {
+                    "command": "*** Begin Patch\n*** Update File: .git/HEAD\n@@\n-old\n+new\n*** End Patch\n"
+                },
+            },
+        ),
+        (
+            "post-edit",
+            {
+                "session_id": "protocol-session",
+                "turn_id": "protocol-turn",
+                "cwd": str(fixture),
+                "hook_event_name": "PostToolUse",
+                "tool_name": "apply_patch",
+                "tool_use_id": "edit-post-protocol",
+                "tool_input": {
+                    "command": "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+                },
+                "tool_response": {"status": "success"},
+            },
+        ),
+    )
+    for event, payload in payloads:
+        result = run_closed_stdin(
+            ["sh", str(dispatcher), event],
+            fixture,
+            json.dumps(payload),
+            timeout,
+            env,
+        )
+        expect_success(failures, f"dispatcher {event} payload", result)
+        expect_json_or_empty(failures, f"dispatcher {event} payload", result)
+        if event == "pre-edit":
+            response = json_object(result.stdout)
+            if response is None or response.get("decision") != "block" or response.get("hardline") is not True:
+                failures.append("dispatcher pre-edit payload: hardline edit block was not preserved")
 
 
 def verify_stop_payloads(
@@ -289,6 +358,7 @@ def main() -> int:
             scripts = prepare_fixture(root, fixture)
             env = clean_env()
             verify_open_stdin(failures, scripts, fixture, args.timeout_seconds, env)
+            verify_tool_payloads(failures, scripts, fixture, args.timeout_seconds, env)
             verify_stop_payloads(failures, scripts, fixture, args.timeout_seconds, env)
             verify_lock_behavior(failures, scripts, fixture, args.timeout_seconds, env)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
@@ -298,7 +368,7 @@ def main() -> int:
         for failure in failures:
             print(f"fail: planning hook protocol: {failure}", file=sys.stderr)
         return 1
-    print("pass: planning hook protocol PTY, payload, lock, and pre-bash guard checks")
+    print("pass: planning hook protocol PTY, tool payload, lock, and pre-tool guard checks")
     return 0
 
 

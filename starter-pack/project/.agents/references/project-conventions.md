@@ -27,6 +27,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Focused test command: 待填写
 - E2E command: 待填写
 
+> full trajectory monitor 只把上述 Build / Test 字段中的单个反引号 code span 当作可选命令前缀，例如 `pytest -q`；不填写不会阻断，含控制符、多命令、换行或占位符的值不会被采信。
+
 ## Quality gates
 - Lint: 待填写
 - Typecheck: 待填写

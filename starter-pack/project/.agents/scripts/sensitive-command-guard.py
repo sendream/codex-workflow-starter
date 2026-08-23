@@ -3,36 +3,11 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
-
-PATTERNS: tuple[tuple[str, str], ...] = (
-    ("environment/secrets file", r"(^|[\s'\"=:/\\])\.env(\.|$|[\s'\"=:/\\-])"),
-    ("ssh material", r"(^|[\s'\"=:/\\])\.ssh($|[\s'\"=:/\\])|authorized_keys|known_hosts|id_rsa|id_ed25519"),
-    ("private key/certificate", r"\.(pem|key|p12|pfx)(\s|$|['\"])"),
-    ("token/secret keyword", r"\b(token|secret|password|passwd|credential|apikey|api_key)\b"),
-    ("sudo", r"(^|[;&|]\s*)sudo\b"),
-    ("destructive remove", r"\brm\s+(-[^\s]*[rf][^\s]*|-r|-f)\s+(/|\.|\*|~|\$HOME|/mnt/[a-z]/?)\b"),
-    ("force push", r"\bgit\s+push\b[^\n]*(--force|-f|--force-with-lease)"),
-    ("git history rewrite", r"\bgit\s+(reset\s+--hard|clean\s+-[^\n]*[xdf]|rebase\b|filter-branch\b)"),
-    ("database cli", r"\b(psql|mysql|mongosh|mongo|redis-cli)\b"),
-    ("deployment/production", r"\b(deploy|deployment|prod|production|kubectl|helm|terraform|ansible-playbook)\b"),
-    ("permission ownership change", r"\b(chmod\s+777|chmod\s+-R|chown\s+-R)\b"),
-    ("pipe to shell", r"\b(curl|wget)\b[^\n|]*\|\s*(sh|bash)\b"),
-    ("disk/filesystem operation", r"\b(dd|mkfs|mount|umount|truncate)\b"),
-)
-
-HARDLINE_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("root filesystem removal", r"\brm\s+(-[^\s]*[rf][^\s]*|-r|-f)\s+(--no-preserve-root\s+)?/(\s|$)"),
-    ("home/mount destructive wildcard", r"\brm\s+(-[^\s]*[rf][^\s]*|-r|-f)\s+(~|\$HOME|/mnt/[a-z]/?|\*)\s*$"),
-    ("fork bomb", r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:"),
-    ("filesystem format", r"\bmkfs(\.[a-z0-9]+)?\b[^\n]*(/dev/[a-z]+|/dev/nvme|/dev/mapper)"),
-    ("raw disk overwrite", r"\bdd\b[^\n]*(of=/dev/(sd[a-z]|vd[a-z]|xvd[a-z]|nvme\d+n\d+|mapper/)[^\s]*)"),
-    ("system pipe to shell", r"\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(sh|bash)\b"),
-)
+import sensitive_guard_policy as policy
 
 
 def load_payload(raw: str | None = None) -> Any:
@@ -127,40 +102,52 @@ def main(argv: list[str] | None = None) -> int:
     if not commands:
         return 0
 
-    hardline_hits: list[str] = []
-    hits: list[str] = []
+    hardline_rule_ids: set[str] = set()
+    rule_ids: set[str] = set()
     for command in commands:
-        for label, pattern in HARDLINE_PATTERNS:
-            if re.search(pattern, command, flags=re.IGNORECASE):
-                hardline_hits.append(label)
-        for label, pattern in PATTERNS:
-            if re.search(pattern, command, flags=re.IGNORECASE):
-                hits.append(label)
+        hardline_rule_ids.update(policy.command_hardline_rule_ids(command))
+        rule_ids.update(policy.command_rule_ids(command))
 
-    if hardline_hits:
+    if hardline_rule_ids:
         message = (
             "[sensitive-guard] hardline block：检测到不可覆盖的高危命令信号："
-            + "、".join(sorted(set(hardline_hits)))
+            + "、".join(policy.labels(hardline_rule_ids))
             + "。该类操作不能用普通确认、strict flag 关闭或交付压力绕过；请改用受控脚本、备份、dry-run 或人工维护窗口。"
         )
-        json.dump({"decision": "block", "reason": message, "hardline": True}, sys.stdout, ensure_ascii=False)
+        json.dump(
+            {
+                "decision": "block",
+                "reason": message,
+                "hardline": True,
+                "guard_rule": sorted(hardline_rule_ids)[0],
+            },
+            sys.stdout,
+            ensure_ascii=False,
+        )
         sys.stdout.write("\n")
         return 0
 
-    if not hits:
+    if not rule_ids:
         return 0
 
-    unique_hits = sorted(set(hits))
     message = (
         "[sensitive-guard] 检测到敏感操作信号："
-        + "、".join(unique_hits)
+        + "、".join(policy.labels(rule_ids))
         + "。执行前请确认命令意图、影响范围、验证方式和回退点；如涉及交付，写入 progress.md 的 Sensitive Operations。"
     )
 
     if strict_enabled(root, strict_override):
-        json.dump({"decision": "block", "reason": message}, sys.stdout, ensure_ascii=False)
+        json.dump(
+            {"decision": "block", "reason": message, "guard_rule": sorted(rule_ids)[0]},
+            sys.stdout,
+            ensure_ascii=False,
+        )
     else:
-        json.dump({"systemMessage": message}, sys.stdout, ensure_ascii=False)
+        json.dump(
+            {"systemMessage": message, "guard_rule": sorted(rule_ids)[0]},
+            sys.stdout,
+            ensure_ascii=False,
+        )
     sys.stdout.write("\n")
     return 0
 

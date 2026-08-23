@@ -325,6 +325,10 @@ require_file ".agents/references/validation-coverage-map.md"
 require_file ".agents/references/workflow/gate-cards.md"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
+require_file ".agents/scripts/sensitive_guard_policy.py"
+require_file ".agents/scripts/hook_event_contract.py"
+require_file ".agents/scripts/sensitive-edit-guard.py"
+require_file ".agents/scripts/trajectory-monitor.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 require_file ".agents/scripts/capture-run-command.py"
 require_file ".agents/scripts/capture-run-script.sh"
@@ -1065,10 +1069,16 @@ else
   fail "repo-local skills satisfy strict compatibility-only workflow metadata contract"
 fi
 
-if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then
-  pass "sensitive-command-guard.py syntax"
+if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py" "$ROOT/.agents/scripts/sensitive_guard_policy.py"; then
+  pass "sensitive command guard and policy syntax"
 else
-  fail "sensitive-command-guard.py syntax"
+  fail "sensitive command guard and policy syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/hook_event_contract.py" "$ROOT/.agents/scripts/sensitive-edit-guard.py" "$ROOT/.agents/scripts/trajectory-monitor.py"; then
+  pass "edit guard and trajectory monitor python syntax"
+else
+  fail "edit guard and trajectory monitor python syntax"
 fi
 
 if sh -n "$ROOT/.agents/scripts/verify-hooks-runtime.sh"; then

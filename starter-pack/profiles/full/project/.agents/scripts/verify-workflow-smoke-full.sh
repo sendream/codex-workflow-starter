@@ -115,6 +115,10 @@ require_file ".agents/scripts/verify-planning-hook-protocol.py"
 require_file ".agents/scripts/planning-session-catchup.py"
 require_file ".agents/scripts/planning-status.sh"
 require_file ".agents/scripts/planning-check-complete.sh"
+require_file ".agents/scripts/sensitive_guard_policy.py"
+require_file ".agents/scripts/hook_event_contract.py"
+require_file ".agents/scripts/sensitive-edit-guard.py"
+require_file ".agents/scripts/trajectory-monitor.py"
 require_file ".agents/templates/task_archive.md"
 require_file ".codex/hooks.json"
 
@@ -364,6 +368,10 @@ assert "Stop" in hooks
 
 pretool = hooks["PreToolUse"]
 assert any(row.get("matcher") == "Bash" for row in pretool)
+assert any(row.get("matcher") == "apply_patch" for row in pretool)
+posttool = hooks["PostToolUse"]
+assert any(row.get("matcher") == "Bash" for row in posttool)
+assert any(row.get("matcher") == "apply_patch" for row in posttool)
 for entries in hooks.values():
     assert "CODEX_WORKFLOW_HOOK_PRESET=full" in entries[0]["hooks"][0]["command"]
 

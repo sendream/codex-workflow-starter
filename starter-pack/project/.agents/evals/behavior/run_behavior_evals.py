@@ -6854,6 +6854,10 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/validate-workflow-evolution.py",
         ".agents/scripts/validate-workflow-overlay-boundary.py",
         ".agents/scripts/sensitive-command-guard.py",
+        ".agents/scripts/sensitive_guard_policy.py",
+        ".agents/scripts/hook_event_contract.py",
+        ".agents/scripts/sensitive-edit-guard.py",
+        ".agents/scripts/trajectory-monitor.py",
         ".agents/scripts/capture-run-command.py",
         ".agents/scripts/capture-run-script.sh",
         ".agents/scripts/archive-legacy-runs.sh",
@@ -18230,6 +18234,106 @@ description: Use when explicitly asked to inspect a path fixture.
             result.returncode == 0 and '"decision": "block"' in result.stdout,
             result.stdout,
             result.stderr,
+        )
+
+        result = run_stdin(
+            [
+                sys.executable,
+                str(scripts / "sensitive-edit-guard.py"),
+                "--root",
+                str(tmp_root),
+            ],
+            tmp_root,
+            json.dumps(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "apply_patch",
+                    "tool_input": {
+                        "command": "*** Begin Patch\n*** Update File: .git/HEAD\n@@\n-old\n+new\n*** End Patch\n"
+                    },
+                }
+            ),
+        )
+        failures += expect(
+            "sensitive edit guard hardline-blocks git managed state",
+            result.returncode == 0 and '"decision": "block"' in result.stdout and '"hardline": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        review_guard_root = tmp_root / "review-edit-guard"
+        write(review_guard_root / "task_plan.md", "# Task Plan\n")
+        write(
+            review_guard_root / "progress.md",
+            """# Progress
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | review-only |
+| Write authorization | none |
+| Authorization source | not-needed |
+| Allowed write scope | not-needed |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
+""",
+        )
+        result = run_stdin(
+            [
+                sys.executable,
+                str(scripts / "sensitive-edit-guard.py"),
+                "--root",
+                str(review_guard_root),
+            ],
+            tmp_root,
+            json.dumps(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "apply_patch",
+                    "tool_input": {
+                        "command": "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
+                    },
+                }
+            ),
+        )
+        failures += expect(
+            "review-only edit guard blocks source mutation before tool execution",
+            result.returncode == 0
+            and '"decision": "block"' in result.stdout
+            and '"edit_guard_rule": "authorization-boundary"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trajectory_root = tmp_root / "trajectory-monitor"
+        trajectory_root.mkdir(parents=True, exist_ok=True)
+        failure_payload = json.dumps(
+            {
+                "session_id": "behavior-session",
+                "turn_id": "behavior-turn",
+                "cwd": str(trajectory_root),
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": "python3 scripts/probe.py"},
+                "tool_response": {"exit_code": 1, "output": "fixture failure"},
+            }
+        )
+        trajectory_results = [
+            run_stdin(
+                [sys.executable, str(scripts / "trajectory-monitor.py"), "post-bash", str(trajectory_root)],
+                tmp_root,
+                failure_payload,
+            )
+            for _ in range(3)
+        ]
+        failures += expect(
+            "trajectory monitor warns only after third identical command failure",
+            all(result.returncode == 0 for result in trajectory_results)
+            and not trajectory_results[0].stdout
+            and not trajectory_results[1].stdout
+            and "trajectory-monitor" in trajectory_results[2].stdout,
+            "\n".join(result.stdout for result in trajectory_results),
+            "\n".join(result.stderr for result in trajectory_results),
         )
 
         overlay_valid = tmp_root / "overlay-valid"

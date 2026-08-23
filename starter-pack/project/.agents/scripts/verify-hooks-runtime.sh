@@ -16,7 +16,7 @@ Usage:
 Strict options:
   --fail-on-broken                   Exit 2 when hooks runtime is broken.
   --fail-on-degraded                 Exit 3 when hooks runtime is not healthy.
-  --fail-on-duplicate-command-event  Exit 4 when one event has multiple command hooks.
+  --fail-on-duplicate-command-event  Exit 4 when one event has overlapping command hooks.
 
 Requires python3 >= 3.11 (tomllib); exits 5 with a clear error otherwise.
 EOF
@@ -188,20 +188,32 @@ if hooks_file.exists():
 hooks = hooks_data.get("hooks") if isinstance(hooks_data.get("hooks"), dict) else {}
 unknown_hook_types = sorted(set(hooks) - known_events) if isinstance(hooks, dict) else []
 command_counts: dict[str, int] = {}
+matcher_counts: dict[str, int] = {}
+concurrent_event_names: set[str] = set()
 if isinstance(hooks, dict):
     for event, groups in hooks.items():
         count = 0
+        event_matcher_counts: dict[str, int] = {}
         if isinstance(groups, list):
             for group in groups:
                 if not isinstance(group, dict):
                     continue
+                matcher = str(group.get("matcher") or "*")
                 handlers = group.get("hooks")
                 if not isinstance(handlers, list):
                     continue
-                count += sum(1 for item in handlers if isinstance(item, dict) and item.get("type") == "command")
+                group_count = sum(1 for item in handlers if isinstance(item, dict) and item.get("type") == "command")
+                count += group_count
+                event_matcher_counts[matcher] = event_matcher_counts.get(matcher, 0) + group_count
         command_counts[str(event)] = count
+        for matcher, matcher_count in event_matcher_counts.items():
+            matcher_counts[f"{event}:{matcher}"] = matcher_count
+            if matcher_count > 1:
+                concurrent_event_names.add(str(event))
+        if event_matcher_counts.get("*", 0) and len(event_matcher_counts) > 1:
+            concurrent_event_names.add(str(event))
 
-concurrent_events = sorted(event for event, count in command_counts.items() if count > 1)
+concurrent_events = sorted(concurrent_event_names)
 current_flag_names = {path.name for path in state_dir.glob("*.enabled")} if state_dir.exists() else set()
 legacy_flag_names = {path.name for path in legacy_state_dir.glob("*.enabled")} if legacy_state_dir.exists() else set()
 strict_flags: list[str] = []
@@ -232,6 +244,7 @@ checks = {
     "strict_flag_origins": strict_flag_origins,
     "unknown_hook_types": unknown_hook_types,
     "command_hooks_per_event": command_counts,
+    "command_hooks_per_event_matcher": matcher_counts,
     "concurrent_command_hook_events": concurrent_events,
 }
 
@@ -245,7 +258,7 @@ payload = {
     "status": status,
     "checks": checks,
     "notes": [
-        "Matching hooks from multiple files may all run; multiple matching command hooks for one event can start concurrently.",
+        "Matching hooks from multiple files may all run; duplicate command hooks with the same matcher, or an unmatched hook plus a matched hook, can start concurrently.",
         "Project trust and codex_hooks feature flag may need manual confirmation with codex /status and config.toml.",
     ],
 }

@@ -199,7 +199,7 @@ require_contains "starter-pack/scripts/apply-starter-pack.sh" '--hook-root-strat
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--overwrite-references' "apply exposes explicit project knowledge reference overwrite"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--overwrite-gitignore' "apply requires explicit gitignore overwrite"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'workflow overlay local excludes' "apply writes workflow excludes to local git exclude"
-require_contains "starter-pack/profiles/full/project/.agents/evals/case-07-hooks-automation.md" '窄范围 `PreToolUse Bash` sensitive guard' "full profile hooks case documents narrow PreToolUse Bash guard"
+require_contains "starter-pack/profiles/full/project/.agents/evals/case-07-hooks-automation.md" 'canonical `PreToolUse apply_patch` guard' "full profile hooks case documents canonical apply_patch guard"
 require_not_contains "starter-pack/profiles/full/project/.agents/evals/case-07-hooks-automation.md" '不包含 `PreToolUse`' "full profile hooks case does not contradict narrow PreToolUse guard"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'existing project knowledge reference' "apply explains protected knowledge reference skips"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'is_project_knowledge_reference' "apply distinguishes workflow references from project knowledge"
@@ -445,21 +445,28 @@ with open(sys.argv[1], encoding="utf-8") as fh:
 
 pre = data["hooks"].get("PreToolUse", [])
 assert pre, "missing PreToolUse"
+expected_pre = {"Bash": "pre-bash", "apply_patch": "pre-edit"}
+assert {entry.get("matcher") for entry in pre} == set(expected_pre), pre
 for entry in pre:
-    assert entry.get("matcher") == "Bash", entry
+    matcher = entry.get("matcher")
     for hook in entry.get("hooks", []):
         command = hook.get("command", "")
-        assert "hook-dispatch.sh" in command and "pre-bash" in command, command
+        assert "hook-dispatch.sh" in command and expected_pre[matcher] in command, command
 
 post = data["hooks"].get("PostToolUse", [])
 assert post, "missing PostToolUse"
+expected_post = {"Bash": "post-bash", "apply_patch": "post-edit"}
+assert {entry.get("matcher") for entry in post} == set(expected_post), post
 for entry in post:
-    assert entry.get("matcher") == "Bash", entry
+    matcher = entry.get("matcher")
+    for hook in entry.get("hooks", []):
+        command = hook.get("command", "")
+        assert "hook-dispatch.sh" in command and expected_post[matcher] in command, command
 PY
 then
-  pass "render-hooks uses narrow PreToolUse Bash for sensitive guard"
+  pass "render-hooks uses narrow Bash and apply_patch tool hooks"
 else
-  fail "render-hooks uses narrow PreToolUse Bash for sensitive guard"
+  fail "render-hooks uses narrow Bash and apply_patch tool hooks"
 fi
 
 cat >"$WORK_DIR/existing-hooks.json" <<'JSON'
@@ -509,8 +516,7 @@ with open(sys.argv[1], encoding="utf-8") as fh:
 commands = []
 pre_entries = data["hooks"].get("PreToolUse", [])
 assert pre_entries, "missing PreToolUse"
-for entry in pre_entries:
-    assert entry.get("matcher") == "Bash", entry
+assert {entry.get("matcher") for entry in pre_entries} == {"Bash", "apply_patch"}, pre_entries
 for entries in data["hooks"].values():
     for entry in entries:
         for hook in entry.get("hooks", []):
@@ -519,6 +525,7 @@ for entries in data["hooks"].values():
 assert "echo keep-me" in commands
 assert any("session-start" in command for command in commands)
 assert any("pre-bash" in command for command in commands)
+assert any("pre-edit" in command for command in commands)
 assert not any("post-write" in command for command in commands)
 PY
 then
@@ -527,10 +534,10 @@ else
   fail "merge-hooks preserves unknown hooks and replaces managed hooks"
 fi
 
-if grep -q 'unsupported matcher Write|Edit' "$WORK_DIR/merge-hooks.warn"; then
-  pass "merge-hooks warns on unsupported Write|Edit"
+if grep -q 'legacy alias matcher Write|Edit is runtime-supported but remains unmanaged' "$WORK_DIR/merge-hooks.warn"; then
+  pass "merge-hooks explains legacy Write|Edit alias overlap"
 else
-  fail "merge-hooks warns on unsupported Write|Edit"
+  fail "merge-hooks explains legacy Write|Edit alias overlap"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

@@ -22,6 +22,8 @@ DIRTY_CHECKER="$ROOT/.agents/scripts/check-workflow-dirty.sh"
 STALE_CHECKER="$ROOT/.agents/scripts/graphify-stale-check.sh"
 PLANNING_HOOK="$ROOT/.agents/scripts/planning-hook.py"
 SENSITIVE_GUARD="$ROOT/.agents/scripts/sensitive-command-guard.py"
+SENSITIVE_EDIT_GUARD="$ROOT/.agents/scripts/sensitive-edit-guard.py"
+TRAJECTORY_MONITOR="$ROOT/.agents/scripts/trajectory-monitor.py"
 EVENT="${1:-}"
 HOOK_PRESET="${CODEX_WORKFLOW_HOOK_PRESET:-full}"
 STOP_SMOKE_MESSAGE=""
@@ -41,7 +43,7 @@ case "$HOOK_PRESET" in
 esac
 
 case "$EVENT" in
-  session-start|user-prompt|pre-bash|post-bash|stop)
+  session-start|user-prompt|pre-bash|post-bash|pre-edit|post-edit|stop)
     TELEMETRY_EVENT="$EVENT"
     ;;
   *)
@@ -51,8 +53,8 @@ esac
 
 case "$EVENT" in
   session-start) EVENT_BUDGET_MS=800 ;;
-  user-prompt|post-bash) EVENT_BUDGET_MS=500 ;;
-  pre-bash) EVENT_BUDGET_MS=300 ;;
+  user-prompt|post-bash|post-edit) EVENT_BUDGET_MS=500 ;;
+  pre-bash|pre-edit) EVENT_BUDGET_MS=300 ;;
   stop) EVENT_BUDGET_MS=3000 ;;
   *) EVENT_BUDGET_MS="unavailable" ;;
 esac
@@ -63,7 +65,7 @@ mkdir -p "$STATE_DIR"
 # intentionally return valid hook JSON.
 PAYLOAD_FILE=$(mktemp)
 case "$EVENT" in
-  pre-bash|stop)
+  pre-bash|post-bash|pre-edit|post-edit|stop)
     cat > "$PAYLOAD_FILE" || true
     ;;
   *)
@@ -133,39 +135,66 @@ planning_state_present() {
 
 emit_hook_json() {
   guard_json=""
+  edit_guard_json=""
+  trajectory_json=""
   planning_json=""
 
   if [ "$EVENT" = "pre-bash" ] && command -v python3 >/dev/null 2>&1 && [ -f "$SENSITIVE_GUARD" ]; then
     guard_json=$(python3 "$SENSITIVE_GUARD" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
   fi
 
-  if command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ] && planning_state_present; then
+  if [ "$EVENT" = "pre-edit" ] && command -v python3 >/dev/null 2>&1 && [ -f "$SENSITIVE_EDIT_GUARD" ]; then
+    edit_guard_json=$(python3 "$SENSITIVE_EDIT_GUARD" --root "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
+  fi
+
+  case "$EVENT" in
+    session-start|user-prompt|post-bash|post-edit)
+      if [ "$HOOK_PRESET" = "full" ] && command -v python3 >/dev/null 2>&1 && [ -f "$TRAJECTORY_MONITOR" ]; then
+        trajectory_json=$(python3 "$TRAJECTORY_MONITOR" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
+      fi
+      ;;
+  esac
+
+  case "$EVENT" in
+    session-start|user-prompt|post-bash|stop)
+      planning_event=1
+      ;;
+    *)
+      planning_event=0
+      ;;
+  esac
+  if [ "$planning_event" -eq 1 ] && command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ] && planning_state_present; then
     planning_json=$(CODEX_WORKFLOW_HOOK_TELEMETRY=1 python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
-  elif ! planning_state_present; then
+  elif [ "$planning_event" -eq 1 ] && ! planning_state_present; then
     # No root task document means there is no planning state to parse.  Record
     # the bounded zero-byte fact without starting the planner or JSON merger.
     STATE_BYTES_READ="0"
   fi
 
-  if [ -z "$guard_json$planning_json$STOP_SMOKE_MESSAGE" ]; then
+  if [ -z "$guard_json$edit_guard_json$trajectory_json$planning_json$STOP_SMOKE_MESSAGE" ]; then
     return 0
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    if [ -n "$STOP_SMOKE_MESSAGE" ] && [ -z "$guard_json$planning_json" ]; then
+    if [ -n "$STOP_SMOKE_MESSAGE" ] && [ -z "$guard_json$edit_guard_json$trajectory_json$planning_json" ]; then
       printf '{"systemMessage":"Stop workflow smoke failed; see .agent-state/flags/latest-smoke.log"}\n'
     fi
     return 0
   fi
 
-  merged_output=$(GUARD_JSON=$guard_json PLANNING_JSON=$planning_json STOP_SMOKE_MESSAGE=$STOP_SMOKE_MESSAGE python3 - <<'PY'
+  merged_output=$(GUARD_JSON=$guard_json EDIT_GUARD_JSON=$edit_guard_json TRAJECTORY_JSON=$trajectory_json PLANNING_JSON=$planning_json STOP_SMOKE_MESSAGE=$STOP_SMOKE_MESSAGE python3 - <<'PY'
 import json
 import os
 import sys
 
 objects = []
 state_bytes_read = "unavailable"
-for raw in (os.environ.get("GUARD_JSON", ""), os.environ.get("PLANNING_JSON", "")):
+for raw in (
+    os.environ.get("GUARD_JSON", ""),
+    os.environ.get("EDIT_GUARD_JSON", ""),
+    os.environ.get("TRAJECTORY_JSON", ""),
+    os.environ.get("PLANNING_JSON", ""),
+):
     for line in raw.splitlines():
         line = line.strip()
         if not line:
@@ -278,7 +307,7 @@ record_busy_skip() {
   printf '%s hook-skipped-busy event=%s\n' "$timestamp" "$TELEMETRY_EVENT" > "$BUSY_SKIP_FILE" 2>/dev/null || true
 }
 
-if [ "$EVENT" = "pre-bash" ]; then
+if [ "$EVENT" = "pre-bash" ] || [ "$EVENT" = "pre-edit" ]; then
   SCAN_SCOPE="payload-guard-only"
   emit_hook_json
   finish 0
@@ -291,7 +320,7 @@ if ! acquire_lock; then
 fi
 
 case "$EVENT" in
-  session-start|user-prompt|post-bash)
+  session-start|user-prompt|post-bash|post-edit)
     SCAN_SCOPE="bounded-root-state"
     emit_hook_json
     finish 0

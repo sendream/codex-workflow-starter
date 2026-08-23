@@ -53,6 +53,7 @@ require_file "AGENTS.md"
 require_file ".codex/hooks.json"
 require_file ".agents/scripts/verify-workflow-smoke.sh"
 require_file ".agents/scripts/sensitive-command-guard.py"
+require_file ".agents/scripts/sensitive_guard_policy.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 
 require_contains ".agents/scripts/verify-workflow-smoke.sh" 'base-authoritative-smoke-20260611' "base workflow smoke marker is current"
@@ -63,10 +64,10 @@ else
   fail ".codex/hooks.json is valid JSON"
 fi
 
-if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then
-  pass "sensitive-command-guard.py syntax"
+if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py" "$ROOT/.agents/scripts/sensitive_guard_policy.py"; then
+  pass "sensitive command guard and policy syntax"
 else
-  fail "sensitive-command-guard.py syntax"
+  fail "sensitive command guard and policy syntax"
 fi
 
 if sh -n "$ROOT/.agents/scripts/verify-hooks-runtime.sh"; then

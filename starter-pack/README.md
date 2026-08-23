@@ -120,6 +120,8 @@ README 不复述 Gate trigger、风险档位、reviewer 启动条件、验证字
   --merge-hooks
 ```
 
+full preset 除 Bash sensitive guard 外，还为 canonical `apply_patch` 增加敏感编辑 / 明确只读授权前置闸，并用 warn-only、脱敏滚动窗口提示重复失败和无验证反复编辑。它不覆盖 shell 等旁路写入，也不把提醒当作授权、PASS 或交付证据；旧 runtime 没有对应 hook 事件时保持 fail-open。
+
 只需要 assist preset：
 
 ```bash

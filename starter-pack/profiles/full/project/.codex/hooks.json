@@ -31,6 +31,15 @@
             "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" pre-bash"
           }
         ]
+      },
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" pre-edit"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -40,6 +49,15 @@
           {
             "type": "command",
             "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" post-bash"
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" post-edit"
           }
         ]
       }

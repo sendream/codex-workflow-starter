@@ -17,6 +17,8 @@ MANAGED_EVENTS = {
     "user-prompt",
     "pre-bash",
     "post-bash",
+    "pre-edit",
+    "post-edit",
     "stop",
     "post-write",
 }
@@ -64,15 +66,15 @@ def is_managed_hook(hook: Any) -> bool:
 def warn_existing_shape(event_name: str, entry: Any, warnings: list[str]) -> None:
     if event_name == "PreToolUse":
         matcher = entry.get("matcher") if isinstance(entry, dict) else None
-        if matcher != "Bash":
+        if matcher not in {"Bash", "apply_patch", "Write|Edit"}:
             warnings.append("warning: broad PreToolUse hooks are not managed by this starter pack")
 
     if isinstance(entry, dict):
         matcher = entry.get("matcher")
         if isinstance(matcher, str) and "Write|Edit" in matcher:
             warnings.append(
-                "warning: unsupported matcher Write|Edit in existing hooks; "
-                "PostToolUse is kept reliable for Bash only"
+                "warning: legacy alias matcher Write|Edit is runtime-supported but remains unmanaged; "
+                "the starter pack uses canonical apply_patch and both hooks may run"
             )
 
         hooks = entry.get("hooks")

@@ -69,3 +69,4 @@ deleted by that checker; it is not a routing or code-context fact.
 - Do not commit runtime contents. Keep only this README and `.gitignore`.
 - Long stdout/stderr belongs under `.agent-state/runs/<run_id>/`; `progress.md` should only link to artifacts and summarize conclusions.
 - Completed handoff archives still prefer `.agents/tasks/YYYYMMDD-short-slug/`; if that path is not writable, write or suggest `.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/`.
+- Full-profile trajectory hooks may write `.agent-state/flags/trajectory-monitor.json`. It is a volatile, digest-only rolling window: it stores no raw command, patch, prompt, path, or output; it is not evidence, authorization, task state, or a long-term observation ledger.

@@ -21,7 +21,9 @@
         "SessionStart": {"time_ms": 800, "output": "json-or-empty", "failure": "fail-open"},
         "UserPromptSubmit": {"time_ms": 500, "output": "json-or-empty", "failure": "fail-open"},
         "PreToolUse:Bash": {"time_ms": 300, "output": "protocol-json-only", "failure": "hardline-block-only"},
+        "PreToolUse:apply_patch": {"time_ms": 300, "output": "protocol-json-only", "failure": "authorization-or-hardline-block"},
         "PostToolUse:Bash": {"time_ms": 500, "output": "json-or-empty", "failure": "fail-open"},
+        "PostToolUse:apply_patch": {"time_ms": 500, "output": "json-or-empty", "failure": "warn-only-fail-open"},
         "Stop": {"time_ms": 3000, "output": "json-or-empty", "failure": "soft-fail-open"}
       },
       "hooks": {
@@ -41,12 +43,20 @@
           {
             "matcher": "Bash",
             "event": "pre-bash"
+          },
+          {
+            "matcher": "apply_patch",
+            "event": "pre-edit"
           }
         ],
         "PostToolUse": [
           {
             "matcher": "Bash",
             "event": "post-bash"
+          },
+          {
+            "matcher": "apply_patch",
+            "event": "post-edit"
           }
         ],
         "Stop": [

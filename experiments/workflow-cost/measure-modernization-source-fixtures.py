@@ -254,7 +254,7 @@ def measure(root: Path, baseline_revision: str, repeats: int) -> dict[str, Any]:
     baseline_payload = json.loads(baseline_manifest.stdout)
     candidate_payload = load_json(root / "starter-pack/workflow.manifest.yaml")
 
-    def event_counts(payload: dict[str, Any]) -> dict[str, int]:
+    def handler_counts(payload: dict[str, Any]) -> dict[str, int]:
         profiles = payload.get("profiles") if isinstance(payload.get("profiles"), dict) else {}
         output = {"base": 0}
         for profile in ("assist", "full"):
@@ -263,8 +263,59 @@ def measure(root: Path, baseline_revision: str, repeats: int) -> dict[str, Any]:
             output[profile] = sum(len(entries) for entries in hooks.values() if isinstance(entries, list))
         return output
 
-    baseline_events = event_counts(baseline_payload)
-    candidate_events = event_counts(candidate_payload)
+    def event_kind_counts(payload: dict[str, Any]) -> dict[str, int]:
+        profiles = payload.get("profiles") if isinstance(payload.get("profiles"), dict) else {}
+        output = {"base": 0}
+        for profile in ("assist", "full"):
+            details = profiles.get(profile) if isinstance(profiles.get(profile), dict) else {}
+            hooks = details.get("hooks") if isinstance(details.get("hooks"), dict) else {}
+            output[profile] = len(hooks)
+        return output
+
+    def handler_routes(payload: dict[str, Any]) -> set[str]:
+        profiles = payload.get("profiles") if isinstance(payload.get("profiles"), dict) else {}
+        output: set[str] = set()
+        for profile in ("assist", "full"):
+            details = profiles.get(profile) if isinstance(profiles.get(profile), dict) else {}
+            hooks = details.get("hooks") if isinstance(details.get("hooks"), dict) else {}
+            for hook_event, entries in hooks.items():
+                if not isinstance(entries, list):
+                    continue
+                for entry in entries:
+                    if not isinstance(entry, dict):
+                        continue
+                    matcher = entry.get("matcher", "*")
+                    dispatcher_event = entry.get("event", "unknown")
+                    output.add(f"{profile}:{hook_event}:{matcher}:{dispatcher_event}")
+        return output
+
+    baseline_handlers = handler_counts(baseline_payload)
+    candidate_handlers = handler_counts(candidate_payload)
+    handler_delta = {
+        name: candidate_handlers[name] - baseline_handlers[name]
+        for name in PROFILE_NAMES
+    }
+    baseline_event_kinds = event_kind_counts(baseline_payload)
+    candidate_event_kinds = event_kind_counts(candidate_payload)
+    event_kind_delta = {
+        name: candidate_event_kinds[name] - baseline_event_kinds[name]
+        for name in PROFILE_NAMES
+    }
+    baseline_routes = handler_routes(baseline_payload)
+    candidate_routes = handler_routes(candidate_payload)
+    increases = {name: delta for name, delta in handler_delta.items() if delta > 0}
+    calibration_required = bool(increases)
+    if calibration_required:
+        increase_summary = ", ".join(
+            f"{name} hook handlers increased by {delta}"
+            for name, delta in increases.items()
+        )
+        calibration_reason = (
+            f"{increase_summary}; "
+            "real-task quality and cost calibration is required before promotion"
+        )
+    else:
+        calibration_reason = "hook handler counts did not increase"
     return {
         "schema_version": 1,
         "type": "workflow-source-fixture-cost-report",
@@ -276,9 +327,22 @@ def measure(root: Path, baseline_revision: str, repeats: int) -> dict[str, Any]:
         "promotion_status": "inconclusive",
         "selector_samples": selectors,
         "hook_event_counts": {
-            "baseline": baseline_events,
-            "candidate": candidate_events,
-            "nonincrease": all(candidate_events[name] <= baseline_events[name] for name in PROFILE_NAMES),
+            "baseline": baseline_handlers,
+            "candidate": candidate_handlers,
+            "delta": handler_delta,
+            "added_routes": sorted(candidate_routes - baseline_routes),
+            "removed_routes": sorted(baseline_routes - candidate_routes),
+            "nonincrease": all(delta <= 0 for delta in handler_delta.values()),
+        },
+        "hook_event_kind_counts": {
+            "baseline": baseline_event_kinds,
+            "candidate": candidate_event_kinds,
+            "delta": event_kind_delta,
+            "nonincrease": all(delta <= 0 for delta in event_kind_delta.values()),
+        },
+        "candidate_cost_calibration": {
+            "status": "required" if calibration_required else "not-required",
+            "reason": calibration_reason,
         },
         "clean_stop": {
             "baseline": baseline_stop,
