@@ -31,6 +31,18 @@ BOUNDARY_TRANSITION_FIELDS = {
     "finding disposition policy",
     "transition decision",
 }
+BOUNDARY_PLACEHOLDERS = {
+    "",
+    "none",
+    "n/a",
+    "na",
+    "not-needed",
+    "optional",
+    "todo",
+    "tbd",
+}
+
+
 def strict_enabled(root: Path, override: bool = False) -> bool:
     return override or os.getenv("CODEX_SENSITIVE_GUARD_STRICT") == "1" or any(
         (root / relative).is_file() for relative in (STRICT_CURRENT, STRICT_LEGACY)
@@ -52,7 +64,34 @@ def normalize_boundary_value(value: str | None) -> str:
     return (value or "").strip().strip("`").lower()
 
 
-def boundary_transition_only(envelope: hook_contract.PatchEnvelope) -> bool:
+def concrete_boundary_value(value: str | None) -> bool:
+    normalized = normalize_boundary_value(value)
+    return normalized not in BOUNDARY_PLACEHOLDERS and "待填写" not in normalized
+
+
+def safe_boundary_state(values: dict[str, str]) -> bool:
+    mode = normalize_boundary_value(values.get("mode"))
+    write_authorization = normalize_boundary_value(values.get("write authorization"))
+    finding_policy = normalize_boundary_value(values.get("finding disposition policy"))
+    transition_decision = normalize_boundary_value(values.get("transition decision"))
+    if mode in READ_ONLY_MODES:
+        return (
+            write_authorization in {"none", "revoked", "not-needed"}
+            and finding_policy in {"accepted-as-finding-only", "not-needed"}
+            and transition_decision in {"stay-readonly", "ask-user", "not-needed"}
+        )
+    if mode == IMPLEMENTATION_MODE:
+        return (
+            write_authorization in IMPLEMENTATION_AUTH
+            and concrete_boundary_value(values.get("authorization source"))
+            and concrete_boundary_value(values.get("allowed write scope"))
+            and finding_policy == "implementation-approved"
+            and transition_decision == "implement-authorized"
+        )
+    return False
+
+
+def boundary_transition_only(envelope: hook_contract.PatchEnvelope, current_values: dict[str, str]) -> bool:
     if envelope.targets != ("progress.md",):
         return False
     patch_lines = envelope.command.splitlines()
@@ -60,7 +99,8 @@ def boundary_transition_only(envelope: hook_contract.PatchEnvelope) -> bool:
         return False
     if "## Review / Audit Boundary" not in patch_lines:
         return False
-    changed_field = False
+    removed: dict[str, str] = {}
+    added: dict[str, str] = {}
     for raw in envelope.changed_lines:
         line = raw[1:].strip()
         if not line:
@@ -69,17 +109,31 @@ def boundary_transition_only(envelope: hook_contract.PatchEnvelope) -> bool:
             continue
         if not line.startswith("|") or line.count("|") < 3:
             return False
-        cells = [cell.strip().lower() for cell in line.strip("|").split("|")]
-        if len(cells) < 2:
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) != 2:
             return False
-        key = cells[0]
+        key = cells[0].lower()
         if key in {"item", "field"}:
             continue
         if key not in BOUNDARY_TRANSITION_FIELDS:
             return False
-        if raw.startswith("+") and key in {"mode", "write authorization"}:
-            changed_field = True
-    return changed_field
+        target = added if raw.startswith("+") else removed
+        if key in target:
+            return False
+        target[key] = cells[1]
+
+    if not added:
+        return False
+    prospective = dict(current_values)
+    for key, value in removed.items():
+        if key not in prospective or normalize_boundary_value(prospective[key]) != normalize_boundary_value(value):
+            return False
+        prospective.pop(key)
+    for key, value in added.items():
+        if key in prospective:
+            return False
+        prospective[key] = value
+    return safe_boundary_state(prospective)
 
 
 def authorization_tuple_valid(root: Path) -> bool:
@@ -118,7 +172,7 @@ def authorization_block(root: Path, envelope: hook_contract.PatchEnvelope) -> tu
     write_authorization = normalize_boundary_value(values.get("write authorization"))
 
     if mode in READ_ONLY_MODES or write_authorization == "revoked":
-        if boundary_transition_only(envelope):
+        if boundary_transition_only(envelope, values):
             return None
         return (
             "authorization-boundary",
@@ -127,6 +181,8 @@ def authorization_block(root: Path, envelope: hook_contract.PatchEnvelope) -> tu
 
     if mode == IMPLEMENTATION_MODE:
         if write_authorization not in IMPLEMENTATION_AUTH or not authorization_tuple_valid(root):
+            if boundary_transition_only(envelope, values):
+                return None
             return (
                 "authorization-tuple-invalid",
                 "Mode=implementation-authorized requires the complete Review / Audit Boundary tuple to pass validate-review-authorization.py before an edit proceeds.",

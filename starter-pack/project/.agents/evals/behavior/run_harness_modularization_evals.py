@@ -286,6 +286,10 @@ class MidLoopHookContractTests(unittest.TestCase):
                 root,
                 "*** Begin Patch\n*** Update File: progress.md\n@@\n-| Mode | review-only |\n+| Mode | implementation-authorized |\n-| Write authorization | none |\n+| Write authorization | task |\n*** End Patch\n",
             )
+            invalid_transition = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: progress.md\n@@\n## Review / Audit Boundary\n-| Mode | review-only |\n+| Mode | not-needed |\n-| Write authorization | none |\n+| Write authorization | not-needed |\n*** End Patch\n",
+            )
             mixed = self.run_guard(
                 root,
                 "*** Begin Patch\n*** Update File: progress.md\n@@\n-| Mode | review-only |\n+| Mode | implementation-authorized |\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n",
@@ -294,6 +298,7 @@ class MidLoopHookContractTests(unittest.TestCase):
         self.assertEqual("authorization-boundary", json.loads(source_edit.stdout)["edit_guard_rule"])
         self.assertEqual("", transition.stdout)
         self.assertEqual("block", json.loads(unanchored.stdout)["decision"])
+        self.assertEqual("block", json.loads(invalid_transition.stdout)["decision"])
         self.assertEqual("block", json.loads(mixed.stdout)["decision"])
 
     def test_authorized_source_edit_requires_complete_existing_authorization_tuple(self) -> None:
@@ -308,9 +313,14 @@ class MidLoopHookContractTests(unittest.TestCase):
                 encoding="utf-8",
             )
             incomplete = self.run_guard(root, patch)
+            repair = self.run_guard(
+                root,
+                "*** Begin Patch\n*** Update File: progress.md\n@@\n## Review / Audit Boundary\n-| Authorization source | not-needed |\n+| Authorization source | user message: approved this implementation |\n*** End Patch\n",
+            )
         self.assertEqual("", valid.stdout, valid.stderr)
         self.assertEqual("block", json.loads(incomplete.stdout)["decision"])
         self.assertEqual("authorization-tuple-invalid", json.loads(incomplete.stdout)["edit_guard_rule"])
+        self.assertEqual("", repair.stdout, repair.stderr)
 
     def test_review_guard_fails_open_when_boundary_is_missing_or_unrecognized(self) -> None:
         patch = "*** Begin Patch\n*** Update File: src/app.py\n@@\n-old\n+new\n*** End Patch\n"
