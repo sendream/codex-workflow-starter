@@ -10207,6 +10207,138 @@ def main() -> int:
         )
         failures += expect("role review packet validator accepts release packet with Agent Brief", result.returncode == 0, result.stdout, result.stderr)
 
+        anchoring_packet = tmp_root / ".agent-state/runs/anchoring-a/role-review/release"
+        valid_role_packet_fixture(anchoring_packet)
+        anchoring_result_path = anchoring_packet / "role-review-result.json"
+        anchoring_result = json.loads(anchoring_result_path.read_text(encoding="utf-8"))
+        anchoring_result["verdict"] = "blocking"
+        write(anchoring_result_path, json.dumps(anchoring_result))
+        anchoring_command = [
+            sys.executable,
+            str(scripts / "validate-role-review-packet.py"),
+            "--root",
+            str(tmp_root),
+            "--packet",
+            ".agent-state/runs/anchoring-a/role-review/release",
+            "--require-result",
+            "--format",
+            "json",
+        ]
+        first_blocking = run(anchoring_command, tmp_root)
+        first_blocking_payload = json.loads(first_blocking.stdout)
+        failures += expect(
+            "role review packet anchoring stays quiet after first blocking result",
+            first_blocking.returncode == 0
+            and first_blocking_payload["status"] == "pass"
+            and not first_blocking_payload["warnings"]
+            and "anchoring" not in first_blocking_payload,
+            first_blocking.stdout,
+            first_blocking.stderr,
+        )
+
+        anchoring_result["findings"][0]["claim"] = "second independent blocking review"
+        write(anchoring_result_path, json.dumps(anchoring_result))
+        second_blocking = run(anchoring_command, tmp_root)
+        second_blocking_payload = json.loads(second_blocking.stdout)
+        failures += expect(
+            "role review packet anchoring warns on second distinct blocking result",
+            second_blocking.returncode == 0
+            and second_blocking_payload["status"] == "pass"
+            and second_blocking_payload.get("anchoring") == {"blocking_rounds": 2}
+            and second_blocking_payload["warnings"]
+            == [
+                "同一审查对象已累计 2 个不同 blocking 结果。重新评估方案族与等价性证明结构，或上升决策；不要仅继续收窄 guard。"
+            ],
+            second_blocking.stdout,
+            second_blocking.stderr,
+        )
+
+        repeated_blocking = run(anchoring_command, tmp_root)
+        repeated_blocking_payload = json.loads(repeated_blocking.stdout)
+        failures += expect(
+            "role review packet anchoring is idempotent for the same result digest",
+            repeated_blocking.returncode == 0
+            and repeated_blocking_payload["status"] == "pass"
+            and not repeated_blocking_payload["warnings"],
+            repeated_blocking.stdout,
+            repeated_blocking.stderr,
+        )
+
+        bounded_results = []
+        for round_number in range(3, 10):
+            anchoring_result["findings"][0]["claim"] = f"independent blocking review {round_number}"
+            write(anchoring_result_path, json.dumps(anchoring_result))
+            bounded_results.append(run(anchoring_command, tmp_root))
+        verdict_history = json.loads(
+            (tmp_root / ".agent-state/flags/review-verdict-history.json").read_text(encoding="utf-8")
+        )
+        failures += expect(
+            "role review packet anchoring keeps at most eight recent verdict digests",
+            all(item.returncode == 0 for item in bounded_results)
+            and len(verdict_history["anchoring-a"]) == 8
+            and len({item["result_digest"] for item in verdict_history["anchoring-a"]}) == 8,
+            json.dumps(verdict_history, ensure_ascii=False),
+            "\n".join(item.stderr for item in bounded_results),
+        )
+
+        pass_packet = tmp_root / ".agent-state/runs/anchoring-pass/role-review/release"
+        pass_falsification_role_packet_fixture(pass_packet, "valid")
+        pass_result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                ".agent-state/runs/anchoring-pass/role-review/release",
+                "--require-result",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        pass_payload = json.loads(pass_result.stdout)
+        failures += expect(
+            "role review packet anchoring does not count pass results",
+            pass_result.returncode == 0
+            and pass_payload["status"] == "pass"
+            and not pass_payload["warnings"]
+            and "anchoring" not in pass_payload,
+            pass_result.stdout,
+            pass_result.stderr,
+        )
+
+        other_packet = tmp_root / ".agent-state/runs/anchoring-b/role-review/release"
+        valid_role_packet_fixture(other_packet)
+        other_result_path = other_packet / "role-review-result.json"
+        other_result = json.loads(other_result_path.read_text(encoding="utf-8"))
+        other_result["verdict"] = "blocking"
+        write(other_result_path, json.dumps(other_result))
+        other_blocking = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                ".agent-state/runs/anchoring-b/role-review/release",
+                "--require-result",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        other_blocking_payload = json.loads(other_blocking.stdout)
+        failures += expect(
+            "role review packet anchoring isolates different run keys",
+            other_blocking.returncode == 0
+            and other_blocking_payload["status"] == "pass"
+            and not other_blocking_payload["warnings"]
+            and "anchoring" not in other_blocking_payload,
+            other_blocking.stdout,
+            other_blocking.stderr,
+        )
+
         valid_role_packet_fixture(tmp_root / "packet-invalid-subdelegation")
         subdelegation_packet = tmp_root / "packet-invalid-subdelegation" / "review-packet.md"
         subdelegation_packet.write_text(

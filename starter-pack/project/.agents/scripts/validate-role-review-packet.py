@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -783,7 +784,68 @@ def validate_role_review_result(packet: Path) -> list[str]:
     return errors
 
 
-def validate(packet: Path, strict_evidence: bool = False, require_result: bool = False) -> dict[str, Any]:
+def review_history_key(packet: Path, root: Path) -> str:
+    try:
+        parts = packet.resolve().relative_to(root.resolve()).parts
+    except (OSError, ValueError):
+        return "default"
+    for index, part in enumerate(parts[:-1]):
+        if part == "runs":
+            return parts[index + 1]
+    return "default"
+
+
+def record_review_verdict(root: Path, packet: Path) -> tuple[bool, int] | None:
+    result_path = packet / "role-review-result.json"
+    try:
+        result_bytes = result_path.read_bytes()
+        result_payload = json.loads(result_bytes)
+        verdict = normalize_brief_value(str(result_payload.get("verdict", "")))
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+
+    state_path = root / ".agent-state/flags/review-verdict-history.json"
+    try:
+        if state_path.is_file():
+            try:
+                history = json.loads(state_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, UnicodeError):
+                history = {}
+        else:
+            history = {}
+        if not isinstance(history, dict):
+            history = {}
+        key = review_history_key(packet, root)
+        raw_rows = history.get(key, [])
+        rows = [row for row in raw_rows if isinstance(row, dict)] if isinstance(raw_rows, list) else []
+        result_digest = hashlib.sha256(result_bytes).hexdigest()
+        added = not any(row.get("result_digest") == result_digest for row in rows)
+        if added:
+            rows.append({"result_digest": result_digest, "verdict": verdict})
+            history[key] = rows[-8:]
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(
+                json.dumps(history, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+        blocking_rounds = len(
+            {
+                str(row.get("result_digest", ""))
+                for row in rows[-8:]
+                if row.get("verdict") == "blocking" and row.get("result_digest")
+            }
+        )
+    except OSError:
+        return None
+    return added and verdict == "blocking", blocking_rounds
+
+
+def validate(
+    packet: Path,
+    strict_evidence: bool = False,
+    require_result: bool = False,
+    root: Path | None = None,
+) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -825,7 +887,8 @@ def validate(packet: Path, strict_evidence: bool = False, require_result: bool =
         errors.append("missing required reviewer result artifact: role-review-result.json")
 
     errors.extend(validate_findings(packet))
-    errors.extend(validate_role_review_result(packet))
+    result_errors = validate_role_review_result(packet)
+    errors.extend(result_errors)
     errors.extend(validate_agent_brief(packet, strict=strict_evidence))
     errors.extend(validate_reviewer_policy(packet))
     errors.extend(validate_reviewer_execution_metadata(packet, strict=strict_evidence))
@@ -833,7 +896,7 @@ def validate(packet: Path, strict_evidence: bool = False, require_result: bool =
     errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))
 
-    return {
+    payload: dict[str, Any] = {
         "status": "pass" if not errors else "fail",
         "errors": errors,
         "warnings": warnings,
@@ -841,6 +904,18 @@ def validate(packet: Path, strict_evidence: bool = False, require_result: bool =
         "require_result": require_result,
         "required_files": list(REQUIRED_FILES),
     }
+    if require_result and root is not None and not result_errors and (packet / "role-review-result.json").is_file():
+        anchoring = record_review_verdict(root, packet)
+        if anchoring is not None:
+            added_blocking, blocking_rounds = anchoring
+            if blocking_rounds >= 2:
+                payload["anchoring"] = {"blocking_rounds": blocking_rounds}
+                if added_blocking:
+                    warnings.append(
+                        f"同一审查对象已累计 {blocking_rounds} 个不同 blocking 结果。"
+                        "重新评估方案族与等价性证明结构，或上升决策；不要仅继续收窄 guard。"
+                    )
+    return payload
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -871,7 +946,7 @@ def main(argv: list[str]) -> int:
         packet = root / packet
 
     strict_evidence = args.strict or args.risk_tier in {"high", "release"}
-    payload = validate(packet, strict_evidence=strict_evidence, require_result=args.require_result)
+    payload = validate(packet, strict_evidence=strict_evidence, require_result=args.require_result, root=root)
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:
