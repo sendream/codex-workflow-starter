@@ -15,7 +15,10 @@
 | Risk Tier | low / standard / high / release |
 | Impact Scope | visible / file-linked / cross-package / external-system |
 | Task path | fast path / complex-task path |
+| Behavior Preservation Contract | yes / no |
 | Reason | 待填写 |
+
+> 若 Requirement Contract 要求“所有 / 任意输入”的可观察输出、格式化结果或行为保持一致，本字段必须为 `yes`，Risk Tier 不得低于 `high`，并复制 high-risk appendix 的 equivalence-burden 表。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |

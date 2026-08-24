@@ -153,9 +153,7 @@ def strict_trigger_required(task_plan_text: str | None) -> bool:
     if task_plan_text is None:
         return False
     tier = extract_risk_tier(task_plan_text)
-    if tier is not None:
-        return tier in {"high", "release"}
-    return False
+    return tier in {"high", "release"} or wr.has_behavior_preservation_contract(task_plan_text)
 
 
 def linked_scenario_ids(value: str) -> list[str]:
@@ -265,7 +263,7 @@ def equivalence_burden_issues(
 
         if behavior_preservation_scope and selected == "yes" and burden == "not-applicable":
             issues.append(
-                f"equivalence option {option_id}: compatibility-triggered task cannot select "
+                f"equivalence option {option_id}: behavior-preservation task cannot select "
                 "equivalence_burden=not-applicable"
             )
 
@@ -408,7 +406,15 @@ def validate(
 
     task_text = task_plan_path.read_text(encoding="utf-8")
     progress_text = progress_path.read_text(encoding="utf-8") if progress_path and progress_path.is_file() else ""
+    behavior_preservation_contract = wr.has_behavior_preservation_contract(task_text)
     strict_required = strict_trigger and strict_trigger_required(task_text)
+
+    if behavior_preservation_contract and extract_risk_tier(task_text) not in {"high", "release"}:
+        message = "behavior-preservation contract requires Risk Tier high or release"
+        if strict_trigger:
+            errors.append(message)
+        else:
+            warnings.append(message)
 
     scenario_rows = real_rows(extract_table(task_text, "## Behavior Scenarios"), "scenario_id")
     scenarios = {clean_cell(row.get("scenario_id", "")) for row in scenario_rows if not is_not_needed(row.get("scenario_id", ""))}
@@ -622,9 +628,8 @@ def validate(
         task_plan_case_classes.update(normalize_case_classes(get_first(row, "case_type", "case_class")))
     for row in (*verification_rows, *acceptance_rows):
         task_plan_case_classes.update(normalize_case_classes(row.get("case_class", "")))
-    behavior_preservation_scope = (
-        extract_risk_tier(task_text) in {"high", "release"}
-        and "compatibility" in task_plan_case_classes
+    behavior_preservation_scope = behavior_preservation_contract or (
+        extract_risk_tier(task_text) in {"high", "release"} and "compatibility" in task_plan_case_classes
     )
     equivalence_issues = equivalence_burden_issues(
         task_text,
@@ -701,6 +706,7 @@ def validate(
         "errors": errors,
         "warnings": warnings,
         "strict_trigger_required": strict_required,
+        "behavior_preservation_contract": behavior_preservation_contract,
         "scenario_rows": len(scenario_rows),
         "example_rows": len(example_rows),
         "case_classes": sorted(planned_case_classes | evidence_case_classes),

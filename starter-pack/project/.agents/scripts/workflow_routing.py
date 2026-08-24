@@ -15,6 +15,51 @@ RISK_TIER_RANK = {value: index for index, value in enumerate(VALID_RISK_TIERS)}
 IMPACT_SCOPE_RANK = {value: index for index, value in enumerate(VALID_IMPACT_SCOPES)}
 ROUTING_HEADINGS = ("Workflow Routing", "Risk Tier", "Impact Scope")
 SOURCE_ROOT_REGISTRY_HEADING = "Source Root Registry"
+BEHAVIOR_PRESERVATION_HEADINGS = (
+    "Task",
+    "Goal",
+    "Workflow Routing",
+    "Risk Tier",
+    "Requirement Contract",
+    "Scope",
+    "Negative Constraints",
+    "Behavior Scenarios",
+)
+_BEHAVIOR_PRESERVATION_FIELD_RE = re.compile(
+    r"(?im)^\s*(?:[-*]\s*)?"
+    r"(?:behavior[ _-]+preservation(?:[ _-]+contract)?|行为保持(?:合同|契约)?)"
+    r"\s*[:：=]\s*(?P<value>.+?)\s*$"
+)
+_UNIVERSAL_INPUT_RE = re.compile(
+    r"(?:所有|全部|任意|任何|任一|每个|每一|全体).{0,40}(?:输入|输入域|场景|用例)"
+    r"|\b(?:all|every|any|each)\b.{0,50}\b(?:inputs?|cases?|scenarios?|input[ -]?domain)\b",
+    re.IGNORECASE,
+)
+_OBSERVABLE_OUTPUT_RE = re.compile(
+    r"(?:输出|格式化结果|格式化输出|可观察(?:行为|结果)|处理结果)"
+    r"|\b(?:outputs?|formatted[ -]?(?:output|result)s?|observable[ -]?(?:behavior|result)s?)\b",
+    re.IGNORECASE,
+)
+_PRESERVATION_RE = re.compile(
+    r"(?:完全一致|保持(?:完全)?(?:一致|不变)|(?:不得|不能|不可|不应)改变|(?:输出|结果|行为)(?:不变|相同|等价))"
+    r"|\b(?:unchanged|identical|equivalent|the same)\b"
+    r"|\b(?:must|shall|should)\s+not\s+change\b"
+    r"|\bpreserv(?:e|es|ed|ing)\b",
+    re.IGNORECASE,
+)
+_NEGATED_PRESERVATION_DECLARATION_RE = re.compile(
+    r"\bno behavior[ -]preservation contract\b"
+    r"|\b(?:does not|doesn't|do not|not) require\b.{0,40}\b(?:unchanged|identical|equivalent)\b"
+    r"|(?:不要求|无需|不保证).{0,40}(?:输出|结果|行为).{0,20}(?:不变|一致|等价)",
+    re.IGNORECASE,
+)
+_META_PRESERVATION_RULE_RE = re.compile(
+    r"(?:任务|合同|契约).{0,80}(?:路由|风险档位|门禁|校验器|检测器)"
+    r"|(?:路由|风险档位|门禁|校验器|检测器).{0,80}(?:任务|合同|契约)"
+    r"|\b(?:tasks?|contracts?)\b.{0,100}\b(?:route|routing|risk tier|validator|detector)\b"
+    r"|\b(?:route|routing|risk tier|validator|detector)\b.{0,100}\b(?:tasks?|contracts?)\b",
+    re.IGNORECASE,
+)
 
 # Shared workflow enums. Validators import these constants so Markdown prompts,
 # templates, and deterministic checks do not grow separate state machines.
@@ -219,6 +264,75 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
             continue
         rows.append(dict(zip(header, cells)))
     return rows
+
+
+def _affirmative_behavior_preservation_value(value: str) -> bool:
+    normalized = clean_cell(value).lower().strip("`")
+    return bool(
+        re.match(r"^(?:yes|true|required)(?:$|\s*[(:：#-])", normalized)
+        or re.match(r"^(?:是|有|需要|必需)(?:$|\s*[（(:：#-])", normalized)
+    )
+
+
+def _explicit_behavior_preservation_contract(markdown_text: str) -> bool:
+    for heading in BEHAVIOR_PRESERVATION_HEADINGS:
+        for row in extract_table(markdown_text, heading):
+            row_key = (
+                row.get("item", "")
+                or row.get("field", "")
+                or row.get("key", "")
+                or row.get("check", "")
+                or row.get("name", "")
+            )
+            normalized_key = normalize_key(row_key)
+            if normalized_key in {
+                "behavior_preservation",
+                "behavior_preservation_contract",
+                "行为保持合同",
+                "行为保持契约",
+            }:
+                row_value = row.get("value", "") or row.get("status", "") or row.get("decision", "")
+                if _affirmative_behavior_preservation_value(row_value):
+                    return True
+        for line in extract_section(markdown_text, heading):
+            match = _BEHAVIOR_PRESERVATION_FIELD_RE.match(line)
+            if match and _affirmative_behavior_preservation_value(match.group("value")):
+                return True
+    return False
+
+
+def has_behavior_preservation_contract(markdown_text: str) -> bool:
+    """Detect a universal observable-output preservation contract.
+
+    The explicit routing field is preferred, but the semantic fallback prevents
+    a self-reported low/standard tier from suppressing a requirement such as
+    "all inputs must produce exactly the same output as before".  Only
+    task/contract sections are scanned so appendix instructions do not become
+    task facts.
+    """
+    if _explicit_behavior_preservation_contract(markdown_text):
+        return True
+
+    contract_text = "\n".join(
+        section_text(markdown_text, heading)
+        for heading in BEHAVIOR_PRESERVATION_HEADINGS
+        if heading not in {"Workflow Routing", "Risk Tier"}
+    ).strip()
+    if not contract_text:
+        contract_text = "\n".join(
+            line for line in markdown_text.splitlines() if not line.lstrip().startswith(">")
+        )
+
+    for segment in re.split(r"[\n。！？!?；;]+", contract_text):
+        if _NEGATED_PRESERVATION_DECLARATION_RE.search(segment) or _META_PRESERVATION_RULE_RE.search(segment):
+            continue
+        if (
+            _UNIVERSAL_INPUT_RE.search(segment)
+            and _OBSERVABLE_OUTPUT_RE.search(segment)
+            and _PRESERVATION_RE.search(segment)
+        ):
+            return True
+    return False
 
 
 def parse_source_root_registry(markdown_text: str) -> dict[str, SourceRoot]:

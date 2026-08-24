@@ -84,11 +84,11 @@ Detail: `routing-planning.md`; parser implementation: `current_task_snapshot.py`
 
 | field | value |
 |---|---|
-| trigger | an observable behavior change, and either high/release or a field/API/permission/compatibility/cross-layer/negative-boundary contract |
+| trigger | an observable behavior change, and either high/release or a field/API/permission/compatibility/cross-layer/negative-boundary contract; universal-input observable-output preservation is always high |
 | independent_failure_mode | happy-path implementation misses observable behavior or risk case |
 | required_inputs | Requirement Contract, observable outcomes, major negative or boundary case |
-| evidence | Behavior Scenarios / Example Table linked to Verification Matrix; explicit not-needed is allowed |
-| failure_route | add the smallest behavior contract or record why it is not needed |
+| evidence | Behavior Scenarios / Example Table linked to Verification Matrix; behavior-preservation work also requires the high-risk appendix equivalence-burden table |
+| failure_route | add the smallest behavior contract; universal-input preservation cannot use not-needed or a low/standard downgrade |
 | cost_class | medium; not a default ordinary bugfix tax |
 | owner | G09_BEHAVIOR_CONTRACT |
 | retire_or_downgrade_when | no behavioral contract trigger exists |
@@ -204,14 +204,14 @@ Detail: `lifecycle-recovery.md` and overlay-boundary validator.
 
 | field | value |
 |---|---|
-| trigger | high/release/external closeout, submitted state, archive, or explicit closeout request |
+| trigger | high/release/external or behavior-preservation-contract closeout, submitted state, archive, or explicit closeout request |
 | independent_failure_mode | final handoff has stale lifecycle, duplicate fact checks, or missing evidence trace |
 | required_inputs | shared snapshot, final ledger, triggered fact-domain evidence, concrete next action or stop condition |
 | evidence | `validate-task-closeout.py` when strict closeout is applicable; Git/delivery facts are checked at their owning boundary |
 | failure_route | expose the named fact-domain error; do not create a second ledger or runner |
 | cost_class | high only on routed closeout |
 | owner | G21_TASK_CLOSEOUT |
-| retire_or_downgrade_when | low/standard task has no strict closeout trigger |
+| retire_or_downgrade_when | low/standard task has no behavior-preservation or other strict closeout trigger |
 
 Detail: `lifecycle-recovery.md` and validator map.
 

@@ -325,6 +325,12 @@ def inferred_routing(
     default_impact = "visible"
     risk = explicit_risk or active_risk or default_risk
     impact = explicit_impact or active_impact or default_impact
+    if (
+        wr.has_behavior_preservation_contract(prompt)
+        and wr.RISK_TIER_RANK.get(risk, -1) < wr.RISK_TIER_RANK["high"]
+    ):
+        risk = "high"
+        routing_evidence.append("override:risk:high:behavior-preservation-contract")
     positive_impact_values = selection_contract.signal_values({"positive": positive_signals}, kind="impact")
     if not explicit_impact and not active_impact and "cross-package" in positive_impact_values:
         # This is a conservative advisory default for source-range planning,
@@ -423,7 +429,10 @@ def add_gate_card(cards: list[dict[str, str]], gate_id: str, reason: str) -> Non
 def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     root = Path(args.root).resolve()
     prompt = args.prompt or ""
+    behavior_preservation_contract = wr.has_behavior_preservation_contract(prompt)
     task_class = infer_task_class(prompt, args.task_class)
+    if behavior_preservation_contract and task_class == "fast":
+        task_class = "complex"
     use_active_task = bool(args.use_active_task or task_class != "fast")
     snapshot = load_current_task_snapshot(root) if use_active_task else None
     risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
@@ -667,6 +676,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             "impact_scope": impact_scope,
             "phase": phase,
             "prompt_supplied": bool(prompt),
+            "behavior_preservation_contract": behavior_preservation_contract,
             "used_active_task_routing": use_active_task,
             "active_task_source_status": snapshot.source_status if snapshot is not None else "not-used",
             "explicit_paths": explicit_paths,

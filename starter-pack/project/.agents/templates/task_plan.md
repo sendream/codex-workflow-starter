@@ -42,10 +42,12 @@
 ## Risk Tier
 - Tier：待填写
 - Impact Scope：待填写
+- Behavior Preservation Contract：yes / no
 - 理由：待填写
 - 流程强度：fast path / focused verification / full complex path / release gate
 
 > `Risk Tier` 枚举：`low / standard / high / release`。`Impact Scope` 枚举：`visible / file-linked / cross-package / external-system`。`Impact Scope` 只辅助判断，不替代 `Risk Tier`。
+> 若 Requirement Contract 要求“所有 / 任意输入”的可观察输出、格式化结果或行为保持一致，本字段必须为 `yes`，Risk Tier 不得低于 `high`，并填写 equivalence-burden 表；单文件、纯性能目标或当前 corpus 全绿都不能降档。
 
 ## Requirement Contract
 - 需求来源：待填写

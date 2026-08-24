@@ -15,6 +15,8 @@ Fast path：目标、影响文件和验证入口清晰，能用最小改动完�
 
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档，确认后再降。
 
+行为保持合同采用强路由：任务若要求在全称输入域（如“所有 / 任意输入”）上保持可观察输出、格式化结果或行为与改动前一致，`Behavior Preservation Contract=yes`，`Risk Tier` 不得低于 `high`，并走 complex-task path；单文件、file-linked、纯性能目标或当前 corpus 全绿都不能降档。只有需求合同明确把输入/输出域定义为有限闭集时，才能用 `bounded-by-suite` 承担等价性证明；否则所选方案必须记录 `bounded-by-construction` 的局部不变量，或把 `unbounded-enumeration` 连同开工 waiver 明示出来。
+
 复杂任务最小序列：直接路由与需求检查 → 只读命中的 Gate Card → high/release 或 active complex 才维护三文件 → 当前 slice 实现与证据 → 按风险收口。升级 workflow 后继续任务先走 G06。包装 Skill 只是兼容指针。
 
 ## Gate registry
@@ -27,13 +29,13 @@ Gate Cards：`.agents/references/workflow/gate-cards.md`。只读命中的卡。
 | G03_CLARIFICATION | 会改变实现选择的目标、验收、权限或范围歧义 |
 | G04_SCOPE_BRAKE | 超出 Minimal file set 或跨模块扩大 |
 | G06_ACTIVE_MIGRATION | active complex/high/release 遇到 workflow 升级 |
-| G09_BEHAVIOR_CONTRACT | 有可观察行为变化，且 high/release 或字段/API/权限/跨层/兼容/负向边界需要合同 |
+| G09_BEHAVIOR_CONTRACT | 有可观察行为变化，且 high/release 或字段/API/权限/跨层/兼容/负向边界需要合同；全称输入域的行为保持合同强制 high |
 | G10_TEST_EVIDENCE | 行为变更、缺陷修复、waiver 或 terminal PASS |
 | G17_SHIP_CHECK | 显式交付/ship-check/发布 handoff |
 | G18_RELEASE_SOURCE | release/external-system 生成部署产物（Release Artifact Source Gate） |
 | G19_CODE_REVIEW | 请求 review、standard 以上行为变更、commit/push 或残余质量风险 |
 | G20_PUSH_OVERLAY | commit / push / delivery cleanup，或 staged workflow 文件 |
-| G21_TASK_CLOSEOUT | high/release/external 收口、archive、submitted 或明确 closeout |
+| G21_TASK_CLOSEOUT | high/release/external/行为保持合同收口、archive、submitted 或明确 closeout |
 | G22_EXTERNAL_SKILL | 外部 skill/plugin/connector/MCP 候选；内部 hook/validator/command 改动不走此卡 |
 
 Optional，默认不读、不启动；high/release 单独不选中：

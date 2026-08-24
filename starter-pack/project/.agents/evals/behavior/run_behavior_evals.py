@@ -8285,6 +8285,33 @@ def main() -> int:
             negated_external_result.stderr,
         )
 
+        behavior_preservation_result, behavior_preservation_route = select_context(
+            "消除二次方耗时，同时保证所有输入的格式化输出与修复前完全一致。",
+            "--task-class",
+            "fast",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "implementation",
+        )
+        behavior_gate_ids = {
+            card.get("id") for card in behavior_preservation_route.get("selected_gate_cards", [])
+        }
+        failures += expect(
+            "context selector overrides fast/standard self-routing for universal behavior preservation",
+            behavior_preservation_result.returncode == 0
+            and behavior_preservation_route.get("inputs", {}).get("task_class") == "complex"
+            and behavior_preservation_route.get("inputs", {}).get("risk_tier") == "high"
+            and behavior_preservation_route.get("inputs", {}).get("behavior_preservation_contract") is True
+            and "override:risk:high:behavior-preservation-contract"
+            in behavior_preservation_route.get("routing_evidence", [])
+            and {"G09_BEHAVIOR_CONTRACT", "G10_TEST_EVIDENCE"} <= behavior_gate_ids,
+            behavior_preservation_result.stdout,
+            behavior_preservation_result.stderr,
+        )
+
         for prompt, negated_phrase in (
             ("不需要发布的普通 bugfix", "不需要发布"),
             ("不是外部系统的普通 bugfix", "不是外部系统"),
@@ -8769,8 +8796,16 @@ def main() -> int:
                     "'negative_sentence': '# Task Plan\\n\\n## Risk Tier\\n- This is not release work.\\n\\n## Impact Scope\\n- external-system changes require extra review.\\n'"
                     ", 'keyed_negative_sentence': '# Task Plan\\n\\n## Workflow Routing\\n- Risk Tier: This is not release work.\\n- Impact Scope: external-system changes require extra review.\\n'"
                     ", 'table_negative_sentence': '# Task Plan\\n\\n## Workflow Routing\\n| item | value |\\n|---|---|\\n| Risk Tier | This is not release work. |\\n| Impact Scope | external-system changes require extra review. |\\n'"
+                    ", 'behavior_explicit_yes': '# Task Plan\\n\\n## Workflow Routing\\n| item | value |\\n|---|---|\\n| Risk Tier | standard |\\n| Behavior Preservation Contract | yes |\\n'"
+                    ", 'behavior_semantic_zh': '# Task Plan\\n\\n## Requirement Contract\\n- 目标：保证所有输入的格式化输出与修复前完全一致。\\n'"
+                    ", 'behavior_semantic_en': '# Task Plan\\n\\n## Requirement Contract\\n- Every input must produce an identical formatted output after optimization.\\n'"
+                    ", 'behavior_negated': '# Task Plan\\n\\n## Requirement Contract\\n- This task does not require every input output to remain identical.\\n'"
+                    ", 'behavior_appendix_prompt_only': '# Task Plan\\n\\n## Technical Decision Notes\\n> 对每个进入新路径的输入，能否证明输出等价？\\n'"
+                    ", 'behavior_meta_rule': '# Task Plan\\n\\n## Requirement Contract\\n- 所有输入输出保持一致的实现任务必须路由为 high。\\n'"
                     "}; "
-                    "print(json.dumps({name: {'risk': wr.extract_risk_tier(text), 'impact': wr.extract_impact_scope(text)} for name, text in cases.items()}, sort_keys=True))"
+                    "payload = {name: {'risk': wr.extract_risk_tier(text), 'impact': wr.extract_impact_scope(text)} for name, text in cases.items()}; "
+                    "payload['_behavior'] = {name: wr.has_behavior_preservation_contract(cases[name]) for name in ('behavior_explicit_yes', 'behavior_semantic_zh', 'behavior_semantic_en', 'behavior_negated', 'behavior_appendix_prompt_only', 'behavior_meta_rule')}; "
+                    "print(json.dumps(payload, sort_keys=True))"
                 ),
                 str(scripts),
             ],
@@ -8789,7 +8824,16 @@ def main() -> int:
             and parser_payload.get("ambiguous") == {"risk": None, "impact": None}
             and parser_payload.get("negative_sentence") == {"risk": None, "impact": None}
             and parser_payload.get("keyed_negative_sentence") == {"risk": None, "impact": None}
-            and parser_payload.get("table_negative_sentence") == {"risk": None, "impact": None},
+            and parser_payload.get("table_negative_sentence") == {"risk": None, "impact": None}
+            and parser_payload.get("_behavior")
+            == {
+                "behavior_appendix_prompt_only": False,
+                "behavior_explicit_yes": True,
+                "behavior_meta_rule": False,
+                "behavior_negated": False,
+                "behavior_semantic_en": True,
+                "behavior_semantic_zh": True,
+            },
             result.stdout,
             result.stderr,
         )
@@ -8841,6 +8885,27 @@ def main() -> int:
             result.returncode == 0
             and "equivalence burden table is missing or contains only placeholders" in result.stdout
             and '"warnings"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        behavior_standard_missing = tmp_root / "trace-behavior-standard-missing"
+        valid_traceability_fixture(behavior_standard_missing)
+        behavior_standard_task = (behavior_standard_missing / "task_plan.md").read_text(encoding="utf-8")
+        behavior_standard_task = behavior_standard_task.replace("- Tier：high", "- Tier：standard", 1)
+        behavior_standard_task = behavior_standard_task.replace(
+            "## Behavior Scenarios",
+            "## Requirement Contract\n- 目标：保证所有输入的格式化输出与修复前完全一致。\n\n## Behavior Scenarios",
+            1,
+        )
+        write(behavior_standard_missing / "task_plan.md", behavior_standard_task)
+        result = run_traceability_case(scripts, behavior_standard_missing)
+        failures += expect(
+            "traceability validator rejects self-downgraded behavior-preservation work without equivalence burden",
+            result.returncode != 0
+            and "behavior-preservation contract requires Risk Tier high or release" in result.stdout
+            and "equivalence burden table is missing or contains only placeholders" in result.stdout
+            and '"strict_trigger_required": true' in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -8900,9 +8965,9 @@ def main() -> int:
         )
         result = run_traceability_case(scripts, equivalence_selected_not_applicable)
         failures += expect(
-            "traceability validator rejects not-applicable burden for compatibility work",
+            "traceability validator rejects not-applicable burden for behavior-preservation work",
             result.returncode != 0
-            and "compatibility-triggered task cannot select equivalence_burden=not-applicable" in result.stdout,
+            and "behavior-preservation task cannot select equivalence_burden=not-applicable" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -17999,6 +18064,58 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "task closeout validator does not force ordinary standard tasks through strict closeout",
             result.returncode == 0 and standard_strict is False,
+            result.stdout,
+            result.stderr,
+        )
+
+        standard_behavior_closeout = tmp_root / "closeout-standard-behavior-preservation"
+        write(
+            standard_behavior_closeout / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：file-linked
+
+## Requirement Contract
+- 目标：消除性能瓶颈，同时保证所有输入的格式化输出与修复前完全一致。
+""",
+        )
+        write(
+            standard_behavior_closeout / "progress.md",
+            "# Progress\n\n## Current Status\n- Next Action: run focused validation\n",
+        )
+        write(standard_behavior_closeout / "findings.md", "# Findings\n")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(standard_behavior_closeout),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            standard_behavior_payload = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            standard_behavior_payload = {}
+        failures += expect(
+            "task closeout validator fail-closes self-downgraded behavior-preservation work before focused early return",
+            result.returncode != 0
+            and standard_behavior_payload.get("strict_required") is True
+            and standard_behavior_payload.get("behavior_preservation_contract") is True
+            and "behavior-preservation contract requires Risk Tier high or release" in result.stdout
+            and "equivalence burden table is missing or contains only placeholders" in result.stdout,
             result.stdout,
             result.stderr,
         )

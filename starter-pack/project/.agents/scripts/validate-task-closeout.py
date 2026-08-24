@@ -1356,8 +1356,9 @@ def validate(
         checks["current_task_snapshot"] = asdict(snapshot)
     tier = snapshot.risk_tier if snapshot is not None and snapshot.risk_tier else risk_tier(task_plan_text)
     external_scope = has_external_scope(task_plan_text)
+    behavior_preservation_contract = wr.has_behavior_preservation_contract(task_plan_text)
     release_artifact_signal = has_release_artifact_signal(task_plan_text, progress_text)
-    strict_required = strict_trigger or tier in {"high", "release"} or external_scope
+    strict_required = strict_trigger or tier in {"high", "release"} or external_scope or behavior_preservation_contract
 
     if not strict_required:
         checks: dict[str, Any] = {}
@@ -1390,6 +1391,7 @@ def validate(
             "warnings": warnings,
             "risk_tier": tier,
             "external_scope": external_scope,
+            "behavior_preservation_contract": behavior_preservation_contract,
             "release_artifact_signal": release_artifact_signal,
             "strict_required": False,
             "checks": checks,
@@ -1672,6 +1674,7 @@ def validate(
         "warnings": warnings,
         "risk_tier": tier,
         "external_scope": external_scope,
+        "behavior_preservation_contract": behavior_preservation_contract,
         "release_artifact_signal": release_artifact_signal,
         "strict_required": strict_required,
         "require_existing_artifacts": require_existing_artifacts,

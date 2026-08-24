@@ -25,6 +25,8 @@
 
 witness / waiver 按 burden 取义：`bounded-by-construction` 写局部不变量；`bounded-by-suite` 写有限闭集定义与穷尽方式；`unbounded-enumeration` 的非选中行写开放域来源，选中行写开工 waiver 理由。
 
+`Behavior Preservation Contract=yes` 时此表是 strict closeout 的强制项：必须且只能有一个 `selected=yes`，每行 burden 与 witness / waiver 都必须完整，所选行不得为 `not-applicable`。自报 `low / standard` 不会降级此门禁，反而会因 Risk Tier 不足而失败。
+
 非行为保持任务固定写单行：`| not-applicable | yes | not-applicable | no behavior-preservation contract |`。
 
 ## Multi-Agent Planning Challenge
