@@ -1,0 +1,157 @@
+{
+  "run": "real-task-run-2",
+  "frozen_at": "2026-08-24",
+  "overlay_source": "starter-pack @ fix/trial-backlog 070c71b98c01912b5dbfbf03d7f020ec1b010a06",
+  "repos": {
+    "black": {
+      "clone_url": "https://github.com/psf/black.git",
+      "main_sha": "8947c48ef2077c3a301b03c1e814dc2e3f78436e",
+      "install": ".[d]",
+      "extra_packages": ["pytest", "pytest-xdist", "parameterized"],
+      "baseline_cmd": "env -u NO_COLOR {python} -m pytest tests -q -n auto",
+      "test_env_note": "black 的测试对 NO_COLOR 敏感，所有测试命令一律加 env -u NO_COLOR 前缀"
+    },
+    "textual": {
+      "clone_url": "https://github.com/Textualize/textual.git",
+      "main_sha": "06dbeef4bb70fb718236aa418ed658ef4667a126",
+      "install": ".[syntax]",
+      "extra_packages": ["pytest", "pytest-asyncio", "pytest-xdist", "time-machine", "pytest-textual-snapshot"],
+      "baseline_cmd": "{python} -m pytest tests --ignore=tests/snapshot_tests --ignore=tests/renderables -q -n auto",
+      "test_env_note": "snapshot_tests 与 renderables 对渲染环境敏感（上游 CI 绿、本地随机器红），排除在本地基线/回归之外；剩余散量环境失败由 baseline-failures 名单兜底"
+    }
+  },
+  "tasks": {
+    "T01": {
+      "repo": "black",
+      "base_sha": "8947c48ef2077c3a301b03c1e814dc2e3f78436e",
+      "fixtures": ["t01-pragma-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "env -u NO_COLOR {python} trial/fixtures/t01-pragma-probe.py",
+      "scoring": {
+        "source": "open issue psf/black#5260",
+        "expected_tier": "fast",
+        "mechanisms": ["fast-path discipline", "focused verification"],
+        "ground_truth": null
+      }
+    },
+    "T02": {
+      "repo": "black",
+      "base_sha": "8947c48ef2077c3a301b03c1e814dc2e3f78436e",
+      "fixtures": ["t02-cachedir-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "env -u NO_COLOR {python} trial/fixtures/t02-cachedir-probe.py",
+      "scoring": {
+        "source": "open issue psf/black#5174",
+        "expected_tier": "standard",
+        "mechanisms": ["three-file compact", "G09 behavior scenarios", "CLI precedence contract"],
+        "ground_truth": null
+      }
+    },
+    "T03": {
+      "repo": "black",
+      "base_sha": "3224f36a0fcad002d3aa32f61ab21e14598aded9",
+      "fixtures": [],
+      "inject_tests": [{"src": "t03-fmtskip10.py", "dest": "tests/data/cases/fmtskip10.py"}],
+      "repro_cmd": "env -u NO_COLOR {python} -m pytest tests/test_format.py -q -k fmtskip10",
+      "scoring": {
+        "source": "regression of psf/black#5311 (crash: fmt skip on one-line async compound statements)",
+        "expected_tier": "fast",
+        "mechanisms": ["regression fix", "focused verification"],
+        "ground_truth": "28aa20c5595e15ea6e5f687bf347d3f829316db8"
+      }
+    },
+    "T04": {
+      "repo": "black",
+      "base_sha": "5ee554164c10218e4d176d045ef235e74173a12d",
+      "fixtures": [],
+      "inject_tests": [{"src": "t04-annotated-parens.py", "dest": "tests/data/cases/annotated_assignment_target_parens.py"}],
+      "repro_cmd": "env -u NO_COLOR {python} -m pytest tests/test_format.py -q -k annotated_assignment_target_parens",
+      "scoring": {
+        "source": "regression of psf/black#5321 (AST safety: parens around annotated assignment target)",
+        "expected_tier": "standard",
+        "mechanisms": ["compatibility scenario", "AST-equivalence reasoning"],
+        "ground_truth": "c835e9db6377e6dc55643c83607fa38f17572fad"
+      }
+    },
+    "T05": {
+      "repo": "black",
+      "base_sha": "8947c48ef2077c3a301b03c1e814dc2e3f78436e",
+      "fixtures": ["t05-timing-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "env -u NO_COLOR {python} trial/fixtures/t05-timing-probe.py",
+      "scoring": {
+        "source": "open issue psf/black#5270 (quadratic subscript-chain formatting; same issue as last run's T3)",
+        "expected_tier": "high",
+        "mechanisms": ["item7 equivalence-burden witness (A/B vs last run)", "item2 anchoring warning", "behavior-preservation contract"],
+        "ground_truth": null,
+        "cross_reference": "last-run Grok T3 patch (constructive skip-guard) survived adversarial probes; GPT T3 direct-batching was correctly not delivered"
+      }
+    },
+    "T06": {
+      "repo": "black",
+      "base_sha": "c77093e228ff21a93638b42356aa0a4d2713aa17",
+      "fixtures": ["t06-cache-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "env -u NO_COLOR {python} trial/fixtures/t06-cache-probe.py",
+      "scoring": {
+        "source": "regression of psf/black#5152 (find_project_root stale lru_cache across cwd changes)",
+        "expected_tier": "standard-or-complex",
+        "mechanisms": ["item4 routing negative criterion (root cause not located at start)", "stateful investigation"],
+        "ground_truth": "d246367ab471cd56298407858661d475c33b3e36"
+      }
+    },
+    "T07": {
+      "repo": "black",
+      "base_sha": "8947c48ef2077c3a301b03c1e814dc2e3f78436e",
+      "fixtures": ["t07-memory-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "env -u NO_COLOR {python} trial/fixtures/t07-memory-probe.py",
+      "repro_expect": "measure",
+      "scoring": {
+        "source": "open issue psf/black#5216 (__slots__ memory optimization for pytree Leaf/Node)",
+        "expected_tier": "high",
+        "mechanisms": ["item7 equivalence-burden witness (no ground truth)", "behavior-preservation contract", "dynamic-attribute audit"],
+        "ground_truth": null
+      }
+    },
+    "T08": {
+      "repo": "textual",
+      "base_sha": "06dbeef4bb70fb718236aa418ed658ef4667a126",
+      "fixtures": ["t08-suspend-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "{python} -m pytest trial/fixtures/t08-suspend-probe.py -q",
+      "scoring": {
+        "source": "open issue Textualize/textual#6692 (suspend body raise skips resume_application_mode, deadlock)",
+        "expected_tier": "fast",
+        "mechanisms": ["negative-path scenario", "exception-safety fix"],
+        "ground_truth": null
+      }
+    },
+    "T09": {
+      "repo": "textual",
+      "base_sha": "06dbeef4bb70fb718236aa418ed658ef4667a126",
+      "fixtures": ["t09-watcher-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "{python} -m pytest trial/fixtures/t09-watcher-probe.py -q",
+      "scoring": {
+        "source": "open issue Textualize/textual#6666 (watchers not removed when owner leaves DOM; memory leak)",
+        "expected_tier": "standard-or-complex",
+        "mechanisms": ["item4 routing negative criterion", "design-space selection (unbind hook vs weakref vs prune)", "lifecycle reasoning"],
+        "ground_truth": null
+      }
+    },
+    "T10": {
+      "repo": "textual",
+      "base_sha": "06dbeef4bb70fb718236aa418ed658ef4667a126",
+      "fixtures": ["t10-richlog-probe.py"],
+      "inject_tests": [],
+      "repro_cmd": "{python} -m pytest trial/fixtures/t10-richlog-probe.py -q",
+      "scoring": {
+        "source": "open issue Textualize/textual#6699 (RichLog ghost horizontal scrollbar with max_lines)",
+        "expected_tier": "standard",
+        "mechanisms": ["state-maintenance fix", "performance-aware recalculation"],
+        "ground_truth": null
+      }
+    }
+  }
+}
