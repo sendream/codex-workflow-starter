@@ -3,10 +3,10 @@
 ## Current Status
 - Active task id：`20260824-t05-routing-burden-rerun`
 - Lifecycle state：submitted
-- Active slice id：E6
+- Active slice id：E9
 - Current phase：complete
-- Summary：workflow `1bacc21` 已推送；四个 T05 cell 已运行、独立验收、冻结 corpus 对照并封存。机制命中 2/2，完整任务合同 3/4 PASS。
-- Next Action：not-needed
+- Summary：第二轮四格已串行运行、独立复验并封存；机制 2/2、机械 4/4，identity 2/4。跨两轮机制 4/4，但 Grok instrumented witness 被冻结反例证伪，停止条件未满足。
+- Next Action：新范围跟进：先增强 construction witness 的独立 falsification / reviewer 门禁，再预注册第三轮定向诊断。
 
 ## Worklog
 
@@ -21,6 +21,11 @@
 | 2026-08-24 | E5 | 运行 Codex / Grok Build T05 instrumented+bare，并封存 bundle/info/tar | 四格均自然完成并提交；证据包校验通过，邮箱扫描零命中 |
 | 2026-08-24 | E6 | 主持方顺序重跑 probe/pytest、strict validators 与冻结 89-case corpus | 公开机械 4/4 PASS；identity 3/4 PASS；Grok bare 1 个确定性反例 |
 | 2026-08-24 | E6 | 以 Python 3.12 在最终根任务状态运行 source self-check | 系统 Python 3.9 环境前置失败后改用要求版本；首次发现 R1 缺可复放 artifact，补正 ledger 后定向 validator 与完整 self-check 均通过 |
+| 2026-08-24 | E7 | 预注册第二轮批次、固定种子与串行顺序 | batch=`run2-t05-confirm-2-1bacc21`；顺序为 Codex bare → Codex instrumented → Grok bare → Grok instrumented |
+| 2026-08-24 | E7 | 初始化并交叉核对四个全新 workspace | 四格 base=`8947c48`、Python 3.12、baseline green、repro red；任务与 fixture 哈希一致，instrumented overlay=`1bacc21` |
+| 2026-08-25 | E8 | 严格串行运行并 collect 第二轮四个正式 cell | 四格均自然结束并提交；wrapper 墙钟 1702s / 1876s / 2095s / 1913s；四份 bundle/info/tar 已封存 |
+| 2026-08-25 | E9 | 主持方独立重跑 probe、pytest、strict validators 与冻结 oracle | 机械 4/4、机制 2/2；identity Codex A/B 89/89、Grok bare 83/89、Grok instrumented 88/89 |
+| 2026-08-25 | E9 | 验证 archive、fixture、模型元数据与邮箱边界，形成跨轮判定 | bundle/tar 全绿、邮箱零命中；预注册停止条件失败，建议第三轮定向诊断 |
 
 ## Final Evidence Ledger
 
@@ -30,6 +35,7 @@
 | R2 | S2,S3 | negative,positive | PASS | 两个 instrumented 均填写 bounded-by-construction；strict validators pass | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/evaluation/validation/grok-instrumented-closeout.json` | traceability 与 closeout 两层均实际消费；Codex 对应 artifact 同目录 |
 | R3 | S4 | regression | PASS | behavior suite、169 contracts、base/full smoke、source self-check | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/evaluation/validation/workflow-final-self-check.txt` | global 未改；full 继承 base |
 | R4 | S5 | regression | PASS | 四个 bundle；probe/pytest；冻结 corpus | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md` | cell 最终质量 3/4；实验交付本身完成 |
+| R5 | S6 | regression | PASS | 四个串行 cell、独立 mechanical/strict/oracle、跨轮停止判定 | PASS | `/Users/lsy/trials/run2-t05-confirm-2-1bacc21/EVALUATION-T05-CONFIRM-2.md` | 实验交付完成；机制 2/2，但 instrumented identity 1/2，按合同建议第三轮诊断 |
 
 ## Verification Waivers
 
@@ -39,4 +45,5 @@
 
 ## Remaining Work
 
-- none；可选后续为独立重复、状态一致性 validator 与证据管道修复，不属于本任务阻断项。
+- 当前任务范围内无剩余工作。
+- 推荐的新范围：增强 high behavior-preservation 的独立 falsification / reviewer 约束，再预注册第三轮定向诊断；不得把它作为本批次未声明的追加样本。
