@@ -57,6 +57,12 @@ CASE_CLASSES = {
     "not-needed",
 }
 RISK_CASE_CLASSES = CASE_CLASSES - {"positive", "not-needed"}
+EQUIVALENCE_BURDENS = {
+    "bounded-by-construction",
+    "bounded-by-suite",
+    "unbounded-enumeration",
+    "not-applicable",
+}
 RECONCILIATION_STATUSES = {
     "pass",
     "mismatch",
@@ -215,6 +221,57 @@ def normalize_case_classes(value: str) -> set[str]:
         if normalized and not is_placeholder(normalized) and not is_not_needed(normalized):
             classes.add(normalized)
     return classes
+
+
+def equivalence_burden_issues(
+    task_plan_text: str,
+    *,
+    behavior_preservation_scope: bool,
+) -> list[str]:
+    rows = [
+        row
+        for row in extract_table(task_plan_text, "## Technical Decision Notes")
+        if "option_id" in row and "equivalence_burden" in row
+    ]
+    option_rows = [row for row in rows if not is_placeholder(row.get("option_id", ""))]
+    if not option_rows:
+        return ["equivalence burden table is missing or contains only placeholders"]
+
+    issues: list[str] = []
+    selected_count = sum(clean_cell(row.get("selected", "")).lower() == "yes" for row in option_rows)
+    if selected_count != 1:
+        issues.append(f"equivalence burden table requires exactly one selected=yes row, found {selected_count}")
+
+    seen_option_ids: set[str] = set()
+    duplicate_option_ids: set[str] = set()
+    for row in option_rows:
+        option_id = clean_cell(row.get("option_id", ""))
+        normalized_option_id = option_id.lower()
+        if normalized_option_id in seen_option_ids:
+            duplicate_option_ids.add(option_id)
+        seen_option_ids.add(normalized_option_id)
+
+        selected = clean_cell(row.get("selected", "")).lower()
+        if selected not in {"yes", "no"}:
+            issues.append(f"equivalence option {option_id}: selected must be yes or no")
+
+        burden = normalize_dash_value(row.get("equivalence_burden", ""))
+        if is_placeholder(row.get("equivalence_burden", "")) or burden not in EQUIVALENCE_BURDENS:
+            issues.append(f"equivalence option {option_id}: invalid equivalence_burden {burden or '<missing>'}")
+
+        witness = get_first(row, "witness___waiver", "witness__waiver", "witness_waiver")
+        if is_placeholder(witness):
+            issues.append(f"equivalence option {option_id}: witness / waiver is missing")
+
+        if behavior_preservation_scope and selected == "yes" and burden == "not-applicable":
+            issues.append(
+                f"equivalence option {option_id}: compatibility-triggered task cannot select "
+                "equivalence_burden=not-applicable"
+            )
+
+    for option_id in sorted(duplicate_option_ids, key=str.lower):
+        issues.append(f"equivalence burden table contains duplicate option_id: {option_id}")
+    return issues
 
 
 def must_verify(value: str) -> bool:
@@ -558,6 +615,25 @@ def validate(
 
     if strict_required and ledger_rows and "positive" in evidence_case_classes and not (evidence_case_classes & RISK_CASE_CLASSES):
         errors.append("strict trigger with positive Final Evidence Ledger requires at least one non-positive PASS/MANUAL/WAIVED case_class")
+
+    scenario_case_class_union = set().union(*scenario_case_classes.values()) if scenario_case_classes else set()
+    task_plan_case_classes = set(scenario_case_class_union)
+    for row in example_rows:
+        task_plan_case_classes.update(normalize_case_classes(get_first(row, "case_type", "case_class")))
+    for row in (*verification_rows, *acceptance_rows):
+        task_plan_case_classes.update(normalize_case_classes(row.get("case_class", "")))
+    behavior_preservation_scope = (
+        extract_risk_tier(task_text) in {"high", "release"}
+        and "compatibility" in task_plan_case_classes
+    )
+    equivalence_issues = equivalence_burden_issues(
+        task_text,
+        behavior_preservation_scope=behavior_preservation_scope,
+    )
+    if strict_trigger and behavior_preservation_scope:
+        errors.extend(equivalence_issues)
+    else:
+        warnings.extend(equivalence_issues)
 
     for row in reconciliation_rows:
         check_id = clean_cell(row.get("check_id", ""))

@@ -340,6 +340,50 @@ def valid_traceability_fixture(root: Path) -> None:
     )
 
 
+def write_equivalence_burden_case(
+    root: Path,
+    rows: tuple[str, ...] | None,
+    *,
+    compatibility: bool = True,
+) -> None:
+    valid_traceability_fixture(root)
+    task_path = root / "task_plan.md"
+    progress_path = root / "progress.md"
+    task_text = task_path.read_text(encoding="utf-8")
+    progress_text = progress_path.read_text(encoding="utf-8")
+    if compatibility:
+        task_text = task_text.replace("| boundary |", "| compatibility |")
+        progress_text = progress_text.replace("| boundary |", "| compatibility |")
+    if rows is not None:
+        decision_notes = "\n".join(
+            (
+                "## Technical Decision Notes",
+                "",
+                "| option_id | selected | equivalence_burden | witness / waiver |",
+                "|---|---|---|---|",
+                *rows,
+                "",
+            )
+        )
+        task_text = task_text.replace("## Behavior Scenarios", f"{decision_notes}\n## Behavior Scenarios", 1)
+    write(task_path, task_text)
+    write(progress_path, progress_text)
+
+
+def run_traceability_case(scripts: Path, root: Path, *, strict: bool = True) -> subprocess.CompletedProcess[str]:
+    command = [
+        sys.executable,
+        str(scripts / "validate-traceability.py"),
+        "--root",
+        str(root),
+        "--format",
+        "json",
+    ]
+    if strict:
+        command.append("--strict-trigger")
+    return run(command, root.parent)
+
+
 def not_needed_scenario_traceability_fixture(root: Path) -> None:
     write(
         root / "task_plan.md",
@@ -8764,6 +8808,150 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("traceability validator accepts linked scenario evidence", result.returncode == 0, result.stdout, result.stderr)
+
+        equivalence_valid = tmp_root / "trace-equivalence-valid"
+        write_equivalence_burden_case(
+            equivalence_valid,
+            (
+                "| guarded-prune | yes | bounded-by-construction | new path preserves the existing token-order invariant |",
+                "| direct-batching | no | unbounded-enumeration | parser input and layout state form an open domain |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_valid)
+        failures += expect(
+            "traceability validator accepts witnessed equivalence options for compatibility work",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing = tmp_root / "trace-equivalence-missing"
+        write_equivalence_burden_case(equivalence_missing, None)
+        result = run_traceability_case(scripts, equivalence_missing)
+        failures += expect(
+            "traceability validator rejects compatibility work without equivalence options",
+            result.returncode != 0 and "equivalence burden table is missing or contains only placeholders" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run_traceability_case(scripts, equivalence_missing, strict=False)
+        failures += expect(
+            "traceability validator downgrades missing equivalence options outside strict mode",
+            result.returncode == 0
+            and "equivalence burden table is missing or contains only placeholders" in result.stdout
+            and '"warnings"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_unselected = tmp_root / "trace-equivalence-unselected"
+        write_equivalence_burden_case(
+            equivalence_unselected,
+            (
+                "| guarded-prune | no | bounded-by-construction | new path preserves the existing token-order invariant |",
+                "| direct-batching | no | unbounded-enumeration | parser input and layout state form an open domain |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_unselected)
+        failures += expect(
+            "traceability validator rejects equivalence options without one selected candidate",
+            result.returncode != 0 and "requires exactly one selected=yes row, found 0" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing_suite_witness = tmp_root / "trace-equivalence-missing-suite-witness"
+        write_equivalence_burden_case(
+            equivalence_missing_suite_witness,
+            (
+                "| guarded-prune | yes | bounded-by-construction | new path preserves the existing token-order invariant |",
+                "| finite-table | no | bounded-by-suite | 待填写 |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_missing_suite_witness)
+        failures += expect(
+            "traceability validator rejects unselected suite option without completeness witness",
+            result.returncode != 0 and "equivalence option finite-table: witness / waiver is missing" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing_unbounded_waiver = tmp_root / "trace-equivalence-missing-unbounded-waiver"
+        write_equivalence_burden_case(
+            equivalence_missing_unbounded_waiver,
+            (
+                "| direct-batching | yes | unbounded-enumeration | 待填写 |",
+                "| guarded-prune | no | bounded-by-construction | new path preserves the existing token-order invariant |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_missing_unbounded_waiver)
+        failures += expect(
+            "traceability validator rejects selected unbounded option without waiver",
+            result.returncode != 0 and "equivalence option direct-batching: witness / waiver is missing" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_selected_not_applicable = tmp_root / "trace-equivalence-selected-not-applicable"
+        write_equivalence_burden_case(
+            equivalence_selected_not_applicable,
+            ("| not-applicable | yes | not-applicable | no behavior-preservation contract |",),
+        )
+        result = run_traceability_case(scripts, equivalence_selected_not_applicable)
+        failures += expect(
+            "traceability validator rejects not-applicable burden for compatibility work",
+            result.returncode != 0
+            and "compatibility-triggered task cannot select equivalence_burden=not-applicable" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_invalid_burden = tmp_root / "trace-equivalence-invalid-burden"
+        write_equivalence_burden_case(
+            equivalence_invalid_burden,
+            (
+                "| guarded-prune | yes | bounded-by-construction | new path preserves the existing token-order invariant |",
+                "| corpus-batch | no | bounded-by-corpus | current corpus covers observed layouts |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_invalid_burden)
+        failures += expect(
+            "traceability validator rejects unknown equivalence burden",
+            result.returncode != 0 and "equivalence option corpus-batch: invalid equivalence_burden bounded-by-corpus" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_duplicate_option = tmp_root / "trace-equivalence-duplicate-option"
+        write_equivalence_burden_case(
+            equivalence_duplicate_option,
+            (
+                "| guarded-prune | yes | bounded-by-construction | new path preserves the existing token-order invariant |",
+                "| guarded-prune | no | unbounded-enumeration | parser input and layout state form an open domain |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_duplicate_option)
+        failures += expect(
+            "traceability validator rejects duplicate equivalence option ids",
+            result.returncode != 0 and "equivalence burden table contains duplicate option_id: guarded-prune" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_not_applicable = tmp_root / "trace-equivalence-not-applicable"
+        write_equivalence_burden_case(
+            equivalence_not_applicable,
+            ("| not-applicable | yes | not-applicable | no behavior-preservation contract |",),
+            compatibility=False,
+        )
+        result = run_traceability_case(scripts, equivalence_not_applicable)
+        failures += expect(
+            "traceability validator accepts not-applicable burden outside compatibility work",
+            result.returncode == 0 and "equivalence burden" not in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         not_needed_scenario_traceability_fixture(tmp_root / "trace-not-needed-scenario")
         result = run(

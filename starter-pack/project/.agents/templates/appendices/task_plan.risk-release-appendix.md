@@ -15,6 +15,18 @@
 | Trade-offs | 待填写 |
 | User confirmation | confirmed / assumed / pending / not-needed |
 
+> 行为保持型方案先答：对每个进入新路径的输入，能否不依赖样例执行、仅凭局部不变量
+> 证明输出等价？若不能，输入/输出域是否由合同定义为有限闭集且逐项穷尽？
+> 测试数量、当前 corpus、fuzz、branch coverage 都不构成闭集证明。
+
+| option_id | selected | equivalence_burden | witness / waiver |
+|---|---|---|---|
+| 待填写 | yes / no | bounded-by-construction / bounded-by-suite / unbounded-enumeration / not-applicable | 待填写 |
+
+witness / waiver 按 burden 取义：`bounded-by-construction` 写局部不变量；`bounded-by-suite` 写有限闭集定义与穷尽方式；`unbounded-enumeration` 的非选中行写开放域来源，选中行写开工 waiver 理由。
+
+非行为保持任务固定写单行：`| not-applicable | yes | not-applicable | no behavior-preservation contract |`。
+
 ## Multi-Agent Planning Challenge
 > Planning only: record whether a read-only challenge is needed and what it should ask. Results and main Codex disposition belong in `progress.md#Role Review Summary`.
 
