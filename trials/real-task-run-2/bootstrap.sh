@@ -26,9 +26,21 @@ case "$MODE" in instrumented|bare) ;; *) echo "--mode must be instrumented|bare"
 [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 2; }
 [ -f "$KIT_DIR/tasks/$TASK.md" ] || { echo "task card not found: $TASK" >&2; exit 2; }
 
+# ── locate a Python >= 3.10 (trial projects require it); override with PYTHON=... ──
+BOOTSTRAP_PY=""
+for cand in ${PYTHON:-} python3.13 python3.12 python3.11 python3.10 python3; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  if "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+    BOOTSTRAP_PY="$(command -v "$cand")"
+    break
+  fi
+done
+[ -n "$BOOTSTRAP_PY" ] || { echo "no Python >= 3.10 found; set PYTHON=/path/to/python" >&2; exit 2; }
+echo "using python: $BOOTSTRAP_PY ($("$BOOTSTRAP_PY" --version 2>&1))"
+
 # ── read manifest fields for this task ──
 read_manifest() {
-  python3 - "$MANIFEST" "$TASK" <<'PY'
+  "$BOOTSTRAP_PY" - "$MANIFEST" "$TASK" <<'PY'
 import json, sys
 manifest = json.load(open(sys.argv[1]))
 task = manifest["tasks"][sys.argv[2]]
@@ -68,7 +80,7 @@ git -C "$WORK" config user.name "trial-agent"
 git -C "$WORK" config user.email "trial-agent@local"
 
 echo "── [3/6] venv + dependencies"
-python3 -m venv "$WORK/.venv"
+"$BOOTSTRAP_PY" -m venv "$WORK/.venv"
 VPY="$WORK/.venv/bin/python"
 "$VPY" -m pip install --quiet --upgrade pip
 ( cd "$WORK" && "$VPY" -m pip install --quiet -e "$INSTALL_EXTRA" )
