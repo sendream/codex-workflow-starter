@@ -87,8 +87,8 @@ Detail: `routing-planning.md`; parser implementation: `current_task_snapshot.py`
 | trigger | an observable behavior change, and either high/release or a field/API/permission/compatibility/cross-layer/negative-boundary contract; universal-input observable-output preservation is always high |
 | independent_failure_mode | happy-path implementation misses observable behavior or risk case |
 | required_inputs | Requirement Contract, observable outcomes, major negative or boundary case |
-| evidence | Behavior Scenarios / Example Table linked to Verification Matrix; behavior-preservation work also requires the high-risk appendix equivalence-burden table |
-| failure_route | add the smallest behavior contract; universal-input preservation cannot use not-needed or a low/standard downgrade |
+| evidence | Behavior Scenarios / Example Table linked to Verification Matrix; behavior-preservation work also requires the high-risk appendix equivalence-burden table, and selected `bounded-by-construction` additionally requires Construction Invariant Map + Equivalence Falsification Ledger |
+| failure_route | add the smallest behavior contract; universal-input preservation cannot use not-needed or a low/standard downgrade; construction claims without independently falsified invariants block closeout |
 | cost_class | medium; not a default ordinary bugfix tax |
 | owner | G09_BEHAVIOR_CONTRACT |
 | retire_or_downgrade_when | no behavioral contract trigger exists |
@@ -102,7 +102,7 @@ Detail: `routing-planning.md` and `verification-evidence.md`.
 | trigger | behavior change, defect repair, required verification, waiver, high/release, or terminal PASS claim |
 | independent_failure_mode | a claim of PASS lacks replayable evidence or a waiver lacks scope and substitute evidence |
 | required_inputs | acceptance/risk, command or artifact, result, applicable waiver and owner |
-| evidence | Verification Matrix, Final Evidence Ledger, `.agent-state/runs/<run_id>/manifest.json` when command evidence is required |
+| evidence | Verification Matrix, Final Evidence Ledger, `.agent-state/runs/<run_id>/manifest.json` when command evidence is required; construction-equivalence attempts cite a frozen prechange baseline plus differential artifact or a governed reviewer result |
 | failure_route | run focused verification, mark unverified, or write a complete typed waiver |
 | cost_class | proportional to risk; never require all tools by default |
 | owner | G10_TEST_EVIDENCE |
@@ -129,7 +129,7 @@ Detail: `tooling-safety.md` and `project-conventions.md`.
 
 | field | value |
 |---|---|
-| trigger | explicitly requested read-only challenge, or residual semantic risk recorded after deterministic checks; high/release alone does not select this card |
+| trigger | explicitly requested read-only challenge, construction-equivalence ledger explicitly selecting `role-reviewer`, or residual semantic risk recorded after deterministic checks; high/release alone does not select this card |
 | independent_failure_mode | reviewer is started without authority/budget or skipped without a typed assessment |
 | required_inputs | risk route, assessment, start authority, Agent Brief, policy, budget and fallback |
 | evidence | reviewer assessment and packet/result validator where started |
@@ -206,8 +206,8 @@ Detail: `lifecycle-recovery.md` and overlay-boundary validator.
 |---|---|
 | trigger | high/release/external or behavior-preservation-contract closeout, submitted state, archive, or explicit closeout request |
 | independent_failure_mode | final handoff has stale lifecycle, duplicate fact checks, or missing evidence trace |
-| required_inputs | shared snapshot, final ledger, triggered fact-domain evidence, concrete next action or stop condition |
-| evidence | `validate-task-closeout.py` when strict closeout is applicable; Git/delivery facts are checked at their owning boundary |
+| required_inputs | shared snapshot, final ledger, triggered fact-domain evidence, construction falsification evidence when selected, concrete next action or stop condition |
+| evidence | `validate-task-closeout.py` when strict closeout is applicable; construction oracle/artifact paths are existence-checked; Git/delivery facts are checked at their owning boundary |
 | failure_route | expose the named fact-domain error; do not create a second ledger or runner |
 | cost_class | high only on routed closeout |
 | owner | G21_TASK_CLOSEOUT |

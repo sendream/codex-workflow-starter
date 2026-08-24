@@ -1440,7 +1440,15 @@ def validate(
     base = [sys.executable]
     common = ["--root", str(root), "--task-plan", str(task_plan_path), "--progress", str(progress_path), "--strict-trigger", "--format", "json"]
     validators: list[tuple[str, list[str]]] = [
-        ("traceability", base + [str(scripts / "validate-traceability.py"), *common]),
+        (
+            "traceability",
+            base
+            + [
+                str(scripts / "validate-traceability.py"),
+                *common,
+                *(["--require-existing-artifacts"] if require_existing_artifacts else []),
+            ],
+        ),
     ]
     if re.search(r"(?im)^## +Workflow Trace\s*$", progress_text):
         validators.append(("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]))

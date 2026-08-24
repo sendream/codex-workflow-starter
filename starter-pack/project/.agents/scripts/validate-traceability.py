@@ -63,6 +63,10 @@ EQUIVALENCE_BURDENS = {
     "unbounded-enumeration",
     "not-applicable",
 }
+EQUIVALENCE_FALSIFICATION_ORACLES = {
+    "prechange-differential",
+    "role-reviewer",
+}
 RECONCILIATION_STATUSES = {
     "pass",
     "mismatch",
@@ -272,6 +276,222 @@ def equivalence_burden_issues(
     return issues
 
 
+def selected_equivalence_option(task_plan_text: str) -> dict[str, str] | None:
+    rows = [
+        row
+        for row in extract_table(task_plan_text, "## Technical Decision Notes")
+        if "option_id" in row and "equivalence_burden" in row
+    ]
+    selected = [
+        row
+        for row in rows
+        if not is_placeholder(row.get("option_id", ""))
+        and clean_cell(row.get("selected", "")).lower() == "yes"
+    ]
+    return selected[0] if len(selected) == 1 else None
+
+
+def concrete_rows(rows: list[dict[str, str]], key: str) -> list[dict[str, str]]:
+    return [
+        row
+        for row in rows
+        if not is_placeholder(row.get(key, "")) and not is_not_needed(row.get(key, ""))
+    ]
+
+
+def durable_equivalence_path_issue(
+    root: Path,
+    value: str,
+    *,
+    label: str,
+    require_existing_artifacts: bool,
+) -> str | None:
+    path_text = clean_cell(value)
+    if is_placeholder(path_text) or is_not_needed(path_text):
+        return f"{label} is missing"
+    path = Path(path_text)
+    if path.is_absolute():
+        return f"{label} must be a repository-relative .agent-state/runs/ path"
+    candidate = (root / path).resolve()
+    try:
+        relative = candidate.relative_to(root.resolve())
+    except ValueError:
+        return f"{label} must stay inside the repository"
+    if relative.parts[:2] != (".agent-state", "runs") or len(relative.parts) < 4:
+        return f"{label} must live under .agent-state/runs/<run_id>/"
+    if require_existing_artifacts and not candidate.is_file():
+        return f"{label} does not exist: {path_text}"
+    return None
+
+
+def construction_falsification_issues(
+    task_plan_text: str,
+    progress_text: str,
+    *,
+    root: Path,
+    require_existing_artifacts: bool,
+) -> tuple[list[str], int, int]:
+    selected = selected_equivalence_option(task_plan_text)
+    if selected is None or normalize_dash_value(selected.get("equivalence_burden", "")) != "bounded-by-construction":
+        return [], 0, 0
+
+    selected_option_id = clean_cell(selected.get("option_id", ""))
+    invariant_rows = concrete_rows(
+        extract_table(task_plan_text, "## Construction Invariant Map"),
+        "invariant_id",
+    )
+    attempt_rows = concrete_rows(
+        extract_table(progress_text, "## Equivalence Falsification Ledger"),
+        "attempt_id",
+    )
+    issues: list[str] = []
+
+    if not invariant_rows:
+        issues.append(
+            f"equivalence option {selected_option_id}: bounded-by-construction requires Construction Invariant Map rows"
+        )
+    if not attempt_rows:
+        issues.append(
+            f"equivalence option {selected_option_id}: bounded-by-construction requires Equivalence Falsification Ledger rows"
+        )
+
+    invariant_by_id: dict[str, dict[str, str]] = {}
+    duplicate_invariant_ids: set[str] = set()
+    for row in invariant_rows:
+        invariant_id = clean_cell(row.get("invariant_id", ""))
+        normalized_id = invariant_id.lower()
+        if normalized_id in invariant_by_id:
+            duplicate_invariant_ids.add(invariant_id)
+        else:
+            invariant_by_id[normalized_id] = row
+
+        option_id = clean_cell(row.get("option_id", ""))
+        if is_placeholder(option_id):
+            issues.append(f"construction invariant {invariant_id}: option_id is missing")
+        elif option_id.lower() != selected_option_id.lower():
+            issues.append(
+                f"construction invariant {invariant_id}: option_id {option_id} does not match selected option {selected_option_id}"
+            )
+
+        required_fields = (
+            ("changed decision / skipped work", get_first(row, "changed_decision___skipped_work", "changed_decision__skipped_work", "changed_decision_skipped_work")),
+            ("preserved observable", row.get("preserved_observable", "")),
+            ("proof obligation", row.get("proof_obligation", "")),
+            ("falsification class", row.get("falsification_class", "")),
+        )
+        for field_label, value in required_fields:
+            if is_placeholder(value) or is_not_needed(value):
+                issues.append(f"construction invariant {invariant_id}: {field_label} is missing")
+
+        falsification_class = normalize_case_class(row.get("falsification_class", ""))
+        if (
+            not is_placeholder(row.get("falsification_class", ""))
+            and not is_not_needed(row.get("falsification_class", ""))
+            and falsification_class not in RISK_CASE_CLASSES
+        ):
+            issues.append(
+                f"construction invariant {invariant_id}: invalid falsification_class {falsification_class}"
+            )
+
+    for invariant_id in sorted(duplicate_invariant_ids, key=str.lower):
+        issues.append(f"Construction Invariant Map contains duplicate invariant_id: {invariant_id}")
+
+    attempt_ids: set[str] = set()
+    duplicate_attempt_ids: set[str] = set()
+    attempts_by_invariant: dict[str, int] = {}
+    for row in attempt_rows:
+        attempt_id = clean_cell(row.get("attempt_id", ""))
+        normalized_attempt_id = attempt_id.lower()
+        if normalized_attempt_id in attempt_ids:
+            duplicate_attempt_ids.add(attempt_id)
+        attempt_ids.add(normalized_attempt_id)
+
+        invariant_id = clean_cell(row.get("invariant_id", ""))
+        normalized_invariant_id = invariant_id.lower()
+        if is_placeholder(invariant_id) or is_not_needed(invariant_id):
+            issues.append(f"equivalence falsification attempt {attempt_id}: invariant_id is missing")
+        elif normalized_invariant_id not in invariant_by_id:
+            issues.append(
+                f"equivalence falsification attempt {attempt_id}: unknown invariant_id {invariant_id}"
+            )
+        else:
+            attempts_by_invariant[normalized_invariant_id] = attempts_by_invariant.get(normalized_invariant_id, 0) + 1
+
+        case_class = normalize_case_class(row.get("case_class", ""))
+        if is_placeholder(row.get("case_class", "")) or is_not_needed(row.get("case_class", "")):
+            issues.append(f"equivalence falsification attempt {attempt_id}: case_class is missing")
+        elif case_class not in RISK_CASE_CLASSES:
+            issues.append(f"equivalence falsification attempt {attempt_id}: invalid case_class {case_class}")
+        elif normalized_invariant_id in invariant_by_id:
+            expected_class = normalize_case_class(invariant_by_id[normalized_invariant_id].get("falsification_class", ""))
+            if case_class != expected_class:
+                issues.append(
+                    f"equivalence falsification attempt {attempt_id}: case_class {case_class} does not match "
+                    f"invariant {invariant_id} falsification_class {expected_class or '<missing>'}"
+                )
+
+        falsification_attempt = row.get("falsification_attempt", "")
+        if is_placeholder(falsification_attempt) or is_not_needed(falsification_attempt):
+            issues.append(f"equivalence falsification attempt {attempt_id}: falsification attempt is missing")
+
+        oracle = normalize_dash_value(row.get("independent_oracle", ""))
+        if is_placeholder(row.get("independent_oracle", "")) or oracle not in EQUIVALENCE_FALSIFICATION_ORACLES:
+            issues.append(
+                f"equivalence falsification attempt {attempt_id}: invalid independent_oracle {oracle or '<missing>'}"
+            )
+
+        oracle_ref = row.get("oracle_ref", "")
+        artifact = row.get("artifact", "")
+        oracle_ref_issue = durable_equivalence_path_issue(
+            root,
+            oracle_ref,
+            label=f"equivalence falsification attempt {attempt_id}: oracle_ref",
+            require_existing_artifacts=require_existing_artifacts,
+        )
+        if oracle_ref_issue:
+            issues.append(oracle_ref_issue)
+        artifact_issue = durable_equivalence_path_issue(
+            root,
+            artifact,
+            label=f"equivalence falsification attempt {attempt_id}: artifact",
+            require_existing_artifacts=require_existing_artifacts,
+        )
+        if artifact_issue:
+            issues.append(artifact_issue)
+
+        clean_oracle_ref = clean_cell(oracle_ref)
+        clean_artifact = clean_cell(artifact)
+        if oracle == "prechange-differential" and clean_oracle_ref and clean_oracle_ref == clean_artifact:
+            issues.append(
+                f"equivalence falsification attempt {attempt_id}: prechange-differential oracle_ref must differ from the comparison artifact"
+            )
+        if oracle == "role-reviewer":
+            if not clean_oracle_ref.endswith("/role-review-result.json"):
+                issues.append(
+                    f"equivalence falsification attempt {attempt_id}: role-reviewer oracle_ref must point to role-review-result.json"
+                )
+            if clean_artifact != clean_oracle_ref:
+                issues.append(
+                    f"equivalence falsification attempt {attempt_id}: role-reviewer artifact must equal oracle_ref"
+                )
+
+        result = clean_cell(row.get("result", "")).upper()
+        if result != "PASS":
+            issues.append(
+                f"equivalence falsification attempt {attempt_id}: result must be PASS, got {result or '<missing>'}"
+            )
+
+    for attempt_id in sorted(duplicate_attempt_ids, key=str.lower):
+        issues.append(f"Equivalence Falsification Ledger contains duplicate attempt_id: {attempt_id}")
+
+    for normalized_id, row in invariant_by_id.items():
+        if attempts_by_invariant.get(normalized_id, 0) == 0:
+            invariant_id = clean_cell(row.get("invariant_id", ""))
+            issues.append(f"construction invariant {invariant_id}: missing falsification attempt")
+
+    return issues, len(invariant_rows), len(attempt_rows)
+
+
 def must_verify(value: str) -> bool:
     normalized = clean_cell(value).lower().replace("_", "-")
     return normalized in {"yes", "required", "must", "block", "blocking", "true"}
@@ -385,6 +605,8 @@ def validate(
     progress_path: Path | None = None,
     strict_trigger: bool = False,
     check_template: bool = False,
+    root: Path | None = None,
+    require_existing_artifacts: bool = False,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -402,6 +624,9 @@ def validate(
             "example_rows": 0,
             "verification_rows": 0,
             "ledger_rows": 0,
+            "construction_invariant_rows": 0,
+            "equivalence_falsification_rows": 0,
+            "equivalence_role_reviewer_required": False,
         }
 
     task_text = task_plan_path.read_text(encoding="utf-8")
@@ -640,6 +865,21 @@ def validate(
     else:
         warnings.extend(equivalence_issues)
 
+    construction_issues: list[str] = []
+    construction_invariant_rows = 0
+    equivalence_falsification_rows = 0
+    if behavior_preservation_scope:
+        construction_issues, construction_invariant_rows, equivalence_falsification_rows = construction_falsification_issues(
+            task_text,
+            progress_text,
+            root=(root or task_plan_path.parent).resolve(),
+            require_existing_artifacts=require_existing_artifacts,
+        )
+    if strict_trigger and behavior_preservation_scope:
+        errors.extend(construction_issues)
+    else:
+        warnings.extend(construction_issues)
+
     for row in reconciliation_rows:
         check_id = clean_cell(row.get("check_id", ""))
         status = normalize_dash_value(get_first(row, "alignment_status", "status"))
@@ -715,6 +955,10 @@ def validate(
         "verification_rows": len(verification_rows),
         "ledger_rows": len(ledger_rows),
         "reconciliation_rows": len(reconciliation_rows),
+        "construction_invariant_rows": construction_invariant_rows,
+        "equivalence_falsification_rows": equivalence_falsification_rows,
+        "equivalence_role_reviewer_required": wr.equivalence_role_reviewer_requested(progress_text),
+        "require_existing_artifacts": require_existing_artifacts,
     }
 
 
@@ -724,6 +968,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--task-plan", default="task_plan.md", help="Task plan markdown file.")
     parser.add_argument("--progress", default="progress.md", help="Progress markdown file.")
     parser.add_argument("--strict-trigger", action="store_true", help="Apply high/release traceability requirements.")
+    parser.add_argument(
+        "--require-existing-artifacts",
+        action="store_true",
+        help="Require construction-equivalence oracle and result paths to exist as repo-local files.",
+    )
     parser.add_argument(
         "--check-template",
         action="store_true",
@@ -748,6 +997,8 @@ def main(argv: list[str]) -> int:
         progress_path=progress_path,
         strict_trigger=args.strict_trigger,
         check_template=args.check_template,
+        root=root,
+        require_existing_artifacts=args.require_existing_artifacts,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

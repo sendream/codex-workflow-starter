@@ -40,6 +40,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 |---|---|
 | workflow-source change, or explicit path-consistency / trajectory debug | `progress.workflow-trace-appendix.md` |
 | high/release evidence, strict closeout, command PASS evidence | `progress.evidence-waiver-appendix.md` |
+| behavior-preservation + selected `bounded-by-construction` | `progress.equivalence-falsification-appendix.md` |
 | release artifact / external-system deploy package | `progress.release-appendix.md` |
 | Role Reviewer assessment / policy-auto reviewer | `progress.reviewer-appendix.md` |
 | Structural Index / Graphify / CodeGraph used | `progress.structural-index-appendix.md` |

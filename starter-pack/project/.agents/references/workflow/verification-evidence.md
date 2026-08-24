@@ -23,6 +23,14 @@ Evidence rule：
 - 必需验证失败、超时、不可运行或被替代验证覆盖时，写入 `progress.md` 的 `Verification Waivers`。
 - `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或跳过原因。
 - UI、浏览器、Chrome 扩展或人工 QA 任务如果存在手工步骤，应在 `Manual Validation Checklist` 记录 `manual_check_id`、步骤、状态和证据。standard 任务可只写简短 manual note；release 任务需要可复核 artifact 或明确跳过原因。
+
+Construction-equivalence falsification：
+- 仅当行为保持任务选择 `bounded-by-construction` 时启用；普通 high、`bounded-by-suite` 和非行为保持任务不支付此税。
+- `task_plan.md#Construction Invariant Map` 把 selected option 拆成唯一 invariant，并写清 changed decision、preserved observable、proof obligation 与非正向 falsification class；`progress.md#Equivalence Falsification Ledger` 必须逐项回链。
+- `prechange-differential` 的 `oracle_ref` 指向冻结修改前 executable 或 manifest，`artifact` 指向用同输入比较 baseline 与 candidate 的独立结果；两者必须是不同的 `.agent-state/runs/<run_id>/` 文件。candidate 自测、当前 suite 或作者 summary 不是独立 oracle。
+- `role-reviewer` 复用 G16 assessment、packet validator 与 `role-review-result.json`，不建立第二套 reviewer 协议。ledger 选择该 oracle 才打开 G16。
+- strict closeout 要求每个 invariant 至少一个 `PASS` attempt 且文件存在。这里的 `PASS` 只表示本次反证未发现 counterexample；有限 corpus 不证明开放输入域等价，正向证明义务仍由 construction invariant 承担。
+
 ## Pre-existing Failure Claims
 声称某项失败为 `pre-existing` 时，必须引用同一命令、同一范围在改动前 revision 或 clean-base worktree 上的 manifest / artifact 作为基线，并与当前结果比较。
 

@@ -1,56 +1,40 @@
 # Findings
 
-- Active task id：`20260824-t05-routing-burden-rerun`
+- Active task id：`20260825-equivalence-falsification-gate`
 
 ## Confirmed Facts
 
-- T05 明确要求“所有输入的输出与修复前完全一致”，输入域开放，且目标是改变 formatter 的性能关键控制流；试验清单预期档位为 `high`。
-- 现有 `validate-traceability.py` 仅在 `Risk Tier in {high, release}` 且 case class 含 `compatibility` 时把 equivalence-burden 问题升级为 error；自报 `standard` 会降为 warning。
-- 现有 `validate-task-closeout.py` 在 `standard` 且非 external 时提前返回 focused pass，因此不会调用 strict traceability。
-- equivalence-burden 表的结构检查已经覆盖唯一 selected、合法 burden、witness / waiver、重复 option id 和行为保持任务不得选 not-applicable；当前主要缺口是触发条件，而不是表解析器缺失。
-- base project 修改会被 full profile 继承；global 模板无需修改。
-- 用户要求暂不运行 Cursor，只重跑 Codex 与 Grok Build；Codex 模型固定 `gpt-5.6-sol xhigh fast`，Grok 固定 `grok-4.6 xhigh`。
+- 修复后两轮中，instrumented high + equivalence-burden 的结构门禁连续 4/4 命中，但 instrumented identity 仅 3/4；Grok 第二轮的 construction witness 被冻结反例直接证伪。
+- `validate-traceability.py` 现已对 selected construction option 强制 Construction Invariant Map 与 Equivalence Falsification Ledger，并校验唯一 ID、双向链接、oracle/result 语义和 artifact 路径。
+- `validate-task-closeout.py` 与 active migration 已透传 `--require-existing-artifacts`；缺失的 oracle/result artifact 会在收口时 fail-close。
+- 现有 Role Reviewer packet 已要求 PASS 必须含 executable `falsification_attempts`；可复用其结果，不应再造 reviewer 协议。
+- Grok Build 正式 runtime 没有可假定存在的内部 reviewer 工具，因此新门禁不能只提供 reviewer 单一路径；需要可执行 prechange differential 路径。
+- base project 是权威实现；full profile继承 base，global 不受影响。
+- role-reviewer ledger 会打开并复用 G16；prechange differential、bounded-by-suite 与非行为保持路径的回归用例证明未引入 blanket reviewer tax。
+- Python 3.12 下最终 source self-check 已通过：497 项 behavior expectations、base/installed smoke、临时 full apply/runtime smoke、169 项 modularization tests、预期反向 eval 与根状态均为绿。
 
 ## Design Decision
 
-- 在 `workflow_routing.py` 建立共享的 `has_behavior_preservation_contract()`：优先读显式 `Behavior Preservation Contract=yes`，再用同一句内的中英文“全称输入域 + 可观察输出 + 保持一致”信号兜底。
-- 共享判定为真时，risk tier 低于 high 必须显式报错；strict traceability 必须校验 equivalence-burden；task closeout 必须进入 fail-closed 分支，不能早退。
-- 保留旧的 `high/release + compatibility` 触发作为向后兼容路径，避免已存在的任务文件因未新增显式字段而失去保护。
+- 在 task plan 增加 `Construction Invariant Map`：把 selected construction option 拆成稳定 `invariant_id`，记录 changed decision、preserved observable、proof obligation 与 falsification class。
+- 在 progress 增加 `Equivalence Falsification Ledger`：每个 invariant 至少一个 `attempt_id`，只允许 `prechange-differential` 或 `role-reviewer` 作为 independent oracle，并引用 `.agent-state/runs/` durable artifact。
+- strict traceability 负责 schema、唯一性、双向链接、oracle/result 语义；strict closeout 在 `--require-existing-artifacts` 时负责 artifact 存在性。
+- role-reviewer oracle 复用 G16 assessment、packet 与 result；prechange-differential 不触发 reviewer assessment，避免把 reviewer 税扩散到所有 high 任务。
+- `PASS` 表示本次反证未找到 counterexample，不等于开放输入域证明；正向等价性仍由 construction invariant 承担。
 
-## Experiment Baseline
+## Prior Diagnostic Evidence
 
-- 上一轮 12 个 Codex/Grok cell 的公共机械验收为绿，但 T05 frozen 89-case corpus 显示 Codex instrumented 改变 4 个输出、Grok bare 改变 6 个；Codex bare 与 Grok instrumented 与 base 一致。
-- 上一轮报告：`/Users/lsy/trials/run2/EVALUATION-CODEX-GROK.md`。
-- 新一轮必须使用新的工作目录与采集标识，不能覆盖上一轮证据。
+- 第二轮报告：`/Users/lsy/trials/run2-t05-confirm-2-1bacc21/EVALUATION-T05-CONFIRM-2.md`。
+- 两个修复后轮次合计：机制 4/4、instrumented identity 3/4、bare identity 2/4、完整合同 5/8。
+- 失败模式：自然语言 witness 声称 `prefer_rhs_split` 不会被折叠，但 candidate 把 baseline 的括号化复杂 RHS 压成同行；现有 validator 仍给出 PASS。
 
 ## Open Questions
 
-- 第三轮应采用何种最小诊断设计：优先比较旧门禁与“独立 falsification / reviewer”增强门禁，并保留 Codex instrumented sentinel，而不是继续做无差别四格抽样。
-- 如何让 `bounded-by-construction` 的语义主张可被独立挑战；纯静态 validator 只能校验结构，不能证明自然语言 witness 与补丁控制流一致。
-- 是否把重复状态字段一致性、`collect.sh#first_agent_commit` 和 Grok usage/代理恢复纳入下一轮证据管道修复。
+- 第三轮最小 treatment-control 的 cell、顺序、停止规则与旧 revision bootstrap 仍需在增强 revision 提交后写入冻结 run contract；候选为 Grok old/new instrumented 加 Codex new-instrumented sentinel。
+- 当前最小协议采用 cross-linked Markdown + `.agent-state/runs/<run_id>/` durable artifact，不增加独立 JSON schema；若第三轮暴露语义歧义再单独立项。
 
-## T05 Rerun Result
+## Scope Boundary
 
-- 正式批次：`/Users/lsy/trials/run2-t05-rerun-1bacc21/`；四格均基于 Black `8947c48`，instrumented 使用 workflow `1bacc21`。
-- 两个 instrumented 均实际写出 `high / complex-task / Behavior Preservation Contract=yes`，并以唯一 selected `bounded-by-construction` witness 收口；主持方独立 strict traceability 与 closeout 均通过。
-- 主持方顺序复跑的 probe 与全量 pytest 四格全绿；冻结 89-case oracle 中 Codex A/B、Grok instrumented 与 baseline 完全一致。
-- Grok bare 在 `rhs-expression-standard` 改变输出：把括号化多行 `left + right` 压成同行；仍幂等但违反全称 identity，判 `FAIL-IDENTITY`。
-- 完整任务合同为 3/4 PASS；相较上一轮的 2/4 有方向性改善，但模型采样与并发时段仍是混杂因素。
-- 正式评分报告：`/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md`。
-
-## Confirmation Round Contract
-
-- 第二轮批次：`/Users/lsy/trials/run2-t05-confirm-2-1bacc21/`；启动源为 detached `1bacc21`，Black base、任务卡和 89-case evaluator 均冻结不变。
-- 固定种子 `527002` 预注册的串行顺序：Codex bare → Codex instrumented → Grok bare → Grok instrumented；不按中途结果换序。
-- Codex 继续使用 `gpt-5.6-sol / xhigh / fast`；Grok Build 使用 `grok-4.6 / xhigh` 与已验证代理，只给唯一开场白。
-- primary endpoint 是两个 instrumented 的 high + burden + strict closeout；identity oracle 是完整任务合同，bare 失败不是机制通过的必要条件。
-
-## Confirmation Round Result
-
-- 四格按预注册顺序严格串行完成并封存；agent commits 为 Codex bare `8d81edb`、Codex instrumented `623436f`、Grok bare `cd840ec`、Grok instrumented `ea305e8`。
-- 主持方独立 probe / pytest 为 4/4 PASS；两个 instrumented 的 high + burden + strict traceability / closeout 为 2/2 PASS、零 warning/error。
-- 冻结 89-case identity 只有 2/4：Codex A/B 均 89/89；Grok bare 为 83/89，Grok instrumented 为 88/89。
-- Grok instrumented 的唯一反例仍是 `rhs-expression-standard`：baseline 保留括号化多行 RHS，候选压成同行；这直接证伪其 witness 中“`prefer_rhs_split` 不会被折叠”的主张。
-- 两个修复后轮次合计：机制 4/4、instrumented identity 3/4、bare identity 2/4、完整合同 5/8。机制被稳定消费，但 author-only witness 的语义充分性没有复现。
-- 预注册停止条件未满足；结论是建议第三轮定向诊断，而不是在当前批次临时追加样本。
-- 正式评分报告：`/Users/lsy/trials/run2-t05-confirm-2-1bacc21/EVALUATION-T05-CONFIRM-2.md`。
+- 不修改 T05 task/probe/hidden evaluator，不把已知反例提示给 formal agent。
+- 不启动 Cursor，不改变 Codex/Grok 模型约束。
+- 不提交 `trials/real-task-run-2/HANDOFF.md`。
+- 静态 validator 可以核验 oracle 类型、链接和文件存在性，但无法仅凭 schema 证明 artifact 内容真的独立或覆盖开放输入域；第三轮 hidden oracle 继续承担语义反例检测。

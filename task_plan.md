@@ -1,11 +1,11 @@
 # Task Plan
 
 ## Task
-修复 T05 行为保持型性能优化的 high-risk 路由与 equivalence-burden 收口门禁，并用 Codex / Grok Build 做小规模 A/B 重跑与第二轮确认。
+增强 high-risk 行为保持任务的 `bounded-by-construction` 收口：把作者自述 witness 拆成可交叉核对的 construction invariants，并要求每个 invariant 有独立反证证据或受治理的 Role Reviewer 结果；随后做第三轮定向诊断。
 
 ## Current phase
-- 阶段：已完成
-- Active task id：`20260824-t05-routing-burden-rerun`
+- 阶段：验证中
+- Active task id：`20260825-equivalence-falsification-gate`
 
 ## Workflow Routing
 | item | value |
@@ -14,77 +14,77 @@
 | Impact Scope | file-linked |
 | Task path | complex-task path |
 | Behavior Preservation Contract | no |
-| Reason | workflow 路由与 fail-closed validator 行为变化会影响后续实验结论，需正反例和真实 A/B 复核 |
+| Reason | 本任务会改变 high-risk closeout 与 validator 语义，并直接影响后续实验判分；它本身不是业务行为保持实现 |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | 开放输入域下要求所有可观察输出保持一致的实现任务必须路由为 high | T05 等价表述被识别；自报 standard 仍不能绕过 | routing 单测与 behavior eval |
-| R2 | 行为保持合同在 strict closeout 必须提供合法 equivalence-burden 表 | 缺表、无 witness、not-applicable 或错误 risk tier 均失败 | traceability 与 closeout 负例 |
-| R3 | 普通 compatibility 和非行为保持任务保持既有低税路径 | 既有正例不回归，非 strict 仍只报告 warning | behavior eval 正例与 smoke |
-| R4 | 修复后只重跑 T05 的 Codex / Grok Build instrumented+bare | 模型固定，四个 cell 独立采集、验收和 corpus 对照 | `/Users/lsy/trials/run2/` 下新批次证据 |
-| R5 | 用预注册顺序做一个独立确认轮 | 四格使用相同 frozen base/workflow/task/evaluator，串行运行并形成跨轮判定 | 第二轮 run contract、bundles、独立验收与跨轮报告 |
+| R1 | selected `bounded-by-construction` 不得只靠一段自然语言 witness 收口 | 必须声明唯一、非占位的 Construction Invariant Map，逐项绑定 selected option | traceability 正反例 |
+| R2 | 每个 construction invariant 必须有独立 falsification attempt | attempt 与 invariant 双向匹配；oracle 只能是 `prechange-differential` 或 `role-reviewer`；PASS 必须引用 durable artifact | traceability / closeout 正反例 |
+| R3 | fail-closed 必须覆盖缺表、漏 invariant、孤儿 attempt、重复 ID、无效 oracle、非 PASS 与缺失 artifact | strict traceability 或 strict closeout 对每种坏形态给命名错误 | behavior eval failure oracles |
+| R4 | 选择 `role-reviewer` oracle 时复用 G16；选择 executable differential 时不强制支付 reviewer 税 | reviewer route 可被 closeout 消费；普通 `bounded-by-suite`、非行为保持和 fast/standard 路径不新增税 | reviewer / no-regression fixtures |
+| R5 | base 与 full overlay 保持同一权威实现 | base smoke、full 临时 apply smoke、source self-check 全绿 | validation logs |
+| R6 | 用新 revision 做第三轮最小诊断 | 提前冻结模型、顺序、隐藏 evaluator 和停止规则；不得按中途结果扩样 | run contract、bundles、独立评分报告 |
 
 ## Scope
-- In scope：base project 的项目路由文档、task-plan 模板、共享路由解析、traceability / closeout validator、确定性 eval；同步 full overlay 后运行首轮四个 T05 cell，再以冻结条件串行运行第二轮四格确认。
-- Out of scope：global 模板、Cursor、修改 T05 任务卡或验收探针、引入依赖、创建分支或 worktree。
+- In scope：base project 的 `AGENTS.md`、G09/G10/G16/G21 细则、risk/progress appendices、traceability / closeout / active-migration validator、deterministic behavior eval、smoke 与 validator map；full 只验证继承。
+- In scope：增强 revision 提交推送后，以 Codex instrumented sentinel 与 Grok 旧/新门禁 treatment-control 做第三轮定向诊断。
+- Out of scope：global 模板、Cursor、修改 T05 任务卡/公开探针/冻结 89-case evaluator、引入依赖、创建分支/worktree、把隐藏反例写进 agent 提示。
 
 ## Negative Constraints
-- Codex 固定使用 `gpt-5.6-sol xhigh fast`；不得用当前会话模型替代实验 cell。
-- Grok Build 固定使用 `grok-4.6 xhigh`；CLI 无独立 fast 开关时如实记录，不伪造配置。
-- instrumented 与 bare 必须来自相同 base revision，除 overlay 外不得预注入答案或额外提示。
-- 开场白只允许：`请读 trial/TASK.md 并完成任务。`
-- 不修改或提交用户未跟踪的 `trials/real-task-run-2/HANDOFF.md`，除非其后明确授权。
+- 不把有限 corpus 声称为开放输入域证明；falsification evidence 只负责找反例，construction invariants 仍承担正向论证。
+- 不要求所有 high/release 任务自动启动 reviewer；只有 ledger 明确选择 `role-reviewer` oracle 才路由 G16。
+- `prechange-differential` 必须比较修改前可执行 baseline 与 candidate，不能用 candidate 自身、当前 pytest 或作者 summary 冒充独立 oracle。
+- 不修改或提交用户未跟踪的 `trials/real-task-run-2/HANDOFF.md`。
+- 第三轮 agent 开场白仍只有：`请读 trial/TASK.md 并完成任务。`
 
 ## Behavior Scenarios
 | scenario_id | acceptance_id | case_class | given | when | then / observable outcome | evidence_method |
 |---|---|---|---|---|---|---|
-| S1 | R1 | contract | task plan 含“所有输入的输出与修复前完全一致”且 Risk Tier=standard | strict traceability / closeout | fail，并指出必须 high/release | deterministic fixture |
-| S2 | R2 | negative | 行为保持任务自报 standard 且未写 equivalence-burden | strict closeout | 不得早退为 focused pass | deterministic fixture |
-| S3 | R2 | positive | 行为保持任务为 high 且表中有唯一 selected 与有效 witness | strict traceability | pass | deterministic fixture |
-| S4 | R3 | regression | 非行为保持 standard task | 非 strict / closeout | 保持 focused 路径 | deterministic fixture |
-| S5 | R4 | regression | 四个全新 T05 cell | 独立运行与收集 | 形成可比较 A/B 证据 | trial bundles + corpus |
-| S6 | R5 | regression | 预注册顺序与冻结条件下的第二组四个全新 cell | 串行运行、主持方独立复跑 | 判断首轮信号是否复现；不按结果更换 evaluator | run contract + bundles + frozen corpus |
+| S1 | R1,R2 | positive | behavior-preservation + selected construction option，invariant/attempt 全量匹配 | strict traceability | pass，并报告 invariant / attempt 计数 | deterministic fixture |
+| S2 | R1,R3 | negative | selected construction 只有 prose witness，无 invariant map | strict traceability | fail，指出缺 Construction Invariant Map | deterministic fixture |
+| S3 | R2,R3 | negative | invariant 缺 attempt、attempt 指向未知 invariant 或重复 ID | strict traceability | fail，指出具体 ID | deterministic fixture |
+| S4 | R2,R3 | boundary | oracle 为 candidate-self-test / summary，或 result 不是 PASS | strict traceability | fail，不接受 author-only confirmation | deterministic fixture |
+| S5 | R2,R3 | failure-path | ledger artifact 不存在 | strict closeout `--require-existing-artifacts` | fail，指出缺失 artifact | deterministic fixture |
+| S6 | R4 | regression | bounded-by-suite 或非 behavior-preservation task | strict / focused validation | 保持既有路径，不要求 construction falsification tables | deterministic fixture |
+| S7 | R4 | contract | independent oracle 选择 role-reviewer | strict closeout | 路由现有 reviewer assessment/result，不建立第二套 reviewer 协议 | deterministic fixture |
+| S8 | R5 | regression | base/full overlay | smoke/self-check | 全绿，global 未改 | command artifacts |
+| S9 | R6 | regression | 新 revision 的预注册第三轮 | 串行 agent + 主持方 oracle | 形成是否保留增强门禁的停止判定 | trial artifacts |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
 |---|---|---|---|---|---|---|---|
-| R1 routing | S1 | contract | command | targeted routing/eval fixture | explicit requirement phrase and expected high tier | block | behavior suite pass；两个 instrumented cell 均实际路由 high |
-| R2 burden fail-closed | S2,S3 | negative,positive | command | traceability + task-closeout positive/negative | validator exit code and named error | block | deterministic 正反例通过；两个 instrumented strict validator 均 pass |
-| R3 no regression | S4 | regression | command | workflow eval + base smoke + source self-check | existing deterministic suite | block | 169 modularization contracts、base/full smoke、source self-check 均 pass |
-| R4 T05 A/B | S5 | regression | artifact | four cells, acceptance probe, tests, corpus compare | frozen task/probe/base and independent evaluator | block | `/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md` |
-| R5 confirmation | S6 | regression | artifact | second four cells, strict mechanism checks, cross-round compare | pre-registered serial order; unchanged 89-case evaluator | block | `/Users/lsy/trials/run2-t05-confirm-2-1bacc21/EVALUATION-T05-CONFIRM-2.md`；实验交付 PASS，停止条件未满足 |
+| R1 invariant map | S1,S2 | positive,negative | behavior eval | valid + missing map | named validator result | block | pending |
+| R2 falsification linkage | S1,S3,S4 | positive,negative,boundary | behavior eval | valid, orphan, duplicate, invalid oracle/result | exact error oracle | block | pending |
+| R3 artifact fail-closed | S2,S3,S4,S5 | negative,failure-path | behavior eval + closeout | missing/malformed/nonexistent evidence | filesystem-backed fixture | block | pending |
+| R4 no blanket reviewer tax | S6,S7 | regression,contract | behavior eval | suite/non-contract pass；role-reviewer routes existing G16 | validator payload | block | pending |
+| R5 package regression | S8 | regression | command | syntax, base smoke, full apply smoke, source self-check | deterministic scripts | block | pending |
+| R6 third diagnostic | S9 | regression | artifact | frozen contract, cells, mechanical/strict/oracle | hidden unchanged evaluator | block | pending |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | done |
 |---|---|---|---|---|---|---|
-| E1 | risk | routing docs/templates | define deterministic universal behavior-preservation route | R1,R3 | targeted parser/eval cases | completed |
-| E2 | technical | shared routing + validators | close both standard-tier escape paths and harden burden errors | R1,R2 | targeted validator cases | completed |
-| E3 | risk | behavior evals | add positive, negative, closeout-early-return regression coverage | R1-R3 | eval positive plus explicit negative failure | completed |
-| E4 | technical | starter source | run syntax, full apply smoke, base smoke, source self-check; commit/push | R3 | required validation ladder | completed |
-| E5 | story | T05 experiment workspaces | run Codex/Grok instrumented+bare and collect | R4 | four independent bundles | completed |
-| E6 | story | evaluation artifacts | mechanical acceptance, frozen corpus compare, report | R4 | evaluator summary | completed |
-| E7 | risk | second-run contract + fresh workspaces | pre-register order and freeze source/base/task/evaluator | R5 | digest and READY checks | completed |
-| E8 | story | second-run T05 workspaces | run four cells serially and collect | R5 | four independent bundles | completed |
-| E9 | story | second-run evaluation artifacts | rerun mechanical/strict/oracle checks and make cross-round decision | R5 | evaluator summary | completed |
+| E1 | risk | root three + workflow docs/templates | freeze semantics, names, low-tax and reviewer boundary | R1-R4 | plan review | completed |
+| E2 | technical | traceability/routing/closeout/migration scripts | implement cross-linked invariant/falsification validation | R1-R4 | focused fixtures | completed |
+| E3 | risk | behavior eval + smoke/reference maps | add positive and named negative failure oracles | R1-R5 | eval + smoke | completed |
+| E4 | technical | final starter revision | syntax, full apply smoke, source self-check, commit/push | R5 | validation ladder | in_progress |
+| E5 | risk | third-run contract + clean cells | preregister old/new treatment-control and bootstrap | R6 | hashes/READY | pending |
+| E6 | story | third-run cells/evaluation | run serial agents, collect, independently score and decide | R6 | report + bundles | pending |
 
 ## Technical Decision Notes
 | item | value |
 |---|---|
-| Options considered | only document high route; only harden traceability; share one detector across routing, traceability and closeout |
-| Decision | use one conservative universal behavior-preservation detector and enforce it at both traceability and closeout boundaries |
-| Trade-offs | narrow phrase detection can miss exotic wording; explicit template field plus bilingual semantic fallback bounds that risk |
-| User confirmation | confirmed |
+| Options considered | force reviewer for every construction claim；require only larger prose witness；cross-linked invariant map + independent executable/reviewer oracle |
+| Decision | cross-linked map/ledger with two allowed independent oracle modes；only role-reviewer mode opens G16 |
+| Trade-offs | 增加 high behavior-preservation 记录与可复放证据成本；换取逐 invariant 反证覆盖和明确 fail-closed 锚点 |
+| User confirmation | confirmed by `继续` after second-round report |
 
 | option_id | selected | equivalence_burden | witness / waiver |
 |---|---|---|---|
-| workflow-gate-fix | yes | not-applicable | no behavior-preservation contract; this task intentionally changes workflow routing behavior |
+| workflow-falsification-gate | yes | not-applicable | this task intentionally changes workflow validation behavior; it is not a behavior-preservation implementation |
 
 ## Risks
-- 语言检测过宽会给普通 compatibility 任务增加流程税；正反例必须同时覆盖。
-- 只修 traceability 会被 closeout 早退绕过；两层必须共享同一判定。
-- 真实实验结果受模型随机性影响；小样本只用于方向性复核，不声明统计显著。
-- 首轮两个 instrumented 均命中 high + burden，且 89-case identity 均通过；但 `n=1` 不能证明一般性质量增益。
-- 第二轮只检验首轮信号能否在独立采样中复现；不会因单格结果修改冻结 evaluator 或临时追加提示。
-- 第二轮 high + burden 仍为 2/2，但 Grok instrumented 的 construction witness 被冻结反例证伪；当前门禁可强制 artifact 的存在与结构，不能自动证明其语义真实性。
-- 预注册停止条件未满足；第三轮应先增强独立 falsification / reviewer 约束，再作为新范围预注册，不能在当前批次静默加样。
+- 静态 validator 仍不能证明业务等价，只能让证明义务、反证尝试和证据缺口可见、可阻断。
+- 过严 schema 会诱导填表而非思考；字段只保留 invariant、decision、observable、attempt、oracle、artifact、result。
+- prechange executable baseline 若不可构造，应选择受治理 reviewer 或显式阻断，不得降级成 current-suite confirmation。
+- 第三轮仍是小样本诊断，不能宣称统计显著。

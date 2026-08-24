@@ -1,49 +1,55 @@
 # Progress
 
 ## Current Status
-- Active task id：`20260824-t05-routing-burden-rerun`
-- Lifecycle state：submitted
-- Active slice id：E9
-- Current phase：complete
-- Summary：第二轮四格已串行运行、独立复验并封存；机制 2/2、机械 4/4，identity 2/4。跨两轮机制 4/4，但 Grok instrumented witness 被冻结反例证伪，停止条件未满足。
-- Next Action：新范围跟进：先增强 construction witness 的独立 falsification / reviewer 门禁，再预注册第三轮定向诊断。
+- Active task id：`20260825-equivalence-falsification-gate`
+- Lifecycle state：in_progress
+- Active slice id：E4
+- Current phase：validation
+- Summary：base 已实现 cross-linked invariant + independent falsification 门禁；497 项 behavior expectations、base smoke 与临时 full apply/runtime smoke 已通过。
+- Next Action：复核最终 diff，精确暂存并提交推送增强 revision；随后预注册第三轮诊断。
+- Blocked By：none
 
 ## Worklog
 
 | time | slice | action | result |
 |---|---|---|---|
-| 2026-08-24 | E1 | 审计 AGENTS、模板、traceability、closeout 与既有 equivalence eval | 确认 self-reported standard 会先降 warning，再被 closeout 早退绕过 |
-| 2026-08-24 | E1 | 确认 T05 任务卡和上一轮 evaluator 证据 | T05 属开放输入域的 universal output-preservation contract；需 high |
-| 2026-08-24 | E1-E3 | 实现共享 detector、high 强路由与两层 fail-closed 门禁，补中英文正反例 | T05 语义命中；普通 standard、附录提示与元规则不误命中 |
-| 2026-08-24 | E3 | 以 Python 3.12 运行 deterministic-behavior eval | behavior suite 与 169 项模块化合同全部通过 |
-| 2026-08-24 | E4 | 运行 base package smoke、full profile 临时应用 smoke、root-state source self-check | 全部通过；full stale-fork 反例按预期失败 |
-| 2026-08-24 | E4 | 提交并推送 workflow 修复 | `1bacc21 fix(workflow): enforce behavior-preservation closeout` |
-| 2026-08-24 | E5 | 运行 Codex / Grok Build T05 instrumented+bare，并封存 bundle/info/tar | 四格均自然完成并提交；证据包校验通过，邮箱扫描零命中 |
-| 2026-08-24 | E6 | 主持方顺序重跑 probe/pytest、strict validators 与冻结 89-case corpus | 公开机械 4/4 PASS；identity 3/4 PASS；Grok bare 1 个确定性反例 |
-| 2026-08-24 | E6 | 以 Python 3.12 在最终根任务状态运行 source self-check | 系统 Python 3.9 环境前置失败后改用要求版本；首次发现 R1 缺可复放 artifact，补正 ledger 后定向 validator 与完整 self-check 均通过 |
-| 2026-08-24 | E7 | 预注册第二轮批次、固定种子与串行顺序 | batch=`run2-t05-confirm-2-1bacc21`；顺序为 Codex bare → Codex instrumented → Grok bare → Grok instrumented |
-| 2026-08-24 | E7 | 初始化并交叉核对四个全新 workspace | 四格 base=`8947c48`、Python 3.12、baseline green、repro red；任务与 fixture 哈希一致，instrumented overlay=`1bacc21` |
-| 2026-08-25 | E8 | 严格串行运行并 collect 第二轮四个正式 cell | 四格均自然结束并提交；wrapper 墙钟 1702s / 1876s / 2095s / 1913s；四份 bundle/info/tar 已封存 |
-| 2026-08-25 | E9 | 主持方独立重跑 probe、pytest、strict validators 与冻结 oracle | 机械 4/4、机制 2/2；identity Codex A/B 89/89、Grok bare 83/89、Grok instrumented 88/89 |
-| 2026-08-25 | E9 | 验证 archive、fixture、模型元数据与邮箱边界，形成跨轮判定 | bundle/tar 全绿、邮箱零命中；预注册停止条件失败，建议第三轮定向诊断 |
+| 2026-08-25 | E1 | 复核第二轮报告与现有 equivalence/reviewer validators | 确认缺口是 author-only prose witness；既有 Role Reviewer result 已支持 falsification attempts |
+| 2026-08-25 | E1 | 冻结 invariant map + falsification ledger 双表设计 | executable differential 与 governed reviewer 二选一；只有 reviewer mode 打开 G16 |
+| 2026-08-25 | E2 | 实现 Construction Invariant Map、Equivalence Falsification Ledger 与 cross-link/artifact 校验 | prechange-differential 和 role-reviewer 两种 oracle 均 fail-closed；closeout/migration 透传 artifact existence 校验 |
+| 2026-08-25 | E2 | 将 role-reviewer ledger 路由接入既有 G16 assessment/result | reviewer oracle 复用治理包；prechange differential、bounded-by-suite 与非保持任务不新增 reviewer 税 |
+| 2026-08-25 | E3 | 扩充 deterministic behavior eval 与 smoke 冻结库存 | Python 3.12 下全部 497 expectations 通过；新增缺表、孤儿、重复 ID、无效 oracle、非 PASS、缺 artifact 正反例 |
+| 2026-08-25 | E4 | 运行 base smoke 及临时 full profile apply/runtime smoke | 全部通过；global 未改，full 从 base 继承 |
+| 2026-08-25 | E4 | 运行 source self-check，修正根任务显式场景引用后完整复跑 | source links、contract、base/installed smoke、497 behavior expectations、169 modularization tests、预期反向 eval、full profile 与根状态全部通过 |
+
+## Changed Files Manifest
+
+| path | type | reason |
+|---|---|---|
+| `task_plan.md` / `findings.md` / `progress.md` | workflow state | 新 active task 的合同、设计与进度 |
+| `starter-pack/project/AGENTS.md` | base routing | 声明 construction falsification 强制项与 reviewer 低税边界 |
+| `.agents/templates/appendices/*` | base templates | 提供 invariant map 与 falsification ledger 骨架 |
+| `.agents/scripts/validate-*.py` / `workflow_routing.py` | base validators | schema/link/artifact/reviewer route fail-closed |
+| `.agents/evals/behavior/run_behavior_evals.py` | source assurance | 正例与命名反例 |
+| smoke/reference maps | source assurance | package contract 与 owner 文档同步 |
 
 ## Final Evidence Ledger
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | contract | PASS | 两个 runtime 的真实 instrumented 路由均为 high | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/evaluation/validation/codex-instrumented-traceability.json` | 自报 standard 逃逸路径已关闭；Grok 对应 artifact 同目录 |
-| R2 | S2,S3 | negative,positive | PASS | 两个 instrumented 均填写 bounded-by-construction；strict validators pass | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/evaluation/validation/grok-instrumented-closeout.json` | traceability 与 closeout 两层均实际消费；Codex 对应 artifact 同目录 |
-| R3 | S4 | regression | PASS | behavior suite、169 contracts、base/full smoke、source self-check | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/evaluation/validation/workflow-final-self-check.txt` | global 未改；full 继承 base |
-| R4 | S5 | regression | PASS | 四个 bundle；probe/pytest；冻结 corpus | PASS | `/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md` | cell 最终质量 3/4；实验交付本身完成 |
-| R5 | S6 | regression | PASS | 四个串行 cell、独立 mechanical/strict/oracle、跨轮停止判定 | PASS | `/Users/lsy/trials/run2-t05-confirm-2-1bacc21/EVALUATION-T05-CONFIRM-2.md` | 实验交付完成；机制 2/2，但 instrumented identity 1/2，按合同建议第三轮诊断 |
+| R1 | S1,S2 | positive,negative | pass | not-needed | BLOCKED | pending | deterministic positive/missing-map cases pass；等待最终 revision evidence |
+| R2 | S1,S3,S4 | positive,negative,boundary | pass | not-needed | BLOCKED | pending | linkage、duplicate、oracle/result cases pass；等待最终 revision evidence |
+| R3 | S2,S3,S4,S5 | negative,failure-path | pass | not-needed | BLOCKED | pending | strict closeout existing/missing artifact cases pass；等待最终 revision evidence |
+| R4 | S6,S7 | regression,contract | pass | not-needed | BLOCKED | pending | no-tax 与 G16 reuse cases pass；等待最终 revision evidence |
+| R5 | S8 | regression | pass | not-needed | BLOCKED | pending | syntax、base/full smoke 与最终 source self-check 已通过；等待 revision commit/push |
+| R6 | S9 | regression | pending | not-needed | BLOCKED | pending | third round not preregistered |
 
 ## Verification Waivers
 
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| none | not-needed | not-needed | yes | not-needed |
+| none | not-needed | not-needed | no | not-needed |
 
 ## Remaining Work
 
-- 当前任务范围内无剩余工作。
-- 推荐的新范围：增强 high behavior-preservation 的独立 falsification / reviewer 约束，再预注册第三轮定向诊断；不得把它作为本批次未声明的追加样本。
+- E4：复核 diff，提交并推送增强 revision。
+- E5-E6：预注册并执行第三轮最小诊断。

@@ -29,6 +29,15 @@ witness / waiver 按 burden 取义：`bounded-by-construction` 写局部不变�
 
 非行为保持任务固定写单行：`| not-applicable | yes | not-applicable | no behavior-preservation contract |`。
 
+## Construction Invariant Map
+> 仅当行为保持任务所选方案为 `bounded-by-construction` 时复制并填写。每行是一个可单独反证的证明义务；`invariant_id` 唯一，`option_id` 必须等于上表所选方案，`falsification class` 使用非正向 case class。有限 corpus 只能用于尝试证伪，不能代替 proof obligation。
+
+| invariant_id | option_id | changed decision / skipped work | preserved observable | proof obligation | falsification class |
+|---|---|---|---|---|---|
+| 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract |
+
+每个 invariant 必须在 `progress.md#Equivalence Falsification Ledger` 至少有一个独立 attempt。若无法构造修改前可执行 baseline，改用受治理的 `role-reviewer`，或阻断收口；不得把 candidate 自测、当前 suite 或作者 summary 记为独立 oracle。
+
 ## Multi-Agent Planning Challenge
 > Planning only: record whether a read-only challenge is needed and what it should ask. Results and main Codex disposition belong in `progress.md#Role Review Summary`.
 

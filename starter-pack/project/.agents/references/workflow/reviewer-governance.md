@@ -24,6 +24,8 @@ State boundary: no task state, runner authority, or delivery approval.
 
 Role Reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
 
+Construction-equivalence 只在 `Equivalence Falsification Ledger.independent oracle=role-reviewer` 时打开 G16，并完整复用本节的 assessment、start authority、packet validator、`role-review-result.json` 和 disposition。ledger 选择 `prechange-differential` 时不打开 G16；high/release 或 `bounded-by-construction` 标签本身仍不产生 reviewer 税。Role Reviewer 的 PASS 只是一项反证结果，不能替代 `Construction Invariant Map` 的正向 proof obligation。
+
 `Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是新的 workflow、编队机制或实现授权。主 Codex 仍负责上下文、计划、实现、证据维护和最终裁决；子 agent / 外部 reviewer 只做只读 challenge。
 
 Capability Fact Rule：
@@ -60,7 +62,7 @@ Role Trigger Matrix：
 |---|---|
 | fast path / low | 不启动子 agent；只允许 `micro-local-check`，除非用户明确要求只读 reviewer 且 start authority / runtime policy 允许 |
 | standard 普通改动 | 默认不启动；仅 G16 信号时可评估 1 个 `requirements` 或 `security` reviewer |
-| high | 默认不记录 assessment、不启动；仅 G16 信号（显式只读挑战或验后仍有具体 residual semantic risk）时评估 |
+| high | 默认不记录 assessment、不启动；仅 G16 信号（显式只读挑战、construction ledger 选择 `role-reviewer`，或验后仍有具体 residual semantic risk）时评估 |
 | high + auth / DB / data flow / core behavior | 这些风险面可以写进 residual semantic risk；它们单独不打开 G16 |
 | release | 默认不记录 assessment；交付/ship 仍走 G17。仅 G16 信号时评估 |
 | Risk Tier=release + Impact Scope=external-system + deploy/auth/DB/dirty/waiver/长会话 | 可把具体残余风险写入三文件，从而产生 G16 信号；不因档位本身标 preferred 或 policy-auto 启动 |

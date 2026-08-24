@@ -23,7 +23,7 @@ Fast / complex orientation is owned directly by `AGENTS.md`; it has no routing G
 
 - `low` 或边界清晰的 `standard` 任务：只填写目标、风险、范围、负向约束、最小验证、当前状态和必要证据；无关字段写 `not-needed`。
 - `high` / `release` 任务：保留 Requirement Contract、Negative Constraints、Verification Matrix、Execution Table、Changed Files Manifest、waiver、handoff 和 review 证据。
-- 全称输入域上要求可观察输出保持一致的任务固定记录 `Behavior Preservation Contract=yes` 并按 `high` 起步；Impact Scope、文件数、性能-only 标签或有限样本回归不能降档。所选方案的 equivalence burden 必须在 high-risk appendix 中落为 construction invariant、finite closed-suite witness 或显式 unbounded waiver。
+- 全称输入域上要求可观察输出保持一致的任务固定记录 `Behavior Preservation Contract=yes` 并按 `high` 起步；Impact Scope、文件数、性能-only 标签或有限样本回归不能降档。所选方案的 equivalence burden 必须在 high-risk appendix 中落为 construction invariant、finite closed-suite witness 或显式 unbounded waiver。选择 `bounded-by-construction` 时，逐项填写 `Construction Invariant Map` 和 `Equivalence Falsification Ledger`；每个 invariant 至少由冻结修改前 executable differential 或受治理 Role Reviewer 独立尝试证伪。选择前者不打开 G16，选择后者才打开。
 - fast path 不强制启用三文件；任务中途风险扩大时，再升级为复杂任务并补齐最小必要字段。
 - `review-only / plan-only` 是 pre-routing 只读模式；即使需要复杂分析，也只输出报告，不创建、归档或修改三文件，除非用户明确授权写入。
 ## Minimal Viable Design

@@ -414,7 +414,10 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     release = tier == "release" if tier is not None else False
     external_system = routing.impact_scope.value == "external-system" if routing.impact_scope is not None else False
     preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in structured_review_text]
-    preferred_required = release and external_system and bool(preferred_signals)
+    equivalence_role_reviewer = wr.equivalence_role_reviewer_requested(progress_text)
+    if equivalence_role_reviewer:
+        preferred_signals.append("equivalence-construction-review")
+    preferred_required = equivalence_role_reviewer or (release and external_system and bool(preferred_signals))
 
     return {
         "tier": tier,
@@ -425,6 +428,7 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
         "external_system": external_system,
         "preferred_signals": preferred_signals,
         "preferred_required": preferred_required,
+        "equivalence_role_reviewer": equivalence_role_reviewer,
     }
 
 
@@ -830,13 +834,18 @@ def validate(
                 errors.append("submitted reviewer packet compaction requires Packet validator exit code = 0")
 
     if strict_trigger and context["preferred_required"]:
+        preferred_context = (
+            "equivalence role-reviewer oracle"
+            if context["equivalence_role_reviewer"]
+            else "release + external-system preferred reviewer signals"
+        )
         if not assessment_present:
-            errors.append("release/external-system preferred reviewer trigger requires assessment record")
+            errors.append(f"{preferred_context} requires assessment record")
         elif trigger_decision in NO_START_DECISIONS:
             signals = ", ".join(context["preferred_signals"])
-            errors.append(f"release + external-system preferred reviewer signals require Trigger decision=preferred plus typed Start result, got {trigger_decision}: {signals}")
+            errors.append(f"{preferred_context} requires Trigger decision=preferred plus typed Start result, got {trigger_decision}: {signals}")
         elif authorization_scope in {"none", "not-needed", "revoked"} and not explicit_denied_result:
-            errors.append("release + external-system preferred internal reviewer signals require policy-auto/task/session/external-standing-opt-in start authority; missing user authorization cannot skip reviewer assessment")
+            errors.append(f"{preferred_context} requires policy-auto/task/session/external-standing-opt-in start authority; missing user authorization cannot skip reviewer assessment")
         elif authorized and any(term in reason_and_tool for term in NO_AUTH_TERMS):
             errors.append("preferred reviewer has policy-auto/task/session/external-standing-opt-in authorization; non-start cannot be justified by missing user authorization")
         elif trigger_decision in PREFERRED_DECISIONS and (
@@ -888,6 +897,7 @@ def validate(
         "start_result": start_result,
         "preferred_required": context["preferred_required"],
         "preferred_signals": context["preferred_signals"],
+        "equivalence_role_reviewer": context["equivalence_role_reviewer"],
         "high_or_release": context["high_or_release"],
         "release": context["release"],
         "external_system": context["external_system"],

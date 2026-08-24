@@ -142,11 +142,14 @@ _NARRATIVE_REVIEWER_CLAIM_RE = re.compile(
     r"\b(reviewer|subagent)\b.{0,40}\b(passed|complete|approved|done)\b",
     re.IGNORECASE,
 )
+EQUIVALENCE_FALSIFICATION_HEADING = "Equivalence Falsification Ledger"
 
 
 def reviewer_route_requested(progress_text: str) -> bool:
     """True only when a real G16 / reviewer signal exists, not merely high/release."""
     text = progress_text or ""
+    if equivalence_role_reviewer_requested(text):
+        return True
     if "role-review/" in text:
         return True
     if _NARRATIVE_REVIEWER_CLAIM_RE.search(text):
@@ -264,6 +267,28 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
             continue
         rows.append(dict(zip(header, cells)))
     return rows
+
+
+def equivalence_falsification_oracles(progress_text: str) -> set[str]:
+    """Return concrete oracle modes selected in the equivalence ledger.
+
+    Template enum cells such as ``prechange-differential / role-reviewer`` are
+    intentionally ignored because only exact row values represent a route.
+    """
+    oracles: set[str] = set()
+    for row in extract_table(progress_text or "", EQUIVALENCE_FALSIFICATION_HEADING):
+        attempt_id = clean_cell(row.get("attempt_id", "")).lower()
+        oracle = clean_cell(row.get("independent_oracle", "")).lower().replace("_", "-").replace(" ", "-")
+        if attempt_id in {"", "待填写", "not-needed", "pending"}:
+            continue
+        if oracle in {"prechange-differential", "role-reviewer"}:
+            oracles.add(oracle)
+    return oracles
+
+
+def equivalence_role_reviewer_requested(progress_text: str) -> bool:
+    """Whether a construction-equivalence row explicitly selected G16."""
+    return "role-reviewer" in equivalence_falsification_oracles(progress_text)
 
 
 def _affirmative_behavior_preservation_value(value: str) -> bool:

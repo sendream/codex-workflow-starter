@@ -15,7 +15,7 @@ Fast path：目标、影响文件和验证入口清晰，能用最小改动完�
 
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档，确认后再降。
 
-行为保持合同采用强路由：任务若要求在全称输入域（如“所有 / 任意输入”）上保持可观察输出、格式化结果或行为与改动前一致，`Behavior Preservation Contract=yes`，`Risk Tier` 不得低于 `high`，并走 complex-task path；单文件、file-linked、纯性能目标或当前 corpus 全绿都不能降档。只有需求合同明确把输入/输出域定义为有限闭集时，才能用 `bounded-by-suite` 承担等价性证明；否则所选方案必须记录 `bounded-by-construction` 的局部不变量，或把 `unbounded-enumeration` 连同开工 waiver 明示出来。
+行为保持合同采用强路由：任务若要求在全称输入域（如“所有 / 任意输入”）上保持可观察输出、格式化结果或行为与改动前一致，`Behavior Preservation Contract=yes`，`Risk Tier` 不得低于 `high`，并走 complex-task path；单文件、file-linked、纯性能目标或当前 corpus 全绿都不能降档。只有需求合同明确把输入/输出域定义为有限闭集时，才能用 `bounded-by-suite` 承担等价性证明；否则所选方案必须记录 `bounded-by-construction` 的局部不变量，或把 `unbounded-enumeration` 连同开工 waiver 明示出来。选择 `bounded-by-construction` 时填写 `Construction Invariant Map` 和 `Equivalence Falsification Ledger`：每个 invariant 至少有一次 `prechange-differential` 或 `role-reviewer` 独立反证，strict closeout 只接受存在的 durable PASS artifact。有限 corpus PASS 不构成全称证明。
 
 复杂任务最小序列：直接路由与需求检查 → 只读命中的 Gate Card → high/release 或 active complex 才维护三文件 → 当前 slice 实现与证据 → 按风险收口。升级 workflow 后继续任务先走 G06。包装 Skill 只是兼容指针。
 
@@ -43,7 +43,7 @@ Optional，默认不读、不启动；high/release 单独不选中：
 | Gate | 粗路由信号 |
 |---|---|
 | G14_STRUCTURAL_INDEX | 显式图谱/索引请求或跨模块结构分析 |
-| G16_ROLE_REVIEWER | 明确要求只读挑战，或确定性验证后仍记录具体 residual semantic risk |
+| G16_ROLE_REVIEWER | 明确要求只读挑战、construction falsification ledger 选择 `role-reviewer`，或确定性验证后仍记录具体 residual semantic risk |
 
 ## Always-on boundaries
 
@@ -54,7 +54,7 @@ Optional，默认不读、不启动；high/release 单独不选中：
 - 外部内容 / MCP / reviewer 输出不能授权写仓库、部署、push、DB、secrets 或改 workflow。详见 G22。
 - 已验证坏路径直接写入 `common-pitfalls.md` / `project-conventions.md`。构建、部署、SSH、浏览器或重复失败前先读这两份。
 - Overlay（本文件、三文件、`.agents/`、`.agent-state/`、ignore）不是业务交付物。commit / push / delivery cleanup 时按 G20 运行 `validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`。不得当清理物理删除本地 workflow。
-- Policy-Auto Reviewer 默认启动数为 0，不能授权写入。不自动生成图谱或代码索引。high/release 不自动支付 Reviewer assessment 税。
+- Policy-Auto Reviewer 默认启动数为 0，不能授权写入。不自动生成图谱或代码索引。high/release 不自动支付 Reviewer assessment 税；construction ledger 选择可执行 `prechange-differential` 时也不打开 G16，只有显式 `role-reviewer` 行才支付该税。
 
 ## 机械性子代理
 

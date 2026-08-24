@@ -208,6 +208,8 @@ def validate(
         ],
     }
     if require_existing_artifacts:
+        traceability_command = validators["traceability"]
+        traceability_command.insert(traceability_command.index("--format"), "--require-existing-artifacts")
         evidence_command = validators["evidence_waivers"]
         evidence_command.insert(evidence_command.index("--format"), "--require-existing-artifacts")
 

@@ -345,6 +345,11 @@ def write_equivalence_burden_case(
     rows: tuple[str, ...] | None,
     *,
     compatibility: bool = True,
+    include_construction_map: bool = True,
+    include_falsification_ledger: bool = True,
+    construction_rows: tuple[str, ...] | None = None,
+    falsification_rows: tuple[str, ...] | None = None,
+    create_artifacts: bool = False,
 ) -> None:
     valid_traceability_fixture(root)
     task_path = root / "task_plan.md"
@@ -366,6 +371,56 @@ def write_equivalence_burden_case(
             )
         )
         task_text = task_text.replace("## Behavior Scenarios", f"{decision_notes}\n## Behavior Scenarios", 1)
+        selected_construction = []
+        for row in rows:
+            cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+            if len(cells) >= 4 and cells[1].lower() == "yes" and cells[2].lower() == "bounded-by-construction":
+                selected_construction.append(cells[0])
+        if len(selected_construction) == 1:
+            option_id = selected_construction[0]
+            if include_construction_map:
+                map_rows = construction_rows or (
+                    f"| INV-1 | {option_id} | skip the redundant token regrouping branch | token order and spacing remain unchanged | the guarded branch returns the same token sequence consumed by the existing renderer | boundary |",
+                )
+                construction_map = "\n".join(
+                    (
+                        "## Construction Invariant Map",
+                        "",
+                        "| invariant_id | option_id | changed decision / skipped work | preserved observable | proof obligation | falsification class |",
+                        "|---|---|---|---|---|---|",
+                        *map_rows,
+                        "",
+                    )
+                )
+                task_text = task_text.replace("## Behavior Scenarios", f"{construction_map}\n## Behavior Scenarios", 1)
+            if include_falsification_ledger:
+                ledger_rows = falsification_rows or (
+                    "| FA-1 | INV-1 | boundary | replay boundary-shape inputs against the frozen prechange executable and candidate | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/differential.json | PASS |",
+                )
+                falsification_ledger = "\n".join(
+                    (
+                        "## Equivalence Falsification Ledger",
+                        "",
+                        "| attempt_id | invariant_id | case_class | falsification attempt | independent oracle | oracle_ref | artifact | result |",
+                        "|---|---|---|---|---|---|---|---|",
+                        *ledger_rows,
+                        "",
+                    )
+                )
+                progress_text = progress_text.replace(
+                    "## Requirement Reconciliation",
+                    f"{falsification_ledger}\n## Requirement Reconciliation",
+                    1,
+                )
+                if create_artifacts:
+                    write(
+                        root / ".agent-state/runs/equivalence-r1/prechange-baseline.json",
+                        json.dumps({"revision": "prechange", "executable": True}),
+                    )
+                    write(
+                        root / ".agent-state/runs/equivalence-r1/differential.json",
+                        json.dumps({"baseline": "prechange", "candidate": "current", "counterexample": None}),
+                    )
     write(task_path, task_text)
     write(progress_path, progress_text)
 
@@ -4951,6 +5006,63 @@ def closeout_fixture(root: Path, kind: str) -> None:
     )
 
 
+def add_construction_equivalence_to_closeout(
+    root: Path,
+    *,
+    create_artifacts: bool,
+    role_reviewer: bool = False,
+) -> None:
+    task_path = root / "task_plan.md"
+    progress_path = root / "progress.md"
+    task_text = task_path.read_text(encoding="utf-8")
+    task_text = task_text.replace(
+        "- Impact Scope: cross-package",
+        "- Impact Scope: cross-package\n- Behavior Preservation Contract: yes",
+        1,
+    )
+    contract = """## Technical Decision Notes
+| option_id | selected | equivalence_burden | witness / waiver |
+|---|---|---|---|
+| guarded-prune | yes | bounded-by-construction | guarded branch preserves the existing serialized response invariant |
+
+## Construction Invariant Map
+| invariant_id | option_id | changed decision / skipped work | preserved observable | proof obligation | falsification class |
+|---|---|---|---|---|---|
+| INV-1 | guarded-prune | skip redundant normalization | serialized API response | guarded input reaches the same serializer state | boundary |
+
+"""
+    task_text = task_text.replace("## Behavior Scenarios", f"{contract}## Behavior Scenarios", 1)
+    write(task_path, task_text)
+
+    if role_reviewer:
+        role_result = ".agent-state/runs/r1/role-review/security/role-review-result.json"
+        falsification_row = (
+            f"| FA-1 | INV-1 | boundary | challenge the invariant with executable counterexample search | "
+            f"role-reviewer | {role_result} | {role_result} | PASS |"
+        )
+    else:
+        falsification_row = "| FA-1 | INV-1 | boundary | replay boundary inputs against frozen prechange executable and candidate | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/differential.json | PASS |"
+    falsification = f"""## Equivalence Falsification Ledger
+| attempt_id | invariant_id | case_class | falsification attempt | independent oracle | oracle_ref | artifact | result |
+|---|---|---|---|---|---|---|---|
+{falsification_row}
+
+"""
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace("## Verification Waivers", f"{falsification}## Verification Waivers", 1)
+    write(progress_path, progress_text)
+
+    if create_artifacts and not role_reviewer:
+        write(
+            root / ".agent-state/runs/equivalence-r1/prechange-baseline.json",
+            json.dumps({"revision": "prechange", "executable": True}),
+        )
+        write(
+            root / ".agent-state/runs/equivalence-r1/differential.json",
+            json.dumps({"baseline": "prechange", "candidate": "current", "counterexample": None}),
+        )
+
+
 def external_content_closeout_fixture(root: Path, kind: str) -> None:
     closeout_fixture(root, "valid")
     if kind not in {"missing-boundary", "task-plan-missing-boundary"}:
@@ -8864,7 +8976,249 @@ def main() -> int:
         result = run_traceability_case(scripts, equivalence_valid)
         failures += expect(
             "traceability validator accepts witnessed equivalence options for compatibility work",
-            result.returncode == 0,
+            result.returncode == 0
+            and '"construction_invariant_rows": 1' in result.stdout
+            and '"equivalence_falsification_rows": 1' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(equivalence_valid),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer validator does not charge G16 tax to prechange construction differential",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing_map = tmp_root / "trace-equivalence-missing-map"
+        write_equivalence_burden_case(
+            equivalence_missing_map,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            include_construction_map=False,
+        )
+        result = run_traceability_case(scripts, equivalence_missing_map)
+        failures += expect(
+            "traceability validator rejects bounded construction without invariant map",
+            result.returncode != 0 and "requires Construction Invariant Map rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing_attempt = tmp_root / "trace-equivalence-missing-attempt"
+        write_equivalence_burden_case(
+            equivalence_missing_attempt,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            include_falsification_ledger=False,
+        )
+        result = run_traceability_case(scripts, equivalence_missing_attempt)
+        failures += expect(
+            "traceability validator rejects construction invariant without falsification attempt",
+            result.returncode != 0
+            and "requires Equivalence Falsification Ledger rows" in result.stdout
+            and "construction invariant INV-1: missing falsification attempt" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_orphan_attempt = tmp_root / "trace-equivalence-orphan-attempt"
+        write_equivalence_burden_case(
+            equivalence_orphan_attempt,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            falsification_rows=(
+                "| FA-404 | INV-404 | boundary | compare frozen prechange executable and candidate | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/differential.json | PASS |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_orphan_attempt)
+        failures += expect(
+            "traceability validator rejects orphan construction falsification attempt",
+            result.returncode != 0
+            and "unknown invariant_id INV-404" in result.stdout
+            and "construction invariant INV-1: missing falsification attempt" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_duplicate_invariant = tmp_root / "trace-equivalence-duplicate-invariant"
+        write_equivalence_burden_case(
+            equivalence_duplicate_invariant,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            construction_rows=(
+                "| INV-1 | guarded-prune | skip regrouping | token order | guarded branch preserves token sequence | boundary |",
+                "| INV-1 | guarded-prune | skip spacing normalization | token spacing | spacing input remains unchanged | boundary |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_duplicate_invariant)
+        failures += expect(
+            "traceability validator rejects duplicate construction invariant ids",
+            result.returncode != 0 and "Construction Invariant Map contains duplicate invariant_id: INV-1" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_duplicate_attempt = tmp_root / "trace-equivalence-duplicate-attempt"
+        write_equivalence_burden_case(
+            equivalence_duplicate_attempt,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            falsification_rows=(
+                "| FA-1 | INV-1 | boundary | compare boundary form | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/differential.json | PASS |",
+                "| FA-1 | INV-1 | boundary | compare nested form | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/nested-differential.json | PASS |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_duplicate_attempt)
+        failures += expect(
+            "traceability validator rejects duplicate equivalence falsification attempt ids",
+            result.returncode != 0 and "Equivalence Falsification Ledger contains duplicate attempt_id: FA-1" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_invalid_oracle = tmp_root / "trace-equivalence-invalid-oracle"
+        write_equivalence_burden_case(
+            equivalence_invalid_oracle,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            falsification_rows=(
+                "| FA-1 | INV-1 | boundary | rerun candidate tests | candidate-self-test | .agent-state/runs/equivalence-r1/candidate.json | .agent-state/runs/equivalence-r1/candidate-test.json | PASS |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_invalid_oracle)
+        failures += expect(
+            "traceability validator rejects author-only construction oracle",
+            result.returncode != 0 and "invalid independent_oracle candidate-self-test" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_nonpass_attempt = tmp_root / "trace-equivalence-nonpass-attempt"
+        write_equivalence_burden_case(
+            equivalence_nonpass_attempt,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            falsification_rows=(
+                "| FA-1 | INV-1 | boundary | compare frozen prechange executable and candidate | prechange-differential | .agent-state/runs/equivalence-r1/prechange-baseline.json | .agent-state/runs/equivalence-r1/differential.json | FAILED |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_nonpass_attempt)
+        failures += expect(
+            "traceability validator rejects non-PASS construction falsification result",
+            result.returncode != 0 and "result must be PASS, got FAILED" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_missing_artifact = tmp_root / "trace-equivalence-missing-artifact"
+        write_equivalence_burden_case(
+            equivalence_missing_artifact,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(equivalence_missing_artifact),
+                "--strict-trigger",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects missing construction falsification artifact at closeout",
+            result.returncode != 0
+            and "oracle_ref does not exist" in result.stdout
+            and "artifact does not exist" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_existing_artifact = tmp_root / "trace-equivalence-existing-artifact"
+        write_equivalence_burden_case(
+            equivalence_existing_artifact,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            create_artifacts=True,
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(equivalence_existing_artifact),
+                "--strict-trigger",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator accepts existing independent construction artifacts",
+            result.returncode == 0 and '"require_existing_artifacts": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_suite_no_tax = tmp_root / "trace-equivalence-suite-no-construction-tax"
+        write_equivalence_burden_case(
+            equivalence_suite_no_tax,
+            (
+                "| finite-layout-contract | yes | bounded-by-suite | contract enumerates every layout state and the suite executes each state |",
+                "| guarded-prune | no | bounded-by-construction | token-order invariant |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_suite_no_tax)
+        failures += expect(
+            "traceability validator does not charge construction falsification tax to bounded suites",
+            result.returncode == 0
+            and '"construction_invariant_rows": 0' in result.stdout
+            and '"equivalence_falsification_rows": 0' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        equivalence_role_route = tmp_root / "trace-equivalence-role-reviewer-route"
+        role_result_ref = ".agent-state/runs/equivalence-r1/role-review/qa/role-review-result.json"
+        write_equivalence_burden_case(
+            equivalence_role_route,
+            ("| guarded-prune | yes | bounded-by-construction | token-order invariant |",),
+            falsification_rows=(
+                f"| FA-1 | INV-1 | boundary | challenge the invariant with counterexample search | role-reviewer | {role_result_ref} | {role_result_ref} | PASS |",
+            ),
+        )
+        result = run_traceability_case(scripts, equivalence_role_route)
+        failures += expect(
+            "traceability validator reports construction role-reviewer routing",
+            result.returncode == 0 and '"equivalence_role_reviewer_required": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(equivalence_role_route),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer validator routes construction role-reviewer oracle through G16",
+            result.returncode != 0
+            and "equivalence role-reviewer oracle requires assessment record" in result.stdout
+            and '"equivalence_role_reviewer": true' in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -16485,6 +16839,100 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "task closeout runs the mechanical claim-evidence validator once",
             result.returncode == 0 and "claim_evidence" in executed_fact_domains,
+            result.stdout,
+            result.stderr,
+        )
+
+        construction_closeout_valid = tmp_root / "closeout-construction-equivalence-valid"
+        closeout_fixture(construction_closeout_valid, "valid")
+        add_construction_equivalence_to_closeout(construction_closeout_valid, create_artifacts=True)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(construction_closeout_valid),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout accepts construction equivalence with existing independent artifacts",
+            result.returncode == 0
+            and '"construction_invariant_rows": 1' in result.stdout
+            and '"equivalence_falsification_rows": 1' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        construction_role_closeout = tmp_root / "closeout-construction-equivalence-role-reviewer"
+        closeout_fixture(construction_role_closeout, "started-role-with-result")
+        add_construction_equivalence_to_closeout(
+            construction_role_closeout,
+            create_artifacts=True,
+            role_reviewer=True,
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(construction_role_closeout),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout reuses G16 for construction role-reviewer oracle",
+            result.returncode == 0
+            and '"equivalence_role_reviewer_required": true' in result.stdout
+            and '"reviewer_assessment"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        construction_closeout_missing = tmp_root / "closeout-construction-equivalence-missing-artifact"
+        closeout_fixture(construction_closeout_missing, "valid")
+        add_construction_equivalence_to_closeout(construction_closeout_missing, create_artifacts=False)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(construction_closeout_missing),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout rejects construction equivalence with missing independent artifacts",
+            result.returncode != 0
+            and "traceability validator failed" in result.stdout
+            and "oracle_ref does not exist" in result.stdout,
             result.stdout,
             result.stderr,
         )
