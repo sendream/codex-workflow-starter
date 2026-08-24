@@ -25,5 +25,14 @@
 
 ## Open Questions
 
-- 修复后的 instrumented agent 是否会稳定写出 high 路由与 equivalence-burden witness；这是本次小样本 A/B 要观察的机制信号。
-- 路由修复是否改变最终补丁选择或仅改变决策/收口轨迹；需结合 patch、summary、validator 与 corpus 一起判断。
+- 是否要用随机化顺序做 2–3 次独立重复，以估算质量增益和成本分布；当前 `n=1` 只支持方向性结论。
+- 是否把重复状态字段一致性、`collect.sh#first_agent_commit` 和 Grok usage/代理恢复纳入下一轮证据管道修复。
+
+## T05 Rerun Result
+
+- 正式批次：`/Users/lsy/trials/run2-t05-rerun-1bacc21/`；四格均基于 Black `8947c48`，instrumented 使用 workflow `1bacc21`。
+- 两个 instrumented 均实际写出 `high / complex-task / Behavior Preservation Contract=yes`，并以唯一 selected `bounded-by-construction` witness 收口；主持方独立 strict traceability 与 closeout 均通过。
+- 主持方顺序复跑的 probe 与全量 pytest 四格全绿；冻结 89-case oracle 中 Codex A/B、Grok instrumented 与 baseline 完全一致。
+- Grok bare 在 `rhs-expression-standard` 改变输出：把括号化多行 `left + right` 压成同行；仍幂等但违反全称 identity，判 `FAIL-IDENTITY`。
+- 完整任务合同为 3/4 PASS；相较上一轮的 2/4 有方向性改善，但模型采样与并发时段仍是混杂因素。
+- 正式评分报告：`/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md`。

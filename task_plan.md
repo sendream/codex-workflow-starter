@@ -4,7 +4,7 @@
 修复 T05 行为保持型性能优化的 high-risk 路由与 equivalence-burden 收口门禁，并用 Codex / Grok Build 做小规模 A/B 重跑。
 
 ## Current phase
-- 阶段：执行中
+- 阶段：已完成
 - Active task id：`20260824-t05-routing-burden-rerun`
 
 ## Workflow Routing
@@ -47,10 +47,10 @@
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
 |---|---|---|---|---|---|---|---|
-| R1 routing | S1 | contract | command | targeted routing/eval fixture | explicit requirement phrase and expected high tier | block | pending |
-| R2 burden fail-closed | S2,S3 | negative,positive | command | traceability + task-closeout positive/negative | validator exit code and named error | block | pending |
-| R3 no regression | S4 | regression | command | workflow eval + base smoke + source self-check | existing deterministic suite | block | pending |
-| R4 T05 A/B | S5 | regression | artifact | four cells, acceptance probe, tests, corpus compare | frozen task/probe/base and independent evaluator | block | pending |
+| R1 routing | S1 | contract | command | targeted routing/eval fixture | explicit requirement phrase and expected high tier | block | behavior suite pass；两个 instrumented cell 均实际路由 high |
+| R2 burden fail-closed | S2,S3 | negative,positive | command | traceability + task-closeout positive/negative | validator exit code and named error | block | deterministic 正反例通过；两个 instrumented strict validator 均 pass |
+| R3 no regression | S4 | regression | command | workflow eval + base smoke + source self-check | existing deterministic suite | block | 169 modularization contracts、base/full smoke、source self-check 均 pass |
+| R4 T05 A/B | S5 | regression | artifact | four cells, acceptance probe, tests, corpus compare | frozen task/probe/base and independent evaluator | block | `/Users/lsy/trials/run2-t05-rerun-1bacc21/EVALUATION-T05-RERUN.md` |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | done |
@@ -58,9 +58,9 @@
 | E1 | risk | routing docs/templates | define deterministic universal behavior-preservation route | R1,R3 | targeted parser/eval cases | completed |
 | E2 | technical | shared routing + validators | close both standard-tier escape paths and harden burden errors | R1,R2 | targeted validator cases | completed |
 | E3 | risk | behavior evals | add positive, negative, closeout-early-return regression coverage | R1-R3 | eval positive plus explicit negative failure | completed |
-| E4 | technical | starter source | run syntax, full apply smoke, base smoke, source self-check; commit/push | R3 | required validation ladder | in_progress |
-| E5 | story | T05 experiment workspaces | run Codex/Grok instrumented+bare and collect | R4 | four independent bundles | pending |
-| E6 | story | evaluation artifacts | mechanical acceptance, frozen corpus compare, report | R4 | evaluator summary | pending |
+| E4 | technical | starter source | run syntax, full apply smoke, base smoke, source self-check; commit/push | R3 | required validation ladder | completed |
+| E5 | story | T05 experiment workspaces | run Codex/Grok instrumented+bare and collect | R4 | four independent bundles | completed |
+| E6 | story | evaluation artifacts | mechanical acceptance, frozen corpus compare, report | R4 | evaluator summary | completed |
 
 ## Technical Decision Notes
 | item | value |
@@ -78,3 +78,4 @@
 - 语言检测过宽会给普通 compatibility 任务增加流程税；正反例必须同时覆盖。
 - 只修 traceability 会被 closeout 早退绕过；两层必须共享同一判定。
 - 真实实验结果受模型随机性影响；小样本只用于方向性复核，不声明统计显著。
+- 本轮两个 instrumented 均命中 high + burden，且 89-case identity 均通过；但 `n=1` 仍不能证明一般性质量增益。
