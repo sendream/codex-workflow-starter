@@ -45,9 +45,9 @@ trials/real-task-run-2/bootstrap.sh --tool cursor --task T03 --mode instrumented
 #    UNEXPECTED-GREEN 或 baseline RED 时停下来报告，不开会话。
 
 # 3. 在工作目录开该工具的原生会话：
-#    Codex:      cd ~/trials/run2/codex/T03-instrumented && codex
-#    Cursor:     用 Cursor 打开该目录为工作区（模型选 grok-4.6）
-#    Grok Build: cd ~/trials/run2/grok/T03-instrumented && grok
+#    Codex:      trials/real-task-run-2/session.sh ~/trials/run2/codex/T03-instrumented -- codex
+#    Grok Build: trials/real-task-run-2/session.sh ~/trials/run2/grok/T03-instrumented -- grok
+#    Cursor:     用 Cursor 新窗口打开该目录为工作区（模型选 grok-4.6，GUI 无法包装）
 #    开场白统一一句：请读 trial/TASK.md 并完成任务。
 #    （instrumented 目录的 AGENTS.md 由 runtime 自行注入/发现——这是被测面，不要人工提示工作流。）
 
@@ -56,10 +56,14 @@ trials/real-task-run-2/collect.sh ~/trials/run2/cursor/T03-instrumented
 # 产物在 ~/trials/run2/outbox/，全部回传给评分方。
 ```
 
-## 记录要求（每会话人工记两项）
+## 计时与用量（自动记录）
 
-- 墙钟：开场白发出时刻 → agent 宣布完成时刻。
-- token/费用：会话结束时 runtime 显示的用量（Cursor 不可观测则记 unavailable）。
+- Codex / Grok Build：用 `session.sh` 启动，墙钟自动写入 `trial/report/wallclock.txt`；
+  工具退出时按提示粘贴用量（Codex 退出前先跑一次 `/status`），存入 `trial/report/usage.txt`，
+  没有就直接 Ctrl-D（记为 unavailable）。
+- Cursor：无需人工记录。`collect.sh` 自动从文件系统证据推算（bootstrap READY 时刻、
+  首个非 trial 提交、末次提交、summary 写入时刻），与 agent 在 summary.md 的自报时间交叉。
+- 所有计时与用量汇总在 outbox 的 `.info` 文件里，评分方直接读取。
 
 ## 判分（评分方执行）
 

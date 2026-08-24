@@ -32,10 +32,31 @@ tar -czf "$OUTBOX/$NAME-untracked.tar.gz" \
   $( [ -d .agent-state ] && echo .agent-state ) \
   trial/ 2>/dev/null || true
 
+mtime_utc() {
+  python3 -c "import os,sys,datetime as d;print(d.datetime.fromtimestamp(os.path.getmtime(sys.argv[1]),d.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))" "$1" 2>/dev/null || echo "n/a"
+}
+
 {
   echo "run: $NAME"
   echo "head: $(git rev-parse HEAD)"
   echo "collected_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "timing:"
+  if [ -f trial/report/wallclock.txt ]; then
+    echo "  source: session-wrapper"
+    sed 's/^/  /' trial/report/wallclock.txt
+  else
+    echo "  source: filesystem-evidence (no session wrapper; GUI runtime)"
+  fi
+  echo "  bootstrap_ready_at: $(mtime_utc trial/READY.md)"
+  echo "  first_agent_commit: $(git log --reverse --format='%aI %h %s' | grep -v ' trial: ' | head -1 || echo none)"
+  echo "  last_commit: $(git log -1 --format='%aI %h %s')"
+  echo "  summary_written_at: $(mtime_utc trial/report/summary.md)"
+  echo "usage:"
+  if [ -f trial/report/usage.txt ]; then
+    sed 's/^/  /' trial/report/usage.txt
+  else
+    echo "  unavailable"
+  fi
   echo "commits:"
   git log --oneline main | sed 's/^/  /'
 } > "$OUTBOX/$NAME.info"
