@@ -4,7 +4,7 @@
 增强 high-risk 行为保持任务的 `bounded-by-construction` 收口：把作者自述 witness 拆成可交叉核对的 construction invariants，并要求每个 invariant 有独立反证证据或受治理的 Role Reviewer 结果；随后做第三轮定向诊断。
 
 ## Current phase
-- 阶段：验证中
+- 阶段：已完成
 - Active task id：`20260825-equivalence-falsification-gate`
 
 ## Workflow Routing
@@ -54,12 +54,12 @@
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
 |---|---|---|---|---|---|---|---|
-| R1 invariant map | S1,S2 | positive,negative | behavior eval | valid + missing map | named validator result | block | pending |
-| R2 falsification linkage | S1,S3,S4 | positive,negative,boundary | behavior eval | valid, orphan, duplicate, invalid oracle/result | exact error oracle | block | pending |
-| R3 artifact fail-closed | S2,S3,S4,S5 | negative,failure-path | behavior eval + closeout | missing/malformed/nonexistent evidence | filesystem-backed fixture | block | pending |
-| R4 no blanket reviewer tax | S6,S7 | regression,contract | behavior eval | suite/non-contract pass；role-reviewer routes existing G16 | validator payload | block | pending |
-| R5 package regression | S8 | regression | command | syntax, base smoke, full apply smoke, source self-check | deterministic scripts | block | pending |
-| R6 third diagnostic | S9 | regression | artifact | frozen contract, cells, mechanical/strict/oracle | hidden unchanged evaluator | block | pending |
+| R1 invariant map | S1,S2 | positive,negative | behavior eval | valid + missing map | named validator result | block | `/Users/lsy/trials/run3-t05-falsification-0070f4a/SOURCE-SELF-CHECK.txt` |
+| R2 falsification linkage | S1,S3,S4 | positive,negative,boundary | behavior eval | valid, orphan, duplicate, invalid oracle/result | exact error oracle | block | `/Users/lsy/trials/run3-t05-falsification-0070f4a/SOURCE-SELF-CHECK.txt` |
+| R3 artifact fail-closed | S2,S3,S4,S5 | negative,failure-path | behavior eval + closeout | missing/malformed/nonexistent evidence | filesystem-backed fixture | block | `/Users/lsy/trials/run3-t05-falsification-0070f4a/SOURCE-SELF-CHECK.txt` |
+| R4 no blanket reviewer tax | S6,S7 | regression,contract | behavior eval | suite/non-contract pass；role-reviewer routes existing G16 | validator payload | block | `/Users/lsy/trials/run3-t05-falsification-0070f4a/SOURCE-SELF-CHECK.txt` |
+| R5 package regression | S8 | regression | command | syntax, base smoke, full apply smoke, source self-check | deterministic scripts | block | `/Users/lsy/trials/run3-t05-falsification-0070f4a/SOURCE-SELF-CHECK.txt`；revision 已推送 |
+| R6 third diagnostic | S9 | regression | artifact | frozen contract, cells, mechanical/strict/oracle | hidden unchanged evaluator | block | `run3-t05-falsification-0070f4a/EVALUATION-T05-FALSIFICATION.md` |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | done |
@@ -67,9 +67,9 @@
 | E1 | risk | root three + workflow docs/templates | freeze semantics, names, low-tax and reviewer boundary | R1-R4 | plan review | completed |
 | E2 | technical | traceability/routing/closeout/migration scripts | implement cross-linked invariant/falsification validation | R1-R4 | focused fixtures | completed |
 | E3 | risk | behavior eval + smoke/reference maps | add positive and named negative failure oracles | R1-R5 | eval + smoke | completed |
-| E4 | technical | final starter revision | syntax, full apply smoke, source self-check, commit/push | R5 | validation ladder | in_progress |
-| E5 | risk | third-run contract + clean cells | preregister old/new treatment-control and bootstrap | R6 | hashes/READY | pending |
-| E6 | story | third-run cells/evaluation | run serial agents, collect, independently score and decide | R6 | report + bundles | pending |
+| E4 | technical | final starter revision | syntax, full apply smoke, source self-check, commit/push | R5 | validation ladder | completed |
+| E5 | risk | third-run contract + clean cells | preregister old/new treatment-control and bootstrap | R6 | hashes/READY | completed |
+| E6 | story | third-run cells/evaluation | run serial agents, collect, independently score and decide | R6 | report + bundles | completed |
 
 ## Technical Decision Notes
 | item | value |
@@ -77,7 +77,9 @@
 | Options considered | force reviewer for every construction claim；require only larger prose witness；cross-linked invariant map + independent executable/reviewer oracle |
 | Decision | cross-linked map/ledger with two allowed independent oracle modes；only role-reviewer mode opens G16 |
 | Trade-offs | 增加 high behavior-preservation 记录与可复放证据成本；换取逐 invariant 反证覆盖和明确 fail-closed 锚点 |
-| User confirmation | confirmed by `继续` after second-round report |
+| User confirmation | 用户明确同意先修复 T05 high-risk 路由与 equivalence-burden 强制校验，再小规模重跑 T05 A/B |
+| Diagnostic result | `0070f4a` 产生真实机制信号，但 Grok enhanced gate PASS + hidden 8 diffs，按预注册规则判 insufficient |
+| Follow-up boundary | 保留 schema 作为诊断脚手架；universal identity 的终局 PASS 必须另立 host-controlled executable oracle 或 governed adjudicative review 改造 |
 
 | option_id | selected | equivalence_burden | witness / waiver |
 |---|---|---|---|
@@ -88,3 +90,4 @@
 - 过严 schema 会诱导填表而非思考；字段只保留 invariant、decision、observable、attempt、oracle、artifact、result。
 - prechange executable baseline 若不可构造，应选择受治理 reviewer 或显式阻断，不得降级成 current-suite confirmation。
 - 第三轮仍是小样本诊断，不能宣称统计显著。
+- 第三轮已证明作者侧 finite corpus 与实现可共享盲区；当前 author-supplied PASS 不得被解释为 universal identity 的充分门禁。
