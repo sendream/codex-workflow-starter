@@ -1,12 +1,23 @@
 name: workflow-contract
 
-on:
+'on':
   push:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   contract:
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       # actions/checkout v4 pinned to a full commit SHA.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -18,6 +29,23 @@ jobs:
 
       - name: Combined Linux source self-check (WSL-compatible semantics; not WSL runtime verification)
         run: bash starter-pack/scripts/verify-workflow-self-check.sh --all
+
+      - name: Install provenance regression
+        run: |
+          bash -n starter-pack/scripts/install-starter-pack.sh
+          python3 -m py_compile \
+            starter-pack/scripts/install-provenance.py \
+            starter-pack/scripts/test-install-provenance.py
+          python3 starter-pack/scripts/test-install-provenance.py
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/repo"
+          bash starter-pack/scripts/install-starter-pack.sh \
+            --project-dir "$tmp/repo"
+          test -f "$tmp/repo/.agents/install-provenance.json"
+          python3 starter-pack/scripts/install-provenance.py verify \
+            --pack-dir starter-pack \
+            --project-dir "$tmp/repo" \
+            --format text
 
       - name: Hooks runtime strict regression
         run: |
@@ -73,7 +101,10 @@ jobs:
 
   lightweight-cross-platform:
     name: Cross-platform lightweight smoke (${{ matrix.os }})
+    needs: contract
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +125,7 @@ jobs:
       - name: Script syntax
         run: |
           bash -n starter-pack/scripts/apply-starter-pack.sh
+          bash -n starter-pack/scripts/install-starter-pack.sh
           bash -n starter-pack/scripts/verify-starter-pack-contract.sh
           bash -n starter-pack/scripts/verify-workflow-self-check.sh
           bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh
@@ -105,12 +137,17 @@ jobs:
       - name: Python syntax
         run: |
           python -m py_compile \
+            starter-pack/scripts/install-provenance.py \
+            starter-pack/scripts/test-install-provenance.py \
             starter-pack/scripts/render-hooks.py \
             starter-pack/scripts/merge-hooks.py \
             starter-pack/project/.agents/scripts/markdown_table.py \
             starter-pack/project/.agents/scripts/tooling-router.py \
             starter-pack/project/.agents/scripts/validate-evidence-waivers.py \
             starter-pack/project/.agents/scripts/validate-traceability.py
+
+      - name: Install provenance unit tests
+        run: python3 starter-pack/scripts/test-install-provenance.py
 
       - name: Render hooks
         run: |
@@ -125,13 +162,18 @@ jobs:
       - name: Apply starter pack lightweight
         run: |
           tmp=$(mktemp -d)
-          bash starter-pack/scripts/apply-starter-pack.sh \
+          bash starter-pack/scripts/install-starter-pack.sh \
             --project-dir "$tmp/repo" \
             --dry-run
-          bash starter-pack/scripts/apply-starter-pack.sh \
+          bash starter-pack/scripts/install-starter-pack.sh \
             --project-dir "$tmp/repo"
           test -f "$tmp/repo/AGENTS.md"
           test -f "$tmp/repo/.agents/scripts/verify-workflow-smoke.sh"
+          test -f "$tmp/repo/.agents/install-provenance.json"
+          python3 starter-pack/scripts/install-provenance.py verify \
+            --pack-dir starter-pack \
+            --project-dir "$tmp/repo" \
+            --format text
 
       - name: Focused portability behavior
         run: python3 starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py
@@ -140,10 +182,11 @@ jobs:
         run: |
           tmp=$(mktemp -d)
           git -C "$tmp" init -q
-          bash starter-pack/scripts/apply-starter-pack.sh \
+          bash starter-pack/scripts/install-starter-pack.sh \
             --project-dir "$tmp" \
             --profile full \
             --merge-hooks \
             --hook-root-strategy workspace-absolute
+          test -f "$tmp/.agents/install-provenance.json"
           bash "$tmp/.agents/scripts/verify-workflow-smoke-fast.sh"
           bash "$tmp/.agents/scripts/verify-workflow-smoke-full.sh"
