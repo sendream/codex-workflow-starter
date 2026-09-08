@@ -231,6 +231,7 @@ if [ "$MODE" = "--record-clean" ]; then
   fi
   record_clean_fingerprint
   rm -f "$DIRTY_FLAG" 2>/dev/null || true
+  rm -f "$LEGACY_DIRTY_FLAG" 2>/dev/null || true
   printf '%s\n' "workflow fingerprint recorded for $ASSET_COUNT bounded workflow assets"
   exit 0
 fi

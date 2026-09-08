@@ -369,18 +369,31 @@ def main(argv: list[str]) -> int:
     root = Path(root_value).resolve()
     dirs = skill_dirs(root)
     if not dirs:
+        if args.require_compatibility_skills:
+            result = {
+                "status": "fail",
+                "root": str(root),
+                "strict_quality": args.strict_quality,
+                "checked_skills": 0,
+                "errors": [f"no repo-local skills found under {root}/.agents/skills"],
+            }
+            if args.format == "json":
+                print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+            else:
+                print(f"fail: {result['errors'][0]}", file=sys.stderr)
+            return 1
         result = {
-            "status": "fail",
+            "status": "pass",
             "root": str(root),
             "strict_quality": args.strict_quality,
             "checked_skills": 0,
-            "errors": [f"no repo-local skills found under {root}/.agents/skills"],
+            "errors": [],
         }
         if args.format == "json":
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
         else:
-            print(f"fail: {result['errors'][0]}", file=sys.stderr)
-        return 1
+            print("pass: no repo-local skills (compatibility wrappers are optional on installed-base)")
+        return 0
 
     all_errors: list[str] = []
     passed: list[str] = []

@@ -186,14 +186,14 @@ EOF
   chmod +x "$fixture/.agents/scripts/verify-workflow-smoke.sh"
   printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
   printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
-  grep -q 'base-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
-    test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
-    test -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
-    test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag"
+  test ! -f "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    grep -q 'Stop skipped full smoke fallback' "$fixture/stop-output.json" &&
+    python3 -m json.tool "$fixture/stop-output.json" >/dev/null
 ); then
-  pass "Stop hook falls back to base smoke when fast runner is not executable"
+  pass "Stop hook does not fall back to base smoke when fast runner is not executable"
 else
-  fail "Stop hook falls back to base smoke when fast runner is not executable"
+  fail "Stop hook does not fall back to base smoke when fast runner is not executable"
 fi
 
 if (
@@ -360,27 +360,47 @@ import sys
 payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
 hooks = payload.get("hooks", {})
 
-assert "SessionStart" in hooks
-assert "UserPromptSubmit" in hooks
-assert "PreToolUse" in hooks
-assert "PostToolUse" in hooks
-assert "Stop" in hooks
+commands = []
+for entries in hooks.values():
+    for entry in entries:
+        for hook in entry.get("hooks", []):
+            commands.append(hook.get("command", ""))
 
+presets = set()
+for command in commands:
+    if "CODEX_WORKFLOW_HOOK_PRESET=assist" in command:
+        presets.add("assist")
+    elif "CODEX_WORKFLOW_HOOK_PRESET=full" in command:
+        presets.add("full")
+assert presets == {"assist"} or presets == {"full"}, presets
+preset = next(iter(presets))
+assert all(f"CODEX_WORKFLOW_HOOK_PRESET={preset}" in command for command in commands), commands
+
+assert "SessionStart" in hooks
+assert "PreToolUse" in hooks
 pretool = hooks["PreToolUse"]
 assert any(row.get("matcher") == "Bash" for row in pretool)
-assert any(row.get("matcher") == "apply_patch" for row in pretool)
-posttool = hooks["PostToolUse"]
-assert any(row.get("matcher") == "Bash" for row in posttool)
-assert any(row.get("matcher") == "apply_patch" for row in posttool)
-for entries in hooks.values():
-    assert "CODEX_WORKFLOW_HOOK_PRESET=full" in entries[0]["hooks"][0]["command"]
 
-print("hooks-json-ok")
+if preset == "full":
+    assert "UserPromptSubmit" in hooks
+    assert "PostToolUse" in hooks
+    assert "Stop" in hooks
+    assert any(row.get("matcher") == "apply_patch" for row in pretool)
+    posttool = hooks["PostToolUse"]
+    assert any(row.get("matcher") == "Bash" for row in posttool)
+    assert any(row.get("matcher") == "apply_patch" for row in posttool)
+else:
+    assert "UserPromptSubmit" not in hooks
+    assert "PostToolUse" not in hooks
+    assert "Stop" not in hooks
+    assert {row.get("matcher") for row in pretool} == {"Bash"}
+
+print(f"hooks-json-ok preset={preset}")
 PY
 then
-  pass "hooks JSON contains expected full profile hooks"
+  pass "hooks JSON matches the installed hook preset"
 else
-  fail "hooks JSON contains expected full profile hooks"
+  fail "hooks JSON matches the installed hook preset"
 fi
 
 if (
@@ -405,8 +425,12 @@ else
 fi
 
 require_contains ".agents/templates/task_archive.md" 'archive-ready' "full profile preserves archive staging rule"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'scope.*compatibility-only' "full profile preserves the planning wrapper compatibility boundary"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*every new task' "full profile keeps new tasks off the planning wrapper"
+if [[ -f "$ROOT/.agents/skills/planning-with-files/SKILL.md" ]]; then
+  require_contains ".agents/skills/planning-with-files/SKILL.md" 'scope.*compatibility-only' "full profile preserves the planning wrapper compatibility boundary"
+  require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*every new task' "full profile keeps new tasks off the planning wrapper"
+else
+  pass "new install omits compatibility planning-with-files skill"
+fi
 require_contains ".agents/templates/task_plan.md" 'Tier：待填写' "full profile preserves template placeholder-safe risk tier"
 
 if [[ "$FAILURES" -eq 0 ]]; then

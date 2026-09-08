@@ -27,10 +27,34 @@ PROJECT_KNOWLEDGE_REFERENCES = {
     ".agents/references/feature-index.md",
     ".agents/references/project-conventions.md",
     ".agents/references/requirements-index.md",
+    ".agents/references/tooling-map.md",
 }
 PROTECTED_PROJECT_LOCAL_FILES = {
     ".gitignore",
 }
+ASSURANCE_EXACT_PATHS = {
+    ".agents/scripts/run-workflow-evals.sh",
+    ".agents/scripts/workflow-value-report.py",
+    ".agents/scripts/harness-benchmark-report.py",
+    ".agents/scripts/held-out-manifest-report.py",
+    ".agents/scripts/live-eval-profile-report.py",
+    ".agents/scripts/tool-surface-budget-report.py",
+    ".agents/scripts/agent-state-noise-report.py",
+    ".agents/scripts/validate-dynamic-agent-campaign.py",
+    ".agents/scripts/validate-harness-experiment.py",
+    ".agents/scripts/validate-workflow-evolution.py",
+    ".agents/scripts/skill-curator-report.py",
+    ".agents/scripts/validate-skill-curator-report.py",
+    ".agents/templates/campaign-manifest.json",
+    ".agents/templates/campaign-metrics.json",
+    ".agents/templates/multi-agent-campaign.md",
+}
+COMPATIBILITY_SKILL_PREFIXES = (
+    ".agents/skills/planning-with-files/",
+    ".agents/skills/requirements-to-plan/",
+    ".agents/skills/ship-check/",
+    ".agents/skills/project-context/",
+)
 IGNORED_COMPARE_PARTS = {
     "__pycache__",
     ".pytest_cache",
@@ -199,6 +223,37 @@ def should_compare(rel_path: str) -> bool:
     return True
 
 
+def read_install_contract(project_dir: Path) -> str:
+    path = project_dir / ".agents" / "install-contract"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return "installed-base"
+    for line in text.splitlines():
+        if line.startswith("contract="):
+            value = line.split("=", 1)[1].strip()
+            if value in {"installed-base", "source-assurance"}:
+                return value
+    return "installed-base"
+
+
+def is_assurance_path(rel_path: str) -> bool:
+    if rel_path == ".agents/evals" or rel_path.startswith(".agents/evals/"):
+        return True
+    return rel_path in ASSURANCE_EXACT_PATHS
+
+
+def is_compatibility_skill_path(rel_path: str) -> bool:
+    if rel_path in {
+        ".agents/skills/planning-with-files",
+        ".agents/skills/requirements-to-plan",
+        ".agents/skills/ship-check",
+        ".agents/skills/project-context",
+    }:
+        return True
+    return any(rel_path.startswith(prefix) for prefix in COMPATIBILITY_SKILL_PREFIXES)
+
+
 def expected_files(starter_root: Path, profiles: list[str], errors: list[str]) -> dict[str, Path]:
     layers = [starter_root / "project"]
     for profile in profiles:
@@ -219,13 +274,33 @@ def expected_files(starter_root: Path, profiles: list[str], errors: list[str]) -
             if not path.is_file():
                 continue
             rel_path = path.relative_to(layer).as_posix()
-            if should_compare(rel_path):
-                expected[rel_path] = path
+            if not should_compare(rel_path):
+                continue
+            expected[rel_path] = path
     return expected
 
 
-def audit_sync_drift(project_dir: Path, starter_root: Path, profiles: list[str], errors: list[str]) -> dict[str, Any]:
+def contract_expected_files(
+    starter_root: Path,
+    project_dir: Path,
+    profiles: list[str],
+    errors: list[str],
+) -> tuple[str, dict[str, Path]]:
+    contract = read_install_contract(project_dir)
+    include_assurance = contract == "source-assurance"
     expected = expected_files(starter_root, profiles, errors)
+    filtered: dict[str, Path] = {}
+    for rel_path, source_path in expected.items():
+        if not include_assurance and is_assurance_path(rel_path):
+            continue
+        if is_compatibility_skill_path(rel_path):
+            continue
+        filtered[rel_path] = source_path
+    return contract, filtered
+
+
+def audit_sync_drift(project_dir: Path, starter_root: Path, profiles: list[str], errors: list[str]) -> dict[str, Any]:
+    contract, expected = contract_expected_files(starter_root, project_dir, profiles, errors)
     missing: list[str] = []
     changed: list[str] = []
     protected_changed: list[str] = []
@@ -251,6 +326,7 @@ def audit_sync_drift(project_dir: Path, starter_root: Path, profiles: list[str],
 
     return {
         "profiles": profiles,
+        "install_contract": contract,
         "expected_file_count": len(expected),
         "compared_file_count": compared,
         "missing_expected_files": missing,

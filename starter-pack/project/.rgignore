@@ -5,6 +5,8 @@
 .agents/tasks/**
 .agents/runs/**
 .agents/state/**
+.agents/evals/**
+
 **/graphify-out/**
 **/.codegraph/**
 **/codegraph-out/**

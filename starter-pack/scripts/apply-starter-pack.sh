@@ -13,7 +13,7 @@ Options:
   --global-dir <path>    可选。目标 Codex Home 目录；仅用于复制 global/AGENTS.md。
   --profile <name>       可选。可重复传入多个 profile，按传入顺序叠加。默认只复制 base。
   --merge-hooks          可选。按 workflow.manifest.yaml 渲染并 merge full profile hooks。
-  --hook-preset          可选。`full`（默认）或轻量 `assist`；两者都复用 full overlay 脚本，不创建第三套 overlay。
+  --hook-preset          可选。`assist`（full overlay 默认）或 `full`；两者都复用 full overlay 脚本，不创建第三套 overlay。新安装不必为 assist 再加 --merge-hooks。
   --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
@@ -48,7 +48,8 @@ OVERWRITE_GITIGNORE=0
 MERGE_HOOKS=0
 INCLUDE_ASSURANCE=0
 HOOK_ROOT_STRATEGY=""
-HOOK_PRESET="full"
+HOOK_PRESET="assist"
+HOOK_PRESET_EXPLICIT=0
 PREPARED_HOOKS=""
 PREPARED_HOOKS_INPUT=""
 RENDERED_HOOKS_TMP=""
@@ -83,6 +84,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --hook-preset)
       HOOK_PRESET="${2:-}"
+      HOOK_PRESET_EXPLICIT=1
       shift 2
       ;;
     --dry-run)
@@ -130,7 +132,7 @@ MANIFEST="${PACK_DIR}/workflow.manifest.yaml"
 # shellcheck source=../project/.agents/scripts/portable.sh
 . "${PACK_DIR}/project/.agents/scripts/portable.sh"
 
-if [[ "$MERGE_HOOKS" -eq 1 && "$HOOK_PRESET" != "full" && "$HOOK_PRESET" != "assist" ]]; then
+if [[ "$HOOK_PRESET" != "full" && "$HOOK_PRESET" != "assist" ]]; then
   echo "--hook-preset must be full or assist" >&2
   exit 1
 fi
@@ -321,7 +323,8 @@ is_project_knowledge_reference() {
     .agents/references/common-pitfalls.md|\
     .agents/references/feature-index.md|\
     .agents/references/project-conventions.md|\
-    .agents/references/requirements-index.md)
+    .agents/references/requirements-index.md|\
+    .agents/references/tooling-map.md)
       return 0
       ;;
   esac
@@ -539,6 +542,17 @@ copy_tree() {
           ;;
       esac
     fi
+
+    case "$rel" in
+      .agents/skills/planning-with-files|.agents/skills/planning-with-files/*|\
+      .agents/skills/requirements-to-plan|.agents/skills/requirements-to-plan/*|\
+      .agents/skills/ship-check|.agents/skills/ship-check/*|\
+      .agents/skills/project-context|.agents/skills/project-context/*)
+        printf 'skip   %s (compatibility skill; not distributed on new installs)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+        ;;
+    esac
 
     if [[ -e "$dst" && "$OVERWRITE_REFERENCES" -ne 1 && "$rel" == .agents/references/* ]] && is_project_knowledge_reference "$rel"; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
@@ -794,8 +808,8 @@ for profile in ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}; do
   PROFILE_NAMES+=("$profile")
 done
 
-if [[ "$HOOK_PRESET" != "full" && "$MERGE_HOOKS" -ne 1 ]]; then
-  echo "--hook-preset requires --merge-hooks; legacy profile copy only supports the full hook set" >&2
+if [[ "$HOOK_PRESET_EXPLICIT" -eq 1 && "$HOOK_PRESET" != "full" ]] && ! profile_enabled "full"; then
+  echo "--hook-preset ${HOOK_PRESET} requires --profile full so the selected hook preset can reuse hook-dispatch.sh" >&2
   exit 1
 fi
 
