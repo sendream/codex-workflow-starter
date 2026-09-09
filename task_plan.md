@@ -285,4 +285,4 @@
 
 ## 日常 Starter 维护（2026-09-09）
 
-本次用户授权的日常工作流修复与论文对比由 [修复计划](docs/plans/2026-09-09-workflow-audit-repairs.md) 管理。独立分支 `codex/workflow-audit-repairs-20260909`；Stage D 仍 deferred，本次不恢复 Screen40。
+本次用户授权的日常工作流修复与论文对比已完成，由 [修复计划](docs/plans/2026-09-09-workflow-audit-repairs.md) 管理。独立分支 `codex/workflow-audit-repairs-20260909` 已发布到 GitHub；Stage D 仍 deferred，本次不恢复 Screen40。

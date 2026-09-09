@@ -25,7 +25,7 @@
 2. [complete] 写 CLI 级复现和回归，确认基线失败；按上述合同修复。
 3. [complete] 分层验证通过：169 项既有合同、11 项新增回归、base/full/profile smoke、正负向 eval 和根状态；详见验证报告。
 4. [complete] 七篇核心论文及较新候选已核对版本和原文；配对 CLI 及四种安装负担测量完成。
-5. [in_progress] 独立 Standards/Spec 复核均无未关闭发现；正在提交和推送。
+5. [complete] 独立 Standards/Spec 复核均无未关闭发现；修复提交 d8c716d 与原 jins 分支已同步到 GitHub，远程哈希一致。
 
 ## 验证环境与已知限制
 
@@ -49,3 +49,5 @@ Windows + Git Bash + Python 3.14；现有默认 python 是 2.7，测试使用独
 - 同步审计的说明文字曾误触静态禁写规则，已修正注释；安装后无 evals 的正常情况与读取失败现分别处理。
 - 最后的 document profile 回归发现固定 `/tmp/markitdown-*` 文件会跨用户冲突并可能读取旧错误输出；已使用独立 mktemp 文件和退出清理，11 项新增回归与 full/root-state 定向重跑通过。原 169 项合同未因这一 profile 日志修改而重复。
 - 最终结果与测试边界见 [验证与测量记录](../research/2026-09-09-workflow-audit-validation.md)；日常方案建议见 [论文对比](../research/2026-09-09-coding-workflow-paper-comparison.md)。
+- HTTPS Git 推送持续被连接重置，改用 GitHub Git database API 上传相同 Git 对象；逐一核验 blob、tree、commit 与分支哈希。修复分支与 jins 均已建立远程跟踪，main 未变。
+- GitHub [修复提交的 CI run](https://github.com/sendream/codex-workflow-starter/actions/runs/34318555620) 因账户付款或 spending limit 限制未启动任何步骤；这是远端验证限制，不能记为 CI PASS，也没有修改账户账单设置。

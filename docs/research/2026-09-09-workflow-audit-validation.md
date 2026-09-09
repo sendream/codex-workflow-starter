@@ -23,7 +23,7 @@
 
 Linux 环境是完整 Git 历史的隔离副本、Python 3.11.6、经官方 SHA256 校验的临时 Node 22.23.2，测试以非 root 用户执行。Windows 使用 Git Bash 与 Python 3.14。首次环境问题（浅历史、tar 执行位、root 绕过权限探针、Windows 临时目录清理）保留在工作记录中，后续对应检查已经重跑。
 
-完整自检依赖历史 Git 对象，Linux CI checkout 同步设置为 `fetch-depth: 0`。GitHub 托管 CI 状态以推送后的实际 run 为准，此处的 PASS 来自上述隔离环境。
+完整自检依赖历史 Git 对象，Linux CI checkout 同步设置为 `fetch-depth: 0`。修复提交 `d8c716d` 已同步到 GitHub；[CI run 34318555620](https://github.com/sendream/codex-workflow-starter/actions/runs/34318555620) 的 Linux/macOS jobs 均未启动，annotation 报告账户付款或 spending limit 限制。因此远端 CI 未完成验证，此处的 PASS 来自上述隔离环境，macOS 未实测。
 
 ## 修复前后相同输入
 
