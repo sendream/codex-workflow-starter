@@ -304,6 +304,9 @@ if [[ "$MODE_BASE" -eq 1 ]]; then
 
   step "negative eval"
   run_negative_eval
+
+  step "source installer and installed-profile audit regressions"
+  run python3 "$ROOT/starter-pack/tests/test_workflow_audit_repairs.py"
 fi
 
 if [[ "$MODE_FULL" -eq 1 ]]; then

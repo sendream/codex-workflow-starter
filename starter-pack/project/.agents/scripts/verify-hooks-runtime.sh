@@ -79,6 +79,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -116,10 +117,18 @@ def read_text(path: Path) -> str:
 
 
 def feature_flag_status() -> str:
-    text = read_text(config_file)
-    if "codex_hooks" not in text:
-        return "unknown"
-    return "enabled" if "codex_hooks = true" in text else "disabled-or-unknown"
+    # Codex >= 0.153: hooks is stable/default-on; codex_hooks is a legacy alias.
+    # This diagnoses the supplied home config, not CLI/managed/session overrides.
+    try:
+        text = config_file.read_text(encoding="utf-8") if config_file.exists() else ""
+        data = tomllib.loads(text)
+    except (OSError, tomllib.TOMLDecodeError):
+        return "unknown-config-invalid"
+    features = data.get("features", {})
+    if not isinstance(features, dict) or any(not isinstance(value, bool) for value in features.values()):
+        return "unknown-config-invalid"
+    value = features.get("hooks", features.get("codex_hooks", True))
+    return "enabled" if value else "disabled"
 
 
 def wsl_to_windows(path: Path) -> list[str]:
@@ -134,9 +143,20 @@ def wsl_to_windows(path: Path) -> list[str]:
 
 
 def project_path_candidates(path: Path) -> set[str]:
-    candidates = {str(path), str(path.resolve())}
+    candidates = {str(path), str(path.resolve()), path.as_posix(), path.resolve().as_posix()}
     candidates.update(wsl_to_windows(path))
     return candidates
+
+
+def normalize_project_key(value: str) -> str:
+    value = value.replace("\\", "/")
+    if value.startswith("//?/"):
+        value = value[4:]
+    # Git Bash /c/... and native C:/... identify the same Windows project.
+    if os.name == "nt":
+        value = re.sub(r"^/([A-Za-z])/(?=.)", r"\1:/", value)
+        value = value.casefold()
+    return value.rstrip("/")
 
 
 def project_trust_status() -> str:
@@ -152,9 +172,9 @@ def project_trust_status() -> str:
     if not isinstance(projects, dict):
         return "unknown-no-projects"
 
-    candidates = project_path_candidates(root)
+    candidates = {normalize_project_key(value) for value in project_path_candidates(root)}
     for project_path, project_data in projects.items():
-        if project_path not in candidates:
+        if normalize_project_key(project_path) not in candidates:
             continue
         if isinstance(project_data, dict):
             trust_level = str(project_data.get("trust_level", "unknown"))
@@ -259,7 +279,7 @@ payload = {
     "checks": checks,
     "notes": [
         "Matching hooks from multiple files may all run; duplicate command hooks with the same matcher, or an unmatched hook plus a matched hook, can start concurrently.",
-        "Project trust and codex_hooks feature flag may need manual confirmation with codex /status and config.toml.",
+        "Feature status uses home config.toml and the current default. CLI, project/profile and managed requirements overrides, and per-hook trust require confirmation in Codex; this is not proof that a hook executed.",
     ],
 }
 

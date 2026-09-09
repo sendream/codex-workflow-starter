@@ -224,16 +224,23 @@ python3 .agents/scripts/validate-active-task-migration.py --root . --require-exi
 
 只有明确要用 starter 模板替换业务项目自己的长期知识或 `.gitignore` 时，才分别增加 `--overwrite-references` 或 `--overwrite-gitignore`。
 
+`tooling-map.md` 属于项目长期知识，普通 `--overwrite` 保留本项目的工具命令和策略；同步审计将这类定制列为受保护的差异。审计按 `.agents/install-contract` 区分默认安装与 assurance，省略的可选文件不视为缺失；真正缺失的必需文件仍会使 strict 审计失败。
+
+安装和预览都会在写入前检查目标解析路径。项目内部的 symlink/junction 如果指向明确项目或全局目标之外，安装会拒绝；应先将需要安装的目录放回目标内，再重试。
+
 ## 回滚
 
-正式 apply 会在目标项目 `.agent-state/runs/apply-starter-pack-*/backup-manifest.json` 写入回滚清单：
+正式 apply 会在目标项目 `.agent-state/runs/apply-starter-pack_*/backup-manifest.json` 写入回滚清单。可以先预览，移除 `--dry-run` 后执行真实回滚：
 
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
-  --rollback /path/to/your-repo/.agent-state/runs/apply-starter-pack-YYYYMMDD-HHMMSS/backup-manifest.json
+  --rollback /path/to/your-repo/.agent-state/runs/apply-starter-pack_YYYYMMDDTHHMMSSZ/backup-manifest.json \
+  --dry-run
 ```
 
 目标文件在 apply 后又被修改时，rollback 默认跳过；确认仍要恢复本次 apply 管理的文件时才加 `--force`。涉及全局 Codex Home 的 apply，回滚时必须再次传入同一个 `--global-dir`。
+
+预览也检查路径、备份和修改冲突；遇到冲突会返回非零，但不会恢复、删除文件或创建目标目录。
 
 ## 首次 bootstrap
 
@@ -357,6 +364,8 @@ bash starter-pack/scripts/verify-starter-pack-contract.sh
 # base/full/root-state 组合自检
 bash starter-pack/scripts/verify-workflow-self-check.sh --all
 ```
+
+完整自检的历史证据检查需要完整 Git 历史；浅克隆先执行 `git fetch --unshallow`。Linux CI 的 checkout 已使用 `fetch-depth: 0`。安装器及 profile 的源码级回归由该 wrapper 调用，不复制为业务项目的日常测试依赖。
 
 真实业务项目是否把 smoke 接入 CI 由项目自行决定；starter 不自动改写业务 CI。
 

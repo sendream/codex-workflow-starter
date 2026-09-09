@@ -9,6 +9,7 @@ known external hook environment risks before or after starter-pack sync.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -27,7 +28,19 @@ PROJECT_KNOWLEDGE_REFERENCES = {
     ".agents/references/feature-index.md",
     ".agents/references/project-conventions.md",
     ".agents/references/requirements-index.md",
+    ".agents/references/tooling-map.md",
 }
+# Keep these paths aligned with the installer distribution policy; the CLI regression
+# installs the actual package and checks both omitted and genuinely missing files.
+ASSURANCE_PATHS = {
+    ".agents/scripts/" + name for name in (
+        "run-workflow-evals.sh", "workflow-value-report.py", "harness-benchmark-report.py",
+        "held-out-manifest-report.py", "live-eval-profile-report.py", "tool-surface-budget-report.py",
+        "agent-state-noise-report.py", "validate-dynamic-agent-campaign.py", "validate-harness-experiment.py",
+        "validate-workflow-evolution.py", "skill-curator-report.py", "validate-skill-curator-report.py",
+    )
+} | {".agents/evals/*", ".agents/templates/campaign-manifest.json",
+     ".agents/templates/campaign-metrics.json", ".agents/templates/multi-agent-campaign.md"}
 PROTECTED_PROJECT_LOCAL_FILES = {
     ".gitignore",
 }
@@ -199,7 +212,49 @@ def should_compare(rel_path: str) -> bool:
     return True
 
 
-def expected_files(starter_root: Path, profiles: list[str], errors: list[str]) -> dict[str, Path]:
+def install_contract(project_dir: Path, errors: list[str]) -> str:
+    marker = project_dir / ".agents/install-contract"
+    declared = None
+    try:
+        entries = [line.split("=", 1)[1].strip() for line in marker.read_text(encoding="utf-8").splitlines()
+                   if line.startswith("contract=")]
+        if len(entries) != 1 or entries[0] not in {"installed-base", "source-assurance"}:
+            errors.append("invalid install contract")
+        else:
+            declared = entries[0]
+    except FileNotFoundError:
+        entries = []
+    except OSError as exc:
+        errors.append(f"cannot read install contract: {exc}")
+        return "source-assurance"
+    # Older installations had no marker and included the entire assurance layer.
+    # An empty evals directory is not evidence that assurance was installed.
+    try:
+        found = False
+        def walk_error(exc: OSError) -> None:
+            raise exc
+        eval_root = project_dir / ".agents/evals"
+        for directory, dirs, names in (os.walk(eval_root, onerror=walk_error) if eval_root.is_dir() else ()):
+            parent = Path(directory)
+            if any((parent / name).is_symlink() for name in dirs) or any((parent / name).is_file() for name in names):
+                found = True
+                break
+    except OSError as exc:
+        errors.append(f"cannot inspect assurance files: {exc}")
+        return "source-assurance"
+    if declared == "installed-base" and found:
+        errors.append("install-contract=installed-base but leftover .agents/evals exists")
+    if declared is not None:
+        return declared
+    if found:
+        return "source-assurance"
+    if not marker.exists():
+        errors.append("missing install contract and assurance files; cannot infer installed-base")
+    return "source-assurance"
+
+
+def expected_files(starter_root: Path, profiles: list[str], errors: list[str],
+                   contract: str = "source-assurance") -> dict[str, Path]:
     layers = [starter_root / "project"]
     for profile in profiles:
         if profile == "base":
@@ -219,13 +274,16 @@ def expected_files(starter_root: Path, profiles: list[str], errors: list[str]) -
             if not path.is_file():
                 continue
             rel_path = path.relative_to(layer).as_posix()
+            if contract == "installed-base" and any(fnmatch.fnmatchcase(rel_path, pattern) for pattern in ASSURANCE_PATHS):
+                continue
             if should_compare(rel_path):
                 expected[rel_path] = path
     return expected
 
 
 def audit_sync_drift(project_dir: Path, starter_root: Path, profiles: list[str], errors: list[str]) -> dict[str, Any]:
-    expected = expected_files(starter_root, profiles, errors)
+    contract = install_contract(project_dir, errors)
+    expected = expected_files(starter_root, profiles, errors, contract)
     missing: list[str] = []
     changed: list[str] = []
     protected_changed: list[str] = []
@@ -251,6 +309,7 @@ def audit_sync_drift(project_dir: Path, starter_root: Path, profiles: list[str],
 
     return {
         "profiles": profiles,
+        "install_contract": contract,
         "expected_file_count": len(expected),
         "compared_file_count": compared,
         "missing_expected_files": missing,

@@ -1,0 +1,209 @@
+{
+  "environment": {
+    "os": "Linux",
+    "python": "3.11.6"
+  },
+  "method": {
+    "repetitions_per_case": 11,
+    "warmups_per_case": 1,
+    "timing": "CLI process wall time; paired order alternates; not agent task latency",
+    "tokens": "selector heuristic estimate; not provider usage",
+    "model_calls": 0,
+    "profile_install_samples": 1
+  },
+  "selectors": {
+    "readme-review": {
+      "before": {
+        "median_ms": 73.363,
+        "samples_ms": [
+          75.316,
+          70.505,
+          72.924,
+          72.511,
+          73.363,
+          73.914,
+          75.04,
+          73.314,
+          80.728,
+          73.949,
+          72.447
+        ],
+        "gate_ids": [
+          "G00_REVIEW_AUTH",
+          "G19_CODE_REVIEW",
+          "G16_ROLE_REVIEWER"
+        ],
+        "confirmation_count": 1,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 10382
+      },
+      "after": {
+        "median_ms": 72.82,
+        "samples_ms": [
+          71.427,
+          69.752,
+          71.236,
+          72.82,
+          74.092,
+          83.932,
+          76.066,
+          72.141,
+          103.603,
+          74.313,
+          72.681
+        ],
+        "gate_ids": [
+          "G00_REVIEW_AUTH",
+          "G19_CODE_REVIEW"
+        ],
+        "confirmation_count": 0,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 10382
+      }
+    },
+    "explicit-reviewer": {
+      "before": {
+        "median_ms": 76.217,
+        "samples_ms": [
+          75.403,
+          74.645,
+          74.452,
+          76.591,
+          79.369,
+          76.996,
+          82.382,
+          77.685,
+          76.217,
+          75.259,
+          73.788
+        ],
+        "gate_ids": [
+          "G00_REVIEW_AUTH",
+          "G19_CODE_REVIEW",
+          "G16_ROLE_REVIEWER"
+        ],
+        "confirmation_count": 1,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 10382
+      },
+      "after": {
+        "median_ms": 75.929,
+        "samples_ms": [
+          74.628,
+          76.043,
+          73.719,
+          72.796,
+          76.009,
+          80.152,
+          79.211,
+          80.702,
+          75.257,
+          75.929,
+          74.087
+        ],
+        "gate_ids": [
+          "G00_REVIEW_AUTH",
+          "G19_CODE_REVIEW",
+          "G16_ROLE_REVIEWER"
+        ],
+        "confirmation_count": 0,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 10382
+      }
+    },
+    "fast-doc-edit": {
+      "before": {
+        "median_ms": 73.124,
+        "samples_ms": [
+          77.111,
+          75.772,
+          78.054,
+          76.785,
+          76.585,
+          71.483,
+          72.542,
+          73.124,
+          72.453,
+          71.67,
+          72.425
+        ],
+        "gate_ids": [],
+        "confirmation_count": 0,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 1988
+      },
+      "after": {
+        "median_ms": 75.502,
+        "samples_ms": [
+          91.017,
+          73.181,
+          75.502,
+          73.337,
+          78.408,
+          74.724,
+          71.644,
+          76.724,
+          98.007,
+          84.245,
+          72.634
+        ],
+        "gate_ids": [],
+        "confirmation_count": 0,
+        "initial_token_estimate": 1988,
+        "forecast_token_estimate": 1988
+      }
+    }
+  },
+  "profiles": {
+    "base": {
+      "file_count": 116,
+      "bytes": 1221436,
+      "hook_events": [],
+      "hook_handlers": 0,
+      "single_install_seconds": 9.982
+    },
+    "assist": {
+      "file_count": 126,
+      "bytes": 1295499,
+      "hook_events": [
+        "PreToolUse",
+        "SessionStart"
+      ],
+      "hook_handlers": 2,
+      "single_install_seconds": 10.424
+    },
+    "full": {
+      "file_count": 126,
+      "bytes": 1297010,
+      "hook_events": [
+        "PostToolUse",
+        "PreToolUse",
+        "SessionStart",
+        "Stop",
+        "UserPromptSubmit"
+      ],
+      "hook_handlers": 7,
+      "single_install_seconds": 9.168
+    },
+    "source-assurance": {
+      "file_count": 201,
+      "bytes": 2809513,
+      "hook_events": [],
+      "hook_handlers": 0,
+      "single_install_seconds": 14.099
+    }
+  },
+  "baseline_commit": "070c71b98c01912b5dbfbf03d7f020ec1b010a06",
+  "candidate_branch": "codex/workflow-audit-repairs-20260909",
+  "candidate_code_sha256": {
+    "docs/research/measure-workflow-audit.py": "a32ef394180a12845ff67b14e90362d32c07700fdba1bb4ee251d549f551f766",
+    "starter-pack/profiles/document-ingestion/project/.agents/scripts/verify-document-ingestion-smoke.sh": "478a4d36c3a4d549debaa12a5c3f5cb5cae018884ef3fe6a64bc7beddc1220f6",
+    "starter-pack/profiles/windows-browser-regression/project/.agents/scripts/verify-windows-browser-regression-smoke.sh": "2f329d41d47aea0b7131e4f2f28dfc44a4f34fb4047102e74723f060904dc4ad",
+    "starter-pack/project/.agents/scripts/context-select.py": "12811dc5487e105d0290bfe08720fe25ac2fb0930e36dfec77805293831270e9",
+    "starter-pack/project/.agents/scripts/verify-hooks-runtime.sh": "af87986a997d18bc34f5ad253dc1a583f4b8ef1f4a692166d95c55c580c24f4e",
+    "starter-pack/scripts/apply-starter-pack.sh": "608aaa531736290285ea7b0ea8d7754232194cf024b4ca25017078b055d2b75d",
+    "starter-pack/scripts/verify-workflow-self-check.sh": "2ae1c3fd6b4812da4c986584e45ce236a9ba395486207c41c91baaec9d773ff7",
+    "starter-pack/scripts/workflow-sync-audit.py": "6de33eb85ac48b2987a1e2ed7bc6fb201419265c81dc398ea52a7beb20031293",
+    "starter-pack/tests/test_workflow_audit_repairs.py": "2f1ead5972007e6291887b11d0c99b12c2d20cabd23fafd64106585804ce8268"
+  }
+}

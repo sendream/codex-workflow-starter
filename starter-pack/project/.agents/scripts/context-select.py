@@ -424,7 +424,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     root = Path(args.root).resolve()
     prompt = args.prompt or ""
     task_class = infer_task_class(prompt, args.task_class)
-    use_active_task = bool(args.use_active_task or task_class != "fast")
+    use_active_task = bool(args.use_active_task or task_class not in {"fast", "review"})
     snapshot = load_current_task_snapshot(root) if use_active_task else None
     risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
         root,
@@ -494,7 +494,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if impact_scope in {"cross-package", "external-system"}:
         add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
 
-    explicit_reviewer = review_like or contains_any(
+    explicit_reviewer = contains_any(
         prompt,
         (
             "role reviewer",

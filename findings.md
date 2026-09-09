@@ -191,3 +191,12 @@
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
 | Stage-D e4 Screen shadow contract | defer | updates | deferred | reviewed e4 design and implementation plan | independent-plan-review | after separately authorized implementation evidence | `progress.md` Final Evidence Ledger | plan findings are not stable starter/global knowledge；owner: main Codex |
+
+## 日常 Starter 审查修复（2026-09-09）
+
+已复核全局审查 S1–S5 和普通 review 误路由，定位安装器、审计和 Hooks 诊断合同。PR #2 仍未合并，按本次 [修复计划](docs/plans/2026-09-09-workflow-audit-repairs.md) 定向修复，避免引入无关默认配置变更。
+
+
+### 本次维护的确认结论
+
+回归证实原问题来自 dry-run 分支、项目知识分类、安装合同、解析路径与 TOML 类型判断不一致。复核发现的备份子目录链接和 Windows Git 路径问题已补齐；source-only 回归由源仓自检负责。论文结果支持按任务取用必要指导，不能由更多规则或 agent 推导更高正确率；详见本次研究报告。

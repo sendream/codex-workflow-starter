@@ -330,3 +330,12 @@
 - Historical archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`，base=`4cdefb9`，
   historical-only/non-current/non-authorizing。
 - Next transition：canonical review record commit后本地STOP；下一期先取得单独push/外部授权。
+
+## 日常 Starter 修复进度（2026-09-09）
+
+已从 070c71b 创建独立修复分支与工作目录。进入 CLI 复现与回归阶段；范围是日常工作流，接着比较最新论文的效果、速度、成本和易用性。详见 [修复计划](docs/plans/2026-09-09-workflow-audit-repairs.md)。
+
+
+### 维护任务验证进展
+
+S1–S5、普通审查路由和 profile 合同修复完成；独立 Standards/Spec 复核均无未关闭问题。Windows 针对性与 linked-worktree 回归通过，Linux 169 项既有合同、11 项新增回归、正负向 eval、full/root-state 分层检查通过。七篇论文研究及配对 CLI 测量已完成；记录见 docs/research/2026-09-09-workflow-audit-validation.md。

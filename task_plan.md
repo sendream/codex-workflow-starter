@@ -282,3 +282,7 @@
 - Historical root-state archive：`docs/archive/2026-08-09-stage-d-e3-e4-root-state-history.md`
 - Archive base：`4cdefb915d263e2d072b6a87d653253da8c167d4`；historical-only/non-authorizing
 - GHB R1–R6 and F1–F109 are retained byte-for-byte in the archive payload and base Git blobs.
+
+## 日常 Starter 维护（2026-09-09）
+
+本次用户授权的日常工作流修复与论文对比由 [修复计划](docs/plans/2026-09-09-workflow-audit-repairs.md) 管理。独立分支 `codex/workflow-audit-repairs-20260909`；Stage D 仍 deferred，本次不恢复 Screen40。

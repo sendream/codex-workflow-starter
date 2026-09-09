@@ -6,7 +6,7 @@ usage() {
   cat <<'EOF'
 Usage:
   apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-preset <full|assist>] [--hook-root-strategy <name>] [--include-assurance] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
-  apply-starter-pack.sh --rollback <backup-manifest.json> [--force]
+  apply-starter-pack.sh --rollback <backup-manifest.json> [--dry-run] [--force]
 
 Options:
   --project-dir <path>   目标项目根目录。必填。
@@ -15,7 +15,7 @@ Options:
   --merge-hooks          可选。按 workflow.manifest.yaml 渲染并 merge full profile hooks。
   --hook-preset          可选。`full`（默认）或轻量 `assist`；两者都复用 full overlay 脚本，不创建第三套 overlay。
   --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
-  --dry-run              只输出将要复制或跳过的文件，不实际写入。
+  --dry-run              只预览安装或回滚，不实际写入；仍检查路径边界和回滚冲突。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
@@ -149,7 +149,7 @@ rollback_from_manifest() {
     exit 1
   fi
 
-  python3 - "$manifest" "$force" "$GLOBAL_DIR" <<'PY'
+  python3 - "$manifest" "$force" "$GLOBAL_DIR" "$DRY_RUN" <<'PY'
 import hashlib
 import json
 import shutil
@@ -161,6 +161,7 @@ from typing import Optional
 manifest = Path(sys.argv[1]).resolve()
 force = sys.argv[2] == "1"
 rollback_global_dir = sys.argv[3]
+dry_run = sys.argv[4] == "1"
 payload = json.loads(manifest.read_text(encoding="utf-8"))
 parts = list(manifest.parts)
 try:
@@ -251,9 +252,10 @@ for item in reversed(payload.get("files", [])):
         continue
     if item.get("action") == "created":
         if target.exists():
-            target.unlink()
+            if not dry_run:
+                target.unlink()
             removed += 1
-            print(f"removed {target}")
+            print(f"{'would remove' if dry_run else 'removed'} {target}")
         continue
     backup = item.get("backup_path") or ""
     backup_path = (project / backup).resolve() if backup and not Path(backup).is_absolute() else Path(backup)
@@ -265,12 +267,13 @@ for item in reversed(payload.get("files", [])):
         print(f"skip   {target} (missing backup {backup_path})", file=sys.stderr)
         blocked += 1
         continue
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(backup_path, target)
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(backup_path, target)
     restored += 1
-    print(f"restored {target}")
+    print(f"{'would restore' if dry_run else 'restored'} {target}")
 
-print(f"Rollback summary: restored={restored} removed={removed} skipped={skipped} blocked={blocked}")
+print(f"Rollback summary: restored={restored} removed={removed} skipped={skipped} blocked={blocked} dry_run={int(dry_run)}")
 sys.exit(1 if skipped or blocked else 0)
 PY
 }
@@ -321,7 +324,8 @@ is_project_knowledge_reference() {
     .agents/references/common-pitfalls.md|\
     .agents/references/feature-index.md|\
     .agents/references/project-conventions.md|\
-    .agents/references/requirements-index.md)
+    .agents/references/requirements-index.md|\
+    .agents/references/tooling-map.md)
       return 0
       ;;
   esac
@@ -643,7 +647,7 @@ ensure_local_workflow_exclude() {
 
   exclude_path="$(git -C "$root" rev-parse --git-path info/exclude)"
   case "$exclude_path" in
-    /*) ;;
+    /*|[A-Za-z]:/*) ;;
     *) exclude_path="$root/$exclude_path" ;;
   esac
 
@@ -798,6 +802,59 @@ if [[ "$HOOK_PRESET" != "full" && "$MERGE_HOOKS" -ne 1 ]]; then
   echo "--hook-preset requires --merge-hooks; legacy profile copy only supports the full hook set" >&2
   exit 1
 fi
+
+# Resolve every possible destination before the first project/global write.
+# In particular, .agents/.agent-state junctions must not redirect installation
+# outside the explicit roots and leave an installation that cannot be rolled back.
+python3 - "$PROJECT_DIR" "$GLOBAL_DIR" "$PACK_DIR" "$APPLY_STARTED_AT" "$INCLUDE_ASSURANCE" ${PROFILE_NAMES[@]+"${PROFILE_NAMES[@]}"} <<'PY'
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+project = Path(sys.argv[1]).resolve()
+global_root = Path(sys.argv[2]).resolve() if sys.argv[2] else None
+pack = Path(sys.argv[3])
+
+def require_inside(target, root):
+    try:
+        resolved = target.resolve()
+        resolved.relative_to(root)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(f"apply target outside allowed root: {target} (root={root})") from exc
+
+layers = [pack / "project"] + [pack / "profiles" / name / "project" for name in sys.argv[6:] if name]
+for layer in layers:
+    for source in layer.rglob("*"):
+        relative = source.relative_to(layer)
+        # Existing optional eval links are read as leftover assurance, never
+        # written by a default apply. The explicit assurance install checks them.
+        if sys.argv[5] != "1" and relative.parts[:2] == (".agents", "evals"):
+            continue
+        require_inside(project / relative, project)
+for relative in (".agent-state/runs", ".agents/install-contract", ".codex/hooks.json"):
+    require_inside(project / relative, project)
+backup_root = project / ".agent-state/runs" / ("apply-starter-pack_" + sys.argv[4])
+for target in (backup_root / "backups", backup_root / "backup-manifest.json"):
+    require_inside(target, project)
+for target in backup_root.rglob("*"):
+    require_inside(target, project)
+if global_root is not None:
+    for source in (pack / "global").rglob("*"):
+        require_inside(global_root / source.relative_to(pack / "global"), global_root)
+if shutil.which("git"):
+    def git_path(option):
+        result = subprocess.run(["git", "-C", str(project), "rev-parse", *option],
+                                capture_output=True, text=True, check=False)
+        if result.returncode or not result.stdout.strip():
+            return None
+        path = Path(result.stdout.strip())
+        return path if path.is_absolute() else project / path
+    common = git_path(["--git-common-dir"])
+    exclude = git_path(["--git-path", "info/exclude"])
+    if common is not None and exclude is not None:
+        require_inside(exclude, common.resolve())
+PY
 
 prepare_full_hooks
 
