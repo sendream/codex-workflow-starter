@@ -51,3 +51,16 @@ Windows + Git Bash + Python 3.14；现有默认 python 是 2.7，测试使用独
 - 最终结果与测试边界见 [验证与测量记录](../research/2026-09-09-workflow-audit-validation.md)；日常方案建议见 [论文对比](../research/2026-09-09-coding-workflow-paper-comparison.md)。
 - HTTPS Git 推送持续被连接重置，改用 GitHub Git database API 上传相同 Git 对象；逐一核验 blob、tree、commit 与分支哈希。修复分支与 jins 均已建立远程跟踪，main 未变。
 - GitHub [修复提交的 CI run](https://github.com/sendream/codex-workflow-starter/actions/runs/34318555620) 因账户付款或 spending limit 限制未启动任何步骤；这是远端验证限制，不能记为 CI PASS，也没有修改账户账单设置。
+
+## 追加：正反例效果校验
+
+用户要求用正反例检查效果，若有改善则交付报告。固定比较原版 `070c71b` 与已发布修复版 `3d2b79d`；只运行真实安装器、审计和分流 CLI。
+
+- [complete] 正例：原版误报 85 项缺失并退出 1；修复版缺失和错误为 0，退出 0。普通审查保留 G00/G19，去掉额外 G16 与无关状态确认。
+- [complete] 反例：移除 context-select.py 后，两版都退出 1；原版报告 86 项，修复版只报告实际缺失的 1 项。显式 role reviewer 两版均保留 G16。
+- [complete] 每种状态三次结果一致；恢复后修复版退出 0；26 次观测均未改变文件，stdout 哈希和退出码已回查。临时目录已清理。
+- [complete] 报告、复跑脚本与原始结果已生成；脚本语法、源码 Markdown 链接、根状态自检与 whitespace 检查通过，作为本次校验记录交付。
+
+预先约定：候选版须满足完整安装通过、缺失文件拒绝、恢复通过、只读性和显式审查保留，才能判定本组功能更好。重复不扩大独立任务样本量；CLI 时间、Gate 数均不代表模型任务质量、用量或人工操作实测。
+
+实际保留项：两版都有源码根登记的结构索引占位元数据提示；修复版完整/恢复状态为 warn、退出 0，并非零警告 pass。详见[正反例报告](../research/2026-09-09-workflow-positive-negative-report.md)。

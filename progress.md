@@ -341,3 +341,7 @@
 S1–S5、普通审查路由和 profile 合同修复完成；独立 Standards/Spec 复核均无未关闭问题。Windows 针对性与 linked-worktree 回归通过，Linux 169 项既有合同、11 项新增回归、正负向 eval、full/root-state 分层检查通过。七篇论文研究及配对 CLI 测量已完成；记录见 docs/research/2026-09-09-workflow-audit-validation.md。
 
 修复提交 `d8c716d` 已发布到 `codex/workflow-audit-repairs-20260909`，原 `jins` 也已发布；GitHub API 回读确认提交与本地一致。远程 CI 因账户付款或 spending limit 限制未启动，详细 run 链接和验证边界见上述验证记录。
+
+用户追加要求正反例效果校验。已冻结原版 070c71b 与候选 3d2b79d，预先记录通过标准；在独立临时目录运行完整安装、单文件缺失和恢复，再验证普通/显式角色审查。
+
+追加校验执行完成：两个版本各一次全新安装，各状态三次交替重复，恢复后再次审计；26 次观测的只读性和原始输出均已核验。正反例及分流满足候选验收，报告保留共同的源码根登记 warn；无额外模型基准调用。脚本语法、Markdown 链接、根状态自检与 whitespace 检查通过；报告、复跑脚本及结果随本次校验记录交付。
