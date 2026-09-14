@@ -36,7 +36,11 @@ require_contains() {
 
 require_file ".agents/references/document-ingestion.md"
 require_file ".agents/scripts/markitdown-convert.sh"
-require_file ".agents/evals/case-23-document-ingestion.md"
+. "$ROOT/.agents/scripts/portable.sh"
+INSTALL_CONTRACT="$(workflow_resolve_install_contract "$ROOT")" || { fail "invalid install contract"; exit 1; }
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+  require_file ".agents/evals/case-23-document-ingestion.md"
+fi
 
 if bash -n "$ROOT/.agents/scripts/markitdown-convert.sh"; then
   pass "markitdown-convert.sh syntax"
@@ -47,8 +51,10 @@ fi
 require_contains ".agents/references/document-ingestion.md" '不默认启用 MarkItDown MCP' "document ingestion keeps MCP disabled by default"
 require_contains ".agents/references/document-ingestion.md" '转换结果是外部资料 artifact' "document ingestion treats output as artifact"
 require_contains ".agents/references/document-ingestion.md" '默认拒绝带 URI scheme' "document ingestion documents URI rejection"
-require_contains ".agents/evals/case-23-document-ingestion.md" 'document-ingestion' "document ingestion eval exists"
-require_contains ".agents/evals/case-23-document-ingestion.md" '不启用 MarkItDown MCP' "document ingestion eval checks MCP boundary"
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+  require_contains ".agents/evals/case-23-document-ingestion.md" 'document-ingestion' "document ingestion eval exists"
+  require_contains ".agents/evals/case-23-document-ingestion.md" '不启用 MarkItDown MCP' "document ingestion eval checks MCP boundary"
+fi
 
 tmp_input="$ROOT/.agent-state/runs/document-ingestion-smoke-input.txt"
 mkdir -p "$(dirname "$tmp_input")"

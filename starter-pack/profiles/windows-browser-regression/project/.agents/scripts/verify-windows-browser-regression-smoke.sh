@@ -47,7 +47,11 @@ require_not_contains() {
 }
 
 require_file ".agents/references/browser-regression.md"
-require_file ".agents/evals/case-10-windows-browser-regression.md"
+. "$ROOT/.agents/scripts/portable.sh"
+INSTALL_CONTRACT="$(workflow_resolve_install_contract "$ROOT")" || { fail "invalid install contract"; exit 1; }
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+  require_file ".agents/evals/case-10-windows-browser-regression.md"
+fi
 require_file ".agents/scripts/windows-chrome-start.sh"
 require_file ".agents/scripts/windows-chrome-stop.sh"
 require_file ".agents/scripts/windows-chrome-cdp-check.sh"
@@ -114,8 +118,12 @@ require_contains ".agents/references/browser-regression.md" '单独 regression r
 require_contains ".agents/templates/browser-regression-gitignore.md" '\.playwright-mcp/' "browser regression gitignore snippet ignores Playwright MCP artifacts"
 require_contains ".agents/templates/browser-regression-gitignore.md" 'playwright-report/' "browser regression gitignore snippet ignores Playwright reports"
 require_contains ".agents/templates/browser-regression-gitignore.md" 'test-results/' "browser regression gitignore snippet ignores Playwright test results"
-require_contains ".agents/evals/case-10-windows-browser-regression.md" '^## Expected behavior$' "browser regression eval has expected behavior"
-require_contains ".agents/evals/case-10-windows-browser-regression.md" '^## Pass criteria$' "browser regression eval has pass criteria"
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+  require_contains ".agents/evals/case-10-windows-browser-regression.md" '^## Expected behavior$' "browser regression eval has expected behavior"
+fi
+if [[ "$INSTALL_CONTRACT" == "source-assurance" ]]; then
+  require_contains ".agents/evals/case-10-windows-browser-regression.md" '^## Pass criteria$' "browser regression eval has pass criteria"
+fi
 
 if [[ "$FAILURES" -gt 0 ]]; then
   printf '\nWindows browser regression smoke failed: %d failure(s)\n' "$FAILURES" >&2

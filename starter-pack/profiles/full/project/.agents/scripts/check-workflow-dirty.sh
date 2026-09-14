@@ -77,6 +77,8 @@ assets = (
     root / ".codex/hooks.json",
     root / ".agents/references/project-conventions.md",
     root / ".agents/scripts/hook-dispatch.sh",
+    root / ".agents/scripts/run-hook-optional.py",
+    root / ".agents/workflow.manifest.yaml",
     root / ".agents/scripts/check-workflow-dirty.sh",
     root / ".agents/scripts/verify-workflow-smoke-fast.sh",
     root / ".agents/scripts/verify-workflow-smoke.sh",
@@ -208,7 +210,27 @@ read_stored_fingerprint() {
     *[!0-9]*|'') return 1 ;;
   esac
   STORED_FINGERPRINT="$stored_fingerprint"
+  STORED_LEGACY_DIRTY=$(awk -F= '$1 == "consumed_legacy_dirty" {print $2; exit}' "$FINGERPRINT_FILE" 2>/dev/null || true)
   return 0
+}
+
+legacy_dirty_identity() {
+  python3 - "$ROOT" "$LEGACY_DIRTY_FLAG" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+root, path = (Path(value).resolve() for value in sys.argv[1:])
+if not path.is_relative_to(root):
+    raise SystemExit("legacy dirty flag escapes project root")
+if not path.exists():
+    print("none")
+else:
+    original = Path(sys.argv[2])
+    if original.is_symlink() or path.stat().st_size > 65536:
+        raise SystemExit("legacy dirty flag identity is not safely bounded")
+    identity = str(path.stat().st_mtime_ns).encode() + b"\0" + path.read_bytes()
+    print(hashlib.sha256(identity).hexdigest())
+PY
 }
 
 record_clean_fingerprint() {
@@ -220,6 +242,7 @@ record_clean_fingerprint() {
     printf 'asset_count=%s\n' "$ASSET_COUNT"
     printf 'latest_mtime_ns=%s\n' "$LATEST_MTIME_NS"
     printf 'recorded_at=%s\n' "$(workflow_utc_now)"
+    printf 'consumed_legacy_dirty=%s\n' "$CLEAN_LEGACY_DIRTY"
   } > "$tmp"
   mv "$tmp" "$FINGERPRINT_FILE"
 }
@@ -227,6 +250,10 @@ record_clean_fingerprint() {
 if [ "$MODE" = "--record-clean" ]; then
   if ! collect_fingerprint || [ "$ASSET_COUNT" -eq 0 ]; then
     printf '%s\n' "workflow fingerprint could not be recorded; workflow assets require refresh" >&2
+    exit 1
+  fi
+  if ! CLEAN_LEGACY_DIRTY=$(legacy_dirty_identity); then
+    printf '%s\n' 'legacy dirty identity unavailable; clean was not recorded' >&2
     exit 1
   fi
   record_clean_fingerprint
@@ -238,20 +265,9 @@ fi
 dirty=0
 reason=""
 
-if [ -f "$DIRTY_FLAG" ] || [ -f "$LEGACY_DIRTY_FLAG" ]; then
-  if ! selected_dirty_flag=$(lookup_state_path "$DIRTY_FLAG" "$LEGACY_DIRTY_FLAG"); then
-    dirty=1
-    reason="state compatibility adapter unavailable for workflow dirty flag; refresh required"
-  elif [ "$selected_dirty_flag" = "$DIRTY_FLAG" ]; then
-    dirty=1
-    reason="current workflow dirty flag exists"
-  elif [ "$selected_dirty_flag" = "$LEGACY_DIRTY_FLAG" ]; then
-    dirty=1
-    reason="legacy workflow dirty flag exists; migration fallback active"
-  else
-    dirty=1
-    reason="state compatibility adapter returned an unexpected workflow dirty flag path"
-  fi
+if [ -f "$DIRTY_FLAG" ]; then
+  dirty=1
+  reason="current workflow dirty flag exists"
 elif ! collect_fingerprint; then
   dirty=1
   reason="bounded workflow asset fingerprint could not be read; refresh required"
@@ -265,9 +281,15 @@ elif [ -f "$FINGERPRINT_FILE" ]; then
   elif [ "$STORED_FINGERPRINT" != "$FINGERPRINT" ]; then
     dirty=1
     reason="bounded workflow assets changed since the recorded fingerprint"
+  elif [ -f "$LEGACY_DIRTY_FLAG" ] && { ! current_legacy_dirty=$(legacy_dirty_identity) || [ "$current_legacy_dirty" != "$STORED_LEGACY_DIRTY" ]; }; then
+    dirty=1
+    reason="legacy workflow dirty flag exists; not consumed by this successful workflow fingerprint"
   else
     reason="bounded workflow asset fingerprint is current"
   fi
+elif [ -f "$LEGACY_DIRTY_FLAG" ]; then
+  dirty=1
+  reason="legacy workflow dirty flag exists; migration fallback active"
 elif [ -f "$LAST_FILE" ] || [ -f "$LEGACY_LAST_FILE" ]; then
   if ! marker=$(lookup_state_path "$LAST_FILE" "$LEGACY_LAST_FILE"); then
     dirty=1

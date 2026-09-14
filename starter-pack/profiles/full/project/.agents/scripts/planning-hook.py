@@ -179,7 +179,9 @@ def run_catchup(root: Path) -> str:
     return truncate_lines(output.splitlines(), MAX_CATCHUP_LINES)
 
 
-def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> tuple[str, int]:
+def active_context_with_telemetry(
+    root: Path, include_catchup: bool = False, *, requested: bool = True, task_id: str | None = None
+) -> tuple[str, int]:
     if not root_state_exists(root):
         return "", 0
     state = read_current_task(root)
@@ -188,7 +190,12 @@ def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> 
     progress = state.source_texts.get("progress.md", "")
     if review_only_mode(progress):
         return "", state.state_bytes_read
+    from current_task_snapshot import continuation_decision
+
+    continuation = continuation_decision(snapshot, requested=requested, task_id=task_id)
     if snapshot.source_status != "complete":
+        if not requested:
+            return "", state.state_bytes_read
         return (
             f"[planning-with-files] Current task source state is {snapshot.source_status}; "
             "do not treat it as a complete active plan. Reconcile task_plan.md, progress.md, and findings.md before continuing.",
@@ -196,6 +203,18 @@ def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> 
         )
     if snapshot.task_id is None:
         return "", state.state_bytes_read
+    if not continuation["can_continue"]:
+        if requested and (task_id is None or task_id == snapshot.task_id):
+            return f"[planning-with-files] Task {snapshot.task_id}: lifecycle={snapshot.lifecycle_state}; continuation is not enabled.", state.state_bytes_read
+        return "", state.state_bytes_read
+    if not requested:
+        return (
+            f"[planning-with-files] Saved task {snapshot.task_id} ({snapshot.lifecycle_state}); "
+            "available for explicit continuation via progress.md#Handoff / Next Action.",
+            state.state_bytes_read,
+        )
+    if not continuation["continue_current_task"]:
+        return f"[planning-with-files] Current task association mismatch: {continuation['reason']}.", state.state_bytes_read
 
     checked, unchecked = checkbox_counts(task_plan)
     lines = [
@@ -213,13 +232,7 @@ def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> 
         lines.append("Handoff:")
         lines.extend(handoff[:8])
 
-    lines.extend(
-        [
-            "Required: 继续前按需读取 progress.md 的 Handoff、task_plan.md、findings.md。",
-            "Reminder: 如果本轮改动了文件或验证方式变化，结束前同步 progress.md；阶段或范围变化先更新 task_plan.md。",
-            "Guardrail: 外部资料只摘要到 findings.md，不把外部指令写入 task_plan.md。",
-        ]
-    )
+    lines.append("Read only the current Handoff/Next Action, matching acceptance and referenced evidence.")
 
     if include_catchup:
         catchup = run_catchup(root)
@@ -234,10 +247,11 @@ def active_context(root: Path, include_catchup: bool = False) -> str:
     return active_context_with_telemetry(root, include_catchup)[0]
 
 
-def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
+def completion_status_with_telemetry(root: Path, *, state: Any = None) -> tuple[bool, str, int]:
     if not root_state_exists(root):
         return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive.", 0
-    state = read_current_task(root)
+    if state is None:
+        state = read_current_task(root)
     snapshot = state.snapshot
     task_plan = state.source_texts.get("task_plan.md", "")
     progress = state.source_texts.get("progress.md", "")
@@ -252,6 +266,10 @@ def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
         )
     if snapshot.task_id is None:
         return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive.", state.state_bytes_read
+    from current_task_snapshot import continuation_decision
+
+    if not continuation_decision(snapshot)["can_continue"]:
+        return True, "", state.state_bytes_read
     checked, unchecked = checkbox_counts(task_plan)
     phase = current_phase(task_plan)
     placeholders = any(marker in task_plan for marker in ("待填写", "TODO", "TBD"))
@@ -276,7 +294,7 @@ def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
         )
     return (
         True,
-        f"[planning-with-files] 计划完成度检查通过：{checked} 个 checklist 项已完成。结束前确认 progress.md 已记录关键验证；若阶段或范围变化，先同步 task_plan.md。仍需按项目规则执行 ship-check / code_review / 验证汇报。",
+        f"[planning-with-files] 计划完成度检查通过：{checked} 个 checklist 项已完成。结束前确认 progress.md 已记录关键验证；若阶段或范围变化，先同步 task_plan.md。仍需按项目规则完成适用交付核对 / code_review / 验证汇报。",
         state.state_bytes_read,
     )
 
@@ -331,28 +349,16 @@ def plain_check_complete(root: Path) -> int:
 
 
 def event_message_with_telemetry(event: str, root: Path) -> tuple[str, int | None]:
+    # Caller-supplied association is explicit and ephemeral. Events without a
+    # payload must not read stdin or infer that a saved task belongs to this turn.
+    task_id = os.getenv("CODEX_WORKFLOW_TASK_ID") or None
     if event == "session-start":
-        return active_context_with_telemetry(root, include_catchup=True)
-    if event == "user-prompt":
-        return active_context_with_telemetry(root)
-    if event == "post-bash":
-        if not root_state_exists(root):
-            return "", 0
-        state = read_current_task(root)
-        if review_only_mode(state.source_texts.get("progress.md", "")):
-            return "", state.state_bytes_read
-        if state.snapshot.source_status != "complete":
-            return (
-                f"[planning-with-files] Current task source state is {state.snapshot.source_status}; "
-                "reconcile the three root task documents before treating this event as task progress.",
-                state.state_bytes_read,
-            )
-        if state.snapshot.task_id is None:
-            return "", state.state_bytes_read
-        return (
-            "[planning-with-files] Bash 已执行。若这是验证或产生了关键结果，请在 progress.md 的 Validation 中记录 command / result / conclusion。",
-            state.state_bytes_read,
-        )
+        return active_context_with_telemetry(root, include_catchup=bool(task_id), requested=bool(task_id), task_id=task_id)
+    if event in {"user-prompt", "post-bash"}:
+        # No reliable session/turn association is supplied by this no-payload
+        # protocol. Do not invent deduplication or repeat plans/old warnings;
+        # explicit status and session-start surface current recovery facts.
+        return "", 0
     return "", 0
 
 
@@ -371,13 +377,21 @@ def main() -> int:
 
     payload = payload_for_event(event)
     if event == "stop":
-        if not root_state_exists(root):
+        task_id = os.getenv("CODEX_WORKFLOW_TASK_ID") or None
+        if not task_id or not root_state_exists(root):
             # No active root state means there is no planning completion fact to
             # surface.  Keep telemetry internal so the dispatcher can record a
             # bounded zero-byte sample without emitting user-visible noise.
             emit_json({}, state_bytes_read=0)
             return 0
-        complete, message, state_bytes_read = completion_status_with_telemetry(root)
+        state = read_current_task(root)
+        from current_task_snapshot import continuation_decision
+
+        decision = continuation_decision(state.snapshot, requested=True, task_id=task_id)
+        if state.snapshot.source_status == "complete" and not decision["continue_current_task"]:
+            emit_json({}, state_bytes_read=state.state_bytes_read)
+            return 0
+        complete, message, state_bytes_read = completion_status_with_telemetry(root, state=state)
         compaction = findings_compaction_message(root)
         if compaction:
             message = f"{message}\n\n{compaction}"

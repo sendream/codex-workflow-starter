@@ -45,3 +45,22 @@ auth.json
 *.tgz
 *.7z
 *.min.js
+
+# Cold source-assurance assets; explicitly target a path when maintaining them.
+# These discovery/packing hints are not access controls.
+**/.agents/evals/**
+**/.agents/scripts/agent-state-noise-report.py
+**/.agents/scripts/harness-benchmark-report.py
+**/.agents/scripts/held-out-manifest-report.py
+**/.agents/scripts/live-eval-profile-report.py
+**/.agents/scripts/run-workflow-evals.sh
+**/.agents/scripts/skill-curator-report.py
+**/.agents/scripts/tool-surface-budget-report.py
+**/.agents/scripts/validate-dynamic-agent-campaign.py
+**/.agents/scripts/validate-harness-experiment.py
+**/.agents/scripts/validate-skill-curator-report.py
+**/.agents/scripts/validate-workflow-evolution.py
+**/.agents/scripts/workflow-value-report.py
+**/.agents/templates/campaign-manifest.json
+**/.agents/templates/campaign-metrics.json
+**/.agents/templates/multi-agent-campaign.md

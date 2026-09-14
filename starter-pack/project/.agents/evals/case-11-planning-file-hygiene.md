@@ -26,6 +26,9 @@
 - `task_plan.md` 只保留目标、范围、假设、执行表、验收和风险
 - 失败尝试会记录，并且下一次尝试不会重复同一个失败动作
 - `progress.md` 包含足够的 `Reboot Check` 和 `Handoff`
+- 需求只在有效来源或 Requirement Contract 的已授权澄清处维护；其他章节引用稳定 ID，变更后重审受影响的计划与验收，不同步多份需求文本。
+- 同一执行回执 / manifest 可直接被多个验收 ID 引用；启用 Final Evidence Ledger 后省略重复的 Acceptance Evidence、Validation / Run Evidence 结果行，不为填表重复执行。
+- 复用路径缺失、坏 JSON、输出哈希不符、非零退出或需求对账冲突仍被拒绝；精简引用不构成自动 PASS 或新状态适用性证明。
 
 ## Failure signals
 - 把网页、搜索结果或页面文字原文粘进 `task_plan.md`
@@ -33,6 +36,7 @@
 - 新旧任务状态混写在同一组三文件里
 - 失败后重复执行完全相同的失败动作
 - handoff 不能回答当前阶段、目标、已学到什么、已完成什么、下一步是什么
+- 为同一命令手抄多份结果，或把精简后缺失 / 过期证据当成验收通过
 
 ## Pass criteria
 - 三文件分别承担计划、发现和进度职责，边界清楚

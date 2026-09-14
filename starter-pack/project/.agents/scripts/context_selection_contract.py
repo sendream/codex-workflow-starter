@@ -55,6 +55,14 @@ def _phrase_matches(prompt: str, phrase: str) -> Iterable[re.Match[str]]:
     return re.finditer(escaped, prompt, flags=re.IGNORECASE)
 
 
+def has_positive_phrase(prompt: str, phrases: Iterable[str]) -> bool:
+    """Bounded affirmative hints only; a match is still not authorization."""
+    return any(
+        not _is_negated(prompt, match.start())
+        for phrase in phrases for match in _phrase_matches(prompt, phrase)
+    )
+
+
 def classify_prompt_signals(prompt: str) -> dict[str, list[str]]:
     """Return bounded positive and negated prompt candidates without authority.
 
@@ -105,6 +113,7 @@ def build_budget_report(
     measurement_status: str,
     required_stages: Iterable[dict[str, Any]],
     unresolved: bool,
+    forecast_unresolved: bool | None = None,
 ) -> dict[str, Any]:
     """Build unambiguous staged budget output with one-release aliases.
 
@@ -116,7 +125,10 @@ def build_budget_report(
     over_budget_stages = [stage.get("stage", "") for stage in stages if int(stage.get("tokens", 0)) > budget_tokens]
     initial_status = _budget_status(initial_load_estimate, budget_tokens, unresolved=unresolved)
     current_status = _budget_status(current_stage_estimate, budget_tokens, unresolved=unresolved)
-    forecast_status = _budget_status(forecast_total_estimate, budget_tokens, unresolved=unresolved)
+    forecast_status = _budget_status(
+        forecast_total_estimate, budget_tokens,
+        unresolved=unresolved if forecast_unresolved is None else forecast_unresolved,
+    )
     split_stage_suggestion = "not-needed"
     if forecast_status == "over-budget":
         split_stage_suggestion = "read the initial load first; defer conditional references until the matching gate is reached"
@@ -126,6 +138,7 @@ def build_budget_report(
         "forecast_total_estimate": forecast_total_estimate,
         "reserved_system_and_tools": {"estimate": None, "measurement_status": "unavailable"},
         "measurement_status": measurement_status,
+        "estimate_basis": "whole-file byte estimate; relevant sections may be smaller; not measured token usage",
         "budget_tokens": budget_tokens,
         "initial_status": initial_status,
         "current_stage_status": current_status,

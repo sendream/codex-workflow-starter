@@ -9603,7 +9603,7 @@ def main() -> int:
         )
         failures += expect(
             "capture-run-command writes a run manifest for command evidence",
-            result.returncode == 0 and ".agent-state/runs/eval-capture/manifest.json" in result.stdout,
+            result.returncode == 0 and ".agent-state/runs/eval-capture/manifest.json" in result.stdout.replace("\\", "/"),
             result.stdout,
             result.stderr,
         )

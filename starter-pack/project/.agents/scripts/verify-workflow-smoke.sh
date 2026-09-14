@@ -372,10 +372,18 @@ require_file ".agents/references/terminology.md"
 require_file ".agents/tasks/README.md"
 require_file ".agents/runs/README.md"
 require_file ".agents/runs/.gitignore"
-require_file ".agents/skills/planning-with-files/SKILL.md"
-require_file ".agents/skills/requirements-to-plan/SKILL.md"
-require_file ".agents/skills/ship-check/SKILL.md"
-require_file ".agents/skills/project-context/SKILL.md"
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_file ".agents/skills/planning-with-files/SKILL.md"
+fi
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_file ".agents/skills/requirements-to-plan/SKILL.md"
+fi
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_file ".agents/skills/ship-check/SKILL.md"
+fi
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_file ".agents/skills/project-context/SKILL.md"
+fi
 require_file ".agents/templates/project-readme.md"
 require_file ".agents/templates/task_plan.core.md"
 require_file ".agents/templates/findings.core.md"
@@ -1063,10 +1071,14 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
-if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality --require-compatibility-skills >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
-  pass "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+skill_contract_args=(--root "$ROOT" --strict-quality)
+if workflow_compatibility_skills_required "$ROOT"; then
+  skill_contract_args+=(--require-compatibility-skills)
+fi
+if python3 "$ROOT/.agents/scripts/validate-local-skills.py" "${skill_contract_args[@]}" >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
+  pass "repo-local skills satisfy the installed or source compatibility contract"
 else
-  fail "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+  fail "repo-local skills satisfy the installed or source compatibility contract"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py" "$ROOT/.agents/scripts/sensitive_guard_policy.py"; then
@@ -1104,13 +1116,19 @@ fi
 # TMPDIR without a template, hiding the leak in the default temp dir).
 hooks_runtime_tmp="$SMOKE_TMP/hooks-runtime-home"
 mkdir -p "$hooks_runtime_tmp"
-cat > "$hooks_runtime_tmp/config.toml" <<EOF
-[features]
-codex_hooks = true
+# Serialize the path seen by the same Python runtime as the consumer. Git
+# Bash aliases such as /tmp are converted in argv, but not in heredoc text.
+python3 - "$ROOT" "$hooks_runtime_tmp/config.toml" <<'PY'
+import json
+import sys
+from pathlib import Path
 
-[projects."$ROOT"]
-trust_level = "trusted"
-EOF
+project_key = json.dumps(str(Path(sys.argv[1]).resolve()), ensure_ascii=False)
+Path(sys.argv[2]).write_text(
+    f'[features]\ncodex_hooks = true\n\n[projects.{project_key}]\ntrust_level = "trusted"\n',
+    encoding="utf-8",
+)
+PY
 
 if CODEX_HOME="$hooks_runtime_tmp" "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --format json "$ROOT" >$SMOKE_TMP/hooks-runtime-smoke.json; then
   if python3 - <<'PY' $SMOKE_TMP/hooks-runtime-smoke.json

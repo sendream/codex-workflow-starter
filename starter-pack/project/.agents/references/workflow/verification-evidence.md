@@ -15,8 +15,12 @@ State boundary: no task state, runner authority, or delivery approval.
 Evidence rule：
 - 输入 revision、命令、范围和环境均未变化时，重复运行已通过检查不产生新证据；迭代中选择与改动面匹配的最窄入口。项目声明的 merge / release baseline 仍须在最终候选 revision 上运行一次。
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
-- 工具运行的详细 stdout / stderr / JSON 优先写入 `.agent-state/runs/<run_id>/`；`progress.md` 只写摘要、结果和 artifact 路径。
+- 工具运行的详细 stdout / stderr / JSON 优先写入 `.agent-state/runs/<run_id>/`；已有回执 / manifest 是命令结果的维护来源，`progress.md` 通过路径引用，不再把同一命令、退出码和结果抄入 Validation、Run Evidence 与验收表。具体 owner 见 `routing-planning.md#Record Ownership`。
+- `Verification Matrix` 维护必需检查与 oracle 来源，evidence 字段可指向验收 owner；实际 PASS / FAILED 等裁决只维护在 `progress.md` 的验收章节。旧矩阵若显式保留执行状态，仍必须消除它与最终证据的冲突，不能忽略失败或放宽 validator。
+- 复用证据前核对对应代码与环境；发生相关变化或适用性未知时，不声称旧证据覆盖当前状态。项目规定的必需验证照常执行，不为记录精简增设测试缓存或自动减检策略。
 - `.agent-state/runs/<run_id>/manifest.json` 是 run 索引。`high` / `release`、artifact-bearing run、或被 Final Evidence Ledger 引用的当前 run 应有顶层 manifest；旧 run 缺 manifest 只做 legacy warning，除非显式按 current evidence 严格检查。
+- 命令声明校验会报告 recognized / checked / failed / skipped 数量；支持 `pass: 4 passed` 这样的 PASS 附加说明。有声明但格式无法识别、缺少或无法解析证据时不得 PASS；真正没有适用声明时返回 `skipped`，检查细节为 `not_applicable`。
+- 当前 manifest 的 stdout / stderr 命名哈希通过同一个 `validate_stream_artifacts` 核心检查文件及摘要一致性。合法旧格式的汇总型 sha256、summary-only stderr 或旧 durable artifact 保留兼容，并明确提示内容或执行未验证。PASS 只表示所列回执一致性检查通过，不证明命令来源、业务需求全部满足或整体工作流提效。
 - 每个验收项必须映射到至少一种 evidence method。
 - “已测试”“看起来正常”“肉眼看过”这类没有命令、artifact、截图、trace、API 响应或人工 QA 记录的表达不算 evidence。
 - `optional` 或明确 `not-needed` 的检查不需要长篇 waiver。
@@ -137,7 +141,7 @@ Reward-hacking checks are workflow-source repair inputs, not default delivery ga
 ## Evidence Reconciliation
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。
 
-- `Final Evidence Ledger` 放在 `progress.md`。
+- `Final Evidence Ledger` 放在 `progress.md`；它启用时替代同文件 Acceptance Evidence 的逐项状态维护，后者可省略或只留章节引用。Validation / Run Evidence 也不重复抄写已有 manifest 的结果；ledger 的 artifact 直接引用原回执，保留 acceptance / scenario / case class 与最终裁决。
 - `Requirement Reconciliation` 也放在 `progress.md`，只回答“实现和证据是否仍符合原始需求 / 非目标 / 负向约束 / 行为例子”。它不是第二套 ledger，不替代 `Final Evidence Ledger`。
 - `Requirement Reconciliation.alignment_status=mismatch` 表示实现或证据偏离需求，必须修复、重新确认或 waiver；`needs-human-check` 表示业务语义无法由自动测试判定，必须请求用户 / 领域确认或记录 waiver。二者都不能和同一 acceptance 的无条件 `PASS` 并存。
 - 每个验收项最终只能是：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。

@@ -358,7 +358,9 @@ def run_fact_domain_validators_once(
             continue
         result = run_validator(name, command, cwd)
         checks[name] = {
-            "status": result["status"],
+            # The runner's pass means an accepted invocation. Keep the fact
+            # domain's skipped/warn state instead of reporting executed PASS.
+            "status": result["json"]["status"] if result["status"] == "pass" else "fail",
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }

@@ -8,7 +8,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from run_manifest_contract import FAIL_STATUSES, PASS_STATUSES, execution_outcome, validate_workflow_attribution
+from run_manifest_contract import (
+    FAIL_STATUSES, PASS_STATUSES, execution_outcome, validate_stream_artifacts,
+    validate_workflow_attribution,
+)
 
 
 PLACEHOLDERS = {"", "待填写", "pending", "missing", "required", "unknown"}
@@ -305,8 +308,33 @@ def validate_manifest(
         if not path_under(candidate, run_dir):
             severity_append(errors, warnings, strict, f"{run_id}: {key} must stay under {run_dir.relative_to(root)} or be explicit external: {path_text}")
             continue
-        if require_existing_artifacts and not candidate.exists():
+        if (require_existing_artifacts or strict) and not candidate.is_file():
             severity_append(errors, warnings, strict, f"{run_id}: referenced artifact does not exist: {path_text}")
+
+    # Canonical capture receipts name each stream's digest. Normalize the two
+    # already-supported path forms, then use the existing artifact validator.
+    # Scalar legacy digests have no stream mapping; do not invent one or require
+    # a stderr file where the old contract explicitly permits a summary.
+    digests = payload.get("sha256")
+    streams: tuple[str, ...] = ()
+    stream_errors: list[str] = []
+    if isinstance(digests, dict):
+        streams = tuple(stream for stream in ("stdout", "stderr")
+                        if stream in digests or not is_placeholder(payload.get(f"{stream}_path")))
+        normalized = dict(payload)
+        for stream in streams:
+            path_text = artifact_path_text(payload.get(f"{stream}_path"))
+            if path_text:
+                candidate = resolve_artifact_path(root, run_dir, path_text)
+                try:
+                    normalized[f"{stream}_path"] = candidate.relative_to(run_dir).as_posix()
+                except ValueError:
+                    normalized[f"{stream}_path"] = path_text
+        stream_errors = validate_stream_artifacts(manifest_path, normalized, streams=streams)
+        for message in stream_errors:
+            severity_append(errors, warnings, strict, f"{run_id}: {message}")
+    if not streams:
+        warnings.append(f"{run_id}: legacy evidence has no per-stream hashes; stream contents are unverified")
 
     return {
         "manifest": str(manifest_path.relative_to(root)) if path_under(manifest_path, root) else str(manifest_path),
@@ -314,6 +342,8 @@ def validate_manifest(
         "status": "pass" if not errors else "fail",
         "errors": errors,
         "warnings": warnings,
+        "verified_streams": list(streams) if not errors and not stream_errors else [],
+        "verification_scope": "stream-consistency" if streams else "legacy-metadata-and-paths",
     }
 
 
@@ -347,17 +377,23 @@ def validate(
     require_existing_artifacts: bool,
 ) -> dict[str, Any]:
     targets: list[Path] = []
+    argument_errors: list[str] = []
     targets.extend(run_dir_from_arg(root, item) for item in run_args)
-    targets.extend((Path(item) if Path(item).is_absolute() else root / item).parent for item in manifest_args)
+    for item in manifest_args:
+        path = Path(item) if Path(item).is_absolute() else root / item
+        if path.name != "manifest.json" or not path.is_file():
+            argument_errors.append(f"{path}: expected an existing manifest.json file")
+        else:
+            targets.append(path.parent)
     if all_runs:
         targets.extend(run_dirs(root))
     targets = sorted(set(path.resolve() for path in targets))
     if not targets:
-        return {"status": "fail", "errors": ["no run target provided; use --run, --manifest, or --all-runs"], "warnings": [], "runs": []}
+        return {"status": "fail", "errors": argument_errors or ["no run target provided; use --run, --manifest, or --all-runs"], "warnings": [], "runs": []}
 
     explicit = bool(run_args or manifest_args)
     strict = strict_current or (explicit and not legacy_warn)
-    errors: list[str] = []
+    errors: list[str] = list(argument_errors)
     warnings: list[str] = []
     results: list[dict[str, Any]] = []
     for run_dir in targets:

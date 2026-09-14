@@ -5,7 +5,7 @@ Default loading: no; read only when the matching gate or task phase is active.
 State boundary: no task state, runner authority, or delivery approval.
 
 ## Defect Management
-缺陷管理是三文件内的轻量闭环，不是独立 tracker。
+缺陷管理沿用 `AGENTS.md` 的任务分流：fast path 在已有任务说明 / 证据中保留复现与回归，不为 bug 或未知根因单独创建三文件。下列三文件落点只适用于已启用三文件的复杂任务，不是独立 tracker。
 
 触发条件：
 - 修复 bug、回归、测试失败、生产问题或用户可复现异常。
@@ -13,9 +13,9 @@ State boundary: no task state, runner authority, or delivery approval.
 - 需要跨会话继续定位，或已有失败路径可能被下一会话重复尝试。
 
 记录位置：
-- `findings.md` 的 `Defect Records` 记录复现、期望/实际、环境、严重度、优先级、影响范围、根因、修复策略、回归证据和状态。
-- `task_plan.md` 的 `Defect Closure Criteria` 记录关闭条件。
-- `progress.md` 的 `Defect Status` 记录状态、owner、验证证据和是否允许交付。
+- `findings.md` 的 `Defect Records` 维护复现事实、环境、严重度、优先级、影响范围与根因分析；期望行为引用有效需求，命令结果与 closure evidence 引用既有回执 / progress，不复制状态或验证结果。
+- `task_plan.md` 的 `Defect Closure Criteria` 记录关闭条件或引用已有验收 ID，不重抄需求。
+- `progress.md` 的 `Defect Status` 唯一维护缺陷状态、owner 和是否允许交付；验证证据引用 Acceptance Evidence / Final Evidence Ledger 或原始回执。详细 owner 见 `routing-planning.md#Record Ownership`。
 
 规则：
 - 修复前必须先有复现证据：失败测试、失败命令、接口返回、浏览器步骤、截图/trace 或人工可复现记录。

@@ -143,7 +143,9 @@ run_behavior_evals() {
   cp "$ROOT/code_review.md" "$behavior_tmp/code_review.md"
   cp -a "$ROOT/.agents/references/workflow" "$behavior_tmp/.agents/references/workflow"
   cp "$ROOT/.agents/references/validator-map.md" "$behavior_tmp/.agents/references/validator-map.md"
-  cp "$ROOT/.agents/skills/ship-check/SKILL.md" "$behavior_tmp/.agents/skills/ship-check/SKILL.md"
+  if [ -f "$ROOT/.agents/skills/ship-check/SKILL.md" ]; then
+    cp "$ROOT/.agents/skills/ship-check/SKILL.md" "$behavior_tmp/.agents/skills/ship-check/SKILL.md"
+  fi
   cp "$ROOT/.agents/scripts/markdown_table.py" "$behavior_tmp/.agents/scripts/markdown_table.py"
   cp "$ROOT/.agents/scripts/markdown_document.py" "$behavior_tmp/.agents/scripts/markdown_document.py"
   cp "$ROOT/.agents/scripts/validator_result.py" "$behavior_tmp/.agents/scripts/validator_result.py"

@@ -79,6 +79,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -134,9 +135,24 @@ def wsl_to_windows(path: Path) -> list[str]:
 
 
 def project_path_candidates(path: Path) -> set[str]:
-    candidates = {str(path), str(path.resolve())}
+    candidates = {str(path), str(path.resolve()), path.as_posix(), path.resolve().as_posix()}
     candidates.update(wsl_to_windows(path))
     return candidates
+
+
+def normalize_project_key(value: str) -> str:
+    # Git Bash /c/... and native C:/... identify the same Windows project.
+    if os.name == "nt":
+        value = re.sub(r"^/([A-Za-z])/(?=.)", r"\1:/", value)
+    # A backslash is a valid native POSIX filename character. Only explicit
+    # Windows spellings (including wsl_to_windows mappings) may change it.
+    windows_path = bool(re.match(r"^[A-Za-z]:[/\\]", value) or value.startswith(("\\\\", "//?/")))
+    if windows_path:
+        value = value.replace("\\", "/")
+        if value.startswith("//?/"):
+            value = value[4:]
+        value = value.casefold()
+    return value.rstrip("/")
 
 
 def project_trust_status() -> str:
@@ -152,9 +168,9 @@ def project_trust_status() -> str:
     if not isinstance(projects, dict):
         return "unknown-no-projects"
 
-    candidates = project_path_candidates(root)
+    candidates = {normalize_project_key(value) for value in project_path_candidates(root)}
     for project_path, project_data in projects.items():
-        if project_path not in candidates:
+        if normalize_project_key(project_path) not in candidates:
             continue
         if isinstance(project_data, dict):
             trust_level = str(project_data.get("trust_level", "unknown"))

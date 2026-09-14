@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -136,6 +138,32 @@ def re_full_env_assignment(value: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", value))
 
 
+def execution_argv(argv: list[str], cwd: Path) -> list[str]:
+    """Bind the requested executable without letting Windows select our Python.
+
+    Keep venv symlinks intact: resolving their target would change sys.prefix.
+    Relative executable paths belong to the command's cwd; bare names use the
+    inherited PATH, including an explicitly activated virtual environment.
+    """
+    executable = argv[0]
+    if os.path.dirname(executable):
+        if not os.path.isabs(executable):
+            executable = os.path.abspath(cwd / executable)
+    else:
+        # Give which an explicit candidate so Windows cannot prepend the
+        # wrapper's current directory ahead of the requested environment.
+        executable = ""
+        for entry in os.get_exec_path():
+            directory = entry if os.path.isabs(entry) else os.path.abspath(cwd / entry)
+            executable = shutil.which(os.path.join(directory, argv[0])) or ""
+            if executable:
+                break
+        if not executable:
+            raise FileNotFoundError(f"command not found on PATH: {argv[0]}")
+        executable = os.path.abspath(executable)
+    return [executable, *argv[1:]]
+
+
 def write_manifest(
     root: Path,
     run_dir: Path,
@@ -153,6 +181,8 @@ def write_manifest(
     linked_scenario_ids: list[str],
     blocked_reason: str = "not-needed",
     workflow_attribution: dict[str, str] | None = None,
+    command_cwd: Path | None = None,
+    executed_argv: list[str] | None = None,
 ) -> Path:
     manifest = {
         "schema_version": 1,
@@ -164,6 +194,8 @@ def write_manifest(
         "tool_runtime_ms": duration_ms,
         "command": shlex.join(argv),
         "command_argv": argv,
+        "command_cwd": str(command_cwd) if command_cwd is not None else str(root),
+        "executed_argv": executed_argv,
         "exit_code": exit_code,
         "status": status,
         "summary": summary,
@@ -287,6 +319,7 @@ def main(argv: list[str]) -> int:
     cwd = Path(args.cwd) if args.cwd else root
     if not cwd.is_absolute():
         cwd = root / cwd
+    cwd = cwd.resolve()
     if (run_dir / "manifest.json").exists():
         print(f"capture-run-command: run manifest already exists: {run_dir / 'manifest.json'}", file=sys.stderr)
         return 2
@@ -300,9 +333,11 @@ def main(argv: list[str]) -> int:
     status = "fail"
     exit_code = 127
     blocked_reason = "not-needed"
+    executed_argv: list[str] | None = None
     try:
+        executed_argv = execution_argv(command, cwd)
         result = subprocess.run(
-            command,
+            executed_argv,
             cwd=cwd,
             text=True,
             stdout=subprocess.PIPE,
@@ -370,6 +405,8 @@ def main(argv: list[str]) -> int:
         linked_scenario_ids=args.scenario_id,
         blocked_reason=blocked_reason,
         workflow_attribution=workflow_attribution,
+        command_cwd=cwd,
+        executed_argv=executed_argv,
     )
     print(str(manifest.relative_to(root)))
     return exit_code

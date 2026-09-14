@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import context_selection_contract as selection_contract
-from current_task_snapshot import CurrentTaskSnapshot, load_current_task_snapshot
+from current_task_snapshot import CurrentTaskSnapshot, continuation_decision, load_current_task_snapshot
 import workflow_routing as wr
 
 
@@ -39,6 +39,7 @@ GATE_CARD_PATH = ".agents/references/workflow/gate-cards.md"
 class ContextItem:
     path: str
     reason: str
+    read_scope: str = "relevant section only; path is a lookup target, not a whole-file read requirement"
 
 
 def file_estimated_tokens(root: Path, path: str) -> int:
@@ -367,13 +368,7 @@ def current_stage_estimate(phase: str, required_stages: list[dict[str, Any]]) ->
         "delivery": "lifecycle",
         "handoff": "lifecycle",
     }.get(phase, "current")
-    for stage in required_stages:
-        if stage.get("stage") == phase_stage:
-            return int(stage.get("tokens", 0))
-    for stage in required_stages:
-        if stage.get("stage") == "current":
-            return int(stage.get("tokens", 0))
-    return 0
+    return sum(int(stage.get("tokens", 0)) for stage in required_stages if stage.get("stage") in {"current", phase_stage})
 
 
 def required_budget_stages(root: Path, must_read: list[ContextItem], required_paths: list[str]) -> list[dict[str, Any]]:
@@ -424,8 +419,12 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     root = Path(args.root).resolve()
     prompt = args.prompt or ""
     task_class = infer_task_class(prompt, args.task_class)
-    use_active_task = bool(args.use_active_task or task_class != "fast")
-    snapshot = load_current_task_snapshot(root) if use_active_task else None
+    continuation_requested = bool(args.use_active_task or selection_contract.has_positive_phrase(
+        prompt, ("继续当前任务", "继续上轮任务", "resume current task", "continue current task")
+    ))
+    snapshot = load_current_task_snapshot(root) if continuation_requested else None
+    continuation = continuation_decision(snapshot, requested=True) if snapshot is not None else None
+    use_active_task = bool(continuation and continuation["continue_current_task"])
     risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
         root,
         args.risk_tier,
@@ -435,6 +434,11 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         use_active_task,
         snapshot,
     )
+    if continuation_requested and not use_active_task and snapshot is not None:
+        routing_evidence.append(f"active-task:source-status:{snapshot.source_status}")
+        needs_confirmation.append(f"active-task:{continuation['reason']}")
+        if snapshot.source_status != "complete":
+            needs_confirmation.append(f"active-task:source-status:{snapshot.source_status}")
     phase = normalize(args.phase) or "unspecified"
 
     must_read: list[ContextItem] = []
@@ -485,25 +489,28 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "context, handoff, archive, and long-term knowledge only when needed")
         add_unique(conditional_read, ".agents/references/workflow/verification-evidence.md", "verification and evidence gates when implementation or validation starts")
         add_unique(conditional_read, ".agents/references/workflow/lifecycle-recovery.md", "failure recovery, lifecycle, and closeout when the matching phase starts")
-        add_unique(conditional_read, "task_plan.md", "active task contract when an active complex task exists")
-        add_unique(conditional_read, "progress.md", "active task status and evidence when an active complex task exists")
-        add_unique(conditional_read, "findings.md", "active findings and knowledge-promotion rows when an active complex task exists")
-        if use_active_task and snapshot is not None and snapshot.task_id is not None:
-            route_required.extend(("task_plan.md", "progress.md", "findings.md"))
+    if use_active_task:
+        add_unique(conditional_read, "task_plan.md", "current phase and matching acceptance of the continued task")
+        add_unique(conditional_read, "progress.md", "existing Handoff/Next Action and referenced evidence")
+        add_unique(conditional_read, "findings.md", "only facts needed for the next action")
+        route_required.extend(("task_plan.md", "progress.md", "findings.md"))
 
-    if impact_scope in {"cross-package", "external-system"}:
-        add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
+    if selection_contract.has_positive_phrase(prompt, (
+        "scope expansion", "outside authorized scope", "scope exceeds", "超出授权范围",
+        "范围扩大", "扩大范围", "调查发现跨模块", "新增跨模块风险", "反复扩大",
+    )):
+        add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "concrete expansion or newly discovered coordination risk changes the accepted slice")
 
-    explicit_reviewer = review_like or contains_any(
+    explicit_reviewer = selection_contract.has_positive_phrase(
         prompt,
         (
             "role reviewer",
             "isolated reviewer",
-            "policy-auto",
             "只读挑战",
             "只读 reviewer",
             "role-review",
-            "residual semantic",
+            "recorded residual semantic risk",
+            "已记录的残余语义风险",
         ),
     )
     if review_like or risk_tier in {"high", "release"} or (risk_tier == "standard" and task_class != "fast"):
@@ -550,8 +557,11 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if contains_any(prompt, ("commit", "push", "提交", "推送", "staged", "暂存")):
         add_gate_card(selected_gate_cards, "G20_PUSH_OVERLAY", "delivery action needs overlay and staged-scope protection")
 
-    if contains_any(prompt, ("需求", "prd", "requirement", "验收", "acceptance")):
-        add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "requirements or acceptance wording may need a decision-ready contract")
+    if selection_contract.has_positive_phrase(prompt, (
+        "ambiguous acceptance", "acceptance unclear", "requirements unclear", "blocking ambiguity",
+        "验收不明确", "需求不明确", "目标不清", "决定性歧义", "会改变实现选择的歧义",
+    )):
+        add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "decision-changing ambiguity remains after targeted source lookup")
 
     if contains_any(prompt, ("历史", "archive", "归档", "previous task", "长期知识", "knowledge")):
         history_queries.append(args.history_query or "<derive targeted query from task terms>")
@@ -576,7 +586,8 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/common-pitfalls.md", "verified pitfalls and wrong shortcuts to skip")
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "durable knowledge write path; no promotion table")
 
-    if task_class != "fast" and contains_any(prompt, ("graphify", "codegraph", "structural index", "调用链", "影响面", "全仓", "结构索引")):
+    explicit_structure = selection_contract.has_positive_phrase(prompt, ("graphify", "codegraph", "structural index", "结构索引", "跨模块结构分析", "图谱查询"))
+    if explicit_structure and (task_class != "fast" or selection_contract.has_positive_phrase(prompt, ("query graphify", "query codegraph", "结构索引查询", "图谱查询"))):
         structural_index_decision = "explicit-read-only-query"
         add_gate_card(selected_gate_cards, "G14_STRUCTURAL_INDEX", "explicit structure query remains read-only and source-confirmed")
         add_unique(conditional_read, ".agents/references/tooling-map.md", "structural index read-only query class and tool boundaries")
@@ -636,7 +647,15 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     conditional_read = [item for item in conditional_read if item.path not in must_paths]
 
     required_paths = list(dict.fromkeys([item.path for item in must_read] + route_required))
-    unresolved_required = [path for path in required_paths if not (root / path).is_file()]
+    current_required = list(must_paths)
+    if use_active_task:
+        current_required.extend(("task_plan.md", "progress.md", "findings.md"))
+    if review_like or explicit_reviewer or phase in {"review", "audit"}:
+        current_required.extend(("code_review.md", ".agents/references/workflow/reviewer-governance.md"))
+    if internal_tooling_safety or has_external_skill_intake_signal(prompt) or domain == "external-skill":
+        current_required.append(".agents/references/workflow/tooling-safety.md")
+    unresolved_required = sorted({path for path in current_required if not (root / path).is_file()})
+    unresolved_when_reached = [path for path in required_paths if path not in current_required and not (root / path).is_file()]
     must_tokens = sum(file_estimated_tokens(root, item.path) for item in must_read)
     conditional_tokens = sum(file_estimated_tokens(root, item.path) for item in conditional_read)
     forecast_total = must_tokens + conditional_tokens
@@ -651,6 +670,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         measurement_status="inferred",
         required_stages=required_stages,
         unresolved=bool(unresolved_required),
+        forecast_unresolved=bool(unresolved_required or unresolved_when_reached),
     )
 
     return {
@@ -669,6 +689,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             "prompt_supplied": bool(prompt),
             "used_active_task_routing": use_active_task,
             "active_task_source_status": snapshot.source_status if snapshot is not None else "not-used",
+            "continuation": continuation,
             "explicit_paths": explicit_paths,
         },
         "must_read": [asdict(item) for item in must_read],
@@ -680,6 +701,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         "manifest_refs": [asdict(item) for item in manifest_refs],
         "required_when_reached": required_paths,
         "unresolved_required": unresolved_required,
+        "unresolved_when_reached": unresolved_when_reached,
         "routing_evidence": routing_evidence,
         "needs_confirmation": needs_confirmation,
         "budget": budget_report,
@@ -696,7 +718,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--prompt", help="Short task prompt or summary used only for routing hints.")
     parser.add_argument("--history-query", help="Explicit summary/manifest history query to suggest.")
     parser.add_argument("--explicit-path", action="append", default=[], help="User-specified file/path that must be read.")
-    parser.add_argument("--use-active-task", action="store_true", help="Allow task_plan.md to influence routing even for fast task hints.")
+    parser.add_argument("--use-active-task", action="store_true", help="Explicitly continue the current task; routing also requires complete sources and a continuable lifecycle.")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     return parser.parse_args(argv)
 
@@ -708,6 +730,7 @@ def emit_text(selection: dict[str, Any]) -> None:
     print(
         "Budget: "
         f"initial={budget['initial_status']} ({budget['initial_load_estimate']}/{budget['budget_tokens']} inferred), "
+        f"current={budget['current_stage_status']} ({budget['current_stage_estimate']}/{budget['budget_tokens']} inferred), "
         f"forecast={budget['forecast_status']} ({budget['forecast_total_estimate']}/{budget['budget_tokens']} inferred)"
     )
     print("Must read:")
@@ -732,7 +755,9 @@ def main(argv: list[str]) -> int:
     else:
         json.dump(selection, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
-    return 1 if selection["unresolved_required"] else 0
+    continuation = selection["inputs"]["continuation"]
+    incomplete_request = bool(continuation and continuation["source_status"] != "complete")
+    return 1 if selection["unresolved_required"] or incomplete_request else 0
 
 
 if __name__ == "__main__":

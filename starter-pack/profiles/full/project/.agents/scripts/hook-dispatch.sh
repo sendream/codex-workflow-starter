@@ -18,6 +18,7 @@ BUSY_SKIP_FILE="$STATE_DIR/hook-skipped-busy.last"
 TELEMETRY_FILE="$STATE_DIR/hook-telemetry.last"
 RUNNER="$ROOT/.agents/scripts/verify-workflow-smoke.sh"
 FAST_RUNNER="$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh"
+OPTIONAL_RUNNER="$ROOT/.agents/scripts/run-hook-optional.py"
 DIRTY_CHECKER="$ROOT/.agents/scripts/check-workflow-dirty.sh"
 STALE_CHECKER="$ROOT/.agents/scripts/graphify-stale-check.sh"
 PLANNING_HOOK="$ROOT/.agents/scripts/planning-hook.py"
@@ -133,6 +134,20 @@ planning_state_present() {
   return 1
 }
 
+optional_call() {
+  # Only optional diagnostics use the deadline. Pre-tool guards run separately.
+  if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$OPTIONAL_RUNNER" ]; then
+    return 125
+  fi
+  optional_now=$(workflow_monotonic_ms 2>/dev/null || printf 'unavailable')
+  case "$HOOK_STARTED_AT_MS:$optional_now:$EVENT_BUDGET_MS" in
+    *[!0-9:]*|'') return 125 ;;
+  esac
+  optional_remaining=$((EVENT_BUDGET_MS - optional_now + HOOK_STARTED_AT_MS))
+  [ "$optional_remaining" -gt 100 ] || return 125
+  python3 "$OPTIONAL_RUNNER" --budget-ms "$optional_remaining" -- "$@"
+}
+
 emit_hook_json() {
   guard_json=""
   edit_guard_json=""
@@ -150,7 +165,9 @@ emit_hook_json() {
   case "$EVENT" in
     session-start|user-prompt|post-bash|post-edit)
       if [ "$HOOK_PRESET" = "full" ] && command -v python3 >/dev/null 2>&1 && [ -f "$TRAJECTORY_MONITOR" ]; then
-        trajectory_json=$(python3 "$TRAJECTORY_MONITOR" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
+        if ! trajectory_json=$(optional_call python3 "$TRAJECTORY_MONITOR" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null); then
+          RESULT_CLASS="optional-diagnostic-incomplete"
+        fi
       fi
       ;;
   esac
@@ -164,7 +181,9 @@ emit_hook_json() {
       ;;
   esac
   if [ "$planning_event" -eq 1 ] && command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ] && planning_state_present; then
-    planning_json=$(CODEX_WORKFLOW_HOOK_TELEMETRY=1 python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
+    if ! planning_json=$(CODEX_WORKFLOW_HOOK_TELEMETRY=1 optional_call python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null); then
+      RESULT_CLASS="optional-diagnostic-incomplete"
+    fi
   elif [ "$planning_event" -eq 1 ] && ! planning_state_present; then
     # No root task document means there is no planning state to parse.  Record
     # the bounded zero-byte fact without starting the planner or JSON merger.
@@ -333,23 +352,36 @@ case "$EVENT" in
     elif [ ! -f "$DIRTY_CHECKER" ]; then
       workflow_dirty=1
       RESULT_CLASS="dirty-checker-missing"
-    elif sh "$DIRTY_CHECKER" --quiet >/dev/null 2>&1; then
-      workflow_dirty=1
+    else
+      dirty_rc=0
+      optional_call sh "$DIRTY_CHECKER" --quiet >/dev/null 2>&1 || dirty_rc=$?
+      case "$dirty_rc" in
+        0) workflow_dirty=1 ;;
+        1) workflow_dirty=0 ;;
+        *)
+          RESULT_CLASS="dirty-check-incomplete"
+          STOP_SMOKE_MESSAGE="Stop workflow diagnostic not completed within the available runtime/budget; workflow clean is unverified."
+          emit_hook_json
+          finish 0
+          ;;
+      esac
     fi
 
     if [ "$workflow_dirty" -eq 1 ]; then
       if [ -f "$STALE_CHECKER" ]; then
         SCAN_SCOPE="workflow-fingerprint+graphify-on-dirty"
-        sh "$STALE_CHECKER" --mark --quiet --workflow-dirty-event >/dev/null 2>&1 || true
+        optional_call sh "$STALE_CHECKER" --mark --quiet --workflow-dirty-event >/dev/null 2>&1 || RESULT_CLASS="stale-check-incomplete"
       fi
-      SMOKE_RUNNER="$RUNNER"
-      if [ -x "$FAST_RUNNER" ]; then
-        SMOKE_RUNNER="$FAST_RUNNER"
+      if [ ! -x "$FAST_RUNNER" ]; then
+        RESULT_CLASS="fast-runner-unavailable"
+        STOP_SMOKE_MESSAGE="Stop workflow diagnostic not run: fast runner unavailable; run the applicable smoke explicitly. Workflow remains unverified."
+        emit_hook_json
+        finish 0
       fi
       SCAN_SCOPE="${SCAN_SCOPE}+fast-smoke"
-      if bash "$SMOKE_RUNNER" >"$LOG_FILE" 2>&1; then
+      if optional_call bash "$FAST_RUNNER" >"$LOG_FILE" 2>&1; then
         workflow_utc_now > "$LAST_FILE"
-        if [ -f "$DIRTY_CHECKER" ] && sh "$DIRTY_CHECKER" --record-clean >/dev/null 2>&1; then
+        if [ -f "$DIRTY_CHECKER" ] && optional_call sh "$DIRTY_CHECKER" --record-clean >>"$LOG_FILE" 2>&1; then
           rm -f "$DIRTY_FLAG" 2>/dev/null || true
         else
           printf '%s workflow smoke passed but bounded fingerprint refresh failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
@@ -358,7 +390,7 @@ case "$EVENT" in
         fi
       else
         printf '%s stop smoke failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
-        STOP_SMOKE_MESSAGE="Stop workflow smoke failed; see .agent-state/flags/latest-smoke.log"
+        STOP_SMOKE_MESSAGE="Stop workflow smoke failed or was not completed within budget; see .agent-state/flags/latest-smoke.log"
         RESULT_CLASS="smoke-failed"
       fi
     else

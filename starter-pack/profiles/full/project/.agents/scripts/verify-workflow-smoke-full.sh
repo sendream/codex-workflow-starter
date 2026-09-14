@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$ROOT/.agents/scripts/portable.sh"
 FAILURES=0
 SMOKE_TMP="$(mktemp -d)"
 trap 'rm -rf "$SMOKE_TMP"' EXIT
@@ -105,6 +106,8 @@ fi
 
 require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
+require_file ".agents/scripts/run-hook-optional.py"
+require_file ".agents/workflow.manifest.yaml"
 require_file ".agents/scripts/portable.sh"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
@@ -147,7 +150,7 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" 'workflow-assets\.fin
 if (
   fixture="$SMOKE_TMP/stop-fast-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-sentinel\n'
@@ -173,7 +176,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-fallback-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-should-not-run\n'
@@ -183,23 +186,28 @@ EOF
 printf 'base-runner-sentinel\n'
 EOF
   chmod 0644 "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh"
+  if [[ -x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" ]]; then
+    printf 'unverified platform: chmod 0644 cannot express a non-executable shell fixture\n' >&2
+    exit 1
+  fi
   chmod +x "$fixture/.agents/scripts/verify-workflow-smoke.sh"
   printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
   printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
-  grep -q 'base-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
-    test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
-    test -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
-    test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag"
+  test ! -f "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
+    test -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    grep -q 'fast runner unavailable' "$fixture/stop-output.json"
 ); then
-  pass "Stop hook falls back to base smoke when fast runner is not executable"
+  pass "Stop without executable fast runner preserves dirty without base fallback"
 else
-  fail "Stop hook falls back to base smoke when fast runner is not executable"
+  fail "Stop without executable fast runner preserves dirty without base fallback"
 fi
 
 if (
   fixture="$SMOKE_TMP/stop-failure-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-failed\n'
@@ -225,7 +233,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-stale-lock-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags/workflow.lock"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-after-stale-lock\n'
@@ -255,7 +263,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-failure-no-python-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags" "$fixture/bin"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-failed-without-python\n'
@@ -266,21 +274,37 @@ EOF
 printf 'base-runner-should-not-run\n'
 EOF
   chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
-  for cmd in bash cat date dirname mkdir mktemp pwd rm rmdir stat; do
-    ln -s "$(command -v "$cmd")" "$fixture/bin/$cmd"
-  done
+  case "$(uname -s)" in
+    MINGW*|MSYS*)
+      # Git Bash utilities need their adjacent DLLs on native Windows. Use the
+      # installed utility directory, provided it really has no Python 3.
+      minimal_path="$(dirname "$(command -v bash)")"
+      ;;
+    *)
+      for cmd in bash cat date dirname mkdir mktemp rm rmdir stat; do
+        ln -s "$(command -v "$cmd")" "$fixture/bin/$cmd"
+      done
+      minimal_path="$fixture/bin"
+      ;;
+  esac
+  if PATH="$minimal_path" /bin/sh -c 'command -v python3 >/dev/null 2>&1'; then
+    printf 'no-python fixture cannot isolate Python 3 on this platform\n' >&2
+    exit 1
+  fi
   printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
-  PATH="$fixture/bin" /bin/sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json" <<'EOF'
+  PATH="$minimal_path" /bin/sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json" <<'EOF'
 {}
 EOF
-  grep -q 'fast-runner-failed-without-python' "$fixture/.agent-state/flags/latest-smoke.log" &&
+  ! grep -q 'fast-runner-failed-without-python' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
     test -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
     grep -q 'Stop workflow smoke failed' "$fixture/stop-output.json" &&
     python3 -m json.tool "$fixture/stop-output.json" >/dev/null
 ); then
-  pass "Stop hook emits smoke failure JSON without python3"
+  pass "Stop without python3 does not start optional smoke or record clean and emits diagnostic JSON"
 else
-  fail "Stop hook emits smoke failure JSON without python3"
+  fail "Stop without python3 does not start optional smoke or record clean and emits diagnostic JSON"
 fi
 
 if sh -n "$ROOT/.agents/scripts/verify-hooks-runtime.sh"; then
@@ -307,7 +331,7 @@ else
   fail "planning-check-complete.sh syntax"
 fi
 
-if python_syntax_check "$ROOT/.agents/scripts/planning-hook.py" "$ROOT/.agents/scripts/current_task_snapshot.py" "$ROOT/.agents/scripts/state_compat.py" "$ROOT/.agents/scripts/verify-planning-hook-protocol.py" "$ROOT/.agents/scripts/planning-session-catchup.py"; then
+if python_syntax_check "$ROOT/.agents/scripts/run-hook-optional.py" "$ROOT/.agents/scripts/planning-hook.py" "$ROOT/.agents/scripts/current_task_snapshot.py" "$ROOT/.agents/scripts/state_compat.py" "$ROOT/.agents/scripts/verify-planning-hook-protocol.py" "$ROOT/.agents/scripts/planning-session-catchup.py"; then
   pass "planning hook python syntax"
 else
   fail "planning hook python syntax"
@@ -352,35 +376,24 @@ else
   fail "hooks runtime config is not broken"
 fi
 
-if python3 - "$ROOT/.codex/hooks.json" <<'PY'
+if python3 - "$ROOT" <<'PY'
 import json
-import pathlib
+from pathlib import Path
 import sys
-
-payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-hooks = payload.get("hooks", {})
-
-assert "SessionStart" in hooks
-assert "UserPromptSubmit" in hooks
-assert "PreToolUse" in hooks
-assert "PostToolUse" in hooks
-assert "Stop" in hooks
-
-pretool = hooks["PreToolUse"]
-assert any(row.get("matcher") == "Bash" for row in pretool)
-assert any(row.get("matcher") == "apply_patch" for row in pretool)
-posttool = hooks["PostToolUse"]
-assert any(row.get("matcher") == "Bash" for row in posttool)
-assert any(row.get("matcher") == "apply_patch" for row in posttool)
-for entries in hooks.values():
-    assert "CODEX_WORKFLOW_HOOK_PRESET=full" in entries[0]["hooks"][0]["command"]
-
-print("hooks-json-ok")
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / ".agents/scripts"))
+from hook_event_contract import validate_hook_preset
+preset = validate_hook_preset(
+    json.loads((root / ".codex/hooks.json").read_text(encoding="utf-8")),
+    json.loads((root / ".agents/workflow.manifest.yaml").read_text(encoding="utf-8")),
+    root,
+)
+print(f"hooks-json-ok: selected preset={preset}")
 PY
 then
-  pass "hooks JSON contains expected full profile hooks"
+  pass "hooks JSON matches the selected preset manifest (user hooks preserved)"
 else
-  fail "hooks JSON contains expected full profile hooks"
+  fail "hooks JSON matches the selected preset manifest (user hooks preserved)"
 fi
 
 if (
@@ -405,8 +418,12 @@ else
 fi
 
 require_contains ".agents/templates/task_archive.md" 'archive-ready' "full profile preserves archive staging rule"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'scope.*compatibility-only' "full profile preserves the planning wrapper compatibility boundary"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*every new task' "full profile keeps new tasks off the planning wrapper"
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_contains ".agents/skills/planning-with-files/SKILL.md" 'scope.*compatibility-only' "full profile preserves the planning wrapper compatibility boundary"
+fi
+if workflow_compatibility_skills_required "$ROOT"; then
+  require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*every new task' "full profile keeps new tasks off the planning wrapper"
+fi
 require_contains ".agents/templates/task_plan.md" 'Tier：待填写' "full profile preserves template placeholder-safe risk tier"
 
 if [[ "$FAILURES" -eq 0 ]]; then

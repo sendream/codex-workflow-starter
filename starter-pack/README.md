@@ -79,6 +79,10 @@ README 不复述 Gate trigger、风险档位、reviewer 启动条件、验证字
 
 `--profile` 可以重复传入，按顺序叠加。`assist` 是 full 的 hook preset，不是第三套 overlay。
 
+所有新安装（包括 `--include-assurance`）都不分发 `project-context`、`requirements-to-plan`、`planning-with-files`、`ship-check` 四个兼容 Skill；规则直接由 AGENTS 和相关 owner 承载。源码仍保留兼容参考，合同中的 `compatibility_skills=not-distributed` 表示分发策略，不代表旧用户文件已全部移除。
+
+更新旧安装时，只迁出同项目最新安装备份记录能证明未修改的托管 `SKILL.md`，迁出内容进入本次已有 backup manifest，可由其回滚恢复。用户改过、目录含额外文件、来源不明或记录冲突时保留并报告；dry-run 只预览。回滚遇到用户重新创建的文件会保留并报告，不能将兼容迁移当作清理个人全局 Skills 的授权。
+
 ## 新项目接入
 
 先 dry-run，再正式安装 base：

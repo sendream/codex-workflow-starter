@@ -124,3 +124,29 @@ PY
       ;;
   esac
 }
+
+workflow_resolve_install_contract() {
+  contract_root=$1
+  contract_marker="$contract_root/.agents/install-contract"
+  if [ -f "$contract_marker" ]; then
+    contract_value=$(awk -F= '$1=="contract" {print $2; exit}' "$contract_marker")
+    case "$contract_value" in
+      installed-base|source-assurance) printf '%s\n' "$contract_value"; return 0 ;;
+      *) printf 'invalid .agents/install-contract: %s\n' "${contract_value:-<empty>}" >&2; return 1 ;;
+    esac
+  fi
+  contract_inspect_status=0
+  workflow_assurance_eval_inspect "$contract_root" || contract_inspect_status=$?
+  if [ "$contract_inspect_status" -eq 0 ]; then
+    printf 'source-assurance\n'
+    return 0
+  fi
+  printf 'missing or unreadable install contract and assurance files; refuse to infer installed-base\n' >&2
+  return 1
+}
+
+workflow_compatibility_skills_required() {
+  # Source/legacy contracts still test the compatibility references. New
+  # installation policy is explicit, independent of assurance assets.
+  ! grep -Fxq 'compatibility_skills=not-distributed' "$1/.agents/install-contract" 2>/dev/null
+}

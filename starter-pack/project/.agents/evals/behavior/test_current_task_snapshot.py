@@ -226,7 +226,7 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
             post_bash = hook.event_message("post-bash", root)
             context = hook.active_context(root)
 
-            self.assertIn("Bash 已执行", post_bash)
+            self.assertEqual("", post_bash)
             self.assertIn("Next: run snapshot contract tests", context)
             self.assertEqual(before, tree_digest(root))
 

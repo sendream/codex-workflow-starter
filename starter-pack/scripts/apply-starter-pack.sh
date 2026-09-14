@@ -245,6 +245,10 @@ for item in reversed(payload.get("files", [])):
         blocked += 1
         continue
     after = item.get("after_sha256") or ""
+    if item.get("action") == "removed" and target.exists() and not force:
+        print(f"skip   {target} (recreated after managed removal; preserved)", file=sys.stderr)
+        skipped += 1
+        continue
     if target.exists() and after and sha256(target) != after and not force:
         print(f"skip   {target} (changed after apply; use --force to rollback)", file=sys.stderr)
         skipped += 1
@@ -321,7 +325,8 @@ is_project_knowledge_reference() {
     .agents/references/common-pitfalls.md|\
     .agents/references/feature-index.md|\
     .agents/references/project-conventions.md|\
-    .agents/references/requirements-index.md)
+    .agents/references/requirements-index.md|\
+    .agents/references/tooling-map.md)
       return 0
       ;;
   esac
@@ -508,6 +513,11 @@ copy_tree() {
     dst="${dst_root}/${rel}"
 
     case "$rel" in
+      .agents/skills/project-context/*|.agents/skills/requirements-to-plan/*|.agents/skills/planning-with-files/*|.agents/skills/ship-check/*)
+        printf 'skip   %s (source compatibility reference; not distributed to new installs)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+        ;;
       __pycache__/*|*/__pycache__/*|*.pyc)
         printf 'skip   %s (generated python cache)\n' "$dst"
         SKIPPED=$((SKIPPED + 1))
@@ -609,6 +619,130 @@ copy_tree() {
   done < <(find "$src_root" -type f -print0)
 }
 
+retire_managed_compatibility_skills() {
+  # Only the four fixed project-local pointers are eligible. Existing apply
+  # records provide provenance; no source-byte guess or global Skills scan.
+  if [[ "$DRY_RUN" -ne 1 ]]; then
+    ensure_backup_manifest
+  fi
+  python3 - "$PROJECT_DIR" "$BACKUP_MANIFEST" "$BACKUP_DIR" "$DRY_RUN" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+import sys
+
+root = Path(sys.argv[1]).resolve()
+manifest_path = Path(sys.argv[2]).resolve()
+backup_dir = Path(sys.argv[3]).resolve()
+dry_run = sys.argv[4] == "1"
+if dry_run:
+    manifest_path = root / ".agent-state/runs/.preview/backup-manifest.json"
+    backup_dir = manifest_path.parent / "files"
+names = ("project-context", "requirements-to-plan", "planning-with-files", "ship-check")
+paths = {f".agents/skills/{name}/SKILL.md" for name in names}
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def plain_path(path):
+    if not path.resolve().is_relative_to(root):
+        return False
+    for parent in (path, *path.parents):
+        if parent == root:
+            break
+        if parent.is_symlink() or (parent.exists() and getattr(parent.lstat(), "st_file_attributes", 0) & 0x400):
+            return False
+    return True
+
+if not plain_path(manifest_path) or not plain_path(backup_dir):
+    raise SystemExit("compatibility migration backup path escapes the project or crosses a link")
+latest = {}
+uncertain = False
+for record in (root / ".agent-state/runs").glob("*/backup-manifest.json"):
+    if not plain_path(record):
+        uncertain = True
+        continue
+    try:
+        payload = json.loads(record.read_text(encoding="utf-8"))
+        if payload.get("schema_version") != 1 or payload.get("tool") != "apply-starter-pack.sh" or payload.get("dry_run"):
+            continue
+        if Path(payload.get("project_dir", "")).resolve() != root:
+            continue
+        timestamp = record.stat().st_mtime_ns
+        for row in payload.get("files", []):
+            rel = row.get("path")
+            if rel not in paths:
+                continue
+            if Path(row.get("target", "")).resolve() != (root / rel).resolve():
+                uncertain = True
+                continue
+            if rel not in latest or timestamp > latest[rel][0]:
+                latest[rel] = (timestamp, row)
+            elif timestamp == latest[rel][0] and row != latest[rel][1]:
+                uncertain = True
+    except (OSError, ValueError, TypeError, AttributeError):
+        uncertain = True
+
+current = json.loads(manifest_path.read_text(encoding="utf-8")) if not dry_run else None
+for name in names:
+    directory = root / ".agents/skills" / name
+    if not directory.exists():
+        continue
+    rel = f".agents/skills/{name}/SKILL.md"
+    target = root / rel
+    if uncertain or not plain_path(directory) or not plain_path(target) or not target.is_file():
+        print(f"keep   {directory} (unverified managed provenance or linked path; not migrated)")
+        continue
+    if {p.name for p in directory.iterdir()} != {"SKILL.md"}:
+        print(f"keep   {directory} (additional user files; not migrated)")
+        continue
+    row = latest.get(rel, (None, {}))[1]
+    expected = row.get("after_sha256")
+    if row.get("action") not in {"created", "modified"} or not expected or digest(target) != expected:
+        print(f"keep   {target} (user-modified or no current managed record; not migrated)")
+        continue
+    if dry_run:
+        print(f"retire {target} (dry-run; unchanged managed compatibility pointer)")
+        continue
+    stamp = target.stat().st_mtime_ns
+    backup = backup_dir / f"retired-skill-{name}-{expected}"
+    if not plain_path(backup):
+        print(f"keep   {target} (linked backup path; not migrated)")
+        continue
+    if backup.exists() and digest(backup) != expected:
+        print(f"keep   {target} (backup conflict; not migrated)")
+        continue
+    shutil.copy2(target, backup)
+    if digest(backup) != expected or digest(target) != expected or target.stat().st_mtime_ns != stamp:
+        print(f"keep   {target} (concurrent modification; not migrated)")
+        continue
+    current["files"].append({
+        "path": rel, "target": str(target.resolve()), "action": "removed", "existed_before": True,
+        "backup_path": backup.relative_to(root).as_posix(), "before_sha256": expected, "after_sha256": "",
+    })
+    # Journal the reversible removal first; a crash before unlink still leaves
+    # the original, and rollback refuses to overwrite any subsequently recreated file.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=manifest_path.parent, delete=False) as handle:
+        json.dump(current, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        temporary = Path(handle.name)
+    os.replace(temporary, manifest_path)
+    if not plain_path(target) or digest(target) != expected or target.stat().st_mtime_ns != stamp:
+        print(f"keep   {target} (concurrent modification after journal; not migrated)")
+        continue
+    target.unlink()
+    try:
+        directory.rmdir()
+    except OSError:
+        print(f"keep   {directory} (new directory content preserved)")
+    print(f"retired {target} (unchanged managed pointer; backup retained)")
+PY
+}
+
 ensure_local_workflow_exclude() {
   local root="$1"
   local exclude_path
@@ -643,7 +777,8 @@ ensure_local_workflow_exclude() {
 
   exclude_path="$(git -C "$root" rev-parse --git-path info/exclude)"
   case "$exclude_path" in
-    /*) ;;
+    # Linked worktrees can return a drive-absolute path from Git for Windows.
+    /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;;
     *) exclude_path="$root/$exclude_path" ;;
   esac
 
@@ -808,11 +943,27 @@ for profile in ${PROFILE_NAMES[@]+"${PROFILE_NAMES[@]}"}; do
   copy_tree "$PROFILE_SRC" "$PROJECT_DIR" 1
 done
 
+if profile_enabled "full"; then
+  manifest_rel=".agents/workflow.manifest.yaml"
+  manifest_dst="$PROJECT_DIR/$manifest_rel"
+  if [[ -e "$manifest_dst" && "$OVERWRITE" -ne 1 ]]; then
+    printf 'skip   %s (existing manifest; audit source drift before --overwrite)\n' "$manifest_dst"
+  elif [[ "$DRY_RUN" -eq 1 ]]; then
+    printf 'copy   %s\n' "$manifest_dst"
+  else
+    mkdir -p "$(dirname "$manifest_dst")"
+    backup_prepare "$manifest_dst" "$manifest_rel"
+    cp -p "$MANIFEST" "$manifest_dst"
+    backup_record_write "$manifest_dst" "$manifest_rel"
+  fi
+fi
+
 if [[ -n "$GLOBAL_DIR" ]]; then
   copy_tree "$GLOBAL_SRC" "$GLOBAL_DIR" 0
 fi
 
 apply_prepared_hooks
+retire_managed_compatibility_skills
 
 write_install_contract() {
   local root="$1"
@@ -841,6 +992,7 @@ write_install_contract() {
   {
     printf 'contract=%s\n' "$contract"
     printf 'written_by=apply-starter-pack.sh\n'
+    printf 'compatibility_skills=not-distributed\n'
   } >"$dst"
   backup_record_write "$dst" "$rel"
   printf 'wrote  %s (%s)\n' "$dst" "$contract"

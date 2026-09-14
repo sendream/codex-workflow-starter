@@ -65,6 +65,42 @@ class CurrentTaskRead:
     state_bytes_read: int
 
 
+def continuation_decision(
+    snapshot: CurrentTaskSnapshot, *, requested: bool = False, task_id: str | None = None
+) -> dict[str, object]:
+    """Keep source integrity, lifecycle eligibility and this request separate.
+
+    Lifecycle names are the existing progress.core.md contract. This decision
+    is ephemeral advice, never an authorization or another task-state source.
+    """
+    can_continue = bool(
+        snapshot.source_status == "complete"
+        and snapshot.task_id
+        and snapshot.lifecycle_state in {"planned", "in_progress", "verifying", "ready_to_submit"}
+    )
+    matches = task_id is None or task_id == snapshot.task_id
+    reason = "not-requested"
+    if requested:
+        if snapshot.source_status != "complete":
+            reason = f"source-{snapshot.source_status}"
+        elif not snapshot.task_id:
+            reason = "no-task"
+        elif not matches:
+            reason = "task-mismatch"
+        elif not can_continue:
+            reason = "lifecycle-not-continuable"
+        else:
+            reason = "continue"
+    return {
+        "source_status": snapshot.source_status,
+        "lifecycle_state": snapshot.lifecycle_state,
+        "can_continue": can_continue,
+        "continuation_requested": requested,
+        "continue_current_task": bool(requested and can_continue and matches),
+        "reason": reason,
+    }
+
+
 def _clean(value: str | None) -> str | None:
     if value is None:
         return None

@@ -53,11 +53,11 @@ State boundary: no task state, runner authority, or delivery approval.
 - 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
 - 如果本地临时路径未持久化，必须写明 `not-persisted reason`，不得把它冒充可复核 artifact。
 ## Handoff / Compaction
-- 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
-- 同一问题若被纠正 2 次仍未走对，优先开新线程。
-- 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证、未解决风险，以及需避免重试的已放弃路径（读取 `findings.md#Errors / Failed Attempts`）；不需要把完整历史重新塞回上下文。
+- 阶段按可交付成果划分，不按文件数或固定纠正次数强制换线程；已授权阶段完成后可在同一线程继续。
+- 恢复先区分 snapshot 来源完整、现有 lifecycle 可继续、本轮明确继续同一 task ID 或可信会话关联；终态旧任务不能影响新任务，blocked/deferred 不自动恢复。缺失、冲突、截断在显式续接时定向协调。
+- 合法续接只读当前 `Handoff` / `Next Action`、相应验收与必要源码，按需引用未解风险和已放弃路径，不重复重述完整历史。SessionStart 尚无任务时不推断继续意图；full hooks 可由调用方显式设置 `CODEX_WORKFLOW_TASK_ID` 关联当前任务，未关联时只提供一次简短可用性提示，后续事件不重复注入计划。
 - `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；`继续优化`、`继续推进`、`follow up`、`TBD` 或只有方向没有验证/停止条件的表述不能作为 high/release handoff。
-- 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
+- 阶段末完成适用验证后在已有 `progress.md#Handoff` / `Next Action` 留一次精简交接：完成范围、定位、决定、真实验证、剩余及具体下一步；不复制日志或结果表。已授权范围直接推进，不默认停等第二个模型复审；轻任务可用最终回复交接。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
 - 新 archive 应用 `.agents/templates/task_archive.md` 生成 `summary.md`，并可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查；旧 archive 使用 `--all-archives --legacy-warn` 只做迁移诊断。

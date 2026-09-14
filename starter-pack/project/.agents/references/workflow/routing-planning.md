@@ -21,10 +21,29 @@ Fast / complex orientation is owned directly by `AGENTS.md`; it has no routing G
 ## Template Scaling
 三文件是复杂任务心智模型，不是所有字段都必须写满。
 
-- `low` 或边界清晰的 `standard` 任务：只填写目标、风险、范围、负向约束、最小验证、当前状态和必要证据；无关字段写 `not-needed`。
+仅创建状态时读取相应 core 模板，明确结构迁移时读取变化部分。日常维护只读当前阶段、相应验收和已有证据位置；无需重读三份模板、重建三文件或填写未触发的空表。
+
+- 已启用三文件的 `low` 或边界清晰的 `standard` 任务：只填写目标、风险、范围、负向约束、最小验证、当前状态和必要证据；未触发的章节可省略，保留的可选字段使用既有 `not-needed`。
 - `high` / `release` 任务：保留 Requirement Contract、Negative Constraints、Verification Matrix、Execution Table、Changed Files Manifest、waiver、handoff 和 review 证据。
 - fast path 不强制启用三文件；任务中途风险扩大时，再升级为复杂任务并补齐最小必要字段。
 - `review-only / plan-only` 是 pre-routing 只读模式；即使需要复杂分析，也只输出报告，不创建、归档或修改三文件，除非用户明确授权写入。
+## Record Ownership
+同一事实只在现有 owner 维护，其他位置使用来源路径、章节锚点、稳定 ID 或已有 manifest 引用，不复制整表；这不是新的任务台账或强制交付表。
+
+阶段按可交付成果划分；阶段内直接实现和定向调试，关键决定或阻塞及时留一两句。阶段末在最终变更上做适用验证，精简交接写入已有 `progress.md#Handoff` / `Next Action`，说明范围、定位、决定、真实验证、剩余与具体下一步，无需空项或工具流水账。已授权后续阶段直接继续，不默认等待另一个模型复审。最终候选仍做受影响的必要组合检查；代码或条件变化后旧 PASS 不能替代新验证。轻任务可用最终回复交接，不创建第四份台账。
+
+| 信息 | 现有维护来源 | 其他位置如何使用 |
+|---|---|---|
+| 有效需求、验收语义与授权变更 | 原始需求 / 用户明确授权的修订；`task_plan.md#Requirement Contract` 只保留来源、稳定 ID 与尚未在来源落地的已授权澄清 | Goal、Behavior Scenarios 和验收记录引用来源 / ID，仅补本节独有的行为例子或判断，不重抄需求文本 |
+| 计划范围、执行 slice、验证选择 | `task_plan.md` 的 Scope / Execution Table / Verification Matrix | `progress.md` 记录实际范围与差异；验证矩阵保存计划与 oracle 来源，不同步执行结果 |
+| 调查发现、根因与失败分析 | `findings.md` | 计划只记录由发现引起的计划变更；失败分析引用命令回执，不复制 stdout、exit code 或结果表 |
+| 命令、退出状态、原始输出 | 已有执行器 / CI 回执或 run manifest；缺少持久回执的必要人工记录只在 `progress.md#Validation` 一处维护 | Validation / Run Evidence 可省略重复行；验收直接引用已有证据路径。没有符合项目合同的回执时不能补写 PASS |
+| 实际修改、验收裁决与限制 | `progress.md#Changed Files Manifest` 与 Acceptance Evidence；严格流程由同文件 Final Evidence Ledger 唯一维护验收状态 | 启用 Final Evidence Ledger 后，Acceptance Evidence 只留章节引用或省略；Requirement Reconciliation 只记录语义对账与异常，不复制命令结果 |
+
+- 更新需求时只改其权威来源或已授权澄清的落点；确实受影响的计划、例子和验收判断仍须重审，不能把引用当成自动满足新需求。旧结果只证明原执行对象。
+- 命令结果已有一次有效记录时，复用路径 / manifest，不为填表重跑测试或调用模型；路径缺失、哈希不符、失败、跳过或适用性不明仍按证据细则处理。
+- 保留三文件名称、既有字段与严格 validator 接口。core 与 appendix 按上述 owner 使用；旧 full compatibility 模板可继续读取，不要求迁移或清空旧记录，其重复结果表不再要求同步填写。旧表若仍保留明确状态，冲突必须处理，不能靠省略新表隐藏失败。
+- 交付用已有说明或证据入口串起有效需求、实际范围、验证来源与结果、对应代码状态及真实限制。存在未提交修改时仅给 HEAD 不能唯一绑定源码；复用已有 diff / 文件校验和，无法确认时披露对应关系未知，不另建证明系统。
 ## Minimal Viable Design
 - 先回答“满足当前需求的最小稳定改动是什么”，再考虑标准化改造。
 - 不新增当前需求用不到的抽象、配置、兼容层、fallback 或 just-in-case 逻辑。
@@ -73,7 +92,7 @@ Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压�
 
 检查内容：
 - `task_plan.md` 的当前阶段、Non-goals、Negative Constraints、Phase Change 记录是否仍匹配实际执行阶段。
-- `high` / `release` 是否已补 `Behavior Scenarios` 或明确 `not-needed`，并把 `Verification Matrix`、`Acceptance Evidence Map`、`Final Evidence Ledger` 用 `scenario_id` 串起来。
+- `high` / `release` 是否已补 `Behavior Scenarios` 或明确 `not-needed`，并把 `Verification Matrix` 与 `Final Evidence Ledger` 用 `scenario_id` 串起来；已有 `Acceptance Evidence Map` 只作为引用索引，不另要求创建或复制结果。
 - `progress.md` 是否已有 `Final Evidence Ledger`，而不是只散落在 `Run Evidence`。
 - `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`Trigger decision = not-needed / assessment-only / preferred`；pre-start 未启动结果写 `Start required=no` + typed non-start `Start result`，启动或启动后未完成结果写 `Start required=yes` + typed started / incomplete `Start result`。
 - 旧 read-only / no-code / health-check scaffold 约束是否仍残留在 active plan 中；如果实际已进入实现或测试，必须执行 Phase Change 回填。
@@ -98,7 +117,7 @@ Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压�
 - 不引入 GitHub Spec Kit `.specify`、第二套 specs/tasks、第二套 progress 或第二套 evidence ledger。
 - `then / observable outcome` 必须是外部可观察结果：API response、UI state、permission denial、error code、artifact、audit log 或人工可复验现象。
 - 规则密集或字段空值类需求用 `Example Table`；跨接口 / 字段 / 权限 / 外部系统变化用 `Interface / Domain Contract Delta`。
-- `Behavior Scenarios`、`Example Table`、`Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 通过 `scenario_id` 与 `case_class` 串起来；不要新增独立 `Scenario Evidence Ledger` 或 `test_matrix.md`。
+- `Behavior Scenarios`、`Example Table`、`Verification Matrix` 与 `Final Evidence Ledger` 通过 `scenario_id` 与 `case_class` 串起来；已有 `Acceptance Evidence Map` 只引用这些 ID，不要求为同一事实再维护一张表。不要新增独立 `Scenario Evidence Ledger` 或 `test_matrix.md`。
 - `case_class / case_type` 只表达当前例子或证据覆盖的风险类别：`positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract`。`not-needed` 是适用性哨兵值，不是风险类别；仅用于非行为类验收或明确不适用行。它不是测试任务列表。
 - 先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 - 测试 oracle 必须尽量独立于实现：expected outcome 来自 `Requirement Contract`、用户回答、现有已确认行为、接口 / schema 契约、独立 fixture、人工领域确认或 waiver；不要用被测实现的同构逻辑计算 expected，也不要把未经审阅的 snapshot / golden 当前输出当成需求真值。
@@ -114,7 +133,7 @@ Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压�
 - 验证矩阵新增必须项、原必需验证失败并需要替代方案，或缺陷从 `no-repro` 转为可复现。
 
 执行要求：
-- 重读 `task_plan.md` 的 Goal、Requirement Contract、Negative Constraints、Verification Matrix 和当前 Execution Table 行。
+- 已启用三文件时重读 `task_plan.md` 的 Goal、Requirement Contract、Negative Constraints、Verification Matrix 和当前 Execution Table 行；fast path 直接复查当前请求、授权范围和 focused 验证，只有命中 `AGENTS.md` 的具体复杂风险才启用三文件。
 - 重查 Requirement Contract、Risk Tier、Architecture Impact、Test Strategy 和 Sensitive Operations。
 - 若产品结果或重要取舍变化，在 `Decision Notes` 或 `progress.md` 中用 5 行以内记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
 - 不要求为明确小修复写完整 spec；目标是阻止“验收中顺手改代码”绕过设计和验证。

@@ -170,7 +170,11 @@ def parse_porcelain(output: str) -> list[dict[str, str]]:
 
 
 def missing_required(root: Path) -> list[str]:
-    return [path for path in REQUIRED_OVERLAY_FILES if not (root / path).is_file()]
+    marker = root / ".agents/install-contract"
+    lines = marker.read_text(encoding="utf-8").splitlines() if marker.is_file() else []
+    omitted = "compatibility_skills=not-distributed" in lines and bool({"contract=installed-base", "contract=source-assurance"} & set(lines))
+    return [path for path in REQUIRED_OVERLAY_FILES
+            if not (omitted and path.startswith(".agents/skills/")) and not (root / path).is_file()]
 
 
 def workflow_entries(entries: list[dict[str, str]]) -> list[dict[str, str]]:

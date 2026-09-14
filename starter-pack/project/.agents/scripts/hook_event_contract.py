@@ -42,6 +42,57 @@ FALLBACK_VERIFIER_PREFIXES = (
 )
 
 
+def validate_hook_preset(payload: dict[str, Any], manifest: dict[str, Any], root: Path | None = None) -> str:
+    """Check managed hooks against the installed copy of the single manifest.
+
+    Unrelated user hooks are allowed. A different/missing managed matcher,
+    dispatch command or mixed preset cannot impersonate full/assist coverage.
+    """
+    import shlex
+
+    dispatcher = manifest["hooks"]["dispatcher"]
+    profiles = manifest["profiles"]
+    selected: set[str] = set()
+    actual: list[tuple[str, str | None, str]] = []
+    for event, entries in payload.get("hooks", {}).items():
+        for entry in entries:
+            for command_hook in entry.get("hooks", []):
+                command = command_hook.get("command", "")
+                if not isinstance(command, str) or dispatcher not in command:
+                    continue
+                if command_hook.get("type") != "command":
+                    raise ValueError("managed hook must be a command")
+                tokens = shlex.split(command)
+                presets = [token.split("=", 1)[1] for token in tokens if token.startswith("CODEX_WORKFLOW_HOOK_PRESET=")]
+                if len(presets) != 1 or presets[0] not in profiles:
+                    raise ValueError("managed hook preset is missing or unknown")
+                # Validate the actual rendered command, not a dispatcher word
+                # inside echo/comment text. Reuse the manifest's templates.
+                valid_commands = {
+                    strategy["commandTemplate"].format(
+                        dispatcher=dispatcher, preset=shlex.quote(presets[0]),
+                        event=shlex.quote(tokens[-1]),
+                        projectDir=shlex.quote(root.resolve().as_posix()) if root else "",
+                    )
+                    for name, strategy in manifest["hooks"]["rootStrategies"].items()
+                    if name != "workspace-absolute" or root is not None
+                }
+                if command.strip() not in valid_commands:
+                    raise ValueError("managed hook command does not match the manifest root strategy")
+                selected.add(presets[0])
+                actual.append((event, entry.get("matcher"), tokens[-1]))
+    if len(selected) != 1:
+        raise ValueError("expected one consistent managed hook preset")
+    preset = next(iter(selected))
+    expected = {
+        (event, entry.get("matcher"), entry["event"])
+        for event, entries in profiles[preset]["hooks"].items() for entry in entries
+    }
+    if set(actual) != expected or len(actual) != len(expected):
+        raise ValueError(f"managed {preset} hooks do not match manifest event/matcher/command contract")
+    return preset
+
+
 @dataclass(frozen=True)
 class PatchEnvelope:
     targets: tuple[str, ...]

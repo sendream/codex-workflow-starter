@@ -1043,19 +1043,17 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn("G01_TASK_ROUTE", gate_ids)
 
     def test_complex_task_maintains_three_files_without_planning_wrapper_skill(self) -> None:
-        result, payload = self.run_selector(
-            PROJECT_ROOT,
-            "--task-class",
-            "complex",
-            "--risk-tier",
-            "standard",
-            "--impact-scope",
-            "file-linked",
-            "--phase",
-            "planning",
-            "--prompt",
-            "continue the active cross-module task and maintain its current state",
-        )
+        from test_current_task_snapshot import valid_state
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_state(root)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            shutil.copytree(PROJECT_ROOT / ".agents/references", root / ".agents/references")
+            result, payload = self.run_selector(
+                root, "--task-class", "complex", "--use-active-task",
+                "--risk-tier", "standard", "--impact-scope", "file-linked",
+                "--phase", "planning", "--prompt", "continue current task",
+            )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
         self.assertIn("task_plan.md", paths)
@@ -1194,14 +1192,14 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: verifying\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
             (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("high", payload["inputs"]["risk_tier"])
         self.assertIn(".agents/references/workflow/routing-planning.md", payload["required_when_reached"])
@@ -1215,13 +1213,13 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: verifying\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
             (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("standard", payload["inputs"]["risk_tier"])
         self.assertEqual("visible", payload["inputs"]["impact_scope"])
@@ -1236,7 +1234,7 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: verifying\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
@@ -1251,6 +1249,7 @@ class ContextModuleContractTests(unittest.TestCase):
                 "low",
                 "--impact-scope",
                 "visible",
+                "--use-active-task",
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("low", payload["inputs"]["risk_tier"])
@@ -1268,12 +1267,12 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: verifying\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             target = root / ".agents/references/workflow/routing-planning.md"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         required = set(payload["required_when_reached"])
         self.assertTrue({"task_plan.md", "progress.md", "findings.md"}.issubset(required))
@@ -1284,17 +1283,17 @@ class ContextModuleContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
-            state_padding = "x" * 36000
+            state_padding = "x" * 24000  # Complete bounded sources, collectively over the stage budget.
             (root / "task_plan.md").write_text(
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n\n" + state_padding,
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: verifying\n" + state_padding, encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
             target = root / ".agents/references/workflow/routing-planning.md"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
-            _result, payload = self.run_selector(root, "--task-class", "complex")
+            _result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         active_stage = next(stage for stage in payload["budget"]["required_stages"] if stage["stage"] == "active-state")
         self.assertEqual({"task_plan.md", "progress.md", "findings.md"}, set(active_stage["paths"]))
         self.assertEqual("over-budget", payload["budget"]["status"])
@@ -1377,7 +1376,12 @@ class ContextModuleContractTests(unittest.TestCase):
             module_dir.mkdir(parents=True)
             source = PROJECT_ROOT / ".agents/references/workflow/routing-planning.md"
             (module_dir / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "release", "--risk-tier", "release")
+            initial_result, initial = self.run_selector(root, "--task-class", "release", "--risk-tier", "release")
+            self.assertEqual(0, initial_result.returncode)
+            self.assertIn(".agents/references/workflow/verification-evidence.md", initial["unresolved_when_reached"])
+            self.assertEqual("within-budget", initial["budget"]["current_stage_status"])
+            self.assertEqual("unresolved", initial["budget"]["forecast_status"])
+            result, payload = self.run_selector(root, "--task-class", "release", "--risk-tier", "release", "--phase", "verification")
         self.assertNotEqual(0, result.returncode)
         self.assertIn(".agents/references/workflow/verification-evidence.md", payload["unresolved_required"])
 
@@ -2045,8 +2049,16 @@ class AttributionContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = root / ".agent-state/runs/r1/manifest.json"
-            manifest.parent.mkdir(parents=True)
-            manifest.write_text(json.dumps(self.manifest_payload()), encoding="utf-8")
+            # Named stream hashes require real output, even for schema v1.
+            captured = subprocess.run(
+                [sys.executable, str(PROJECT_ROOT / ".agents/scripts/capture-run-command.py"),
+                 "--root", str(root), "--run-id", "r1", "--", sys.executable,
+                 "-c", "print('v1 compatibility passed')"],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(0, captured.returncode, captured.stdout + captured.stderr)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(1, payload["schema_version"])
             legacy = self.run_manifest_validator(root)
             valid_attr = {
                 "candidate_id": "HC-20260710-01",
@@ -2054,16 +2066,18 @@ class AttributionContractTests(unittest.TestCase):
                 "phase": "validation",
                 "task_epoch": "current",
             }
-            manifest.write_text(json.dumps(self.manifest_payload(attribution=valid_attr)), encoding="utf-8")
+            manifest.write_text(json.dumps({**payload, "workflow_attribution": valid_attr}), encoding="utf-8")
             valid = self.run_manifest_validator(root)
-            manifest.write_text(json.dumps(self.manifest_payload(attribution={**valid_attr, "component_id": "unknown"})), encoding="utf-8")
+            manifest.write_text(json.dumps({**payload, "workflow_attribution": {**valid_attr, "component_id": "unknown"}}), encoding="utf-8")
             unknown = self.run_manifest_validator(root)
             broken = dict(valid_attr)
             del broken["task_epoch"]
-            manifest.write_text(json.dumps(self.manifest_payload(attribution=broken)), encoding="utf-8")
+            manifest.write_text(json.dumps({**payload, "workflow_attribution": broken}), encoding="utf-8")
             missing_epoch = self.run_manifest_validator(root)
         self.assertEqual(0, legacy.returncode, legacy.stdout)
         self.assertEqual(0, valid.returncode, valid.stdout)
+        for result in (legacy, valid):
+            self.assertEqual(["stdout", "stderr"], json.loads(result.stdout)["runs"][0]["verified_streams"])
         self.assertNotEqual(0, unknown.returncode)
         self.assertIn("unknown component_id", unknown.stdout)
         self.assertNotEqual(0, missing_epoch.returncode)
@@ -2077,11 +2091,26 @@ class AttributionContractTests(unittest.TestCase):
             results = []
             for status in ("skipped", "waived", "not-needed"):
                 payload = self.manifest_payload()
-                payload.update({"status": status, "exit_code": 0})
+                # A legal unexecuted v1 record has summaries and a legacy
+                # summary digest, not fabricated hashes of absent streams.
+                summary = f"Validation {status}; command was not executed."
+                payload.update({"status": status, "exit_code": 0, "summary": summary,
+                                "started_at": None, "completed_at": None,
+                                "duration_ms": None, "tool_runtime_ms": None,
+                                "stdout_summary": "not executed", "stderr_summary": "not executed",
+                                "sha256": hashlib.sha256(summary.encode("utf-8")).hexdigest()})
                 manifest.write_text(json.dumps(payload), encoding="utf-8")
                 results.append((status, self.run_manifest_validator(root)))
+                contract = load_module("v1_neutral_outcome", PROJECT_ROOT / ".agents/scripts/run_manifest_contract.py")
+                outcome, errors = contract.execution_outcome(payload)
+                self.assertEqual("invalid", outcome)
+                self.assertTrue(errors, status)
         for status, result in results:
             self.assertEqual(0, result.returncode, f"{status}: {result.stdout}{result.stderr}")
+            run = json.loads(result.stdout)["runs"][0]
+            self.assertEqual([], run["verified_streams"])
+            self.assertEqual("legacy-metadata-and-paths", run["verification_scope"])
+            self.assertTrue(any("unverified" in warning for warning in run["warnings"]))
 
     def test_workflow_value_treats_v1_non_outcome_statuses_as_neutral(self) -> None:
         report = PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"
@@ -3303,6 +3332,7 @@ exit 2
             source_root.mkdir(parents=True)
             for source in (
                 full_scripts / "hook-dispatch.sh",
+                full_scripts / "run-hook-optional.py",
                 full_scripts / "check-workflow-dirty.sh",
                 base_scripts / "portable.sh",
             ):
@@ -3349,6 +3379,7 @@ exit 2
             scripts.mkdir(parents=True)
             for source in (
                 full_scripts / "hook-dispatch.sh",
+                full_scripts / "run-hook-optional.py",
                 full_scripts / "planning-hook.py",
                 base_scripts / "portable.sh",
                 base_scripts / "current_task_snapshot.py",
@@ -3499,7 +3530,8 @@ exit 2
                 check=False,
             )
             exclude = (root / ".git/info/exclude").read_text(encoding="utf-8")
-            skills_present = all((root / path).is_file() for path in COMPATIBILITY_SKILL_PATHS)
+            skills_present = any((root / path).exists() for path in COMPATIBILITY_SKILL_PATHS)
+            install_contract = (root / ".agents/install-contract").read_text(encoding="utf-8")
             skill_contract = subprocess.run(
                 [
                     sys.executable,
@@ -3507,7 +3539,6 @@ exit 2
                     "--root",
                     str(root),
                     "--strict-quality",
-                    "--require-compatibility-skills",
                     "--format",
                     "json",
                 ],
@@ -3518,8 +3549,40 @@ exit 2
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("**/.codegraph/", exclude)
         self.assertIn("**/codegraph-out/", exclude)
-        self.assertTrue(skills_present)
+        self.assertFalse(skills_present, "new installs must not expose compatibility pointers")
+        self.assertIn("compatibility_skills=not-distributed", install_contract)
         self.assertEqual(0, skill_contract.returncode, skill_contract.stdout + skill_contract.stderr)
+
+    def test_installed_base_smoke_uses_private_trust_config(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installed-base-") as tmp:
+            root = Path(tmp) / "repo"
+            config = Path(tmp) / "caller-config"
+            config.mkdir()
+            original = b"[features]\ncodex_hooks = true\n"
+            (config / "config.toml").write_bytes(original)
+            env = {**os.environ, "CODEX_HOME": str(config)}
+            applied = subprocess.run(
+                ["bash", str(SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"),
+                 "--project-dir", str(root)], env=env, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(0, applied.returncode, applied.stdout + applied.stderr)
+            self.assertIn("contract=installed-base", (root / ".agents/install-contract").read_text().splitlines())
+            self.assertFalse((root / ".agents/evals").exists())
+            runtime = ["sh", str(root / ".agents/scripts/verify-hooks-runtime.sh"),
+                       "--format", "json", str(root), "--fail-on-degraded"]
+            for after_smoke in (False, True):
+                with self.subTest(after_smoke=after_smoke):
+                    if after_smoke:
+                        smoke = subprocess.run(
+                            ["bash", str(root / ".agents/scripts/verify-workflow-smoke.sh"),
+                             "--layer", "package-contract"], env=env, text=True, capture_output=True, check=False,
+                        )
+                        self.assertEqual(0, smoke.returncode, smoke.stdout + smoke.stderr)
+                        self.assertIn("pass: hooks runtime self-check recognizes trusted project", smoke.stdout)
+                    unknown = subprocess.run(runtime, env=env, text=True, capture_output=True, check=False)
+                    self.assertEqual(3, unknown.returncode, unknown.stdout + unknown.stderr)
+                    self.assertEqual("unknown-no-projects", json.loads(unknown.stdout)["checks"]["project_trust"])
+                    self.assertEqual(original, (config / "config.toml").read_bytes())
 
     def test_non_git_apply_and_project_rollback_work_without_git_binary(self) -> None:
         apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"

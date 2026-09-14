@@ -54,12 +54,12 @@ Detail: `routing-planning.md`.
 
 | field | value |
 |---|---|
-| trigger | scope exceeds the minimal file set, about 10 source files, 3+ modules, or a local fix repeatedly broadens |
+| trigger | scope exceeds the authorized minimal slice, a local fix repeatedly broadens, or newly discovered coordination / contract / verification / rollback risk changes the plan; file count, line count, and estimated time alone do not trigger this gate |
 | independent_failure_mode | unbounded refactor hides acceptance and verification risk |
 | required_inputs | original goal, proposed extra files, reason, verification and rollback impact |
 | evidence | Scope Control / plan update or explicit user-approved wider scope |
 | failure_route | split, defer, or ask before expanding |
-| cost_class | low; only after measurable expansion |
+| cost_class | low; only for a concrete scope or risk change |
 | owner | G04_SCOPE_BRAKE |
 | retire_or_downgrade_when | scope returns to a bounded accepted slice |
 

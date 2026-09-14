@@ -119,10 +119,12 @@ def _safe_regular_file_under(parent: Path, relative_text: str) -> Path | None:
     return current if relative.parts and stat.S_ISREG(mode) else None
 
 
-def validate_stream_artifacts(manifest_path: Path, payload: dict[str, Any]) -> list[str]:
+def validate_stream_artifacts(
+    manifest_path: Path, payload: dict[str, Any], *, streams: tuple[str, ...] = ("stdout", "stderr")
+) -> list[str]:
     errors: list[str] = []
     sha256 = payload.get("sha256") if isinstance(payload.get("sha256"), dict) else {}
-    for stream in ("stdout", "stderr"):
+    for stream in streams:
         path_key = f"{stream}_path"
         relative = clean(payload.get(path_key))
         artifact = _safe_regular_file_under(manifest_path.parent, relative)
@@ -133,7 +135,11 @@ def validate_stream_artifacts(manifest_path: Path, payload: dict[str, Any]) -> l
         if not SHA256_RE.fullmatch(expected):
             errors.append(f"sha256.{stream} must be a 64-hex digest")
             continue
-        actual = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        try:
+            actual = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        except OSError as exc:
+            errors.append(f"cannot read {path_key}: {exc}")
+            continue
         if actual != expected:
             errors.append(f"sha256.{stream} does not match {path_key}")
     return errors

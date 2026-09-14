@@ -369,18 +369,27 @@ def main(argv: list[str]) -> int:
     root = Path(root_value).resolve()
     dirs = skill_dirs(root)
     if not dirs:
+        marker = root / ".agents/install-contract"
+        contract_lines = marker.read_text(encoding="utf-8").splitlines() if marker.is_file() else []
+        optional_empty = (
+            not args.require_compatibility_skills
+            and "compatibility_skills=not-distributed" in contract_lines
+            and bool({"contract=installed-base", "contract=source-assurance"} & set(contract_lines))
+        )
         result = {
-            "status": "fail",
+            "status": "pass" if optional_empty else "fail",
             "root": str(root),
             "strict_quality": args.strict_quality,
             "checked_skills": 0,
-            "errors": [f"no repo-local skills found under {root}/.agents/skills"],
+            "errors": [] if optional_empty else [f"no repo-local skills found under {root}/.agents/skills"],
         }
         if args.format == "json":
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
-        else:
+        elif not optional_empty:
             print(f"fail: {result['errors'][0]}", file=sys.stderr)
-        return 1
+        else:
+            print("pass: no repo-local skills installed; compatibility pointers are not distributed")
+        return 0 if optional_empty else 1
 
     all_errors: list[str] = []
     passed: list[str] = []

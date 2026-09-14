@@ -27,8 +27,9 @@ from pathlib import Path
 DEFAULT_TIMEOUT_SECONDS = 1.5
 PLANNING_NON_STOP_EVENTS = ("session-start", "user-prompt", "post-bash")
 DISPATCHER_NO_PAYLOAD_EVENTS = ("session-start", "user-prompt")
-FULL_ONLY_SCRIPTS = ("planning-hook.py", "hook-dispatch.sh", "planning-session-catchup.py")
+FULL_ONLY_SCRIPTS = ("run-hook-optional.py", "planning-hook.py", "hook-dispatch.sh", "planning-session-catchup.py")
 REQUIRED_SCRIPTS = (
+    "run-hook-optional.py",
     "planning-hook.py",
     "hook-dispatch.sh",
     "portable.sh",
