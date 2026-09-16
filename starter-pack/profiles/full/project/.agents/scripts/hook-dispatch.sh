@@ -342,24 +342,29 @@ case "$EVENT" in
         SCAN_SCOPE="workflow-fingerprint+graphify-on-dirty"
         sh "$STALE_CHECKER" --mark --quiet --workflow-dirty-event >/dev/null 2>&1 || true
       fi
-      SMOKE_RUNNER="$RUNNER"
+      SMOKE_RUNNER=""
       if [ -x "$FAST_RUNNER" ]; then
         SMOKE_RUNNER="$FAST_RUNNER"
       fi
-      SCAN_SCOPE="${SCAN_SCOPE}+fast-smoke"
-      if bash "$SMOKE_RUNNER" >"$LOG_FILE" 2>&1; then
-        workflow_utc_now > "$LAST_FILE"
-        if [ -f "$DIRTY_CHECKER" ] && sh "$DIRTY_CHECKER" --record-clean >/dev/null 2>&1; then
-          rm -f "$DIRTY_FLAG" 2>/dev/null || true
-        else
-          printf '%s workflow smoke passed but bounded fingerprint refresh failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
-          STOP_SMOKE_MESSAGE="Stop workflow smoke completed but bounded fingerprint refresh failed; see .agent-state/flags/latest-smoke.log"
-          RESULT_CLASS="fingerprint-record-failed"
-        fi
+      if [ -z "$SMOKE_RUNNER" ]; then
+        RESULT_CLASS="smoke-runner-missing"
+        STOP_SMOKE_MESSAGE="Stop skipped full smoke fallback; fast runner missing or not executable"
       else
-        printf '%s stop smoke failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
-        STOP_SMOKE_MESSAGE="Stop workflow smoke failed; see .agent-state/flags/latest-smoke.log"
-        RESULT_CLASS="smoke-failed"
+        SCAN_SCOPE="${SCAN_SCOPE}+fast-smoke"
+        if bash "$SMOKE_RUNNER" >"$LOG_FILE" 2>&1; then
+          workflow_utc_now > "$LAST_FILE"
+          if [ -f "$DIRTY_CHECKER" ] && sh "$DIRTY_CHECKER" --record-clean >/dev/null 2>&1; then
+            rm -f "$DIRTY_FLAG" 2>/dev/null || true
+          else
+            printf '%s workflow smoke passed but bounded fingerprint refresh failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
+            STOP_SMOKE_MESSAGE="Stop workflow smoke completed but bounded fingerprint refresh failed; see .agent-state/flags/latest-smoke.log"
+            RESULT_CLASS="fingerprint-record-failed"
+          fi
+        else
+          printf '%s stop smoke failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
+          STOP_SMOKE_MESSAGE="Stop workflow smoke failed; see .agent-state/flags/latest-smoke.log"
+          RESULT_CLASS="smoke-failed"
+        fi
       fi
     else
       RESULT_CLASS="clean-noop"

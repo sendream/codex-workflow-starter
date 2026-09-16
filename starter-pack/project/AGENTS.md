@@ -11,7 +11,7 @@
 
 Fast path：目标、影响文件和验证入口清晰，能用最小改动完成；只做定位、改动和 focused 验证。
 
-缺陷修复若开工时根因或改动文件尚未定位、需先调查追踪，按 complex-task path 起步（compact 三文件即可），即使目标与验收已清晰。
+缺陷修复若开工时根因或改动文件尚未定位，允许定向调查或可丢弃 scratch，不因此创建三文件。只有出现持续不确定性、跨阶段依赖、handoff，或风险进入 high/release / external-system 后，才升级为 compact 三文件。
 
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档，确认后再降。
 
@@ -72,8 +72,8 @@ Optional，默认不读、不启动；high/release 单独不选中：
 |---|---|
 | 需要复杂任务细则 | `context-select.py` → 命中 Gate Card → 对应 `workflow/*.md`；代码定位另行 targeted source search |
 | 需求、PRD、功能清单转计划 | G03 + core `task_plan` 合同字段；不要经 `requirements-to-plan` 包装层 |
-| 维护 active complex task 三文件 | 直接读取 active snapshot 与三份 core template；G06 触发时先验证 snapshot |
-| 项目边界、长期知识、环境债务、WSL / Windows、构建、测试、部署、SSH、浏览器或重复失败 | `context-select.py` → `context-memory.md` → `project-conventions.md` / `common-pitfalls.md` → targeted source/test search |
+| 维护 active complex task 三文件 | 创建或 G06 迁移时读 core template；日常维护只读当前 snapshot 与三文件，不重读三份模板 |
+| 项目边界、长期知识、环境债务、WSL / Windows、构建、部署、SSH、浏览器或重复失败 | `context-select.py` → `context-memory.md` → `project-conventions.md` / `common-pitfalls.md` → targeted source/test search |
 | code review / commit / push | G19 的 `code_review.md`；G20 的 overlay validator |
 | ship / release decision | G17：对照合同给出可以 / 有条件 / 不能；G18 触发时补 release-source evidence |
 | 内部 hook / installer / repo-local tooling patch / command guard | `tooling-safety.md`；不要因此打开 G22。普通 evidence validator 走 verification |

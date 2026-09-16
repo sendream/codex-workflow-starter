@@ -24,7 +24,7 @@ FULL_PLANNING_HOOK = (
 FULL_PLANNING_HOOK_AVAILABLE = FULL_PLANNING_HOOK.is_file()
 sys.path.insert(0, str(SCRIPTS))
 
-from current_task_snapshot import load_current_task_snapshot  # noqa: E402
+from current_task_snapshot import is_continuable_active_task, load_current_task_snapshot  # noqa: E402
 
 
 def tree_digest(root: Path) -> dict[str, str]:
@@ -215,6 +215,44 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
             self.assertIsNone(snapshot.risk_tier)
             self.assertIsNone(snapshot.impact_scope)
 
+    def test_in_progress_complete_snapshot_is_continuable(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            valid_state(root)
+            write(
+                root / "progress.md",
+                "# Progress\n\n## Current Status\n\n- Active task id: `example-task`\n- Lifecycle state: `in_progress`\n- Next Action: keep going\n",
+            )
+
+            snapshot = load_current_task_snapshot(root)
+
+            self.assertEqual("complete", snapshot.source_status)
+            self.assertTrue(is_continuable_active_task(snapshot))
+
+    def test_terminal_lifecycles_are_not_continuable(self) -> None:
+        for lifecycle in ("archived", "submitted", "cancelled"):
+            with self.subTest(lifecycle=lifecycle), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                valid_state(root)
+                write(
+                    root / "progress.md",
+                    f"# Progress\n\n## Current Status\n\n- Active task id: `example-task`\n- Lifecycle state: `{lifecycle}`\n- Next Action: stop\n",
+                )
+                snapshot = load_current_task_snapshot(root)
+                self.assertEqual("complete", snapshot.source_status)
+                self.assertFalse(is_continuable_active_task(snapshot))
+
+    def test_incomplete_source_is_not_continuable(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            valid_state(root)
+            (root / "findings.md").unlink()
+
+            snapshot = load_current_task_snapshot(root)
+
+            self.assertEqual("partial", snapshot.source_status)
+            self.assertFalse(is_continuable_active_task(snapshot))
+
     @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
     def test_full_planning_hook_reads_the_shared_snapshot_on_an_active_task(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -228,7 +266,29 @@ class CurrentTaskSnapshotTests(unittest.TestCase):
 
             self.assertIn("Bash 已执行", post_bash)
             self.assertIn("Next: run snapshot contract tests", context)
+            self.assertNotIn("Required:", context)
+            self.assertNotIn("Reminder:", context)
             self.assertEqual(before, tree_digest(root))
+
+    @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
+    def test_full_planning_hook_skips_archived_task(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            valid_state(root)
+            write(
+                root / "progress.md",
+                "# Progress\n\n## Current Status\n\n- Active task id: `example-task`\n- Lifecycle state: `archived`\n- Next Action: ignore me\n",
+            )
+            hook = load_planning_hook()
+
+            context = hook.active_context(root)
+            complete, message = hook.completion_status(root)
+            post_bash = hook.event_message("post-bash", root)
+
+            self.assertEqual("", context)
+            self.assertTrue(complete)
+            self.assertIn("Terminal lifecycle", message)
+            self.assertEqual("", post_bash)
 
     @unittest.skipUnless(FULL_PLANNING_HOOK_AVAILABLE, "full-profile planning hook is not installed")
     def test_full_planning_hook_does_not_claim_completion_from_partial_state(self) -> None:

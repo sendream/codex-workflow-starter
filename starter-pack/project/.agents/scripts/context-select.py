@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import context_selection_contract as selection_contract
-from current_task_snapshot import CurrentTaskSnapshot, load_current_task_snapshot
+from current_task_snapshot import CurrentTaskSnapshot, is_continuable_active_task, is_terminal_lifecycle, load_current_task_snapshot
 import workflow_routing as wr
 
 
@@ -58,6 +58,21 @@ def normalize(value: str | None) -> str:
 def contains_any(text: str, patterns: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(pattern in lowered for pattern in patterns)
+
+
+def contains_any_positive(text: str, patterns: tuple[str, ...]) -> bool:
+    lowered = text.lower()
+    for pattern in patterns:
+        needle = pattern.lower()
+        start = 0
+        while True:
+            found = lowered.find(needle, start)
+            if found < 0:
+                break
+            if not selection_contract._is_negated(text, found):
+                return True
+            start = found + 1
+    return False
 
 
 def is_doc_only_prompt(prompt: str) -> bool:
@@ -275,6 +290,51 @@ def has_external_skill_intake_signal(prompt: str) -> bool:
     return contains_any(prompt, ("plugin", "插件")) and contains_any(prompt, ("external", "外部"))
 
 
+def has_clarification_need(prompt: str) -> bool:
+    return contains_any(
+        prompt,
+        (
+            "歧义",
+            "不清楚",
+            "含糊",
+            "待确认",
+            "clarif",
+            "ambiguous",
+            "decision-ready",
+            "转计划",
+            "决策合同",
+        ),
+    )
+
+
+def has_scope_expansion(prompt: str) -> bool:
+    return contains_any_positive(
+        prompt,
+        (
+            "超出",
+            "扩大",
+            "扩大范围",
+            "超出最小",
+            "scope brake",
+            "scope expansion",
+            "minimal file set",
+            "beyond the approved",
+        ),
+    )
+
+
+def has_explicit_structural_index_request(prompt: str) -> bool:
+    return contains_any(
+        prompt,
+        (
+            "graphify",
+            "codegraph",
+            "structural index",
+            "结构索引",
+        ),
+    )
+
+
 def infer_task_class(prompt: str, explicit: str | None) -> str:
     value = normalize(explicit)
     if value in {"fast", "complex", "review", "release", "workflow"}:
@@ -296,13 +356,14 @@ def inferred_routing(
     impact_scope: str | None,
     task_class: str,
     prompt: str,
-    use_active_task: bool,
+    inspect_active_task: bool,
+    inherit_active_routing: bool,
     snapshot: CurrentTaskSnapshot | None,
 ) -> tuple[str, str, list[str], list[str]]:
     explicit_risk = normalize(risk_tier)
     explicit_impact = normalize(impact_scope)
     active_snapshot_complete = bool(
-        use_active_task and snapshot is not None and snapshot.source_status == "complete"
+        inherit_active_routing and snapshot is not None and snapshot.source_status == "complete"
     )
     active_risk = snapshot.risk_tier if active_snapshot_complete and snapshot is not None else None
     active_impact = snapshot.impact_scope if active_snapshot_complete and snapshot is not None else None
@@ -316,7 +377,7 @@ def inferred_routing(
     routing_evidence.extend(f"candidate:{entry}" for entry in positive_signals)
     routing_evidence.extend(f"explicit:risk:{explicit_risk}" for _ in [0] if explicit_risk)
     routing_evidence.extend(f"explicit:impact:{explicit_impact}" for _ in [0] if explicit_impact)
-    if use_active_task and snapshot is not None:
+    if inspect_active_task and snapshot is not None:
         routing_evidence.append(f"active-task:source-status:{snapshot.source_status}")
     routing_evidence.extend(f"active-task:risk:{active_risk}" for _ in [0] if active_risk)
     routing_evidence.extend(f"active-task:impact:{active_impact}" for _ in [0] if active_impact)
@@ -339,7 +400,7 @@ def inferred_routing(
         "impact": explicit_impact or active_impact,
     }
     needs_confirmation: list[str] = []
-    if use_active_task and snapshot is not None and snapshot.source_status != "complete":
+    if inspect_active_task and snapshot is not None and snapshot.source_status != "complete":
         needs_confirmation.append(f"active-task:source-status:{snapshot.source_status}")
     for entry in positive_signals:
         parts = entry.split(":", 2)
@@ -424,15 +485,17 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     root = Path(args.root).resolve()
     prompt = args.prompt or ""
     task_class = infer_task_class(prompt, args.task_class)
-    use_active_task = bool(args.use_active_task or task_class != "fast")
-    snapshot = load_current_task_snapshot(root) if use_active_task else None
+    inspect_active_task = bool(args.use_active_task or task_class != "fast")
+    snapshot = load_current_task_snapshot(root) if inspect_active_task else None
+    inherit_active_routing = is_continuable_active_task(snapshot)
     risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
         root,
         args.risk_tier,
         args.impact_scope,
         task_class,
         prompt,
-        use_active_task,
+        inspect_active_task,
+        inherit_active_routing,
         snapshot,
     )
     phase = normalize(args.phase) or "unspecified"
@@ -488,13 +551,18 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, "task_plan.md", "active task contract when an active complex task exists")
         add_unique(conditional_read, "progress.md", "active task status and evidence when an active complex task exists")
         add_unique(conditional_read, "findings.md", "active findings and knowledge-promotion rows when an active complex task exists")
-        if use_active_task and snapshot is not None and snapshot.task_id is not None:
+        if (
+            inspect_active_task
+            and snapshot is not None
+            and snapshot.task_id is not None
+            and not is_terminal_lifecycle(snapshot)
+        ):
             route_required.extend(("task_plan.md", "progress.md", "findings.md"))
 
-    if impact_scope in {"cross-package", "external-system"}:
+    if has_scope_expansion(prompt):
         add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
 
-    explicit_reviewer = review_like or contains_any(
+    explicit_reviewer = contains_any(
         prompt,
         (
             "role reviewer",
@@ -550,7 +618,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     if contains_any(prompt, ("commit", "push", "提交", "推送", "staged", "暂存")):
         add_gate_card(selected_gate_cards, "G20_PUSH_OVERLAY", "delivery action needs overlay and staged-scope protection")
 
-    if contains_any(prompt, ("需求", "prd", "requirement", "验收", "acceptance")):
+    if has_clarification_need(prompt):
         add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "requirements or acceptance wording may need a decision-ready contract")
 
     if contains_any(prompt, ("历史", "archive", "归档", "previous task", "长期知识", "knowledge")):
@@ -576,7 +644,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/common-pitfalls.md", "verified pitfalls and wrong shortcuts to skip")
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "durable knowledge write path; no promotion table")
 
-    if task_class != "fast" and contains_any(prompt, ("graphify", "codegraph", "structural index", "调用链", "影响面", "全仓", "结构索引")):
+    if task_class != "fast" and has_explicit_structural_index_request(prompt):
         structural_index_decision = "explicit-read-only-query"
         add_gate_card(selected_gate_cards, "G14_STRUCTURAL_INDEX", "explicit structure query remains read-only and source-confirmed")
         add_unique(conditional_read, ".agents/references/tooling-map.md", "structural index read-only query class and tool boundaries")
@@ -667,7 +735,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             "impact_scope": impact_scope,
             "phase": phase,
             "prompt_supplied": bool(prompt),
-            "used_active_task_routing": use_active_task,
+            "used_active_task_routing": inherit_active_routing,
             "active_task_source_status": snapshot.source_status if snapshot is not None else "not-used",
             "explicit_paths": explicit_paths,
         },

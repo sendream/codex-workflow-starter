@@ -70,9 +70,10 @@ README 不复述 Gate trigger、风险档位、reviewer 启动条件、验证字
 
 | 选择 | 适用场景 | 安装结果 |
 |---|---|---|
-| 默认 base | 大多数业务项目 | 写入 `installed-base`；不安装 `.agents/evals/` 和 optional assurance 脚本 |
-| `--profile full` | 明确需要 repo-local hooks | 叠加 full overlay；新接入优先显式 `--merge-hooks` |
-| `--hook-preset assist` | 只需要会话定向和窄 Bash sensitive guard | 复用 full overlay，只渲染有界 hook 子集 |
+| 默认 base | 大多数业务项目 | 写入 `installed-base`；不安装 `.agents/evals/`、optional assurance 脚本和四个 compatibility skill |
+| `--profile full` | 明确需要 repo-local hooks | 叠加 full overlay；默认渲染 `assist` preset。新接入不必再加 `--merge-hooks`；已有 `.codex/hooks.json` 才需要 `--merge-hooks` |
+| `--hook-preset assist` | full overlay 的默认事件集：会话定向和窄 Bash sensitive guard | 复用 full overlay，只渲染有界 hook 子集 |
+| `--hook-preset full` | 需要 apply_patch 前置闸、提示/工具后监控和 Stop smoke | 完整事件集；升级已有 hooks 时加 `--merge-hooks` |
 | `--profile document-ingestion` | 显式摄取 PDF、DOCX、PPTX、XLSX 等资料 | 增加本地 MarkItDown wrapper；不安装 MarkItDown |
 | `--profile windows-browser-regression` | WSL 控制 Windows Chrome 做页面回归 | 增加 CDP 启停、检查和回归脚本 |
 | `--include-assurance` | starter-pack 源仓自测或明确需要完整 eval | 写入 `source-assurance`，安装 eval 和 optional report/campaign 脚本 |
@@ -107,22 +108,32 @@ README 不复述 Gate trigger、风险档位、reviewer 启动条件、验证字
 
 ### full hooks
 
+新安装默认 assist preset，不必 `--merge-hooks`：
+
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
   --project-dir /path/to/your-repo \
   --profile full \
-  --merge-hooks \
   --dry-run
 
 ./starter-pack/scripts/apply-starter-pack.sh \
   --project-dir /path/to/your-repo \
+  --profile full
+```
+
+需要完整事件集时显式 `--hook-preset full`。目标已有 hooks.json 时再加 `--merge-hooks`：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
   --profile full \
+  --hook-preset full \
   --merge-hooks
 ```
 
-full preset 除 Bash sensitive guard 外，还为 canonical `apply_patch` 增加敏感编辑 / 明确只读授权前置闸，并用 warn-only、脱敏滚动窗口提示重复失败和无验证反复编辑。它不覆盖 shell 等旁路写入，也不把提醒当作授权、PASS 或交付证据；旧 runtime 没有对应 hook 事件时保持 fail-open。
+full preset 除 Bash sensitive guard 外，还为 canonical `apply_patch` 增加敏感编辑 / 明确只读授权前置闸，并用 warn-only、脱敏滚动窗口提示重复失败和无验证反复编辑。它不覆盖 shell 等旁路写入，也不把提醒当作授权、PASS 或交付证据；旧 runtime 没有对应 hook 事件时保持 fail-open。assist 不再拥有这些前置闸和 Stop smoke。
 
-只需要 assist preset：
+只需要 assist 且目标已有 hooks.json：
 
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
@@ -362,4 +373,4 @@ bash starter-pack/scripts/verify-workflow-self-check.sh --all
 
 ## 来源说明
 
-三文件持久化计划、恢复检查和错误记录思路参考了 `OthmanAdi/planning-with-files`（MIT）。当前实现直接由 `AGENTS.md`、active snapshot、core templates 和条件 appendix 承载；兼容 skill 只保留旧安装迁移入口。
+三文件持久化计划、恢复检查和错误记录思路参考了 `OthmanAdi/planning-with-files`（MIT）。当前实现直接由 `AGENTS.md`、active snapshot、core templates 和条件 appendix 承载；新安装不再分发兼容 skill，旧安装的兼容 skill 只作为受管理迁移入口保留。

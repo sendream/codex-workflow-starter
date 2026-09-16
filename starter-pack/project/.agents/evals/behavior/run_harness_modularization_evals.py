@@ -491,7 +491,16 @@ class MidLoopHookContractTests(unittest.TestCase):
             root = Path(tmp) / "repo"
             root.mkdir()
             applied = subprocess.run(
-                ["bash", str(apply_script), "--project-dir", str(root), "--profile", "full"],
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--hook-preset",
+                    "full",
+                ],
                 text=True,
                 capture_output=True,
                 check=False,
@@ -1020,6 +1029,39 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn("G16_ROLE_REVIEWER", release_cards)
         self.assertNotIn(".agents/references/workflow/gate-cards.md", {item["path"] for item in release["must_read"]})
 
+        generic_result, generic = self.run_selector(
+            PROJECT_ROOT,
+            "--prompt",
+            "请审查这 15 行改动",
+        )
+        generic_cards = {item["id"] for item in generic["selected_gate_cards"]}
+        self.assertEqual(0, generic_result.returncode, generic_result.stdout + generic_result.stderr)
+        self.assertIn("G00_REVIEW_AUTH", generic_cards)
+        self.assertIn("G19_CODE_REVIEW", generic_cards)
+        self.assertNotIn("G16_ROLE_REVIEWER", generic_cards)
+
+        requirement_result, requirement = self.run_selector(
+            PROJECT_ROOT,
+            "--prompt",
+            "按验收标准跑现有单元测试",
+        )
+        requirement_cards = {item["id"] for item in requirement["selected_gate_cards"]}
+        self.assertEqual(0, requirement_result.returncode, requirement_result.stdout + requirement_result.stderr)
+        self.assertNotIn("G03_CLARIFICATION", requirement_cards)
+
+        scope_result, scope = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--impact-scope",
+            "cross-package",
+            "--prompt",
+            "修一个已定位的跨包调用，不扩大范围",
+        )
+        scope_cards = {item["id"] for item in scope["selected_gate_cards"]}
+        self.assertEqual(0, scope_result.returncode, scope_result.stdout + scope_result.stderr)
+        self.assertNotIn("G04_SCOPE_BRAKE", scope_cards)
+
     def test_complex_task_uses_direct_orientation_without_route_gate_or_wrapper_skill(self) -> None:
         result, payload = self.run_selector(
             PROJECT_ROOT,
@@ -1420,10 +1462,6 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         )
         required = set(module.REQUIRED_OVERLAY_FILES)
         expected = {
-            ".agents/skills/planning-with-files/SKILL.md",
-            ".agents/skills/requirements-to-plan/SKILL.md",
-            ".agents/skills/ship-check/SKILL.md",
-            ".agents/skills/project-context/SKILL.md",
             ".agents/references/workflow/routing-planning.md",
             ".agents/references/workflow/context-memory.md",
             ".agents/references/workflow/reviewer-governance.md",
@@ -1448,7 +1486,7 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         }
         self.assertEqual(set(), expected - required)
 
-    def test_overlay_boundary_fails_when_project_context_compatibility_skill_is_missing(self) -> None:
+    def test_overlay_boundary_does_not_require_compatibility_skills(self) -> None:
         module = load_module(
             "overlay_boundary_project_context_compatibility_eval",
             PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
@@ -1459,11 +1497,9 @@ class OverlayIntegrationContractTests(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("fixture\n", encoding="utf-8")
-            missing = ".agents/skills/project-context/SKILL.md"
-            (root / missing).unlink(missing_ok=True)
             payload = module.validate(root, staged_only=False, require_local_exclude=False)
-        self.assertEqual("fail", payload["status"])
-        self.assertIn(missing, payload["missing_required"])
+        self.assertNotIn(".agents/skills/project-context/SKILL.md", module.REQUIRED_OVERLAY_FILES)
+        self.assertNotIn(".agents/skills/project-context/SKILL.md", payload["missing_required"])
 
     def test_overlay_boundary_fails_when_shared_table_parser_is_missing(self) -> None:
         module = load_module(
@@ -3481,7 +3517,8 @@ exit 2
                 check=False,
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual({"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}, set(hooks))
+        self.assertEqual({"SessionStart", "PreToolUse"}, set(hooks))
+        self.assertIn("CODEX_WORKFLOW_HOOK_PRESET=assist", session_command)
         self.assertIn(str(root), session_command)
         self.assertEqual(0, runtime.returncode, runtime.stdout + runtime.stderr)
 
@@ -3507,7 +3544,6 @@ exit 2
                     "--root",
                     str(root),
                     "--strict-quality",
-                    "--require-compatibility-skills",
                     "--format",
                     "json",
                 ],
@@ -3518,7 +3554,7 @@ exit 2
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("**/.codegraph/", exclude)
         self.assertIn("**/codegraph-out/", exclude)
-        self.assertTrue(skills_present)
+        self.assertFalse(skills_present)
         self.assertEqual(0, skill_contract.returncode, skill_contract.stdout + skill_contract.stderr)
 
     def test_non_git_apply_and_project_rollback_work_without_git_binary(self) -> None:
@@ -3616,7 +3652,7 @@ exit 2
         self.assertEqual("project knowledge\n", preserved_knowledge)
         self.assertTrue(modules_present)
 
-    def test_assist_preset_without_merge_fails_closed(self) -> None:
+    def test_assist_preset_without_merge_installs_on_fresh_full_overlay(self) -> None:
         apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
@@ -3636,9 +3672,11 @@ exit 2
                 capture_output=True,
                 check=False,
             )
-            created = list(root.iterdir())
-        self.assertNotEqual(0, result.returncode)
-        self.assertEqual([], created)
+            hooks = json.loads((root / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual({"SessionStart", "PreToolUse"}, set(hooks))
+        self.assertTrue(any(row.get("matcher") == "Bash" for row in hooks["PreToolUse"]))
+        self.assertFalse(any(row.get("matcher") == "apply_patch" for row in hooks["PreToolUse"]))
 
     def test_current_first_dirty_conflict_preserves_legacy_flag(self) -> None:
         full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"

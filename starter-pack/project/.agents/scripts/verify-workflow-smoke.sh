@@ -137,6 +137,30 @@ skip_if_assurance_missing() {
   return 1
 }
 
+is_compatibility_skill_rel() {
+  case "$1" in
+    .agents/skills/planning-with-files|.agents/skills/planning-with-files/*|\
+    .agents/skills/requirements-to-plan|.agents/skills/requirements-to-plan/*|\
+    .agents/skills/ship-check|.agents/skills/ship-check/*|\
+    .agents/skills/project-context|.agents/skills/project-context/*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+skip_if_compat_skill_not_shipped() {
+  local rel="$1"
+  local label="${2:-$1}"
+  if ! assurance_present && is_compatibility_skill_rel "$rel"; then
+    pass "skip installed-Base (compatibility skill not shipped): $label"
+    return 0
+  fi
+  return 1
+}
+
 pass() {
   printf 'pass: %s\n' "$1"
 }
@@ -163,6 +187,9 @@ fi
 
 require_file() {
   if skip_if_assurance_missing "$1" "file $1"; then
+    return
+  fi
+  if skip_if_compat_skill_not_shipped "$1" "file $1"; then
     return
   fi
   if [[ -f "$ROOT/$1" ]]; then
@@ -1063,10 +1090,20 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
-if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality --require-compatibility-skills >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
-  pass "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+if assurance_present; then
+  if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality --require-compatibility-skills >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
+    pass "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+  else
+    fail "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+  fi
+elif compgen -G "$ROOT/.agents/skills/*/SKILL.md" >/dev/null; then
+  if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
+    pass "leftover repo-local skills satisfy strict quality contract"
+  else
+    fail "leftover repo-local skills satisfy strict quality contract"
+  fi
 else
-  fail "repo-local skills satisfy strict compatibility-only workflow metadata contract"
+  pass "installed-base omits compatibility skills"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py" "$ROOT/.agents/scripts/sensitive_guard_policy.py"; then

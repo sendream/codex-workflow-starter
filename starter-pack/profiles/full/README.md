@@ -2,22 +2,30 @@
 
 `profiles/full` 是在基础 starter pack 之上叠加的完整项目工作流 profile。
 
-`full` 不是按项目大小自动推荐的默认。先使用 base；只有在目标项目已测量并接受额外 hook 事件、Stop 成本和软门行为时，才显式选择 full。
+`full` 不是按项目大小自动推荐的默认。先使用 base；需要 repo-local hooks 时再叠加 full overlay。新安装默认 `assist` preset（SessionStart + 窄 Bash guard）。只有在目标项目已测量并接受额外 hook 事件、Stop 成本和软门行为时，才显式选择 `--hook-preset full`。
 
 适用场景：
-- 需要长期三文件 handoff，且团队接受完整的 prompt/post-bash/Stop 提醒
-- 需要 repo-local hooks 自动维护 planning 摘要、验证提醒和完成度检查
-- 需要在 hook-critical workflow asset 变化时补跑 fast workflow smoke
+- 需要长期三文件 handoff，且团队接受完整的 prompt/post-bash/Stop 提醒（`--hook-preset full`）
+- 需要 repo-local hooks 自动维护 planning 摘要、验证提醒和完成度检查（`--hook-preset full`）
+- 需要在 hook-critical workflow asset 变化时补跑 fast workflow smoke（`--hook-preset full`）
 - 需要 Structural Index / Graphify / CodeGraph 的受控入口，但不需要自动生成或索引
 
-如果只需要一次会话定向和 Bash sensitive guard，优先使用同一 overlay 的 `assist` preset：
+新安装默认 assist：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/repo \
+  --profile full
+```
+
+如果目标已有 hooks.json，再加 `--merge-hooks`。需要完整事件集时：
 
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
   --project-dir /path/to/repo \
   --profile full \
-  --merge-hooks \
-  --hook-preset assist
+  --hook-preset full \
+  --merge-hooks
 ```
 
 使用方式：
@@ -49,7 +57,7 @@
 - 已有旧 full profile 项目如果保留 fork 版 `.agents/scripts/verify-workflow-smoke.sh`，普通 re-apply 可能因目标文件已存在而跳过 base smoke 覆盖；同步时使用 `--overwrite` 或先移除旧 fork。`verify-workflow-smoke-full.sh` 会检查 base smoke 是否包含 `base-authoritative-smoke-20260611` 标记，避免静默沿用旧 fork。
 - full profile 默认假设目标项目本身就是 git 仓库，因为 repo-local hook 命令会从 git root 解析
 - Structural Index / Graphify / CodeGraph 不会接入 hooks 自动生成图谱或索引
-- hooks 会启用 `SessionStart`、`UserPromptSubmit`、窄 `PreToolUse Bash` / `PreToolUse apply_patch`、对应的 `PostToolUse` 和 `Stop`
+- hooks 默认启用 `SessionStart` 和窄 `PreToolUse Bash`（assist）。`--hook-preset full` 才打开 `UserPromptSubmit`、`PreToolUse apply_patch`、对应的 `PostToolUse` 和 `Stop`
 - hook manifest 为每个 full event 声明时间、输出和失败语义预算；dispatcher 记录 preset 与 report-only 成本字段，但不记录原始 prompt、命令或 payload
 - hooks 只输出空内容或合法 JSON，不输出普通 stdout
 - repo-local hook 命令从 git root 解析，不依赖 session `cwd`

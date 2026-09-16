@@ -18,6 +18,7 @@ import workflow_routing as wr
 
 
 STATE_FILENAMES = ("task_plan.md", "progress.md", "findings.md")
+TERMINAL_LIFECYCLE_STATES = frozenset({"submitted", "archived", "cancelled"})
 PLACEHOLDER_VALUES = {"", "none", "not-needed", "optional", "待填写", "未填写"}
 PLACEHOLDER_MARKERS = ("待填写", "optional /", "todo", "tbd", "pending", "missing", "required")
 ACTIVE_TASK_PATTERNS = (
@@ -63,6 +64,23 @@ class CurrentTaskRead:
     snapshot: CurrentTaskSnapshot
     source_texts: dict[str, str]
     state_bytes_read: int
+
+
+def is_continuable_active_task(snapshot: CurrentTaskSnapshot | None) -> bool:
+    """True only when root sources describe a live task that should keep paying state tax."""
+
+    if snapshot is None:
+        return False
+    if snapshot.source_status != "complete" or snapshot.task_id is None:
+        return False
+    return not is_terminal_lifecycle(snapshot)
+
+
+def is_terminal_lifecycle(snapshot: CurrentTaskSnapshot | None) -> bool:
+    if snapshot is None:
+        return False
+    state = (snapshot.lifecycle_state or "").strip().lower()
+    return state in TERMINAL_LIFECYCLE_STATES
 
 
 def _clean(value: str | None) -> str | None:
