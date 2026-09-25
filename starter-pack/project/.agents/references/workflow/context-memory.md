@@ -7,6 +7,8 @@ State boundary: no task state, runner authority, or delivery approval.
 ## Context Selection
 `context-select.py` 是 report-only selector，用来把任务摘要、风险和阶段转换成有边界的读取计划。它不运行工具、不启动 reviewer、不写状态、不刷新 Graphify/CodeGraph，也不授予读取 raw logs 或全量历史归档的权限。
 
+根规则与任务已足够时不强制调用；必要业务调查和验证不依赖 selector 是否被调用。
+
 适用场景：
 - context 选择不明显的 complex/high/release/review-heavy 任务。
 - workflow sync 后需要确认先读哪些 starter / project 文件。
@@ -17,12 +19,12 @@ State boundary: no task state, runner authority, or delivery approval.
 | input | meaning |
 |---|---|
 | `--task-class fast|complex|review|release|workflow` | 粗任务形态；省略时按 prompt 关键词保守推断 |
-| `--risk-tier low|standard|high|release` | 风险提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
-| `--impact-scope visible|file-linked|cross-package|external-system` | 影响面提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
+| `--risk-tier low|standard|high|release` | 显式值优先；明确续接且状态适用时继承，否则使用当前任务默认值；prompt 仅作待核实提示 |
+| `--impact-scope visible|file-linked|cross-package|external-system` | 显式值优先；仅明确续接且状态适用时继承；肯定的跨组件提示可建议 cross-package，仍不授权扩大 |
 | `--phase` | planning / implementation / validation / closeout / review 等，仅用于报告 |
 | `--prompt` | 短任务摘要；不要粘贴长聊天或长文档 |
 | `--explicit-path` | 用户指定必须考虑的文件 |
-| `--use-active-task` | fast task 默认不读 active `task_plan.md`，只有显式设置时才允许旧三文件影响 routing |
+| `--use-active-task` | 明确续接当前任务；也识别肯定的“继续当前任务 / 继续上轮任务 / resume current task / continue current task”。只有来源完整且 lifecycle 为 planned / in_progress / verifying / ready_to_submit 才继承 |
 
 输出：
 
@@ -34,7 +36,8 @@ State boundary: no task state, runner authority, or delivery approval.
 | `history_queries` | 交给 `search-workflow-history.py` 的 summary/manifest-only 查询建议 |
 | `structural_index_decision` | `not-needed` 或显式只读查询建议 |
 | `manifest_refs` | 只有被证据字段引用时才读的 run manifest |
-| `budget` | 粗 token 估算和分阶段读取建议；状态只按 `must_read` 判断，`conditional_read` 默认延后 |
+| `budget` | 文件大小推算的 initial/current/forecast 估算，不是真实 token 用量；所需路径缺失仍报告 unresolved |
+| `inputs.continuation` | 未请求为 null；请求时分开报告来源完整性、lifecycle 适用性与本次是否续接。不适用时列入 needs_confirmation；来源不完整时 CLI 退出 1，不创建状态 |
 
 边界：
 - 它不是新 gate，不替代 `AGENTS.md`、targeted project/source search、`tooling-router`、`search-workflow-history` 或 manifest validators。

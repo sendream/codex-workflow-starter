@@ -1084,7 +1084,7 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertNotIn(".agents/skills/project-context/SKILL.md", paths)
         self.assertNotIn("G01_TASK_ROUTE", gate_ids)
 
-    def test_complex_task_maintains_three_files_without_planning_wrapper_skill(self) -> None:
+    def test_new_complex_task_excludes_old_state_and_planning_wrapper_skill(self) -> None:
         result, payload = self.run_selector(
             PROJECT_ROOT,
             "--task-class",
@@ -1096,13 +1096,13 @@ class ContextModuleContractTests(unittest.TestCase):
             "--phase",
             "planning",
             "--prompt",
-            "continue the active cross-module task and maintain its current state",
+            "plan a new cross-module task without inheriting previous task state",
         )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
-        self.assertIn("task_plan.md", paths)
-        self.assertIn("findings.md", paths)
-        self.assertIn("progress.md", paths)
+        self.assertNotIn("task_plan.md", paths)
+        self.assertNotIn("findings.md", paths)
+        self.assertNotIn("progress.md", paths)
         self.assertNotIn(".agents/skills/planning-with-files/SKILL.md", paths)
 
         skill = (PROJECT_ROOT / ".agents/skills/planning-with-files/SKILL.md").read_text(encoding="utf-8")
@@ -1236,14 +1236,14 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: `in_progress`\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
             (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("high", payload["inputs"]["risk_tier"])
         self.assertIn(".agents/references/workflow/routing-planning.md", payload["required_when_reached"])
@@ -1263,7 +1263,7 @@ class ContextModuleContractTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
             (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("standard", payload["inputs"]["risk_tier"])
         self.assertEqual("visible", payload["inputs"]["impact_scope"])
@@ -1278,7 +1278,7 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: `in_progress`\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
@@ -1287,6 +1287,7 @@ class ContextModuleContractTests(unittest.TestCase):
             (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
             result, payload = self.run_selector(
                 root,
+                "--use-active-task",
                 "--task-class",
                 "complex",
                 "--risk-tier",
@@ -1310,15 +1311,17 @@ class ContextModuleContractTests(unittest.TestCase):
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n",
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: `in_progress`\n", encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             target = root / ".agents/references/workflow/routing-planning.md"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
-            result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         required = set(payload["required_when_reached"])
         self.assertTrue({"task_plan.md", "progress.md", "findings.md"}.issubset(required))
+        paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
+        self.assertNotIn(".agents/skills/planning-with-files/SKILL.md", paths)
         stage_paths = {path for stage in payload["budget"]["required_stages"] for path in stage["paths"]}
         self.assertTrue({"task_plan.md", "progress.md", "findings.md"}.issubset(stage_paths))
 
@@ -1326,17 +1329,20 @@ class ContextModuleContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
-            state_padding = "x" * 36000
+            # Stay below the snapshot's per-file read limit, but above the route budget.
+            state_padding = "x" * 35000
             (root / "task_plan.md").write_text(
                 "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n\n" + state_padding,
                 encoding="utf-8",
             )
-            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: `in_progress`\n" + state_padding, encoding="utf-8")
             (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
             target = root / ".agents/references/workflow/routing-planning.md"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
-            _result, payload = self.run_selector(root, "--task-class", "complex")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--use-active-task")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("complete", payload["inputs"]["active_task_source_status"])
         active_stage = next(stage for stage in payload["budget"]["required_stages"] if stage["stage"] == "active-state")
         self.assertEqual({"task_plan.md", "progress.md", "findings.md"}, set(active_stage["paths"]))
         self.assertEqual("over-budget", payload["budget"]["status"])
@@ -1591,7 +1597,9 @@ class OverlayIntegrationContractTests(unittest.TestCase):
 
 
 class CompatibilitySkillContractTests(unittest.TestCase):
-    def run_skill_validator(self, root: Path) -> subprocess.CompletedProcess[str]:
+    def run_skill_validator(
+        self, root: Path, *, require_compatibility: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 sys.executable,
@@ -1599,7 +1607,7 @@ class CompatibilitySkillContractTests(unittest.TestCase):
                 "--root",
                 str(root),
                 "--strict-quality",
-                "--require-compatibility-skills",
+                *(["--require-compatibility-skills"] if require_compatibility else []),
                 "--format",
                 "json",
             ],
@@ -1607,6 +1615,120 @@ class CompatibilitySkillContractTests(unittest.TestCase):
             capture_output=True,
             check=False,
         )
+
+    def install_base(self, root: Path, *options: str) -> None:
+        root.mkdir(exist_ok=True)
+        result = subprocess.run(
+            ["bash", str(SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"),
+             "--project-dir", str(root), *options],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def run_smoke(self, root: Path, layer: str = "package-contract") -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(root / ".agents/scripts/verify-workflow-smoke.sh"), "--layer", layer],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def assert_clean_install_distribution(self, root: Path) -> None:
+        # This assertion applies only to fixtures installed into an empty root;
+        # an existing project's same-named user files are not forbidden.
+        for relative in COMPATIBILITY_SKILL_PATHS:
+            self.assertFalse(
+                (root / relative).parent.exists(),
+                f"retired skill shipped in clean install: {relative}",
+            )
+
+    def test_source_package_passes_strict_compatibility_validation(self) -> None:
+        self.assertFalse((PROJECT_ROOT / ".agents/install-contract").exists())
+        self.assertTrue((PROJECT_ROOT / ".agents/evals").is_dir())
+        result = self.run_skill_validator(PROJECT_ROOT)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(str(PROJECT_ROOT.resolve()), payload["root"])
+        self.assertTrue(payload["strict_quality"])
+        self.assertTrue(payload["require_compatibility_skills"])
+        self.assertEqual(4, payload["checked_skills"])
+
+    def test_source_package_rejects_stale_compatibility_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            shutil.copytree(PROJECT_ROOT, root, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            skill = root / COMPATIBILITY_SKILL_PATHS[-1]
+            skill.write_text(
+                re.sub(r"sha256:[0-9a-f]{64}", "sha256:" + "0" * 64, skill.read_text(encoding="utf-8")),
+                encoding="utf-8",
+            )
+            result = self.run_skill_validator(root)
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("source_digest is stale", result.stdout + result.stderr)
+
+    def test_installed_base_smoke_uses_distribution_contract_with_or_without_assurance(self) -> None:
+        for include_assurance in (False, True):
+            with self.subTest(include_assurance=include_assurance), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "installed"
+                self.install_base(root, *(["--include-assurance"] if include_assurance else []))
+                if include_assurance:
+                    # This is the actual self-check setup: default overwrite
+                    # keeps already-installed assurance and its contract marker.
+                    self.install_base(root, "--overwrite")
+                contract = "source-assurance" if include_assurance else "installed-base"
+                self.assertIn(f"contract={contract}\n", (root / ".agents/install-contract").read_text())
+                self.assertEqual(include_assurance, (root / ".agents/evals").is_dir())
+                self.assert_clean_install_distribution(root)
+                result = self.run_smoke(root)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("layer package-contract: pass", result.stdout)
+                self.assertIn("skip: installed project has no repo-local skills to validate", result.stdout)
+
+    def test_installed_base_preflight_still_requires_active_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "installed"
+            self.install_base(root)
+            (root / ".agents/scripts/context-select.py").unlink()
+            result = self.run_smoke(root, "package-preflight")
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("missing file: .agents/scripts/context-select.py", result.stdout + result.stderr)
+
+    def test_clean_install_contract_detects_accidental_retired_skill_distribution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "installed"
+            self.install_base(root)
+            self.assert_clean_install_distribution(root)
+            for relative in COMPATIBILITY_SKILL_PATHS:
+                with self.subTest(relative=relative):
+                    skill = root / relative
+                    skill.parent.mkdir(parents=True)
+                    shutil.copyfile(PROJECT_ROOT / relative, skill)
+                    with self.assertRaisesRegex(AssertionError, "retired skill shipped in clean install"):
+                        self.assert_clean_install_distribution(root)
+                    skill.unlink()
+                    skill.parent.rmdir()
+
+    def test_installed_assurance_preserves_and_validates_existing_skill_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "installed"
+            self.install_base(root, "--include-assurance")
+            skill = root / COMPATIBILITY_SKILL_PATHS[-1]
+            skill.parent.mkdir(parents=True)
+            shutil.copyfile(PROJECT_ROOT / COMPATIBILITY_SKILL_PATHS[-1], skill)
+            valid = self.run_smoke(root, "product-oracles")
+            self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+            self.assertIn("leftover repo-local skills satisfy strict quality contract", valid.stdout)
+            tampered = re.sub(r"sha256:[0-9a-f]{64}", "sha256:" + "0" * 64, skill.read_text(encoding="utf-8"))
+            skill.write_text(tampered, encoding="utf-8")
+            strict = self.run_skill_validator(root, require_compatibility=False)
+            rejected = self.run_smoke(root, "product-oracles")
+            self.assertEqual(tampered, skill.read_text(encoding="utf-8"))
+        self.assertNotEqual(0, strict.returncode, strict.stdout + strict.stderr)
+        self.assertIn("source_digest is stale", strict.stdout + strict.stderr)
+        self.assertNotEqual(0, rejected.returncode, rejected.stdout + rejected.stderr)
+        self.assertIn("fail: leftover repo-local skills satisfy strict quality contract", rejected.stderr)
 
     def test_package_contract_requires_every_compatibility_skill(self) -> None:
         for missing in COMPATIBILITY_SKILL_PATHS:
