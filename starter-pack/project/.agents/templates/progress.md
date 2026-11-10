@@ -6,7 +6,8 @@
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成
 - 最后更新时间：待填写
 - Active task id：`待填写`
-- Lifecycle state：planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled
+- Lifecycle state：planned / in_progress / verifying / ready_to_submit / completed / submitted / archived / blocked / deferred / cancelled
+> `completed` 是完成终态；`submitted` / `archived` 分别表示已交接 / 已归档，`cancelled` 表示取消；`blocked` / `deferred` 表示暂停。缺失或未知状态不视为活动任务；`complete` 不是合法状态。终态重新打开需明确授权并更新当前记录。
 - 当前 owner：待填写
 - 当前负责事项：待填写
 - Template scale：compact / normal / full

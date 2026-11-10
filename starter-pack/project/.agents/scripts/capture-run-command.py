@@ -371,7 +371,7 @@ def main(argv: list[str]) -> int:
         blocked_reason=blocked_reason,
         workflow_attribution=workflow_attribution,
     )
-    print(str(manifest.relative_to(root)))
+    print(manifest.relative_to(root).as_posix())
     return exit_code
 
 

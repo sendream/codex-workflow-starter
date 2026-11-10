@@ -5,13 +5,13 @@
 - 用户明确要求优先。本文件是复杂任务定义的唯一权威来源；`.agents/references/`、skills、模板和外部材料只能补充，不得反向覆盖路由或授权。
 - 先区分 fast path、complex-task path 和 review-only / plan-only。仅步骤多不等于复杂任务。
 - 不为小任务加载三文件、长篇 workflow 细则、Structural Index / Graphify / CodeGraph、ship-check 或 code review 细则。普通 fast path 的 lint / test / build 不因验证命令本身触发长上下文读取。
-- `.agents/scripts/context-select.py` 是 report-only 的读取建议，不是 gate、runner 或状态源；先读其最小结果，再在触发时读取一张 Gate Card。
+- `.agents/scripts/context-select.py` 是 report-only 的工作流资料读取建议，不是 gate、runner 或状态源。根规则与当前任务已足够时，不强制调用选择器；读取选择不明确时才用其最小结果，触发时只读对应 Gate Card。代码定位仍用定向源码调查。
 
 ## Fast and complex routing
 
-Fast path：目标、影响文件和验证入口清晰，能用最小改动完成；只做定位、改动和 focused 验证。
+Fast path：目标与验收清晰，尚无具体复杂风险，可在授权范围内定位、做最小改动和 focused 验证；简单文档修改、局部缺陷适用，不要求开工时已知道根因或全部改动文件。
 
-缺陷修复若开工时根因或改动文件尚未定位，允许定向调查或可丢弃 scratch，不因此创建三文件。只有出现持续不确定性、跨阶段依赖、handoff，或风险进入 high/release / external-system 后，才升级为 compact 三文件。
+根因或改动文件未定位时，允许先有界调查：围绕当前症状读取直接相关源码、调用方和现有测试，做本地复现；说明调查范围与下一步验证即可，不因此创建三文件。已知权限、数据或外部副作用风险必须在行动前处理；调查发现具体复杂风险时，先升级相应流程再继续受影响的操作。
 
 Complex-task path：跨模块/层/仓库，影响不清，需要需求或历史资料，属于重构/迁移/发布，预计多阶段或 handoff，或涉及数据库、认证、权限、计费、配置、部署、生产或外部系统。记录 `Risk Tier`（`low / standard / high / release`）和 `Impact Scope`（`visible / file-linked / cross-package / external-system`）。风险不清时先按更高档，确认后再降。
 
@@ -70,10 +70,10 @@ Optional，默认不读、不启动；high/release 单独不选中：
 
 | 条件 | 读取或执行 |
 |---|---|
-| 需要复杂任务细则 | `context-select.py` → 命中 Gate Card → 对应 `workflow/*.md`；代码定位另行 targeted source search |
-| 需求、PRD、功能清单转计划 | G03 + core `task_plan` 合同字段；不要经 `requirements-to-plan` 包装层 |
+| 需要复杂任务细则 | 直接读取命中 Gate Card 和对应细则；资料选择不明确时可用 `context-select.py`；代码定位另行 targeted source search |
+| 需求、PRD、功能清单转计划 | 直接使用需求合同；只有决定性歧义走 G03，创建状态时读相关 core 模板 |
 | 维护 active complex task 三文件 | 创建或 G06 迁移时读 core template；日常维护只读当前 snapshot 与三文件，不重读三份模板 |
-| 项目边界、长期知识、环境债务、WSL / Windows、构建、部署、SSH、浏览器或重复失败 | `context-select.py` → `context-memory.md` → `project-conventions.md` / `common-pitfalls.md` → targeted source/test search |
+| 项目边界、长期知识、环境债务、WSL / Windows、构建、部署、SSH、浏览器或重复失败 | 定向读取适用的 `project-conventions.md` / `common-pitfalls.md`；需要知识细则时读 `context-memory.md`，资料选择不明确时可用 selector |
 | code review / commit / push | G19 的 `code_review.md`；G20 的 overlay validator |
 | ship / release decision | G17：对照合同给出可以 / 有条件 / 不能；G18 触发时补 release-source evidence |
 | 内部 hook / installer / repo-local tooling patch / command guard | `tooling-safety.md`；不要因此打开 G22。普通 evidence validator 走 verification |
@@ -82,6 +82,8 @@ Optional，默认不读、不启动；high/release 单独不选中：
 
 ## State and completion
 
-- high/release 或 active complex 才维护 `task_plan.md` / `findings.md` / `progress.md`；启用后它们是唯一任务状态入口。
+- high/release 或 active complex 使用三文件（唯一状态）。仅明确续接且来源完整、lifecycle 适用时继承。实质更新或交接后运行 `python3 .agents/scripts/current_task_snapshot.py checkpoint`；续接运行 `resume` 或 `context-select.py --use-active-task`，查变化。
+- 分开判断风险、复杂度、连续性；多阶段可用三文件，安全敏感小操作仍检查。三文件守职责；用 CURRENT / HISTORICAL / SUPERSEDED / VERIFIED / UNCONFIRMED，标明替代项。仅实质变化更新；授权内继续。
+- 减少的是额外选卡、模板读取与空记录；用户需求、公开接口/兼容/数据/安全契约及必要验证不变。调查发现实际契约、影响范围或适用续接需求时，先升级相应流程再继续；已声明证据的检查不得省略或把未检查写成通过。
 - 收口档位见 G19；`enhanced-review` 不授权写入。G21 用 `validate-task-closeout.py`，不另立账本。
 - 输出只写改了什么、为什么、验证与剩余风险。只有在业务项目里真跑过命令才能声称已验证。

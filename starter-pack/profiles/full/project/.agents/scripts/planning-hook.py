@@ -179,6 +179,20 @@ def run_catchup(root: Path) -> str:
     return truncate_lines(output.splitlines(), MAX_CATCHUP_LINES)
 
 
+def lifecycle_notice(snapshot) -> str:
+    """Describe a non-active lifecycle without confusing pause with completion."""
+    from current_task_snapshot import PAUSED_LIFECYCLE_STATES, TERMINAL_LIFECYCLE_STATES, VALID_LIFECYCLE_STATES
+
+    lifecycle = snapshot.lifecycle_state
+    if lifecycle not in VALID_LIFECYCLE_STATES:
+        return f"[planning-with-files] Lifecycle state is {'missing' if lifecycle is None else 'invalid: ' + lifecycle}; reconcile progress.md before continuing."
+    if lifecycle in PAUSED_LIFECYCLE_STATES:
+        return f"[planning-with-files] Task lifecycle is paused ({lifecycle}); this does not confirm completion."
+    if lifecycle in TERMINAL_LIFECYCLE_STATES:
+        return "[planning-with-files] Terminal lifecycle is not gated by planning completion."
+    return ""
+
+
 def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> tuple[str, int]:
     if not root_state_exists(root):
         return "", 0
@@ -186,6 +200,9 @@ def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> 
     snapshot = state.snapshot
     task_plan = state.source_texts.get("task_plan.md", "")
     progress = state.source_texts.get("progress.md", "")
+    from current_task_snapshot import VALID_LIFECYCLE_STATES
+    if snapshot.task_id is not None and snapshot.lifecycle_state not in VALID_LIFECYCLE_STATES:
+        return lifecycle_notice(snapshot), state.state_bytes_read
     if review_only_mode(progress):
         return "", state.state_bytes_read
     if snapshot.source_status != "complete":
@@ -197,7 +214,8 @@ def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> 
     from current_task_snapshot import is_continuable_active_task
 
     if not is_continuable_active_task(snapshot):
-        return "", state.state_bytes_read
+        notice = lifecycle_notice(snapshot)
+        return (notice if snapshot.task_id is not None and "Terminal lifecycle" not in notice else ""), state.state_bytes_read
     if snapshot.task_id is None:
         return "", state.state_bytes_read
 
@@ -239,6 +257,9 @@ def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
     snapshot = state.snapshot
     task_plan = state.source_texts.get("task_plan.md", "")
     progress = state.source_texts.get("progress.md", "")
+    from current_task_snapshot import VALID_LIFECYCLE_STATES
+    if snapshot.task_id is not None and snapshot.lifecycle_state not in VALID_LIFECYCLE_STATES:
+        return False, lifecycle_notice(snapshot), state.state_bytes_read
     if review_only_mode(progress):
         return True, "[planning-with-files] review-only / plan-only record is not gated by planning completion.", state.state_bytes_read
     if snapshot.source_status != "complete":
@@ -253,7 +274,9 @@ def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
     from current_task_snapshot import is_continuable_active_task
 
     if not is_continuable_active_task(snapshot):
-        return True, "[planning-with-files] Terminal lifecycle is not gated by planning completion.", state.state_bytes_read
+        from current_task_snapshot import VALID_LIFECYCLE_STATES
+
+        return snapshot.lifecycle_state in VALID_LIFECYCLE_STATES, lifecycle_notice(snapshot), state.state_bytes_read
     checked, unchecked = checkbox_counts(task_plan)
     phase = current_phase(task_plan)
     placeholders = any(marker in task_plan for marker in ("待填写", "TODO", "TBD"))
@@ -341,6 +364,9 @@ def event_message_with_telemetry(event: str, root: Path) -> tuple[str, int | Non
         if not root_state_exists(root):
             return "", 0
         state = read_current_task(root)
+        from current_task_snapshot import VALID_LIFECYCLE_STATES
+        if state.snapshot.task_id is not None and state.snapshot.lifecycle_state not in VALID_LIFECYCLE_STATES:
+            return lifecycle_notice(state.snapshot), state.state_bytes_read
         if review_only_mode(state.source_texts.get("progress.md", "")):
             return "", state.state_bytes_read
         if state.snapshot.source_status != "complete":
@@ -352,7 +378,8 @@ def event_message_with_telemetry(event: str, root: Path) -> tuple[str, int | Non
         from current_task_snapshot import is_continuable_active_task
 
         if not is_continuable_active_task(state.snapshot):
-            return "", state.state_bytes_read
+            notice = lifecycle_notice(state.snapshot)
+            return (notice if state.snapshot.task_id is not None and "Terminal lifecycle" not in notice else ""), state.state_bytes_read
         if state.snapshot.task_id is None:
             return "", state.state_bytes_read
         return (

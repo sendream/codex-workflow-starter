@@ -136,6 +136,13 @@ def wsl_to_windows(path: Path) -> list[str]:
 def project_path_candidates(path: Path) -> set[str]:
     candidates = {str(path), str(path.resolve())}
     candidates.update(wsl_to_windows(path))
+    # Git Bash may write /d/project in TOML while native Python receives D:/project.
+    # Add only the exact drive-path alias; POSIX and UNC paths keep their semantics.
+    if os.name == "nt":
+        for native_path in (path, path.resolve()):
+            drive = native_path.drive
+            if native_path.is_absolute() and len(drive) == 2 and drive[1] == ":":
+                candidates.add(f"/{drive[0].lower()}{native_path.as_posix()[2:]}")
     return candidates
 
 
@@ -260,6 +267,7 @@ payload = {
     "notes": [
         "Matching hooks from multiple files may all run; duplicate command hooks with the same matcher, or an unmatched hook plus a matched hook, can start concurrently.",
         "Project trust and codex_hooks feature flag may need manual confirmation with codex /status and config.toml.",
+        "Project trust and healthy status do not verify or authorize individual hook definitions; review hook commands separately.",
     ],
 }
 

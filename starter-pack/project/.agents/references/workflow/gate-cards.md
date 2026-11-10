@@ -58,7 +58,7 @@ Detail: `routing-planning.md`.
 | independent_failure_mode | unbounded refactor hides acceptance and verification risk |
 | required_inputs | original goal, proposed extra files, reason, verification and rollback impact |
 | evidence | Scope Control / plan update or explicit user-approved wider scope |
-| failure_route | split, defer, or ask before expanding |
+| failure_route | update the existing scope and continue if the extra work is necessary and already authorized; split, defer, or ask only when it exceeds authorization or a decision is required |
 | cost_class | low; only after measurable expansion |
 | owner | G04_SCOPE_BRAKE |
 | retire_or_downgrade_when | scope returns to a bounded accepted slice |

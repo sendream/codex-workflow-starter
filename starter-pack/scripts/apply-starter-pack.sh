@@ -247,6 +247,10 @@ for item in reversed(payload.get("files", [])):
         blocked += 1
         continue
     after = item.get("after_sha256") or ""
+    before = item.get("before_sha256") or ""
+    if target.is_file() and before and sha256(target) == before:
+        print(f"unchanged {target} (already at pre-apply content)")
+        continue
     if target.exists() and after and sha256(target) != after and not force:
         print(f"skip   {target} (changed after apply; use --force to rollback)", file=sys.stderr)
         skipped += 1
@@ -464,6 +468,7 @@ backup_prepare() {
 backup_record_write() {
   local dst="$1"
   local rel="$2"
+  local expected_source="${3:-$dst}"
   local action
   local after_sha
 
@@ -472,7 +477,7 @@ backup_record_write() {
   fi
 
   ensure_backup_manifest
-  after_sha="$(file_sha256 "$dst")"
+  after_sha="$(file_sha256 "$expected_source")"
   if [[ "$BACKUP_EXISTED" -eq 1 ]]; then
     action="modified"
   else
@@ -480,7 +485,9 @@ backup_record_write() {
   fi
   python3 - "$BACKUP_MANIFEST" "$rel" "$dst" "$action" "$BACKUP_EXISTED" "$BACKUP_PATH_REL" "$BACKUP_BEFORE_SHA" "$after_sha" <<'PY'
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 manifest = Path(sys.argv[1])
@@ -496,7 +503,36 @@ payload.setdefault("files", []).append(
         "after_sha256": sys.argv[8],
     }
 )
-manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+fd, temporary = tempfile.mkstemp(prefix=".manifest-", suffix=".tmp", dir=manifest.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, manifest)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+PY
+}
+
+copy_atomic() {
+  python3 - "$1" "$2" <<'PY'
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+source, target = map(Path, sys.argv[1:])
+fd, temporary = tempfile.mkstemp(prefix=".workflow-copy-", dir=target.parent)
+os.close(fd)
+try:
+    shutil.copy2(source, temporary)
+    os.replace(temporary, target)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
 PY
 }
 
@@ -615,8 +651,10 @@ copy_tree() {
 
     mkdir -p "$(dirname "$dst")"
     backup_prepare "$dst" "$rel"
-    cp -p "$file" "$dst"
-    backup_record_write "$dst" "$rel"
+    # Record intended bytes before the atomic replacement so rollback can
+    # recover a failure after replacement without overwriting later edits.
+    backup_record_write "$dst" "$rel" "$file"
+    copy_atomic "$file" "$dst"
     printf 'copied %s\n' "$dst"
     COPIED=$((COPIED + 1))
     printf '%s\n' "$dst" >> "$CREATED_TMP"

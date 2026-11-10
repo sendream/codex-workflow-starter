@@ -5,7 +5,8 @@
 ## Current Status
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成
 - Active task id：`待填写`
-- Lifecycle state：planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled
+- Lifecycle state：planned / in_progress / verifying / ready_to_submit / completed / submitted / archived / blocked / deferred / cancelled
+> `completed` 是任务完成终态；`submitted` 是已提交交接，`archived` 是已归档，`cancelled` 是取消终态。`blocked` / `deferred` 表示暂停；需要重新打开时须明确授权并更新当前记录。缺失或未知状态不视为活动任务；`complete` 不是合法状态。
 - Template scale：compact / normal / full
 - Current focus：待填写
 - Next Action：待填写
@@ -17,6 +18,7 @@
 | 待填写 | source / test / docs / config / generated / workflow | 待填写 |
 
 ## Validation
+> 只记录实际执行的验证，包含命令、时间、退出码、结果及对应 commit 或工作树基线；无实质变化不重复写入，不逐次记录工具调用。
 | command | exit_code | result | artifact |
 |---|---:|---|---|
 | 待填写 | 待填写 | pass / fail / skipped / waived | `.agent-state/runs/<run_id>/manifest.json` / manual QA note only / not-needed |

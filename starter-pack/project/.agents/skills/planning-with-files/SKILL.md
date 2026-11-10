@@ -19,7 +19,7 @@ New tasks must not route through this wrapper. When an active complex task uses 
 | input_budget | <= 120 tokens |
 | output_contract | redirect to direct three-file maintenance without loading another workflow layer |
 | owner_source | .agents/references/workflow/routing-planning.md#Template Scaling |
-| source_digest | sha256:89f0f81fa70cba92956ec8458e2866d668236a76458ab9abd60dafe51e6f2b4b |
+| source_digest | sha256:f066534fe9324fb0f206d75101f098debe0774fe34c012f46f20ab82c9598a7e |
 | validation | python3 .agents/scripts/validate-local-skills.py --root . --strict-quality |
 
 ## Forbidden Actions

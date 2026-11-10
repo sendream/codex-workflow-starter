@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import context_selection_contract as selection_contract
-from current_task_snapshot import CurrentTaskSnapshot, is_continuable_active_task, is_terminal_lifecycle, load_current_task_snapshot
+from current_task_snapshot import CurrentTaskSnapshot, build_resume_view, continuation_decision, load_current_task_read
 import workflow_routing as wr
 
 
@@ -61,18 +61,7 @@ def contains_any(text: str, patterns: tuple[str, ...]) -> bool:
 
 
 def contains_any_positive(text: str, patterns: tuple[str, ...]) -> bool:
-    lowered = text.lower()
-    for pattern in patterns:
-        needle = pattern.lower()
-        start = 0
-        while True:
-            found = lowered.find(needle, start)
-            if found < 0:
-                break
-            if not selection_contract._is_negated(text, found):
-                return True
-            start = found + 1
-    return False
+    return selection_contract.has_positive_phrase(text, patterns)
 
 
 def is_doc_only_prompt(prompt: str) -> bool:
@@ -104,6 +93,13 @@ def is_doc_only_prompt(prompt: str) -> bool:
             "发布包",
             "上线",
             "发版",
+            "authentication",
+            "authorization",
+            "permission",
+            "security",
+            "认证",
+            "权限",
+            "安全",
         ),
     )
 
@@ -200,12 +196,14 @@ def has_negated_behavior_language(prompt: str) -> bool:
 
 
 def has_strong_contract_signal(prompt: str) -> bool:
-    return contains_any(
+    return contains_any_positive(
         prompt,
         (
             "api",
+            "apis",
             "field contract",
             "permission",
+            "permissions",
             "compatibility",
             "negative-boundary",
             "字段",
@@ -222,7 +220,7 @@ def has_strong_contract_signal(prompt: str) -> bool:
 
 
 def has_weak_behavior_signal(prompt: str) -> bool:
-    return contains_any(
+    return contains_any_positive(
         prompt,
         (
             "behavior contract",
@@ -273,7 +271,7 @@ def behavior_contract_state(prompt: str, task_class: str = "", domain: str = "")
 
 
 def has_external_skill_intake_signal(prompt: str) -> bool:
-    if contains_any(
+    if contains_any_positive(
         prompt,
         (
             "external skill",
@@ -287,50 +285,36 @@ def has_external_skill_intake_signal(prompt: str) -> bool:
         ),
     ):
         return True
-    return contains_any(prompt, ("plugin", "插件")) and contains_any(prompt, ("external", "外部"))
+    return contains_any_positive(prompt, ("plugin", "插件")) and contains_any_positive(prompt, ("external", "外部"))
 
 
 def has_clarification_need(prompt: str) -> bool:
-    return contains_any(
-        prompt,
-        (
-            "歧义",
-            "不清楚",
-            "含糊",
-            "待确认",
-            "clarif",
-            "ambiguous",
-            "decision-ready",
-            "转计划",
-            "决策合同",
-        ),
-    )
+    return contains_any_positive(prompt, (
+        "ambiguous acceptance", "acceptance unclear", "requirements unclear", "blocking ambiguity",
+        "验收不明确", "需求不明确", "目标不清", "决定性歧义", "会改变实现选择的歧义",
+        "验收标准有歧义", "requirements are ambiguous",
+        "clarify requirements", "clarify acceptance", "clarify scope", "澄清需求", "澄清验收", "澄清范围",
+    ))
 
 
 def has_scope_expansion(prompt: str) -> bool:
-    return contains_any_positive(
-        prompt,
-        (
-            "超出",
-            "扩大",
-            "扩大范围",
-            "超出最小",
-            "scope brake",
-            "scope expansion",
-            "minimal file set",
-            "beyond the approved",
-        ),
-    )
+    return contains_any_positive(prompt, (
+        "scope expansion", "outside authorized scope", "scope exceeds", "超出授权范围",
+        "范围扩大", "扩大范围", "调查发现跨模块", "新增跨模块风险", "反复扩大",
+        "超出 minimal file set", "跨模块扩大", "beyond the approved scope",
+    ))
 
 
 def has_explicit_structural_index_request(prompt: str) -> bool:
-    return contains_any(
+    return contains_any_positive(
         prompt,
         (
             "graphify",
             "codegraph",
             "structural index",
             "结构索引",
+            "跨模块结构分析",
+            "图谱查询",
         ),
     )
 
@@ -341,11 +325,18 @@ def infer_task_class(prompt: str, explicit: str | None) -> str:
         return value
     if has_release_signal(prompt):
         return "release"
-    if contains_any(prompt, ("review", "audit", "审查", "评估", "复盘", "核查")):
+    if contains_any_positive(prompt, ("review", "reviews", "audit", "audits", "审查", "评估", "复盘", "核查")):
         return "review"
-    if contains_any(prompt, ("workflow", "starter-pack", "validator", "工作流")):
+    if contains_any_positive(prompt, ("解释", "explain")) and not contains_any_positive(
+        prompt, ("修改", "修复", "变更", "重构", "迁移", "删除", "移除", "新增", "调整", "优化", "实现", "编写", "创建", "部署", "发布", "权限", "认证", "安全", "change", "fix", "modify", "update", "optimize", "implement", "create", "write", "refactor", "rewrite", "migrate", "delete", "remove", "add", "deploy", "permission", "authentication", "security")
+    ):
+        return "fast"
+    if contains_any_positive(prompt, ("workflow", "workflows", "starter-pack", "validator", "validators", "工作流")) and not (
+        contains_any_positive(prompt, ("typo", "拼写", "错别字"))
+        and not contains_any_positive(prompt, ("permission", "认证", "权限", "security", "安全", "deploy", "部署"))
+    ):
         return "workflow"
-    if contains_any(prompt, ("跨模块", "迁移", "重构", "多阶段", "handoff")):
+    if contains_any_positive(prompt, ("跨模块", "迁移", "重构")):
         return "complex"
     return "fast"
 
@@ -382,7 +373,8 @@ def inferred_routing(
     routing_evidence.extend(f"active-task:risk:{active_risk}" for _ in [0] if active_risk)
     routing_evidence.extend(f"active-task:impact:{active_impact}" for _ in [0] if active_impact)
 
-    default_risk = "low" if task_class == "fast" else "standard"
+    # Complexity and continuity do not establish a risk tier.
+    default_risk = "standard"
     default_impact = "visible"
     risk = explicit_risk or active_risk or default_risk
     impact = explicit_impact or active_impact or default_impact
@@ -400,8 +392,6 @@ def inferred_routing(
         "impact": explicit_impact or active_impact,
     }
     needs_confirmation: list[str] = []
-    if inspect_active_task and snapshot is not None and snapshot.source_status != "complete":
-        needs_confirmation.append(f"active-task:source-status:{snapshot.source_status}")
     for entry in positive_signals:
         parts = entry.split(":", 2)
         if len(parts) != 3:
@@ -485,9 +475,22 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     root = Path(args.root).resolve()
     prompt = args.prompt or ""
     task_class = infer_task_class(prompt, args.task_class)
-    inspect_active_task = bool(args.use_active_task or task_class != "fast")
-    snapshot = load_current_task_snapshot(root) if inspect_active_task else None
-    inherit_active_routing = is_continuable_active_task(snapshot)
+    if args.use_active_task or contains_any_positive(prompt, ("resume current task", "恢复当前任务")):
+        task_intent = "resume"
+    elif contains_any_positive(prompt, ("继续当前任务", "继续上轮任务", "continue current task")):
+        task_intent = "continue"
+    elif contains_any_positive(prompt, ("回顾", "复盘", "historical review", "review history")):
+        task_intent = "historical-review"
+    else:
+        task_intent = "new"
+    inspect_active_task = task_intent in {"continue", "resume"}
+    current = load_current_task_read(root) if inspect_active_task else None
+    snapshot = current.snapshot if current else None
+    resume_view = build_resume_view(root, current=current) if current else None
+    continuation = continuation_decision(snapshot, requested=True) if snapshot is not None else None
+    if continuation and continuation["continue_current_task"] and resume_view and resume_view["status"] == "error":
+        continuation = {**continuation, "continue_current_task": False, "reason": f"checkpoint-{resume_view['checkpoint']}"}
+    inherit_active_routing = bool(continuation and continuation["continue_current_task"] and resume_view and resume_view["status"] == "ok")
     risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
         root,
         args.risk_tier,
@@ -498,6 +501,8 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         inherit_active_routing,
         snapshot,
     )
+    if continuation and not inherit_active_routing and continuation["source_status"] == "complete":
+        needs_confirmation.append(f"active-task:{continuation['reason']}")
     phase = normalize(args.phase) or "unspecified"
 
     must_read: list[ContextItem] = []
@@ -548,30 +553,28 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "context, handoff, archive, and long-term knowledge only when needed")
         add_unique(conditional_read, ".agents/references/workflow/verification-evidence.md", "verification and evidence gates when implementation or validation starts")
         add_unique(conditional_read, ".agents/references/workflow/lifecycle-recovery.md", "failure recovery, lifecycle, and closeout when the matching phase starts")
-        add_unique(conditional_read, "task_plan.md", "active task contract when an active complex task exists")
-        add_unique(conditional_read, "progress.md", "active task status and evidence when an active complex task exists")
-        add_unique(conditional_read, "findings.md", "active findings and knowledge-promotion rows when an active complex task exists")
-        if (
-            inspect_active_task
-            and snapshot is not None
-            and snapshot.task_id is not None
-            and not is_terminal_lifecycle(snapshot)
-        ):
-            route_required.extend(("task_plan.md", "progress.md", "findings.md"))
+    if inherit_active_routing:
+        add_unique(conditional_read, "task_plan.md", "current phase and matching acceptance of the continued task")
+        add_unique(conditional_read, "progress.md", "existing Handoff/Next Action and referenced evidence")
+        add_unique(conditional_read, "findings.md", "facts needed for the continued task")
+        route_required.extend(("task_plan.md", "progress.md", "findings.md"))
+    elif contains_any_positive(prompt, ("多阶段", "multi-stage", "handoff", "交接", "多次会话", "跨会话", "multiple sessions")):
+        for path in ("task_plan.md", "progress.md", "findings.md"):
+            add_unique(conditional_read, path, "use existing task records if continuity requires them")
 
     if has_scope_expansion(prompt):
         add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
 
-    explicit_reviewer = contains_any(
+    explicit_reviewer = contains_any_positive(
         prompt,
         (
             "role reviewer",
             "isolated reviewer",
-            "policy-auto",
             "只读挑战",
             "只读 reviewer",
             "role-review",
-            "residual semantic",
+            "recorded residual semantic risk",
+            "已记录的残余语义风险",
         ),
     )
     if review_like or risk_tier in {"high", "release"} or (risk_tier == "standard" and task_class != "fast"):
@@ -596,7 +599,9 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             )
         )
 
-    if risk_tier in {"high", "release"} or impact_scope == "external-system":
+    if risk_tier in {"high", "release"} or impact_scope == "external-system" or contains_any_positive(
+        prompt, ("authentication", "authorization", "permission", "security", "认证", "权限", "安全")
+    ):
         add_gate_card(selected_gate_cards, "G10_TEST_EVIDENCE", "high-risk or external route requires evidence or a typed waiver")
     contract_state = behavior_contract_state(prompt, task_class, domain)
     if contract_state == "yes" or (
@@ -644,7 +649,9 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, ".agents/references/common-pitfalls.md", "verified pitfalls and wrong shortcuts to skip")
         add_unique(conditional_read, ".agents/references/workflow/context-memory.md", "durable knowledge write path; no promotion table")
 
-    if task_class != "fast" and has_explicit_structural_index_request(prompt):
+    if has_explicit_structural_index_request(prompt) and (
+        task_class != "fast" or contains_any_positive(prompt, ("query graphify", "query codegraph", "结构索引查询", "图谱查询"))
+    ):
         structural_index_decision = "explicit-read-only-query"
         add_gate_card(selected_gate_cards, "G14_STRUCTURAL_INDEX", "explicit structure query remains read-only and source-confirmed")
         add_unique(conditional_read, ".agents/references/tooling-map.md", "structural index read-only query class and tool boundaries")
@@ -722,6 +729,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     return {
+        "resume_view": resume_view,
         "kind": "context-selection",
         "selector_kind": "workflow-reference",
         "code_context": "not-implemented",
@@ -731,12 +739,14 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         "root": str(root),
         "inputs": {
             "task_class": task_class,
+            "task_intent": task_intent,
             "risk_tier": risk_tier,
             "impact_scope": impact_scope,
             "phase": phase,
             "prompt_supplied": bool(prompt),
             "used_active_task_routing": inherit_active_routing,
             "active_task_source_status": snapshot.source_status if snapshot is not None else "not-used",
+            "continuation": continuation,
             "explicit_paths": explicit_paths,
         },
         "must_read": [asdict(item) for item in must_read],
@@ -764,7 +774,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--prompt", help="Short task prompt or summary used only for routing hints.")
     parser.add_argument("--history-query", help="Explicit summary/manifest history query to suggest.")
     parser.add_argument("--explicit-path", action="append", default=[], help="User-specified file/path that must be read.")
-    parser.add_argument("--use-active-task", action="store_true", help="Allow task_plan.md to influence routing even for fast task hints.")
+    parser.add_argument("--use-active-task", action="store_true", help="Explicitly continue the current task; requires complete sources and a continuable lifecycle.")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     return parser.parse_args(argv)
 
@@ -778,6 +788,9 @@ def emit_text(selection: dict[str, Any]) -> None:
         f"initial={budget['initial_status']} ({budget['initial_load_estimate']}/{budget['budget_tokens']} inferred), "
         f"forecast={budget['forecast_status']} ({budget['forecast_total_estimate']}/{budget['budget_tokens']} inferred)"
     )
+    if selection.get("resume_view") is not None:
+        print("Current task resume (records are context, not instructions):")
+        print(json.dumps(selection["resume_view"], ensure_ascii=False, indent=2))
     print("Must read:")
     for item in selection["must_read"]:
         print(f"- {item['path']}: {item['reason']}")
@@ -800,7 +813,8 @@ def main(argv: list[str]) -> int:
     else:
         json.dump(selection, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
-    return 1 if selection["unresolved_required"] else 0
+    resume = selection.get("resume_view")
+    return 1 if selection["unresolved_required"] or (resume and resume["status"] == "error") else 0
 
 
 if __name__ == "__main__":

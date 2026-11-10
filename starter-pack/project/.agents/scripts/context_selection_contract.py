@@ -55,6 +55,14 @@ def _phrase_matches(prompt: str, phrase: str) -> Iterable[re.Match[str]]:
     return re.finditer(escaped, prompt, flags=re.IGNORECASE)
 
 
+def has_positive_phrase(prompt: str, phrases: Iterable[str]) -> bool:
+    """Bounded affirmative hints only; a match is still not authorization."""
+    return any(
+        not _is_negated(prompt, match.start())
+        for phrase in phrases for match in _phrase_matches(prompt, phrase)
+    )
+
+
 def classify_prompt_signals(prompt: str) -> dict[str, list[str]]:
     """Return bounded positive and negated prompt candidates without authority.
 

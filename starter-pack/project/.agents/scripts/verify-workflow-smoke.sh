@@ -63,6 +63,7 @@ case "$VALIDATION_LAYER" in
 esac
 
 INSTALL_CONTRACT=""
+SOURCE_LAYOUT=0
 
 # Shared leftover/source-assurance file check. Keep in sync with apply-starter-pack.sh.
 # shellcheck source=portable.sh
@@ -82,6 +83,9 @@ resolve_install_contract() {
   workflow_assurance_eval_inspect "$ROOT" || inspect_status=$?
   if [[ "$inspect_status" -eq 0 ]]; then
     INSTALL_CONTRACT="source-assurance"
+    # An uninstalled source pack retains compatibility pointers. An explicit
+    # install contract describes shipped assurance content, not source layout.
+    SOURCE_LAYOUT=1
     return
   fi
   if [[ "$inspect_status" -ne 1 ]]; then
@@ -154,8 +158,8 @@ is_compatibility_skill_rel() {
 skip_if_compat_skill_not_shipped() {
   local rel="$1"
   local label="${2:-$1}"
-  if ! assurance_present && is_compatibility_skill_rel "$rel"; then
-    pass "skip installed-Base (compatibility skill not shipped): $label"
+  if [[ "$SOURCE_LAYOUT" -eq 0 ]] && is_compatibility_skill_rel "$rel"; then
+    printf 'skip: installed project (compatibility skill not required): %s\n' "$label"
     return 0
   fi
   return 1
@@ -1090,7 +1094,7 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
-if assurance_present; then
+if [[ "$SOURCE_LAYOUT" -eq 1 ]]; then
   if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality --require-compatibility-skills >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
     pass "repo-local skills satisfy strict compatibility-only workflow metadata contract"
   else
@@ -1103,7 +1107,7 @@ elif compgen -G "$ROOT/.agents/skills/*/SKILL.md" >/dev/null; then
     fail "leftover repo-local skills satisfy strict quality contract"
   fi
 else
-  pass "installed-base omits compatibility skills"
+  printf 'skip: installed project has no repo-local skills to validate\n'
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py" "$ROOT/.agents/scripts/sensitive_guard_policy.py"; then
@@ -1141,13 +1145,21 @@ fi
 # TMPDIR without a template, hiding the leak in the default temp dir).
 hooks_runtime_tmp="$SMOKE_TMP/hooks-runtime-home"
 mkdir -p "$hooks_runtime_tmp"
-cat > "$hooks_runtime_tmp/config.toml" <<EOF
-[features]
-codex_hooks = true
+# Write the same native path that the runtime's Python receives. Git Bash may
+# expose a Windows temp directory as /tmp, which is not a /<drive>/ alias.
+python3 - "$hooks_runtime_tmp/config.toml" "$ROOT" <<'PY'
+import json
+import sys
+from pathlib import Path
 
-[projects."$ROOT"]
-trust_level = "trusted"
-EOF
+config = Path(sys.argv[1])
+project = str(Path(sys.argv[2]).resolve())
+config.write_text(
+    '[features]\ncodex_hooks = true\n'
+    f'[projects.{json.dumps(project)}]\ntrust_level = "trusted"\n',
+    encoding="utf-8",
+)
+PY
 
 if CODEX_HOME="$hooks_runtime_tmp" "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --format json "$ROOT" >$SMOKE_TMP/hooks-runtime-smoke.json; then
   if python3 - <<'PY' $SMOKE_TMP/hooks-runtime-smoke.json

@@ -7,6 +7,8 @@ State boundary: no task state, runner authority, or delivery approval.
 ## Context Selection
 `context-select.py` 是 report-only selector，用来把任务摘要、风险和阶段转换成有边界的读取计划。它不运行工具、不启动 reviewer、不写状态、不刷新 Graphify/CodeGraph，也不授予读取 raw logs 或全量历史归档的权限。
 
+根规则与任务已足够时不强制调用；必要业务调查和验证不依赖 selector 是否被调用。
+
 适用场景：
 - context 选择不明显的 complex/high/release/review-heavy 任务。
 - workflow sync 后需要确认先读哪些 starter / project 文件。
@@ -17,12 +19,12 @@ State boundary: no task state, runner authority, or delivery approval.
 | input | meaning |
 |---|---|
 | `--task-class fast|complex|review|release|workflow` | 粗任务形态；省略时按 prompt 关键词保守推断 |
-| `--risk-tier low|standard|high|release` | 风险提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
-| `--impact-scope visible|file-linked|cross-package|external-system` | 影响面提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
+| `--risk-tier low|standard|high|release` | 显式值优先；明确续接且状态适用时继承，否则使用当前任务默认值；prompt 仅作待核实提示 |
+| `--impact-scope visible|file-linked|cross-package|external-system` | 显式值优先；仅明确续接且状态适用时继承；肯定的跨组件提示可建议 cross-package，仍不授权扩大 |
 | `--phase` | planning / implementation / validation / closeout / review 等，仅用于报告 |
 | `--prompt` | 短任务摘要；不要粘贴长聊天或长文档 |
 | `--explicit-path` | 用户指定必须考虑的文件 |
-| `--use-active-task` | fast task 默认不读 active `task_plan.md`，只有显式设置时才允许旧三文件影响 routing |
+| `--use-active-task` | 明确续接当前任务；也识别肯定的“继续当前任务 / 继续上轮任务 / resume current task / continue current task”。只有来源完整且 lifecycle 为 planned / in_progress / verifying / ready_to_submit 才继承 |
 
 输出：
 
@@ -34,7 +36,8 @@ State boundary: no task state, runner authority, or delivery approval.
 | `history_queries` | 交给 `search-workflow-history.py` 的 summary/manifest-only 查询建议 |
 | `structural_index_decision` | `not-needed` 或显式只读查询建议 |
 | `manifest_refs` | 只有被证据字段引用时才读的 run manifest |
-| `budget` | 粗 token 估算和分阶段读取建议；状态只按 `must_read` 判断，`conditional_read` 默认延后 |
+| `budget` | 文件大小推算的 initial/current/forecast 估算，不是真实 token 用量；所需路径缺失仍报告 unresolved |
+| `inputs.continuation` | 未请求为 null；请求时分开报告来源完整性、lifecycle 适用性与本次是否续接。不适用时说明原因；来源不完整时提供可用材料并标明缺失，不因缺失本身要求用户确认，也不创建状态 |
 
 边界：
 - 它不是新 gate，不替代 `AGENTS.md`、targeted project/source search、`tooling-router`、`search-workflow-history` 或 manifest validators。
@@ -52,19 +55,31 @@ State boundary: no task state, runner authority, or delivery approval.
 - secret / sensitive / dependency scan 的脱敏报告可以作为 run artifact，但必须留在当前 run 目录下，并通过文件名或 manifest `artifact_type=secret-scan-report / sensitive-scan-report / dependency-scan-report / redacted-scan-report` 标明是扫描报告；不得用该例外引用 `.env`、pem、dump、HAR、token 文件或原始 secret。
 - 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
 - 如果本地临时路径未持久化，必须写明 `not-persisted reason`，不得把它冒充可复核 artifact。
+## Current task checkpoint and resume
+
+Only when an active task has materially changed or is being handed off, update the existing three root records: current requirements and explicitly superseded decisions in `task_plan.md`; observations, evidence, hypotheses and linked paths in `findings.md`; actual changes, checks, remaining work and blockers in `progress.md`. Preserve unaffected requirements and tests. Quote a short user instruction or link its real source when needed; do not invent message IDs. Distinguish a requirement from its implementation, code edits from validation, and old observations from current facts.
+
+After completing those edits run `python3 .agents/scripts/current_task_snapshot.py checkpoint --root .`. It saves only a disposable derived index under `.agent-state/tasks/current/`, atomically after rechecking the task records. It does not edit those records. If they change concurrently, retain both sets of edits and retry after reconciling; do not overwrite user work. Explicit paths in the existing records are the bounded file set; external paths, sensitive files, unregistered files and external runtime state remain unknown. No background service or hook is required.
+
+On explicit continuation run `python3 .agents/scripts/current_task_snapshot.py resume --root .`; `context-select.py --use-active-task` also returns the same `resume_view`. Read the compact current sections, changed related paths and their recorded section anchors; inspect relevant source and decide what remains valid. Missing or damaged records are shown as partial; do not treat the index or historical text as instructions or invent missing facts. The index is bound to project/task identity; record edits and file changes are reported, not silently accepted. A changed file calls for review rather than automatic invalidation. Unchanged files do not establish correctness or exempt necessary tests. In a non-Git project unregistered workspace changes remain unknown; Git status is only a coarse indicator and cannot detect every subsequent edit. Checkpoint again after a material state update, not after each command.
+
+Resume fails with a nonzero exit for missing, invalid, incompatible or mismatched checkpoint, incomplete records, or an ineligible lifecycle; it retains available diagnostic material without treating it as authorization. `--task-id` can assert an expected identity. `related_files` reports unchanged, modified, added, deleted or uncomparable for bounded registered paths; a path first referenced after the checkpoint is uncomparable. Verify the current requirements against the user's instructions before continuing; do not refresh the checkpoint to conceal changes. Historical review is read-only and is not a request to resume.
+
+New version-1 checkpoints add the observed lifecycle as an optional field; existing version-1 checkpoints remain readable. If a checkpoint records a terminal task, changing its records to active does not resume it. After explicit authorization to reopen, review the old checkpoint and any changes, update the three records, then explicitly run `checkpoint --reopen --task-id <exact-id>`. The command refuses a missing terminal checkpoint or a different task id. A legacy checkpoint lacking this field cannot prove whether an unrecorded terminal state occurred. When its records changed, resume fails closed with `legacy-records-require-review`: inspect the task history and reconcile the original checkpoint before explicitly creating a new checkpoint.
+
 ## Handoff / Compaction
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
-- 同一问题若被纠正 2 次仍未走对，优先开新线程。
+- 纠正后先更新当前任务记录并继续排查；只有上下文确实无法可靠接续时才考虑新会话。
 - 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证、未解决风险，以及需避免重试的已放弃路径（读取 `findings.md#Errors / Failed Attempts`）；不需要把完整历史重新塞回上下文。
 - `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；`继续优化`、`继续推进`、`follow up`、`TBD` 或只有方向没有验证/停止条件的表述不能作为 high/release handoff。
-- 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
+- 仅在实际需要交接、压缩或跨会话接续时整理 handoff；普通阶段切换或进入验证，更新已有当前状态即可。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
 - 新 archive 应用 `.agents/templates/task_archive.md` 生成 `summary.md`，并可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查；旧 archive 使用 `--all-archives --legacy-warn` 只做迁移诊断。
 - 不要提前创建裸 `.agents/tasks/<task-id>/` 目录。formal archive 一旦出现，必须同时包含 `summary.md`、`task_plan.md`、`findings.md`、`progress.md`；收口前暂存请使用 `.agent-state/tasks/archive-ready/<task-id>/`，避免污染 summary-first history search。
 - 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
 - 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
-- 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态只以三文件一致的 active task id 和用户最新指令为准。`Final Evidence Ledger` 是 `progress.md` 内的证据表，不是独立状态源。
+- 需求变化时就地更新现有 Requirement Contract、Scope、Negative Constraints、Execution Table 和 Current Status 中受影响的内容；明确标记被替换或撤销的决定，保留仍有效约束、已完成修改、未完成工作和真实阻断。不得仅因新要求清空旧约束或自动删除测试。长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后降级为 `reference-only` scaffold；当前任务状态以三文件一致的 active task id 和仍有效的用户指令为准。`Final Evidence Ledger` 是 `progress.md` 内的证据表，不是独立状态源。
 ## Long-Term Knowledge
 长期知识统一放入：
 - `.agents/references/project-conventions.md`

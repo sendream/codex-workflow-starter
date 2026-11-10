@@ -73,7 +73,7 @@ ARTIFACT_SIGNAL_RE = re.compile(
     r"|\b(deploy|deployment|release|build)\s+(package|bundle)\b"
     r"|\.jar\b"
     r"|\b(?:dist|release|deploy|deployment|build)[\w./-]*\.(?:zip|tar\.gz)\b"
-    r"|部署包|发布包|构建产物|镜像)",
+    r"|部署包|发布包|构建产物|(?<!未)镜像|(?<=未)镜像(?=包|文件|产物|仓库|标签))",
     re.IGNORECASE,
 )
 MANIFEST_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)/manifest\.json")
@@ -100,10 +100,10 @@ LOCAL_UI_ARTIFACT_RE = re.compile(
     re.IGNORECASE,
 )
 CLOSEOUT_ALLOWED_FINAL_STATUSES = wr.CLOSEOUT_ALLOWED_FINAL_STATUSES
-ACTIVE_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing"}
-PRE_SUBMIT_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing", "verifying", "ready_to_submit"}
+ACTIVE_LIFECYCLE_STATES = {"planned", "in_progress"}
+PRE_SUBMIT_LIFECYCLE_STATES = set(task_snapshot.ACTIVE_LIFECYCLE_STATES)
 SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived"}
-VALID_LIFECYCLE_STATES = PRE_SUBMIT_LIFECYCLE_STATES | SUBMITTED_LIFECYCLE_STATES | {"blocked", "deferred", "cancelled"}
+VALID_LIFECYCLE_STATES = task_snapshot.VALID_LIFECYCLE_STATES
 VAGUE_NEXT_ACTION_PATTERNS = (
     r"^\s*(?:continue|continue work|follow up|fix later|todo|tbd|next|next step|next action)\s*$",
     r"^\s*(?:继续|继续推进|继续优化|下一步|后续处理|待处理|待办|稍后修复)\s*$",
@@ -611,11 +611,7 @@ def current_status_values(progress_text: str) -> dict[str, str]:
 
 def lifecycle_state_from_progress(progress_text: str) -> str:
     values = current_status_values(progress_text)
-    for key in ("lifecycle_state", "task_lifecycle", "task_state", "phase", "current_phase", "status", "三文件状态"):
-        value = clean(values.get(key, "")).lower().replace("-", "_").replace(" ", "_")
-        if value in VALID_LIFECYCLE_STATES:
-            return value
-    return ""
+    return clean(values.get("lifecycle_state", "")).lower()
 
 
 def archived_or_cleared_from_progress(progress_text: str) -> bool:
@@ -650,9 +646,11 @@ def active_lifecycle_closeout_check(
 
     closeout_complete = task_closeout_status in {"strict_pass", "focused", "checked", "done", "completed", "pass", "passed"}
 
+    if lifecycle and lifecycle not in VALID_LIFECYCLE_STATES:
+        errors.append(f"unrecognized Current Status Lifecycle state: {lifecycle}")
     if require_closeout_state:
         if not lifecycle:
-            errors.append("strict closeout requires Current Status Lifecycle state to be planned/in_progress/verifying/ready_to_submit/submitted/archived/blocked/deferred/cancelled")
+            errors.append(f"strict closeout requires a valid Current Status Lifecycle state; got {lifecycle or '<missing>'}")
         if re.search(r"(?im)^## +Workflow Trace\s*$", progress_text):
             if not task_closeout_status:
                 errors.append("strict closeout requires Workflow Trace task_closeout focused/strict-pass/strict-fail/not-needed with evidence")

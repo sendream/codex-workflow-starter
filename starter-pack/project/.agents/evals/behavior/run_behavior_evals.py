@@ -3265,6 +3265,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
         "markdown_document.py",
         "validator_result.py",
         "workflow_routing.py",
+        "current_task_snapshot.py",
         "validate-traceability.py",
         "validate-evidence-waivers.py",
         "validate-reviewer-assessment.py",
@@ -3300,6 +3301,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 
 ## Current Status
 - Active task id: `active-migration-fixture`
+- Lifecycle state: in_progress
 - Task: `active-migration-fixture`
 - Current phase: validation
 
@@ -4001,7 +4003,7 @@ def workflow_metadata_skill_fixture(root: Path, kind: str) -> None:
     gate_cards = root / ".agents/references/workflow/gate-cards.md"
     card_text = "# Gate Cards\n\n## G03_CLARIFICATION\n\nFixture owner card.\n"
     write(gate_cards, card_text)
-    digest = hashlib.sha256(card_text.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(gate_cards.read_bytes()).hexdigest()
 
     def skill_text(
         name: str,
@@ -4868,13 +4870,13 @@ def closeout_fixture(root: Path, kind: str) -> None:
         write(root / "progress.md", progress_text)
     if kind == "completed-but-active":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
-        progress_text = progress_text.replace("- Lifecycle state: ready_to_submit", "- Lifecycle state: active")
+        progress_text = progress_text.replace("- Lifecycle state: ready_to_submit", "- Lifecycle state: in_progress")
         write(root / "progress.md", progress_text)
     if kind == "completed-and-submitted":
         closeout_fixture(root, "completed-but-active")
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
         progress_text = progress_text.replace("- status: active", "- status: completed")
-        progress_text = progress_text.replace("- Lifecycle state: active", "- Lifecycle state: submitted")
+        progress_text = progress_text.replace("- Lifecycle state: in_progress", "- Lifecycle state: submitted")
         progress_text = progress_text.replace("- phase: validating", "- phase: completed")
         write(root / "progress.md", progress_text)
         return
@@ -8156,6 +8158,15 @@ def main() -> int:
     )
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
+        symlink_available = True
+        try:
+            probe_target = tmp_root / "symlink-privilege-probe-target"
+            probe_target.write_text("probe", encoding="utf-8")
+            (tmp_root / "symlink-privilege-probe-link").symlink_to(probe_target)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            symlink_available = False
         scripts = ROOT / ".agents" / "scripts"
         agents_text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         task_plan_text = (ROOT / ".agents/templates/task_plan.md").read_text(encoding="utf-8")
@@ -11322,33 +11333,38 @@ def main() -> int:
             result.stderr,
         )
 
-        symlink_root = tmp_root / "external-content-boundary-symlink"
-        outside = tmp_root / "outside-boundary.json"
-        write(outside, "not json but should not be read")
-        symlink_path = symlink_root / ".agent-state/runs/r1/external-content-boundary.json"
-        symlink_path.parent.mkdir(parents=True, exist_ok=True)
-        symlink_path.symlink_to(outside)
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-external-content-boundary.py"),
-                "--root",
-                str(symlink_root),
-                "--input",
-                ".agent-state/runs/r1/external-content-boundary.json",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "external content boundary rejects symlink input before reading outside file",
-            result.returncode != 0
-            and "input must stay inside project root" in result.stdout.lower()
-            and "not valid json" not in result.stdout.lower(),
-            result.stdout,
-            result.stderr,
-        )
+        if symlink_available:
+            symlink_root = tmp_root / "external-content-boundary-symlink"
+            outside = tmp_root / "outside-boundary.json"
+            write(outside, "not json but should not be read")
+            symlink_path = symlink_root / ".agent-state/runs/r1/external-content-boundary.json"
+            symlink_path.parent.mkdir(parents=True, exist_ok=True)
+            symlink_path.symlink_to(outside)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-external-content-boundary.py"),
+                    "--root",
+                    str(symlink_root),
+                    "--input",
+                    ".agent-state/runs/r1/external-content-boundary.json",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                "external content boundary rejects symlink input before reading outside file",
+                result.returncode != 0
+                and "input must stay inside project root" in result.stdout.lower()
+                and "not valid json" not in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
+        else:
+            print("blocked: external-content symlink requires symlink privilege (WinError 1314)")
+            failures += 1
 
         held_out_root = tmp_root / "harness-benchmark-held-out-default"
         held_out_suite = benchmark_fixture(held_out_root, "external-held-out-claim")
@@ -12084,67 +12100,72 @@ def main() -> int:
                 result.stderr + ("\n" + parse_error if parse_error else ""),
             )
 
-            workflow_value_symlink_root = tmp_root / "workflow-value-report-symlink"
-            workflow_value_fixture(workflow_value_symlink_root, "template")
-            outside_payload = tmp_root / "workflow-value-outside-manifest.json"
-            write(outside_payload, '{"sentinel":"P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ"}\n')
-            symlink_path = workflow_value_symlink_root / ".agent-state/runs/r1/manifest.json"
-            symlink_path.parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(outside_payload, symlink_path)
-            result = run_env(
-                [
-                    sys.executable,
-                    str(scripts / "workflow-value-report.py"),
-                    "--root",
-                    str(workflow_value_symlink_root),
-                    "--format",
-                    "json",
-                ],
-                tmp_root,
-                workflow_value_env,
-            )
-            payload, parse_error = parse_json_result(result.stdout)
-            sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
-            failures += expect(
-                "workflow value report skips symlinked run manifests outside root",
-                result.returncode == 0
-                and not parse_error
-                and "P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ" not in result.stdout
-                and ".agent-state/runs/r1/manifest.json" not in sources_read,
-                result.stdout,
-                result.stderr + ("\n" + parse_error if parse_error else ""),
-            )
+            if symlink_available:
+                workflow_value_symlink_root = tmp_root / "workflow-value-report-symlink"
+                workflow_value_fixture(workflow_value_symlink_root, "template")
+                outside_payload = tmp_root / "workflow-value-outside-manifest.json"
+                write(outside_payload, '{"sentinel":"P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ"}\n')
+                symlink_path = workflow_value_symlink_root / ".agent-state/runs/r1/manifest.json"
+                symlink_path.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(outside_payload, symlink_path)
+                result = run_env(
+                    [
+                        sys.executable,
+                        str(scripts / "workflow-value-report.py"),
+                        "--root",
+                        str(workflow_value_symlink_root),
+                        "--format",
+                        "json",
+                    ],
+                    tmp_root,
+                    workflow_value_env,
+                )
+                payload, parse_error = parse_json_result(result.stdout)
+                sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
+                failures += expect(
+                    "workflow value report skips symlinked run manifests outside root",
+                    result.returncode == 0
+                    and not parse_error
+                    and "P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ" not in result.stdout
+                    and ".agent-state/runs/r1/manifest.json" not in sources_read,
+                    result.stdout,
+                    result.stderr + ("\n" + parse_error if parse_error else ""),
+                )
 
-            workflow_value_symlink_dir_root = tmp_root / "workflow-value-report-symlink-dir"
-            workflow_value_fixture(workflow_value_symlink_dir_root, "template")
-            outside_run_dir = tmp_root / "workflow-value-outside-run-dir"
-            write(outside_run_dir / "manifest.json", '{"sentinel":"P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ"}\n')
-            run_symlink_path = workflow_value_symlink_dir_root / ".agent-state/runs/r2"
-            run_symlink_path.parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(outside_run_dir, run_symlink_path, target_is_directory=True)
-            result = run_env(
-                [
-                    sys.executable,
-                    str(scripts / "workflow-value-report.py"),
-                    "--root",
-                    str(workflow_value_symlink_dir_root),
-                    "--format",
-                    "json",
-                ],
-                tmp_root,
-                workflow_value_env,
-            )
-            payload, parse_error = parse_json_result(result.stdout)
-            sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
-            failures += expect(
-                "workflow value report skips symlinked run directories outside root",
-                result.returncode == 0
-                and not parse_error
-                and "P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ" not in result.stdout
-                and ".agent-state/runs/r2/manifest.json" not in sources_read,
-                result.stdout,
-                result.stderr + ("\n" + parse_error if parse_error else ""),
-            )
+                workflow_value_symlink_dir_root = tmp_root / "workflow-value-report-symlink-dir"
+                workflow_value_fixture(workflow_value_symlink_dir_root, "template")
+                outside_run_dir = tmp_root / "workflow-value-outside-run-dir"
+                write(outside_run_dir / "manifest.json", '{"sentinel":"P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ"}\n')
+                run_symlink_path = workflow_value_symlink_dir_root / ".agent-state/runs/r2"
+                run_symlink_path.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(outside_run_dir, run_symlink_path, target_is_directory=True)
+                result = run_env(
+                    [
+                        sys.executable,
+                        str(scripts / "workflow-value-report.py"),
+                        "--root",
+                        str(workflow_value_symlink_dir_root),
+                        "--format",
+                        "json",
+                    ],
+                    tmp_root,
+                    workflow_value_env,
+                )
+                payload, parse_error = parse_json_result(result.stdout)
+                sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
+                failures += expect(
+                    "workflow value report skips symlinked run directories outside root",
+                    result.returncode == 0
+                    and not parse_error
+                    and "P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ" not in result.stdout
+                    and ".agent-state/runs/r2/manifest.json" not in sources_read,
+                    result.stdout,
+                    result.stderr + ("\n" + parse_error if parse_error else ""),
+                )
+
+            else:
+                print("blocked: workflow-value symlinks requires symlink privilege (WinError 1314)")
+                failures += 1
 
             live_eval_root = tmp_root / "live-eval-profile-valid"
             live_eval_catalog = live_eval_fixture(live_eval_root, "valid")
@@ -16612,7 +16633,7 @@ description: Use when explicitly asked to inspect a path fixture.
         )
         failures += expect(
             "task closeout validator rejects strict-pass closeout while root lifecycle remains active",
-            result.returncode != 0 and "task_closeout" in result.stdout and "lifecycle remains active" in result.stdout,
+            result.returncode != 0 and "task_closeout" in result.stdout and "lifecycle remains in_progress" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -17163,33 +17184,38 @@ description: Use when explicitly asked to inspect a path fixture.
             result.stderr,
         )
 
-        skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-symlink-outside", "symlink-outside")
-        result = run(
-            [
-                sys.executable,
-                str(scripts / "validate-task-closeout.py"),
-                "--root",
-                str(tmp_root / "closeout-skill-curator-symlink-outside"),
-                "--task-plan",
-                "task_plan.md",
-                "--progress",
-                "progress.md",
-                "--findings",
-                "findings.md",
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "task closeout validator rejects symlinked skill curator report without leaking outside payload",
-            result.returncode != 0
-            and ("symlink" in result.stdout.lower() or "escapes project root" in result.stdout.lower())
-            and "OUTSIDE_SECRET_ITEM" not in result.stdout
-            and "OUTSIDE_SECRET_ITEM" not in result.stderr,
-            result.stdout,
-            result.stderr,
-        )
+        if symlink_available:
+            skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-symlink-outside", "symlink-outside")
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-task-closeout.py"),
+                    "--root",
+                    str(tmp_root / "closeout-skill-curator-symlink-outside"),
+                    "--task-plan",
+                    "task_plan.md",
+                    "--progress",
+                    "progress.md",
+                    "--findings",
+                    "findings.md",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                "task closeout validator rejects symlinked skill curator report without leaking outside payload",
+                result.returncode != 0
+                and ("symlink" in result.stdout.lower() or "escapes project root" in result.stdout.lower())
+                and "OUTSIDE_SECRET_ITEM" not in result.stdout
+                and "OUTSIDE_SECRET_ITEM" not in result.stderr,
+                result.stdout,
+                result.stderr,
+            )
+
+        else:
+            print("blocked: closeout symlink requires symlink privilege (WinError 1314)")
+            failures += 1
 
         skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-missing-surface", "missing-surface")
         result = run(
@@ -18483,23 +18509,27 @@ description: Use when explicitly asked to inspect a path fixture.
             result.stderr,
         )
 
-        result = run(
-            [
-                str(scripts / "search-workflow-history.py"),
-                "durable-search-token",
-                "--root",
-                str(tmp_root / "history-search"),
-                "--format",
-                "json",
-            ],
-            tmp_root,
-        )
-        failures += expect(
-            "history search script is directly executable with positional query",
-            result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
-            result.stdout,
-            result.stderr,
-        )
+        if os.name == "nt":
+            print("blocked: direct shebang execution requires a POSIX host (WinError 193)")
+            failures += 1
+        else:
+            result = run(
+                [
+                    str(scripts / "search-workflow-history.py"),
+                    "durable-search-token",
+                    "--root",
+                    str(tmp_root / "history-search"),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                "history search script is directly executable with positional query",
+                result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+                result.stdout,
+                result.stderr,
+            )
 
         history_search_fixture(tmp_root / "history-missing-summary", "missing-summary")
         result = run(
@@ -18807,7 +18837,7 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect("apply existing gitignore fixture git init", result.returncode == 0, result.stdout, result.stderr)
         apply_script = ROOT.parent / "scripts" / "apply-starter-pack.sh"
         if apply_script.exists():
-            result = run([str(apply_script), "--project-dir", str(apply_existing_gitignore)], ROOT.parent)
+            result = run(["bash", str(apply_script), "--project-dir", str(apply_existing_gitignore)], ROOT.parent)
             failures += expect("apply starter pack writes local excludes for existing gitignore", result.returncode == 0, result.stdout, result.stderr)
             write(apply_existing_gitignore / "src/.codegraph/nested.db", "nested codegraph cache\n")
             write(apply_existing_gitignore / "packages/x/codegraph-out/index.json", "{}\n")
@@ -19308,60 +19338,65 @@ description: Use when explicitly asked to inspect a path fixture.
                     raw_exit1_base.stdout + raw_exit1_smoke.stdout,
                     raw_exit1_base.stderr + raw_exit1_smoke.stderr,
                 )
-                apply_dir_symlink = tmp_root / "apply-eval-dir-symlink"
-                apply_dir_symlink.mkdir(parents=True, exist_ok=True)
-                symlink_outside = tmp_root / "eval-dir-symlink-outside"
-                symlink_outside.mkdir(parents=True, exist_ok=True)
-                write(symlink_outside / "case.md", "leftover\n")
-                (apply_dir_symlink / ".agents/evals").mkdir(parents=True)
-                (apply_dir_symlink / ".agents/evals/behavior").symlink_to(symlink_outside)
-                dir_symlink_apply = run(
-                    ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink)],
-                    ROOT.parent,
-                )
-                dir_symlink_marker = apply_dir_symlink / ".agents/install-contract"
-                dir_symlink_wrote_base = (
-                    dir_symlink_marker.is_file()
-                    and "contract=installed-base" in dir_symlink_marker.read_text(encoding="utf-8")
-                )
-                failures += expect(
-                    "apply keeps source-assurance when leftover evals live behind a directory symlink",
-                    dir_symlink_apply.returncode == 0
-                    and dir_symlink_marker.is_file()
-                    and "contract=source-assurance" in dir_symlink_marker.read_text(encoding="utf-8")
-                    and "refuse installed-base downgrade" in dir_symlink_apply.stdout
-                    and not dir_symlink_wrote_base
-                    and (apply_dir_symlink / ".agents/evals/behavior/case.md").is_file(),
-                    dir_symlink_apply.stdout,
-                    dir_symlink_apply.stderr,
-                )
-                apply_dir_symlink_smoke = tmp_root / "apply-eval-dir-symlink-smoke"
-                apply_dir_symlink_smoke.mkdir(parents=True, exist_ok=True)
-                dir_symlink_base = run(
-                    ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink_smoke)],
-                    ROOT.parent,
-                )
-                (apply_dir_symlink_smoke / ".agents/evals").mkdir(parents=True, exist_ok=True)
-                (apply_dir_symlink_smoke / ".agents/evals/behavior").symlink_to(symlink_outside)
-                dir_symlink_smoke = run(
-                    [
-                        "bash",
-                        str(apply_dir_symlink_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
-                        "--layer",
-                        "package-preflight",
-                    ],
-                    apply_dir_symlink_smoke,
-                )
-                failures += expect(
-                    "package-preflight fails leftover when eval files live behind a directory symlink",
-                    dir_symlink_base.returncode == 0
-                    and "contract=installed-base"
-                    in (apply_dir_symlink_smoke / ".agents/install-contract").read_text(encoding="utf-8")
-                    and dir_symlink_smoke.returncode != 0
-                    and "leftover .agents/evals" in (dir_symlink_smoke.stdout + dir_symlink_smoke.stderr),
-                    dir_symlink_base.stdout + dir_symlink_smoke.stdout,
-                    dir_symlink_base.stderr + dir_symlink_smoke.stderr,
-                )
+                if symlink_available:
+                    apply_dir_symlink = tmp_root / "apply-eval-dir-symlink"
+                    apply_dir_symlink.mkdir(parents=True, exist_ok=True)
+                    symlink_outside = tmp_root / "eval-dir-symlink-outside"
+                    symlink_outside.mkdir(parents=True, exist_ok=True)
+                    write(symlink_outside / "case.md", "leftover\n")
+                    (apply_dir_symlink / ".agents/evals").mkdir(parents=True)
+                    (apply_dir_symlink / ".agents/evals/behavior").symlink_to(symlink_outside)
+                    dir_symlink_apply = run(
+                        ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink)],
+                        ROOT.parent,
+                    )
+                    dir_symlink_marker = apply_dir_symlink / ".agents/install-contract"
+                    dir_symlink_wrote_base = (
+                        dir_symlink_marker.is_file()
+                        and "contract=installed-base" in dir_symlink_marker.read_text(encoding="utf-8")
+                    )
+                    failures += expect(
+                        "apply keeps source-assurance when leftover evals live behind a directory symlink",
+                        dir_symlink_apply.returncode == 0
+                        and dir_symlink_marker.is_file()
+                        and "contract=source-assurance" in dir_symlink_marker.read_text(encoding="utf-8")
+                        and "refuse installed-base downgrade" in dir_symlink_apply.stdout
+                        and not dir_symlink_wrote_base
+                        and (apply_dir_symlink / ".agents/evals/behavior/case.md").is_file(),
+                        dir_symlink_apply.stdout,
+                        dir_symlink_apply.stderr,
+                    )
+                    apply_dir_symlink_smoke = tmp_root / "apply-eval-dir-symlink-smoke"
+                    apply_dir_symlink_smoke.mkdir(parents=True, exist_ok=True)
+                    dir_symlink_base = run(
+                        ["bash", str(apply_script), "--project-dir", str(apply_dir_symlink_smoke)],
+                        ROOT.parent,
+                    )
+                    (apply_dir_symlink_smoke / ".agents/evals").mkdir(parents=True, exist_ok=True)
+                    (apply_dir_symlink_smoke / ".agents/evals/behavior").symlink_to(symlink_outside)
+                    dir_symlink_smoke = run(
+                        [
+                            "bash",
+                            str(apply_dir_symlink_smoke / ".agents/scripts/verify-workflow-smoke.sh"),
+                            "--layer",
+                            "package-preflight",
+                        ],
+                        apply_dir_symlink_smoke,
+                    )
+                    failures += expect(
+                        "package-preflight fails leftover when eval files live behind a directory symlink",
+                        dir_symlink_base.returncode == 0
+                        and "contract=installed-base"
+                        in (apply_dir_symlink_smoke / ".agents/install-contract").read_text(encoding="utf-8")
+                        and dir_symlink_smoke.returncode != 0
+                        and "leftover .agents/evals" in (dir_symlink_smoke.stdout + dir_symlink_smoke.stderr),
+                        dir_symlink_base.stdout + dir_symlink_smoke.stdout,
+                        dir_symlink_base.stderr + dir_symlink_smoke.stderr,
+                    )
+                else:
+                    print("blocked: installer directory symlinks requires symlink privilege (WinError 1314)")
+                    failures += 1
+
                 apply_no_downgrade = tmp_root / "apply-install-contract-no-downgrade"
                 apply_no_downgrade.mkdir(parents=True, exist_ok=True)
                 assurance_apply = run(

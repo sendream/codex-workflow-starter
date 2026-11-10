@@ -44,14 +44,14 @@ Fast / complex orientation is owned directly by `AGENTS.md`; it has no routing G
 - Answer landing：用户选择或采用的默认项必须进入 `requirement-contract`、`assumptions`、`scope-control`、`negative-constraints`、`behavior-scenarios`、`verification-matrix` 或 `not-needed` 中的一个明确落点；未落地的回答不算已吸收。
 - `high` / `release` 中的关键歧义如果仍未确认，必须进入 Grill Check、waiver 或 blocker，不得静默假设。
 ## Scope Soft Brake
-当 G04 已选择时执行。Trigger 以 Gate Card 为准。这是暂停确认点，不是硬性的文件数量 gate。
+当 G04 已选择时执行。Trigger 以 Gate Card 为准。这是范围复查，不是硬性的文件数量 gate，也不自动要求暂停或重新授权。
 
 机械模板同步、批量 rename、格式化、只改 docs/tests 且无行为变化时，按 Card 的 retire/downgrade 处理，不要把 G04 当成已命中。release packaging 清单仍进 Dirty Worktree Summary。
 
 执行规则：
 - 先写清 `modifiable files / protected files / expected file count / module count / pause trigger`。
 - 增加 Scope Hammer：把需求拆成 `must-have`、`nice-to-have`、`out-of-bounds`，并说明哪些内容可以延期、不做或必须先用户确认。
-- 如果继续一轮完成，说明原因、拆分为何更差、验证如何覆盖。
+- 扩展是完成已授权目标所必需时，更新现有计划和必要验证后继续；数量本身不要求询问。涉及额外权限、费用、不可逆操作或决定性需求歧义时，先处理相应边界。
 - 如果拆分，先把剩余 slice 留在 `Execution Table` 或 `Next Action`，不要顺手扩大实现。
 - 用户已明确授权大范围标准化或同步时，可标记 `user-approved-wide-scope`，但仍需 Diff-to-Plan 和 evidence。
 ## Active Slice / Rollover

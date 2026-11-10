@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown_document as md_doc
+import current_task_snapshot as task_snapshot
 import workflow_routing as wr
 
 
@@ -58,7 +59,7 @@ PRE_START_NON_START_RESULTS = {
 POST_START_INCOMPLETE_RESULTS = {"review-incomplete", "reviewer-timeout", "budget-exceeded"}
 AUTHORITY_MODES = wr.REVIEWER_AUTHORITY_MODES
 PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
-SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived", "completed-and-submitted"}
+SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived"}
 SUBMITTED_PACKET_RETENTION = "not-retained-after-submission"
 VALID_RUNTIME_BUDGET_TERMS = (
     "hard-timeout",
@@ -286,13 +287,14 @@ def key_value_table(markdown_text: str, heading: str) -> dict[str, str]:
 
 def progress_lifecycle_state(progress_text: str) -> str:
     current = key_value_table(progress_text, "## Current Status")
-    value = clean_cell(current.get("lifecycle_state", "")).lower().replace("_", "-").replace(" ", "-")
+    value = clean_cell(current.get("lifecycle_state", "")).lower()
     if value:
         return value
-    match = re.search(r"(?im)^\s*-\s*Lifecycle state:\s*([^\n]+)$", progress_text)
+    current_text = "\n".join(extract_section(progress_text, "## Current Status")) if re.search(r"(?m)^##\s+", progress_text) else progress_text
+    match = re.search(r"(?im)^\s*-\s*Lifecycle state\s*[:：]\s*([^\n]+)$", current_text)
     if not match:
         return ""
-    return clean_cell(match.group(1)).lower().replace("_", "-").replace(" ", "-")
+    return clean_cell(match.group(1)).lower()
 
 
 def durable_review_summary_error(progress_path: Path, value: str) -> str | None:
@@ -602,6 +604,8 @@ def validate(
     start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
     reviewer_path_recorded = start_attempted or explicit_denied_result
     lifecycle_state = progress_lifecycle_state(progress_text)
+    if lifecycle_state and lifecycle_state not in task_snapshot.VALID_LIFECYCLE_STATES:
+        errors.append(f"unrecognized Current Status lifecycle: {lifecycle_state}")
     submitted_packet_compaction = (
         lifecycle_state in SUBMITTED_LIFECYCLE_STATES
         and packet_retention == SUBMITTED_PACKET_RETENTION
